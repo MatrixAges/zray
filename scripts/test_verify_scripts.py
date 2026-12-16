@@ -49,6 +49,14 @@ class SmokeStage1Tests(unittest.TestCase):
             found = smoke_stage1.find_latest_main_manifest(cache_o)
             self.assertEqual(found, new_manifest)
 
+            yaml_manifest = old_dir / "main.pkg.yaml"
+            yaml_manifest.write_text("entry: main.rx", encoding="utf-8")
+            os.utime(yaml_manifest, (1500, 1500))
+            self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), new_manifest)
+
+            os.utime(yaml_manifest, (2500, 2500))
+            self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), yaml_manifest)
+
     def test_missing_binary_or_manifest_exits_two(self) -> None:
         res_bin = subprocess.run(
             [

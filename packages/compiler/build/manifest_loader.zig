@@ -499,6 +499,21 @@ const Loader = struct {
 
             if (try self.exists(src, file)) return src;
             if (try self.exists(".", file)) return ".";
+            if (try self.exists("src", file)) return "src";
+
+            var current: Text = if (path.isAbsolute(self.dir))
+                self.dir
+
+            else
+                try path.resolve(self.allocator, &.{ try std.process.currentPathAlloc(self.io, self.allocator), self.dir });
+
+            for (0..8) |_| {
+                current = path.dirname(current) orelse break;
+
+                const ancestor_src = try path.join(self.allocator, &.{ current, "src" });
+
+                if (try self.exists(ancestor_src, file)) return ancestor_src;
+            }
 
             return self.dir;
         }
@@ -760,7 +775,31 @@ test "load nested, sibling and glob workspace packages in dependency order" {
     try std.testing.expectEqualStrings("core/part", project.packages[1].specifier);
     try std.testing.expectEqualStrings("other/api", project.packages[2].specifier);
     try std.testing.expectEqualStrings("choice/choice.rx", project.packages[3].entry);
-
     try std.testing.expectEqualStrings(yaml ++ "\n---dep:core---\n" ++ core ++
         "\n---dep:other---\n" ++ other ++ "\n---dep:choice---\n" ++ choice, loaded.source);
+}
+
+test "load finds compiler sources above a cached package manifest" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const io = std.testing.io;
+    const allocator = arena.allocator();
+    const cache = "packages/compiler/.zig-cache/o/abc/manifests";
+    const src = "packages/compiler/src";
+    const file = cache ++ "/main.pkg.yaml";
+
+    try tmp.dir.createDirPath(io, cache);
+    try tmp.dir.createDirPath(io, src);
+    try tmp.dir.writeFile(io, .{ .sub_path = src ++ "/cached_entry.rx", .data = "" });
+    try tmp.dir.writeFile(io, .{ .sub_path = file, .data = "exports: { ./main: cached_entry.rx }" });
+
+    const loaded = try load(io, allocator, try tmp.dir.realPathFileAlloc(io, file, allocator));
+
+    try std.testing.expectEqualStrings(try tmp.dir.realPathFileAlloc(io, src, allocator), loaded.project.roots[0].path);
 }

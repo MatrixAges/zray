@@ -35,10 +35,6 @@ pub const Graph = struct {
 
         graph.prefixes = try prefixes.toOwnedSlice(b.allocator);
 
-        for (@import("../source_packages.zig").entries) |package| {
-            try graph.aliases.put(b.allocator, package.specifier, package.entry);
-        }
-
         return graph;
     }
     pub fn add(graph: *Graph, b: *std.Build, run: *std.Build.Step.Run, entries: []const @import("../entries.zig").Entry) !void {

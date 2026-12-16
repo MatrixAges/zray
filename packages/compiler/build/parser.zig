@@ -1,10 +1,41 @@
 const std = @import("std");
+const manifest = @import("generation_manifest.zig");
 const entries = @import("entries.zig");
 const source_graph = @import("source_graph/root.zig");
 const memory_columns = "memory/columns";
 const lowering_declarations = "analysis/expressions/evaluate/";
-
 pub const Sources = struct { partition_tool: std.Build.LazyPath, standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, execution: std.Build.LazyPath, io: std.Build.LazyPath, host: std.Build.LazyPath };
+
+fn formatPackageYaml(allocator: std.mem.Allocator, set: entries.Set, directories: []const []const u8, interfaces: []const manifest.Interface) ![]const u8 {
+    var yaml: std.ArrayList(u8) = .empty;
+
+    try yaml.print(allocator, "name: zxc-compiler-{s}\nversion: 0.1.0\nprivate: true\n\nexports:\n", .{@tagName(set)});
+
+    for (entries.of(set)) |entry| {
+        try yaml.print(allocator, "  ./{s}: {s}\n", .{ entry.name, entry.path });
+    }
+
+    try yaml.appendSlice(allocator, "\ndependencies:\n");
+
+    for ([_][]const u8{ "lint", "core", "genz" }, directories[1..], 1..) |name, dir, index| {
+        if (set == .host and index == 1) continue;
+
+        const requirement = try std.mem.concat(allocator, u8, &.{ "workspace:", dir });
+
+        try yaml.print(allocator, "  {s}: {s}\n", .{ name, try std.json.Stringify.valueAlloc(allocator, requirement, .{}) });
+    }
+
+    try yaml.appendSlice(allocator, "\nnative_interfaces:\n");
+
+    for (interfaces) |iface| {
+        const file = try std.json.Stringify.valueAlloc(allocator, iface.path, .{});
+
+        try yaml.print(allocator, "  - specifier: {s}\n    path: {s}\n    module: {s}\n", .{ iface.module, file, iface.module });
+        if (iface.resolve_members) try yaml.appendSlice(allocator, "    namespace: [\"$zray\"]\n");
+    }
+
+    return yaml.items;
+}
 
 pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, stage0: []const u8, partitions: u32, executable: ?std.Build.LazyPath) Sources {
     const host_target = b.graph.host;
@@ -23,19 +54,19 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
 
     const roots = [_]std.Build.LazyPath{ b.path("src"), b.path("../lint/src"), core_dependency.path("src"), genz_dependency.path("src") };
     const lint_root = b.root.resolvePosix(b.allocator, "../lint/src") catch @panic("out of memory");
+    const cwd = std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("out of memory");
 
     const directories = [_][]const u8{
-        b.root.joinString(b.allocator, "src") catch @panic("out of memory"),
-        lint_root.joinString(b.allocator, "") catch @panic("out of memory"),
-        core_dependency.builder.root.joinString(b.allocator, "src") catch @panic("out of memory"),
-        genz_dependency.builder.root.joinString(b.allocator, "src") catch @panic("out of memory"),
+        std.fs.path.resolve(b.allocator, &.{ cwd, b.root.joinString(b.allocator, "src") catch @panic("out of memory") }) catch @panic("out of memory"),
+        std.fs.path.resolve(b.allocator, &.{ cwd, lint_root.joinString(b.allocator, "") catch @panic("out of memory") }) catch @panic("out of memory"),
+        std.fs.path.resolve(b.allocator, &.{ cwd, core_dependency.builder.root.joinString(b.allocator, "src") catch @panic("out of memory") }) catch @panic("out of memory"),
+        std.fs.path.resolve(b.allocator, &.{ cwd, genz_dependency.builder.root.joinString(b.allocator, "src") catch @panic("out of memory") }) catch @panic("out of memory"),
     };
 
     var sources: Sources = undefined;
     sources.standard_abi = standard_abi;
 
     const manifests = b.addWriteFiles();
-    const manifest = @import("generation_manifest.zig");
     const internal = @import("memory_interfaces.zig");
     const ast_directory = b.addWriteFiles();
     const ast_rows = ast_directory.add("rows.d.zx", internal.join(b, genz_dependency.builder, "src/ast/rows", &.{ "expressions.d.zx", "statements.d.zx", "declarations.d.zx", "operands.d.zx", "value_expressions.d.zx", "write.d.zx", "write_values.d.zx" }));
@@ -80,7 +111,7 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
     };
 
     const hardware_graph_interface: manifest.Interface = .{
-        .path = b.fmt("{s}/backends/hardware/graph/view.d.zx", .{directories[0]}),
+        .path = "backends/hardware/graph/view.d.zx",
         .module = "hardware_graph_host",
         .resolve_members = true,
     };
@@ -90,7 +121,7 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
     const execution_interfaces = interfaces ++ [_]manifest.Interface{
         .{ .path = b.fmt("{s}lowering.d.zx", .{lowering_prefix}), .module = "lowering_host", .resolve_members = true },
         .{ .path = b.fmt("{s}host.d.zx", .{project_prefix}), .module = "project_host", .resolve_members = true },
-        .{ .path = b.fmt("{s}/backends/zig/output_host.d.zx", .{directories[0]}), .module = "output_host", .resolve_members = true },
+        .{ .path = "backends/zig/output_host.d.zx", .module = "output_host", .resolve_members = true },
         hardware_graph_interface,
     };
 
@@ -98,33 +129,36 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
     for ([_]entries.Set{ .main, .execution, .io, .host }) |set| {
         const run = generatorRun(b, executable, stage0);
 
-        const project = manifest.Project{
-            .roots = switch (set) {
-                .host => manifest_roots[2..],
-                else => &manifest_roots,
-            },
-            .entries = entries.of(set),
-            .packages = @import("source_packages.zig").entries,
-            .interfaces = switch (set) {
-                .main => &main_interfaces,
-                .execution => &execution_interfaces,
-                else => &interfaces,
-            },
+        const set_interfaces: []const manifest.Interface = switch (set) {
+            .main => &main_interfaces,
+            .execution => &execution_interfaces,
+            else => &interfaces,
         };
 
-        const content = std.json.Stringify.valueAlloc(b.allocator, project, .{ .emit_null_optional_fields = false }) catch @panic("out of memory");
-
-        run.addArg("--manifest");
-
-        const name = b.fmt("{s}.json", .{@tagName(set)});
+        const name = b.fmt("{s}.pkg.yaml", .{@tagName(set)});
+        const content = formatPackageYaml(b.allocator, set, &directories, set_interfaces) catch @panic("out of memory");
 
         _ = manifests.add(name, content);
 
-        const manifest_path = declarations.manifests.path(b, name);
+        // Keep the existing packages/test consumers working until they read package YAML.
+        if (set == .main) {
+            const project = manifest.Project{
+                .roots = &manifest_roots,
+                .entries = entries.of(.main),
+                .packages = &.{},
+                .interfaces = &main_interfaces,
+            };
 
-        if (set == .main) b.addNamedLazyPath("generation_manifest", manifest_path);
+            const json = std.json.Stringify.valueAlloc(b.allocator, project, .{ .emit_null_optional_fields = false }) catch @panic("out of memory");
 
-        run.addFileArg(manifest_path);
+            _ = manifests.add("compat_main.json", json);
+
+            b.addNamedLazyPath("generation_manifest", declarations.manifests.path(b, "compat_main.json"));
+        }
+
+        run.setCwd(b.path("src"));
+        run.addArg("--manifest");
+        run.addFileArg(declarations.manifests.path(b, name));
         run.addFileInput(b.dependency("zxc_std", .{}).path("interfaces/string.d.zx"));
         run.addFileInput(declarations.index);
         run.addFileInput(declarations.columns);
@@ -138,7 +172,7 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
             run.addFileInput(b.path("src/backends/zig/output_host.d.zx"));
         }
 
-        dependencies.add(b, run, project.entries) catch |err| std.debug.panic("unable to track bootstrap dependencies: {t}", .{err});
+        dependencies.add(b, run, entries.of(set)) catch |err| std.debug.panic("unable to track bootstrap dependencies: {t}", .{err});
 
         const directory = run.addOutputDirectoryArg(@tagName(set));
 
@@ -180,9 +214,18 @@ fn generatorRun(b: *std.Build, seed: ?std.Build.LazyPath, stage0: []const u8) *s
         return run;
     }
 
-    const run = b.addSystemCommand(&.{stage0});
+    const executable = if (std.fs.path.isAbsolute(stage0))
+        stage0
 
-    run.addFileInput(.{ .cwd_relative = stage0 });
+    else blk: {
+        const cwd = std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("out of memory");
+
+        break :blk std.fs.path.resolve(b.allocator, &.{ cwd, stage0 }) catch @panic("out of memory");
+    };
+
+    const run = b.addSystemCommand(&.{executable});
+
+    run.addFileInput(.{ .cwd_relative = executable });
 
     return run;
 }

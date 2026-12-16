@@ -25,15 +25,37 @@ pub fn main(init: std.process.Init) !void {
 
     var entries = input.iterate();
 
-    // Keep logical interface paths stable for native function names and old bootstrap tools.
     while (try entries.next(init.io)) |entry| {
         if (entry.kind != .file) continue;
 
         const template = try input.readFileAlloc(init.io, entry.name, allocator, .unlimited);
+
+        if (std.mem.endsWith(u8, entry.name, ".yaml")) {
+            var content: []const u8 = template;
+
+            for (declarations) |binding| {
+                const dir_slash = try std.fmt.allocPrint(allocator, "{s}/", .{std.mem.trimEnd(u8, binding.path, "/")});
+                const prefix = try quotedContents(allocator, binding.prefix);
+                const replacement = try quotedContents(allocator, dir_slash);
+                content = try std.mem.replaceOwned(u8, allocator, content, prefix, replacement);
+            }
+
+            try output.writeFile(init.io, .{ .sub_path = entry.name, .data = content });
+
+            continue;
+        }
+
         var project = try std.json.parseFromSliceLeaky(manifest.Project, allocator, template, .{});
         project.roots = try std.mem.concat(allocator, manifest.Root, &.{ project.roots, declarations });
         const content = try std.json.Stringify.valueAlloc(allocator, project, .{ .emit_null_optional_fields = false });
 
         try output.writeFile(init.io, .{ .sub_path = entry.name, .data = content });
     }
+}
+
+// Match the escaping used for double-quoted YAML paths in parser.zig.
+fn quotedContents(allocator: std.mem.Allocator, text: []const u8) ![]const u8 {
+    const quoted = try std.json.Stringify.valueAlloc(allocator, text, .{});
+
+    return quoted[1 .. quoted.len - 1];
 }
