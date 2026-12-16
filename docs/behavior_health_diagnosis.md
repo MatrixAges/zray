@@ -1,22 +1,18 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-15 22:47`
-- **当前状态**：**目标会话 `20f57593` 主线方向健康（已于本周期完成 `W440`–`W447` 全部 `GW-5` 8 协议与 `GW-6a/6b/6c` 本地及四端交叉编译验收并切入 `HANDOFF` 队列第 1 项 `B1` `std:cli`）。严禁回退 `B1` (`std:cli`) 已有改动，亦严禁停止手工 `/goal` 会话。但巡检发现 1 项正在显著拖慢迭代的校验低效（`(d)`）及 2 项度量收口隐患：**
-    1. **连续 7 次漏传 `-Dgenerated-partitions=4`**：`test-standard-cli` 从 `22:28` 起连续 7 次仅传 `-Dstage0="$STAGE1" -Dzig-archive="$ZIG_ARCHIVE"` 而漏传 `-Dgenerated-partitions=4`；由于 [packages/test/build.zig#L8](../packages/test/build.zig#L8) 默认 `partitions = 0` 且 [standard.zig](../packages/compiler/build/standard.zig) 对 `packages/std/src/cli/*.zx` 注册了内容依赖，每次小改都在 `packages/test` 内按单 TU 重编整份 `compiler`（实测 `zig` 进程峰值 `~2.42 GB`、单轮耗 `2–3.5` 分钟，已累计空耗 `~17` 分钟）才报出普通 `InvalidAnalysis` 语法/规范错。
-    2. **波次记录漏写结构化键值且 `zray -> bin` 已连续 13 波未测**：`W440`–`W447` 在 `wave-NNN.md` 中省去了 `wall=` / `max_rss=` / `bin=` 字段前缀，导致性能看板脚本 `parse_docs.ts` 将本周期 8 个波次全部漏计并回退显示 `W439`；此外 `W447` `smoke_stage1` 墙钟升至 `10.53s`（`B1` 试点 `10.48s`，此前 `W435`–`W443` 为 `9.17s`–`9.29s`），且距 `W434` 已有 13 波未复测 `calc.zx` 与 `boot_cold` 端到端冷构建。
-- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工开启 `/goal`，无 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`；关联会话 `9b4555ba` 已于 `20:52` 完成 `--mode ceiling` 压测脚本升级并停止，无并发冲突）
+- **最新更新时间**：`2026-12-16 13:06`
+- **当前状态**：**健康（用户新增验证节奏规则，即时生效）**——目标会话 `20f57593` 已完成全部历史测试积压修复并进入自举删 Zig（当前正推进 `W478` `cli/lint/{policy,barrel}.zig`）。但用户于 `2026-12-16 13:05` 明确指出：“**6分钟常规验证是要看代码变更规模和必要性的**”，不得每次小改都机械跑满 12 步约 6 分钟的 `verify_tier1.py`。
+- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工开启 `/goal`，无 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`）
 
 ## 1. 对目标会话（`20f57593-2467-48bc-bb59-06839382d6dc`）的明确纠偏指令
 
-1. **保留当前 `B1` (`std:cli`) 工作区全部改动并继续推进，切勿回退或重清缓存**：
-    - `packages/std/src/cli/` 纯 ZX 结构（零 `zig:*` / 零注释 / 零 `mutable_opaque`）与源码型 `std:*` 加载架构方向正确，保留现有变更继续完成 `B1`。
-2. **立即修复 `(d)`：`packages/test` 全程补传 `-Dgenerated-partitions=4` 并先跑秒级前检**：
-    - 后续所有 `zig build test-standard-cli`（及任何 `packages/test` 目标）必须显式附带 **`-Dgenerated-partitions=4`**，命中分区对象缓存而非重编单体 `compiler`（可与编译 `stage1` 一致的 `w434-stage3` 或增量 `stage1` 配合缓存）。
-    - 修改 `packages/std/src/cli/**/*.zx` 或测试夹具后，优先直接调用已编好的 `zxc format --write` / `zxc lint` / `zxc check` 在秒级抓出导入、导出与参数命名报错，确认 0 报错后再触发 `zig build test-standard-cli -Dgenerated-partitions=4`；提交前同步用 `zxc format --write` 修正当前未格式化的 [deliver.zx](../packages/compiler/src/rx/analysis/project/source_graph/references/deliver.zx)。
-3. **收口 `B1` 时按 Tier 2 补齐全冷端到端闭环与规范化 `wave-NNN.md` 指标**：
-    - `B1` 涉及新增源码型 `std:*` 机制并需晋升新 `stage0`，收口时按规范执行 **1 次** Tier 2 全冷三阶段验证（`stage1 == stage2 == stage3` + `smoke_stage1` + `calc.zx` 冷/暖/热 + `boot_cold`），同时核实 `smoke_stage1` 墙钟（`10.48s–10.53s` vs 此前 `9.20s`）仅属首次执行冷 AMFI 开销还是由新增 `standard_source_catalog` 引发（若属实退化需先定位压回）。
-    - 自 `W448` 起 `wave-NNN.md` 务必使用结构化键 **`wall=...` `max_rss=...` `bin=...`**（及 `boot_cold=...` / `cold=...` / `calc_bin=...`），确保性能看板正常解析本周期每一波。
-    - 提交时将本文件与 [AGENTS.md](../AGENTS.md) 更新日期一并纳入（勿还原）；后续适时复检 GitHub Actions 状态，待外部 `startup_failure` 恢复后补跑 `GW-6` 四端测试与 `--mode ceiling` 上限压测。
+1. **保留当前 `W478`（`cli/lint/{policy,barrel}.zig`）工作并随下次提交一并纳入本批规则更新**：
+    - 继续完成当前 `packages/lint` 与 `packages/cli` 迁移并收口；下次提交时将本文件、[AGENTS.md](../AGENTS.md)、[user_request.log](user_request.log) 与 [ORCHESTRATOR.md](../skills/codex-executor/ORCHESTRATOR.md) 一并提交推送（切勿还原）。
+2. **立即执行用户新规则：按代码变更规模与必要性选择常规验证范围（严禁每波机械跑满 6 分钟 12 步 `verify_tier1.py`）**：
+    - **局部或小范围改动**（纯文档/规则、单包 `cli`/`pkgs`/`lint` 迁移、孤立测例修复、未改 ABI/代码生成/运行时的窄改动）：**跳过完整 12 步 `verify_tier1.py`**（或传 `--skip-core` / `--skip-tests` / `--skip-cli` 仅跑必要分段），仅跑受影响包的构建与单测 + 直接相关的定向测试 + `check_repo_rules.py` / `audit_wave.py`；仅当改动触及 `compiler`/`genz`/`core` 或被编译器消费的 `lint` 源码时才增量编 `stage1` 与 `smoke_stage1.py`（纯 `cli`/`pkgs` 跳过 bootstrap）。
+    - **大范围或核心改动**（跨包大改、`compiler`/`genz`/`core` 核心、ABI/代码生成/运行时/存储状态大改，或连续多波小改后的定期汇总检查）：再跑完整 12 步 `scripts/verify_tier1.py`。
+3. **非阻断度量提醒**：
+    - 后续到达 Tier 2 / 新 `stage0` 晋升波时，补齐端到端 `zray -> bin` 全冷实测（`cold=` 与 `boot_cold=`，数字不要加千位逗号以免性能看板正则漏采）。
 
 ## 2. 使用说明
 
