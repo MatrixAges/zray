@@ -1,7 +1,12 @@
 import { integer, primitive, text } from "@/ast/context"
 import { ExpressionsKind as K, ExpressionsPrimitive as P } from "@/printer/model"
 
-import { listen_name, max_header_bytes_name, max_body_bytes_name } from "./const"
+import {
+    listen_name,
+    protocol_name,
+    max_header_bytes_name,
+    max_body_bytes_name
+} from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -19,12 +24,25 @@ export default function (in: Input): Output {
         exported: true
     }).value
 
-    const header = integer({
+    const protocol = text({
         state: listen.state,
+        kind: K.String,
+        value: in.source.protocol.bytes
+    })
+
+    const with_protocol = listening.push({
+        name: protocol_name.bytes,
+        value: protocol.id,
+        type_expr: null,
+        exported: true
+    }).value
+
+    const header = integer({
+        state: protocol.state,
         value: in.source.max_header_bytes
     })
 
-    const limited = listening.push({
+    const limited = with_protocol.push({
         name: max_header_bytes_name.bytes,
         value: header.id,
         type_expr: null,

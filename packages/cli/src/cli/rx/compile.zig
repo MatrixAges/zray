@@ -314,6 +314,7 @@ fn linkGatewayBuild(self: *State) !bool {
     build.configuration = .{
         .routes = routes,
         .listen = definition.listen orelse @import("cli_source").gateway_default_listen.@"zx.constants".default_listen,
+        .protocol = if (definition.protocol) |p| @tagName(p) else "http",
         .max_header_bytes = definition.max_header_bytes,
         .max_body_bytes = definition.max_body_bytes,
     };

@@ -327,7 +327,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                     } },
                 };
 
-                const cq = rio.RIOCreateCompletionQueue.?(4096, &notif) orelse return error.RioCqCreateFailed;
+                const cq = rio.RIOCreateCompletionQueue.?(pool.MAX_SLOTS * 2, &notif) orelse return error.RioCqCreateFailed;
 
                 if (@intFromPtr(cq) == RIO_INVALID_CQ_ADDR) return error.RioCqCreateFailed;
 

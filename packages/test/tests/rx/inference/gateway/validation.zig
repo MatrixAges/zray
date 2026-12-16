@@ -81,8 +81,14 @@ test "Gateway execution rejects grpc protocol" {
     try f.reject("<Gateway name='api' protocol='grpc'/>", "context");
 }
 
-test "Gateway execution rejects websocket protocol" {
-    try f.reject("<Gateway name='api' protocol='websocket'/>", "context");
+test "Gateway execution accepts websocket protocol" {
+    var result = try f.analyze(f.allocator, "<Gateway name='api' protocol='websocket'><Route path='/echo' service='a'/></Gateway>", "main.gateway.rx");
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .definition);
+    try std.testing.expect(result.value.definition.protocol.? == .websocket);
+    try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
 }
 
 test "Gateway execution rejects tcp protocol" {

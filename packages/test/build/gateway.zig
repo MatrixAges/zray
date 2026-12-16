@@ -38,6 +38,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
     run.addFileInput(b.path("tests/runtime/gateway/state.ts"));
     run.addFileInput(b.path("tests/runtime/gateway/body.ts"));
     run.addFileInput(b.path("tests/runtime/gateway/concurrency.ts"));
+    run.addFileInput(b.path("tests/runtime/gateway/websocket.ts"));
     run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path("tests/runtime/gateway/fixtures"));
     run.addArg(@tagName(optimize));

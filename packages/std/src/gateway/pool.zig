@@ -1,7 +1,7 @@
 const std = @import("std");
 pub const CHUNK_SHIFT: u4 = 6;
 pub const CHUNK_SIZE: usize = 1 << CHUNK_SHIFT;
-pub const MAX_CHUNKS: usize = 16;
+pub const MAX_CHUNKS: usize = 64;
 pub const MAX_SLOTS: usize = CHUNK_SIZE * MAX_CHUNKS;
 pub const READ_BUF_SIZE: usize = 8192;
 pub const WRITE_BUF_SIZE: usize = 8192;

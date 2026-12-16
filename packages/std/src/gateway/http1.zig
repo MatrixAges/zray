@@ -4,7 +4,14 @@ const types = @import("types.zig");
 const pool = @import("pool.zig");
 const parse = @import("http1_parse.zig");
 const reactor = @import("reactor.zig");
+const ws_codec = @import("ws_codec.zig");
 pub const Method = parse.Method;
+
+pub const WireMode = enum(u8) {
+    http1,
+    ws_text,
+    ws_binary,
+};
 
 pub const Header = struct {
     name: []const u8,
@@ -34,6 +41,7 @@ pub const HttpResponse = struct {
     keep_alive: bool,
     is_head: bool,
     sent: bool = false,
+    wire_mode: WireMode = .http1,
     pub fn send(
         self: *HttpResponse,
         status_code: u16,
@@ -44,6 +52,24 @@ pub const HttpResponse = struct {
         if (self.sent) return;
 
         self.sent = true;
+
+        if (self.wire_mode != .http1) {
+            const wire_body = if (self.is_head) &[_]u8{} else body;
+            const op: ws_codec.Opcode = if (self.wire_mode == .ws_binary) .binary else .text;
+            var ws_hdr: [10]u8 = undefined;
+            const hdr_slice = ws_codec.writeFrameHeader(&ws_hdr, true, op, wire_body.len);
+
+            try queueRawBytes(self.conn, self.gpa, hdr_slice, wire_body);
+
+            if (!self.keep_alive or self.conn.close_after_write) {
+                const close_frame = [_]u8{ 0x88, 0x02, 0x03, 0xE8 };
+
+                try queueRawBytes(self.conn, self.gpa, &close_frame, &.{});
+            }
+
+            return;
+        }
+
         var hdr_buf: [2048]u8 = undefined;
         var pos: usize = 0;
         pos += (std.fmt.bufPrint(hdr_buf[pos..], "HTTP/1.1 {d} {s}\r\n", .{ status_code, status_text }) catch return error.HeaderOverflow).len;
@@ -114,87 +140,90 @@ pub const HttpResponse = struct {
         return self.send(@backingInt(status), phrase, headers, body);
     }
     fn queueBytes(self: *HttpResponse, hdr: []const u8, body: []const u8) !void {
-        const conn = self.conn;
-
-        const body_aliases_input = blk: {
-            if (body.len == 0) break :blk false;
-
-            const b_start = @intFromPtr(body.ptr);
-            const r_start = @intFromPtr(conn.read_buf[0..].ptr);
-
-            if (b_start >= r_start and b_start < r_start + conn.read_buf.len) break :blk true;
-
-            if (conn.dyn_read) |dr| {
-                const d_start = @intFromPtr(dr.ptr);
-
-                if (b_start >= d_start and b_start < d_start + dr.len) break :blk true;
-            }
-
-            break :blk false;
-        };
-
-        if (conn.dyn_write != null or conn.scatter_body != null) {
-            if (!conn.spillScatterToDyn(self.gpa)) return error.OutOfMemory;
-
-            const existing_rem = if (conn.dyn_write) |dw| dw[conn.dyn_write_sent..conn.dyn_write_len] else &[_]u8{};
-            const total = existing_rem.len + hdr.len + body.len;
-            const merged = try self.gpa.alloc(u8, total);
-
-            if (existing_rem.len > 0) @memcpy(merged[0..existing_rem.len], existing_rem);
-            if (hdr.len > 0) @memcpy(merged[existing_rem.len..][0..hdr.len], hdr);
-            if (body.len > 0) @memcpy(merged[existing_rem.len + hdr.len ..], body);
-            if (conn.dyn_write) |old| self.gpa.free(old);
-
-            conn.dyn_write = merged;
-            conn.dyn_write_len = total;
-            conn.dyn_write_sent = 0;
-
-            return;
-        }
-
-        const total = hdr.len + body.len;
-        const avail = conn.write_buf.len - conn.write_len;
-
-        if (total <= avail) {
-            @memcpy(conn.write_buf[conn.write_len..][0..hdr.len], hdr);
-
-            conn.write_len += hdr.len;
-
-            if (body.len > 0) {
-                @memcpy(conn.write_buf[conn.write_len..][0..body.len], body);
-
-                conn.write_len += body.len;
-            }
-
-            return;
-        }
-
-        if (!body_aliases_input and conn.write_len == 0 and hdr.len <= conn.write_buf.len and body.len > 0) {
-            @memcpy(conn.write_buf[0..hdr.len], hdr);
-
-            conn.write_len = hdr.len;
-            conn.write_sent = 0;
-            conn.scatter_body = body;
-            conn.scatter_sent = 0;
-
-            return;
-        }
-
-        const pending_hdr = conn.pendingHeaderSlice();
-        const combined = pending_hdr.len + total;
-        const buf = try self.gpa.alloc(u8, combined);
-
-        if (pending_hdr.len > 0) @memcpy(buf[0..pending_hdr.len], pending_hdr);
-        if (hdr.len > 0) @memcpy(buf[pending_hdr.len..][0..hdr.len], hdr);
-        if (body.len > 0) @memcpy(buf[pending_hdr.len + hdr.len ..], body);
-
-        conn.write_sent = 0;
-        conn.write_len = 0;
-        conn.dyn_write = buf;
-        conn.dyn_write_len = combined;
-        conn.dyn_write_sent = 0;
+        return queueRawBytes(self.conn, self.gpa, hdr, body);
     }
 };
+
+/// Appends header + body bytes into `conn`'s write path, using zero-copy scatter when eligible.
+pub fn queueRawBytes(conn: *pool.Conn, gpa: std.mem.Allocator, hdr: []const u8, body: []const u8) !void {
+    const body_aliases_input = blk: {
+        if (body.len == 0) break :blk false;
+
+        const b_start = @intFromPtr(body.ptr);
+        const r_start = @intFromPtr(conn.read_buf[0..].ptr);
+
+        if (b_start >= r_start and b_start < r_start + conn.read_buf.len) break :blk true;
+
+        if (conn.dyn_read) |dr| {
+            const d_start = @intFromPtr(dr.ptr);
+
+            if (b_start >= d_start and b_start < d_start + dr.len) break :blk true;
+        }
+
+        break :blk false;
+    };
+
+    if (conn.dyn_write != null or conn.scatter_body != null) {
+        if (!conn.spillScatterToDyn(gpa)) return error.OutOfMemory;
+
+        const existing_rem = if (conn.dyn_write) |dw| dw[conn.dyn_write_sent..conn.dyn_write_len] else &[_]u8{};
+        const total = existing_rem.len + hdr.len + body.len;
+        const merged = try gpa.alloc(u8, total);
+
+        if (existing_rem.len > 0) @memcpy(merged[0..existing_rem.len], existing_rem);
+        if (hdr.len > 0) @memcpy(merged[existing_rem.len..][0..hdr.len], hdr);
+        if (body.len > 0) @memcpy(merged[existing_rem.len + hdr.len ..], body);
+        if (conn.dyn_write) |old| gpa.free(old);
+
+        conn.dyn_write = merged;
+        conn.dyn_write_len = total;
+        conn.dyn_write_sent = 0;
+
+        return;
+    }
+
+    const total = hdr.len + body.len;
+    const avail = conn.write_buf.len - conn.write_len;
+
+    if (total <= avail) {
+        @memcpy(conn.write_buf[conn.write_len..][0..hdr.len], hdr);
+
+        conn.write_len += hdr.len;
+
+        if (body.len > 0) {
+            @memcpy(conn.write_buf[conn.write_len..][0..body.len], body);
+
+            conn.write_len += body.len;
+        }
+
+        return;
+    }
+
+    if (!body_aliases_input and conn.write_len == 0 and hdr.len <= conn.write_buf.len and body.len > 0) {
+        @memcpy(conn.write_buf[0..hdr.len], hdr);
+
+        conn.write_len = hdr.len;
+        conn.write_sent = 0;
+        conn.scatter_body = body;
+        conn.scatter_sent = 0;
+
+        return;
+    }
+
+    const pending_hdr = conn.pendingHeaderSlice();
+    const combined = pending_hdr.len + total;
+    const buf = try gpa.alloc(u8, combined);
+
+    if (pending_hdr.len > 0) @memcpy(buf[0..pending_hdr.len], pending_hdr);
+    if (hdr.len > 0) @memcpy(buf[pending_hdr.len..][0..hdr.len], hdr);
+    if (body.len > 0) @memcpy(buf[pending_hdr.len + hdr.len ..], body);
+
+    conn.write_sent = 0;
+    conn.write_len = 0;
+    conn.dyn_write = buf;
+    conn.dyn_write_len = combined;
+    conn.dyn_write_sent = 0;
+}
 
 pub const DispatchFn = *const fn (
     user_ctx: ?*anyopaque,

@@ -1,8 +1,12 @@
-pub const types = @import("types.zig");
+const http1_mod = @import("http1.zig");
+const types_mod = @import("types.zig");
+pub const types = types_mod;
 pub const pool = @import("pool.zig");
 pub const reactor = @import("reactor.zig");
 pub const http1_parse = @import("http1_parse.zig");
-pub const http1 = @import("http1.zig");
+pub const http1 = http1_mod;
+pub const ws_codec = @import("ws_codec.zig");
+pub const websocket = @import("websocket.zig");
 pub const ReadAction = types.ReadAction;
 pub const WriteAction = types.WriteAction;
 pub const BackendMode = types.BackendMode;
@@ -17,9 +21,32 @@ pub const LimitedAllocator = pool.LimitedAllocator;
 pub const Reactor = reactor.Reactor;
 pub const Method = http1.Method;
 pub const Header = http1.Header;
+pub const WireMode = http1.WireMode;
 pub const HttpRequest = http1.HttpRequest;
 pub const HttpResponse = http1.HttpResponse;
 pub const DispatchFn = http1.DispatchFn;
 pub const Http1Config = http1.Http1Config;
 pub const Http1Handler = http1.Http1Handler;
 pub const serveHttp = http1.serveHttp;
+pub const WsOpcode = websocket.Opcode;
+pub const WsCloseCode = websocket.CloseCode;
+pub const WsMessage = websocket.WsMessage;
+pub const WsResponse = websocket.WsResponse;
+pub const WsDispatchFn = websocket.WsDispatchFn;
+pub const WsConfig = websocket.WsConfig;
+pub const WebSocketHandler = websocket.WebSocketHandler;
+pub const serveWebSocket = websocket.serveWebSocket;
+
+/// Statically dispatches Gateway execution for comptime `protocol` ("http" or "websocket").
+pub fn serve(
+    gpa: @import("std").mem.Allocator,
+    listen_cfg: types_mod.ListenConfig,
+    comptime protocol: []const u8,
+    http_cfg: http1_mod.Http1Config,
+) !void {
+    if (comptime @import("std").mem.eql(u8, protocol, "websocket")) {
+        return websocket.serveHttpAdapter(gpa, listen_cfg, http_cfg);
+    }
+
+    return http1_mod.serveHttp(gpa, listen_cfg, http_cfg);
+}

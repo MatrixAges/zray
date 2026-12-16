@@ -5,6 +5,7 @@ import checkRouting from './routing.ts'
 import checkState from './state.ts'
 import checkBody from './body.ts'
 import checkConcurrency from './concurrency.ts'
+import checkWebSocket from './websocket.ts'
 
 const application = createApplication({
     compiler: resolve(process.argv[2]),
@@ -85,6 +86,10 @@ try {
             secondary: { value: 100, history: [80], label: 'other' }
         })
     })
+
+    await gateway.stop()
+    gateway = await application.start('ws.gateway.rx')
+    await checkWebSocket({ gateway, check })
 
     console.log(`Gateway applications: ${checks} checks passed`)
 } finally {

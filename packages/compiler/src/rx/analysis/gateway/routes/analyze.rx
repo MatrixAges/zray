@@ -21,12 +21,15 @@
         <Return value={$ctx.reject} />
     </If>
 
-    <If on={$in.protocol.isNotNull && $in.protocol != "http"}>
+    <If
+        on={$in.protocol.isNotNull && $in.protocol != "http" &&
+            $in.protocol != "websocket"}
+    >
         <Call
             fn="reject"
             in={[
                 $in.root,
-                "Gateway execution analysis currently supports HTTP only",
+                "Gateway execution analysis currently supports HTTP and WebSocket",
                 "protocol",
                 $ctx.owner,
                 $in.layout

@@ -766,3 +766,7 @@ test "LimitedAllocator enforces quota and restores usage on shrink and free" {
 
     try std.testing.expectEqual(@as(usize, 56), limited.used);
 }
+
+comptime {
+    _ = @import("websocket_test.zig");
+}

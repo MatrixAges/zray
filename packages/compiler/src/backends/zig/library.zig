@@ -579,7 +579,7 @@ pub const InitializerPublication = struct {
 pub const Gateway = struct {
     const generating = @import("genz");
     const File = modules.File;
-    pub const Options = struct { routes: []const Route, listen: []const u8, max_header_bytes: u32, max_body_bytes: u32 };
+    pub const Options = struct { routes: []const Route, listen: []const u8, protocol: []const u8 = "http", max_header_bytes: u32, max_body_bytes: u32 };
     pub const Route = generating.gateway.Route;
     const RouteError = HostError || error{MissingGatewayService};
 
@@ -666,6 +666,7 @@ pub const Gateway = struct {
             .facade_count = facades.len,
             .routes = try zx.columns.bridge(@FieldType(Request, "routes"), scratch.allocator(), options.routes),
             .listen = options.listen,
+            .protocol = options.protocol,
             .max_header_bytes = options.max_header_bytes,
             .max_body_bytes = options.max_body_bytes,
             .uses_standard = true,

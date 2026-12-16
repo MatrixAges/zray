@@ -17,7 +17,8 @@ import {
     main_name,
     max_body_bytes_name,
     max_header_bytes_name,
-    serve_http_name,
+    protocol_name,
+    serve_name,
     state_name,
     user_ctx_name,
     zxc_standard_name
@@ -101,8 +102,16 @@ export default function (in: Input): Output {
         ]
     })
 
-    const dispatch_fn = path({
+    const protocol_val = path({
         state: body_limit.state,
+        path: [
+            application_name,
+            protocol_name
+        ]
+    })
+
+    const dispatch_fn = path({
+        state: protocol_val.state,
         path: [dispatch_request_name]
     })
 
@@ -159,11 +168,12 @@ export default function (in: Input): Output {
             application_name,
             zxc_standard_name,
             gateway_name,
-            serve_http_name
+            serve_name
         ],
         arguments: [
             dispatch_fn.state.symbols.gpa,
             listen_cfg.id,
+            protocol_val.id,
             http_cfg.id
         ],
         fallible: true
