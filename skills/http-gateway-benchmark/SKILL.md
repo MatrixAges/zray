@@ -18,30 +18,33 @@ description: 对 zray HTTP Gateway 与原生 Zig std.http.Server、http.zig、za
 基准脚本位于本 skill 的 `scripts/run_bench.py`（纯 Python 3 标准库，无第三方依赖）。先把 `skill_dir` 设为当前 `SKILL.md` 所在目录：
 
 ```bash
-# 1) 非流水线基准（--suite 可选 micro | business | large | all）
+# 1) 自适应上限探测（推荐，自动爬坡寻顶至饱和/性能降速/错误拐点/OS FD 极限，不做固定低并发点测）
 python3 "$skill_dir/scripts/run_bench.py" \
   --manifest /path/to/scratch/servers.json \
   --suite business \
-  --out /path/to/scratch/results/business.json \
-  --markdown /path/to/scratch/results/business.md \
-  --duration 5 \
-  --warmup 2 \
-  --runs 3 \
-  --concurrencies 64,256,512 \
+  --ramp --ramp-start 16 --ramp-factor 2 --ramp-max 16384 \
+  --out /path/to/scratch/results/business_ceiling.json \
+  --markdown /path/to/scratch/results/business_ceiling.md \
+  --duration 5 --warmup 2 --runs 3 \
   --client-threads 4
 
-# 2) HTTP/1.1 Pipeline 极限吞吐模式（跳过 oha，专注剥离 loopback RTT 的服务端纯 CPU 天花板）
+# 2) HTTP/1.1 Pipeline 深度 + 并发二维上限扫描（剥离 RTT，测纯 CPU/系统调用极限天花板）
 python3 "$skill_dir/scripts/run_bench.py" \
   --manifest /path/to/scratch/servers.json \
-  --out /path/to/scratch/results/pipeline16.json \
-  --markdown /path/to/scratch/results/pipeline16.md \
+  --ramp --ramp-start 32 --ramp-factor 2 \
+  --pipeline-ramp 8,16,32,64 \
   --skip-oha \
-  --wrk-pipeline 16 \
-  --duration 5 \
-  --warmup 2 \
-  --runs 3 \
-  --concurrencies 64,256 \
-  --client-threads 4
+  --duration 5 --warmup 2 --runs 3 \
+  --client-threads 4 \
+  --out /path/to/scratch/results/pipe_ceiling.json \
+  --markdown /path/to/scratch/results/pipe_ceiling.md
+
+# 3) 最大并发 Keep-Alive 长连接容量上限探测（逐步建连 + 活性检查 + 每连接内存统计）
+python3 "$skill_dir/scripts/conn_ceiling.py" \
+  --bin /path/to/server_zray \
+  --port 18086 \
+  --start 1000 --step-factor 1.5 --max-conns 65536 --max-rss-mb 2048 \
+  --out /path/to/scratch/results/conn_ceiling.json
 ```
 
 ### `servers.json` 清单格式
@@ -103,7 +106,7 @@ python3 "$skill_dir/scripts/run_bench.py" \
 - **macOS / BSD**：`kqueue` 多反应堆（主接收轮询分发 + 每工作线程独立 `kqueue`）。
 - **Linux**：**`io_uring` 优先**（批提交与注册缓冲）+ **`epoll` 自动运行期降级备选**（在容器禁用 `io_uring` 返回 `ENOSYS`/`EPERM` 时无感切回 `epoll` + `SO_REUSEPORT`）。
 - **Windows**：**以 `IOCP`（`AcceptEx` + 完成端口）为基石，优先评估/启用 Winsock `RIO`（Registered I/O）**，并在 GitHub Actions `windows-latest` runner 上通过 `RIO` vs 标准重叠 `WSARecv`/`WSASend` IOCP 的 A/B 实测决定默认快路径。
-- **GitHub Actions CI 接入蓝图**：测试与压测分离为两条独立工作流——`.github/workflows/gateway-test.yml`（快速运行 `zig build test` + `scripts/test_reactor.py`，仅做正确性验证）与 `.github/workflows/gateway-bench.yml`（纯手动 `workflow_dispatch` 触发，调用 `scripts/run_ci_bench.py` 在 `ubuntu-24.04` / `ubuntu-24.04-arm` / `windows-2025` / `macos-15` 跑完整三档对比，避免日常开发频繁耗时跑压测）。
+- **GitHub Actions CI 接入蓝图**：测试与压测分离为两条独立工作流——`.github/workflows/gateway-test.yml`（快速运行 `zig build test` + `scripts/test_reactor.py`，仅做正确性验证）与 `.github/workflows/gateway-bench.yml`（纯手动 `workflow_dispatch` 触发，默认 `--mode ceiling` 调用 `scripts/run_ci_bench.py` 在 `ubuntu-24.04` / `ubuntu-24.04-arm` / `windows-2025` / `macos-15` 执行自适应爬坡上限探测与连接容量寻顶，避免日常开发频繁耗时跑压测）。
 
 ### 原生反应器测试与 CI 一键执行
 
@@ -117,10 +120,11 @@ python3 "$skill_dir/scripts/test_reactor.py" \
   --reactor "$skill_dir/native_reactor/zig-out/bin/zray_reactor" \
   --baseline "$skill_dir/native_reactor/zig-out/bin/zig_std_baseline"
 
-# 3. 三档全量对比基准
+# 3. 三档吞吐/带宽/流水线/并发连接容量 全量上限探测（默认 --mode ceiling）
 python3 "$skill_dir/scripts/run_ci_bench.py" \
   --reactor "$skill_dir/native_reactor/zig-out/bin/zray_reactor" \
   --baseline "$skill_dir/native_reactor/zig-out/bin/zig_std_baseline" \
+  --mode ceiling \
   --out-json /tmp/ci_bench.json \
   --out-md /tmp/ci_bench.md
 ```
@@ -130,6 +134,6 @@ python3 "$skill_dir/scripts/run_ci_bench.py" \
 详细方法学、CPU 核数配比与 macOS 环回调优注意事项见 [基准测试方法学](references/methodology.md)。执行前务必确认：
 
 1. **无后台构建竞争 CPU**：测试前检查 `ps aux | grep -E "zig|zxc"`，确保无并行编译/全量测试占核。
-2. **文件描述符上限**：脚本自动提升 `RLIMIT_NOFILE` 至 `>= 16384`，避免高并发 `c=1024` 出现客户端或服务端 `EMFILE`。
+2. **文件描述符上限**：脚本自动提升 `RLIMIT_NOFILE` 至 `>= 65536`（`conn_ceiling.py` 尝试拉至 `131072`），并对压测并发上限按 `nofile // 3` 自适应防自锁。
 3. **协议字节完全一致**：所有对比服务端必须返回相同状态码、`Content-Type: application/json` 与逐字节一致的响应体（含 JSON 字段顺序）。
 4. **明确披露环境差异**：如同一框架使用不同 Zig 版本、或 macOS 上 `kqueue` 与 Linux `io_uring` 的架构差异，必须在报告中明示。

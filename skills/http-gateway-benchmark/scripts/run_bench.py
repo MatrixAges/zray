@@ -414,9 +414,128 @@ def aggregate_runs(runs: list[dict[str, Any]]) -> dict[str, Any]:
         "rps_runs": [round(v, 2) for v in rps_vals],
         "bw_mb_s_median": float(med_run.get("bw_mb_s", 0.0)),
         "errors_total": sum(r["errors"] for r in runs),
+        "total_reqs_sum": sum(int(r.get("total_reqs", 0)) for r in runs),
         "median_run_latency_ms": med_run["latency_ms"],
         "runs": runs,
     }
+
+
+def make_wrk_lua(pipeline_depth: int) -> str:
+    import tempfile
+
+    fd, lua_path = tempfile.mkstemp(prefix=f"wrk_pipe_{pipeline_depth}_", suffix=".lua")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(
+            "function init(args)\n"
+            "  local r = {}\n"
+            f"  for i = 1, {pipeline_depth} do\n"
+            "    r[i] = wrk.format()\n"
+            "  end\n"
+            "  req = table.concat(r)\n"
+            "end\n"
+            "function request()\n"
+            "  return req\n"
+            "end\n"
+        )
+    return lua_path
+
+
+def run_adaptive_ramp(
+    step_fn: Any,
+    ramp_start: int,
+    ramp_max: int,
+    ramp_factor: float,
+    effective_max_c: int,
+    duration_s: int,
+    runs: int,
+    p99_limit_ms: float,
+    error_rate_stop: float,
+    pipeline_depth: int = 1,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    scen_map: dict[str, Any] = {}
+    conc = max(1, ramp_start)
+    best_rps = 0.0
+    best_bw = 0.0
+    best_at_c = conc
+    best_p99 = 0.0
+    zero_err_rps = 0.0
+    zero_err_bw = 0.0
+    zero_err_at_c = 0
+    sustain_rps = 0.0
+    sustain_at_c = 0
+    breaking_at_c: int | None = None
+    flat_steps = 0
+    steps_count = 0
+    stop_reason = "max_cap_reached"
+    max_tested_c = conc
+
+    while True:
+        agg = step_fn(conc)
+        steps_count += 1
+        max_tested_c = conc
+        key = str(conc) if pipeline_depth <= 1 else f"p{pipeline_depth}_c{conc}"
+        scen_map[key] = agg
+
+        rps = float(agg["rps_median"])
+        bw = float(agg["bw_mb_s_median"])
+        errs = int(agg["errors_total"])
+        p99 = float(agg.get("median_run_latency_ms", {}).get("p99", 0.0))
+        est_reqs = max(1, int(agg.get("total_reqs_sum", 0)) or int(rps * duration_s * runs))
+        error_rate = errs / est_reqs
+
+        if rps > best_rps:
+            best_rps = rps
+            best_bw = bw
+            best_at_c = conc
+            best_p99 = p99
+            flat_steps = 0
+        elif best_rps > 0.0 and (rps - best_rps) / best_rps < 0.03:
+            flat_steps += 1
+
+        if errs == 0 and rps > zero_err_rps:
+            zero_err_rps = rps
+            zero_err_bw = bw
+            zero_err_at_c = conc
+        if errs == 0 and p99 <= p99_limit_ms and rps > sustain_rps:
+            sustain_rps = rps
+            sustain_at_c = conc
+        if breaking_at_c is None and (errs > 0 or (steps_count >= 2 and best_rps > 0.0 and rps < best_rps * 0.85)):
+            breaking_at_c = conc
+
+        if error_rate > error_rate_stop or errs >= 50:
+            stop_reason = "error_threshold"
+            break
+        if steps_count >= 2 and best_rps > 0.0 and rps < best_rps * 0.88:
+            stop_reason = "degraded"
+            break
+        if flat_steps >= 2 and conc >= 64:
+            stop_reason = "saturated"
+            break
+
+        next_c = int(round(conc * ramp_factor))
+        if next_c <= conc:
+            next_c = conc + 1
+        if next_c > effective_max_c:
+            stop_reason = "os_fd_limit" if effective_max_c < ramp_max else "max_cap_reached"
+            break
+        conc = next_c
+
+    ceiling = {
+        "peak_rps": round(best_rps, 2),
+        "peak_bw_mb_s": round(best_bw, 2),
+        "peak_at_c": best_at_c,
+        "peak_p99_ms": round(best_p99, 2),
+        "peak_pipeline": pipeline_depth,
+        "zero_err_max_rps": round(zero_err_rps, 2),
+        "zero_err_max_bw_mb_s": round(zero_err_bw, 2),
+        "zero_err_at_c": zero_err_at_c,
+        "sustainable_rps": round(sustain_rps, 2),
+        "sustainable_at_c": sustain_at_c,
+        "breaking_at_c": breaking_at_c,
+        "max_tested_c": max_tested_c,
+        "stop_reason": stop_reason,
+    }
+    return scen_map, ceiling
 
 
 def benchmark_server(
@@ -431,6 +550,14 @@ def benchmark_server(
     skip_oha: bool,
     skip_wrk: bool,
     wrk_pipeline: int,
+    ramp: bool = False,
+    ramp_start: int = 16,
+    ramp_max: int = 16384,
+    ramp_factor: float = 2.0,
+    p99_limit_ms: float = 100.0,
+    error_rate_stop: float = 0.01,
+    pipeline_ramp: list[int] | None = None,
+    effective_max_c: int = 16384,
 ) -> dict[str, Any]:
     host = srv.get("host", "127.0.0.1")
     port = int(srv["port"])
@@ -444,7 +571,7 @@ def benchmark_server(
     rss_samples: list[int] = []
     stop_rss = threading.Event()
     rss_thread: threading.Thread | None = None
-    lua_path: str | None = None
+    lua_paths: list[str] = []
 
     try:
         wait_port_ready(host, port, proc)
@@ -454,6 +581,7 @@ def benchmark_server(
         rss_thread.start()
 
         oha_results: dict[str, dict[str, Any]] = {}
+        oha_ceilings: dict[str, dict[str, Any]] = {}
         if not skip_oha:
             for sc in scenarios:
                 scen_name = sc["name"]
@@ -462,51 +590,99 @@ def benchmark_server(
                 body = expected[sc["body_key"]] if "body_key" in sc else None
                 body_file = str(expected[sc["body_file_key"]]) if "body_file_key" in sc else None
                 ctype = "application/json" if method == "POST" else None
-                scen_map: dict[str, Any] = {}
-                for conc in concurrencies:
+
+                def run_oha_conc(conc: int) -> dict[str, Any]:
                     print(f"[{srv['name']}] oha {scen_name} c={conc}: warmup {warmup_s}s + {runs}x{duration_s}s", file=sys.stderr, flush=True)
                     if warmup_s > 0:
                         _ = run_oha_once(url, conc, warmup_s, method=method, body=body, body_file=body_file, content_type=ctype)
-                    trial_list = []
-                    for _ in range(runs):
-                        trial_list.append(run_oha_once(url, conc, duration_s, method=method, body=body, body_file=body_file, content_type=ctype))
-                    scen_map[str(conc)] = aggregate_runs(trial_list)
-                oha_results[scen_name] = scen_map
+                    trial_list = [
+                        run_oha_once(url, conc, duration_s, method=method, body=body, body_file=body_file, content_type=ctype)
+                        for _ in range(runs)
+                    ]
+                    return aggregate_runs(trial_list)
+
+                if ramp:
+                    scen_map, ceiling = run_adaptive_ramp(
+                        run_oha_conc,
+                        ramp_start=ramp_start,
+                        ramp_max=ramp_max,
+                        ramp_factor=ramp_factor,
+                        effective_max_c=effective_max_c,
+                        duration_s=duration_s,
+                        runs=runs,
+                        p99_limit_ms=p99_limit_ms,
+                        error_rate_stop=error_rate_stop,
+                    )
+                    oha_results[scen_name] = scen_map
+                    oha_ceilings[scen_name] = ceiling
+                else:
+                    scen_map = {str(conc): run_oha_conc(conc) for conc in concurrencies}
+                    oha_results[scen_name] = scen_map
 
         wrk_results: dict[str, dict[str, Any]] = {}
+        wrk_ceilings: dict[str, dict[str, Any]] = {}
         if not skip_wrk:
-            if wrk_pipeline > 1:
-                import tempfile
-                fd, lua_path = tempfile.mkstemp(prefix="wrk_pipe_", suffix=".lua")
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                    fh.write(
-                        "function init(args)\n"
-                        "  local r = {}\n"
-                        f"  for i = 1, {wrk_pipeline} do\n"
-                        "    r[i] = wrk.format()\n"
-                        "  end\n"
-                        "  req = table.concat(r)\n"
-                        "end\n"
-                        "function request()\n"
-                        "  return req\n"
-                        "end\n"
-                    )
+            pipe_depths = list(pipeline_ramp) if pipeline_ramp else [wrk_pipeline]
             wrk_scenarios = [sc for sc in scenarios if sc.get("wrk") == "1"]
-            if wrk_pipeline > 1:
+            if len(pipe_depths) > 1 or pipe_depths[0] > 1:
                 wrk_scenarios = wrk_scenarios[:1]
             for sc in wrk_scenarios:
                 scen_name = sc["name"]
                 url = f"http://{host}:{port}{sc['path']}"
-                scen_map = {}
-                for conc in concurrencies:
-                    print(f"[{srv['name']}] wrk {scen_name} pipe={wrk_pipeline} t={client_threads} c={conc} d={duration_s}s", file=sys.stderr, flush=True)
-                    if warmup_s > 0:
-                        _ = run_wrk_once(url, client_threads, conc, warmup_s, wrk_pipeline, lua_path)
-                    trial_list = []
-                    for _ in range(runs):
-                        trial_list.append(run_wrk_once(url, client_threads, conc, duration_s, wrk_pipeline, lua_path))
-                    scen_map[str(conc)] = aggregate_runs(trial_list)
-                wrk_results[scen_name] = scen_map
+                combined_map: dict[str, Any] = {}
+                best_depth_ceiling: dict[str, Any] | None = None
+                prev_depth_rps = 0.0
+                flat_depths = 0
+
+                for depth in pipe_depths:
+                    lua_path = make_wrk_lua(depth) if depth > 1 else None
+                    if lua_path:
+                        lua_paths.append(lua_path)
+
+                    def run_wrk_conc(conc: int, d: int = depth, lp: str | None = lua_path) -> dict[str, Any]:
+                        print(f"[{srv['name']}] wrk {scen_name} pipe={d} t={client_threads} c={conc} d={duration_s}s", file=sys.stderr, flush=True)
+                        if warmup_s > 0:
+                            _ = run_wrk_once(url, client_threads, conc, warmup_s, d, lp)
+                        trial_list = [
+                            run_wrk_once(url, client_threads, conc, duration_s, d, lp)
+                            for _ in range(runs)
+                        ]
+                        return aggregate_runs(trial_list)
+
+                    if ramp:
+                        depth_map, depth_ceil = run_adaptive_ramp(
+                            run_wrk_conc,
+                            ramp_start=ramp_start,
+                            ramp_max=ramp_max,
+                            ramp_factor=ramp_factor,
+                            effective_max_c=effective_max_c,
+                            duration_s=duration_s,
+                            runs=runs,
+                            p99_limit_ms=p99_limit_ms,
+                            error_rate_stop=error_rate_stop,
+                            pipeline_depth=depth if len(pipe_depths) > 1 else 1,
+                        )
+                        combined_map.update(depth_map)
+                        if best_depth_ceiling is None or depth_ceil["peak_rps"] > best_depth_ceiling["peak_rps"]:
+                            best_depth_ceiling = depth_ceil
+                        if prev_depth_rps > 0.0:
+                            if depth_ceil["peak_rps"] < prev_depth_rps * 0.90:
+                                break
+                            if (depth_ceil["peak_rps"] - prev_depth_rps) / prev_depth_rps < 0.03:
+                                flat_depths += 1
+                                if flat_depths >= 1 and depth >= 16:
+                                    break
+                            else:
+                                flat_depths = 0
+                        prev_depth_rps = max(prev_depth_rps, depth_ceil["peak_rps"])
+                    else:
+                        for conc in concurrencies:
+                            key = str(conc) if len(pipe_depths) == 1 else f"p{depth}_c{conc}"
+                            combined_map[key] = run_wrk_conc(conc)
+
+                wrk_results[scen_name] = combined_map
+                if best_depth_ceiling is not None:
+                    wrk_ceilings[scen_name] = best_depth_ceiling
 
         return {
             "name": srv["name"],
@@ -525,10 +701,15 @@ def benchmark_server(
             },
             "oha": oha_results,
             "wrk": wrk_results,
+            "ceilings": {
+                "oha": oha_ceilings,
+                "wrk": wrk_ceilings,
+            },
         }
     finally:
-        if lua_path and os.path.exists(lua_path):
-            os.unlink(lua_path)
+        for lp in lua_paths:
+            if os.path.exists(lp):
+                os.unlink(lp)
         stop_rss.set()
         if rss_thread is not None:
             rss_thread.join(timeout=2)
@@ -538,7 +719,14 @@ def benchmark_server(
 
 def render_markdown(report: dict[str, Any]) -> str:
     env = report["environment"]
-    concurrencies = report["config"]["concurrencies"]
+    cfg = report["config"]
+    concurrencies = cfg["concurrencies"]
+    is_ramp = bool(cfg.get("ramp"))
+    proto_line = (
+        f"- **Protocol**: warmup `{cfg['warmup_s']}s`, `{cfg['runs']}x{cfg['duration_s']}s`, "
+        + (f"adaptive ramp `start={cfg.get('ramp_start')}, factor={cfg.get('ramp_factor')}, max={cfg.get('effective_max_c')}`" if is_ramp else f"concurrencies `{concurrencies}`")
+        + f", client threads `{cfg['client_threads']}`"
+    )
     lines: list[str] = [
         "# HTTP Gateway Benchmark Summary",
         "",
@@ -546,7 +734,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- **CPU**: `{env['cpu_brand']}` (`{env['ncpu']}` cores, `{env['ram_gb']} GB` RAM)",
         f"- **OS**: `{env['os']}` | `somaxconn={env['somaxconn']}` | `nofile={env['nofile']}` | `loadavg={env['loadavg']}`",
         f"- **Load Tools**: `{env['oha_version']}` | `{env['wrk_version']}`",
-        f"- **Protocol**: warmup `{report['config']['warmup_s']}s`, `{report['config']['runs']}x{report['config']['duration_s']}s`, concurrencies `{concurrencies}`, client threads `{report['config']['client_threads']}`",
+        proto_line,
         "",
         "## Server Inventory",
         "",
@@ -558,11 +746,38 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"| `{s['name']}` ({s['label']}) | `{s['zig_version']}` | {s['binary_bytes']:,} B | {s['rss_mb']['peak']:.2f} MB | {s['notes']} |"
         )
 
-    scen_names = [sc["name"] for sc in resolve_scenarios(report["config"].get("suite", "micro"))]
+    scen_names = [sc["name"] for sc in resolve_scenarios(cfg.get("suite", "micro"))]
+    if is_ramp:
+        for tool_key in ("oha", "wrk"):
+            if (tool_key == "oha" and cfg.get("skip_oha")) or (tool_key == "wrk" and cfg["skip_wrk"]):
+                continue
+            lines.extend(["", f"## {tool_key.upper()} Ceiling Discovery Summary"])
+            for scen in scen_names:
+                if not any(s.get("ceilings", {}).get(tool_key, {}).get(scen) for s in report["servers"]):
+                    continue
+                lines.extend(["", f"### `{scen}`", ""])
+                lines.extend([
+                    "| Server | Peak RPS @ c | Zero-Err Max @ c | Peak MB/s | Sustain RPS (<=p99) | Breaking @ c | Stop Reason | Peak RSS |",
+                    "| :--- | ---: | ---: | ---: | ---: | ---: | :--- | ---: |",
+                ])
+                for s in report["servers"]:
+                    c = s.get("ceilings", {}).get(tool_key, {}).get(scen, {})
+                    if not c:
+                        continue
+                    pipe_tag = f" p={c['peak_pipeline']}" if int(c.get("peak_pipeline", 1)) > 1 else ""
+                    brk = f"c={c['breaking_at_c']}" if c.get("breaking_at_c") else "none"
+                    lines.append(
+                        f"| `{s['name']}` | **{c['peak_rps']:,.0f}** @ c={c['peak_at_c']}{pipe_tag} | "
+                        f"{c['zero_err_max_rps']:,.0f} @ c={c['zero_err_at_c']} | {c['peak_bw_mb_s']:.1f} | "
+                        f"{c['sustainable_rps']:,.0f} | {brk} | `{c['stop_reason']}` | {s['rss_mb']['peak']:.2f} MB |"
+                    )
+        lines.append("")
+        return "\n".join(lines)
+
     for tool_key in ("oha", "wrk"):
-        if tool_key == "oha" and report["config"].get("skip_oha"):
+        if tool_key == "oha" and cfg.get("skip_oha"):
             continue
-        if tool_key == "wrk" and report["config"]["skip_wrk"]:
+        if tool_key == "wrk" and cfg["skip_wrk"]:
             continue
         lines.extend(["", f"## {tool_key.upper()} Results (Median RPS / MB/s / p99 ms / Errors)"])
         for scen in scen_names:
@@ -598,7 +813,14 @@ def main() -> int:
     parser.add_argument("--duration", type=int, default=8, help="Duration seconds per measured run")
     parser.add_argument("--warmup", type=int, default=2, help="Warmup seconds before each concurrency level")
     parser.add_argument("--runs", type=int, default=3, help="Measured runs per configuration")
-    parser.add_argument("--concurrencies", default="64,256,1024", help="Comma-separated concurrency levels")
+    parser.add_argument("--concurrencies", default="64,256,1024", help="Comma-separated fixed concurrency levels")
+    parser.add_argument("--ramp", action="store_true", help="Enable adaptive saturation / ceiling ramp")
+    parser.add_argument("--ramp-start", type=int, default=16, help="Starting concurrency when --ramp is set")
+    parser.add_argument("--ramp-max", type=int, default=16384, help="Hard concurrency cap when --ramp is set")
+    parser.add_argument("--ramp-factor", type=float, default=2.0, help="Geometric multiplier per ramp step")
+    parser.add_argument("--p99-limit-ms", type=float, default=100.0, help="p99 SLO ms for sustainable RPS metric")
+    parser.add_argument("--error-rate-stop", type=float, default=0.01, help="Stop ramping when error rate exceeds threshold")
+    parser.add_argument("--pipeline-ramp", default="", help="Comma-separated wrk pipeline depths to sweep (e.g. 8,16,32,64)")
     parser.add_argument("--client-threads", type=int, default=4, help="Client worker threads for wrk")
     parser.add_argument("--skip-oha", action="store_true", help="Skip oha runs")
     parser.add_argument("--skip-wrk", action="store_true", help="Skip wrk cross-check runs")
@@ -612,9 +834,11 @@ def main() -> int:
         print("[warn] wrk not found in PATH; auto-skipping wrk cross-check", file=sys.stderr, flush=True)
         args.skip_wrk = True
 
-    nofile_soft, nofile_hard = raise_nofile_limit(16384)
+    nofile_soft, nofile_hard = raise_nofile_limit(65536)
+    effective_max_c = min(args.ramp_max, max(args.ramp_start, nofile_soft // 3)) if nofile_soft > 0 else args.ramp_max
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
     concurrencies = [int(x.strip()) for x in args.concurrencies.split(",") if x.strip()]
+    pipeline_ramp = [int(x.strip()) for x in args.pipeline_ramp.split(",") if x.strip()]
     only_set = {x.strip() for x in args.only.split(",") if x.strip()}
 
     servers = [s for s in manifest["servers"] if not only_set or s["name"] in only_set]
@@ -637,6 +861,14 @@ def main() -> int:
             skip_oha=args.skip_oha,
             skip_wrk=args.skip_wrk,
             wrk_pipeline=args.wrk_pipeline,
+            ramp=args.ramp,
+            ramp_start=args.ramp_start,
+            ramp_max=args.ramp_max,
+            ramp_factor=args.ramp_factor,
+            p99_limit_ms=args.p99_limit_ms,
+            error_rate_stop=args.error_rate_stop,
+            pipeline_ramp=pipeline_ramp or None,
+            effective_max_c=effective_max_c,
         )
         results.append(res)
 
@@ -649,6 +881,14 @@ def main() -> int:
             "warmup_s": args.warmup,
             "runs": args.runs,
             "concurrencies": concurrencies,
+            "ramp": args.ramp,
+            "ramp_start": args.ramp_start,
+            "ramp_max": args.ramp_max,
+            "effective_max_c": effective_max_c,
+            "ramp_factor": args.ramp_factor,
+            "p99_limit_ms": args.p99_limit_ms,
+            "error_rate_stop": args.error_rate_stop,
+            "pipeline_ramp": pipeline_ramp,
             "client_threads": args.client_threads,
             "skip_oha": args.skip_oha,
             "skip_wrk": args.skip_wrk,

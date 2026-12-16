@@ -45,7 +45,7 @@
 
 ## 3. 分阶段实施路线（`GW-1` – `GW-6`）
 
-> **三端 GitHub Actions 验收门禁（测试与 Benchmark 分开、整段实现后一次性运行）**：由于 CI 跑完三档压测耗时较长，将工作流拆分为独立的两条——**`gateway-test.yml`（快速功能与协议测试）**与 **`gateway-bench.yml`（按需手动触发的纯基准压测）**。开发过程中先在本地完成实现、三端交叉编译检查与 macOS 测试；**每大段完整实现收口后再一次性通过 Actions 在 Linux（`ubuntu-24.04` / `ubuntu-24.04-arm`，`io_uring` + `epoll`）与 Windows（`windows-2025`，`RIO` + `IOCP`）跑完一次完整测试与一次完整 Benchmark**（避免反复跑耗时压测拖慢开发）。
+> **三端 GitHub Actions 验收门禁（测试与 Benchmark 分开、整段实现后一次性上限寻顶）**：由于 CI 跑完压测耗时较长，将工作流拆分为独立的两条——**`gateway-test.yml`（快速功能与协议测试）**与 **`gateway-bench.yml`（仅 `workflow_dispatch` 按需触发的自适应上限探测基准）**。开发过程中先在本地完成实现、三端交叉编译检查与 macOS 测试；**每大段完整实现收口后再一次性通过 Actions 在 Linux（`ubuntu-24.04` / `ubuntu-24.04-arm`，`io_uring` + `epoll`）与 Windows（`windows-2025`，`RIO` + `IOCP`）跑完一次完整测试与一次完整上限探测 Benchmark**（并发与流水线自动爬坡至饱和/降速/错误拐点，叠加最大并发连接容量寻顶，完整刻画各协议极限天花板与单连接内存上限）。
 
 - **`GW-1`**：在 `skills/http-gateway-benchmark/native_reactor/` 落地完整的三端（Linux `io_uring`/`epoll`、Windows `RIO`/`IOCP`、macOS `kqueue`）纯 Zig 实现、协议单元测试与 `zig_std_baseline` 基准服务，通过 `.github/workflows/http-gateway-bench.yml` 在 GitHub Actions（`ubuntu-24.04`、`ubuntu-24.04-arm`、`windows-2025`、`macos-15`）完成自动化功能/压测与 A/B 实测。
 - **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。

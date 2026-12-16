@@ -25,7 +25,14 @@
 1. **串行启停**：同一时间只启动一个待测服务进程，启动后先轮询 TCP 端口就绪，再使用 `GET /plaintext`、`GET /json`、`POST /echo` 验证 HTTP `200` 与响应体逐字节一致。
 2. **预热（Warmup）**：每个压测档位前先跑一轮 `2s` 预热，使线程/连接池、内存分配器与 CPU 睿频进入稳态，不计入成绩。
 3. **多轮中位数**：每个并发档位连续跑 `3` 轮正式测量（建议每轮 `8s–10s`），统计 **Median RPS**、**Min–Max**、**p50 / p95 / p99 / p99.9 延迟** 以及 **Non-2xx / Error 计数**。
-4. **双压测器交叉验证与 Pipeline 极限模式**：使用 `oha` 获取完整 JSON 分位统计（注意 `oha` 在固定时长 `-z` 结束时会主动 cancel 正在进行的 `c` 个请求并记入 `errorDistribution["aborted due to deadline"]`，这属于客户端正常收尾而非服务端错误，脚本已将其剔除出 `errors` 计数），同时使用 `wrk` 对 `plaintext` 与 `json_get` 做峰值吞吐复核。由于 macOS 本机环回非流水线压测约在 200k–230k RPS 处触及内核 TCP RTT 天花板，必须追加 `--wrk-pipeline 16` 对比才能拉出框架之间的真实 CPU/系统调用差距。
+4. **上限探测（Ceiling Discovery `--ramp` / `conn_ceiling.py`，核心准则）**：**基准测试的核心目的是探测系统真实上限，而不是只跑固定低并发点测。** 启用 `--ramp` 后脚本从 `--ramp-start` 开始按 `--ramp-factor`（默认 `2x`）自动并发爬坡（同时可配 `--pipeline-ramp 8,16,32,64` 扫流水线深度），持续递增直至出现以下任一真实拐点才停止并如实报告 `stop_reason`：
+    - `saturated`：连续 2 档 RPS 提升 `< 3%`（已摸到纯吞吐/CPU 天花板）；
+    - `degraded`：吞吐相对峰值回落超过 `12%`（过载抖动拐点）；
+    - `error_threshold`：非 200 / 传输错误率超过 `--error-rate-stop`（暴露硬极限）；
+    - `os_fd_limit` / `max_cap_reached`：达到系统/安全上限。
+    - 必须同时输出 **峰值 RPS（`Peak RPS @ c`）**、**零错误最高上限（`Zero-Err Max @ c`）**、**满足延迟 SLO 的可持续吞吐（`Sustainable RPS <= p99`）**、**峰值带宽（`MB/s`）** 及 **拐点并发数（`Breaking @ c`）**。
+5. **最大并发连接容量上限探测（`conn_ceiling.py`）**：按波次逐步建立并校验真实 Keep-Alive 长连接（`1,000 -> 1,500 -> 2,250 ...`，每波抽样做活性请求并采样服务器 RSS），直到建连失败、`liveness_dropped` 或触及内存/FD 安全阈值，测出真实的 **最大可用连接数上限（`Max Verified Conns`）** 与 **单连接内存（`KB / Conn`）**。
+6. **双压测器交叉验证与 Pipeline 极限模式**：使用 `oha` 获取完整 JSON 分位统计（注意 `oha` 在固定时长 `-z` 结束时会主动 cancel 正在进行的 `c` 个请求并记入 `errorDistribution["aborted due to deadline"]`，这属于客户端正常收尾而非服务端错误，脚本已将其剔除出 `errors` 计数），同时使用 `wrk` 对 `plaintext` 与 `json_get` 做峰值吞吐复核。由于 macOS 本机环回非流水线压测约在 200k–230k RPS 处触及内核 TCP RTT 天花板，必须追加 `--pipeline-ramp 8,16,32,64` 扫描对比才能拉出框架之间的真实 CPU/系统调用天花板。
 
 ## 4. macOS 环回压测常见陷阱
 

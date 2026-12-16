@@ -1,11 +1,16 @@
 name: Gateway Cross-Platform Benchmarks
 
 on:
-    workflow_dispatch: {}
-    push:
-        paths:
-            - '.github/workflows/gateway-bench.yml'
-            - 'skills/http-gateway-benchmark/scripts/run_ci_bench.py'
+    workflow_dispatch:
+        inputs:
+            mode:
+                description: Benchmark mode (ceiling = adaptive ramp, fixed = static points)
+                required: false
+                default: ceiling
+                type: choice
+                options:
+                    - ceiling
+                    - fixed
 
 permissions:
     contents: read
@@ -118,6 +123,8 @@ jobs:
                           str(reactor_bin),
                           "--baseline",
                           str(baseline_bin),
+                          "--mode",
+                          "${{ inputs.mode || 'ceiling' }}",
                           "--out-json",
                           str(out_dir / "results.json"),
                           "--out-md",
