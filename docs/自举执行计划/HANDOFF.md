@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-467.md](waves/wave-467.md)：完成 `EU-3a`（为 `zxc-bootstrap` 与 `--report-unreferenced` 接入零依赖标准 `pkg.yaml` 加载器并过滤缓存目录，清理 `cli` 遗留 19 项未引用死代码，冷三阶段自编译 `stage2 == stage3` 逐字节一致，晋升 `w467-stage3` 为新 `stage0`，`verify_tier1` `12/12`、`test:rules` `49/49`、`REPO_RULES=PASS` `unref=0`）。
+- [wave-468.md](waves/wave-468.md)：完成 `EU-3b`（`packages/pkgs` 首批试点将 `build/source.json` 迁至标准 `pkg.yaml`，实测 `PARITY_EXACT=PASS`、冷生成 `0.11s`/`66.09 MB`、`cli` `18,990,192 B` `+0 B`，9 组包与发布套件、`49/49` 规则测试及 `unref=0` 全通过）。
 
 ## Next Queue
 
-1. **`EU-3b`（`packages/pkgs` 首批试点迁至标准 `pkg.yaml`）**：基于新 `stage0` (`w467-stage3`)，以标准 `pkg.yaml`（`exports` + `native_interfaces`）替代 [packages/pkgs/build/source.json](../../packages/pkgs/build/source.json)，验证构建耗时、RSS 与输出符号一致并全仓 `unref == 0`。
-2. **后续扩面**：`EU-3c`（`packages/cli` 与 `packages/compiler` 4 分区清单迁至标准 `pkg.yaml`）→ `EU-4`（测试夹具迁移与退役 `--manifest <*.json>`）→ `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
+1. **`EU-3c`（`packages/cli` 迁至标准 `pkg.yaml` → `packages/compiler`）**：参照 `pkgs` 试点，将 [packages/cli/build/source.json](../../packages/cli/build/source.json)（`52` 入口、`3` 包别名、`native_interfaces`）迁至标准 `pkg.yaml` 并验证 `cli` 构建/测试/符号/RSS 一致；随后迁移 `packages/compiler` 4 分区清单。
+2. **后续主线**：`EU-4`（测试夹具迁移与退役 `--manifest <*.json>`）→ `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。

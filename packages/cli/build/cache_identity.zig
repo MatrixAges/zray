@@ -51,7 +51,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     source(run, "file", "std/modules.json", standard.path("modules.json"));
     source(run, "directory", "std/interfaces", standard.path("interfaces"));
     source(run, "directory", "std/src/cli", standard.path("src/cli"));
-    source(run, "file", "pkgs/build/source.json", pkgs.path("build/source.json"));
+    source(run, "file", "pkgs/build/pkg.yaml", pkgs.path("build/pkg.yaml"));
 
     for ([_][]const u8{ "compiler", "core", "dsl", "lint", "genz", "pkgs", "napi" }) |name| {
         const dependency = if (std.mem.eql(u8, name, "compiler")) compiler else if (std.mem.eql(u8, name, "pkgs")) pkgs else if (std.mem.eql(u8, name, "lint"))

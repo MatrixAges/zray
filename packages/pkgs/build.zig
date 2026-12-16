@@ -44,7 +44,7 @@ pub fn build(b: *std.Build) void {
     run.setCwd(files.getDirectory());
     run.setEnvironmentVariable("ZXC_RESIDENT_GENERATOR", "0");
     run.addArg("--manifest");
-    run.addFileArg2(files.addCopyFile(b.path("build/source.json"), "manifest.json"), .{ .make_absolute = true });
+    run.addFileArg2(files.addCopyFile(b.path("build/pkg.yaml"), "pkg.yaml"), .{ .make_absolute = true });
 
     const generated = run.addOutputDirectoryArg("pkgs");
 
