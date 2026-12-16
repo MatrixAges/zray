@@ -288,6 +288,32 @@ def test_extra_protocols(reactor_bin: str, backend: str, workers: int, echo_payl
             stop_proc(proc)
 
 
+def test_pqc_security_modes(reactor_bin: str, workers: int) -> None:
+    p1 = free_port()
+    proc1, _, _ = start_and_wait_ready(
+        [reactor_bin, f"--port={p1}", f"--workers={workers}", "--security=pqc_envelope"], p1
+    )
+    try:
+        st, raw = http_call(p1, "POST", "/echo", b"plaintext")
+        assert st == 426 and raw.startswith(b"ZPQE"), f"pqc_envelope expected 426 ZPQE, got {st} {raw[:16]!r}"
+        print("  [PASS] live security=pqc_envelope rejected plaintext with 426 ZPQE alert", flush=True)
+    finally:
+        stop_proc(proc1)
+
+    p2 = free_port()
+    proc2, _, _ = start_and_wait_ready(
+        [reactor_bin, f"--port={p2}", f"--workers={workers}", "--security=tls_pqc_hybrid"], p2
+    )
+    try:
+        with socket.create_connection(("127.0.0.1", p2), timeout=5.0) as s:
+            s.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            resp = recv_until_close(s)
+        assert resp == bytes([0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x0A]), f"tls_pqc_hybrid unexpected alert: {resp!r}"
+        print("  [PASS] live security=tls_pqc_hybrid rejected plaintext with TLS 1.3 fatal alert", flush=True)
+    finally:
+        stop_proc(proc2)
+
+
 def default_backends() -> list[str]:
     sys_name = platform.system()
     if sys_name == "Linux":
@@ -364,6 +390,8 @@ def main() -> int:
     pqc_res = subprocess.run([args.reactor, "--pqc-bench"], capture_output=True, text=True, timeout=60, check=True)
     print(f"  {pqc_res.stdout.strip()}", flush=True)
     assert "PQC_BENCH " in pqc_res.stdout and "aegis256_mbps=" in pqc_res.stdout, f"unexpected --pqc-bench output: {pqc_res.stdout!r}"
+
+    test_pqc_security_modes(args.reactor, args.workers)
 
     print("[test_reactor] ALL BACKENDS & PROTOCOLS PASSED", flush=True)
     return 0
