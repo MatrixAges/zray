@@ -3,6 +3,7 @@ import { existsSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { test } from 'node:test'
 import { stringify } from 'yaml'
+import app_entry from './app_entry.ts'
 import createFixture from './fixture.ts'
 import { source } from './registry.ts'
 
@@ -10,25 +11,25 @@ for (const sample of [
     {
         name: 'transitive dependency is not a direct dependency',
         import: 'core',
-        entry: 'apps/left/main.zx',
+        directory: 'apps/left',
         diagnostic: 'ZX package is not declared in the project dependencies'
     },
     {
         name: 'workspace root does not inherit member dependencies',
         import: 'calc',
-        entry: 'main.zx',
+        directory: '.',
         diagnostic: 'ZX package is not declared in the project dependencies'
     },
     {
         name: 'relative import cannot cross workspace members',
         import: '../right/main',
-        entry: 'apps/left/main.zx',
+        directory: 'apps/left',
         diagnostic: 'file import crosses a package boundary; declare and import the package dependency'
     },
     {
         name: 'relative import cannot bypass installed archive boundary',
         import: null,
-        entry: 'apps/left/main.zx',
+        directory: 'apps/left',
         diagnostic: 'file import crosses a package boundary; declare and import the package dependency'
     }
 ]) {
@@ -50,9 +51,18 @@ for (const sample of [
                     realpathSync(join(fixture.project, 'apps/left')),
                     join(mapping.paths[target], 'main')
                 ).replaceAll('\\', '/')
-            writeFileSync(join(fixture.project, sample.entry), source(0, specifier))
+            writeFileSync(join(fixture.project, sample.directory, 'main.zx'), source(0, specifier))
+            if (sample.directory === '.') writeFileSync(join(fixture.project, 'main_entry.rx'), app_entry)
+
             const output = join(fixture.root, 'rejected-app')
-            const result = fixture.run(['build', sample.entry, '--mode', 'app', '--out', output])
+            const result = fixture.run([
+                'build',
+                join(sample.directory, 'main_entry.rx'),
+                '--mode',
+                'app',
+                '--out',
+                output
+            ])
 
             assert.equal(result.status, 1, result.stderr)
             assert.ok(result.stderr.includes(sample.diagnostic), result.stderr)
@@ -73,7 +83,7 @@ test('installed package scopes / explicit direct dependency grants access', () =
             stringify({
                 name: 'left',
                 version: '1.0.0',
-                exports: { '.': 'main.zx' },
+                entry: 'main_entry.rx',
                 dependencies: { calc: '^1.0.0', core: '^1.0.0' }
             })
         )

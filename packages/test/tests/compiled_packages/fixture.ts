@@ -35,6 +35,15 @@ export default function createFixture(
     cpSync(artifact, join(member, 'library.zxcir'))
     write('main.zx', source)
     write(
+        'main.rx',
+        `<Module>
+    <Call fn="main" in={$in} />
+
+    <Return value={$ctx.main} />
+</Module>
+`
+    )
+    write(
         'pkg.yaml',
         stringify({
             name: 'consumer',
@@ -58,8 +67,8 @@ export default function createFixture(
         )
     }
 
-    function build(extra: Array<string> = [], entry = 'main.zx') {
-        const result = spawnSync(executable, ['build', entry, '--mode', 'app', '--out', application, ...extra], {
+    function build(extra: Array<string> = []) {
+        const result = spawnSync(executable, ['build', 'main.rx', '--mode', 'app', '--out', application, ...extra], {
             cwd: root,
             env: environment,
             encoding: 'utf8',

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import appEntry from '../app_entry.ts'
 import checkBytes from './bytes.ts'
 import checkCollections from './collections.ts'
 import load from './load.ts'
@@ -23,7 +24,7 @@ function build(args: { source: string; name: string }): string {
     const output = join(root, `${name}.node`)
     const result = spawnSync(
         compiler,
-        ['build', join(project, source), '--host', 'node', '--optimize', optimize, '--out', output],
+        ['build', appEntry(project, source), '--host', 'node', '--optimize', optimize, '--out', output],
         { cwd: project, encoding: 'utf8', timeout: 180_000 }
     )
 

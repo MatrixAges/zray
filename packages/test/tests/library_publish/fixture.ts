@@ -16,6 +16,18 @@ export const public_exports = {
     './types': 'types.zx'
 }
 
+export function writeAppEntry(directory: string, fn = 'main'): void {
+    writeFileSync(
+        join(directory, `${fn}.rx`),
+        `<Module>
+    <Call fn="${fn}" in={$in} />
+
+    <Return value={$ctx.${fn}} />
+</Module>
+`
+    )
+}
+
 export function snapshot(directory: string): Record<string, string> {
     return Object.fromEntries(
         readdirSync(directory, { recursive: true, withFileTypes: true })

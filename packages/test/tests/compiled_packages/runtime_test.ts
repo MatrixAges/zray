@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import createFixture, { exports_map, mixed_artifact, program } from './fixture.ts'
+
+const executable = resolve(process.argv[2])
 
 test('compiled package public entries compose through exported type imports without sources', () => {
     const fixture = createFixture({
@@ -14,7 +17,19 @@ test('compiled package public entries compose through exported type imports with
         assert.deepEqual(readdirSync(fixture.member).sort(), ['library.zxcir', 'pkg.yaml'])
         const built = fixture.build(['--cache-stats'])
         assert.equal(built.status, 0, built.stderr)
-        assert.match(built.stderr, /compiled library inputs bypass semantic artifacts/)
+        assert.match(
+            built.stderr,
+            /zxc generation: generated=\d+ reused=\d+ loaded=\d+ written=\d+ discarded=0 io_errors=0/
+        )
+        const checked = spawnSync(executable, ['main.zx', '--out', join(fixture.root, 'main.zig'), '--cache-stats'], {
+            cwd: fixture.root,
+            env: { ...process.env, ZXC_CACHE_DIR: join(fixture.root, 'cache') },
+            encoding: 'utf8',
+            timeout: 180_000
+        })
+        assert.ifError(checked.error)
+        assert.equal(checked.status, 0, checked.stderr)
+        assert.match(checked.stderr, /compiled library inputs bypass semantic artifacts/)
 
         for (const input of [0, 1, 7, 123, 65535]) {
             const result = fixture.execute(input)
@@ -71,7 +86,7 @@ test('compiled RX exports reject ZX imports and preserve branch behavior when ca
 `
         )
 
-        const built = fixture.build([], 'main.rx')
+        const built = fixture.build()
         assert.equal(built.status, 0, built.stderr)
 
         for (const [input, expected] of [

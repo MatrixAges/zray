@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { parse, stringify } from 'yaml'
-import createFixture, { snapshot, solver, zig } from './fixture.ts'
+import createFixture, { snapshot, solver, zig, writeAppEntry } from './fixture.ts'
 
 type Metadata = {
     format_version: number
@@ -61,6 +61,7 @@ test('named-only multi-symbol barrel publishes and executes through ZX and Zig c
         mkdirSync(join(consumer, 'pkgs'), { recursive: true })
         cpSync(fixture.published, join(consumer, 'pkgs/bundle'), { recursive: true })
         cpSync(join(inputs, 'consumer/main.zx'), join(consumer, 'main.zx'))
+        writeAppEntry(consumer)
         writeFileSync(
             join(consumer, 'pkg.yaml'),
             stringify({
@@ -78,7 +79,7 @@ test('named-only multi-symbol barrel publishes and executes through ZX and Zig c
         const application = join(consumer, process.platform === 'win32' ? 'application.exe' : 'application')
         const built = fixture.run({
             cwd: consumer,
-            argv: ['build', 'main.zx', '--mode', 'app', '--out', application, '--solver', solver]
+            argv: ['build', 'main.rx', '--mode', 'app', '--out', application, '--solver', solver]
         })
         assert.equal(built.status, 0, built.stderr)
 

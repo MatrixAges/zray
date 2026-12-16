@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { stringify } from 'yaml'
+import app_entry from './app_entry.ts'
 import createRegistry, { source } from './registry.ts'
 
 const executable = resolve(process.argv[2])
@@ -27,13 +28,14 @@ export default function createFixture() {
     ]) {
         mkdirSync(join(project, 'apps', name), { recursive: true })
         writeMember(name, requirement)
+        writeFileSync(join(project, 'apps', name, 'main_entry.rx'), app_entry)
         writeFileSync(join(project, 'apps', name, 'main.zx'), source(0, 'calc'))
     }
 
     function writeMember(name: string, requirement: string): void {
         writeFileSync(
             join(project, 'apps', name, 'pkg.yaml'),
-            stringify({ name, version: '1.0.0', exports: { '.': 'main.zx' }, dependencies: { calc: requirement } })
+            stringify({ name, version: '1.0.0', entry: 'main_entry.rx', dependencies: { calc: requirement } })
         )
     }
 
@@ -70,7 +72,7 @@ export default function createFixture() {
     function execute(name: string, increment: number): void {
         const output = join(root, name + (process.platform === 'win32' ? '.exe' : ''))
         rmSync(output, { force: true })
-        const built = run(['build', `apps/${name}/main.zx`, '--mode', 'app', '--out', output])
+        const built = run(['build', `apps/${name}/main_entry.rx`, '--mode', 'app', '--out', output])
         assert.equal(built.status, 0, built.stderr)
 
         for (const input of [0, 7, 123]) {

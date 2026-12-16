@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import writeAppEntry from '../build_modes/app_entry.ts'
 
 const original = resolve(process.argv[2])
 const extension = process.platform === 'win32' ? '.exe' : ''
@@ -59,6 +60,9 @@ test('embedded toolchain / isolated executable lifecycle', async context => {
             'import encoding from "std:encoding"\n\nexport type Input = u8[]\n\nexport type Output = string\n\nexport default function (in: Input): Output {\n  return encoding.encodeHex(in)\n}\n'
         )
 
+        const entry = writeAppEntry(project, 'main')
+        const encoding_entry = writeAppEntry(project, 'encoding')
+
         await context.test('embedded index without installation neighbors', () => {
             const index = JSON.parse(run({ argv: ['pkg', 'index'] })) as {
                 format_version: number
@@ -73,7 +77,7 @@ test('embedded toolchain / isolated executable lifecycle', async context => {
         await context.test('cold cache builds and runs an application', () => {
             const application = join(directory, 'cold' + extension)
 
-            run({ argv: ['build', 'main.zx', '--mode', 'app', '--out', application] })
+            run({ argv: ['build', entry, '--mode', 'app', '--out', application] })
 
             for (const input of [0, 7, 123])
                 assert.equal(run({ command: application, argv: [String(input)] }).trim(), String(input + 3))
@@ -92,7 +96,7 @@ test('embedded toolchain / isolated executable lifecycle', async context => {
         await context.test('warm cache builds and runs the embedded standard library', () => {
             const application = join(directory, 'standard' + extension)
 
-            run({ argv: ['build', 'encoding.zx', '--mode', 'app', '--out', application] })
+            run({ argv: ['build', encoding_entry, '--mode', 'app', '--out', application] })
             assert.equal(JSON.parse(run({ command: application, argv: [JSON.stringify([104, 105])] })), '6869')
             assert.equal(readFileSync(marker, 'utf8'), ready)
         })
@@ -101,7 +105,7 @@ test('embedded toolchain / isolated executable lifecycle', async context => {
             const application = join(directory, 'relative' + extension)
 
             run({
-                argv: ['build', 'main.zx', '--out', application],
+                argv: ['build', entry, '--out', application],
                 env: { ...environment, ZXC_CACHE_DIR: 'relative-cache' },
                 failure: 'zxc toolchain cache: InvalidZxcCacheDirectory\n'
             })
@@ -121,7 +125,7 @@ test('embedded toolchain / isolated executable lifecycle', async context => {
                     if (damage === 'wrong marker') writeFileSync(marker, '0'.repeat(64))
 
                     run({
-                        argv: ['build', 'main.zx', '--out', application],
+                        argv: ['build', entry, '--out', application],
                         failure: 'zxc toolchain cache: IncompleteToolchainCache\n'
                     })
                     assert.equal(existsSync(application), false)

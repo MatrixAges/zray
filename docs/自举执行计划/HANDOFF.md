@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-461.md](waves/wave-461.md)：完成 `[x] EU-1a`（`pkg.yaml` `entry` 收口仅接受 `.rx`/`.gateway.rx`，清除 `policy.zig` `main.zx` 微包装特例，同步 CLI 帮助、文档、`test_repo_rules.py` 与 `27` 份测试夹具；`15` 组核心包/发布/检查/运行时套件与 `test:rules 49/49` 全绿）。
+- [wave-462.md](waves/wave-462.md)：完成 `[x] EU-1b-1`（修复 `cli/rx/collection` 跨包/缓存依赖物理根校验并迁移 Batch A `18` 组构建、多端目标、发布与包管理测试套件至 `.rx` 应用入口，`18` 组套件与 `test:rules 49/49` 全绿）。
 
 ## Next Queue
 
-1. **`EU-1b`（应用单文件入口收敛 `.rx`，[方案](../zx_entry_and_manifest_unification_plan.md#L68)）**：收敛 `cli/compilation/{entry.rx,project.rx,application.rx,state.zig}` 应用构建与运行双轨逻辑，拒绝直接对单 `.zx` 文件做应用构建/运行并给出清晰迁移提示，保持 `zxc build --mode lib` 与 `zxc lint`/`format` 对 `.zx` 的完整支持，并分类迁移剩余 `packages/test` 应用 CLI 夹具。
+1. **`EU-1b-2`（迁移 Batch B 应用测试 + 收紧 CLI 单 `.zx` 应用入口，收口 `EU-1`，[方案](../zx_entry_and_manifest_unification_plan.md#L68)）**：迁移 `collections/iterate*`、`formatting/zx/imports`、`incremental/*`、`language/expressions/loop_policy`、`modules/import_paths`、`native/references/targets`、`plugins/bridge`、`runtime/{json,process_entry,stdio}`、`rx/*`、`semantic_lint/cli_help`、`state/runtime_e2e` 至 `.rx` 应用入口；随后收敛 `cli/compilation/{entry.rx,project.rx,application.rx,state.zig}` 拒绝单 `.zx` 应用构建/运行（保留 `--mode lib` 与 `lint`/`format` 对 `.zx` 的完整支持）并补齐负向测试。
 2. **后续主线**：`EU-2`..`EU-4` / `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。

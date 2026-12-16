@@ -312,15 +312,27 @@ fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8, required: b
 
         return .{
             .real = "",
+            .root = null,
             .problem = problem.problem,
         };
     };
+
+    var owner_root: ?[]const u8 = null;
+
+    if (self.project.package_scopes.len != 0) {
+        const scope_root = compiler.project.ImportScope.init(self.project.package_scopes, absolute).root("");
+
+        if (scope_root.len != 0) {
+            owner_root = std.Io.Dir.cwd().realPathFileAlloc(options.io, scope_root, self.allocator) catch null;
+        }
+    }
 
     if (required and self.project.package_scopes.len != 0)
         try @import("../../package/project.zig").validateWithInputs(options.io, self.allocator, absolute, self.project.package_scopes, options.inputs);
 
     return .{
         .real = real,
+        .root = owner_root,
         .problem = "",
     };
 }

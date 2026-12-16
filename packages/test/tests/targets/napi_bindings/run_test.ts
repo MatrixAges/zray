@@ -5,6 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import appEntry from '../app_entry.ts'
 import checkPublication from './publication.ts'
 import typecheck from './typecheck.ts'
 
@@ -18,7 +19,7 @@ const build: Build = args => {
     const { source, output, extra = [], failure } = args
     const result = spawnSync(
         compiler,
-        ['build', join(project, source), '--host', 'node', '--optimize', optimize, '--out', output, ...extra],
+        ['build', appEntry(project, source), '--host', 'node', '--optimize', optimize, '--out', output, ...extra],
         { cwd: project, encoding: 'utf8', timeout: 180_000 }
     )
 

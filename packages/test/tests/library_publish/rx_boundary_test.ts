@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { parse, stringify } from 'yaml'
-import createFixture from './fixture.ts'
+import createFixture, { writeAppEntry } from './fixture.ts'
 import openArtifact from './store_artifact.ts'
 
 const inputs = resolve(process.argv[4])
@@ -22,6 +22,9 @@ test('compiled Store transaction authorization and required initializers remain 
         const bundle = join(consumer, 'pkgs/bundle')
         cpSync(fixture.published, bundle, { recursive: true })
         cpSync(inputs, consumer, { recursive: true })
+        writeAppEntry(consumer, 'load')
+        writeAppEntry(consumer, 'call')
+
         const source_package = join(consumer, 'pkgs/source')
         mkdirSync(source_package)
         cpSync(join(inputs, 'identity.zx'), join(source_package, 'main.zx'))
@@ -49,7 +52,7 @@ test('compiled Store transaction authorization and required initializers remain 
         manifest.exports['./raw'] = { module: './raw' }
         writeFileSync(manifest_path, stringify(manifest))
         const application = join(consumer, process.platform === 'win32' ? 'application.exe' : 'application')
-        const loaded = fixture.run({ cwd: consumer, argv: ['build', 'load.zx', '--out', application, '--no-cache'] })
+        const loaded = fixture.run({ cwd: consumer, argv: ['build', 'load.rx', '--out', application, '--no-cache'] })
         assert.equal(loaded.status, 0, loaded.stderr)
         const previous = readFileSync(application)
 
@@ -76,7 +79,7 @@ test('compiled Store transaction authorization and required initializers remain 
             },
             {
                 name: 'ZX cannot call a public bare transaction',
-                file: 'call.zx',
+                file: 'call.rx',
                 diagnostic: /Store functions require an explicitly authorized orchestration Call/
             }
         ])

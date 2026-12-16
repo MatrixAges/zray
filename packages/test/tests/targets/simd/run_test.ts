@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import appEntry from '../app_entry.ts'
 import load from '../napi/load.ts'
 import createHost from '../wasm/host.ts'
 import checkAssembly from './assembly.ts'
@@ -18,7 +19,7 @@ let count = 0
 function build(args: { type: string; cpu?: string }): string {
     const { type, cpu } = args
     const output = join(root, `${type}-${cpu ?? 'node'}.${cpu ? 'wasm' : 'node'}`)
-    const argv = ['build', join(project, `${type}.zx`), '--optimize', optimize, '--out', output]
+    const argv = ['build', appEntry(project, `${type}.zx`), '--optimize', optimize, '--out', output]
 
     if (cpu) argv.push('--target', 'wasm32-freestanding', '--cpu', cpu, '--asm', `${output}.s`)
     else argv.push('--host', 'node')

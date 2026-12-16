@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import checkCompression from '../standard/zlib/compression_test.ts'
+import writeAppEntry from './app_entry.ts'
 import checkNativeBundle from './native_bundle_test.ts'
 import checkNativeDeclaration from './native_declaration_test.ts'
 import checkNativeInvocation from './native_invocation_test.ts'
@@ -91,7 +92,9 @@ try {
 
     const application = join(directory, 'application' + extension)
 
-    run({ command: executable, argv: ['build', 'main.zx', '--mode', 'app', '--out', application], cwd: project })
+    const entry = writeAppEntry(project, 'main')
+
+    run({ command: executable, argv: ['build', entry, '--mode', 'app', '--out', application], cwd: project })
     assert.equal(run({ command: application, argv: ['7'], cwd: directory }).trim(), '10')
 
     const library = join(directory, 'library')
@@ -127,7 +130,9 @@ try {
     )
     const consumer = join(directory, 'consumer' + extension)
 
-    run({ command: executable, argv: ['build', 'consumer.zx', '--out', consumer], cwd: moved })
+    const consumer_entry = writeAppEntry(moved, 'consumer')
+
+    run({ command: executable, argv: ['build', consumer_entry, '--out', consumer], cwd: moved })
     assert.equal(run({ command: consumer, argv: ['9'], cwd: directory }).trim(), '12')
     assert.equal(run({ command: application, argv: ['0'], cwd: directory }).trim(), '3')
 

@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { parse, stringify } from 'yaml'
-import createFixture, { snapshot, solver, zig } from './fixture.ts'
+import createFixture, { snapshot, solver, zig, writeAppEntry } from './fixture.ts'
 
 type Case = {
     name: string
@@ -96,9 +96,13 @@ for (const entry of cases) {
             const consumer = join(fixture.root, 'consumer')
             mkdirSync(join(consumer, 'pkgs'), { recursive: true })
             cpSync(fixture.published, join(consumer, 'pkgs/bundle'), { recursive: true })
-            const extension = entry.kind === 'bool' ? '.rx' : '.zx'
-            const consumer_entry = 'main' + extension
-            cpSync(join(inputs, entry.kind + extension), join(consumer, consumer_entry))
+            if (entry.kind === 'bool') {
+                cpSync(join(inputs, 'bool.rx'), join(consumer, 'main.rx'))
+            } else {
+                cpSync(join(inputs, 'u8.zx'), join(consumer, 'main.zx'))
+                writeAppEntry(consumer)
+            }
+
             writeFileSync(
                 join(consumer, 'pkg.yaml'),
                 stringify({
@@ -114,7 +118,7 @@ for (const entry of cases) {
             const application = join(consumer, process.platform === 'win32' ? 'application.exe' : 'application')
             const built = fixture.run({
                 cwd: consumer,
-                argv: ['build', consumer_entry, '--out', application, '--solver', solver]
+                argv: ['build', 'main.rx', '--out', application, '--solver', solver]
             })
             assert.equal(built.status, 0, built.stderr)
 

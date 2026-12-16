@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { stringify } from 'yaml'
+import app_entry from '../package_install/app_entry.ts'
 import cases from './import_cases.ts'
 import export_cases from './export_import_cases.ts'
 
@@ -24,11 +25,12 @@ for (const entry of [...cases, ...export_cases]) {
 
         try {
             writeFiles(directory, {
+                'main_entry.rx': app_entry,
                 'main.zx': entry.source,
                 'pkg.yaml': stringify({
                     name: 'root',
                     version: '1.0.0',
-                    exports: { '.': 'main.zx' },
+                    entry: 'main_entry.rx',
                     workspace: { packages: entry.patterns ?? ['pkgs/*'] },
                     dependencies: entry.dependencies,
                     dev_dependencies: entry.dev_dependencies
@@ -49,11 +51,14 @@ for (const entry of [...cases, ...export_cases]) {
             for (const [path, target] of Object.entries(entry.links ?? {}))
                 symlinkSync(join(directory, target), join(directory, path), 'file')
 
-            const result = spawnSync(
-                executable,
-                ['build', entry.entry ?? 'main.zx', '--mode', 'app', '--out', application],
-                { cwd: directory, encoding: 'utf8', timeout: 180_000 }
-            )
+            const app = entry.entry ? join(dirname(entry.entry), 'main_entry.rx') : 'main_entry.rx'
+            if (entry.entry) writeFileSync(join(directory, app), app_entry)
+
+            const result = spawnSync(executable, ['build', app, '--mode', 'app', '--out', application], {
+                cwd: directory,
+                encoding: 'utf8',
+                timeout: 180_000
+            })
 
             assert.ifError(result.error)
             assert.equal(result.signal, null)
