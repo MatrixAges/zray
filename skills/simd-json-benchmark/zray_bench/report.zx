@@ -1,19 +1,39 @@
 import process from "std:process"
 
+import type { Output as CursorResults } from "./bench_cursor"
+import type { Output as ParseResults } from "./bench_parse"
+import type { Output as SerializeResults } from "./bench_serialize"
+import type { Output as Timing } from "./bench_tape"
+
 export type Input = {
-    path: string,
-    bytes: u64,
-    parse_iters: u64,
-    parse_median_ns: u64,
-    parse_best_ns: u64,
-    checksum: u64
+    parsed: ParseResults,
+    tape: Timing,
+    serialize: SerializeResults,
+    cursor: CursorResults
 }
 
 export type Output = void
 
 export default function (in: Input): Output {
+    const p = in.parsed
+
     const parse_line =
-        `zray_parse path=${in.path} bytes=${in.bytes} med_ns=${in.parse_median_ns} best_ns=${in.parse_best_ns} iters=${in.parse_iters} checksum=${in.checksum}\n`
+        `zray_parse path=${p.path} bytes=${p.bytes} med_ns=${p.parse_median_ns} best_ns=${p.parse_best_ns} iters=${p.parse_iters} checksum=${p.checksum}\n`
 
     process.writeStdoutText(parse_line)
+    process.writeStdoutText(line("zray_tape", p, in.tape))
+    process.writeStdoutText(line("zray_stringify", p, in.serialize.stringify))
+    process.writeStdoutText(line("zray_minify", p, in.serialize.minify))
+    process.writeStdoutText(line("zray_ondemand", p, in.cursor.ondemand))
+
+    if (in.cursor.has_statuses) {
+        process.writeStdoutText(line("zray_typed", p, in.cursor.typed))
+        process.writeStdoutText(line("zray_typed_shuffled", p, in.cursor.typed))
+    }
+}
+
+function line(tag: string, p: ParseResults, result: Timing): string {
+    const sorted = copy(result.samples).sort().value
+
+    return `${tag} path=${p.path} bytes=${p.bytes} med_ns=${sorted[2]} best_ns=${sorted[0]} iters=${result.iters} checksum=${result.checksum}\n`
 }

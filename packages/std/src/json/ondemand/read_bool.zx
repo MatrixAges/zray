@@ -1,0 +1,26 @@
+import { literal } from "../value"
+import token from "./cursor"
+
+import type { Position, BoolStep } from "./model"
+
+export type Input = Position
+
+export type Output = BoolStep
+
+export default function (in: Input): Output {
+    const span = token(in)
+
+    const value = span.raw[span.start] == 116
+
+    literal({
+        raw: span.raw,
+        start: span.start,
+        next_off: span.limit,
+        word: value ? "true" : "false"
+    })
+
+    return {
+        value,
+        cursor: { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+    }
+}

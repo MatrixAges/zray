@@ -60,9 +60,9 @@ export default function (in: Input): Output {
     return {
         base,
         rx,
-        std_source: bytes.startsWithText(path, 0, "std/src/") ||
-            bytes.startsWithText(path, 0, "packages/std/src/") ||
-            bytes.indexOfText(path, 0, "/packages/std/src/").isNotNull,
+        std_source: (bytes.startsWithText(path, 0, "std/src/") ||
+            bytes.indexOfText(path, 0, "/std/src/").isNotNull) &&
+            bytes.indexOfText(path, 0, "/../").isNull,
         declaration,
         regular,
         is_index: bytes.equals(base, "index.zx"),

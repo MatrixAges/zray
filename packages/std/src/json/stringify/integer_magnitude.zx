@@ -1,0 +1,22 @@
+export type Input = f64
+
+export type Output = u64?
+
+export default function integerMagnitude(in: Input): Output {
+    if (in.isZero) {
+        return 0
+    }
+
+    const bits = in.bits
+    const exponent = (bits >> 52) & 2047
+
+    if (exponent < 1023 || exponent > 1075) {
+        return null
+    }
+
+    const significand = (bits & 4503599627370495) | 4503599627370496
+    const shift = 1075 - exponent
+    const whole = significand >> shift
+
+    return (whole << shift) == significand ? whole : null
+}

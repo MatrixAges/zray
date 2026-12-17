@@ -1,0 +1,217 @@
+import json from "std:json"
+import { TapeKind, ValueKind } from "std:json"
+
+import type { ContainerStart, Cursor, Document } from "std:json"
+
+export type Input = {
+    op: string,
+    text: string
+}
+
+export type Output = {
+    key: string,
+    name: string,
+    emoji: string,
+    compact: string,
+    signed: i64,
+    unsigned: u64,
+    ratio: f64,
+    flag: bool,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const empty: Output = {
+        key: "",
+        name: "",
+        emoji: "",
+        compact: "",
+        signed: 0,
+        unsigned: 0,
+        ratio: 0,
+        flag: false,
+        valid: false
+    }
+
+    if (in.op == "utf8") {
+        return { ...empty, valid: json.validateUtf8(in.text.bytes) }
+    }
+
+    if (in.op == "minify") {
+        return { ...empty, compact: json.minify(in.text) }
+    }
+
+    if (in.op == "match") {
+        const matcher = json.buildFieldMatcher([
+            "statuses",
+            "id",
+            "text",
+            "retweet_count",
+            "user",
+            "screen_name",
+            "test",
+            "tent",
+            "best",
+            "",
+            "id"
+        ])
+
+        const index = json.matchField({ matcher, key: in.text })
+
+        return { ...empty, unsigned: index ?? 99, valid: index.isNotNull }
+    }
+
+    if (in.op == "cursor") {
+        return readCursor(in.text)
+    }
+
+    if (in.op == "resume") {
+        const position = json.iterate(in.text)
+        const doc = position.doc
+        const array = json.cursorEnterArray(position)
+        const parent_depth = array.parent_depth
+
+        const first = json.cursorNextElement({
+            doc,
+            cursor: array.cursor,
+            parent_depth,
+            started: false
+        })
+
+        const second = json.cursorNextElement({
+            doc,
+            cursor: first.next_cursor,
+            parent_depth,
+            started: true
+        })
+
+        const name = json.cursorReadString({ doc, cursor: second.value_cursor })
+
+        const end = json.cursorNextElement({
+            doc,
+            cursor: name.cursor,
+            parent_depth,
+            started: true
+        })
+
+        const pending = first.next_cursor.pos == first.value_cursor.pos
+        const complete = !end.found && end.next_cursor.pos == doc.count
+
+        return { ...empty, name: name.value, valid: pending && complete }
+    }
+
+    const doc = json.parseTape(in.text)
+    const root = json.tapeRoot(doc)
+    const key = root + 1
+    const name = json.tapeNext({ doc, idx: key })
+    const values = json.tapeFindKey({ doc, obj_idx: root, key: "values" })
+    const missing = json.tapeFindKey({ doc, obj_idx: root, key: "missing" })
+    const array = values.orZero
+    const signed = array + 1
+    const unsigned = json.tapeNext({ doc, idx: signed })
+    const ratio = json.tapeNext({ doc, idx: unsigned })
+    const flag = json.tapeNext({ doc, idx: ratio })
+    const nil = json.tapeNext({ doc, idx: flag })
+    const emoji = json.tapeNext({ doc, idx: nil })
+
+    const object = json.tapeKind({ doc, idx: root }) == TapeKind.StartObject
+    const list = json.tapeKind({ doc, idx: array }) == TapeKind.StartArray
+
+    const counts = json.tapeCount({ doc, idx: root }) == 2
+    && json.tapeCount({ doc, idx: array }) == 7
+
+    const shape = object && list && counts
+
+    return {
+        key: json.tapeString({ doc, idx: key }),
+        name: json.tapeString({ doc, idx: name }),
+        emoji: json.tapeString({ doc, idx: emoji }),
+        compact: json.stringifyTape(doc),
+        signed: json.tapeInt64({ doc, idx: signed }),
+        unsigned: json.tapeUint64({ doc, idx: unsigned }),
+        ratio: json.tapeFloat64({ doc, idx: ratio }),
+        flag: json.tapeBool({ doc, idx: flag }),
+        valid: shape && missing.isNull && json.tapeIsNull(
+            { doc, idx: nil }
+        )
+    }
+}
+
+function element(doc: Document, array: ContainerStart, cursor: Cursor): Cursor {
+    const step = json.cursorNextElement({
+        doc,
+        cursor,
+        parent_depth: array.parent_depth,
+        started: cursor.pos != array.cursor.pos
+    })
+
+    if (!step.found) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return step.value_cursor
+}
+
+function readCursor(text: string): Output {
+    const position = json.iterate(text)
+    const doc = position.doc
+    const root = json.cursorEnterObject(position)
+    const parent_depth = root.parent_depth
+
+    const field = json.cursorNextField({
+        doc,
+        cursor: root.cursor,
+        parent_depth,
+        started: false
+    })
+
+    const name = json.cursorReadString({ doc, cursor: field.value_cursor })
+
+    const values = json.cursorFindField({
+        doc,
+        cursor: name.cursor,
+        parent_depth,
+        key: "values"
+    })
+
+    const array = json.cursorEnterArray({ doc, cursor: values.value_cursor })
+
+    const signed = json.cursorReadInt64(
+        { doc, cursor: element(doc, array, array.cursor) }
+    )
+
+    const unsigned = json.cursorReadUint64(
+        { doc, cursor: element(doc, array, signed.cursor) }
+    )
+
+    const ratio = json.cursorReadFloat64(
+        { doc, cursor: element(doc, array, unsigned.cursor) }
+    )
+
+    const flag = json.cursorReadBool({ doc, cursor: element(doc, array, ratio.cursor) })
+    const nil = json.cursorReadNull({ doc, cursor: element(doc, array, flag.cursor) })
+    const emoji = json.cursorReadString({ doc, cursor: element(doc, array, nil) })
+
+    const skipped = json.skipValue({ doc, cursor: values.value_cursor, parent_depth })
+    const rest = json.skipRest({ doc, cursor: emoji.cursor, parent_depth })
+    const end = json.skipRest({ doc, cursor: rest, parent_depth: 0 })
+
+    const found =
+        json.cursorKind(position) == ValueKind.Object && field.found && values.found
+
+    const pending = values.next_cursor.pos == values.value_cursor.pos
+    const aligned = skipped.pos == rest.pos && pending
+    const complete = end.pos == doc.count && end.depth.isZero
+
+    return {
+        key: field.key,
+        name: name.value,
+        emoji: emoji.value,
+        compact: "",
+        signed: signed.value,
+        unsigned: unsigned.value,
+        ratio: ratio.value,
+        flag: flag.value,
+        valid: found && aligned && complete
+    }
+}

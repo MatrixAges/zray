@@ -1,7 +1,27 @@
+export { minify, thintable } from "./minify"
 export { JsonValue } from "./model"
+export {
+    ValueKind, iterate, cursorKind, cursorEnterArray, cursorEnterObject,
+    cursorNextElement, cursorNextField, cursorFindField, cursorReadBool,
+    cursorReadFloat64, cursorReadInt64, cursorReadNull, cursorReadString,
+    cursorReadUint64, skipValue, skipRest
+} from "./ondemand"
 export { default as parse } from "./parse"
+export { checkUtf8, scan as scanStage1, validateUtf8 } from "./stage1"
 export { default as stringify } from "./stringify"
 export { default as stringifyPretty } from "./stringify_pretty"
+export {
+    TapeKind, parseTape, stringifyTape, tapeRoot, tapeKind, tapeCount, tapeNext,
+    tapeString, tapeInt64, tapeUint64, tapeFloat64, tapeBool, tapeIsNull, tapeFindKey
+} from "./tape"
 export { default as tryParse } from "./try_parse"
+export { buildFieldMatcher, matchField } from "./typed"
 
 export type { JsonMember, PrettyOptions } from "./model"
+export type {
+    Document, Cursor, Position, SkipInput, NextInput, ContainerStart, FieldStep,
+    ElemStep, KindStep, StringStep, FloatStep, IntStep, UintStep, BoolStep
+} from "./ondemand"
+export type { Block, Checker, Chunk, ScanOutput } from "./stage1"
+export type { TapeDocument } from "./tape"
+export type { Bucket, FieldMatcher } from "./typed"

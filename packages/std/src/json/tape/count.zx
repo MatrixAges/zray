@@ -1,0 +1,13 @@
+import integer from "std:integer"
+
+import { field_mask } from "./model"
+
+import type { Element } from "./model"
+
+export type Input = Element
+
+export type Output = u32
+
+export default function tapeCount(in: Input): Output {
+    return integer.narrow((in.doc.tape[in.idx] >> 32) & field_mask)
+}

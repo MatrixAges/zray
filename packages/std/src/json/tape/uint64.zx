@@ -1,0 +1,24 @@
+import tapeKind from "./access"
+import { TapeKind } from "./model"
+
+import type { Element } from "./model"
+
+export type Input = Element
+
+export type Output = u64
+
+export default function tapeUint64(in: Input): Output {
+    const kind = tapeKind(in)
+
+    if (kind != TapeKind.Int64 && kind != TapeKind.Uint64) {
+        throw error.IncorrectType
+    }
+
+    const bits = in.doc.tape[in.idx + 1]
+
+    if (kind == TapeKind.Int64 && bits > 9223372036854775807) {
+        throw error.IncorrectType
+    }
+
+    return bits
+}

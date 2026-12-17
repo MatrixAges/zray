@@ -1,0 +1,24 @@
+import { TapeKind, tag_shift } from "./model"
+
+import type { Element } from "./model"
+
+export type Input = Element
+
+export type Output = TapeKind
+
+export default function tapeKind(in: Input): Output {
+    return match in.doc.tape[in.idx] >> tag_shift {
+        'r' => TapeKind.Root,
+        '[' => TapeKind.StartArray,
+        ']' => TapeKind.EndArray,
+        '{' => TapeKind.StartObject,
+        '}' => TapeKind.EndObject,
+        34 => TapeKind.String,
+        'l' => TapeKind.Int64,
+        'u' => TapeKind.Uint64,
+        'd' => TapeKind.Double,
+        't' => TapeKind.BoolTrue,
+        'f' => TapeKind.BoolFalse,
+        _ => TapeKind.Null
+    }
+}

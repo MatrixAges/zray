@@ -1,5 +1,5 @@
-import parseValue from "./parse_value"
-import skip from "./whitespace"
+import { scan } from "./stage1"
+import { materialize } from "./value"
 
 import type { JsonValue } from "./model"
 
@@ -8,20 +8,23 @@ export type Input = string
 export type Output = JsonValue
 
 export default function (in: Input): Output {
-    const root = parseValue({
-        input: in,
-        start: 0,
-        depth: 0
-    })
+    const scanned = scan(in.bytes)
 
-    const end = skip({
-        raw: in.bytes,
-        start: root.next
-    })
-
-    if (end != in.bytes.length) {
-        throw error.UnexpectedToken
+    if (scanned.status == 1 || scanned.status == 3) {
+        throw error.InvalidJson
     }
 
-    return root.value
+    if (scanned.status == 2 || scanned.status == 4) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (scanned.status.isNotZero) {
+        throw error.InvalidJson
+    }
+
+    return materialize({
+        raw: in.bytes,
+        indexes: scanned.indexes,
+        count: scanned.count
+    })
 }

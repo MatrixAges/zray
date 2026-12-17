@@ -1,0 +1,60 @@
+import simd from "std:simd"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    limit: u64
+}
+
+export type Output = {
+    pos: u64,
+    has_backslash: bool,
+    found: bool
+}
+
+export default function findBackslashOrQuote(in: Input): Output {
+    const bs: Vec<u8, 16> = Vec.splat(92)
+    const qt: Vec<u8, 16> = Vec.splat(34)
+
+    const hit = loop({
+        pos: in.start,
+        found: false
+    }, {
+        while: s => !s.found && s.pos < in.limit,
+        next: s => {
+            const full = s.pos +% 32 <= in.raw.length
+            const a = match {
+                full => simd.loadVec16(in.raw, s.pos),
+                _ => simd.loadVec16Padded(in.raw, s.pos)
+            }
+            const b = match {
+                full => simd.loadVec16(in.raw, s.pos +% 16),
+                _ => simd.loadVec16Padded(in.raw, s.pos +% 16)
+            }
+
+            const pair = simd.boolMaskBulk64(
+                a.eq(bs),
+                b.eq(bs),
+                a.eq(qt),
+                b.eq(qt)
+            )
+            const bits = (pair & 4294967295) | (pair >> 32)
+
+            if (bits.isNotZero) {
+                const offset: u64 = bits.trailingZeros
+                s.pos +%= offset
+                s.found = true
+            } else {
+                s.pos +%= 32
+            }
+        }
+    })
+
+    const pos = hit.pos < in.limit ? hit.pos : in.limit
+
+    return {
+        pos,
+        has_backslash: pos < in.limit && in.raw[pos] == 92,
+        found: pos < in.limit
+    }
+}

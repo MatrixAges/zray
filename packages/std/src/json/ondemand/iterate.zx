@@ -1,0 +1,30 @@
+import { scan } from "../stage1"
+
+import type { Position } from "./model"
+
+export type Input = string
+
+export type Output = Position
+
+export default function (in: Input): Output {
+    const bytes = in.bytes
+
+    const prefix = bytes.length >= 3 && bytes[0] == 239
+    const bom = prefix && bytes[1] == 187 && bytes[2] == 191
+
+    const raw = bom ? bytes.slice(3, bytes.length) : bytes
+    const result = scan(raw)
+
+    if (result.status == 2 || result.status == 4) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (result.status.isNotZero) {
+        throw error.InvalidJson
+    }
+
+    return {
+        doc: { raw, indexes: result.indexes, count: result.count },
+        cursor: { pos: 0, depth: 1 }
+    }
+}

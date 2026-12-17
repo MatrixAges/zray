@@ -1,0 +1,46 @@
+import isWhitespace from "./is_whitespace"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    next_off: u64,
+    word: string
+}
+
+export type Output = void
+
+export default function checkKeyword(in: Input): Output {
+    const word = in.word.bytes
+    const length = in.next_off -% in.start
+    const count = length < word.length ? length : word.length
+
+    const matched = loop(0, {
+        while: i => i < count && in.raw[in.start +% i] == word[i],
+        next: i => {
+            i +%= 1
+        }
+    })
+
+    if (matched != count) {
+        throw error.UnexpectedToken
+    }
+
+    if (length < word.length) {
+        if (in.next_off == in.raw.length) {
+            throw error.UnexpectedEndOfInput
+        }
+
+        throw error.UnexpectedToken
+    }
+
+    const end = loop(in.start +% word.length, {
+        while: i => i < in.next_off && isWhitespace(in.raw[i]),
+        next: i => {
+            i +%= 1
+        }
+    })
+
+    if (end != in.next_off) {
+        throw error.UnexpectedToken
+    }
+}

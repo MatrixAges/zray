@@ -1,0 +1,25 @@
+import { parseTapeNumber } from "../number"
+import token from "./cursor"
+
+import type { Position, UintStep } from "./model"
+
+export type Input = Position
+
+export type Output = UintStep
+
+export default function (in: Input): Output {
+    const span = token(in)
+    const number = parseTapeNumber(span)
+    const bits = number.bits
+
+    const overflow = number.kind.isZero && bits > 9223372036854775807
+
+    if (number.kind == 2 || overflow) {
+        throw error.IncorrectType
+    }
+
+    return {
+        value: bits,
+        cursor: { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+    }
+}

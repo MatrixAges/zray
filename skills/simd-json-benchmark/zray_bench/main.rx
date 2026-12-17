@@ -4,5 +4,18 @@
     <Call fn="./load" in={$in} />
 
     <Call fn="./bench_parse" />
-    <Call fn="./report" />
+
+    <Call fn="./bench_tape" in={$ctx.load.text} />
+    <Call fn="./bench_serialize" in={$ctx.load.text} />
+    <Call fn="./bench_cursor" in={$ctx.load.text} />
+
+    <Call
+        fn="./report"
+        in={{
+            parsed: $ctx.bench_parse,
+            tape: $ctx.bench_tape,
+            serialize: $ctx.bench_serialize,
+            cursor: $ctx.bench_cursor
+        }}
+    />
 </Module>

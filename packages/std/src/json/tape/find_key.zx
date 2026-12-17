@@ -1,0 +1,42 @@
+import tapeKind from "./access"
+import { TapeKind } from "./model"
+import tapeNext from "./next"
+import tapeString from "./string"
+
+import type { Element, TapeDocument } from "./model"
+
+export type Input = {
+    doc: TapeDocument,
+    obj_idx: u64,
+    key: string
+}
+
+export type Output = u64?
+
+export default function tapeFindKey(in: Input): Output {
+    const doc = in.doc
+    const obj: Element = { doc, idx: in.obj_idx }
+
+    if (tapeKind(obj) != TapeKind.StartObject) {
+        throw error.IncorrectType
+    }
+
+    const end = tapeNext(obj) - 1
+
+    const result = loop({ idx: in.obj_idx + 1, found: false }, {
+        while: s => !s.found && s.idx < end,
+        next: s => {
+            const name = tapeString({ doc, idx: s.idx })
+            const value = s.idx + 1
+
+            s.found = name == in.key
+            s.idx = value
+
+            if (!s.found) {
+                s.idx = tapeNext({ doc, idx: value })
+            }
+        }
+    })
+
+    return result.found ? result.idx : null
+}

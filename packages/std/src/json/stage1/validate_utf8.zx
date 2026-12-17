@@ -1,0 +1,68 @@
+import simd from "std:simd"
+
+import checkUtf8 from "./check_utf8"
+
+import type { Block, Checker } from "./check_utf8"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export type Chunk = {
+    c0: Block,
+    c1: Block,
+    c2: Block,
+    c3: Block
+}
+
+export default function validateUtf8(in: Input): Output {
+    const zero: Block = Vec.splat(0)
+
+    const initial: Checker = {
+        errors: zero,
+        previous: zero,
+        incomplete: zero
+    }
+
+    const len = in.length
+
+    if (len >= 64) {
+        const limit = len -% 64
+
+        return loop({
+            pos: 0,
+            checker: initial
+        }, {
+            while: s => s.pos <= limit,
+            next: s => {
+                s.checker = checkUtf8({
+                    state: s.checker,
+                    a: simd.loadVec16(in, s.pos),
+                    b: simd.loadVec16(in, s.pos +% 16),
+                    c: simd.loadVec16(in, s.pos +% 32),
+                    d: simd.loadVec16(in, s.pos +% 48)
+                })
+                s.pos +%= 64
+            },
+            return: s => finish(s.checker, in, s.pos)
+        })
+    }
+
+    return finish(initial, in, 0)
+}
+
+function finish(state: Checker, text: u8[], pos: u64): bool {
+    if (pos < text.length) {
+        const tail = checkUtf8({
+            state,
+            a: simd.loadVec16Padded(text, pos),
+            b: simd.loadVec16Padded(text, pos +% 16),
+            c: simd.loadVec16Padded(text, pos +% 32),
+            d: simd.loadVec16Padded(text, pos +% 48)
+        })
+
+        return (tail.errors | tail.incomplete).reduceOr.isZero
+    }
+
+    return (state.errors | state.incomplete).reduceOr.isZero
+}

@@ -1,0 +1,21 @@
+import { literal } from "../value"
+import token from "./cursor"
+
+import type { Position, Cursor } from "./model"
+
+export type Input = Position
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const span = token(in)
+
+    literal({
+        raw: span.raw,
+        start: span.start,
+        next_off: span.limit,
+        word: "null"
+    })
+
+    return { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+}

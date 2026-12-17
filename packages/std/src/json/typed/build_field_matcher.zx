@@ -1,0 +1,147 @@
+import type { Bucket, FieldMatcher } from "./model"
+
+export type Input = string[]
+
+export type Output = FieldMatcher
+
+export default function (in: Input): Output {
+    if (in.length.isZero) {
+        return {
+            names: in,
+            min_len: 0,
+            max_len: 0,
+            buckets: []
+        }
+    }
+
+    const first = in[0].bytes.length
+
+    const bounds = loop({ i: 1, min: first, max: first }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const len = in[s.i].bytes.length
+
+            if (len < s.min) {
+                s.min = len
+            }
+
+            if (len > s.max) {
+                s.max = len
+            }
+
+            s.i += 1
+        }
+    })
+
+    const size = bounds.max - bounds.min + 1
+    const heads: u64[] = Array.filled(size, in.length)
+    const links: u64[] = Array.filled(in.length, in.length)
+
+    const groups = loop({ i: in.length, heads, links }, {
+        while: s => s.i.isNotZero,
+        next: s => {
+            s.i -= 1
+            const slot = in[s.i].bytes.length - bounds.min
+
+            s.links[s.i] = s.heads[slot]
+            s.heads[slot] = s.i
+        }
+    })
+
+    const buckets: Bucket[] = Array.withCapacity(size)
+    const sorted: u64[] = Array.withCapacity(in.length)
+
+    const indices = loop({ i: 0, index: groups.heads[0], sorted }, {
+        while: s => s.i < size,
+        next: s => {
+            if (s.index < in.length) {
+                s.sorted = s.sorted.appendAssumeCapacity(s.index)
+                s.index = groups.links[s.index]
+            } else {
+                s.i += 1
+
+                if (s.i < size) {
+                    s.index = groups.heads[s.i]
+                }
+            }
+        },
+        return: s => s.sorted
+    })
+
+    const result = loop({ start: 0, length: bounds.min, buckets }, {
+        while: s => s.length <= bounds.max,
+        next: s => {
+            const end = loop(s.start, {
+                while: i => i < indices.length && in[indices[i]].bytes.length == s.length,
+                next: i => {
+                    i += 1
+                }
+            })
+
+            const entries = indices.slice(s.start, end)
+            const disc = discriminator(in, entries, s.length)
+
+            s.buckets = s.buckets.appendAssumeCapacity({
+                length: s.length,
+                disc,
+                indices: entries
+            })
+
+            s.start = end
+            s.length += 1
+        }
+    })
+
+    return {
+        names: in,
+        min_len: bounds.min,
+        max_len: bounds.max,
+        buckets: result.buckets
+    }
+}
+
+function discriminator(names: string[], indices: u64[], length: u64): u64 {
+    if (indices.length < 2 || length.isZero) {
+        return 0
+    }
+
+    const counts: u64[] = Array.filled(256, 0)
+    const offsets: u64[] = Array.filled(256, length)
+
+    return loop({
+        pos: 0,
+        i: 0,
+        best: 0,
+        score: indices.length + 1,
+        largest: 0,
+        counts,
+        offsets
+    }, {
+        while: s => s.pos < length && s.score > 1,
+        next: s => {
+            const byte = names[indices[s.i]].bytes[s.pos]
+            const count = s.offsets[byte] == s.pos ? s.counts[byte] + 1 : 1
+
+            s.offsets[byte] = s.pos
+            s.counts[byte] = count
+
+            if (count > s.largest) {
+                s.largest = count
+            }
+
+            s.i += 1
+
+            if (s.i == indices.length || s.largest >= s.score) {
+                if (s.largest < s.score) {
+                    s.best = s.pos
+                    s.score = s.largest
+                }
+
+                s.pos += 1
+                s.i = 0
+                s.largest = 0
+            }
+        },
+        return: s => s.best
+    })
+}

@@ -278,8 +278,7 @@ function restrictedEncoding(work: Work, slot: u64): bool {
     const path = name.bytes.map(ch => ch == '\\' ? slash : ch).value
 
     const standard = bytes.startsWithText(path, 0, "std/src/") ||
-        bytes.startsWithText(path, 0, "packages/std/src/") ||
-        bytes.indexOfText(path, 0, "/packages/std/src/").isNotNull
+        bytes.indexOfText(path, 0, "/std/src/").isNotNull
 
     return !standard || bytes.indexOfText(path, 0, "/../").isNotNull
 }

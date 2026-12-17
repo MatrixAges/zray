@@ -1,0 +1,74 @@
+import simd from "std:simd"
+
+export type Input = {
+    bytes: u8[],
+    start: u64
+}
+
+export type Output = {
+    end: u64,
+    code: u8
+}
+
+export default function nextEscape(in: Input): Output {
+    const bytes = in.bytes
+    const space: Vec<u8, 16> = Vec.splat(32)
+    const quote: Vec<u8, 16> = Vec.splat(34)
+    const slash: Vec<u8, 16> = Vec.splat(92)
+
+    const end = loop({ i: in.start, found: false }, {
+        while: s => !s.found && s.i < bytes.length,
+        next: s => {
+            if (bytes.length - s.i >= 16) {
+                const c = simd.loadVec16(bytes, s.i)
+                const lt_mask = c.lt(space)
+                const qt_mask = c.eq(quote)
+                const bs_mask = c.eq(slash)
+
+                const packed = simd.boolMaskBulk64(
+                    lt_mask,
+                    qt_mask,
+                    bs_mask,
+                    bs_mask
+                )
+                const mask: u64 = (packed | (packed >> 16) | (packed >> 32)) & 65535
+
+                if (mask.isZero) {
+                    s.i += 16
+                } else {
+                    const offset: u64 = mask.trailingZeros
+                    s.i += offset
+                    s.found = true
+                }
+            } else {
+                const b = bytes[s.i]
+
+                const special = b < 32 || b == 34 || b == 92
+
+                if (special) {
+                    s.found = true
+                } else {
+                    s.i += 1
+                }
+            }
+        },
+        return: s => s.i
+    })
+
+    if (end == bytes.length) {
+        return { end, code: 0 }
+    }
+
+    const code: u8 = match bytes[end] {
+        34 => 34,
+        92 => 92,
+        8 => 'b',
+        12 => 'f',
+        10 => 'n',
+        13 => 'r',
+        9 => 't',
+        _ => 0
+    }
+
+    return { end, code }
+}

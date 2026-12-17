@@ -1,0 +1,29 @@
+import token from "./cursor"
+import { ValueKind } from "./model"
+
+import type { Position } from "./model"
+
+export type Input = Position
+
+export type Output = ValueKind
+
+export default function (in: Input): Output {
+    const span = token(in)
+    const c = span.raw[span.start]
+
+    const digit = c >= '0' && c <= '9'
+
+    if (c == '-' || digit) {
+        return ValueKind.Number
+    }
+
+    switch (c) {
+        case '[': return ValueKind.Array
+        case '{': return ValueKind.Object
+        case 34: return ValueKind.String
+        case 't': return ValueKind.Bool
+        case 'f': return ValueKind.Bool
+        case 'n': return ValueKind.Null
+        default: throw error.UnexpectedToken
+    }
+}

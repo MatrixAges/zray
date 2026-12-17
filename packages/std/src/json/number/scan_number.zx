@@ -1,0 +1,42 @@
+export type Input = {
+    raw: u8[],
+    start: u64,
+    limit: u64
+}
+
+export type Output = {
+    next: u64,
+    power: u64,
+    underflow: bool
+}
+
+export default function scanExponent(in: Input): Output {
+    const raw = in.raw
+    const limit = in.limit
+    const sign = in.start < limit ? raw[in.start] : 0
+    const first = sign == 45 || sign == 43 ? in.start +% 1 : in.start
+
+    const exp = loop({
+        pos: first,
+        value: 0
+    }, {
+        while: s => s.pos < limit && raw[s.pos] -% 48 <= 9,
+        next: s => {
+            if (s.value < 10000000000) {
+                s.value = s.value *% 10 +% (raw[s.pos] -% 48)
+            }
+
+            s.pos +%= 1
+        }
+    })
+
+    if (exp.pos == first) {
+        throw error.InvalidJson
+    }
+
+    return {
+        next: exp.pos,
+        power: sign == 45 ? 342 -% exp.value : 342 +% exp.value,
+        underflow: sign == 45 && exp.value > 342
+    }
+}

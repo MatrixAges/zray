@@ -1,0 +1,26 @@
+import skipRest from "./skip_rest"
+import validateValue from "./validate_value"
+
+import type { Cursor, SkipInput } from "./model"
+
+export type Input = SkipInput
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const pos = in.cursor.pos
+
+    validateValue({ doc: in.doc, cursor: in.cursor })
+
+    const c = in.doc.raw[in.doc.indexes[pos]]
+
+    if (c == '[' || c == '{') {
+        return skipRest({
+            doc: in.doc,
+            cursor: { pos: pos + 1, depth: in.cursor.depth },
+            parent_depth: in.parent_depth
+        })
+    }
+
+    return { pos: pos + 1, depth: in.cursor.depth - 1 }
+}

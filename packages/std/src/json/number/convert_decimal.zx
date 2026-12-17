@@ -1,0 +1,44 @@
+import floats from "std:float"
+
+import eiselLemire from "./eisel_lemire"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    next: u64,
+    magnitude: u64,
+    power: u64,
+    negative: bool,
+    long: bool
+}
+
+export type Output = f64
+
+export default function (in: Input): Output {
+    if (in.long) {
+        return fallback(in.raw, in.start, in.next)
+    }
+
+    if (in.power > 650) {
+        throw error.InvalidJson
+    }
+
+    const bits: u64 = in.negative ? 9223372036854775808 : 0
+    const result = eiselLemire(in.magnitude, in.power, bits)
+
+    if (result.isNull) {
+        return fallback(in.raw, in.start, in.next)
+    }
+
+    return result
+}
+
+function fallback(text: u8[], start: u64, end: u64): f64 {
+    const parsed = floats.parse64(text.slice(start, end))
+
+    if (parsed.isNull || !parsed.isFinite) {
+        throw error.InvalidJson
+    }
+
+    return parsed
+}

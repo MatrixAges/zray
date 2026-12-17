@@ -1,0 +1,53 @@
+import bytes from "std:bytes"
+
+import type { FieldMatcher } from "./model"
+
+export type Input = { matcher: FieldMatcher, key: string }
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const matcher = in.matcher
+    const key = in.key.bytes
+    const len = key.length
+
+    const outside = len < matcher.min_len || len > matcher.max_len
+
+    if (outside || matcher.buckets.length.isZero) {
+        return null
+    }
+
+    const bucket = matcher.buckets[len - matcher.min_len]
+    const indices = bucket.indices
+
+    if (indices.length.isZero) {
+        return null
+    }
+
+    const index = indices[0]
+
+    if (len.isZero) {
+        return index
+    }
+
+    if (indices.isSingle) {
+        return bytes.equals(key, matcher.names[index].bytes) ? index : null
+    }
+
+    const byte = key[bucket.disc]
+
+    const result = loop({ i: 0, found: false }, {
+        while: s => s.i < indices.length && !s.found,
+        next: s => {
+            const name = matcher.names[indices[s.i]].bytes
+
+            if (name[bucket.disc] == byte && bytes.equals(key, name)) {
+                s.found = true
+            } else {
+                s.i += 1
+            }
+        }
+    })
+
+    return result.found ? indices[result.i] : null
+}

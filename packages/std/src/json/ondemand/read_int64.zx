@@ -1,0 +1,32 @@
+import integer from "std:integer"
+
+import { parseTapeNumber } from "../number"
+import token from "./cursor"
+
+import type { Position, IntStep } from "./model"
+
+export type Input = Position
+
+export type Output = IntStep
+
+export default function (in: Input): Output {
+    const span = token(in)
+    const number = parseTapeNumber(span)
+    const bits = number.bits
+
+    const overflow = number.kind == 1 && bits > 9223372036854775807
+
+    if (number.kind == 2 || overflow) {
+        throw error.IncorrectType
+    }
+
+    const high: i64 = integer.narrow(bits >> 32)
+    const low: i64 = integer.narrow(bits & 4294967295)
+    const upper: i64 = high >= 2147483648 ? high - 4294967296 : high
+    const value = upper * 4294967296 + low
+
+    return {
+        value,
+        cursor: { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+    }
+}

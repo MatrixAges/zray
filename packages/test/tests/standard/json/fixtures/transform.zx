@@ -13,7 +13,7 @@ export default function transform(in: Input): Output {
         JsonValue.Number(n) => JsonValue.Number(n * 2),
         JsonValue.String(s) => JsonValue.String(s),
         JsonValue.Array(items) =>
-            JsonValue.Array(items.map(item => transform(item))[0]),
+            JsonValue.Array(items.map(item => transform(item)).value),
         JsonValue.Object(members) => JsonValue.Object(
             members.map(member => {
                 const next_member: JsonMember = {
@@ -22,7 +22,7 @@ export default function transform(in: Input): Output {
                 }
 
                 return next_member
-            })[0]
+            }).value
         ),
     }
 }

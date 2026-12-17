@@ -1,0 +1,328 @@
+import encoding from "std:encoding"
+import simd from "std:simd"
+
+import { checkUtf8 } from "../stage1"
+import { rows } from "./thintable"
+
+import type { Block, Checker } from "../stage1"
+
+export type Input = string
+
+export type Output = string
+
+export default function minify(in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.length.isZero) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const table: Block = [
+        32,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        9,
+        10,
+        0,
+        0,
+        13,
+        0,
+        0
+    ]
+
+    const low: Block = Vec.splat(15)
+
+    const thin = rows.bytes
+    const lower: Block = Vec.splat(48)
+    const upper: Block = Vec.splat(40)
+    const zero: Block = Vec.splat(0)
+
+    const checker: Checker = {
+        previous: zero,
+        errors: zero,
+        incomplete: zero
+    }
+
+    const out: u8[] = Array.withCapacity(raw.length + 16)
+    const backslash: Block = Vec.splat(92)
+    const quote: Block = Vec.splat(34)
+    const odd: u64 = 12297829382473034410
+    const all: u64 = 18446744073709551615
+    const end = raw.length -% (raw.length & 63)
+
+    const blocks = loop({
+        pos: 0,
+        checker,
+        outside: all,
+        escaped: 0,
+        out
+    }, {
+        while: s => s.pos < end,
+        next: s => {
+            const a = simd.loadVec16(raw, s.pos)
+            const b = simd.loadVec16(raw, s.pos +% 16)
+            const c = simd.loadVec16(raw, s.pos +% 32)
+            const d = simd.loadVec16(raw, s.pos +% 48)
+
+            if (((a | b) | (c | d)).reduceMax >= 128) {
+                s.checker = checkUtf8({
+                    state: s.checker,
+                    a,
+                    b,
+                    c,
+                    d
+                })
+            } else {
+                s.checker = {
+                    previous: zero,
+                    errors: s.checker.errors | s.checker.incomplete,
+                    incomplete: zero
+                }
+            }
+
+            const slash = simd.boolMaskBulk64(
+                a.eq(backslash),
+                b.eq(backslash),
+                c.eq(backslash),
+                d.eq(backslash)
+            )
+            const quotes = simd.boolMaskBulk64(
+                a.eq(quote),
+                b.eq(quote),
+                c.eq(quote),
+                d.eq(quote)
+            )
+            const whitespace = simd.boolMaskBulk64(
+                simd.tableLookup16(table, a & low).eq(a),
+                simd.tableLookup16(table, b & low).eq(b),
+                simd.tableLookup16(table, c & low).eq(c),
+                simd.tableLookup16(table, d & low).eq(d)
+            )
+
+            const possible = slash & ~s.escaped
+            const run = (((possible << 1) | odd) -% possible) ^ odd
+            const escaped = run ^ (slash | s.escaped)
+            const outside = simd.prefixXor64(quotes & ~escaped) ^ s.outside
+            const drop = whitespace & outside
+
+            s.outside = 0 -% (outside >> 63)
+            s.escaped = (run & slash) >> 63
+
+            if (drop.isZero) {
+                s.out = s.out.appendSliceAssumeCapacity(raw.slice(s.pos, s.pos +% 64))
+            } else {
+                const mask_a = drop & 65535
+
+                if (mask_a.isZero) {
+                    const span = raw.slice(s.pos, s.pos +% 16)
+
+                    s.out = s.out.appendSliceAssumeCapacity(span)
+                } else {
+                    const lo = mask_a & 255
+                    const lo_row = simd.loadVec16(thin, lo << 3) -% lower
+                    const lo_bytes = simd.tableLookup16(a, lo_row)
+                    const lo_end = s.out.length +% 8 -% lo.onesCount
+
+                    const lo0 = s.out.appendAssumeCapacity(lo_bytes[0])
+                    const lo1 = lo0.appendAssumeCapacity(lo_bytes[1])
+                    const lo2 = lo1.appendAssumeCapacity(lo_bytes[2])
+                    const lo3 = lo2.appendAssumeCapacity(lo_bytes[3])
+                    const lo4 = lo3.appendAssumeCapacity(lo_bytes[4])
+                    const lo5 = lo4.appendAssumeCapacity(lo_bytes[5])
+                    const lo6 = lo5.appendAssumeCapacity(lo_bytes[6])
+                    const lo7 = lo6.appendAssumeCapacity(lo_bytes[7])
+
+                    s.out = lo7.assumeCapacitySlice(lo_end)
+
+                    const hi = mask_a >> 8
+                    const hi_row = simd.loadVec16(thin, hi << 3) -% upper
+                    const hi_bytes = simd.tableLookup16(a, hi_row)
+                    const hi_end = s.out.length +% 8 -% hi.onesCount
+
+                    const hi0 = s.out.appendAssumeCapacity(hi_bytes[0])
+                    const hi1 = hi0.appendAssumeCapacity(hi_bytes[1])
+                    const hi2 = hi1.appendAssumeCapacity(hi_bytes[2])
+                    const hi3 = hi2.appendAssumeCapacity(hi_bytes[3])
+                    const hi4 = hi3.appendAssumeCapacity(hi_bytes[4])
+                    const hi5 = hi4.appendAssumeCapacity(hi_bytes[5])
+                    const hi6 = hi5.appendAssumeCapacity(hi_bytes[6])
+                    const hi7 = hi6.appendAssumeCapacity(hi_bytes[7])
+
+                    s.out = hi7.assumeCapacitySlice(hi_end)
+                }
+
+                const mask_b = (drop >> 16) & 65535
+
+                if (mask_b.isZero) {
+                    const span = raw.slice(s.pos +% 16, s.pos +% 32)
+
+                    s.out = s.out.appendSliceAssumeCapacity(span)
+                } else {
+                    const lo = mask_b & 255
+                    const lo_row = simd.loadVec16(thin, lo << 3) -% lower
+                    const lo_bytes = simd.tableLookup16(b, lo_row)
+                    const lo_end = s.out.length +% 8 -% lo.onesCount
+
+                    const lo0 = s.out.appendAssumeCapacity(lo_bytes[0])
+                    const lo1 = lo0.appendAssumeCapacity(lo_bytes[1])
+                    const lo2 = lo1.appendAssumeCapacity(lo_bytes[2])
+                    const lo3 = lo2.appendAssumeCapacity(lo_bytes[3])
+                    const lo4 = lo3.appendAssumeCapacity(lo_bytes[4])
+                    const lo5 = lo4.appendAssumeCapacity(lo_bytes[5])
+                    const lo6 = lo5.appendAssumeCapacity(lo_bytes[6])
+                    const lo7 = lo6.appendAssumeCapacity(lo_bytes[7])
+
+                    s.out = lo7.assumeCapacitySlice(lo_end)
+
+                    const hi = mask_b >> 8
+                    const hi_row = simd.loadVec16(thin, hi << 3) -% upper
+                    const hi_bytes = simd.tableLookup16(b, hi_row)
+                    const hi_end = s.out.length +% 8 -% hi.onesCount
+
+                    const hi0 = s.out.appendAssumeCapacity(hi_bytes[0])
+                    const hi1 = hi0.appendAssumeCapacity(hi_bytes[1])
+                    const hi2 = hi1.appendAssumeCapacity(hi_bytes[2])
+                    const hi3 = hi2.appendAssumeCapacity(hi_bytes[3])
+                    const hi4 = hi3.appendAssumeCapacity(hi_bytes[4])
+                    const hi5 = hi4.appendAssumeCapacity(hi_bytes[5])
+                    const hi6 = hi5.appendAssumeCapacity(hi_bytes[6])
+                    const hi7 = hi6.appendAssumeCapacity(hi_bytes[7])
+
+                    s.out = hi7.assumeCapacitySlice(hi_end)
+                }
+
+                const mask_c = (drop >> 32) & 65535
+
+                if (mask_c.isZero) {
+                    const span = raw.slice(s.pos +% 32, s.pos +% 48)
+
+                    s.out = s.out.appendSliceAssumeCapacity(span)
+                } else {
+                    const lo = mask_c & 255
+                    const lo_row = simd.loadVec16(thin, lo << 3) -% lower
+                    const lo_bytes = simd.tableLookup16(c, lo_row)
+                    const lo_end = s.out.length +% 8 -% lo.onesCount
+
+                    const lo0 = s.out.appendAssumeCapacity(lo_bytes[0])
+                    const lo1 = lo0.appendAssumeCapacity(lo_bytes[1])
+                    const lo2 = lo1.appendAssumeCapacity(lo_bytes[2])
+                    const lo3 = lo2.appendAssumeCapacity(lo_bytes[3])
+                    const lo4 = lo3.appendAssumeCapacity(lo_bytes[4])
+                    const lo5 = lo4.appendAssumeCapacity(lo_bytes[5])
+                    const lo6 = lo5.appendAssumeCapacity(lo_bytes[6])
+                    const lo7 = lo6.appendAssumeCapacity(lo_bytes[7])
+
+                    s.out = lo7.assumeCapacitySlice(lo_end)
+
+                    const hi = mask_c >> 8
+                    const hi_row = simd.loadVec16(thin, hi << 3) -% upper
+                    const hi_bytes = simd.tableLookup16(c, hi_row)
+                    const hi_end = s.out.length +% 8 -% hi.onesCount
+
+                    const hi0 = s.out.appendAssumeCapacity(hi_bytes[0])
+                    const hi1 = hi0.appendAssumeCapacity(hi_bytes[1])
+                    const hi2 = hi1.appendAssumeCapacity(hi_bytes[2])
+                    const hi3 = hi2.appendAssumeCapacity(hi_bytes[3])
+                    const hi4 = hi3.appendAssumeCapacity(hi_bytes[4])
+                    const hi5 = hi4.appendAssumeCapacity(hi_bytes[5])
+                    const hi6 = hi5.appendAssumeCapacity(hi_bytes[6])
+                    const hi7 = hi6.appendAssumeCapacity(hi_bytes[7])
+
+                    s.out = hi7.assumeCapacitySlice(hi_end)
+                }
+
+                const mask_d = (drop >> 48) & 65535
+
+                if (mask_d.isZero) {
+                    const span = raw.slice(s.pos +% 48, s.pos +% 64)
+
+                    s.out = s.out.appendSliceAssumeCapacity(span)
+                } else {
+                    const lo = mask_d & 255
+                    const lo_row = simd.loadVec16(thin, lo << 3) -% lower
+                    const lo_bytes = simd.tableLookup16(d, lo_row)
+                    const lo_end = s.out.length +% 8 -% lo.onesCount
+
+                    const lo0 = s.out.appendAssumeCapacity(lo_bytes[0])
+                    const lo1 = lo0.appendAssumeCapacity(lo_bytes[1])
+                    const lo2 = lo1.appendAssumeCapacity(lo_bytes[2])
+                    const lo3 = lo2.appendAssumeCapacity(lo_bytes[3])
+                    const lo4 = lo3.appendAssumeCapacity(lo_bytes[4])
+                    const lo5 = lo4.appendAssumeCapacity(lo_bytes[5])
+                    const lo6 = lo5.appendAssumeCapacity(lo_bytes[6])
+                    const lo7 = lo6.appendAssumeCapacity(lo_bytes[7])
+
+                    s.out = lo7.assumeCapacitySlice(lo_end)
+
+                    const hi = mask_d >> 8
+                    const hi_row = simd.loadVec16(thin, hi << 3) -% upper
+                    const hi_bytes = simd.tableLookup16(d, hi_row)
+                    const hi_end = s.out.length +% 8 -% hi.onesCount
+
+                    const hi0 = s.out.appendAssumeCapacity(hi_bytes[0])
+                    const hi1 = hi0.appendAssumeCapacity(hi_bytes[1])
+                    const hi2 = hi1.appendAssumeCapacity(hi_bytes[2])
+                    const hi3 = hi2.appendAssumeCapacity(hi_bytes[3])
+                    const hi4 = hi3.appendAssumeCapacity(hi_bytes[4])
+                    const hi5 = hi4.appendAssumeCapacity(hi_bytes[5])
+                    const hi6 = hi5.appendAssumeCapacity(hi_bytes[6])
+                    const hi7 = hi6.appendAssumeCapacity(hi_bytes[7])
+
+                    s.out = hi7.assumeCapacitySlice(hi_end)
+                }
+            }
+
+            s.pos +%= 64
+        },
+        return: s => s
+    })
+
+    const final = match {
+        end == raw.length => blocks.checker,
+        _ => checkUtf8({
+            state: blocks.checker,
+            a: simd.loadVec16Padded(raw, end),
+            b: simd.loadVec16Padded(raw, end +% 16),
+            c: simd.loadVec16Padded(raw, end +% 32),
+            d: simd.loadVec16Padded(raw, end +% 48)
+        })
+    }
+
+    if ((final.errors | final.incomplete).reduceOr.isNotZero) {
+        throw error.InvalidJson
+    }
+
+    const result = loop({
+        pos: end,
+        inside: blocks.outside.isZero,
+        escaped: blocks.escaped.isNotZero,
+        out: blocks.out
+    }, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            const byte = raw[s.pos]
+            const newline = byte == 10 || byte == 13
+            const whitespace = byte == 32 || byte == 9 || newline
+
+            if (s.inside || !whitespace) {
+                s.out = s.out.appendAssumeCapacity(byte)
+            }
+
+            if (!s.escaped && byte == 34) {
+                s.inside = !s.inside
+            }
+
+            s.escaped = s.inside && !s.escaped && byte == 92
+            s.pos +%= 1
+        },
+        return: s => s
+    })
+
+    return encoding.trustValidatedUtf8Slice(result.out)
+}

@@ -1,0 +1,162 @@
+import encoding from "std:encoding"
+
+import { helpers as nextEscape } from "../stringify/"
+import tapeKind from "./access"
+import tapeFloat64 from "./float64"
+import tapeInt64 from "./int64"
+import { TapeKind, depth_limit } from "./model"
+import tapeString from "./string"
+
+import type { Element, TapeDocument } from "./model"
+
+export type Input = TapeDocument
+
+export type Output = string
+
+export type Frame = {
+    object: bool,
+    first: bool,
+    colon: bool
+}
+
+export default function stringifyTape(in: Input): Output {
+    const capacity = in.source.bytes.length + in.tape.length * 4 + 32
+    const out: u8[] = Array.withCapacity(capacity)
+
+    const empty_frame: Frame = {
+        object: false,
+        first: true,
+        colon: false
+    }
+
+    const frames: Frame[] = Array.filled(depth_limit, empty_frame)
+    const hex = "0123456789abcdef".bytes
+
+    const result = loop({
+        idx: 1,
+        depth: 0,
+        frames,
+        out,
+        capacity,
+        spare: in.tape.length * 4 + 32
+    }, {
+        while: s => s.idx < in.tape.length - 1,
+        next: s => {
+            const elem: Element = { doc: in, idx: s.idx }
+            const kind = tapeKind(elem)
+            const closing = kind == TapeKind.EndArray || kind == TapeKind.EndObject
+            const object = kind == TapeKind.StartObject
+
+            s.idx += 1
+
+            if (s.depth.isNotZero && !closing) {
+                const top = s.depth - 1
+                const frame = s.frames[top]
+
+                if (!frame.first) {
+                    const separator: u8 = frame.colon ? ':' : ','
+
+                    s.out = s.out.appendAssumeCapacity(separator)
+                }
+
+                s.frames[top] = {
+                    object: frame.object,
+                    first: false,
+                    colon: frame.object && !frame.colon
+                }
+            }
+
+            if (closing) {
+                s.depth -= 1
+
+                const close: u8 = s.frames[s.depth].object ? '}' : ']'
+
+                s.out = s.out.appendAssumeCapacity(close)
+            } else if (object || kind == TapeKind.StartArray) {
+                const open: u8 = object ? '{' : '['
+
+                s.out = s.out.appendAssumeCapacity(open)
+                s.frames[s.depth] = { object, first: true, colon: false }
+                s.depth += 1
+            } else if (kind == TapeKind.String) {
+                const bytes = tapeString(elem).bytes
+
+                s.out = s.out.appendAssumeCapacity(34)
+                s.out = loop({ start: 0, buf: s.out }, {
+                    while: w => w.start < bytes.length,
+                    next: w => {
+                        const escape = nextEscape({ bytes, start: w.start })
+                        const span = bytes.slice(w.start, escape.end)
+
+                        w.buf = w.buf.appendSliceAssumeCapacity(span)
+                        w.start = escape.end
+
+                        if (escape.end < bytes.length) {
+                            w.buf = w.buf.appendAssumeCapacity(92)
+
+                            if (escape.code.isZero) {
+                                const b = bytes[escape.end]
+                                const hi = hex[b / 16]
+                                const lo = hex[b % 16]
+
+                                w.buf = w.buf.appendSliceAssumeCapacity("u00")
+                                w.buf = w.buf.appendAssumeCapacity(hi)
+                                w.buf = w.buf.appendAssumeCapacity(lo)
+                            } else {
+                                w.buf = w.buf.appendAssumeCapacity(escape.code)
+                            }
+
+                            w.start += 1
+                        }
+                    },
+                    return: w => w.buf
+                })
+
+                s.out = s.out.appendAssumeCapacity(34)
+            } else {
+                const text = match kind {
+                    TapeKind.BoolTrue => "true",
+                    TapeKind.BoolFalse => "false",
+                    TapeKind.Null => "null",
+                    TapeKind.Int64 => `${tapeInt64(elem)}`,
+                    TapeKind.Uint64 => `${in.tape[s.idx]}`,
+                    _ => decimal(tapeFloat64(elem))
+                }
+
+                if (kind == TapeKind.Double) {
+                    const length = text.bytes.length
+
+                    if (length > s.spare) {
+                        const growth = s.capacity + length
+                        const larger: u8[] = Array.withCapacity(s.capacity + growth)
+
+                        s.out = larger.appendSliceAssumeCapacity(s.out)
+                        s.capacity += growth
+                        s.spare += growth
+                    }
+
+                    s.spare -= length
+                }
+
+                const integer = kind == TapeKind.Int64 || kind == TapeKind.Uint64
+
+                if (integer || kind == TapeKind.Double) {
+                    s.idx += 1
+                }
+
+                s.out = s.out.appendSliceAssumeCapacity(text.bytes)
+            }
+        },
+        return: s => s.out
+    })
+
+    return encoding.trustValidatedUtf8Slice(result)
+}
+
+function decimal(value: f64): string {
+    if (value.isZero) {
+        return "0"
+    }
+
+    return `${value}`
+}

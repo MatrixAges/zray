@@ -1,0 +1,19 @@
+import { parseF64 } from "../number"
+import token from "./cursor"
+
+import type { Position, FloatStep } from "./model"
+
+export type Input = Position
+
+export type Output = FloatStep
+
+export default function (in: Input): Output {
+    const span = token(in)
+    const number = parseF64(span)
+    const value = number.value
+
+    return {
+        value,
+        cursor: { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+    }
+}

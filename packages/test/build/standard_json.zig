@@ -1,13 +1,13 @@
 const std = @import("std");
 
-pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
+pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-json", "Validate RFC 8259 std:json parsing, recursive transformation, and stringification");
     const generated_objects = compiler.builder.modules.get("generated_objects");
 
     const tool = b.addExecutable(.{
         .name = "compile-standard-json",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/json/compile.zig"),
+            .root_source_file = b.path("tests/standard/json/extended_compile.zig"),
             .target = target,
             .optimize = optimize,
             .strip = if (optimize == .safe) true else null,
@@ -19,7 +19,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const compile = b.addRunArtifact(tool);
 
-    for ([_][]const u8{ "source", "library" }) |route| {
+    for ([_][]const u8{ "source", "library", "extended" }) |route| {
         const source = compile.addOutputFileArg(b.fmt("{s}.zig", .{route}));
         const types = compile.addOutputFileArg(b.fmt("{s}_abi.zig", .{route}));
         const abi = b.createModule(.{ .root_source_file = types, .target = target, .optimize = optimize });
@@ -44,7 +44,10 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         const tests = b.addTest(.{
             .name = b.fmt("standard-json-{s}", .{route}),
             .root_module = b.createModule(.{
-                .root_source_file = b.path("tests/standard/json/execution_test.zig"),
+                .root_source_file = if (std.mem.eql(u8, route, "extended"))
+                    b.path("tests/standard/json/extended_test.zig")
+                else
+                    b.path("tests/standard/json/execution_test.zig"),
                 .target = target,
                 .optimize = optimize,
                 .imports = &.{.{ .name = "program", .module = program }},
@@ -59,6 +62,27 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
         step.dependOn(&b.addRunArtifact(tests).step);
     }
+
+    const app = b.step("test-standard-json-app", "Build and execute std:json through an RX application");
+    const build_app = @import("zxc.zig").run(b, cli);
+
+    build_app.addArg("build");
+    build_app.addFileArg(b.path("tests/standard/json/app_e2e/main.rx"));
+    build_app.addFileInput(b.path("tests/standard/json/app_e2e/run.zx"));
+    build_app.addArgs(&.{ "--mode", "app", "--optimize", "safe", "--result", "json", "--out" });
+
+    const exe = build_app.addOutputFileArg("json-app");
+    const run = std.Build.Step.Run.create(b, "check std:json application output");
+
+    run.addFileArg(exe);
+
+    run.addArg(
+        \\"{ \"id\": 42 }"
+    );
+
+    run.expectStdOutEqual("true\n");
+    app.dependOn(&run.step);
+    step.dependOn(app);
 
     return step;
 }

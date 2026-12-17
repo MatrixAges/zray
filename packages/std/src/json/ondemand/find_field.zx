@@ -1,0 +1,40 @@
+import bytes from "std:bytes"
+
+import nextField from "./next_field"
+
+import type { Cursor, Document, FieldStep } from "./model"
+
+export type Input = {
+    doc: Document,
+    cursor: Cursor,
+    parent_depth: u32,
+    key: string
+}
+
+export type Output = FieldStep
+
+export default function (in: Input): Output {
+    const doc = in.doc
+    const cursor = in.cursor
+    const parent_depth = in.parent_depth
+    const started = cursor.pos.isNotZero && doc.raw[doc.indexes[cursor.pos - 1]] != '{'
+
+    const first = nextField({
+        doc,
+        cursor,
+        parent_depth,
+        started
+    })
+
+    return loop(first, {
+        while: s => s.found && !bytes.equals(s.key.bytes, in.key.bytes),
+        next: s => {
+            s = nextField({
+                doc,
+                cursor: s.next_cursor,
+                parent_depth,
+                started: true
+            })
+        }
+    })
+}

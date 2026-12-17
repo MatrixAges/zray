@@ -1,0 +1,37 @@
+export enum TapeKind {
+    Root,
+    StartArray,
+    EndArray,
+    StartObject,
+    EndObject,
+    String,
+    Int64,
+    Uint64,
+    Double,
+    BoolTrue,
+    BoolFalse,
+    Null
+}
+
+export type TapeDocument = {
+    source: string,
+    tape: u64[],
+    strings: u8[]
+}
+
+export type Element = {
+    doc: TapeDocument,
+    idx: u64
+}
+
+export const tag_shift: u64 = 56
+
+export const source_bit: u64 = 36028797018963968
+
+export const field_mask: u64 = 16777215
+
+export const offset_mask: u64 = 2147483647
+
+export const index_mask: u64 = 4294967295
+
+export const depth_limit: u64 = 1024

@@ -1,0 +1,188 @@
+import bytes from "std:bytes"
+import floats from "std:float"
+
+import convertDecimal from "./convert_decimal"
+import scanExponent from "./scan_number"
+
+import type { Input, Output as Exponent } from "./scan_number"
+
+export type Output = {
+    value: f64,
+    next: u64
+}
+
+export default function parseF64(in: Input): Output {
+    const raw = in.raw
+    const limit = in.limit
+
+    if (in.start >= limit || limit > raw.length) {
+        throw error.InvalidJson
+    }
+
+    const negative = raw[in.start] == 45
+    const start = negative ? in.start +% 1 : in.start
+
+    if (start >= limit || raw[start] -% 48 > 9) {
+        throw error.InvalidJson
+    }
+
+    const digit: u64 = raw[start] -% 48
+    const second = start +% 1
+
+    const leading_zero = digit.isZero && second < limit && raw[second] -% 48 <= 9
+
+    if (leading_zero) {
+        throw error.InvalidJson
+    }
+
+    const digits = loop({
+        pos: second,
+        value: digit,
+        fraction: 0,
+        done: false
+    }, {
+        while: s => s.pos < limit && !s.done,
+        next: s => {
+            if (s.fraction.isZero && raw[s.pos] == 46) {
+                s.pos +%= 1
+                s.fraction = s.pos
+            } else if (raw[s.pos] -% 48 > 9) {
+                s.done = true
+            } else {
+                const left = limit -% s.pos
+                const word: u64 = match {
+                    left >= 8 => bytes.readU64LeOrZero(raw, s.pos),
+                    left >= 4 => bytes.readU32LeOrZero(raw, s.pos),
+                    _ => 0
+                }
+                const high = word +% 5063812098665367110
+                const low = word -% 3472328296227680304
+                const bad = (high | low) & 9259542123273814144
+
+                if ((bad & 2155905152).isZero) {
+                    const pairs = ((word & 1085102592571150095) *% 2561) >> 8
+                    const groups = ((pairs & 71777214294589695) *% 6553601) >> 16
+
+                    if (bad.isZero) {
+                        const eight = ((groups & 281470681808895) *% 42949672960001) >> 32
+
+                        s.value = s.value *% 100000000 +% eight
+                        s.pos +%= 8
+                    } else {
+                        s.value = s.value *% 10000 +% (groups & 65535)
+                        s.pos +%= 4
+                    }
+                } else {
+                    s.value = s.value *% 10 +% (raw[s.pos] -% 48)
+                    s.pos +%= 1
+                }
+            }
+        }
+    })
+
+    if (digits.fraction == digits.pos) {
+        throw error.InvalidJson
+    }
+
+    const dot = digits.fraction.isNotZero
+    const places = dot ? digits.pos -% digits.fraction : 0
+    const marker = digits.pos < limit ? raw[digits.pos] : 0
+    const scientific = marker == 69 || marker == 101
+
+    const exp: Exponent = match {
+        scientific => scanExponent({
+            raw,
+            start: digits.pos +% 1,
+            limit
+        }),
+        _ => { next: digits.pos, power: 342, underflow: false }
+    }
+
+    const next = exp.next
+
+    const spaces: u64 = 4294977024
+
+    const end = loop(next, {
+        while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).isNotZero,
+        next: i => {
+            i +%= 1
+        }
+    })
+
+    if (end != limit) {
+        throw error.InvalidJson
+    }
+
+    const n = digits.value
+    const length = digits.pos -% start -% (dot ? 1 : 0)
+
+    const integer = !dot && !scientific
+    const direct = integer && length <= 19 && n.isNotZero
+
+    if (direct) {
+        return {
+            value: negative ? -n.toF64 : n.toF64,
+            next
+        }
+    }
+
+    const long = length > 19
+    const q = exp.power -% places
+
+    const zero = n.isZero || exp.underflow || exp.power < places
+
+    if (!long && zero) {
+        const bits: u64 = negative ? 9223372036854775808 : 0
+
+        return { value: floats.fromBits(bits), next }
+    }
+
+    const small = !long && n <= 9007199254740991
+    const exact = small && q >= 320 && q <= 364
+
+    if (exact) {
+        const values: f64[] = [
+            1.0,
+            10.0,
+            100.0,
+            1000.0,
+            10000.0,
+            100000.0,
+            1000000.0,
+            10000000.0,
+            100000000.0,
+            1000000000.0,
+            10000000000.0,
+            100000000000.0,
+            1000000000000.0,
+            10000000000000.0,
+            100000000000000.0,
+            1000000000000000.0,
+            10000000000000000.0,
+            100000000000000000.0,
+            1000000000000000000.0,
+            10000000000000000000.0,
+            100000000000000000000.0,
+            1000000000000000000000.0,
+            10000000000000000000000.0
+        ]
+
+        const d = n.toF64
+        const scaled = q < 342 ? d / values[342 -% q] : d * values[q -% 342]
+        const value = negative ? -scaled : scaled
+
+        return { value, next }
+    }
+
+    const value = convertDecimal({
+        raw,
+        start: in.start,
+        next,
+        magnitude: n,
+        power: q,
+        negative,
+        long
+    })
+
+    return { value, next }
+}

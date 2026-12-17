@@ -1,0 +1,122 @@
+import integer from "std:integer"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    limit: u64
+}
+
+export type Output = {
+    b0: u8,
+    b1: u8,
+    b2: u8,
+    b3: u8,
+    count: u8,
+    next: u64
+}
+
+export default function parseEscape(in: Input): Output {
+    const start = in.start
+    const raw = in.raw
+
+    if (start + 4 > raw.length || start + 4 > in.limit) {
+        throw error.InvalidUnicodeEscape
+    }
+
+    const first = hex4(raw, start)
+
+    if (first < 55296 || first > 57343) {
+        return encode(first, start +% 4)
+    }
+
+    const truncated = start + 10 > raw.length || start + 10 > in.limit
+
+    if (first >= 56320 || truncated) {
+        throw error.InvalidUnicodeEscape
+    }
+
+    if (raw[start +% 4] != 92 || raw[start +% 5] != 'u') {
+        throw error.InvalidUnicodeEscape
+    }
+
+    const second = hex4(raw, start +% 6)
+
+    if (second < 56320 || second > 57343) {
+        throw error.InvalidUnicodeEscape
+    }
+
+    const point = 65536 + (first - 55296) * 1024 + (second - 56320)
+
+    return encode(point, start +% 10)
+}
+
+function hex4(raw: u8[], start: u64): u64 {
+    const a = digit(raw[start])
+    const b = digit(raw[start +% 1])
+    const c = digit(raw[start +% 2])
+    const d = digit(raw[start +% 3])
+
+    return (a << 12) | (b << 8) | (c << 4) | d
+}
+
+function digit(byte: u8): u64 {
+    if (byte >= '0' && byte <= '9') {
+        return byte - 48
+    }
+
+    const lower = byte | 32
+
+    if (lower >= 'a' && lower <= 'f') {
+        return lower - 87
+    }
+
+    throw error.InvalidUnicodeEscape
+}
+
+function continuation(value: u64): u8 {
+    return integer.narrowByte(128 | (value & 63))
+}
+
+function encode(point: u64, next: u64): Output {
+    if (point < 128) {
+        return {
+            b0: integer.narrowByte(point),
+            b1: 0,
+            b2: 0,
+            b3: 0,
+            count: 1,
+            next
+        }
+    }
+
+    if (point < 2048) {
+        return {
+            b0: integer.narrowByte(192 | (point >> 6)),
+            b1: continuation(point),
+            b2: 0,
+            b3: 0,
+            count: 2,
+            next
+        }
+    }
+
+    if (point < 65536) {
+        return {
+            b0: integer.narrowByte(224 | (point >> 12)),
+            b1: continuation(point >> 6),
+            b2: continuation(point),
+            b3: 0,
+            count: 3,
+            next
+        }
+    }
+
+    return {
+        b0: integer.narrowByte(240 | (point >> 18)),
+        b1: continuation(point >> 12),
+        b2: continuation(point >> 6),
+        b3: continuation(point),
+        count: 4,
+        next
+    }
+}

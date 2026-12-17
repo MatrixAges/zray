@@ -1,0 +1,20 @@
+import measureValue from "./measure_value"
+
+import type { JsonValue } from "../model"
+
+export type Input = {
+    value: JsonValue,
+    pretty: bool,
+    indent: u64
+}
+
+export type Output = u64
+
+export default function measure(in: Input): Output {
+    return measureValue({
+        value: in.value,
+        depth: 0,
+        pretty: in.pretty,
+        indent: in.indent > 8 ? 8 : in.indent
+    })
+}

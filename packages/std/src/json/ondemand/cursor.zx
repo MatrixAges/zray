@@ -1,0 +1,20 @@
+import type { Position } from "./model"
+
+export type Input = Position
+
+export type Output = { raw: u8[], start: u64, limit: u64 }
+
+export default function (in: Input): Output {
+    const doc = in.doc
+    const pos = in.cursor.pos
+
+    if (pos >= doc.count) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return {
+        raw: doc.raw,
+        start: doc.indexes[pos],
+        limit: pos + 1 < doc.count ? doc.indexes[pos + 1] : doc.raw.length
+    }
+}

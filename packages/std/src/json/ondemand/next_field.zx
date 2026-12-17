@@ -1,0 +1,82 @@
+import readString from "./read_string"
+import skipValue from "./skip"
+import validateValue from "./validate_value"
+
+import type { Cursor, FieldStep, NextInput } from "./model"
+
+export type Input = NextInput
+
+export type Output = FieldStep
+
+export default function (in: Input): Output {
+    const doc = in.doc
+    const depth = in.parent_depth
+
+    if (in.cursor.depth < depth) {
+        return {
+            found: false,
+            key: "",
+            value_cursor: in.cursor,
+            next_cursor: in.cursor
+        }
+    }
+
+    const pending = in.started && in.cursor.depth > depth
+
+    const pos = match {
+        pending => skipValue({ doc, cursor: in.cursor, parent_depth: depth }).pos,
+        _ => in.cursor.pos
+    }
+
+    if (pos >= doc.count) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const c = doc.raw[doc.indexes[pos]]
+
+    if (c == '}') {
+        const end: Cursor = { pos: pos + 1, depth: depth - 1 }
+
+        return {
+            found: false,
+            key: "",
+            value_cursor: end,
+            next_cursor: end
+        }
+    }
+
+    if (in.started && c != ',') {
+        throw error.UnexpectedToken
+    }
+
+    const start = in.started ? pos + 1 : pos
+
+    const text = readString({
+        doc,
+        cursor: { pos: start, depth: depth + 1 }
+    })
+
+    const colon = text.cursor.pos
+
+    if (colon >= doc.count) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (doc.raw[doc.indexes[colon]] != ':') {
+        throw error.UnexpectedToken
+    }
+
+    const value_cursor: Cursor = {
+        pos: colon + 1,
+        depth: depth + 1
+    }
+
+    validateValue({ doc, cursor: value_cursor })
+
+    return {
+        found: true,
+        key: text.value,
+        value_cursor,
+        next_cursor: value_cursor
+    }
+}

@@ -1,0 +1,46 @@
+import encoding from "std:encoding"
+
+import { decodeString } from "../string"
+import token from "./cursor"
+
+import type { Cursor, Position, StringStep } from "./model"
+
+export type Input = Position
+
+export type Output = StringStep
+
+export default function (in: Input): Output {
+    const span = token(in)
+
+    if (span.raw[span.start] != 34) {
+        throw error.IncorrectType
+    }
+
+    const raw = span.raw
+    const start = span.start + 1
+    const cursor: Cursor = { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+
+    if (span.limit > start && span.limit - start <= 16) {
+        const end = span.limit - 1
+
+        const pos = loop(start, {
+            while: i => i < end && ordinary(raw[i]),
+            next: i => {
+                i += 1
+            }
+        })
+
+        if (pos == end && raw[end] == 34) {
+            return {
+                value: encoding.trustValidatedUtf8Slice(raw.slice(start, end)),
+                cursor
+            }
+        }
+    }
+
+    return { value: decodeString(span).value, cursor }
+}
+
+function ordinary(byte: u8): bool {
+    return byte >= 32 && byte != 92 && byte != 34
+}

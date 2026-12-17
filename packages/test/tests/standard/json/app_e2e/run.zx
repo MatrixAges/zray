@@ -1,0 +1,31 @@
+import json from "std:json"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const value = json.parse(in)
+    const probe = json.tryParse(in)
+    const compact = json.stringify(value)
+    const pretty = json.stringifyPretty({ value, indent: 2 })
+    const tape = json.parseTape(in)
+    const position = json.iterate(in)
+    const root = json.cursorEnterObject(position)
+
+    const field = json.cursorNextField({
+        doc: position.doc,
+        cursor: root.cursor,
+        parent_depth: root.parent_depth,
+        started: false
+    })
+
+    const matcher = json.buildFieldMatcher(["id"])
+    const index = json.matchField({ matcher, key: field.key })
+
+    const matched = probe.isNotNull && field.found && (index ?? 1).isZero
+    const same = compact == json.stringifyTape(tape) && compact == json.minify(in)
+    const formatted = pretty != compact && json.minify(pretty) == compact
+
+    return matched && same && formatted
+}

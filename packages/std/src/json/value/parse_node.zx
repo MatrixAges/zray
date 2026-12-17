@@ -1,0 +1,209 @@
+import { JsonValue, max_depth } from "../model"
+import { parseF64 } from "../number"
+import { decodeString } from "../string"
+import checkKeyword from "./literal"
+
+import type { JsonMember } from "../model"
+
+export type Source = {
+    raw: u8[],
+    indexes: u32[],
+    count: u64
+}
+
+export type Input = {
+    source: Source,
+    pos: u64,
+    depth: u64
+}
+
+export type Output = {
+    value: JsonValue,
+    next: u64
+}
+
+export default function parseNode(in: Input): Output {
+    const source = in.source
+    const raw = source.raw
+    const start = offset(source, in.pos)
+    const byte = raw[start]
+    const next = in.pos +% 1
+
+    const keyword = byte == 'n' || byte == 't' || byte == 'f'
+
+    if (keyword) {
+        const word = match byte {
+            'n' => "null",
+            't' => "true",
+            _ => "false"
+        }
+
+        checkKeyword({
+            raw,
+            start,
+            next_off: limit(source, next),
+            word
+        })
+
+        return {
+            value: byte == 'n' ? JsonValue.Null : JsonValue.Bool(byte == 't'),
+            next
+        }
+    }
+
+    if (byte == 34) {
+        const text = decodeString({ raw, start, limit: limit(source, next) })
+
+        return { value: JsonValue.String(text.value), next }
+    }
+
+    const digit = byte >= '0' && byte <= '9'
+
+    if (byte == '-' || digit) {
+        const number = parseF64({
+            raw,
+            start,
+            limit: limit(source, next)
+        })
+
+        return { value: JsonValue.Number(number.value), next }
+    }
+
+    const object = byte == '{'
+
+    if (!object && byte != '[') {
+        throw error.UnexpectedToken
+    }
+
+    if (in.depth >= max_depth) {
+        throw error.DepthLimitExceeded
+    }
+
+    const first = raw[offset(source, next)]
+
+    if (object) {
+        if (first == '}') {
+            const members: JsonMember[] = []
+
+            return { value: JsonValue.Object(members), next: next +% 1 }
+        }
+
+        const members: JsonMember[] = Array.withCapacity(2)
+
+        const result = loop({
+            pos: next,
+            members,
+            capacity: 2,
+            done: false
+        }, {
+            while: s => !s.done,
+            next: s => {
+                const key = memberKey(source, s.pos)
+                const child = parseNode(
+                    { source, pos: s.pos +% 2, depth: in.depth +% 1 }
+                )
+
+                if (s.members.length == s.capacity) {
+                    s.capacity = s.capacity *% 2
+
+                    const larger: JsonMember[] = Array.withCapacity(s.capacity)
+
+                    s.members = larger.appendSliceAssumeCapacity(s.members)
+                }
+
+                const member: JsonMember = { key, value: child.value }
+
+                s.members = s.members.appendAssumeCapacity(member)
+
+                const separator = source.raw[offset(source, child.next)]
+
+                s.done = separator == '}'
+
+                if (!s.done) {
+                    expectComma(separator)
+                }
+
+                s.pos = child.next +% 1
+            }
+        })
+
+        return { value: JsonValue.Object(result.members), next: result.pos }
+    }
+
+    if (first == ']') {
+        const items: JsonValue[] = []
+
+        return { value: JsonValue.Array(items), next: next +% 1 }
+    }
+
+    const items: JsonValue[] = Array.withCapacity(2)
+
+    const result = loop({
+        pos: next,
+        items,
+        capacity: 2,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const child = parseNode({ source, pos: s.pos, depth: in.depth +% 1 })
+
+            if (s.items.length == s.capacity) {
+                s.capacity = s.capacity *% 2
+
+                const larger: JsonValue[] = Array.withCapacity(s.capacity)
+
+                s.items = larger.appendSliceAssumeCapacity(s.items)
+            }
+
+            s.items = s.items.appendAssumeCapacity(child.value)
+
+            const separator = source.raw[offset(source, child.next)]
+
+            s.done = separator == ']'
+
+            if (!s.done) {
+                expectComma(separator)
+            }
+
+            s.pos = child.next +% 1
+        }
+    })
+
+    return { value: JsonValue.Array(result.items), next: result.pos }
+}
+
+function expectComma(byte: u8): void {
+    if (byte != ',') {
+        throw error.UnexpectedToken
+    }
+}
+
+function offset(source: Source, pos: u64): u64 {
+    if (pos >= source.count) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return source.indexes[pos]
+}
+
+function limit(source: Source, pos: u64): u64 {
+    return pos < source.count ? source.indexes[pos] : source.raw.length
+}
+
+function memberKey(source: Source, pos: u64): string {
+    const start = offset(source, pos)
+
+    if (source.raw[start] != 34) {
+        throw error.UnexpectedToken
+    }
+
+    const next = pos +% 1
+    const key = decodeString({ raw: source.raw, start, limit: limit(source, next) })
+
+    if (source.raw[offset(source, next)] != ':') {
+        throw error.UnexpectedToken
+    }
+
+    return key.value
+}

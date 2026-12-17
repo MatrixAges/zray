@@ -1,0 +1,30 @@
+import integer from "std:integer"
+
+import tapeKind from "./access"
+import { TapeKind, index_mask } from "./model"
+
+import type { Element } from "./model"
+
+export type Input = Element
+
+export type Output = i64
+
+export default function tapeInt64(in: Input): Output {
+    const kind = tapeKind(in)
+
+    if (kind != TapeKind.Int64 && kind != TapeKind.Uint64) {
+        throw error.IncorrectType
+    }
+
+    const bits = in.doc.tape[in.idx + 1]
+
+    if (kind == TapeKind.Uint64 && bits > 9223372036854775807) {
+        throw error.IncorrectType
+    }
+
+    const high: i64 = integer.narrow(bits >> 32)
+    const low: i64 = integer.narrow(bits & index_mask)
+    const signed: i64 = high >= 2147483648 ? high - 4294967296 : high
+
+    return signed * 4294967296 + low
+}

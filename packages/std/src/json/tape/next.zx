@@ -1,0 +1,23 @@
+import tapeKind from "./access"
+import { TapeKind, index_mask } from "./model"
+
+import type { Element } from "./model"
+
+export type Input = Element
+
+export type Output = u64
+
+export default function tapeNext(in: Input): Output {
+    const kind = tapeKind(in)
+
+    if (kind == TapeKind.StartArray || kind == TapeKind.StartObject) {
+        return in.doc.tape[in.idx] & index_mask
+    }
+
+    return match kind {
+        TapeKind.Int64 => in.idx + 2,
+        TapeKind.Uint64 => in.idx + 2,
+        TapeKind.Double => in.idx + 2,
+        _ => in.idx + 1
+    }
+}

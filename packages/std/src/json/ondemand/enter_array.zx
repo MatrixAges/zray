@@ -1,0 +1,33 @@
+import token from "./cursor"
+
+import type { ContainerStart, Position } from "./model"
+
+export type Input = Position
+
+export type Output = ContainerStart
+
+export default function (in: Input): Output {
+    const span = token(in)
+
+    if (span.raw[span.start] != '[') {
+        throw error.IncorrectType
+    }
+
+    const pos = in.cursor.pos + 1
+    const depth = in.cursor.depth
+
+    if (pos >= in.doc.count) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const empty = in.doc.raw[in.doc.indexes[pos]] == ']'
+
+    return {
+        cursor: {
+            pos: empty ? pos + 1 : pos,
+            depth: empty ? depth - 1 : depth
+        },
+        empty,
+        parent_depth: depth
+    }
+}

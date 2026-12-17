@@ -1,0 +1,151 @@
+import encoding from "std:encoding"
+
+import findBackslashOrQuote from "./scan"
+import parseEscape from "./unicode"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    limit: u64
+}
+
+export type Output = {
+    value: string,
+    next: u64
+}
+
+export default function decodeString(in: Input): Output {
+    const raw = in.raw
+    const limit = in.limit
+    const start = in.start +% 1
+
+    const first = findBackslashOrQuote({
+        raw,
+        start,
+        limit
+    })
+
+    if (!first.has_backslash) {
+        const end = first.pos +% 1
+        const next = end == limit ? end : afterQuote(raw, first.pos, limit)
+
+        return {
+            value: encoding.trustValidatedUtf8Slice(raw.slice(start, first.pos)),
+            next
+        }
+    }
+
+    const buf: u8[] = Array.withCapacity(limit -% start)
+
+    const result = loop({
+        hit: first,
+        chunk_start: start,
+        out: buf
+    }, {
+        while: s => s.hit.has_backslash,
+        next: s => {
+            const pos = s.hit.pos +% 1
+
+            checkEscapePos(pos, limit, raw.length)
+
+            const chunk = raw.slice(s.chunk_start, s.hit.pos)
+            s.out = s.out.appendSliceAssumeCapacity(chunk)
+
+            const byte = raw[pos]
+
+            if (byte == 'u') {
+                const scalar = parseEscape({
+                    raw,
+                    start: pos +% 1,
+                    limit
+                })
+
+                s.out = s.out.appendAssumeCapacity(scalar.b0)
+
+                if (scalar.count >= 2) {
+                    s.out = s.out.appendAssumeCapacity(scalar.b1)
+                }
+
+                if (scalar.count >= 3) {
+                    s.out = s.out.appendAssumeCapacity(scalar.b2)
+                }
+
+                if (scalar.count == 4) {
+                    s.out = s.out.appendAssumeCapacity(scalar.b3)
+                }
+
+                s.chunk_start = scalar.next
+            } else {
+                s.out = s.out.appendAssumeCapacity(unescape(byte))
+                s.chunk_start = pos +% 1
+            }
+
+            s.hit = findBackslashOrQuote({
+                raw,
+                start: s.chunk_start,
+                limit
+            })
+        }
+    })
+
+    const end = result.hit.pos +% 1
+    const next = end == limit ? end : afterQuote(raw, result.hit.pos, limit)
+    const tail = raw.slice(result.chunk_start, result.hit.pos)
+    const out = result.out.appendSliceAssumeCapacity(tail)
+
+    return {
+        value: encoding.trustValidatedUtf8Slice(out),
+        next
+    }
+}
+
+function checkEscapePos(pos: u64, limit: u64, raw_len: u64): void {
+    if (pos >= raw_len) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (pos >= limit) {
+        throw error.InvalidJson
+    }
+}
+
+function afterQuote(raw: u8[], pos: u64, limit: u64): u64 {
+    if (pos >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (pos >= limit) {
+        throw error.InvalidJson
+    }
+
+    const next = pos +% 1
+
+    const spaces: u64 = 4294977024
+
+    const end = loop(next, {
+        while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).isNotZero,
+        next: i => {
+            i +%= 1
+        }
+    })
+
+    if (end != limit) {
+        throw error.InvalidJson
+    }
+
+    return next
+}
+
+function unescape(byte: u8): u8 {
+    switch (byte) {
+        case 34: return 34
+        case 92: return 92
+        case 47: return 47
+        case 'b': return 8
+        case 'f': return 12
+        case 'n': return 10
+        case 'r': return 13
+        case 't': return 9
+        default: throw error.InvalidJson
+    }
+}

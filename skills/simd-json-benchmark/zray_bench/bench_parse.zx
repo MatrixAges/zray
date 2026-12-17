@@ -2,6 +2,9 @@ import json from "std:json"
 import { JsonValue } from "std:json"
 import clock from "std:time"
 
+import elapsedNs from "./elapsed_ns"
+import pickIters from "./pick_iters"
+
 export type Input = {
     path: string,
     text: string
@@ -21,7 +24,7 @@ export default function (in: Input): Output {
     const probe_start = clock.monotonicNs()
     const parsed_value = json.parse(in.text)
     const probe_end = clock.monotonicNs()
-    const probe_ns = elapsedNs(probe_start, probe_end)
+    const probe_ns = elapsedNs({ start: probe_start, end: probe_end })
     const iters = pickIters(probe_ns)
     const empty_samples: u64[] = []
 
@@ -47,7 +50,7 @@ export default function (in: Input): Output {
             })
 
             const round_end = clock.monotonicNs()
-            const per_iter = elapsedNs(round_start, round_end) / iters
+            const per_iter = elapsedNs({ start: round_start, end: round_end }) / iters
 
             s.checksum = batch.acc
             s.samples = s.samples.push(per_iter).value
@@ -65,20 +68,6 @@ export default function (in: Input): Output {
         parse_best_ns: sorted[0],
         checksum: rounds.checksum
     }
-}
-
-function elapsedNs(start: u64, end: u64): u64 {
-    return end > start ? end - start : 1
-}
-
-function pickIters(single_ns: u64): u64 {
-    if (single_ns >= 25000000) {
-        return 1
-    }
-
-    const count = 25000000 / single_ns
-
-    return count > 200 ? 200 : count
 }
 
 function summarize(value: JsonValue): u64 {

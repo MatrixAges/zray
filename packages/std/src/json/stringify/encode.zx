@@ -1,0 +1,305 @@
+import encoding from "std:encoding"
+import simd from "std:simd"
+
+import { JsonValue, max_depth } from "../model"
+import integerMagnitude from "./integer_magnitude"
+import measure from "./measure"
+
+import type { JsonMember } from "../model"
+
+export type Input = {
+    value: JsonValue,
+    pretty: bool,
+    indent: u64
+}
+
+export type Output = string
+
+export type Frame = {
+    container: JsonValue,
+    index: u64
+}
+
+export default function encode(in: Input): Output {
+    const indent: u64 = in.indent > 8 ? 8 : in.indent
+    const cap = measure({ value: in.value, pretty: in.pretty, indent })
+    const out: u8[] = Array.withCapacity(cap)
+
+    const frames: Frame[] = Array.filled(max_depth, {
+        container: JsonValue.Null,
+        index: 0
+    })
+
+    const space: Vec<u8, 16> = Vec.splat(32)
+    const quote: Vec<u8, 16> = Vec.splat(34)
+    const slash: Vec<u8, 16> = Vec.splat(92)
+
+    const digits = "0123456789".bytes
+    const spaces = "        ".bytes.slice(0, indent)
+    const hex = "0123456789abcdef".bytes
+    const colon = in.pretty ? ": " : ":"
+
+    const result = loop({
+        cur: in.value,
+        entering: true,
+        key: false,
+        name: "",
+        depth: 0,
+        frames,
+        out
+    }, {
+        while: s => s.entering || s.depth.isNotZero,
+        next: s => {
+            if (s.entering) {
+                const quoted = match s.cur {
+                    JsonValue.String(_) => true,
+                    _ => false
+                }
+
+                if (s.key || quoted) {
+                    const text = match s.cur {
+                        JsonValue.String(value) => value,
+                        _ => ""
+                    }
+
+                    const bytes = s.key ? s.name.bytes : text.bytes
+
+                    s.out = s.out.appendAssumeCapacity(34)
+
+                    s.out = loop({ start: 0, buf: s.out }, {
+                        while: w => w.start < bytes.length,
+                        next: w => {
+                            const end = loop({ i: w.start, found: false }, {
+                                while: scan => !scan.found && scan.i < bytes.length,
+                                next: scan => {
+                                    if (bytes.length - scan.i >= 16) {
+                                        const c = simd.loadVec16(bytes, scan.i)
+                                        const lt_mask = c.lt(space)
+                                        const qt_mask = c.eq(quote)
+                                        const bs_mask = c.eq(slash)
+
+                                        const packed = simd.boolMaskBulk64(
+                                            lt_mask,
+                                            qt_mask,
+                                            bs_mask,
+                                            bs_mask
+                                        )
+                                        const mask: u64 =
+                                            (
+                                                packed | (packed >> 16) |
+                                                    (packed >> 32)
+                                            ) & 65535
+
+                                        if (mask.isZero) {
+                                            scan.i += 16
+                                        } else {
+                                            const offset: u64 = mask.trailingZeros
+                                            scan.i += offset
+                                            scan.found = true
+                                        }
+                                    } else {
+                                        const b = bytes[scan.i]
+
+                                        const special = b < 32 || b == 34 || b == 92
+
+                                        if (special) {
+                                            scan.found = true
+                                        } else {
+                                            scan.i += 1
+                                        }
+                                    }
+                                },
+                                return: scan => scan.i
+                            })
+
+                            const span = bytes.slice(w.start, end)
+
+                            w.buf = w.buf.appendSliceAssumeCapacity(span)
+                            w.start = end
+
+                            if (end < bytes.length) {
+                                w.buf = w.buf.appendAssumeCapacity(92)
+
+                                const b = bytes[end]
+                                const code: u8 = match b {
+                                    34 => 34,
+                                    92 => 92,
+                                    8 => 'b',
+                                    12 => 'f',
+                                    10 => 'n',
+                                    13 => 'r',
+                                    9 => 't',
+                                    _ => 0
+                                }
+
+                                if (code.isZero) {
+                                    const hi = hex[b / 16]
+                                    const lo = hex[b % 16]
+
+                                    w.buf = w.buf.appendSliceAssumeCapacity("u00")
+                                    w.buf = w.buf.appendAssumeCapacity(hi)
+                                    w.buf = w.buf.appendAssumeCapacity(lo)
+                                } else {
+                                    w.buf = w.buf.appendAssumeCapacity(code)
+                                }
+
+                                w.start += 1
+                            }
+                        },
+                        return: w => w.buf
+                    })
+
+                    s.out = s.out.appendAssumeCapacity(34)
+                    s.entering = s.key
+
+                    if (s.key) {
+                        s.out = s.out.appendSliceAssumeCapacity(colon.bytes)
+                        s.key = false
+                    }
+                } else {
+                    const scalar = match s.cur {
+                        JsonValue.Null => "null",
+                        JsonValue.Bool(b) => b ? "true" : "false",
+                        _ => ""
+                    }
+
+                    const numeric: f64? = match s.cur {
+                        JsonValue.Number(value) => value,
+                        _ => null
+                    }
+
+                    if (numeric.isNotNull) {
+                        const n = numeric
+                        const magnitude = integerMagnitude(n)
+
+                        if (magnitude.isNull) {
+                            const text = `${n}`
+
+                            s.out = s.out.appendSliceAssumeCapacity(text.bytes)
+                        } else {
+                            if (n.isNegative && n.isNotZero) {
+                                s.out = s.out.appendAssumeCapacity('-')
+                            }
+
+                            const reversed = loop({
+                                value: magnitude,
+                                packed: 0,
+                                count: 0
+                            }, {
+                                while: r => r.value.isNotZero || r.count.isZero,
+                                next: r => {
+                                    r.packed = (r.packed << 4) | (r.value % 10)
+                                    r.value = r.value / 10
+                                    r.count += 1
+                                },
+                                return: r => r
+                            })
+
+                            s.out = loop({
+                                packed: reversed.packed,
+                                count: reversed.count,
+                                buf: s.out
+                            }, {
+                                while: w => w.count.isNotZero,
+                                next: w => {
+                                    const digit = digits[w.packed & 15]
+
+                                    w.buf = w.buf.appendAssumeCapacity(digit)
+                                    w.packed = w.packed >> 4
+                                    w.count -= 1
+                                },
+                                return: w => w.buf
+                            })
+                        }
+                    } else if (scalar.isNotEmpty) {
+                        s.out = s.out.appendSliceAssumeCapacity(scalar.bytes)
+                    } else {
+                        const object = match s.cur {
+                            JsonValue.Object(_) => true,
+                            _ => false
+                        }
+
+                        const open: u8 = object ? '{' : '['
+
+                        s.out = s.out.appendAssumeCapacity(open)
+                        s.frames[s.depth] = {
+                            container: s.cur,
+                            index: 0
+                        }
+                        s.depth += 1
+                    }
+
+                    s.entering = false
+                }
+            } else {
+                const top = s.depth - 1
+                const frame = s.frames[top]
+                const items: JsonValue[] = match frame.container {
+                    JsonValue.Array(values) => values,
+                    _ => []
+                }
+
+                const members: JsonMember[] = match frame.container {
+                    JsonValue.Object(fields) => fields,
+                    _ => []
+                }
+
+                const object = match frame.container {
+                    JsonValue.Object(_) => true,
+                    _ => false
+                }
+
+                const count = items.length + members.length
+                const closing = frame.index == count
+
+                if (!closing && frame.index.isNotZero) {
+                    s.out = s.out.appendAssumeCapacity(',')
+                }
+
+                if (in.pretty && count.isNotZero) {
+                    const levels = closing ? top : s.depth
+
+                    s.out = s.out.appendAssumeCapacity(10)
+
+                    if (indent.isNotZero) {
+                        s.out = loop({ i: 0, buf: s.out }, {
+                            while: w => w.i < levels,
+                            next: w => {
+                                w.buf = w.buf.appendSliceAssumeCapacity(spaces)
+                                w.i += 1
+                            },
+                            return: w => w.buf
+                        })
+                    }
+                }
+
+                if (closing) {
+                    const close: u8 = object ? '}' : ']'
+
+                    s.out = s.out.appendAssumeCapacity(close)
+                    s.depth = top
+                } else {
+                    if (object) {
+                        const member = members[frame.index]
+
+                        s.name = member.key
+                        s.key = true
+                        s.cur = member.value
+                    } else {
+                        s.cur = items[frame.index]
+                    }
+
+                    s.frames[top] = {
+                        container: frame.container,
+                        index: frame.index + 1
+                    }
+
+                    s.entering = true
+                }
+            }
+        },
+        return: s => s.out
+    })
+
+    return encoding.trustValidatedUtf8Slice(result)
+}
