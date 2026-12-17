@@ -1,0 +1,135 @@
+import appendResult from "core/control_table/append/result"
+import { ValueKind } from "core/expression_table/append/model"
+import appendValue from "core/expression_table/append/value"
+import { Kind } from "core/type_table/model"
+
+import { isDigit } from "@/zx/frontend/lexer/number"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { name as readName } from "../../source"
+import { NameKind } from "../../source/state/model"
+import { construct } from "../../types"
+import { Action } from "./model"
+import request from "./request"
+
+import type { Body } from "./model"
+
+export type Input = Body
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const source = in.expression.source
+    const index = source.blocks.statements[in.statement].first - 1
+    const node = source.tree.nodes[index]
+
+    const literal = match {
+        node.kind != ExprKind.Field => false,
+        source.tree.nodes[node.first].kind != ExprKind.Identifier => false,
+        _ => readName({
+            source,
+            kind: NameKind.Expression,
+            index: node.first
+        }).text == "error"
+    }
+
+    if (!literal) {
+        return request({
+            body: in,
+            node: index,
+            expected: null,
+            action: Action.Throw
+        })
+    }
+
+    const member = readName({
+        source,
+        kind: NameKind.Expression,
+        index
+    })
+
+    if (!validMember(member.text)) {
+        return {
+            ...in,
+            expression.state.diagnostic: {
+                code: "type_mismatch",
+                message: "error member must be a valid identifier",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    const error_type = construct({
+        state: in.expression.state,
+        candidate: {
+            kind: Kind.ErrorSet,
+            first: 0,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: [],
+                types: []
+            },
+            names: [member.text]
+        },
+        span: node.span
+    })
+
+    if (error_type.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            expression.state: error_type.state
+        }
+    }
+
+    const value = appendValue({
+        table: error_type.state.local.expressions,
+        metadata: {
+            type_id: error_type.id,
+            span_start: node.span.start,
+            span_end: node.span.end
+        },
+        kind: ValueKind.ErrorValue,
+        value: 0
+    })
+
+    return {
+        ...in,
+        expression.state: {
+            ...error_type.state,
+            local.expressions: value.table
+        },
+        blocks.pending: appendResult({
+            table: in.blocks.pending,
+            value: value.id
+        })
+    }
+}
+
+function validMember(name: string): bool {
+    const bytes = name.bytes
+
+    return loop({
+        index: 0,
+        valid: bytes.isNotEmpty
+    }, {
+        while: s => s.valid && s.index < bytes.length,
+        next: s => {
+            const byte = bytes[s.index]
+            const lower = byte >= 'a' && byte <= 'z'
+            const upper = byte >= 'A' && byte <= 'Z'
+            const digit = s.index.isNotZero && isDigit(byte)
+
+            s.valid = (
+                - lower
+                - or upper
+                - or byte == '_'
+                - or digit
+            )
+            s.index += 1
+        },
+        return: s => s.valid
+    })
+}

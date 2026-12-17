@@ -2,7 +2,7 @@ import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { StoreMode } from "core/function_table/complete"
 import lookup from "core/integer/index/lookup"
-import { kind_task } from "core/type_table/const"
+import { kind_error_set, kind_task } from "core/type_table/const"
 
 import {
     bind_operation,
@@ -62,10 +62,14 @@ export default function (in: Input): Output {
             const tail = statement == StatementKind.Result &&
                 state.index + 1 == in.count
 
-            const has_previous = tail && state.index.isNotZero
-            const has_result = has_previous && control.results[payload].isNotNull
-            const fuse = has_result &&
-                control.statement_kinds[row - 1] == StatementKind.Constant
+            const result: u32? = match {
+                tail && state.index.isNotZero => control.results[payload],
+                _ => null
+            }
+
+            const fuse = result.isNotNull &&
+                control.statement_kinds[row - 1] == StatementKind.Constant &&
+                values.type_kinds[values.types[result]] != kind_error_set
 
             const stacked = match {
                 statement == StatementKind.Constant && !task => lookup({

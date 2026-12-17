@@ -1,4 +1,7 @@
+import appendResult from "core/control_table/append/result"
 import setter from "core/control_table/append/setter"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
@@ -26,6 +29,37 @@ export default function (in: Input): Output {
     const statement = body.expression.source.blocks.statements[body.statement]
     const state = body.expression.state
     const value = body.expression.value
+
+    if (in.action == Action.Throw) {
+        const resolved = row({
+            tables: {
+                base: state.types.context.base,
+                delta: state.types.delta
+            },
+            id: state.local.expressions.types[value]
+        })
+
+        if (resolved.kind != Kind.ErrorSet) {
+            return {
+                ...body,
+                expression.state.diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "throw requires an error literal (error.Name) or finite error-set value",
+                    start: statement.span.start,
+                    end: statement.span.end
+                }
+            }
+        }
+
+        return {
+            ...body,
+            blocks.pending: appendResult({
+                table: body.blocks.pending,
+                value
+            })
+        }
+    }
 
     if (in.action == Action.Setter) {
         return {

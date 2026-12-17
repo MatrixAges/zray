@@ -10,6 +10,7 @@ import {
     result,
     selection,
     statement,
+    throwValue as throwGrammar,
     typed,
     update,
     value,
@@ -85,6 +86,7 @@ export default function (in: Input): Output {
         case Phase.ConstAssign: return constant(state)
         case Phase.Type: return typed(state)
         case Phase.ReturnValue: return result(state)
+        case Phase.ThrowValue: return throwGrammar(state)
         case Phase.YieldValue: return yieldGrammar(state)
         case Phase.IfOpen: return branch(state)
         case Phase.IfClose: return branch(state)

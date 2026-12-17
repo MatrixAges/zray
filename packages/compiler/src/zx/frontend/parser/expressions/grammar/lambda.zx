@@ -1,5 +1,6 @@
-import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
+import { Kind, Symbol } from "@/zx/frontend/lexer"
 
+import statementKeyword from "../../statement_keyword"
 import { consume, fail, Phase, takeFrame } from "../state"
 
 import type { Token } from "@/zx/frontend/lexer"
@@ -151,16 +152,7 @@ function startsStateBlock(tokens: Token[], next_index: u64): bool {
         return false
     }
 
-    const kw = match tokens[next_index].word {
-        Keyword.Const => true,
-        Keyword.Return => true,
-        Keyword.Yield => true,
-        Keyword.If => true,
-        Keyword.Switch => true,
-        _ => false
-    }
-
-    if (kw) {
+    if (statementKeyword(tokens[next_index].word)) {
         return true
     }
 

@@ -34,9 +34,12 @@ export default function (in: Input): Output {
             } else {
                 const k = in.blocks.statements[next_si].kind
 
-                const stops =
-                    k == StatementKind.Result || k == StatementKind.Branch ||
-                    k == StatementKind.Switch
+                const stops = (
+                    - k == StatementKind.Result
+                    - or k == StatementKind.Throw
+                    - or k == StatementKind.Branch
+                    - or k == StatementKind.Switch
+                )
 
                 if (stops) {
                     cur.stop = true

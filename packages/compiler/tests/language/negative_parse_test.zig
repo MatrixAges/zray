@@ -56,8 +56,8 @@ test "negative parse: for statement" {
     try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { for (\n\n) {} return in }", .syntax);
 }
 
-test "negative parse: throw statement" {
-    try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { throw in }", .syntax);
+test "negative parse: bare throw statement" {
+    try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { throw }", .syntax);
 }
 
 test "negative parse: increment expression" {

@@ -29,10 +29,13 @@ export default function (in: Input): Output {
             const sid: u64 = blocks.extra_data[blk.head + s.pos]
             const stmt = blocks.statements[sid]
 
-            const is_tail =
-                stmt.kind == StatementKind.Result ||
-                stmt.kind == StatementKind.Yield ||
-                stmt.kind == StatementKind.YieldAll
+            const k = stmt.kind
+            const is_tail = (
+                - k == StatementKind.Result
+                - or k == StatementKind.Throw
+                - or k == StatementKind.Yield
+                - or k == StatementKind.YieldAll
+            )
 
             if (is_tail) {
                 if (stmt.first.isNotZero) {

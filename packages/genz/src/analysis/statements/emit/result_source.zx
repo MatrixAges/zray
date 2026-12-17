@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { kind_error_set } from "core/type_table/const"
 
 import { fuse_route } from "../block/const"
 
@@ -12,6 +13,7 @@ export type Candidate = {
 
 export type Output = {
     source?: u32,
+    is_error: bool,
     candidate?: Candidate
 }
 
@@ -21,12 +23,17 @@ export default function (in: Input): Output {
 
     const payload: u64 = control.statement_payloads[statement]
     const source = control.results[payload]
+
+    const is_error = source.isNotNull &&
+        context.types.kinds[context.expressions.types[source]] == kind_error_set
+
     const bits: u64 = route
-    const fuse = integers.andBits(bits, fuse_route).isNotZero
+    const fuse = !is_error && integers.andBits(bits, fuse_route).isNotZero
 
     if (source.isNull || !fuse) {
         return {
             source,
+            is_error,
             candidate: null
         }
     }
@@ -35,6 +42,7 @@ export default function (in: Input): Output {
 
     return {
         source,
+        is_error,
         candidate: {
             symbol: control.constant_symbols[previous],
             value: control.constant_values[previous],

@@ -40,6 +40,18 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate
     }
 
+    if (statement.kind == StatementKind.Throw) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "unsupported",
+                message: "throw is not supported inside loop/walk/cursor blocks",
+                start: statement.span.start,
+                end: statement.span.end
+            }
+        }
+    }
+
     const is_yield =
         statement.kind == StatementKind.Yield || statement.kind == StatementKind.YieldAll
 

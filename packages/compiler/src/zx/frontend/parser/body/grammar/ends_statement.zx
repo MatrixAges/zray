@@ -1,0 +1,16 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer"
+
+import statementKeyword from "../../statement_keyword"
+
+import type { Token } from "@/zx/frontend/lexer"
+
+export type Input = Token
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const next = in.line_break && (statementKeyword(in.word) || in.dollar)
+    const closing = in.symbol == Symbol.CloseBrace
+
+    return next || closing || in.kind == Kind.Eof
+}

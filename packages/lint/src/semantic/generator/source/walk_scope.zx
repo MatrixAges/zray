@@ -109,10 +109,13 @@ function pushBlockStmts(arg: {
                 const stmt = arg.blocks.statements[s_row]
                 const kind = stmt.kind
 
-                const is_tail =
-                    kind == StatementKind.Result ||
-                    kind == StatementKind.Yield ||
-                    kind == StatementKind.YieldAll
+                const is_tail = match kind {
+                    StatementKind.Result => true,
+                    StatementKind.Throw => true,
+                    StatementKind.Yield => true,
+                    StatementKind.YieldAll => true,
+                    _ => false
+                }
 
                 if (is_tail) {
                     if (stmt.first.isPositive) {

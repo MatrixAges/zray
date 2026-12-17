@@ -11,6 +11,7 @@ import bindingName from "../binding_name"
 import { finish, next } from "../blocks"
 import result from "../result"
 import { Phase, Action } from "./model"
+import raiseError from "./raise_error"
 import request from "./request"
 import selection from "./selection/enter"
 
@@ -148,6 +149,10 @@ export default function (in: Input): Output {
                 }
             }
         }
+    }
+
+    if (statement.kind == StatementKind.Throw) {
+        return raiseError(body)
     }
 
     if (statement.kind == StatementKind.Result && statement.first.isZero) {

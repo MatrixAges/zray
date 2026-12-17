@@ -1,5 +1,7 @@
 import { StatementKind, selectionReturns } from "../control_table"
 import { ExpressionKind } from "../expression_table"
+import { Kind, row } from "../type_table"
+import mergeNames from "./functions/merge_names"
 import { Operation } from "./model"
 import sideEffects from "./side_effects"
 
@@ -157,13 +159,39 @@ export default function (in: Input): Output {
         }
     }
 
+    const pending = frames.push({
+        operation: Operation.Expression,
+        source: in.frame.source,
+        index: value,
+        count: 0
+    }).value
+
+    if (kind == StatementKind.Result) {
+        const tables = in.state.context.types
+
+        const result = row({
+            tables,
+            id: source.expressions.types[value]
+        })
+
+        if (result.kind == Kind.ErrorSet) {
+            const table = result.delta ? tables.delta : tables.base
+            const first: u64 = result.first
+            const count: u64 = result.second
+
+            return {
+                ...in.state,
+                frames: pending,
+                names: mergeNames({
+                    names: in.state.names,
+                    added: table.names.slice(first, first + count)
+                })
+            }
+        }
+    }
+
     return {
         ...in.state,
-        frames: frames.push({
-            operation: Operation.Expression,
-            source: in.frame.source,
-            index: value,
-            count: 0
-        }).value
+        frames: pending
     }
 }

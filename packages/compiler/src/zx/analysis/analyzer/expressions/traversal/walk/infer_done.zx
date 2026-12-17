@@ -189,6 +189,13 @@ export default function (in: Input): Output {
         keep_symbols: saved_sym_len
     })
 
+    if (restored_state.diagnostic.message.isNotEmpty) {
+        return {
+            state: restored_state,
+            value_type: 0
+        }
+    }
+
     if (resolved_base.isNull) {
         return {
             state: {

@@ -130,9 +130,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_return_or_yield =
-        stmt.kind == StatementKind.Result || stmt.kind == StatementKind.Yield ||
-        stmt.kind == StatementKind.YieldAll
+    const k = stmt.kind
+
+    const is_return_or_yield = (
+        - k == StatementKind.Result
+        - or k == StatementKind.Throw
+        - or k == StatementKind.Yield
+        - or k == StatementKind.YieldAll
+    )
 
     if (is_return_or_yield) {
         return {

@@ -43,8 +43,13 @@ export default function (in: Input): Output {
         row: node.first
     }
 
-    const tail = kind == StatementKind.Result || kind == StatementKind.Yield ||
-        kind == StatementKind.YieldAll
+    const tail = match kind {
+        StatementKind.Result => true,
+        StatementKind.Throw => true,
+        StatementKind.Yield => true,
+        StatementKind.YieldAll => true,
+        _ => false
+    }
 
     if (tail) {
         if (node.first.isZero) {

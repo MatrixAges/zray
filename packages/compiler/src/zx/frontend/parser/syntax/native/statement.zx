@@ -23,7 +23,8 @@ export enum Kind {
     store_set,
     result,
     yield_value,
-    yield_all
+    yield_all,
+    throw_value
 }
 
 export type CaseRow = {
@@ -65,7 +66,8 @@ export type Value = {
     },
     result?: u64,
     yield_value?: u64,
-    yield_all?: u64
+    yield_all?: u64,
+    throw_value?: u64
 }
 
 export type Output = {
@@ -145,6 +147,10 @@ export default function (in: Input): Output {
         StatementKind.Result => {
             kind: Kind.result,
             result: first.isZero ? null : first - 1
+        },
+        StatementKind.Throw => {
+            kind: Kind.throw_value,
+            throw_value: first - 1
         },
         StatementKind.Yield => {
             kind: Kind.yield_value,

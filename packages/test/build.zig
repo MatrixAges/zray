@@ -222,6 +222,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/rx_value_policy.zig").add(b, compiler, cli_dependency, target, optimize));
     test_step.dependOn(@import("build/rx_task_output.zig").add(b, compiler, cli_dependency, target, optimize));
     test_step.dependOn(@import("build/typed_try.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/throw_tests.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/scalar_wrapper.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/tagged_union.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/recursive_types.zig").add(b, compiler, target, optimize));

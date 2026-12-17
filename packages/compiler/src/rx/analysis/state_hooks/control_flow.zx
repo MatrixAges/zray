@@ -188,7 +188,7 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
 
     const stmt = blocks.statements[s_idx]
 
-    if (stmt.kind == StatementKind.Result) {
+    if (stmt.kind == StatementKind.Result || stmt.kind == StatementKind.Throw) {
         return {
             ...st,
             stmt_done: copy(st.stmt_done).with(s_idx, true),

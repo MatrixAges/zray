@@ -661,7 +661,7 @@ export default function (in: Input): Output {
 需要区分两类失败：
 
 - **业务失败**：属于 `Output`，必须显式建模并正常返回；
-- **Runtime 失败**：例如内存不足、数据库连接中断或执行被取消，由 Runtime 错误通道传播，不伪装成业务值。
+- **有限类型化错误通道**：支持通过 `throw error.<Name>` 或 `throw <err>`（`<err>` 须为有限错误集类型，通常源自 `const [err, value] = try ...` 判空窄化）提前退出并经底层零开销错误通道向上传播（`core/error_effects` 静态推导全量错误集合并合并至外层 `try` / Zig `error{...}!T`，触发出错路径时跳过事务提交与 `Output` 包装，不可用于 `loop`/`walk`/`cursor` 内部）；禁止动态异常对象、`try { ... } catch` 或 `finally`。
 
 ---
 
@@ -819,7 +819,7 @@ Runtime 负责：
 
 ### 14.4 控制流与函数
 
-- `throw`、`try`、`catch`、`finally`；
+- 动态异常对象（`throw "msg"` / `new Error()`）、`try { ... } catch`、`finally`（仅支持有限静态错误集的 `throw error.<Name>` / `throw <err>` 与 `const [err, val] = try ...`）；
 - `for`、`while`、`do while`；
 - 递归；
 - 闭包捕获和可逃逸 lambda；

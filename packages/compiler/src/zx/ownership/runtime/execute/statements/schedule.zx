@@ -1,22 +1,24 @@
 import { StatementKind } from "core/control_table/model"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { widenOptional as optionalId } from "@/zx/ownership/ir"
 
 import { WorkAction, push } from "../../work"
 
-import type { Control } from "core/control_table/model"
+import type { Program } from "@/zx/ownership/ir"
 import type { Work } from "../../work"
 
 export type Input = {
     work: Work,
-    control: Control,
+    program: Program,
     subject: u64
 }
 
 export type Output = Work?
 
 export default function (in: Input): Output {
-    const control = in.control
+    const control = in.program.control
     const kind = control.statement_kinds[in.subject]
     const payload: u64 = control.statement_payloads[in.subject]
 
@@ -60,15 +62,23 @@ export default function (in: Input): Output {
                 return in.work
             }
 
-            const work = push({
-                work: in.work,
-                frame: {
-                    action: WorkAction.Result,
-                    subject: 0,
-                    moving: false,
-                    index: 0
-                }
+            const result_type = row({
+                tables: in.program.types,
+                id: in.program.expressions.types[value]
             })
+
+            const work = match result_type.kind {
+                Kind.ErrorSet => in.work,
+                _ => push({
+                    work: in.work,
+                    frame: {
+                        action: WorkAction.Result,
+                        subject: 0,
+                        moving: false,
+                        index: 0
+                    }
+                })
+            }
 
             return push({
                 work,

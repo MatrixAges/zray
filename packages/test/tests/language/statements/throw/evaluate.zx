@@ -1,0 +1,63 @@
+import helper from "./helper"
+
+export type Input = {
+    mode: u64,
+    value: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    switch (in.mode) {
+        case 0: return helper(in.value)
+
+        case 1:
+            const [err, val] = try helper(in.value)
+
+            if (err.isNotNull) {
+                throw err
+            }
+
+            return val
+
+        case 2:
+            const [err, val] = try helper(in.value)
+
+            if (err.isNotNull) {
+                throw error.MappedFailure
+            }
+
+            return val
+
+        case 3:
+            validate(in.value)
+
+            return in.value
+
+        default: return advance(in.value)
+    }
+}
+
+function validate(value: u64): void {
+    switch (value) {
+        case 0: throw error.Empty
+        case 5: throw error.TooLarge
+        case 6: throw error.InvalidInput
+        default: return
+    }
+}
+
+function advance(limit: u64): u64 {
+    const result = loop(1, {
+        while: current => current < limit,
+        next: current => {
+            current = helper(current)
+        }
+    })
+
+    if (result == 4) {
+        throw error.InvalidInput
+    }
+
+    return result
+}

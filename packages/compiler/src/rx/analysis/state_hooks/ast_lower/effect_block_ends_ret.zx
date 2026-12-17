@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const last = blocks.statements[stmts[stmts.length - 1]]
 
-    if (last.kind == StatementKind.Result) {
+    if (last.kind == StatementKind.Result || last.kind == StatementKind.Throw) {
         return true
     }
 
@@ -49,7 +49,9 @@ export default function (in: Input): Output {
 
                     if (s.kind == StatementKind.Branch && s.third.isNotZero) {
                         st.work = st.work.push(s.second).value.push(s.third - 1).value
-                    } else if (s.kind != StatementKind.Result) {
+                    } else if (
+                        s.kind != StatementKind.Result && s.kind != StatementKind.Throw
+                    ) {
                         st.all_ret = false
                     }
                 }

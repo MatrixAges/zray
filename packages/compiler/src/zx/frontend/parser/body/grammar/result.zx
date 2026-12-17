@@ -1,7 +1,6 @@
-import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
-
 import { Phase } from "../model"
 import { expression } from "../state"
+import endsStatement from "./ends_statement"
 
 import type { State } from "../model"
 
@@ -10,30 +9,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const word = in.expression.control.token.word
-    const line_break = in.expression.control.token.line_break
-
-    const statement = match word {
-        Keyword.Const => true,
-        Keyword.Return => true,
-        Keyword.Yield => true,
-        Keyword.If => true,
-        Keyword.Switch => true,
-        _ => false
-    }
-
-    const next = line_break && (statement || in.expression.control.token.dollar)
-
-    const is_close_brace = in.expression.control.token.symbol == Symbol.CloseBrace
-    const is_eof = in.expression.control.token.kind == Kind.Eof
-
-    const condition = (
-        - next
-        - or is_close_brace
-        - or is_eof
-    )
-
-    if (condition) {
+    if (endsStatement(in.expression.control.token)) {
         return {
             expression: in.expression,
             tree: in.tree,

@@ -58,9 +58,12 @@ export default function (in: Input): Output {
         return pushExpr(in.work, s.first, in.in_branch)
     }
 
-    const is_ret =
-        k == StatementKind.Result || k == StatementKind.Yield ||
-        k == StatementKind.YieldAll
+    const is_ret = (
+        - k == StatementKind.Result
+        - or k == StatementKind.Throw
+        - or k == StatementKind.Yield
+        - or k == StatementKind.YieldAll
+    )
 
     if (is_ret) {
         return match {

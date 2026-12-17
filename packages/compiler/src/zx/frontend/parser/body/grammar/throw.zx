@@ -1,0 +1,29 @@
+import { Symbol } from "@/zx/frontend/lexer"
+
+import { Phase } from "../model"
+import { expression, fail } from "../state"
+import endsStatement from "./ends_statement"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const token = in.expression.control.token
+
+    if (endsStatement(token) || token.symbol == Symbol.Semicolon) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "throw requires an error value"
+        })
+    }
+
+    return expression({
+        state: in,
+        resume: Phase.Value,
+        minimum: 0
+    })
+}

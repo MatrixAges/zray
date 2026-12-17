@@ -16,6 +16,7 @@ export default function (in: Input): Output {
     const kind = match word {
         Keyword.Const => StatementKind.Constant,
         Keyword.Return => StatementKind.Result,
+        Keyword.Throw => StatementKind.Throw,
         Keyword.Yield => StatementKind.Yield,
         Keyword.If => StatementKind.Branch,
         Keyword.Switch => StatementKind.Switch,
@@ -38,6 +39,13 @@ export default function (in: Input): Output {
         return consume({
             state,
             phase: Phase.ConstName
+        })
+    }
+
+    if (word == Keyword.Throw) {
+        return consume({
+            state,
+            phase: Phase.ThrowValue
         })
     }
 

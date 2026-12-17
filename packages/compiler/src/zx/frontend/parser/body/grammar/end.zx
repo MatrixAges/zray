@@ -1,7 +1,7 @@
 import { Kind, Symbol } from "@/zx/frontend/lexer"
 
-import { Phase } from "../model"
-import { fail, publish } from "../state"
+import { Phase, StatementKind } from "../model"
+import { consume, fail, publish } from "../state"
 
 import type { State } from "../model"
 
@@ -11,6 +11,13 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (in.expression.control.token.symbol == Symbol.Semicolon) {
+        if (in.frame.statement == StatementKind.Throw) {
+            return consume({
+                state: in,
+                phase: Phase.Publish
+            })
+        }
+
         return fail({
             state: in,
             code: "syntax",

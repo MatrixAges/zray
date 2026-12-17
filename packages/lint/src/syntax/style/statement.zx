@@ -28,10 +28,13 @@ export default function (in: Input): Output {
         item: in.item
     }
 
-    const has_tail_expr =
-        node.kind == StatementKind.Result ||
-        node.kind == StatementKind.Yield ||
-        node.kind == StatementKind.YieldAll
+    const has_tail_expr = match node.kind {
+        StatementKind.Result => true,
+        StatementKind.Throw => true,
+        StatementKind.Yield => true,
+        StatementKind.YieldAll => true,
+        _ => false
+    }
 
     if (has_tail_expr) {
         if (node.first.isZero) {

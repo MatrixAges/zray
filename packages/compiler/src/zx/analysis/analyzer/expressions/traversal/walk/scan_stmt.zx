@@ -44,7 +44,14 @@ export default function (in: Input): Output {
                 stmt.kind == StatementKind.Yield ||
                 stmt.kind == StatementKind.YieldAll
 
-            if (stmt.kind == StatementKind.Constant) {
+            if (stmt.kind == StatementKind.Throw) {
+                b.probe.diagnostic = {
+                    code: "unsupported",
+                    message: "throw is not supported inside loop/walk/cursor blocks",
+                    start: stmt.span.start,
+                    end: stmt.span.end
+                }
+            } else if (stmt.kind == StatementKind.Constant) {
                 b.probe = scanConst({
                     probe: b.probe,
                     source: in.source,

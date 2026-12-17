@@ -1,4 +1,5 @@
 import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_error_set } from "core/type_table/const"
 
 import { inline_budget, small_inline_budget } from "../../const"
 import simple from "../control/simple"
@@ -66,9 +67,16 @@ export default function (in: Input): Output {
                 current.types.kinds[input].isZero &&
                 current.types.first[input].isZero
 
+            const table = functions.expressions[index]
+            const has_error = eligible && functions.control[index].results.some(
+                result => result.isNotNull &&
+                    current.types.kinds[table.types[result]] == kind_error_set
+            )
+
             const candidate = (
                 - eligible
                 - and !empty
+                - and !has_error
             )
 
             const max_cost = primitives ? small_inline_budget : inline_budget
@@ -80,8 +88,6 @@ export default function (in: Input): Output {
                         root: functions.roots[index]
                     })
             ) {
-                const table = functions.expressions[index]
-
                 const counted = loop({
                     table,
                     index,
