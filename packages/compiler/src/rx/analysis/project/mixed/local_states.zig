@@ -48,17 +48,8 @@ pub fn compile(
 ) State.Error!Output {
     if (specs.len == 0) return .{};
 
-    var aliases, var funcs = .{ std.ArrayList(zx.ir.Export).empty, std.ArrayList(frontend.project.FunctionImport).empty };
-
-    for ([_][]const zx.ir.Export{ prepared.signature.type_imports, prepared.signature.signature.exports }) |list| for (list) |a| {
-        if (!std.mem.eql(u8, a.name, "Input") and !std.mem.eql(u8, a.name, "Output")) try aliases.append(temp, a);
-    };
-
-    const consts = try std.mem.concat(temp, zx.ir.Constant, &.{ prepared.signature.constant_imports, prepared.signature.signature.constant_exports });
-
-    for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_")) try funcs.append(temp, b);
-
-    const probed = try probeLocalTypes(temp, state, path, prepared, local_probe_program, local_probe_atoms, type_aliases, funcs.items, partial_stores, specs);
+    const scope = try collectPureScopePub(temp, prepared, f_bindings);
+    const probed = try probeLocalTypes(temp, state, path, prepared, local_probe_program, local_probe_atoms, type_aliases, scope.funcs, partial_stores, specs);
     const objs = try temp.alloc(Store.Object, specs.len);
     var synths: std.ArrayList(SynthImport) = .empty;
 
@@ -73,21 +64,10 @@ pub fn compile(
         const identity = try std.fmt.allocPrint(state.allocator, "$store.$hooks/{s}:{d}", .{ path, spec.slot });
 
         if (!spec.is_keyed) {
-            var req: lru_rule.ValueInput = .{
+            var req = std.mem.zeroInit(lru_rule.ValueInput, .{
                 .op = .MemoInitial,
                 .input_type = @backingInt(frontend.types.scalarId(.void)),
-                .entry_type = 0,
-                .slice_type = 0,
-                .key_type = 0,
-                .value_type = 0,
-                .map_type = 0,
-                .order_type = 0,
-                .map_op_ret_type = 0,
-                .push_order_ret_type = 0,
-                .filter_loop_type = 0,
-                .capacity = 0,
-                .wrap = null,
-            };
+            });
 
             if (spec.is_memo) {
                 const fc = pt.dep_types.len + 1;
@@ -106,7 +86,7 @@ pub fn compile(
                 req.entry_type = @backingInt(opt_entry);
                 req.slice_type = @backingInt(slice_type);
             } else {
-                const pure_init = try compilePureInit(temp, state, path, spec.init_source, pt.val_type, aliases.items, consts, funcs.items, rloc);
+                const pure_init = try compilePureInitPub(temp, state, path, spec.init_source, pt.val_type, scope, rloc, try callEdgesPub(temp, state.functions.view()), false);
                 const wrap_type = try internObject(state, temp, &.{"value"}, &.{@backingInt(pt.val_type)});
                 const Wrap = zx.facade.DerefOptionalField(lru_rule.ValueInput, "wrap");
 
@@ -201,22 +181,7 @@ fn probeLocalTypes(
     partial_stores: @FieldType(frontend.Context, "stores"),
     specs: anytype,
 ) State.Error![]ProbeTypes {
-    const probe_src = try @import("state_hooks.zig").joinSourcePub(temp, prepared.source, local_probe_atoms);
-    var probe_parsed = frontend.ModuleResult.fromProgram(temp, probe_src, path, &local_probe_program.?);
-    var p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = partial_stores, .base_index = &state.types.base_index }, .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
-
-    if (p.value == .diagnostic and std.mem.eql(u8, p.value.diagnostic.message, "unused private function") and probe_parsed.indexed.output.private_functions.len != 0) {
-        probe_parsed.indexed.output.private_functions = &.{};
-        p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = partial_stores, .base_index = &state.types.base_index }, .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
-    }
-
-    if (p.value == .diagnostic) return @import("state_hooks.zig").reportDiag(state, prepared.source, p.value.diagnostic);
-
-    const prev_types = state.types.items.count();
-    const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, prev_types) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "failed to merge local state types");
-
-    if (state.types.items.count() > prev_types) state.types.base_index.invalidate();
-
+    const probe = try @import("state_hooks.zig").analyzeProbePub(temp, state, path, prepared, &local_probe_program.?, local_probe_atoms, type_aliases, f_bindings, partial_stores, "failed to merge local state types");
     const out = try temp.alloc(ProbeTypes, specs.len);
     const view = state.types.items.view();
     var memo: ?@FieldType(init_rule.Input, "CheckMemo") = null;
@@ -225,12 +190,12 @@ fn probeLocalTypes(
         const loc = zx.source.locate(prepared.source, @intCast(spec.offset));
         const rloc: rx.ast.Location = .{ .offset = @intCast(spec.offset), .line = loc.line, .column = loc.column };
         const vn = try std.fmt.allocPrint(temp, "__ls_val_{d}", .{spec.slot});
-        const vt = findSymType(p.value.ir.symbols.names, p.value.ir.symbols.types, vn, map).?;
+        const vt = findSymType(probe.ir.symbols.names, probe.ir.symbols.types, vn, probe.map).?;
         var kt: ?zx.ir.TypeId = null;
         var dts: []zx.ir.TypeId = &.{};
 
         if (spec.is_memo) {
-            if (memo == null) memo = try memoRequest(temp, p.value.ir);
+            if (memo == null) memo = try memoRequest(temp, probe.ir);
 
             memo.?.target_name = vn;
 
@@ -243,7 +208,7 @@ fn probeLocalTypes(
 
                 for (0..@intCast(spec.dep_count)) |di| {
                     const dn = try std.fmt.allocPrint(temp, "__ls_dep_{d}_{d}", .{ spec.slot, di });
-                    const dt = findSymType(p.value.ir.symbols.names, p.value.ir.symbols.types, dn, map).?;
+                    const dt = findSymType(probe.ir.symbols.names, probe.ir.symbols.types, dn, probe.map).?;
 
                     if (!try checkType(temp, view, dt, .comparable_dep)) {
                         return state.reject(rloc, "contract", "useMemo inferred dependency must have a comparable type (scalar, string, enum, or optional), or pass { key, capacity }");
@@ -256,7 +221,7 @@ fn probeLocalTypes(
 
         if (spec.is_keyed) {
             const kn = try std.fmt.allocPrint(temp, "__ls_key_{d}", .{spec.slot});
-            kt = findSymType(p.value.ir.symbols.names, p.value.ir.symbols.types, kn, map);
+            kt = findSymType(probe.ir.symbols.names, probe.ir.symbols.types, kn, probe.map);
         }
 
         dst.* = .{ .val_type = vt, .key_type = kt, .dep_types = dts };
@@ -265,7 +230,23 @@ fn probeLocalTypes(
     return out;
 }
 
-fn callEdges(temp: std.mem.Allocator, fns: zx.ir.FunctionTable) !struct { starts: []u32, counts: []u32, ids: []u32 } {
+const PureScope = struct { aliases: []const zx.ir.Export, consts: []const zx.ir.Constant, funcs: []const frontend.project.FunctionImport };
+
+pub fn collectPureScopePub(temp: std.mem.Allocator, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport) !PureScope {
+    var aliases, var funcs = .{ std.ArrayList(zx.ir.Export).empty, std.ArrayList(frontend.project.FunctionImport).empty };
+
+    for ([_][]const zx.ir.Export{ prepared.signature.type_imports, prepared.signature.signature.exports }) |list| for (list) |a| {
+        if (!std.mem.eql(u8, a.name, "Input") and !std.mem.eql(u8, a.name, "Output")) try aliases.append(temp, a);
+    };
+
+    const consts = try std.mem.concat(temp, zx.ir.Constant, &.{ prepared.signature.constant_imports, prepared.signature.signature.constant_exports });
+
+    for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_")) try funcs.append(temp, b);
+
+    return .{ .aliases = aliases.items, .consts = consts, .funcs = funcs.items };
+}
+
+pub fn callEdgesPub(temp: std.mem.Allocator, fns: zx.ir.FunctionTable) !struct { starts: []u32, counts: []u32, ids: []u32 } {
     const starts, const counts = .{ try temp.alloc(u32, fns.count()), try temp.alloc(u32, fns.count()) };
     var ids: std.ArrayList(u32) = .empty;
 
@@ -282,7 +263,7 @@ fn callEdges(temp: std.mem.Allocator, fns: zx.ir.FunctionTable) !struct { starts
 
 fn memoRequest(temp: std.mem.Allocator, prog: zx.ir.Program) !@FieldType(init_rule.Input, "CheckMemo") {
     const fns, const exprs, const ctrl, const root = .{ prog.functions, prog.expressions, prog.body.control, prog.body.block() };
-    const edges = try callEdges(temp, fns);
+    const edges = try callEdgesPub(temp, fns);
     const flags = try temp.alloc(bool, fns.count());
 
     for (flags, fns.stores, fns.contracts) |*flag, stores, contracts| flag.* = stores.count() != 0 or contracts.kinds.len != 0;
@@ -358,35 +339,29 @@ fn findSymType(names: []const []const u8, types: []const u32, target: []const u8
     return null;
 }
 
-fn compilePureInit(temp: std.mem.Allocator, state: *State, path: []const u8, init_source: []const u8, expected: zx.ir.TypeId, aliases: []const zx.ir.Export, consts: []const zx.ir.Constant, funcs: []const frontend.project.FunctionImport, rloc: rx.ast.Location) State.Error!zx.ir.Program {
+pub fn compilePureInitPub(temp: std.mem.Allocator, state: *State, path: []const u8, init_source: []const u8, expected: zx.ir.TypeId, scope: PureScope, rloc: rx.ast.Location, edges: anytype, check_ref: bool) State.Error!zx.ir.Program {
+    const message = if (check_ref) "Local useRef<T> only supports pure scalar, enum, or ref initializers" else "Local state initializer must be pure";
     var parsed = try frontend.parseExpressionInput(temp, init_source, path);
 
     defer parsed.deinit();
 
-    if (parsed.diagnostic() != null) return state.reject(rloc, "contract", "Local state initializer must be pure");
+    if (parsed.diagnostic()) |issue| return if (check_ref) state.reject(rloc, @tagName(issue.code), issue.message) else state.reject(rloc, "contract", message);
 
-    const p = try frontend.expressions.compileInput(state.allocator, &parsed, .{ .types = state.types.items.view(), .borrow_types = true, .type_storage = &state.types.items, .type_allocator = state.allocator, .native_modules = state.native_modules.view(), .borrow_native_modules = true, .aliases = aliases, .constants = consts, .function_imports = funcs, .functions = state.functions.view(), .expected = expected, .scratch_backing = temp }, false);
+    const p = try frontend.expressions.compileInput(state.allocator, &parsed, .{ .types = state.types.items.view(), .borrow_types = true, .type_storage = &state.types.items, .type_allocator = state.allocator, .native_modules = state.native_modules.view(), .borrow_native_modules = true, .aliases = scope.aliases, .constants = scope.consts, .function_imports = scope.funcs, .functions = state.functions.view(), .expected = expected, .scratch_backing = temp }, false);
 
-    if (p.value == .diagnostic) return state.reject(rloc, "contract", "Local state initializer must be pure");
+    if (p.value == .diagnostic) return if (check_ref) state.reject(rloc, @tagName(p.value.diagnostic.code), p.value.diagnostic.message) else state.reject(rloc, "contract", message);
 
     const prog = p.value.ir;
-    const edges = try callEdges(temp, state.functions.view());
-    const res = init_rule.executeCanonical(temp, .{ .CheckInit = initRequest(state, prog, edges, false) }) catch |err| return Preparation.mapFacadeError(err);
+    const res = init_rule.executeCanonical(temp, .{ .CheckInit = initRequest(state, prog, edges, check_ref) }) catch |err| return Preparation.mapFacadeError(err);
 
-    if (!res.Flag) return state.reject(rloc, "contract", "Local state initializer must be pure");
+    if (!res.Flag) return state.reject(rloc, "contract", message);
 
     return prog;
 }
 
 fn buildLocalProgram(state: *State, temp: std.mem.Allocator, path: []const u8, req: lru_rule.ValueInput, rloc: rx.ast.Location) State.Error!zx.ir.Program {
-    const res = lru_rule.executeCanonical(state.allocator, req) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
-
+    const res = lru_rule.executeCanonical(state.allocator, req) catch |err| return Preparation.mapFacadeError(err);
     const ctrl_ptr = try state.allocator.create(zx.ir.ControlTable);
-
     ctrl_ptr.* = zx.columns.view(zx.ir.ControlTable, res.control);
 
     var prog: zx.ir.Program = .{

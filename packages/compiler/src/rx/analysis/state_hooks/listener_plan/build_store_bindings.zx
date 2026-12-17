@@ -1,0 +1,85 @@
+import type {
+    BuildStoreBindingsInput as Input,
+    BuildStoreBindingsOutput as Output,
+    StoreBindingRow
+} from "./model"
+
+export default function (in: Input): Output {
+    const rows: StoreBindingRow[] = []
+    const refs = in.slice_paths.length
+    const locals = refs + in.ref_paths.length
+    const extras = locals + in.local_ref_paths.length
+
+    const result = loop({
+        rows,
+        pos: 0
+    }, {
+        while: st => st.pos < extras + in.extra_paths.length,
+        next: st => {
+            if (st.pos < refs) {
+                const i = st.pos
+
+                st.rows = st.rows.push({
+                    handle: `$__state_${in.slice_slots[i]}`,
+                    path: in.slice_paths[i],
+                    type_id: in.slice_types[i],
+                    readable: in.slice_readable[i],
+                    writable: in.slice_writable[i]
+                }).value
+            } else if (st.pos < locals) {
+                const i = st.pos - refs
+
+                st.rows = st.rows.push({
+                    handle: `$__ref_${i}`,
+                    path: in.ref_paths[i],
+                    type_id: in.ref_types[i],
+                    readable: true,
+                    writable: in.ref_writable[i]
+                }).value
+            } else if (st.pos < extras) {
+                const i = st.pos - locals
+
+                st.rows = st.rows.push({
+                    handle: `$__lref_${i}`,
+                    path: in.local_ref_paths[i],
+                    type_id: in.local_ref_types[i],
+                    readable: true,
+                    writable: true
+                }).value
+            } else {
+                const i = st.pos - extras
+                const path = in.extra_paths[i]
+                const readable = in.extra_readable[i]
+                const writable = in.extra_writable[i]
+                const found = st.rows.findIndex(row => row.path == path)
+
+                if (found.isNull) {
+                    const extra_idx = st.rows.length - extras
+
+                    st.rows = st.rows.push({
+                        handle: `$__zx_listener_slot_${extra_idx}`,
+                        path,
+                        type_id: in.extra_types[i],
+                        readable,
+                        writable
+                    }).value
+                } else {
+                    const slot: u64 = found
+                    const row = st.rows[slot]
+
+                    st.rows[slot] = {
+                        handle: row.handle,
+                        path: row.path,
+                        type_id: row.type_id,
+                        readable: row.readable || readable,
+                        writable: row.writable || writable
+                    }
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    return result.rows
+}

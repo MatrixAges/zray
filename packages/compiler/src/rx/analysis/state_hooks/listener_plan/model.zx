@@ -115,3 +115,30 @@ export type ResolveTargetOutput = {
     event_name?: string,
     payload_type?: u32
 }
+
+export type StoreBindingRow = {
+    handle: string,
+    path: string,
+    type_id: u32,
+    readable: bool,
+    writable: bool
+}
+
+export type BuildStoreBindingsInput = {
+    slice_paths: string[],
+    slice_types: u32[],
+    slice_readable: bool[],
+    slice_writable: bool[],
+    slice_slots: u64[],
+    ref_paths: string[],
+    ref_types: u32[],
+    ref_writable: bool[],
+    local_ref_paths: string[],
+    local_ref_types: u32[],
+    extra_paths: string[],
+    extra_types: u32[],
+    extra_readable: bool[],
+    extra_writable: bool[]
+}
+
+export type BuildStoreBindingsOutput = StoreBindingRow[]

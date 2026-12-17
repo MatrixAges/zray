@@ -5,6 +5,7 @@ const zx = @import("zx");
 const Zx = @import("zx.zig");
 const State = @import("state.zig");
 const AppState = @import("../../app_state.zig");
+const Preparation = @import("ahead.zig").Preparation;
 
 const lower_rule = zx.facade.Operation(
     @import("generated_rx_analysis_facade"),
@@ -22,12 +23,7 @@ const RawContextCalleeMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "ra
 const RefImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "ref_imports"));
 pub const ListenedEventMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "listened_events"));
 
-const SynthImport = struct {
-    alias: []const u8,
-    id: zx.ir.FunctionId,
-    input_type: zx.ir.TypeId,
-    output_type: zx.ir.TypeId,
-};
+const SynthImport = @import("local_states.zig").SynthImport;
 
 pub fn compile(
     state: *State,
@@ -192,11 +188,7 @@ pub fn compile(
         .raw_context_imports = raw_context_imports,
         .raw_context_callees = raw_context_callees,
         .ref_imports = ref_imports,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    }) catch |err| return Preparation.mapFacadeError(err);
 
     if (res.diagnostic) |issue| {
         const offset: usize = @intCast(issue.offset);
@@ -219,25 +211,19 @@ pub fn compile(
     var filtered_prepared = prepared;
 
     if (used_context_reqs.len != 0) {
-        const base_aliases = prepared.signature.type_imports;
-        const extra_count: usize = (if (orig_input_void) @as(usize, 0) else 1) + used_context_reqs.len;
-        const next_aliases = try temp.alloc(zx.ir.Export, base_aliases.len + extra_count);
+        var aliases: std.ArrayList(zx.ir.Export) = .empty;
 
-        @memcpy(next_aliases[0..base_aliases.len], base_aliases);
+        try aliases.ensureTotalCapacity(temp, prepared.signature.type_imports.len + used_context_reqs.len + @intFromBool(!orig_input_void));
 
-        var a_pos = base_aliases.len;
+        aliases.appendSliceAssumeCapacity(prepared.signature.type_imports);
 
-        if (!orig_input_void) {
-            next_aliases[a_pos] = .{ .name = "__ZxOrigInput", .type_id = orig_input_type };
-            a_pos += 1;
-        }
+        if (!orig_input_void) aliases.appendAssumeCapacity(.{ .name = "__ZxOrigInput", .type_id = orig_input_type });
 
         for (used_context_reqs, 0..) |req, k| {
-            next_aliases[a_pos] = .{ .name = try std.fmt.allocPrint(temp, "__ZxCtx{d}", .{k}), .type_id = req.value_type };
-            a_pos += 1;
+            aliases.appendAssumeCapacity(.{ .name = try std.fmt.allocPrint(temp, "__ZxCtx{d}", .{k}), .type_id = req.value_type });
         }
 
-        filtered_prepared.signature.type_imports = next_aliases;
+        filtered_prepared.signature.type_imports = aliases.items;
     }
 
     const lowered_prog = res.lowered_program.?;
@@ -247,7 +233,7 @@ pub fn compile(
     const local_res = try @import("local_states.zig").compile(temp, state, path, prepared, res.local_probe_program, res.local_probe_atoms, filtered_prepared.signature.type_imports, f_bindings, partial_stores, res.local_states);
 
     if (local_res.synths.len != 0) {
-        f_bindings = try filterAndAppendHookBindings(temp, f_bindings, @ptrCast(local_res.synths));
+        f_bindings = try filterAndAppendHookBindings(temp, f_bindings, local_res.synths);
     }
 
     const store_bindings = try buildStoreBindings(temp, state, flat_slices, local_res.objects, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs, res.used_listeners);
@@ -290,82 +276,91 @@ pub fn compile(
     var outcome = try Zx.analyze(state, temp, temp, &scratch, true, filtered_prepared, store_bindings);
 
     if (outcome == .diagnostic) return reportDiag(state, prepared.source, outcome.diagnostic);
+    if (res.apply_program != null) try patchApplyHandlesPub(temp, &outcome.analyzed.result.value.ir, res.used_slices, res.apply_conflicts);
 
-    if (res.apply_program != null) {
-        const handles = try temp.dupe([]const u8, outcome.analyzed.result.value.ir.stores.handles);
-        var slot: usize = 0;
+    const entry_context = used_context_reqs.len != 0 and index == state.graph.entry;
+    var entry: frontend.project.artifact.source_link.Loaded = undefined;
+    const target: State.Finished.Destination = if (entry_context) .{ .value = entry.destination() } else destination;
 
-        for (res.used_slices, 0..) |u, u_idx| if (u.has_read or u.has_write) {
-            handles[slot] = try std.fmt.allocPrint(temp, "__zx_apply:{d}{d}", .{ @intFromBool(u.has_write), @intFromBool(res.apply_conflicts[u_idx]) });
-            slot += 1;
-        };
-
-        outcome.analyzed.result.value.ir.stores.handles = handles;
-    }
-
-    if (used_context_reqs.len != 0 and index == state.graph.entry) {
-        for (used_context_reqs) |req| {
-            if (req.default_program == null) {
-                return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "capability", try std.fmt.allocPrint(state.allocator, "Context '{s}' requires an enclosing <Provider context=\"...\" value={{...}} /> or a default value", .{req.identity}));
-            }
-        }
-
-        if (res.used_listeners.len != 0 and hasWritableSlice(outcome.analyzed.result.value.ir.stores)) {
-            var inner_loaded: frontend.project.artifact.source_link.Loaded = undefined;
-            outcome.analyzed.result.value.ir.file_name = try std.fmt.allocPrint(state.allocator, "{s}::__zx_tx_inner", .{path});
-            outcome.analyzed.signature.signature.exports = &.{};
-            outcome.analyzed.signature.signature.constant_exports = &.{};
-
-            try Zx.link(state, outcome.analyzed, .{ .value = inner_loaded.destination() });
-
-            var tx_loaded: frontend.project.artifact.source_link.Loaded = undefined;
-
-            try wrapTxIfNeededPub(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_tx_wrap", .{path}), inner_loaded.function.?, inner_loaded.surface.input_type, inner_loaded.surface.output_type, &.{}, &.{}, .{ .value = tx_loaded.destination() });
-            try compileEntryContextWrapperFn(temp, state, path, prepared, tx_loaded.function.?, tx_loaded.surface.input_type, state.functions.stores.items[@intCast(tx_loaded.function.?)], used_context_reqs, orig_input_type, destination);
-        } else {
-            try compileEntryContextWrapper(temp, state, path, prepared, outcome.analyzed, used_context_reqs, orig_input_type, destination);
-        }
-
-        Zx.releaseSyntax(state, cache, index);
-
-        return;
-    }
+    if (entry_context) try requireEntryContextDefaultsPub(state, used_context_reqs);
 
     if (res.used_listeners.len != 0 and hasWritableSlice(outcome.analyzed.result.value.ir.stores)) {
-        var inner_loaded: frontend.project.artifact.source_link.Loaded = undefined;
-        const exp_save = outcome.analyzed.signature.signature.exports;
-        const cexp_save = outcome.analyzed.signature.signature.constant_exports;
+        var inner: frontend.project.artifact.source_link.Loaded = undefined;
+        const signature = &outcome.analyzed.signature.signature;
+        const exports = signature.exports;
+        const constants = signature.constant_exports;
+        const tx_path = if (entry_context) try std.fmt.allocPrint(state.allocator, "{s}::__zx_tx_wrap", .{path}) else path;
         outcome.analyzed.result.value.ir.file_name = try std.fmt.allocPrint(state.allocator, "{s}::__zx_tx_inner", .{path});
-        outcome.analyzed.signature.signature.exports = &.{};
-        outcome.analyzed.signature.signature.constant_exports = &.{};
+        signature.exports, signature.constant_exports = .{ &.{}, &.{} };
 
-        try Zx.link(state, outcome.analyzed, .{ .value = inner_loaded.destination() });
-        try wrapTxIfNeededPub(temp, state, path, inner_loaded.function.?, inner_loaded.surface.input_type, inner_loaded.surface.output_type, exp_save, cexp_save, destination);
+        try Zx.link(state, outcome.analyzed, .{ .value = inner.destination() });
+        try wrapTxIfNeededPub(temp, state, tx_path, inner.function.?, inner.surface.input_type, inner.surface.output_type, if (entry_context) &.{} else exports, if (entry_context) &.{} else constants, target);
     } else {
-        try Zx.link(state, outcome.analyzed, destination);
+        try Zx.link(state, outcome.analyzed, target);
     }
 
-    if (used_context_reqs.len != 0) {
-        if (destination.value.function.*) |fn_id| {
-            try state.fn_contexts.put(state.allocator, fn_id, used_context_reqs);
-            try state.fn_context_meta.put(state.allocator, fn_id, .{ .orig_input = orig_input_type, .wrap_kind = .struct_wrap });
-        }
+    if (entry_context) {
+        try compileEntryContextWrapperFn(temp, state, path, prepared, entry.function.?, entry.surface.input_type, state.functions.stores.items[@intCast(entry.function.?)], used_context_reqs, orig_input_type, destination);
+    } else {
+        try registerContextMetaPub(state, destination, used_context_reqs, orig_input_type);
     }
 
     Zx.releaseSyntax(state, cache, index);
 }
 
-pub fn joinSourcePub(temp: std.mem.Allocator, base: []const u8, atoms: []const u8) ![]const u8 {
-    return joinSource(temp, base, atoms);
+pub fn analyzeProbePub(temp: std.mem.Allocator, state: *State, path: []const u8, prepared: Zx.Prepared, probe_prog: anytype, atoms: []const u8, type_aliases: []const zx.ir.Export, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), fail_msg: []const u8) State.Error!struct { ir: zx.ir.Program, map: []const zx.ir.TypeId } {
+    const source = try joinSource(temp, prepared.source, atoms);
+    var parsed = frontend.ModuleResult.fromProgram(temp, source, path, probe_prog);
+    const context: frontend.Context = .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index };
+    const imports: frontend.ResolvedImports = .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports };
+    var p = try frontend.analyzeResolvedIn(temp, &parsed, context, imports);
+
+    if (p.value == .diagnostic and std.mem.eql(u8, p.value.diagnostic.message, "unused private function") and parsed.indexed.output.private_functions.len != 0) {
+        parsed.indexed.output.private_functions = &.{};
+        p = try frontend.analyzeResolvedIn(temp, &parsed, context, imports);
+    }
+
+    if (p.value == .diagnostic) return reportDiag(state, prepared.source, p.value.diagnostic);
+
+    const prev_types = state.types.items.count();
+    const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, prev_types) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, fail_msg);
+
+    if (state.types.items.count() > prev_types) state.types.base_index.invalidate();
+
+    return .{ .ir = p.value.ir, .map = map };
 }
 
-pub fn registerHelpersPub(temp: std.mem.Allocator, state: *State, selector_imports: anytype, flat_reducers: []const *const AppState.SliceReducer, helpers: anytype) ![]const SynthImport {
-    return registerHelpers(temp, state, selector_imports, flat_reducers, helpers);
+pub fn patchApplyHandlesPub(temp: std.mem.Allocator, ir_prog: *zx.ir.Program, used_slices: anytype, apply_conflicts: []const bool) State.Error!void {
+    const handles = try temp.dupe([]const u8, ir_prog.stores.handles);
+    var slot: usize = 0;
+
+    for (used_slices, 0..) |u, i| if (u.has_read or u.has_write) {
+        handles[slot] = try std.fmt.allocPrint(temp, "__zx_apply:{d}{d}", .{ @intFromBool(u.has_write), @intFromBool(apply_conflicts[i]) });
+        slot += 1;
+    };
+
+    ir_prog.stores.handles = handles;
 }
 
-pub fn buildStoreBindingsPub(temp: std.mem.Allocator, state: *const State, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64, local_refs: []const AppState.StateRef, used_listeners: []const u64) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
-    return buildStoreBindings(temp, state, flat_slices, local_objects, used_slices, ref_imports, used_refs, local_refs, used_listeners);
+pub fn requireEntryContextDefaultsPub(state: *State, reqs: []const State.ContextReq) State.Error!void {
+    for (reqs) |req| if (req.default_program == null) {
+        return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "capability", try std.fmt.allocPrint(state.allocator, "Context '{s}' requires an enclosing <Provider context=\"...\" value={{...}} /> or a default value", .{req.identity}));
+    };
 }
+
+pub fn registerContextMetaPub(state: *State, destination: State.Finished.Destination, reqs: []const State.ContextReq, orig_input_type: zx.ir.TypeId) State.Error!void {
+    if (reqs.len == 0) return;
+
+    const fn_id = destination.value.function.* orelse return;
+
+    try state.fn_contexts.put(state.allocator, fn_id, reqs);
+    try state.fn_context_meta.put(state.allocator, fn_id, .{ .orig_input = orig_input_type, .wrap_kind = .struct_wrap });
+}
+
+pub const joinSourcePub = joinSource;
+pub const registerHelpersPub = registerHelpers;
+pub const buildStoreBindingsPub = buildStoreBindings;
+pub const appendListenerSynthsPub = appendListenerSynths;
 
 pub fn hasWritableSlice(stores: zx.ir.StoreTable) bool {
     for (stores.paths, stores.writable) |p, w| {
@@ -429,16 +424,6 @@ fn appendTxMarkerFn(temp: std.mem.Allocator, state: *State, handle: []const u8, 
     };
 
     return Zx.Callees.linkSimpleFn(temp, state, file_name, void_type, void_type, .transaction, stores, Zx.Callees.unitNoop(void_type));
-}
-
-pub fn appendListenerSynthsPub(
-    temp: std.mem.Allocator,
-    state: *const State,
-    listened_events: []const ListenedEventMeta,
-    used: []const u64,
-    base: []const SynthImport,
-) ![]const SynthImport {
-    return appendListenerSynths(temp, state, listened_events, used, base);
 }
 
 fn appendListenerSynths(
@@ -531,26 +516,17 @@ fn containsStr(list: []const []const u8, target: []const u8) bool {
 }
 
 fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), path: []const u8, orig_output_type: zx.ir.TypeId, orig_output_void: bool, res: anytype) State.Error!zx.ir.TypeId {
-    const probe_src = try joinSource(temp, prepared.source, res.apply_probe_atoms);
-    var probe_parsed = frontend.ModuleResult.fromProgram(temp, probe_src, path, &res.apply_probe_program.?);
-    var aliases = prepared.signature.type_imports;
+    const base = prepared.signature.type_imports;
 
-    if (res.effects_has_env and !orig_output_void) {
-        const next_aliases = try temp.alloc(zx.ir.Export, aliases.len + 1);
+    const aliases = if (res.effects_has_env and !orig_output_void)
+        try std.mem.concat(temp, zx.ir.Export, &.{ base, &.{.{ .name = "__ZxEffOut", .type_id = orig_output_type }} })
 
-        @memcpy(next_aliases[0..aliases.len], aliases);
+    else
+        base;
 
-        next_aliases[aliases.len] = .{ .name = "__ZxEffOut", .type_id = orig_output_type };
-        aliases = next_aliases;
-    }
+    const probe = try analyzeProbePub(temp, state, path, prepared, &res.apply_probe_program.?, res.apply_probe_atoms, aliases, f_bindings, store_bindings, "failed to merge apply txn type");
 
-    const p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
-
-    if (p.value == .diagnostic) return reportDiag(state, prepared.source, p.value.diagnostic);
-
-    const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, state.types.items.count()) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "failed to merge apply txn type");
-
-    for (p.value.ir.symbols.names, 0..) |nm, si| if (std.mem.eql(u8, nm, "__zx_txn")) return map[p.value.ir.symbols.types[si]];
+    for (probe.ir.symbols.names, 0..) |nm, si| if (std.mem.eql(u8, nm, "__zx_txn")) return probe.map[probe.ir.symbols.types[si]];
 
     unreachable;
 }
@@ -590,58 +566,72 @@ fn registerHelpers(temp: std.mem.Allocator, state: *State, selector_imports: any
 
 fn buildStoreBindings(temp: std.mem.Allocator, state: *const State, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64, local_refs: []const AppState.StateRef, used_listeners: []const u64) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
     const StoreBind = std.meta.Child(@FieldType(frontend.Context, "stores"));
-    var bindings: std.ArrayList(StoreBind) = .empty;
+    var slices: std.MultiArrayList(struct { path: []const u8, type_id: u32, readable: bool, writable: bool, slot: u64 }) = .empty;
+    var refs: std.MultiArrayList(struct { path: []const u8, type_id: u32, writable: bool }) = .empty;
+    var locals: std.MultiArrayList(struct { path: []const u8, type_id: u32 }) = .empty;
+    var extras: std.MultiArrayList(struct { path: []const u8, type_id: u32, readable: bool, writable: bool }) = .empty;
 
-    for (used_slices, 0..) |u, u_idx| {
+    try slices.ensureTotalCapacity(temp, used_slices.len);
+
+    for (used_slices, 0..) |u, slot| {
         if (!u.has_read and !u.has_write) continue;
 
-        const idx: usize = @intCast(u.slice_index);
+        const i: usize = @intCast(u.slice_index);
 
-        if (idx >= flat_slices.len and idx - flat_slices.len >= local_objects.len) continue;
+        if (i >= flat_slices.len + local_objects.len) continue;
 
-        const id_str, const type_id = if (idx < flat_slices.len)
-            .{ flat_slices[idx].identity, flat_slices[idx].state_type }
+        const path, const tid = if (i < flat_slices.len)
+            .{ flat_slices[i].identity, flat_slices[i].state_type }
 
-        else blk: {
-            const obj = local_objects[idx - flat_slices.len];
+        else
+            .{ local_objects[i - flat_slices.len].identity, local_objects[i - flat_slices.len].initial.output_type };
 
-            break :blk .{ obj.identity, obj.initial.output_type };
-        };
-
-        try bindings.append(temp, .{ .handle = try std.fmt.allocPrint(temp, "$__state_{d}", .{u_idx}), .path = id_str, .type_id = type_id, .readable = u.has_read, .writable = u.has_write });
+        slices.appendAssumeCapacity(.{ .path = path, .type_id = @backingInt(tid), .readable = u.has_read, .writable = u.has_write, .slot = slot });
     }
 
-    for (used_refs, 0..) |ref_idx, r_slot| {
-        const rf = ref_imports[@intCast(ref_idx)].ref;
+    try refs.ensureTotalCapacity(temp, used_refs.len);
 
-        try bindings.append(temp, .{ .handle = try std.fmt.allocPrint(temp, "$__ref_{d}", .{r_slot}), .path = rf.identity, .type_id = rf.value_type.?, .readable = true, .writable = !rf.sync });
+    for (used_refs) |idx| {
+        const ref = ref_imports[@intCast(idx)].ref;
+
+        refs.appendAssumeCapacity(.{ .path = ref.identity, .type_id = @backingInt(ref.value_type.?), .writable = !ref.sync });
     }
 
-    for (local_refs, 0..) |lr, l_slot| {
-        try bindings.append(temp, .{ .handle = try std.fmt.allocPrint(temp, "$__lref_{d}", .{l_slot}), .path = lr.identity, .type_id = lr.value_type.?, .readable = true, .writable = true });
-    }
-
-    var extra_idx: usize = 0;
+    try locals.ensureTotalCapacity(temp, local_refs.len);
+    for (local_refs) |ref| locals.appendAssumeCapacity(.{ .path = ref.identity, .type_id = @backingInt(ref.value_type.?) });
 
     for (used_listeners) |li| {
-        const key = state.listener_keys.items[@intCast(li)];
-        const disp = state.listener_dispatchers.get(key).?;
+        const stores = state.listener_dispatchers.get(state.listener_keys.items[@intCast(li)]).?.stores;
 
-        for (disp.stores.paths, disp.stores.types, disp.stores.readable, disp.stores.writable) |p, t, r, w| {
-            if (for (bindings.items) |*existing| {
-                if (std.mem.eql(u8, existing.path, p)) break existing;
-            } else null) |existing| {
-                existing.readable = existing.readable or r;
-                existing.writable = existing.writable or w;
-            } else {
-                try bindings.append(temp, .{ .handle = try std.fmt.allocPrint(temp, "$__zx_listener_slot_{d}", .{extra_idx}), .path = p, .type_id = @fromBackingInt(t), .readable = r, .writable = w });
-
-                extra_idx += 1;
-            }
+        for (stores.paths, stores.types, stores.readable, stores.writable) |path, tid, read, write| {
+            try extras.append(temp, .{ .path = path, .type_id = tid, .readable = read, .writable = write });
         }
     }
 
-    return bindings.items;
+    const rows = (try @import("listeners.zig").execOp(temp, "BuildStoreBindings", .{
+        .slice_paths = slices.items(.path),
+        .slice_types = slices.items(.type_id),
+        .slice_readable = slices.items(.readable),
+        .slice_writable = slices.items(.writable),
+        .slice_slots = slices.items(.slot),
+        .ref_paths = refs.items(.path),
+        .ref_types = refs.items(.type_id),
+        .ref_writable = refs.items(.writable),
+        .local_ref_paths = locals.items(.path),
+        .local_ref_types = locals.items(.type_id),
+        .extra_paths = extras.items(.path),
+        .extra_types = extras.items(.type_id),
+        .extra_readable = extras.items(.readable),
+        .extra_writable = extras.items(.writable),
+    })).BuildStoreBindings;
+
+    const bindings = try temp.alloc(StoreBind, rows.len);
+
+    for (rows, bindings) |row, *binding| {
+        binding.* = .{ .handle = row.handle, .path = row.path, .type_id = @fromBackingInt(row.type_id), .readable = row.readable, .writable = row.writable };
+    }
+
+    return bindings;
 }
 
 fn filterAndAppendHookBindings(alloc: std.mem.Allocator, bindings: []const frontend.project.FunctionImport, synths: []const SynthImport) ![]const frontend.project.FunctionImport {
@@ -680,34 +670,6 @@ fn resolveContextReq(bindings: Zx.Imports, identity: []const u8) State.ContextRe
     unreachable;
 }
 
-fn compileEntryContextWrapper(
-    temp: std.mem.Allocator,
-    state: *State,
-    path: []const u8,
-    prepared: Zx.Prepared,
-    inner_analyzed: Zx.Analyzed,
-    reqs: []const State.ContextReq,
-    orig_input_type: zx.ir.TypeId,
-    destination: State.Finished.Destination,
-) State.Error!void {
-    var inner_loaded: frontend.project.artifact.source_link.Loaded = undefined;
-
-    try Zx.link(state, inner_analyzed, .{ .value = inner_loaded.destination() });
-
-    return compileEntryContextWrapperFn(
-        temp,
-        state,
-        path,
-        prepared,
-        inner_loaded.function.?,
-        inner_loaded.surface.input_type,
-        state.functions.stores.items[@intCast(inner_loaded.function.?)],
-        reqs,
-        orig_input_type,
-        destination,
-    );
-}
-
 pub fn compileEntryContextWrapperFn(
     temp: std.mem.Allocator,
     state: *State,
@@ -742,11 +704,7 @@ pub fn compileEntryContextWrapperFn(
         .inner_store_count = @intCast(stores.count()),
         .def_fn_ids = def_fn_ids,
         .def_types = def_types,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    }) catch |err| return Preparation.mapFacadeError(err);
 
     try @import("effect_hooks.zig").linkSyntheticProgramPub(
         temp,

@@ -78,22 +78,20 @@ pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8,
 const SourceLoc = struct { path: []const u8, source: []const u8 };
 
 fn resolveSource(entry_path: []const u8, resolved_entry: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, program: zx.ir.Program, fn_index: ?u32) SourceLoc {
-    const idx = fn_index orelse return .{ .path = entry_path, .source = entry_source };
+    const entry = SourceLoc{ .path = entry_path, .source = entry_source };
+    const idx = fn_index orelse return entry;
 
-    if (idx < program.functions.files.len) {
-        const target = program.functions.files[idx];
-        const base = if (std.mem.indexOfScalar(u8, target, '#')) |hash| target[0..hash] else target;
+    if (idx >= program.functions.files.len) return entry;
 
-        if (std.mem.eql(u8, base, entry_path) or std.mem.eql(u8, base, resolved_entry)) return .{ .path = entry_path, .source = entry_source };
+    const base = std.mem.sliceTo(program.functions.files[idx], '#');
 
-        for (source_list) |src| {
-            if (std.mem.eql(u8, src.path, base)) return .{ .path = src.path, .source = src.original orelse src.source };
-        }
+    if (std.mem.eql(u8, base, entry_path) or std.mem.eql(u8, base, resolved_entry)) return entry;
 
-        return .{ .path = base, .source = "" };
+    for (source_list) |src| {
+        if (std.mem.eql(u8, src.path, base)) return .{ .path = src.path, .source = src.original orelse src.source };
     }
 
-    return .{ .path = entry_path, .source = entry_source };
+    return .{ .path = base, .source = "" };
 }
 
 fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, resolved_entry: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, analyzed: compiler.AnalysisResult, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
@@ -105,86 +103,78 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
     for (analyzed.public_functions) |item| if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
 
     var ok = true;
+    const Pass = enum { semantic, generator, widen };
 
-    if (emit_shortcuts or fail_shortcuts) {
-        var shortcut_count: usize = 0;
-        const entry_spans = try shortcuts.reportFile(allocator, entry_path, entry_source, fail_shortcuts, stderr);
-        shortcut_count += entry_spans.len;
+    for ([_]Pass{ .semantic, .generator, .widen }) |pass| {
+        const widen = pass == .widen;
 
-        for (source_list) |src| {
-            if (!std.mem.eql(u8, src.path, entry_path) and !std.mem.eql(u8, src.path, resolved_entry)) {
-                const src_spans = try shortcuts.reportFile(allocator, src.path, src.original orelse src.source, fail_shortcuts, stderr);
-                shortcut_count += src_spans.len;
+        if (widen and !emit_redundant_widen and !fail_redundant_widen) continue;
+        if (!widen and !emit_shortcuts and !fail_shortcuts) continue;
+
+        var entry_spans: []const zx.Span = &.{};
+        var count: usize = 0;
+
+        if (!widen) {
+            for (0..source_list.len + 1) |i| {
+                const path = if (i == 0) entry_path else source_list[i - 1].path;
+
+                if (i != 0 and (std.mem.eql(u8, path, entry_path) or std.mem.eql(u8, path, resolved_entry))) continue;
+
+                const source = if (i == 0) entry_source else source_list[i - 1].original orelse source_list[i - 1].source;
+                const spans = if (pass == .semantic) try shortcuts.reportFile(allocator, path, source, fail_shortcuts, stderr) else try shortcuts.reportGeneratorFile(allocator, path, source, stderr);
+
+                if (i == 0) entry_spans = spans;
+                if (pass == .semantic) count += spans.len;
             }
         }
 
-        shortcut_count += try shortcuts.reportSemanticTable(allocator, entry_path, entry_source, program.expressions, program.body.control.*, program.functions, program.native_modules, program.types, entry_spans, fail_shortcuts, stderr);
+        const functions = program.functions;
 
-        for (program.functions.expressions, 0..) |exprs, idx| {
-            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, @intCast(idx));
+        for (0..functions.expressions.len + 1) |i| {
+            const entry = i == 0;
+            const exprs = if (entry) program.expressions else functions.expressions[i - 1];
 
-            if (loc.source.len == 0) continue;
+            if (entry and pass != .semantic and exprs.count() == 0) continue;
 
+            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, if (entry) null else @intCast(i - 1));
+
+            if (!entry and loc.source.len == 0) continue;
+
+            const control = if (entry) program.body.control.* else functions.control[i - 1];
             const seen: []const zx.Span = if (std.mem.eql(u8, loc.path, entry_path)) entry_spans else &.{};
-            shortcut_count += try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, program.functions.control[idx], program.functions, program.native_modules, program.types, seen, fail_shortcuts, stderr);
-        }
 
-        if (fail_shortcuts and shortcut_count > 0) ok = false;
-
-        const gen_entry_spans = try shortcuts.reportGeneratorFile(allocator, entry_path, entry_source, stderr);
-
-        for (source_list) |src| {
-            if (!std.mem.eql(u8, src.path, entry_path) and !std.mem.eql(u8, src.path, resolved_entry)) {
-                _ = try shortcuts.reportGeneratorFile(allocator, src.path, src.original orelse src.source, stderr);
+            switch (pass) {
+                .semantic => count += try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, control, functions, program.native_modules, program.types, seen, fail_shortcuts, stderr),
+                .generator => {
+                    const input_type: u32 = if (entry) @intCast(@backingInt(program.input_type)) else functions.input_types[i - 1];
+                    const output_type: u32 = if (entry) @intCast(@backingInt(program.output_type)) else functions.output_types[i - 1];
+                    _ = try shortcuts.reportGeneratorTable(allocator, loc.path, loc.source, exprs, control, if (entry) program.symbols else functions.symbols[i - 1], program.types, input_type, output_type, seen, stderr);
+                },
+                .widen => count += try shortcuts.reportRedundantWiden(allocator, loc.path, loc.source, exprs, control, if (entry) program.symbols else functions.symbols[i - 1], functions, program.native_modules, fail_redundant_widen, stderr),
             }
         }
 
-        if (program.expressions.count() != 0) _ = try shortcuts.reportGeneratorTable(allocator, entry_path, entry_source, program.expressions, program.body.control.*, program.symbols, program.types, @intCast(@backingInt(program.input_type)), @intCast(@backingInt(program.output_type)), gen_entry_spans, stderr);
-
-        for (program.functions.expressions, 0..) |exprs, idx| {
-            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, @intCast(idx));
-
-            if (loc.source.len == 0) continue;
-
-            const seen: []const zx.Span = if (std.mem.eql(u8, loc.path, entry_path)) gen_entry_spans else &.{};
-            _ = try shortcuts.reportGeneratorTable(allocator, loc.path, loc.source, exprs, program.functions.control[idx], program.functions.symbols[idx], program.types, program.functions.input_types[idx], program.functions.output_types[idx], seen, stderr);
-        }
+        if (count != 0 and (if (widen) fail_redundant_widen else fail_shortcuts)) ok = false;
     }
 
-    if (emit_redundant_widen or fail_redundant_widen) {
-        var widen_count: usize = 0;
+    const copy = compiler.loop_copy;
 
-        if (program.expressions.count() != 0) widen_count += try shortcuts.reportRedundantWiden(allocator, entry_path, entry_source, program.expressions, program.body.control.*, program.symbols, program.functions, program.native_modules, fail_redundant_widen, stderr);
+    inline for (.{ false, true }) |ownership| {
+        const enabled = if (ownership) check_ownership else emit_loop_copy;
 
-        for (program.functions.expressions, 0..) |exprs, idx| {
-            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, @intCast(idx));
+        if (enabled) {
+            const analyze = if (ownership) copy.analyzeOwnershipConflicts else copy.analyze;
+            const format = if (ownership) copy.formatConflict else copy.formatWarning;
+            const warnings = try analyze(allocator, backing, program, exported_ids.items);
 
-            if (loc.source.len != 0) widen_count += try shortcuts.reportRedundantWiden(allocator, loc.path, loc.source, exprs, program.functions.control[idx], program.functions.symbols[idx], program.functions, program.native_modules, fail_redundant_widen, stderr);
+            for (warnings) |w| {
+                const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, w.function_index);
+
+                try format(stderr, loc.path, loc.source, w);
+            }
+
+            if (ownership and warnings.len != 0) ok = false;
         }
-
-        if (fail_redundant_widen and widen_count > 0) ok = false;
-    }
-
-    if (emit_loop_copy) {
-        const warnings = try compiler.loop_copy.analyze(allocator, backing, program, exported_ids.items);
-
-        for (warnings) |w| {
-            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, w.function_index);
-
-            try compiler.loop_copy.formatWarning(stderr, loc.path, loc.source, w);
-        }
-    }
-
-    if (check_ownership) {
-        const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, backing, program, exported_ids.items);
-
-        for (conflicts) |c| {
-            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, c.function_index);
-
-            try compiler.loop_copy.formatConflict(stderr, loc.path, loc.source, c);
-        }
-
-        if (conflicts.len != 0) ok = false;
     }
 
     return ok;
@@ -199,6 +189,12 @@ pub fn collectProjectSourceFiles(io: std.Io, allocator: std.mem.Allocator, root_
         .root_dir = root_dir,
         .resolve_root = resolve_root,
     }, io);
+}
+
+fn reportUnreferencedFindings(report: *const compiler.unreferenced.Report, fail_on_findings: bool, stderr: *std.Io.Writer) !bool {
+    for (report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
+
+    return fail_on_findings and report.findings.len != 0;
 }
 
 fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, report_unreferenced: bool, fail_on_findings: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
@@ -246,68 +242,57 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
         return false;
     };
 
+    var unref_collector: ?compiler.unreferenced.Collector = if (detected.has_rx and report_unreferenced) compiler.unreferenced.Collector.init(allocator) else null;
+
+    defer if (unref_collector) |*u| u.deinit();
+
+    var source_list = detected.sources;
+    var analyzed: compiler.AnalysisResult = undefined;
+
     if (detected.has_rx) {
-        var unref_collector: ?compiler.unreferenced.Collector = if (report_unreferenced) compiler.unreferenced.Collector.init(allocator) else null;
-
-        defer if (unref_collector) |*u| u.deinit();
-
-        var prepared = (@import("rx/preparation/project.zig").run(allocator, .{ .io = io, .project = project_opts, .writer = stderr, .parse_cache = &parse_cache, .unreferenced_sink = if (unref_collector) |*u| u else null }) catch |err| {
+        const prepared = (@import("rx/preparation/project.zig").run(allocator, .{ .io = io, .project = project_opts, .writer = stderr, .parse_cache = &parse_cache, .unreferenced_sink = if (unref_collector) |*u| u else null }) catch |err| {
             if (report_errors) try stderr.print("{s}: check failed ({s})\n", .{ path, @errorName(err) });
 
             return false;
         }) orelse return false;
 
-        defer prepared.analysis.deinit();
-
-        var unref_failed = false;
-
-        if (unref_collector) |*u| {
-            const all_project = if (project_path != null) try collectProjectSourceFiles(io, allocator, project_opts.root_dir, false) else &.{};
-            var report = try u.buildReport(allocator, all_project);
-
-            defer report.deinit();
-
-            for (report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
-            if (fail_on_findings and report.findings.len != 0) unref_failed = true;
-        }
-
-        const prog_ok = try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
-
-        return prog_ok and !unref_failed;
+        source_list = prepared.sources;
+        analyzed = prepared.analysis;
+    } else {
+        project_opts.compiled_libraries = libs.libraries.items;
+        analyzed = try compiler.analyzeProjectWithCache(allocator, source_list, project_opts, &parse_cache);
     }
-
-    project_opts.compiled_libraries = libs.libraries.items;
-
-    var analyzed = try compiler.analyzeProjectWithCache(allocator, detected.sources, project_opts, &parse_cache);
 
     defer analyzed.deinit();
 
-    switch (analyzed.value) {
-        .diagnostic => |issue| {
-            if (report_errors) {
-                const src = if (issue.source_index) |i| if (i < detected.sources.len) detected.sources[i] else null else null;
+    if (analyzed.value == .diagnostic) {
+        const issue = analyzed.value.diagnostic;
 
-                try stderr.writeAll(try cli_source.rx_exports.cli_diagnostic(allocator, &.{ .path = if (src) |s| s.path else path, .code = @tagName(issue.code), .message = issue.message, .position = null, .source = .{ .bytes = if (src) |s| s.original orelse s.source else entry_read.source, .offset = issue.span.start } }));
-            }
+        if (report_errors) {
+            const src = if (issue.source_index) |i| if (i < source_list.len) source_list[i] else null else null;
 
-            return false;
-        },
-        .ir => {
-            var unref_failed = false;
+            try stderr.writeAll(try cli_source.rx_exports.cli_diagnostic(allocator, &.{ .path = if (src) |s| s.path else path, .code = @tagName(issue.code), .message = issue.message, .position = null, .source = .{ .bytes = if (src) |s| s.original orelse s.source else entry_read.source, .offset = issue.span.start } }));
+        }
 
-            if (report_unreferenced) {
-                const all_project = if (project_path != null) try collectProjectSourceFiles(io, allocator, project_opts.root_dir, true) else &.{};
-                var report = try compiler.unreferenced.analyzeZxProject(allocator, analyzed, detected.sources, resolved_entry, all_project);
-
-                defer report.deinit();
-
-                for (report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
-                if (fail_on_findings and report.findings.len != 0) unref_failed = true;
-            }
-
-            const prog_ok = try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, detected.sources, analyzed, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
-
-            return prog_ok and !unref_failed;
-        },
+        return false;
     }
+
+    var unref_failed = false;
+
+    if (report_unreferenced) {
+        const all_project = if (project_path != null) try collectProjectSourceFiles(io, allocator, project_opts.root_dir, !detected.has_rx) else &.{};
+
+        var report = if (unref_collector) |*u|
+            try u.buildReport(allocator, all_project)
+        else
+            try compiler.unreferenced.analyzeZxProject(allocator, analyzed, source_list, resolved_entry, all_project);
+
+        defer report.deinit();
+
+        unref_failed = try reportUnreferencedFindings(&report, fail_on_findings, stderr);
+    }
+
+    const prog_ok = try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, source_list, analyzed, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
+
+    return prog_ok and !unref_failed;
 }

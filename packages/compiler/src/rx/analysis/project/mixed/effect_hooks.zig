@@ -19,8 +19,6 @@ pub fn resolveEffectEnvType(
     effects_probe_program: anytype,
     effects_probe_atoms: []const u8,
 ) State.Error!zx.ir.TypeId {
-    const probe_src = try StateHooks.joinSourcePub(temp, prepared.source, effects_probe_atoms);
-    var probe_parsed = frontend.ModuleResult.fromProgram(temp, probe_src, path, &effects_probe_program.?);
     const probe_bindings = try temp.alloc(frontend.project.FunctionImport, f_bindings.len);
     var b_n: usize = 0;
 
@@ -30,21 +28,9 @@ pub fn resolveEffectEnvType(
         probe_bindings[b_n], b_n = .{ b, b_n + 1 };
     }
 
-    const filtered_probe_bindings = probe_bindings[0..b_n];
-    var p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = filtered_probe_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
+    const probe = try StateHooks.analyzeProbePub(temp, state, path, prepared, &effects_probe_program.?, effects_probe_atoms, type_aliases, probe_bindings[0..b_n], store_bindings, "failed to merge effect env type");
 
-    if (p.value == .diagnostic and std.mem.eql(u8, p.value.diagnostic.message, "unused private function") and probe_parsed.indexed.output.private_functions.len != 0) {
-        probe_parsed.indexed.output.private_functions = &.{};
-        p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = filtered_probe_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
-    }
-
-    if (p.value == .diagnostic) return StateHooks.reportDiag(state, prepared.source, p.value.diagnostic);
-
-    const prev_types = state.types.items.count();
-    const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, prev_types) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "failed to merge effect env type");
-
-    if (state.types.items.count() > prev_types) state.types.base_index.invalidate();
-    for (p.value.ir.symbols.names, 0..) |nm, si| if (std.mem.eql(u8, nm, "__zx_eff_env")) return map[p.value.ir.symbols.types[si]];
+    for (probe.ir.symbols.names, 0..) |nm, si| if (std.mem.eql(u8, nm, "__zx_eff_env")) return probe.map[probe.ir.symbols.types[si]];
 
     unreachable;
 }
@@ -92,38 +78,16 @@ pub fn compileWithEffects(
     inner_prep.signature.signature.exports = &.{};
     inner_prep.signature.signature.constant_exports = &.{};
 
-    if (res.effects_has_env) {
-        inner_prep.signature.type_imports = try appendEffectAliases(temp, inner_prep.signature.type_imports, env_type.?, orig_output_type, orig_output_void);
+    if (env_type) |et| {
+        inner_prep.signature.type_imports = try appendEffectAliases(temp, inner_prep.signature.type_imports, et, if (orig_output_void) null else orig_output_type);
     }
 
     var inner_outcome = try Zx.analyze(state, temp, temp, scratch, true, inner_prep, store_bindings);
 
     if (inner_outcome == .diagnostic) return StateHooks.reportDiag(state, prepared.source, inner_outcome.diagnostic);
+    if (res.apply_program != null) try StateHooks.patchApplyHandlesPub(temp, &inner_outcome.analyzed.result.value.ir, res.used_slices, res.apply_conflicts);
 
-    if (res.apply_program != null) {
-        const handles = try temp.dupe([]const u8, inner_outcome.analyzed.result.value.ir.stores.handles);
-        var slot: usize = 0;
-
-        for (res.used_slices, 0..) |u, u_idx| if (u.has_read or u.has_write) {
-            handles[slot] = try std.fmt.allocPrint(temp, "__zx_apply:{d}{d}", .{ @intFromBool(u.has_write), @intFromBool(res.apply_conflicts[u_idx]) });
-            slot += 1;
-        };
-
-        inner_outcome.analyzed.result.value.ir.stores.handles = handles;
-    }
-
-    var inner_loaded: frontend.project.artifact.source_link.Loaded = undefined;
-
-    try Zx.link(state, inner_outcome.analyzed, .{ .value = inner_loaded.destination() });
-
-    if (res.used_listeners.len != 0 and StateHooks.hasWritableSlice(state.functions.stores.items[@intCast(inner_loaded.function.?)])) {
-        var wrapped_inner: frontend.project.artifact.source_link.Loaded = undefined;
-
-        try StateHooks.wrapTxIfNeededPub(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_inner_tx", .{path}), inner_loaded.function.?, inner_loaded.surface.input_type, inner_loaded.surface.output_type, &.{}, &.{}, .{ .value = wrapped_inner.destination() });
-
-        inner_loaded = wrapped_inner;
-    }
-
+    const inner_loaded = try linkEffectPart(temp, state, inner_outcome.analyzed, res.used_listeners, path, "__zx_eff_inner_tx");
     const inner_fn_id = inner_loaded.function.?;
     const eff_fn_id = eff_loaded.function.?;
     const inner_stores = state.functions.stores.items[@intCast(inner_fn_id)];
@@ -188,16 +152,12 @@ pub fn compileWithEffects(
         .defer_slots = union_res.b_slots,
         .out_field_idx = out_idx,
         .env_field_idx = env_idx,
-    }) catch |err| return mapWrapperErr(err);
+    }) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
 
     const w_mode: zx.ir.StoreMode = if (needs_context) .orchestration else .transaction;
 
     if (used_context_reqs.len != 0 and index == state.graph.entry) {
-        for (used_context_reqs) |req| {
-            if (req.default_program == null) {
-                return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "capability", try std.fmt.allocPrint(state.allocator, "Context '{s}' requires an enclosing <Provider context=\"...\" value={{...}} /> or a default value", .{req.identity}));
-            }
-        }
+        try StateHooks.requireEntryContextDefaultsPub(state, used_context_reqs);
 
         var wrap_loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
@@ -210,13 +170,7 @@ pub fn compileWithEffects(
     }
 
     try linkSyntheticProgramPub(temp, state, path, w_input_type, orig_output_type, w_mode, union_res.stores, prepared.signature.signature.exports, prepared.signature.signature.constant_exports, w_res, destination);
-
-    if (used_context_reqs.len != 0) {
-        if (destination.value.function.*) |fn_id| {
-            try state.fn_contexts.put(state.allocator, fn_id, used_context_reqs);
-            try state.fn_context_meta.put(state.allocator, fn_id, .{ .orig_input = orig_input_type, .wrap_kind = .struct_wrap });
-        }
-    }
+    try StateHooks.registerContextMetaPub(state, destination, used_context_reqs, orig_input_type);
 
     Zx.releaseSyntax(state, cache, index);
 }
@@ -262,45 +216,42 @@ fn compileEffectsFn(
     eff_prep.bindings.functions, eff_prep.bindings.published = .{ base_keep[0..n], &.{} };
 
     if (env_type) |et| {
-        const prev = eff_prep.signature.type_imports;
-        const next = try temp.alloc(zx.ir.Export, prev.len + 1);
-
-        @memcpy(next[0..prev.len], prev);
-
-        next[prev.len] = .{ .name = "__ZxEffEnv", .type_id = et };
-        eff_prep.signature.type_imports = next;
+        eff_prep.signature.type_imports = try appendEffectAliases(temp, eff_prep.signature.type_imports, et, null);
     }
 
     const outcome = try Zx.analyze(state, temp, temp, scratch, true, eff_prep, eff_stores);
 
     if (outcome == .diagnostic) return StateHooks.reportDiag(state, prepared.source, outcome.diagnostic);
 
-    var loaded: frontend.project.artifact.source_link.Loaded = undefined;
-
-    try Zx.link(state, outcome.analyzed, .{ .value = loaded.destination() });
-
-    if (res.effect_used_listeners.len != 0 and StateHooks.hasWritableSlice(state.functions.stores.items[@intCast(loaded.function.?)])) {
-        var wrapped_eff: frontend.project.artifact.source_link.Loaded = undefined;
-
-        try StateHooks.wrapTxIfNeededPub(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_effects_tx", .{path}), loaded.function.?, loaded.surface.input_type, loaded.surface.output_type, &.{}, &.{}, .{ .value = wrapped_eff.destination() });
-
-        return wrapped_eff;
-    }
-
-    return loaded;
+    return linkEffectPart(temp, state, outcome.analyzed, res.effect_used_listeners, path, "__zx_effects_tx");
 }
 
-fn appendEffectAliases(temp: std.mem.Allocator, base: []const zx.ir.Export, env_type: zx.ir.TypeId, orig_output_type: zx.ir.TypeId, orig_output_void: bool) ![]const zx.ir.Export {
-    const extra: usize = if (orig_output_void) 1 else 2;
-    const out = try temp.alloc(zx.ir.Export, base.len + extra);
+fn linkEffectPart(temp: std.mem.Allocator, state: *State, analyzed: Zx.Analyzed, listeners: []const u64, path: []const u8, suffix: []const u8) State.Error!frontend.project.artifact.source_link.Loaded {
+    var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-    @memcpy(out[0..base.len], base);
+    try Zx.link(state, analyzed, .{ .value = loaded.destination() });
 
-    out[base.len] = .{ .name = "__ZxEffEnv", .type_id = env_type };
+    const id = loaded.function.?;
 
-    if (!orig_output_void) out[base.len + 1] = .{ .name = "__ZxEffOut", .type_id = orig_output_type };
+    if (listeners.len == 0 or !StateHooks.hasWritableSlice(state.functions.stores.items[@intCast(id)])) return loaded;
 
-    return out;
+    var wrapped: frontend.project.artifact.source_link.Loaded = undefined;
+    const tx_path = try std.fmt.allocPrint(state.allocator, "{s}::{s}", .{ path, suffix });
+
+    try StateHooks.wrapTxIfNeededPub(temp, state, tx_path, id, loaded.surface.input_type, loaded.surface.output_type, &.{}, &.{}, .{ .value = wrapped.destination() });
+
+    return wrapped;
+}
+
+fn appendEffectAliases(temp: std.mem.Allocator, base: []const zx.ir.Export, env_type: zx.ir.TypeId, output: ?zx.ir.TypeId) ![]const zx.ir.Export {
+    var aliases = try std.ArrayList(zx.ir.Export).initCapacity(temp, base.len + 1 + @intFromBool(output != null));
+
+    aliases.appendSliceAssumeCapacity(base);
+    aliases.appendAssumeCapacity(.{ .name = "__ZxEffEnv", .type_id = env_type });
+
+    if (output) |tid| aliases.appendAssumeCapacity(.{ .name = "__ZxEffOut", .type_id = tid });
+
+    return aliases.items;
 }
 
 pub const UnionStores = struct {
@@ -372,7 +323,7 @@ pub fn buildDeferWrapperPub(temp: std.mem.Allocator, store_alloc: std.mem.Alloca
         .defer_slots = slots,
         .out_field_idx = 0,
         .env_field_idx = 0,
-    }) catch |err| return mapWrapperErr(err);
+    }) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
 
     var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
@@ -418,12 +369,4 @@ pub fn linkSyntheticProgramPub(temp: std.mem.Allocator, state: *State, file_name
     prog.output_ownership = frontend.analyzeOwnership(temp, prog, &reporter) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "ownership", reporter.diagnostic.?.message);
 
     try @import("../mixed.zig").Body.link(state, &.{ .program = prog, .nominal_types = state.types.origins.items.view(), .owned_declarations = true }, .{ .functions = state.functions.count(), .types = state.types.items.count() }, null, destination);
-}
-
-fn mapWrapperErr(err: anyerror) State.Error {
-    return switch (@as(anyerror, err)) {
-        error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
-        else => unreachable,
-    };
 }

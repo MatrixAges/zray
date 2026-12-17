@@ -81,6 +81,19 @@
             <Return value={ListenerOp.Response.UnionStores($ctx.union_stores)} />
         </Case>
 
+        <Case value={ListenerOp.Request.BuildStoreBindings}>
+            <Call
+                fn="listener_plan/build_store_bindings"
+                in={$in.BuildStoreBindings}
+            />
+
+            <Return
+                value={ListenerOp.Response.BuildStoreBindings(
+                    $ctx.build_store_bindings
+                )}
+            />
+        </Case>
+
         <Case value={ListenerOp.Request.ResolveTarget}>
             <Call fn="listener_plan/resolve_target" in={$in.ResolveTarget} />
 

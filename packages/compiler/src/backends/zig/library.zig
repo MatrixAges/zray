@@ -18,6 +18,14 @@ const Cache = @import("cache.zig");
 pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
 pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule, OwnershipConflict };
 
+fn mapHostErr(err: anyerror) HostError {
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
+        else => unreachable,
+    };
+}
+
 pub const IoRequirement = enum(u8) {
     unknown = 0,
     disabled = 1,
@@ -234,11 +242,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .support_imports = zx.columns.pointer(@FieldType(SelectIn, "support_imports"), &support_imports),
             .function_names = identities.functions,
             .units = .{ .ids = zx.columns.pointer(@FieldType(UnitView, "ids"), &unit_ids), .regular = zx.columns.pointer(@FieldType(UnitView, "regular"), &unit_regular), .count = units.len },
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
+        }) catch |err| return mapHostErr(err);
 
         const sig_units = try workspace.alloc(@import("genz").zx.modules.FunctionUnit, planned.selected_rows.len);
 
@@ -259,11 +263,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .sources = extracted.sources,
             .exported = extracted.exported,
             .root_decl_names = planned.root_decl_names,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
+        }) catch |err| return mapHostErr(err);
     } else null;
 
     prof.mark("06c_sigs_done");
@@ -361,11 +361,7 @@ fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, f
             .export_paths = zx.columns.pointer(@FieldType(Manifest, "export_paths"), &export_paths),
             .function_files = library.program.functions.files,
         },
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    }) catch |err| return mapHostErr(err);
 
     return .{
         .roots = @ptrCast(collected.roots),
@@ -383,11 +379,7 @@ fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) Ho
 
     const publish = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryFunctionFileNames", "library_function_file_names");
 
-    return publish.executeIn(allocator, names) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    return publish.executeIn(allocator, names) catch |err| return mapHostErr(err);
 }
 
 const Published = struct { modules: []PublicModule, batches: []Batch, roots: []*const zx.ir.Program };
@@ -405,20 +397,15 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
     const Input = rule.ValueInput;
     const names = memory.borrowTextColumn("name", library.exports);
     const defaults = memory.borrowOptionalU32Column("function", library.exports);
-    const functions = zx.columns.borrow(@FieldType(Input, "functions"), &library.program.functions);
 
     const entries = rule.executeCanonical(workspace, .{
         .ends = plan.ends,
         .constant_only = plan.constant_only,
         .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
         .defaults = zx.columns.pointer(@FieldType(Input, "defaults"), &defaults),
-        .functions = functions,
+        .functions = zx.columns.borrow(@FieldType(Input, "functions"), &library.program.functions),
         .file_imports = file_imports,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    }) catch |err| return mapHostErr(err);
 
     for (entries, 0..) |entry, index| {
         var view = try library.moduleMetadata(index);
@@ -526,20 +513,14 @@ pub const InitializerPublication = struct {
 
         defer arena.deinit();
 
-        const bodies = zx.columns.borrow(@FieldType(Input, "bodies"), &batch.program.functions);
-
         const planned = rule.executeCanonical(arena.allocator(), .{
             .count = count,
             .identities = zx.columns.pointer(@FieldType(Input, "identities"), &identities),
             .functions = zx.columns.pointer(@FieldType(Input, "functions"), &functions),
             .versions = zx.columns.pointer(@FieldType(Input, "versions"), &versions),
-            .bodies = bodies,
+            .bodies = zx.columns.borrow(@FieldType(Input, "bodies"), &batch.program.functions),
             .store_mode = @fromBackingInt(@backingInt(batch.program.store_mode)),
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
+        }) catch |err| return mapHostErr(err);
 
         var emit_scratch: zx.Arena = .init(batch.backing);
 
@@ -618,11 +599,7 @@ pub const Gateway = struct {
         const published = (route_rule.executeCanonical(scratch.allocator(), .{
             .services = .{ .routes = zx.columns.pointer(@FieldType(Services, "routes"), &route_names), .first_routes = definition.service_routes, .exports = zx.columns.pointer(@FieldType(Services, "exports"), &export_names), .export_count = exports.len },
             .routes = data,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        }) orelse return error.MissingGatewayService;
+        }) catch |err| return mapHostErr(err)) orelse return error.MissingGatewayService;
 
         return zx.columns.bridge([]const Route, allocator, published);
     }
@@ -658,8 +635,7 @@ pub const Gateway = struct {
         const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
         const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
         const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
-        const existing_natives: zx.ir.NativeModuleTable = if (bundle) |value| value.native_modules else .{};
-        const native_modules = try ensureStandardNativeModule(owned, existing_natives);
+        const native_modules = try ensureStandardNativeModule(owned, if (bundle) |value| value.native_modules else .{});
 
         var input: Request = .{
             .library = null,
@@ -705,53 +681,39 @@ pub const Gateway = struct {
         };
     }
     fn ensureStandardNativeModule(owned: std.mem.Allocator, base: zx.ir.NativeModuleTable) error{OutOfMemory}!zx.ir.NativeModuleTable {
-        for (base.import_names) |name| {
-            if (std.mem.eql(u8, name, "zxc_standard")) return base;
-        }
-
-        const n = base.specifiers.len;
-        const new_len = n + 1;
-        const specifiers = try owned.alloc([]const u8, new_len);
-        const identities = try owned.alloc(?[]const u8, new_len);
-        const import_names = try owned.alloc([]const u8, new_len);
-        const type_namespaces = try owned.alloc([]const []const u8, new_len);
-        const type_names = try owned.alloc([]const []const u8, new_len);
-        const type_ids = try owned.alloc([]const u32, new_len);
-
-        if (n > 0) {
-            @memcpy(specifiers[0..n], base.specifiers);
-            @memcpy(identities[0..n], base.identities);
-            @memcpy(import_names[0..n], base.import_names);
-            @memcpy(type_namespaces[0..n], base.type_namespaces);
-            @memcpy(type_names[0..n], base.type_names);
-            @memcpy(type_ids[0..n], base.type_ids);
-        }
-
-        specifiers[n] = "std:http";
-        identities[n] = null;
-        import_names[n] = "zxc_standard";
-        type_namespaces[n] = &.{};
-        type_names[n] = &.{};
-        type_ids[n] = &.{};
-
-        return .{
-            .specifiers = specifiers,
-            .identities = identities,
-            .import_names = import_names,
-            .type_namespaces = type_namespaces,
-            .type_names = type_names,
-            .type_ids = type_ids,
+        const tail = .{
+            .specifiers = "std:http",
+            .identities = null,
+            .import_names = "zxc_standard",
+            .type_namespaces = &.{},
+            .type_names = &.{},
+            .type_ids = &.{},
         };
+
+        for (base.import_names) |name| if (std.mem.eql(u8, name, tail.import_names)) return base;
+
+        const n = base.count();
+        var result: zx.ir.NativeModuleTable = undefined;
+
+        inline for (@typeInfo(zx.ir.NativeModuleTable).@"struct".field_names) |name| {
+            const column = @field(base, name);
+            const extended = try owned.alloc(std.meta.Elem(@TypeOf(column)), n + 1);
+
+            @memcpy(extended[0..n], column);
+
+            extended[n] = @field(tail, name);
+
+            @field(result, name) = extended;
+        }
+
+        return result;
     }
     fn bindAndRender(owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.ValueOutput {
         if (library.exports.len != bundle.public_modules.len) return error.InvalidModule;
 
-        const independent = true;
         const identities = try name_generator.create(owned, backing, library.program, library.nominal_types);
         const Members = @FieldType(Bindings, "members");
         const initializers = modules.borrowInitializers(bundle.store_initializers);
-        const types = zx.ir.TypeTable.borrow(@FieldType(Bindings, "types"), library.program.types);
-        const functions = zx.columns.borrow(@FieldType(Bindings, "functions"), &library.program.functions);
         const export_names = memory.borrowTextColumn("name", library.exports);
         const facade_names = memory.borrowTextColumn("name", bundle.public_modules);
         const facade_file_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
@@ -760,9 +722,9 @@ pub const Gateway = struct {
         const facade_process = memory.borrowReadColumn(bool, "requires_process", bundle.public_modules);
 
         input.library = .{
-            .types = types,
+            .types = zx.ir.TypeTable.borrow(@FieldType(Bindings, "types"), library.program.types),
             .type_names = identities.types,
-            .functions = functions,
+            .functions = zx.columns.borrow(@FieldType(Bindings, "functions"), &library.program.functions),
             .members = .{
                 .export_names = zx.columns.pointer(@FieldType(Members, "export_names"), &export_names),
                 .names = zx.columns.pointer(@FieldType(Members, "names"), &facade_names),
@@ -773,16 +735,14 @@ pub const Gateway = struct {
                 .count = library.exports.len,
             },
             .initializers = initializers.bind(@FieldType(Bindings, "initializers")),
-            .independent = independent,
+            .independent = true,
         };
 
         return render(owned, input);
     }
-
     fn render(owned: std.mem.Allocator, input: *const Request) HostError!rule.ValueOutput {
         return rule.executeCanonical(owned, input.*) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow, error.TableFull => return mapHostErr(err),
             else => @panic("invalid Gateway entry AST"),
         };
     }
@@ -897,13 +857,10 @@ pub const store_initializers = struct {
         bundle.modules = files;
         bundle.store_initializers = entries;
     }
-
     fn failure(err: anyerror) store_initializers.Error {
         return switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             error.InvalidInitializer, error.InvalidAnalysis, error.ConflictingFunction, error.InvalidNames, error.InvalidFunction, error.MissingNominalOrigin, error.InvalidNominalOrigin => @errorCast(err),
-            else => unreachable,
+            else => mapHostErr(err),
         };
     }
 };

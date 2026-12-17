@@ -31,6 +31,24 @@ pub const UnreferencedTarget = struct {
     base_root: []const u8,
 };
 
+fn markEntryReachable(target: UnreferencedTarget, allocator: std.mem.Allocator, path: []const u8, member_root: []const u8) !void {
+    const norm = try compiler.unreferenced.normalizeWorkspacePath(allocator, path, member_root, target.base_root);
+
+    try target.collector.markEntry(norm);
+    try target.collector.markReachable(norm);
+}
+
+fn finishUnreferenced(collector: *compiler.unreferenced.Collector, allocator: std.mem.Allocator, stderr: *std.Io.Writer, fail_on_findings: bool) !Compile.Status {
+    var unref_report = try collector.buildReport(allocator, &.{});
+
+    defer unref_report.deinit();
+
+    for (unref_report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
+    try stderr.flush();
+
+    return if (fail_on_findings and unref_report.findings.len != 0) .failed else .success;
+}
+
 pub fn run(context: Compile.Context) !Compile.Status {
     return runWithUnreferenced(context, null);
 }
@@ -133,12 +151,8 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unr
             .CollectStore => {
                 input.valid = try collectStore(&resources, context, step.root.?, step.path.?, step.entry.?);
 
-                if (input.valid) if (active_target) |target| {
-                    const norm = try compiler.unreferenced.normalizeWorkspacePath(context.allocator, resources.loaded.project.entry, member_root, target.base_root);
-
-                    try target.collector.markEntry(norm);
-                    try target.collector.markReachable(norm);
-                };
+                if (input.valid) if (active_target) |target|
+                    try markEntryReachable(target, context.allocator, resources.loaded.project.entry, member_root);
             },
             .CheckTypes => {
                 const store_files = resources.collection.?.data.stores;
@@ -171,16 +185,16 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unr
                 resources.loaded.project.entry = input.gateway_entry.?;
 
                 resources.collection = try collection.load(context.allocator, .{
-                    .io = context.io, .root = paths.root, .entry = paths.owner, .project = resources.loaded.project,
-                    .writer = context.stderr, .gateway_execution = true,
+                    .io = context.io,
+                    .root = paths.root,
+                    .entry = paths.owner,
+                    .project = resources.loaded.project,
+                    .writer = context.stderr,
+                    .gateway_execution = true,
                 });
 
-                if (resources.collection != null) if (active_target) |target| {
-                    const norm = try compiler.unreferenced.normalizeWorkspacePath(context.allocator, paths.owner, member_root, target.base_root);
-
-                    try target.collector.markEntry(norm);
-                    try target.collector.markReachable(norm);
-                };
+                if (resources.collection != null) if (active_target) |target|
+                    try markEntryReachable(target, context.allocator, paths.owner, member_root);
 
                 input.gateway_routes = if (resources.collection) |*documents| documents.gateway_routes orelse return error.ExpectedGateway else null;
             },
@@ -226,16 +240,7 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unr
                 }
 
                 if (has_policy_errors) return .failed;
-
-                if (local_collector) |*u| {
-                    var unref_report = try u.buildReport(context.allocator, &.{});
-
-                    defer unref_report.deinit();
-
-                    for (unref_report.findings) |finding| try compiler.unreferenced.formatFinding(context.stderr, finding);
-                    try context.stderr.flush();
-                    if (context.options.fail_on_findings and unref_report.findings.len != 0) return .failed;
-                }
+                if (local_collector) |*u| return finishUnreferenced(u, context.allocator, context.stderr, context.options.fail_on_findings);
 
                 return .success;
             },
@@ -267,13 +272,10 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
     const no_comments = context.options.no_comments orelse from_config orelse (try lint_io_ops.executeIn(context.allocator, .{
         .op = .ResolveConfig,
         .initial_source = null,
-        .resolve_config = .{
-            .start_dir = resources.loaded.project.root_dir,
-            .project_manifest = context.options.project,
-        },
         .batch_collect = null,
         .workspace_run = null,
         .policy_check = null,
+        .resolve_config = .{ .start_dir = resources.loaded.project.root_dir, .project_manifest = context.options.project },
     }, context.io)).resolve_config.?;
 
     return .{
@@ -400,8 +402,8 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
             .initial_source = null,
             .resolve_config = null,
             .batch_collect = null,
-            .workspace_run = input,
             .policy_check = null,
+            .workspace_run = input,
         }, context.io)).workspace_run.?;
 
         const status = switch (step.stage) {
@@ -414,16 +416,7 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
             .ReportMember => try reportWorkspaceMember(context, step.path.?, step.configuration.?),
             .Done => {
                 if (step.status.? != .Valid) return .failed;
-
-                if (unref_collector) |*u| {
-                    var unref_report = try u.buildReport(allocator, &.{});
-
-                    defer unref_report.deinit();
-
-                    for (unref_report.findings) |finding| try compiler.unreferenced.formatFinding(context.stderr, finding);
-                    try context.stderr.flush();
-                    if (context.options.fail_on_findings and unref_report.findings.len != 0) return .failed;
-                }
+                if (unref_collector) |*u| return finishUnreferenced(u, allocator, context.stderr, context.options.fail_on_findings);
 
                 return .success;
             },

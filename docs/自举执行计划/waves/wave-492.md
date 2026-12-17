@@ -1,0 +1,13 @@
+# Wave 492: 自举 `buildStoreBindings` 与统一混合 Hooks 探测及清理后端/CLI 重复（`-258L` Zig）
+
+**结论**：将 [state_hooks.zig](../../../packages/compiler/src/rx/analysis/project/mixed/state_hooks.zig) 中的 `buildStoreBindings` 槽位构建与监听器槽位去重合并迁入 [listener_plan/build_store_bindings.zx](../../../packages/compiler/src/rx/analysis/state_hooks/listener_plan/build_store_bindings.zx) 并接入 `RxListenerOp`，在 [state_hooks.zig](../../../packages/compiler/src/rx/analysis/project/mixed/state_hooks.zig) / [effect_hooks.zig](../../../packages/compiler/src/rx/analysis/project/mixed/effect_hooks.zig) / [local_states.zig](../../../packages/compiler/src/rx/analysis/project/mixed/local_states.zig) / [local_refs.zig](../../../packages/compiler/src/rx/analysis/project/mixed/local_refs.zig) 间统一探针分析、`apply` 句柄修补、上下文入口校验及纯初始化校验；同步精简 [backends/zig/library.zig](../../../packages/compiler/src/backends/zig/library.zig) 门面错映与原生表扩展，以及 CLI [semantic.zig](../../../packages/cli/src/cli/lint/semantic.zig) / [loop_copy.zig](../../../packages/cli/src/cli/loop_copy.zig) 未引用报告与快捷方式检查循环，共净减 `258` 行生产 Zig。`zxc-bootstrap` 保持 `12.84 MB`，`AUDIT=PASS POW=PASS`。
+
+- **Self-Hosting / Perf**: `PROD_ZIG +364/-622`（`NET=-258`, `DEL_FILES=0`, `MAX_SINGLE=-9` `<= 0`, `SEED_NET=0`, `EFF_RX_ZX +101`, `unref=0`）；`STAGE1_SMOKE=PASS`（`wall=11.96s`, `max_rss=336MB`, `bin=12.84MB` <= `13.00MB`）
+- **Verify**（基于 `w485-stage3` 编 `w492-stage1`）：`compiler test`（`ReleaseSmall`, `1m16s`）全过；`packages/cli` 构建与单测（`ReleaseSmall`, `45s`）全过；`packages/test` `state-tests` **119/119**（含 `s4a`/`s4b2`/`s5a` 基准）、`test-rx-inference` / `test-rx-text` / `test-rx-cli`（CLI `11/11` + Store `16/16` + native `8/8` + disk `9/9` + watch `1/1` + S0–S5c E2E `33/33`）全部通过；`zxc lint packages/compiler/src` 0 错；`npm run test:rules` **49/49**；`REPO_RULES=PASS`；`AUDIT=PASS POW=PASS`
+
+## 核心改动
+
+- **`buildStoreBindings` 自举与混合 Hooks/局部状态统一（`rx/analysis/state_hooks/`、`project/mixed/`）**：在 `RxListenerOp` 新增 `BuildStoreBindings` 接管 slice/ref/lref/listener Store 绑定拼装与去重；抽炼 `analyzeProbePub`、`patchApplyHandlesPub`、`requireEntryContextDefaultsPub`、`registerContextMetaPub` 及 `local_states` `collectPureScopePub`/`callEdgesPub`/`compilePureInitPub`。
+- **`backends/zig/library.zig` 公共错映与表扩展收敛**：提取 `mapHostErr` 合并 7 处门面错误映射与 `store_initializers.failure`，用 `inline for` 收口 `Gateway.ensureStandardNativeModule` 6 列并行扩展。
+- **CLI 未引用报告与快捷方式遍历去重（`cli/{lint/semantic,loop_copy}.zig`）**：抽炼 `finishUnreferenced`、`markEntryReachable`、`checkUnreferenced` 与 `reportProgram` 公共文件/表扫描循环。
+- **Diff**: `总 Zig 净删行 -258`（`+364/-622`：`effect_hooks.zig -60L`、`state_hooks.zig -51L`、`library.zig -45L`、`loop_copy.zig -36L`、`local_refs.zig -34L`、`local_states.zig -23L`、`semantic.zig -9L`），`单文件最大 Zig 净增 -9`，`seed Zig 净变 +0`；零 `--serve` 或 worktree 残留。
