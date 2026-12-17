@@ -1,0 +1,19 @@
+import process from "std:process"
+
+export type Input = {
+    path: string,
+    bytes: u64,
+    parse_iters: u64,
+    parse_median_ns: u64,
+    parse_best_ns: u64,
+    checksum: u64
+}
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const parse_line =
+        `zray_parse path=${in.path} bytes=${in.bytes} med_ns=${in.parse_median_ns} best_ns=${in.parse_best_ns} iters=${in.parse_iters} checksum=${in.checksum}\n`
+
+    process.writeStdoutText(parse_line)
+}

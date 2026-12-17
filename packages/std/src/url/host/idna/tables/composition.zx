@@ -1,5 +1,5 @@
-import row from "../data/norm_compositions"
-import hex from "./hex"
+import data from "../data/norm_compositions"
+import b64 from "./b64"
 
 export type Input = {
     first: u32,
@@ -9,6 +9,7 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
+    const bytes = data({}).bytes
     const low: u32 = 0
     const high: u32 = 961
 
@@ -16,10 +17,9 @@ export default function (in: Input): Output {
         while: s => s.low < s.high,
         next: s => {
             const mid = (s.low + s.high) / 2
-            const bytes = row(mid / 4).bytes
-            const start = mid % 4 * 15
-            const point = hex({ bytes, start, length: 5 })
-            const second = hex({ bytes, start: start + 5, length: 5 })
+            const start = mid * 12
+            const point = b64({ bytes, start, length: 4 })
+            const second = b64({ bytes, start: start + 4, length: 4 })
             const before = point < in.first || (point == in.first && second < in.second)
 
             if (before) {
@@ -35,16 +35,15 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const bytes = row(index / 4).bytes
-    const start = index % 4 * 15
+    const start = index * 12
 
-    const first = hex({ bytes, start, length: 5 })
+    const first = b64({ bytes, start, length: 4 })
 
     if (
-        first != in.first || hex({ bytes, start: start + 5, length: 5 }) != in.second
+        first != in.first || b64({ bytes, start: start + 4, length: 4 }) != in.second
     ) {
         return 0
     }
 
-    return hex({ bytes, start: start + 10, length: 5 })
+    return b64({ bytes, start: start + 8, length: 4 })
 }

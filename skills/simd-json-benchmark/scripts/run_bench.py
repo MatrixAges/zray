@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""
+Side-by-side conformance and throughput benchmark runner for:
+  1. C++ simdjson (reference ceiling)
+  2. zsimdjson (standalone pure-Zig SIMD implementation in skills/simd-json-benchmark/zsimdjson)
+  3. zray std:json (pure RX/ZX app compiled with zxc --optimize fast)
+  4. Zig std.json (standard library baseline)
+
+All upstream clones, generated datasets, oracle tables, and build artifacts live
+exclusively inside --scratch-dir (default: <repo>/tmp/simdjson-lab).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SKILL_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = SKILL_DIR.parent.parent
+ZSIMDJSON_DIR = SKILL_DIR / "zsimdjson"
+CPP_BENCH_SRC = SKILL_DIR / "cpp_bench" / "bench.cpp"
+ZRAY_BENCH_RX = SKILL_DIR / "zray_bench" / "main.rx"
+
+ROW_RE = re.compile(
+    r"^(?P<cat>\S+)\s+(?P<name>\S+)\s+(?P<bytes>\d+)\s+B\s+"
+    r"med=\s*(?P<med>[0-9.]+)\s+GB/s\s+best=\s*(?P<best>[0-9.]+)\s+GB/s\s+"
+    r"\(\s*(?P<us>[0-9.]+)\s+us\)(?:\s+(?P<note>.*))?$"
+)
+ZRAY_PARSE_RE = re.compile(
+    r"^zray_parse\s+path=(?P<path>\S+)\s+bytes=(?P<bytes>\d+)\s+"
+    r"med_ns=(?P<med_ns>\d+)\s+best_ns=(?P<best_ns>\d+)\s+"
+    r"iters=(?P<iters>\d+)\s+checksum=(?P<checksum>\d+)$"
+)
+
+NON_REGRESSION_FLOORS_GBPS = {
+    ("utf8", "twitter.json"): 40.0,
+    ("utf8", "canada.json"): 115.0,
+    ("utf8", "gsoc-2018.json"): 115.0,
+    ("stage1", "twitter.json"): 10.5,
+    ("dom_padded", "twitter.json"): 5.0,
+    ("dom_padded", "canada.json"): 2.0,
+    ("dom_padded", "gsoc-2018.json"): 7.2,
+    ("ondemand", "twitter_partial_ordered"): 7.4,
+    ("typed", "twitter_partial_shuffled"): 5.0,
+    ("value_dom", "twitter.json"): 2.8,
+    ("minify", "twitter.json"): 12.0,
+}
+
+# When C++ simdjson runs in the same invocation, verify relative ratio parity too
+# so background CPU load/thermals do not cause false negatives when idle floors aren't passed.
+RELATIVE_CPP_PARITY_MIN = {
+    (("utf8", "twitter.json"), ("utf8", "twitter.json")): 0.70,
+    (("utf8", "canada.json"), ("utf8", "canada.json")): 0.85,
+    (("dom", "twitter.json"), ("dom_padded", "twitter.json")): 0.70,
+    (("dom", "canada.json"), ("dom_padded", "canada.json")): 0.72,
+    (("dom", "gsoc-2018.json"), ("dom_padded", "gsoc-2018.json")): 0.65,
+    (("ondemand", "twitter_partial_ordered"), ("ondemand", "twitter_partial_ordered")): 0.85,
+    (("ondemand", "twitter_find_tweet"), ("ondemand", "twitter_find_tweet")): 0.90,
+    (("ondemand", "canada_coords"), ("ondemand", "canada_coords")): 0.90,
+    (("ondemand", "citm_performances"), ("ondemand", "citm_performances")): 0.85,
+    (("ondemand", "twitter_partial_shuffled"), ("typed", "twitter_partial_shuffled")): 1.05,
+    (("minify", "canada.json"), ("minify", "canada.json")): 0.90,
+}
+
+
+def run_cmd(
+    cmd: list[str],
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    timeout: int = 300,
+) -> subprocess.CompletedProcess[str]:
+    proc = subprocess.run(
+        cmd,
+        cwd=str(cwd) if cwd else None,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+        check=False,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(f"Command failed ({proc.returncode}): {' '.join(cmd)}\n")
+        if proc.stdout:
+            sys.stderr.write(proc.stdout + "\n")
+        if proc.stderr:
+            sys.stderr.write(proc.stderr + "\n")
+        raise RuntimeError(f"Command failed with exit code {proc.returncode}")
+    return proc
+
+
+def shuffle_value(value: object, rng: random.Random) -> object:
+    if isinstance(value, dict):
+        keys = list(value.keys())
+        rng.shuffle(keys)
+        return {k: shuffle_value(value[k], rng) for k in keys}
+    if isinstance(value, list):
+        return [shuffle_value(item, rng) for item in value]
+    return value
+
+
+def ensure_upstream(scratch: Path, fetch: bool) -> tuple[Path, Path, Path]:
+    upstream = scratch / "upstream"
+    simdjson_dir = upstream / "simdjson"
+    zimdjson_dir = upstream / "zimdjson"
+    data_dir = upstream / "simdjson-data"
+    datasets_dir = scratch / "datasets"
+    shuffled_path = datasets_dir / "twitter_shuffled.json"
+
+    repos = [
+        ("https://github.com/simdjson/simdjson.git", simdjson_dir),
+        ("https://github.com/ezequielramis/zimdjson.git", zimdjson_dir),
+        ("https://github.com/simdjson/simdjson-data.git", data_dir),
+    ]
+
+    if fetch:
+        upstream.mkdir(parents=True, exist_ok=True)
+        for url, target in repos:
+            if not target.exists():
+                print(f"Cloning {url} -> {target} (--depth 1)...")
+                run_cmd(["git", "clone", "--depth", "1", url, str(target)], timeout=300)
+
+    missing = [str(p) for _, p in repos if not p.exists()]
+    if missing:
+        raise FileNotFoundError(
+            "Missing upstream directories in scratch dir:\n  "
+            + "\n  ".join(missing)
+            + "\nRe-run with --fetch-upstream to shallow-clone them over HTTPS."
+        )
+
+    if not shuffled_path.exists():
+        datasets_dir.mkdir(parents=True, exist_ok=True)
+        twitter_src = data_dir / "jsonexamples" / "twitter.json"
+        with twitter_src.open("r", encoding="utf-8") as f:
+            parsed = json.load(f)
+        rng = random.Random(20261217)
+        shuffled = shuffle_value(parsed, rng)
+        with shuffled_path.open("w", encoding="utf-8") as f:
+            json.dump(shuffled, f, ensure_ascii=False, separators=(",", ":"))
+
+    return simdjson_dir, data_dir, shuffled_path
+
+
+def parse_bench_rows(text: str) -> dict[tuple[str, str], dict[str, object]]:
+    rows: dict[tuple[str, str], dict[str, object]] = {}
+    for raw in text.splitlines():
+        m = ROW_RE.match(raw.strip())
+        if not m:
+            continue
+        cat = m.group("cat")
+        name = m.group("name")
+        rows[(cat, name)] = {
+            "bytes": int(m.group("bytes")),
+            "med_gbps": float(m.group("med")),
+            "best_gbps": float(m.group("best")),
+            "med_us": float(m.group("us")),
+            "note": (m.group("note") or "").strip(),
+        }
+    return rows
+
+
+def resolve_zxc_bin(override: str) -> Path | None:
+    if override:
+        p = Path(override)
+        return p if p.is_file() else None
+    local = REPO_ROOT / "packages" / "cli" / "zig-out" / "bin" / "zxc"
+    if local.is_file():
+        return local
+    found = shutil.which("zxc")
+    return Path(found) if found else None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="SIMD JSON conformance and throughput benchmark runner")
+    ap.add_argument(
+        "--scratch-dir",
+        default=str(REPO_ROOT / "tmp" / "simdjson-lab"),
+        help="Scratch directory for upstream clones, generated data, oracle, and build artifacts",
+    )
+    ap.add_argument(
+        "--fetch-upstream",
+        action="store_true",
+        help="Shallow-clone simdjson, zimdjson, and simdjson-data (--depth 1 over HTTPS) if missing",
+    )
+    ap.add_argument("--zxc-bin", default="", help="Path to zxc compiler binary")
+    ap.add_argument("--skip-cpp", action="store_true", help="Skip building/running C++ simdjson oracle & bench")
+    ap.add_argument("--skip-tests", action="store_true", help="Skip running Zig conformance/unit test suites")
+    ap.add_argument("--skip-zray", action="store_true", help="Skip building/running pure RX/ZX zray std:json bench")
+    ap.add_argument(
+        "--assert-no-regression",
+        action="store_true",
+        help="Fail if zsimdjson throughput falls below SJ-5 baseline floors",
+    )
+    args = ap.parse_args()
+
+    scratch = Path(args.scratch_dir).resolve()
+    scratch.mkdir(parents=True, exist_ok=True)
+    simdjson_dir, data_dir, shuffled_path = ensure_upstream(scratch, args.fetch_upstream)
+    examples_dir = data_dir / "jsonexamples"
+
+    cpp_dir = scratch / "cpp_bench"
+    cpp_dir.mkdir(parents=True, exist_ok=True)
+    cpp_bin = cpp_dir / "simdjson_bench"
+    oracle_path = cpp_dir / "oracle.txt"
+
+    zig_cache = scratch / "zsimdjson-cache"
+    zig_out = scratch / "zsimdjson-out"
+
+    cpp_rows: dict[tuple[str, str], dict[str, object]] = {}
+    if not args.skip_cpp:
+        singleheader_dir = simdjson_dir / "singleheader"
+        cxx = os.environ.get("CXX", "clang++")
+        run_cmd(
+            [
+                cxx,
+                "-O3",
+                "-std=c++20",
+                "-march=native",
+                "-DNDEBUG",
+                f"-I{singleheader_dir}",
+                str(CPP_BENCH_SRC),
+                str(singleheader_dir / "simdjson.cpp"),
+                "-o",
+                str(cpp_bin),
+            ]
+        )
+        if not oracle_path.exists():
+            oracle_proc = run_cmd([str(cpp_bin), "--oracle", str(data_dir / "jsonchecker"), str(examples_dir)])
+            oracle_path.write_text(oracle_proc.stdout, encoding="utf-8")
+        cpp_proc = run_cmd([str(cpp_bin), "--bench", str(examples_dir), str(shuffled_path)])
+        cpp_rows = parse_bench_rows(cpp_proc.stdout + "\n" + cpp_proc.stderr)
+
+    if not args.skip_tests:
+        test_cmd = [
+            "zig",
+            "build",
+            "test",
+            "-Doptimize=ReleaseFast",
+            "--cache-dir",
+            str(zig_cache),
+            "--prefix",
+            str(zig_out),
+            f"-Ddata-dir={data_dir}",
+            f"-Dshuffled-file={shuffled_path}",
+        ]
+        if oracle_path.exists():
+            test_cmd.append(f"-Doracle-file={oracle_path}")
+        run_cmd(test_cmd, cwd=ZSIMDJSON_DIR, timeout=600)
+
+    run_cmd(
+        [
+            "zig",
+            "build",
+            "-Doptimize=ReleaseFast",
+            "-Dcpu=native",
+            "--cache-dir",
+            str(zig_cache),
+            "--prefix",
+            str(zig_out),
+        ],
+        cwd=ZSIMDJSON_DIR,
+    )
+    zsimdjson_bin = zig_out / "bin" / "zsimdjson_bench"
+    zig_proc = run_cmd([str(zsimdjson_bin), str(examples_dir), str(shuffled_path)], timeout=300)
+    zig_rows = parse_bench_rows(zig_proc.stdout + "\n" + zig_proc.stderr)
+
+    zray_rows: dict[str, dict[str, float | int]] = {}
+    zxc_bin = resolve_zxc_bin(args.zxc_bin)
+    if not args.skip_zray and zxc_bin is not None:
+        zray_bin = scratch / "zray_bench_bin"
+        env = os.environ.copy()
+        env["ZXC_RESIDENT_GENERATOR"] = "0"
+        run_cmd(
+            [
+                str(zxc_bin),
+                "build",
+                str(ZRAY_BENCH_RX),
+                "--mode",
+                "app",
+                "--optimize",
+                "fast",
+                "--result",
+                "discard",
+                "--out",
+                str(zray_bin),
+            ],
+            cwd=REPO_ROOT,
+            env=env,
+            timeout=300,
+        )
+        zray_targets = [
+            ("twitter.json", examples_dir / "twitter.json"),
+            ("canada.json", examples_dir / "canada.json"),
+            ("citm_catalog.json", examples_dir / "citm_catalog.json"),
+            ("gsoc-2018.json", examples_dir / "gsoc-2018.json"),
+            ("twitter_shuffled.json", shuffled_path),
+        ]
+        for label, target_file in zray_targets:
+            proc = run_cmd([str(zray_bin), str(target_file)], env=env, timeout=120)
+            for line in (proc.stdout + "\n" + proc.stderr).splitlines():
+                m = ZRAY_PARSE_RE.match(line.strip())
+                if m:
+                    b = int(m.group("bytes"))
+                    med_ns = int(m.group("med_ns"))
+                    best_ns = int(m.group("best_ns"))
+                    zray_rows[label] = {
+                        "bytes": b,
+                        "med_gbps": b / med_ns,
+                        "best_gbps": b / best_ns,
+                        "med_us": med_ns / 1000.0,
+                        "checksum": int(m.group("checksum")),
+                    }
+
+    # Checksum parity verification between C++ simdjson and Zig zsimdjson
+    parity_checks = [
+        (("ondemand", "twitter_distinct_uid"), ("ondemand", "twitter_distinct_uid")),
+        (("ondemand", "twitter_partial_ordered"), ("ondemand", "twitter_partial_ordered")),
+        (("ondemand", "twitter_partial_ordered"), ("typed", "twitter_partial_ordered")),
+        (("ondemand", "twitter_partial_shuffled"), ("typed", "twitter_partial_shuffled")),
+        (("ondemand", "twitter_find_tweet"), ("ondemand", "twitter_find_tweet")),
+        (("ondemand", "canada_coords"), ("ondemand", "canada_coords")),
+        (("ondemand", "citm_performances"), ("ondemand", "citm_performances")),
+    ]
+    for cpp_key, zig_key in parity_checks:
+        if cpp_key in cpp_rows and zig_key in zig_rows:
+            c_note = str(cpp_rows[cpp_key]["note"])
+            z_note = str(zig_rows[zig_key]["note"])
+            if c_note != z_note:
+                raise AssertionError(f"Checksum mismatch for {cpp_key} vs {zig_key}: {c_note!r} != {z_note!r}")
+
+    def fmt(row: dict[str, object] | None) -> str:
+        if not row:
+            return "—"
+        return f"{row['med_gbps']:.2f} GB/s"
+
+    print("\n## Core Pipeline & DOM Throughput\n")
+    print("| Dataset | Stage1 | C++ `dom` | Zig `dom_padded` | Zig `value_dom` | Zig `std.json` | zray `std:json` |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for name in ("twitter.json", "canada.json", "citm_catalog.json", "gsoc-2018.json", "numbers.json"):
+        print(
+            "| "
+            + " | ".join(
+                [
+                    f"`{name}`",
+                    fmt(zig_rows.get(("stage1", name))),
+                    fmt(cpp_rows.get(("dom", name))),
+                    fmt(zig_rows.get(("dom_padded", name))),
+                    fmt(zig_rows.get(("value_dom", name))),
+                    fmt(zig_rows.get(("std.json", name))),
+                    fmt(zray_rows.get(name)),
+                ]
+            )
+            + " |"
+        )
+
+    print("\n## On-Demand, Typed Out-of-Order & Serialization\n")
+    print("| Benchmark | C++ `simdjson` | Zig `zsimdjson` | Zig `std.json` | zray `std:json` | Parity |")
+    print("| --- | ---: | ---: | ---: | ---: | --- |")
+    special_rows = [
+        ("utf8 (`twitter.json`)", ("utf8", "twitter.json"), ("utf8", "twitter.json"), None, None),
+        ("ondemand (`twitter_partial_ordered`)", ("ondemand", "twitter_partial_ordered"), ("ondemand", "twitter_partial_ordered"), None, None),
+        ("ondemand (`twitter_find_tweet`)", ("ondemand", "twitter_find_tweet"), ("ondemand", "twitter_find_tweet"), None, None),
+        ("ondemand (`canada_coords`)", ("ondemand", "canada_coords"), ("ondemand", "canada_coords"), None, None),
+        ("ondemand (`citm_performances`)", ("ondemand", "citm_performances"), ("ondemand", "citm_performances"), None, None),
+        ("typed shuffled (`twitter_partial_shuffled`)", ("ondemand", "twitter_partial_shuffled"), ("typed", "twitter_partial_shuffled"), ("std.json", "twitter_partial_shuffled"), "twitter_shuffled.json"),
+        ("stringify (`twitter.json`)", None, ("stringify", "twitter.json"), None, None),
+        ("minify (`twitter.json`)", ("minify", "twitter.json"), ("minify", "twitter.json"), None, None),
+        ("minify (`canada.json`)", ("minify", "canada.json"), ("minify", "canada.json"), None, None),
+    ]
+    for label, ck, zk, sk, zrk in special_rows:
+        note = ""
+        if zk in zig_rows and zig_rows[zk]["note"]:
+            note = f"`{zig_rows[zk]['note']}`"
+        elif ck in cpp_rows and cpp_rows[ck]["note"]:
+            note = f"`{cpp_rows[ck]['note']}`"
+        print(
+            "| "
+            + " | ".join(
+                [
+                    label,
+                    fmt(cpp_rows.get(ck) if ck else None),
+                    fmt(zig_rows.get(zk) if zk else None),
+                    fmt(zig_rows.get(sk) if sk else None),
+                    fmt(zray_rows.get(zrk) if zrk else None),
+                    note or "—",
+                ]
+            )
+            + " |"
+        )
+
+    if args.assert_no_regression:
+        failures: list[str] = []
+        if cpp_rows:
+            for (ck, zk), min_ratio in RELATIVE_CPP_PARITY_MIN.items():
+                crow = cpp_rows.get(ck)
+                zrow = zig_rows.get(zk)
+                if crow is None or zrow is None:
+                    failures.append(f"Missing parity row for {ck} vs {zk}")
+                    continue
+                ratio = float(zrow["med_gbps"]) / float(crow["med_gbps"])
+                if ratio < min_ratio:
+                    failures.append(
+                        f"Relative parity regression {zk} vs {ck}: "
+                        f"{float(zrow['med_gbps']):.3f}/{float(crow['med_gbps']):.3f} = {ratio:.2f}x < {min_ratio:.2f}x"
+                    )
+        else:
+            for key, floor in NON_REGRESSION_FLOORS_GBPS.items():
+                row = zig_rows.get(key)
+                if row is None:
+                    failures.append(f"Missing benchmark row for {key}")
+                    continue
+                val = float(row["med_gbps"])
+                if val < floor:
+                    failures.append(f"Regression on {key}: {val:.3f} GB/s < {floor:.3f} GB/s")
+        if failures:
+            sys.stderr.write("\nNON-REGRESSION CHECK FAILED:\n  " + "\n  ".join(failures) + "\n")
+            return 1
+        print("\nNON_REGRESSION_FLOORS=PASS")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

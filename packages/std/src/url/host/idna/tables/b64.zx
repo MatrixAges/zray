@@ -16,9 +16,15 @@ export default function (in: Input): Output {
         while: s => s.i < in.start + in.length,
         next: s => {
             const byte = in.bytes[s.i]
-            const digit: u32 = byte < 58 ? byte - 48 : byte - 87
+            const digit: u32 = match {
+                byte >= 97 => byte - 61,
+                byte == 95 => 63,
+                byte >= 65 => byte - 55,
+                byte == 45 => 62,
+                _ => byte - 48
+            }
 
-            s.value = s.value * 16 + digit
+            s.value = s.value * 64 + digit
             s.i += 1
         },
         return: s => s.value

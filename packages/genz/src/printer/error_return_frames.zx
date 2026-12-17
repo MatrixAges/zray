@@ -1,0 +1,146 @@
+import { Action, ByteSource, Token } from "./model"
+
+import type { Frame } from "./model"
+
+export type Input = {
+    frame: Frame,
+    expr_id: u32,
+    tag_num: u64,
+    terminated: bool
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const f: Frame = {
+        ...in.frame,
+        action: Action.Text,
+        token: Token.Empty,
+        bytes: ByteSource.None,
+        id: in.expr_id,
+        count: 0,
+        index: 0,
+        number: in.tag_num
+    }
+
+    const tag: Frame = {
+        ...f,
+        action: Action.Integer
+    }
+
+    const expr: Frame = {
+        ...f,
+        action: Action.Expression
+    }
+
+    const label: Frame = {
+        ...f,
+        token: Token.ErrorReturnBlock
+    }
+
+    const variable: Frame = {
+        ...f,
+        token: Token.ErrorReturnVar
+    }
+
+    const end: Frame = {
+        ...f,
+        token: Token.StatementEnd
+    }
+
+    const frames: Frame[] = [
+        {
+            ...f,
+            token: Token.Return
+        },
+        {
+            ...f,
+            token: Token.Space
+        },
+        label,
+        tag,
+        {
+            ...f,
+            token: Token.Colon
+        },
+        {
+            ...f,
+            token: Token.BraceOpen
+        },
+        {
+            ...f,
+            token: Token.Space
+        },
+        {
+            ...f,
+            token: Token.VarPrefix
+        },
+        variable,
+        tag,
+        {
+            ...f,
+            token: Token.Colon
+        },
+        {
+            ...f,
+            token: Token.Builtin
+        },
+        {
+            ...f,
+            token: Token.TypeOf
+        },
+        {
+            ...f,
+            token: Token.Open
+        },
+        expr,
+        {
+            ...f,
+            token: Token.Close
+        },
+        {
+            ...f,
+            token: Token.Assignment
+        },
+        expr,
+        end,
+        {
+            ...f,
+            token: Token.Discard
+        },
+        {
+            ...f,
+            token: Token.AddressOpen
+        },
+        variable,
+        tag,
+        {
+            ...f,
+            token: Token.Close
+        },
+        end,
+        {
+            ...f,
+            token: Token.BreakLabel
+        },
+        label,
+        tag,
+        {
+            ...f,
+            token: Token.Space
+        },
+        variable,
+        tag,
+        end,
+        {
+            ...f,
+            token: Token.BraceClose
+        }
+    ]
+
+    if (in.terminated) {
+        return frames.push(end).value
+    }
+
+    return frames
+}

@@ -1,0 +1,29 @@
+import fs from "std:fs"
+import process from "std:process"
+
+export type Input = void
+
+export type Output = {
+    path: string,
+    text: string
+}
+
+export default function (in: Input): Output {
+    const argv = process.argv()
+
+    if (argv.length < 2) {
+        throw error.MissingInputPath
+    }
+
+    const path = argv[1]
+
+    const text = fs.readText({
+        path,
+        max_bytes: 33554432
+    })
+
+    return {
+        path,
+        text
+    }
+}

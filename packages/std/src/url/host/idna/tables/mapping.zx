@@ -1,5 +1,5 @@
-import row from "../data/mapping_entries"
-import hex from "./hex"
+import data from "../data/mapping_entries"
+import b64 from "./b64"
 import { MappingStatus } from "./model"
 
 import type { MappingSlice } from "./model"
@@ -13,6 +13,7 @@ export default function (in: Input): Output {
         return { status: MappingStatus.Disallowed, offset: 0, count: 0 }
     }
 
+    const bytes = data({}).bytes
     const low: u32 = 0
     const high: u32 = 9416
 
@@ -20,9 +21,8 @@ export default function (in: Input): Output {
         while: s => s.low < s.high,
         next: s => {
             const mid = (s.low + s.high) / 2
-            const bytes = row(mid / 5).bytes
-            const start = mid % 5 * 13
-            const point = hex({ bytes, start, length: 6 })
+            const start = mid * 9
+            const point = b64({ bytes, start, length: 4 })
 
             if (point < in) {
                 s.low = mid + 1
@@ -33,10 +33,9 @@ export default function (in: Input): Output {
         return: s => s.low
     })
 
-    const bytes = row(index / 5).bytes
-    const start = index % 5 * 13
+    const start = index * 9
 
-    const status = match hex({ bytes, start: start + 6, length: 1 }) {
+    const status = match b64({ bytes, start: start + 4, length: 1 }) {
         0 => MappingStatus.Valid,
         1 => MappingStatus.Ignored,
         2 => MappingStatus.Mapped,
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
 
     return {
         status,
-        offset: hex({ bytes, start: start + 7, length: 4 }),
-        count: hex({ bytes, start: start + 11, length: 2 })
+        offset: b64({ bytes, start: start + 5, length: 3 }),
+        count: b64({ bytes, start: start + 8, length: 1 })
     }
 }

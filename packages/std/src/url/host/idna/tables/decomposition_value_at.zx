@@ -1,12 +1,12 @@
-import row from "../data/norm_decomp_values"
-import hex from "./hex"
+import data from "../data/norm_decomp_values"
+import b64 from "./b64"
 
 export type Input = u32
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const bytes = row(in / 13).bytes
+    const bytes = data({}).bytes
 
-    return hex({ bytes, start: in % 13 * 5, length: 5 })
+    return b64({ bytes, start: in * 4, length: 4 })
 }

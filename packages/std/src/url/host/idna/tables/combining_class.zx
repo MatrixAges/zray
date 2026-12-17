@@ -1,11 +1,12 @@
-import row from "../data/norm_classes"
-import hex from "./hex"
+import data from "../data/norm_classes"
+import b64 from "./b64"
 
 export type Input = u32
 
 export type Output = u32
 
 export default function (in: Input): Output {
+    const bytes = data({}).bytes
     const low: u32 = 0
     const high: u32 = 422
 
@@ -13,9 +14,8 @@ export default function (in: Input): Output {
         while: s => s.low < s.high,
         next: s => {
             const mid = (s.low + s.high) / 2
-            const bytes = row(mid / 5).bytes
-            const start = mid % 5 * 12
-            const point = hex({ bytes, start: start + 5, length: 5 })
+            const start = mid * 10
+            const point = b64({ bytes, start: start + 4, length: 4 })
 
             if (point < in) {
                 s.low = mid + 1
@@ -30,14 +30,13 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const bytes = row(index / 5).bytes
-    const start = index % 5 * 12
+    const start = index * 10
 
-    const first = hex({ bytes, start, length: 5 })
+    const first = b64({ bytes, start, length: 4 })
 
     if (first > in) {
         return 0
     }
 
-    return hex({ bytes, start: start + 10, length: 2 })
+    return b64({ bytes, start: start + 8, length: 2 })
 }

@@ -1,11 +1,12 @@
-import row from "../data/norm_decompositions"
-import hex from "./hex"
+import data from "../data/norm_decompositions"
+import b64 from "./b64"
 
 export type Input = u32
 
 export type Output = { offset: u32, count: u32 }
 
 export default function (in: Input): Output {
+    const bytes = data({}).bytes
     const low: u32 = 0
     const high: u32 = 2081
 
@@ -13,9 +14,8 @@ export default function (in: Input): Output {
         while: s => s.low < s.high,
         next: s => {
             const mid = (s.low + s.high) / 2
-            const bytes = row(mid / 7).bytes
-            const start = mid % 7 * 9
-            const point = hex({ bytes, start, length: 5 })
+            const start = mid * 7
+            const point = b64({ bytes, start, length: 4 })
 
             if (point < in) {
                 s.low = mid + 1
@@ -30,17 +30,16 @@ export default function (in: Input): Output {
         return { offset: 0, count: 0 }
     }
 
-    const bytes = row(index / 7).bytes
-    const start = index % 7 * 9
+    const start = index * 7
 
-    const first = hex({ bytes, start, length: 5 })
+    const first = b64({ bytes, start, length: 4 })
 
     if (first != in) {
         return { offset: 0, count: 0 }
     }
 
     return {
-        offset: hex({ bytes, start: start + 5, length: 3 }),
-        count: hex({ bytes, start: start + 8, length: 1 })
+        offset: b64({ bytes, start: start + 4, length: 2 }),
+        count: b64({ bytes, start: start + 6, length: 1 })
     }
 }

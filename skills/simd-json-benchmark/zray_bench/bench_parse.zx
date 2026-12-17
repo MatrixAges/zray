@@ -1,0 +1,93 @@
+import json from "std:json"
+import { JsonValue } from "std:json"
+import clock from "std:time"
+
+export type Input = {
+    path: string,
+    text: string
+}
+
+export type Output = {
+    path: string,
+    bytes: u64,
+    parse_iters: u64,
+    parse_median_ns: u64,
+    parse_best_ns: u64,
+    checksum: u64
+}
+
+export default function (in: Input): Output {
+    const warmup = json.parse(in.text)
+    const probe_start = clock.monotonicNs()
+    const parsed_value = json.parse(in.text)
+    const probe_end = clock.monotonicNs()
+    const probe_ns = elapsedNs(probe_start, probe_end)
+    const iters = pickIters(probe_ns)
+    const empty_samples: u64[] = []
+
+    const rounds = loop({
+        round: 0,
+        checksum: summarize(warmup) + summarize(parsed_value),
+        samples: empty_samples
+    }, {
+        while: s => s.round < 5,
+        next: s => {
+            const round_start = clock.monotonicNs()
+
+            const batch = loop({
+                iter: 0,
+                acc: s.checksum
+            }, {
+                while: b => b.iter < iters,
+                next: b => {
+                    const current = json.parse(in.text)
+                    b.acc = b.acc + summarize(current)
+                    b.iter += 1
+                }
+            })
+
+            const round_end = clock.monotonicNs()
+            const per_iter = elapsedNs(round_start, round_end) / iters
+
+            s.checksum = batch.acc
+            s.samples = s.samples.push(per_iter).value
+            s.round += 1
+        }
+    })
+
+    const sorted = rounds.samples.sort().value
+
+    return {
+        path: in.path,
+        bytes: in.text.bytes.length,
+        parse_iters: iters,
+        parse_median_ns: sorted[2],
+        parse_best_ns: sorted[0],
+        checksum: rounds.checksum
+    }
+}
+
+function elapsedNs(start: u64, end: u64): u64 {
+    return end > start ? end - start : 1
+}
+
+function pickIters(single_ns: u64): u64 {
+    if (single_ns >= 25000000) {
+        return 1
+    }
+
+    const count = 25000000 / single_ns
+
+    return count > 200 ? 200 : count
+}
+
+function summarize(value: JsonValue): u64 {
+    return match value {
+        JsonValue.Null => 1,
+        JsonValue.Bool(b) => b ? 2 : 3,
+        JsonValue.Number(_) => 4,
+        JsonValue.String(s) => s.bytes.length + 5,
+        JsonValue.Array(items) => items.length + 6,
+        JsonValue.Object(members) => members.length + 7
+    }
+}

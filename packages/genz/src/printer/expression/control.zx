@@ -1,3 +1,4 @@
+import errorReturnFrames from "../error_return_frames"
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
 
 import type { Step, Frame } from "../model"
@@ -24,6 +25,17 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionsKind.ReturnValue) {
         const value = tree.return_value[row]
+
+        if (value.isNotNull && tree.tags[value] == ExpressionsKind.ErrorValue) {
+            const tag_base: u64 = in.frame.id
+
+            return errorReturnFrames({
+                frame,
+                expr_id: value,
+                tag_num: tag_base * 2 + 1,
+                terminated: false
+            })
+        }
 
         const prefix: Frame[] = [{
             ...frame,
