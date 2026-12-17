@@ -392,19 +392,16 @@ pub fn wrapTxIfNeededPub(
         if (w and !std.mem.startsWith(u8, p, "$ref.") and !std.mem.startsWith(u8, p, "$lref.")) break @intCast(idx);
     } else return;
 
-    const alloc = state.allocator;
     const void_type = frontend.types.scalarId(.void);
     const tx_path = stores.paths[tx_slot];
     const tx_type = stores.types[tx_slot];
-    const tx_begin_id = try appendTxMarkerFn(alloc, state, "__zx_tx_begin", tx_path, tx_type);
-    const tx_commit_id = try appendTxMarkerFn(alloc, state, "__zx_tx_commit", tx_path, tx_type);
+    const tx_begin_id = try appendTxMarkerFn(temp, state, "__zx_tx_begin", tx_path, tx_type);
+    const tx_commit_id = try appendTxMarkerFn(temp, state, "__zx_tx_commit", tx_path, tx_type);
     const inner_slots = try temp.alloc(u32, stores.count());
 
     for (inner_slots, 0..) |*s, k| s.* = @intCast(k);
 
-    const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
-
-    const req: op_rule.ValueInput = .{ .WrapTx = .{
+    const wrap_res = (try @import("listeners.zig").execOp(temp, "WrapTx", .{
         .input_type = @backingInt(input_type),
         .input_void = @backingInt(input_type) == @backingInt(void_type),
         .output_type = @backingInt(output_type),
@@ -414,43 +411,24 @@ pub fn wrapTxIfNeededPub(
         .tx_commit_fn_id = tx_commit_id,
         .tx_slot = tx_slot,
         .inner_slots = inner_slots,
-    } };
-
-    const wrap_res = (op_rule.executeCanonical(temp, req) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    }).WrapTx;
+    })).WrapTx;
 
     try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, file_name, input_type, output_type, .orchestration, stores, exports, constant_exports, wrap_res, destination);
 }
 
-fn appendTxMarkerFn(alloc: std.mem.Allocator, state: *State, handle: []const u8, path: []const u8, type_id: u32) !u32 {
+fn appendTxMarkerFn(temp: std.mem.Allocator, state: *State, handle: []const u8, path: []const u8, type_id: u32) State.Error!u32 {
     const void_type = frontend.types.scalarId(.void);
-    const fn_id = state.functions.count();
-    var exprs: zx.ir.ExpressionStorage = .{};
-    const unit_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = void_type, .span = .{ .start = 0, .end = 0 }, .value = .unit }));
-    const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{ .name = "in", .type_id = void_type, .span = .{ .start = 0, .end = 0 }, .ownership = .copy }});
+    const file_name = try std.fmt.allocPrint(state.allocator, "{s}_{d}", .{ handle, state.functions.count() });
 
-    try state.functions.append(alloc, .{
-        .file_name = try std.fmt.allocPrint(alloc, "{s}_{d}", .{ handle, fn_id }),
-        .input_type = void_type,
-        .output_type = void_type,
-        .output_ownership = .copy,
-        .store_mode = .transaction,
-        .symbols = symbols,
-        .expressions = exprs.view(),
-        .body = try zx.ir.ControlBody.fromValues(alloc, &.{.{ .result = unit_expr }}),
-        .stores = .{
-            .paths = try alloc.dupe([]const u8, &.{path}),
-            .handles = try alloc.dupe([]const u8, &.{handle}),
-            .types = try alloc.dupe(u32, &.{type_id}),
-            .readable = try alloc.dupe(bool, &.{false}),
-            .writable = try alloc.dupe(bool, &.{true}),
-        },
-    });
+    const stores: zx.ir.StoreTable = .{
+        .paths = try temp.dupe([]const u8, &.{path}),
+        .handles = try temp.dupe([]const u8, &.{handle}),
+        .types = try temp.dupe(u32, &.{type_id}),
+        .readable = try temp.dupe(bool, &.{false}),
+        .writable = try temp.dupe(bool, &.{true}),
+    };
 
-    return @intCast(fn_id);
+    return Zx.Callees.linkSimpleFn(temp, state, file_name, void_type, void_type, .transaction, stores, Zx.Callees.unitNoop(void_type));
 }
 
 pub fn appendListenerSynthsPub(

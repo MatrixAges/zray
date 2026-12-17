@@ -1,0 +1,69 @@
+import integers from "std:integer"
+
+import type { UnionStoresInput as Input, UnionStoresOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const index: Map<string, u32> = Map.empty()
+    const paths: string[] = []
+    const handles: string[] = []
+    const types: u32[] = []
+    const readable: bool[] = []
+    const writable: bool[] = []
+    const a_slots: u32[] = []
+    const b_slots: u32[] = []
+
+    const table = loop({
+        index,
+        paths,
+        handles,
+        types,
+        readable,
+        writable,
+        a_slots,
+        b_slots
+    }, {
+        while: st =>
+            st.a_slots.length < in.a_paths.length ||
+            st.b_slots.length < in.b_paths.length,
+        next: st => {
+            const from_a = st.a_slots.length < in.a_paths.length
+            const row = from_a ? st.a_slots.length : st.b_slots.length
+            const path = from_a ? in.a_paths[row] : in.b_paths[row]
+            const read = from_a ? in.a_readable[row] : in.b_readable[row]
+            const write = from_a ? in.a_writable[row] : in.b_writable[row]
+            const found = st.index.get(path)
+
+            const slot: u32 = found ?? integers.narrow(st.paths.length)
+
+            if (found.isNull) {
+                const type_id = from_a ? in.a_types[row] : in.b_types[row]
+
+                st.index = st.index.set(path, slot).value
+                st.paths = st.paths.push(path).value
+                st.handles = st.handles.push(`$__eff_w_${slot}`).value
+                st.types = st.types.push(type_id).value
+                st.readable = st.readable.push(read).value
+                st.writable = st.writable.push(write).value
+            } else {
+                st.readable[slot] = st.readable[slot] || read
+                st.writable[slot] = st.writable[slot] || write
+            }
+
+            if (from_a) {
+                st.a_slots = st.a_slots.push(slot).value
+            } else {
+                st.b_slots = st.b_slots.push(slot).value
+            }
+        }
+    })
+
+    return {
+        paths: table.paths,
+        handles: table.handles,
+        types: table.types,
+        readable: table.readable,
+        writable: table.writable,
+        a_slots: table.a_slots,
+        b_slots: table.b_slots
+    }
+}

@@ -166,69 +166,82 @@ const ResolvedTarget = struct {
 };
 
 fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_row: usize, lst: *const AppState.StateListener) State.Error!ResolvedTarget {
-    const void_id = @backingInt(frontend.types.scalarId(.void));
-    const explicit_pt: ?zx.ir.TypeId = if (lst.payload_type) |pt| (if (@backingInt(pt) == void_id) null else pt) else null;
+    const Input = @FieldType(op_rule.ValueInput, "ResolveTarget");
 
-    if (lst.target_kind == .event_name) {
-        return .{
-            .trigger_key = try std.fmt.allocPrint(temp, "event::{s}", .{lst.target_root}),
-            .event_name = lst.target_root,
-            .payload_type = explicit_pt,
-        };
-    }
-
-    const target_def = try resolveTargetDef(state, temp, def_idx, owner_row, lst);
-
-    if (lst.target_kind == .slice_action) {
-        const slice = findSliceInDef(target_def, lst) orelse return state.reject(lst.location, "name", "createListener slice target could not be resolved");
-        const member = lst.target_member orelse return state.reject(lst.location, "contract", "createListener slice action requires a reducer name");
-
-        const red = for (slice.reducers) |*r| {
-            if (!r.is_extra and std.mem.eql(u8, r.name, member)) break r;
-        } else return state.reject(lst.location, "name", "unknown reducer on createListener target slice");
-
-        const pt = try unifyTargetPayload(state, lst.location, explicit_pt, red.payload_type, lst.param_name != null);
-
-        return .{
-            .trigger_key = try std.fmt.allocPrint(temp, "action::{s}::{s}", .{ slice.identity, red.name }),
-            .event_name = null,
-            .payload_type = pt,
-        };
-    }
-
-    const export_name = lst.target_import_export orelse lst.target_root;
-
-    const act = for (target_def.actions) |*a| {
-        if (std.mem.eql(u8, a.name, export_name) or (lst.target_import_source == null and std.mem.eql(u8, a.name, lst.target_root))) break a;
-    } else return state.reject(lst.location, "name", "createListener action target must be a createAction or slice.actions.<reducer>");
-
-    const pt = try unifyTargetPayload(state, lst.location, explicit_pt, act.payload_type, lst.param_name != null);
-
-    return .{
-        .trigger_key = try std.fmt.allocPrint(temp, "event::{s}", .{act.action_type}),
-        .event_name = null,
-        .payload_type = pt,
+    var req: Input = .{
+        .kind = switch (lst.target_kind) {
+            .slice_action => .SliceAction,
+            .action_ref => .ActionRef,
+            .event_name => .EventName,
+        },
+        .void_type = @backingInt(frontend.types.scalarId(.void)),
+        .explicit_payload = if (lst.payload_type) |pt| @backingInt(pt) else null,
+        .has_param = lst.param_name != null,
+        .target_root = lst.target_root,
+        .target_member = lst.target_member,
+        .target_import_export = lst.target_import_export,
+        .has_import_source = lst.target_import_source != null,
+        .target_import_is_default = lst.target_import_is_default,
+        .default_slice = false,
+        .slices = &.{},
+        .reducers = &.{},
+        .actions = &.{},
     };
-}
 
-fn unifyTargetPayload(state: *State, loc: rx.ast.Location, explicit_pt: ?zx.ir.TypeId, target_pt: ?zx.ir.TypeId, has_param: bool) State.Error!?zx.ir.TypeId {
-    if (explicit_pt) |ept| {
-        if (target_pt) |tpt| {
-            if (@backingInt(ept) != @backingInt(tpt)) {
-                return state.reject(loc, "contract", "createListener explicit payload type does not match target action payload type");
+    if (lst.target_kind != .event_name) {
+        const def = try resolveTargetDef(state, temp, def_idx, owner_row, lst);
+        const slices = try temp.alloc(std.meta.Child(@FieldType(Input, "slices")), def.slices.len);
+        const actions = try temp.alloc(std.meta.Child(@FieldType(Input, "actions")), def.actions.len);
+        var count: usize = 0;
+
+        for (def.slices) |sl| count += sl.reducers.len;
+
+        const reducers = try temp.alloc(std.meta.Child(@FieldType(Input, "reducers")), count);
+        var first: usize = 0;
+
+        for (slices, def.slices) |*row, sl| {
+            row.* = .{
+                .name = sl.name,
+                .export_name = sl.export_name,
+                .identity = sl.identity,
+                .first_reducer = first,
+                .reducer_count = sl.reducers.len,
+            };
+
+            for (sl.reducers) |r| {
+                reducers[first] = .{
+                    .name = r.name,
+                    .is_extra = r.is_extra,
+                    .payload_type = if (r.payload_type) |pt| @backingInt(pt) else null,
+                };
+
+                first += 1;
             }
-        } else {
-            return state.reject(loc, "contract", "createListener explicit payload type supplied for payloadless action");
         }
 
-        return ept;
+        for (actions, def.actions) |*row, a| {
+            row.* = .{
+                .name = a.name,
+                .action_type = a.action_type,
+                .payload_type = if (a.payload_type) |pt| @backingInt(pt) else null,
+            };
+        }
+
+        req.default_slice = def.default_slice;
+        req.slices = slices;
+        req.reducers = reducers;
+        req.actions = actions;
     }
 
-    if (has_param and target_pt == null) {
-        return state.reject(loc, "contract", "createListener callback declares a parameter for an action with no payload");
-    }
+    const res = (try execOp(temp, "ResolveTarget", req)).ResolveTarget;
 
-    return target_pt;
+    if (!res.ok) return state.reject(lst.location, try state.allocator.dupe(u8, res.error_code), res.error_message);
+
+    return .{
+        .trigger_key = try temp.dupe(u8, res.trigger_key),
+        .event_name = if (res.event_name) |en| try temp.dupe(u8, en) else null,
+        .payload_type = if (res.payload_type) |pt| @fromBackingInt(pt) else null,
+    };
 }
 
 fn resolveTargetDef(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_row: usize, lst: *const AppState.StateListener) State.Error!*const @import("../../store.zig").Definition {
@@ -254,21 +267,6 @@ fn resolveTargetDef(state: *State, temp: std.mem.Allocator, def_idx: usize, owne
     }
 
     return state.reject(lst.location, "name", "could not resolve imported state target for createListener");
-}
-
-fn findSliceInDef(def: *const @import("../../store.zig").Definition, lst: *const AppState.StateListener) ?*const AppState.Slice {
-    if (lst.target_import_is_default) {
-        return if (def.default_slice and def.slices.len > 0) &def.slices[0] else null;
-    }
-
-    const wanted = lst.target_import_export orelse lst.target_root;
-
-    for (def.slices) |*sl| {
-        if (sl.export_name) |en| if (std.mem.eql(u8, en, wanted)) return sl;
-        if (lst.target_import_source == null and std.mem.eql(u8, sl.name, wanted)) return sl;
-    }
-
-    return null;
 }
 
 const BuiltAstResult = struct {
@@ -373,16 +371,7 @@ fn collectListenerImports(
     var action_imports: std.ArrayList(Zx.ActionImport) = .empty;
     var context_imports: std.ArrayList(Zx.ContextImport) = .empty;
     var ref_imports: std.ArrayList(Zx.RefImport) = .empty;
-    var context_callees: std.ArrayList(Zx.ContextCalleeImport) = .empty;
-    var use_state_names: std.ArrayList([]const u8) = .empty;
-    var use_reducer_names: std.ArrayList([]const u8) = .empty;
-    var use_memo_names: std.ArrayList([]const u8) = .empty;
-    var use_effect_names: std.ArrayList([]const u8) = .empty;
-    var use_emit_names: std.ArrayList([]const u8) = .empty;
-    var use_selector_names: std.ArrayList([]const u8) = .empty;
-    var use_dispatch_names: std.ArrayList([]const u8) = .empty;
-    var use_context_names: std.ArrayList([]const u8) = .empty;
-    var use_ref_names: std.ArrayList([]const u8) = .empty;
+    var hook_names: Zx.HookNameLists = .{};
     const MixInput = mix_rule.ValueInput;
     const EntryPtr = std.meta.Elem(@FieldType(MixInput, "entries"));
     const Entry = zx.facade.DerefOne(EntryPtr);
@@ -416,9 +405,12 @@ fn collectListenerImports(
                     const orig_sp = scanned.sources[first + k];
                     const name_sp = scanned.names[first + k];
                     const orig_n = lst.source[@intCast(orig_sp.start)..@intCast(orig_sp.end)];
-                    const local_n = try temp.dupe(u8, lst.source[@intCast(name_sp.start)..@intCast(name_sp.end)]);
+                    const local_n = lst.source[@intCast(name_sp.start)..@intCast(name_sp.end)];
+                    const Intr = @typeInfo(@FieldType(frontend.project.FunctionImport, "intrinsic")).optional.child;
+                    const intr = std.meta.stringToEnum(Intr, orig_n) orelse continue;
+                    const name = try hook_names.record(temp, intr, local_n) orelse continue;
 
-                    try recordStdStateHook(temp, orig_n, local_n, &funcs, &use_state_names, &use_reducer_names, &use_memo_names, &use_effect_names, &use_emit_names, &use_selector_names, &use_dispatch_names, &use_context_names, &use_ref_names);
+                    try funcs.append(temp, .{ .name = name, .intrinsic = intr });
                 }
             }
 
@@ -536,24 +528,7 @@ fn collectListenerImports(
 
     try bindSameFileMembers(state, temp, def_idx, lst.location, &state_imports, &selector_imports, &action_imports, &context_imports, &ref_imports);
 
-    const void_type_id = @backingInt(frontend.types.scalarId(.void));
-
-    for (funcs.items) |imp| {
-        if (imp.intrinsic != null) continue;
-
-        if (imp.id) |fid| {
-            const key = @backingInt(fid);
-
-            if (state.fn_contexts.get(key)) |ctxs| {
-                const orig_in = if (state.fn_context_meta.get(key)) |meta| meta.orig_input else imp.input_type;
-                const orig_input_void = if (orig_in) |oid| @backingInt(oid) == void_type_id else true;
-
-                try context_callees.append(temp, .{ .local_name = imp.name, .orig_input_void = orig_input_void, .contexts = ctxs });
-            }
-        }
-    }
-
-    return .{
+    var out: Zx.Imports = .{
         .functions = funcs.items,
         .published = &.{},
         .state_imports = state_imports.items,
@@ -561,17 +536,12 @@ fn collectListenerImports(
         .action_imports = action_imports.items,
         .context_imports = context_imports.items,
         .ref_imports = ref_imports.items,
-        .context_callees = context_callees.items,
-        .use_state_names = use_state_names.items,
-        .use_reducer_names = use_reducer_names.items,
-        .use_memo_names = use_memo_names.items,
-        .use_effect_names = use_effect_names.items,
-        .use_emit_names = use_emit_names.items,
-        .use_selector_names = use_selector_names.items,
-        .use_dispatch_names = use_dispatch_names.items,
-        .use_context_names = use_context_names.items,
-        .use_ref_names = use_ref_names.items,
+        .context_callees = try Zx.collectContextCallees(temp, state, funcs.items),
     };
+
+    try hook_names.finish(temp, &out);
+
+    return out;
 }
 
 fn bindSameFileMembers(
@@ -614,40 +584,6 @@ fn ensureZxDepCompiled(state: *State, cache: *frontend.project.ParseCache, sourc
     if (!state.finished.present[idx]) {
         try Zx.compile(state, cache, sources, idx, null, state.finished.destination(idx));
     }
-}
-
-fn recordStdStateHook(
-    temp: std.mem.Allocator,
-    orig_n: []const u8,
-    local_n: []const u8,
-    funcs: *std.ArrayList(frontend.project.FunctionImport),
-    use_state_names: *std.ArrayList([]const u8),
-    use_reducer_names: *std.ArrayList([]const u8),
-    use_memo_names: *std.ArrayList([]const u8),
-    use_effect_names: *std.ArrayList([]const u8),
-    use_emit_names: *std.ArrayList([]const u8),
-    use_selector_names: *std.ArrayList([]const u8),
-    use_dispatch_names: *std.ArrayList([]const u8),
-    use_context_names: *std.ArrayList([]const u8),
-    use_ref_names: *std.ArrayList([]const u8),
-) !void {
-    const Intr = @typeInfo(@FieldType(frontend.project.FunctionImport, "intrinsic")).optional.child;
-    const intr = std.meta.stringToEnum(Intr, orig_n) orelse return;
-
-    switch (intr) {
-        .useState => try use_state_names.append(temp, local_n),
-        .useReducer => try use_reducer_names.append(temp, local_n),
-        .useMemo => try use_memo_names.append(temp, local_n),
-        .useEffect => try use_effect_names.append(temp, local_n),
-        .useEmit => try use_emit_names.append(temp, local_n),
-        .useSelector => try use_selector_names.append(temp, local_n),
-        .useDispatch => try use_dispatch_names.append(temp, local_n),
-        .useContext => try use_context_names.append(temp, local_n),
-        .useRef => try use_ref_names.append(temp, local_n),
-        else => return,
-    }
-
-    try funcs.append(temp, .{ .name = local_n, .intrinsic = intr });
 }
 
 fn scanTriggers(temp: std.mem.Allocator, lst: *const AppState.StateListener, program: *const AstProgram, bindings: Zx.Imports, state_identities: []const []const u8) State.Error![]const []const u8 {
@@ -766,7 +702,7 @@ fn compileOneListener(state: *State, cache: *frontend.project.ParseCache, temp: 
     };
 }
 
-fn dupeStrings(alloc: std.mem.Allocator, values: []const []const u8) ![][]const u8 {
+pub fn dupeStrings(alloc: std.mem.Allocator, values: []const []const u8) ![][]const u8 {
     const owned = try alloc.alloc([]const u8, values.len);
 
     for (owned, values) |*dest, value| dest.* = try alloc.dupe(u8, value);
@@ -831,47 +767,24 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
     var defer_stores = combined_stores;
 
     if (has_app_store or combined_stores.count() > 0) {
-        defer_stores = if (combined_stores.count() > 0) blk: {
-            const d_handles = try alloc.dupe([]const u8, combined_stores.handles);
-
-            d_handles[0] = try alloc.dupe(u8, "__zx_eff_defer_lst");
-
-            break :blk .{ .paths = combined_stores.paths, .handles = d_handles, .types = combined_stores.types, .readable = combined_stores.readable, .writable = combined_stores.writable };
-        } else .{
-            .paths = try dupeStrings(alloc, &.{first_store_path.?}),
-            .handles = try dupeStrings(alloc, &.{"__zx_eff_defer_lst"}),
-            .types = try alloc.dupe(u32, &.{@backingInt(first_store_type)}),
-            .readable = try alloc.dupe(bool, &.{false}),
-            .writable = try alloc.dupe(bool, &.{false}),
-        };
-
-        const d_slots = try temp.alloc(u32, combined_stores.count());
-
-        for (d_slots, 0..) |*s, k| s.* = @intCast(k);
-
-        const d_res = EffectHooks.executeWrapperRulePub(temp, .{
-            .is_defer = true,
-            .input_type = @backingInt(in_type),
-            .input_void = input_void,
-            .orig_output_type = @backingInt(void_type),
-            .orig_output_void = true,
-            .has_env = false,
-            .env_type = @backingInt(void_type),
-            .inner_fn_id = dispatch_fn_id,
-            .inner_output_type = @backingInt(void_type),
-            .inner_slots = &.{},
-            .target_fn_id = dispatch_fn_id,
-            .defer_slots = d_slots,
-            .out_field_idx = 0,
-            .env_field_idx = 0,
-        }) catch |err| return EffectHooks.mapWrapperErrPub(err);
-
         const def_name = try std.fmt.allocPrint(alloc, "__zx_lst_defer::{s}", .{grp.key});
-        var d_loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-        try EffectHooks.linkSyntheticProgramPub(temp, state, def_name, in_type, void_type, .orchestration, defer_stores, &.{}, &.{}, d_res, .{ .value = d_loaded.destination() });
+        const wrapper = try EffectHooks.buildDeferWrapperPub(
+            temp,
+            alloc,
+            state,
+            def_name,
+            in_type,
+            input_void,
+            dispatch_fn_id,
+            combined_stores,
+            first_store_path,
+            first_store_type,
+            "__zx_eff_defer_lst",
+        );
 
-        defer_fn_id = d_loaded.function.?;
+        defer_fn_id = wrapper.fn_id;
+        defer_stores = wrapper.stores;
     }
 
     const owned_key = try alloc.dupe(u8, grp.key);
@@ -887,7 +800,7 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
     try state.listener_keys.append(alloc, owned_key);
 }
 
-fn execOp(temp: std.mem.Allocator, comptime field: []const u8, value: @FieldType(op_rule.ValueInput, field)) State.Error!op_rule.ValueOutput {
+pub fn execOp(temp: std.mem.Allocator, comptime field: []const u8, value: @FieldType(op_rule.ValueInput, field)) State.Error!op_rule.ValueOutput {
     const req = @unionInit(op_rule.ValueInput, field, value);
 
     return op_rule.executeCanonical(temp, req) catch |err| return mapOpErr(err);

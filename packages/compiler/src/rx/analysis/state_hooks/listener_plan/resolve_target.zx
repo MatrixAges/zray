@@ -1,0 +1,182 @@
+import strings from "std:string"
+
+import { TargetKind } from "./model"
+
+import type {
+    ResolveTargetInput as Input,
+    ResolveTargetOutput as Output,
+    TargetSliceInfo
+} from "./model"
+
+export type PayloadResult = {
+    error_message: string,
+    payload?: u32
+}
+
+export default function (in: Input): Output {
+    const explicit_pt: u32? = match {
+        in.explicit_payload.isNotNull && in.explicit_payload != in.void_type =>
+            in.explicit_payload,
+        _ => null
+    }
+
+    return match in.kind {
+        TargetKind.EventName => {
+            ok: true,
+            error_code: "",
+            error_message: "",
+            trigger_key: strings.concatAll([
+                "event::",
+                in.target_root
+            ]),
+            event_name: in.target_root,
+            payload_type: explicit_pt
+        },
+        TargetKind.SliceAction => resolveSliceAction(in, explicit_pt),
+        _ => resolveAction(in, explicit_pt)
+    }
+}
+
+function findSlice(req: Input): TargetSliceInfo? {
+    if (req.target_import_is_default) {
+        if (req.default_slice && req.slices.isNotEmpty) {
+            return req.slices[0]
+        }
+
+        return null
+    }
+
+    const wanted = req.target_import_export ?? req.target_root
+
+    return req.slices.find(sl => match {
+        sl.export_name.isNotNull && sl.export_name == wanted => true,
+        _ => !req.has_import_source && sl.name == wanted
+    })
+}
+
+function resolveSliceAction(req: Input, explicit_pt: u32?): Output {
+    const sl = findSlice(req)
+
+    if (sl.isNull) {
+        return fail("name", "createListener slice target could not be resolved")
+    }
+
+    const member = req.target_member
+
+    if (member.isNull) {
+        return fail("contract", "createListener slice action requires a reducer name")
+    }
+
+    const start = sl.first_reducer
+    const reducers = req.reducers.slice(start, start + sl.reducer_count)
+    const reducer = reducers.find(r => !r.is_extra && r.name == member)
+
+    if (reducer.isNull) {
+        return fail("name", "unknown reducer on createListener target slice")
+    }
+
+    const unified = unifyPayload(explicit_pt, reducer.payload_type, req.has_param)
+
+    if (unified.error_message.isNotEmpty) {
+        return fail("contract", unified.error_message)
+    }
+
+    return resolvedAction(unified.payload, strings.concatAll([
+        "action::",
+        sl.identity,
+        "::",
+        reducer.name
+    ]))
+}
+
+function resolveAction(req: Input, explicit_pt: u32?): Output {
+    const export_name = req.target_import_export ?? req.target_root
+
+    const action = req.actions.find(
+        a =>
+            a.name == export_name ||
+            (!req.has_import_source && a.name == req.target_root)
+    )
+
+    if (action.isNull) {
+        return fail(
+            "name",
+            "createListener action target must be a createAction or slice.actions.<reducer>"
+        )
+    }
+
+    const unified = unifyPayload(explicit_pt, action.payload_type, req.has_param)
+
+    if (unified.error_message.isNotEmpty) {
+        return fail("contract", unified.error_message)
+    }
+
+    return resolvedAction(unified.payload, strings.concatAll([
+        "event::",
+        action.action_type
+    ]))
+}
+
+function unifyPayload(
+    explicit_pt: u32?,
+    target_pt: u32?,
+    has_param: bool
+): PayloadResult {
+    const no_pt: u32? = null
+
+    if (explicit_pt.isNotNull) {
+        if (target_pt.isNull) {
+            return {
+                error_message:
+                    "createListener explicit payload type supplied for payloadless action",
+                payload: no_pt
+            }
+        }
+
+        if (explicit_pt != target_pt) {
+            return {
+                error_message:
+                    "createListener explicit payload type does not match target action payload type",
+                payload: no_pt
+            }
+        }
+    } else if (has_param && target_pt.isNull) {
+        return {
+            error_message:
+                "createListener callback declares a parameter for an action with no payload",
+            payload: no_pt
+        }
+    }
+
+    return {
+        error_message: "",
+        payload: explicit_pt.isNotNull ? explicit_pt : target_pt
+    }
+}
+
+function resolvedAction(payload: u32?, key: string): Output {
+    const no_s: string? = null
+
+    return {
+        ok: true,
+        error_code: "",
+        error_message: "",
+        trigger_key: key,
+        event_name: no_s,
+        payload_type: payload
+    }
+}
+
+function fail(code: string, message: string): Output {
+    const no_s: string? = null
+    const no_pt: u32? = null
+
+    return {
+        ok: false,
+        error_code: code,
+        error_message: message,
+        trigger_key: "",
+        event_name: no_s,
+        payload_type: no_pt
+    }
+}

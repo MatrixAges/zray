@@ -5,6 +5,7 @@ const State = @import("state.zig");
 const Zx = @import("zx.zig");
 const AppState = @import("../../app_state.zig");
 const StateHooks = @import("state_hooks.zig");
+const Listeners = @import("listeners.zig");
 const wrapper_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxBuildEffectWrapperIr", "rx_build_effect_wrapper_ir");
 
 pub fn resolveEffectEnvType(
@@ -132,65 +133,31 @@ pub fn compileWithEffects(
     var defer_stores = eff_stores;
 
     if (needs_context) {
-        const d_stores: zx.ir.StoreTable = if (eff_stores.count() > 0) blk: {
-            const handles = try temp.dupe([]const u8, eff_stores.handles);
+        var fallback_path: ?[]const u8 = null;
+        var fallback_type = void_id;
 
-            handles[0] = "__zx_eff_defer";
+        if (eff_stores.count() == 0) {
+            if (inner_stores.count() > 0) {
+                fallback_path = inner_stores.paths[0];
+                fallback_type = @fromBackingInt(inner_stores.types[0]);
+            } else if (flat_slices.len > 0) {
+                fallback_path = flat_slices[0].identity;
+                fallback_type = flat_slices[0].state_type;
+            } else {
+                fallback_path = local_refs[0].identity;
+                fallback_type = local_refs[0].value_type orelse void_id;
+            }
+        }
 
-            break :blk .{ .paths = eff_stores.paths, .types = eff_stores.types, .handles = handles, .readable = eff_stores.readable, .writable = eff_stores.writable };
-        } else if (inner_stores.count() > 0) .{
-            .paths = try temp.dupe([]const u8, &.{inner_stores.paths[0]}),
-            .types = try temp.dupe(u32, &.{inner_stores.types[0]}),
-            .handles = try temp.dupe([]const u8, &.{"__zx_eff_defer"}),
-            .readable = try temp.dupe(bool, &.{false}),
-            .writable = try temp.dupe(bool, &.{false}),
-        } else if (flat_slices.len > 0) .{
-            .paths = try temp.dupe([]const u8, &.{flat_slices[0].identity}),
-            .types = try temp.dupe(u32, &.{@backingInt(flat_slices[0].state_type)}),
-            .handles = try temp.dupe([]const u8, &.{"__zx_eff_defer"}),
-            .readable = try temp.dupe(bool, &.{false}),
-            .writable = try temp.dupe(bool, &.{false}),
-        } else .{
-            .paths = try temp.dupe([]const u8, &.{local_refs[0].identity}),
-            .types = try temp.dupe(u32, &.{@backingInt(local_refs[0].value_type orelse void_id)}),
-            .handles = try temp.dupe([]const u8, &.{"__zx_eff_defer"}),
-            .readable = try temp.dupe(bool, &.{false}),
-            .writable = try temp.dupe(bool, &.{false}),
-        };
-
-        const eff_slots = try temp.alloc(u32, eff_stores.count());
-
-        for (eff_slots, 0..) |*s, k| s.* = @intCast(k);
-
-        const d_res = executeWrapperRule(temp, .{
-            .is_defer = true,
-            .input_type = @backingInt(eff_loaded.surface.input_type),
-            .input_void = !res.effects_has_env,
-            .orig_output_type = @backingInt(void_id),
-            .orig_output_void = true,
-            .has_env = res.effects_has_env,
-            .env_type = if (env_type) |et| @backingInt(et) else @backingInt(void_id),
-            .inner_fn_id = inner_fn_id,
-            .inner_output_type = @backingInt(void_id),
-            .inner_slots = &.{},
-            .target_fn_id = eff_fn_id,
-            .defer_slots = eff_slots,
-            .out_field_idx = 0,
-            .env_field_idx = 0,
-        }) catch |err| return mapWrapperErr(err);
-
-        var d_loaded: frontend.project.artifact.source_link.Loaded = undefined;
-
-        try linkSyntheticProgram(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_defer", .{path}), eff_loaded.surface.input_type, void_id, .orchestration, d_stores, &.{}, &.{}, d_res, .{ .value = d_loaded.destination() });
-
-        defer_fn_id = d_loaded.function.?;
-        defer_stores = d_stores;
+        const fn_name = try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_defer", .{path});
+        const wrapper = try buildDeferWrapperPub(temp, temp, state, fn_name, eff_loaded.surface.input_type, !res.effects_has_env, eff_fn_id, eff_stores, fallback_path, fallback_type, "__zx_eff_defer");
+        defer_fn_id, defer_stores = .{ wrapper.fn_id, wrapper.stores };
     }
 
     const union_res = if (needs_context)
-        try buildUnionStores(temp, inner_stores, defer_stores)
+        try buildUnionStoresPub(temp, inner_stores, defer_stores)
     else
-        UnionStores{ .stores = inner_stores, .inner_slots = &.{}, .defer_slots = &.{} };
+        UnionStores{ .stores = inner_stores };
 
     var out_idx: u32 = 0;
     var env_idx: u32 = 0;
@@ -206,7 +173,7 @@ pub fn compileWithEffects(
 
     const w_input_type = inner_loaded.surface.input_type;
 
-    const w_res = executeWrapperRule(temp, .{
+    const w_res = wrapper_rule.executeCanonical(temp, .{
         .is_defer = false,
         .input_type = @backingInt(w_input_type),
         .input_void = @backingInt(w_input_type) == @backingInt(void_id),
@@ -216,9 +183,9 @@ pub fn compileWithEffects(
         .env_type = if (env_type) |et| @backingInt(et) else @backingInt(void_id),
         .inner_fn_id = inner_fn_id,
         .inner_output_type = @backingInt(inner_loaded.surface.output_type),
-        .inner_slots = union_res.inner_slots,
+        .inner_slots = union_res.a_slots,
         .target_fn_id = defer_fn_id,
-        .defer_slots = union_res.defer_slots,
+        .defer_slots = union_res.b_slots,
         .out_field_idx = out_idx,
         .env_field_idx = env_idx,
     }) catch |err| return mapWrapperErr(err);
@@ -234,7 +201,7 @@ pub fn compileWithEffects(
 
         var wrap_loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-        try linkSyntheticProgram(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_ctx", .{path}), w_input_type, orig_output_type, w_mode, union_res.stores, &.{}, &.{}, w_res, .{ .value = wrap_loaded.destination() });
+        try linkSyntheticProgramPub(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_ctx", .{path}), w_input_type, orig_output_type, w_mode, union_res.stores, &.{}, &.{}, w_res, .{ .value = wrap_loaded.destination() });
         try StateHooks.compileEntryContextWrapperFn(temp, state, path, prepared, wrap_loaded.function.?, wrap_loaded.surface.input_type, state.functions.stores.items[@intCast(wrap_loaded.function.?)], used_context_reqs, orig_input_type, destination);
 
         Zx.releaseSyntax(state, cache, index);
@@ -242,7 +209,7 @@ pub fn compileWithEffects(
         return;
     }
 
-    try linkSyntheticProgram(temp, state, path, w_input_type, orig_output_type, w_mode, union_res.stores, prepared.signature.signature.exports, prepared.signature.signature.constant_exports, w_res, destination);
+    try linkSyntheticProgramPub(temp, state, path, w_input_type, orig_output_type, w_mode, union_res.stores, prepared.signature.signature.exports, prepared.signature.signature.constant_exports, w_res, destination);
 
     if (used_context_reqs.len != 0) {
         if (destination.value.function.*) |fn_id| {
@@ -338,66 +305,80 @@ fn appendEffectAliases(temp: std.mem.Allocator, base: []const zx.ir.Export, env_
 
 pub const UnionStores = struct {
     stores: zx.ir.StoreTable,
-    inner_slots: []const u32,
-    defer_slots: []const u32,
+    a_slots: []const u32 = &.{},
+    b_slots: []const u32 = &.{},
 };
 
-pub fn buildUnionStoresPub(temp: std.mem.Allocator, a: zx.ir.StoreTable, b: zx.ir.StoreTable) !UnionStores {
-    return buildUnionStores(temp, a, b);
-}
-
-fn buildUnionStores(temp: std.mem.Allocator, a: zx.ir.StoreTable, b: zx.ir.StoreTable) !UnionStores {
-    var paths: std.ArrayList([]const u8) = .empty;
-    var types: std.ArrayList(u32) = .empty;
-    var handles: std.ArrayList([]const u8) = .empty;
-    var readable: std.ArrayList(bool) = .empty;
-    var writable: std.ArrayList(bool) = .empty;
-    const a_slots = try temp.alloc(u32, a.count());
-    const b_slots = try temp.alloc(u32, b.count());
-
-    for (0..a.count()) |i| {
-        const slot = try appendOrMergeStore(temp, &paths, &types, &handles, &readable, &writable, a.paths[i], a.types[i], a.readable[i], a.writable[i]);
-
-        a_slots[i] = slot;
-    }
-
-    for (0..b.count()) |i| {
-        const slot = try appendOrMergeStore(temp, &paths, &types, &handles, &readable, &writable, b.paths[i], b.types[i], b.readable[i], b.writable[i]);
-        b_slots[i] = slot;
-    }
+pub fn buildUnionStoresPub(alloc: std.mem.Allocator, a: zx.ir.StoreTable, b: zx.ir.StoreTable) State.Error!UnionStores {
+    const r = (try Listeners.execOp(alloc, "UnionStores", .{
+        .a_paths = a.paths,
+        .a_types = a.types,
+        .a_readable = a.readable,
+        .a_writable = a.writable,
+        .b_paths = b.paths,
+        .b_types = b.types,
+        .b_readable = b.readable,
+        .b_writable = b.writable,
+    })).UnionStores;
 
     return .{
         .stores = .{
-            .paths = try paths.toOwnedSlice(temp),
-            .types = try types.toOwnedSlice(temp),
-            .handles = try handles.toOwnedSlice(temp),
-            .readable = try readable.toOwnedSlice(temp),
-            .writable = try writable.toOwnedSlice(temp),
+            .paths = r.paths,
+            .handles = r.handles,
+            .types = r.types,
+            .readable = r.readable,
+            .writable = r.writable,
         },
-        .inner_slots = a_slots,
-        .defer_slots = b_slots,
+        .a_slots = r.a_slots,
+        .b_slots = r.b_slots,
     };
 }
 
-fn appendOrMergeStore(temp: std.mem.Allocator, paths: *std.ArrayList([]const u8), types: *std.ArrayList(u32), handles: *std.ArrayList([]const u8), readable: *std.ArrayList(bool), writable: *std.ArrayList(bool), path_val: []const u8, type_val: u32, r_val: bool, w_val: bool) !u32 {
-    for (paths.items, 0..) |existing, idx| {
-        if (std.mem.eql(u8, existing, path_val)) {
-            readable.items[idx] = readable.items[idx] or r_val;
-            writable.items[idx] = writable.items[idx] or w_val;
+pub fn buildDeferWrapperPub(temp: std.mem.Allocator, store_alloc: std.mem.Allocator, state: *State, fn_name: []const u8, in_type: zx.ir.TypeId, input_void: bool, target_fn_id: u32, target_stores: zx.ir.StoreTable, fallback_path: ?[]const u8, fallback_type: zx.ir.TypeId, handle_tag: []const u8) State.Error!struct { fn_id: u32, stores: zx.ir.StoreTable } {
+    const void_id = frontend.types.scalarId(.void);
 
-            return @intCast(idx);
-        }
-    }
+    const stores: zx.ir.StoreTable = if (target_stores.count() > 0) blk: {
+        const handles = try store_alloc.dupe([]const u8, target_stores.handles);
+        handles[0] = try store_alloc.dupe(u8, handle_tag);
 
-    const idx: u32 = @intCast(paths.items.len);
+        var tagged = target_stores;
+        tagged.handles = handles;
 
-    try paths.append(temp, path_val);
-    try types.append(temp, type_val);
-    try handles.append(temp, try std.fmt.allocPrint(temp, "$__eff_w_{d}", .{idx}));
-    try readable.append(temp, r_val);
-    try writable.append(temp, w_val);
+        break :blk tagged;
+    } else .{
+        .paths = try Listeners.dupeStrings(store_alloc, &.{fallback_path.?}),
+        .handles = try Listeners.dupeStrings(store_alloc, &.{handle_tag}),
+        .types = try store_alloc.dupe(u32, &.{@backingInt(fallback_type)}),
+        .readable = try store_alloc.dupe(bool, &.{false}),
+        .writable = try store_alloc.dupe(bool, &.{false}),
+    };
 
-    return idx;
+    const slots = try temp.alloc(u32, target_stores.count());
+
+    for (slots, 0..) |*slot, i| slot.* = @intCast(i);
+
+    const ir = wrapper_rule.executeCanonical(temp, .{
+        .is_defer = true,
+        .input_type = @backingInt(in_type),
+        .input_void = input_void,
+        .orig_output_type = @backingInt(void_id),
+        .orig_output_void = true,
+        .has_env = false,
+        .env_type = @backingInt(void_id),
+        .inner_fn_id = target_fn_id,
+        .inner_output_type = @backingInt(void_id),
+        .inner_slots = &.{},
+        .target_fn_id = target_fn_id,
+        .defer_slots = slots,
+        .out_field_idx = 0,
+        .env_field_idx = 0,
+    }) catch |err| return mapWrapperErr(err);
+
+    var loaded: frontend.project.artifact.source_link.Loaded = undefined;
+
+    try linkSyntheticProgramPub(temp, state, fn_name, in_type, void_id, .orchestration, stores, &.{}, &.{}, ir, .{ .value = loaded.destination() });
+
+    return .{ .fn_id = loaded.function.?, .stores = stores };
 }
 
 fn isCalledByRx(state: *const State, index: usize) bool {
@@ -413,18 +394,6 @@ fn isCalledByRx(state: *const State, index: usize) bool {
 }
 
 pub fn linkSyntheticProgramPub(temp: std.mem.Allocator, state: *State, file_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, exports: []const zx.ir.Export, constant_exports: []const zx.ir.Constant, res: anytype, destination: State.Finished.Destination) State.Error!void {
-    return linkSyntheticProgram(temp, state, file_name, input_type, output_type, store_mode, stores, exports, constant_exports, res, destination);
-}
-
-pub fn executeWrapperRulePub(temp: std.mem.Allocator, arg: wrapper_rule.ValueInput) !wrapper_rule.ValueOutput {
-    return executeWrapperRule(temp, arg);
-}
-
-pub fn mapWrapperErrPub(err: anyerror) State.Error {
-    return mapWrapperErr(err);
-}
-
-fn linkSyntheticProgram(temp: std.mem.Allocator, state: *State, file_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, exports: []const zx.ir.Export, constant_exports: []const zx.ir.Constant, res: anytype, destination: State.Finished.Destination) State.Error!void {
     const ctrl_ptr = try temp.create(zx.ir.ControlTable);
     ctrl_ptr.* = zx.columns.view(zx.ir.ControlTable, res.control);
 
@@ -449,10 +418,6 @@ fn linkSyntheticProgram(temp: std.mem.Allocator, state: *State, file_name: []con
     prog.output_ownership = frontend.analyzeOwnership(temp, prog, &reporter) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "ownership", reporter.diagnostic.?.message);
 
     try @import("../mixed.zig").Body.link(state, &.{ .program = prog, .nominal_types = state.types.origins.items.view(), .owned_declarations = true }, .{ .functions = state.functions.count(), .types = state.types.items.count() }, null, destination);
-}
-
-fn executeWrapperRule(temp: std.mem.Allocator, arg: wrapper_rule.ValueInput) !wrapper_rule.ValueOutput {
-    return wrapper_rule.executeCanonical(temp, arg);
 }
 
 fn mapWrapperErr(err: anyerror) State.Error {

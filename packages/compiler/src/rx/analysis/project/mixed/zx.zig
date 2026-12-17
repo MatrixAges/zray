@@ -399,37 +399,10 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var action_imports: std.ArrayList(ActionImport) = .empty;
     var context_imports: std.ArrayList(ContextImport) = .empty;
     var ref_imports: std.ArrayList(RefImport) = .empty;
-    var context_callees: std.ArrayList(ContextCalleeImport) = .empty;
-    var use_state_names: std.ArrayList([]const u8) = .empty;
-    var use_reducer_names: std.ArrayList([]const u8) = .empty;
-    var use_memo_names: std.ArrayList([]const u8) = .empty;
-    var use_effect_names: std.ArrayList([]const u8) = .empty;
-    var use_emit_names: std.ArrayList([]const u8) = .empty;
-    var use_selector_names: std.ArrayList([]const u8) = .empty;
-    var use_dispatch_names: std.ArrayList([]const u8) = .empty;
-    var use_context_names: std.ArrayList([]const u8) = .empty;
-    var use_ref_names: std.ArrayList([]const u8) = .empty;
+    var hook_names: HookNameLists = .{};
 
     for (sig.function_imports) |imp| {
-        if (imp.intrinsic == .useState) {
-            try use_state_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useReducer) {
-            try use_reducer_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useMemo) {
-            try use_memo_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useEffect) {
-            try use_effect_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useEmit) {
-            try use_emit_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useSelector) {
-            try use_selector_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useDispatch) {
-            try use_dispatch_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useContext) {
-            try use_context_names.append(allocator, try allocator.dupe(u8, imp.name));
-        } else if (imp.intrinsic == .useRef) {
-            try use_ref_names.append(allocator, try allocator.dupe(u8, imp.name));
-        }
+        _ = try hook_names.record(allocator, imp.intrinsic, imp.name);
     }
 
     var cursor_imports: std.ArrayList(Binding) = .empty;
@@ -577,28 +550,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 
     const declared = try retainBindings(allocator, sig.function_imports, outcome.functions);
     const functions = if (cursor_imports.items.len == 0) declared else try std.mem.concat(allocator, Binding, &.{ declared, cursor_imports.items });
-    const void_type_id = @backingInt(frontend.types.scalarId(.void));
 
-    for (functions) |imp| {
-        if (imp.intrinsic != null) continue;
-
-        if (imp.id) |fid| {
-            const key = @backingInt(fid);
-
-            if (state.fn_contexts.get(key)) |ctxs| {
-                const orig_in = if (state.fn_context_meta.get(key)) |meta| meta.orig_input else imp.input_type;
-                const orig_input_void = if (orig_in) |oid| @backingInt(oid) == void_type_id else true;
-
-                try context_callees.append(allocator, .{
-                    .local_name = imp.name,
-                    .orig_input_void = orig_input_void,
-                    .contexts = ctxs,
-                });
-            }
-        }
-    }
-
-    return .{
+    var out: Imports = .{
         .functions = functions,
         .published = try retainBindings(allocator, sig.reexport_functions, outcome.published),
         .generator_imports = try gen_imports.toOwnedSlice(allocator),
@@ -607,17 +560,68 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         .action_imports = try action_imports.toOwnedSlice(allocator),
         .context_imports = try context_imports.toOwnedSlice(allocator),
         .ref_imports = try ref_imports.toOwnedSlice(allocator),
-        .context_callees = try context_callees.toOwnedSlice(allocator),
-        .use_state_names = try use_state_names.toOwnedSlice(allocator),
-        .use_reducer_names = try use_reducer_names.toOwnedSlice(allocator),
-        .use_memo_names = try use_memo_names.toOwnedSlice(allocator),
-        .use_effect_names = try use_effect_names.toOwnedSlice(allocator),
-        .use_emit_names = try use_emit_names.toOwnedSlice(allocator),
-        .use_selector_names = try use_selector_names.toOwnedSlice(allocator),
-        .use_dispatch_names = try use_dispatch_names.toOwnedSlice(allocator),
-        .use_context_names = try use_context_names.toOwnedSlice(allocator),
-        .use_ref_names = try use_ref_names.toOwnedSlice(allocator),
+        .context_callees = try collectContextCallees(allocator, state, functions),
     };
+
+    try hook_names.finish(allocator, &out);
+
+    return out;
+}
+
+pub const HookNameLists = struct {
+    items: [9]std.ArrayList([]const u8) = @splat(.empty),
+    pub fn record(self: *HookNameLists, alloc: std.mem.Allocator, intr: @FieldType(Binding, "intrinsic"), local_name: []const u8) !?[]const u8 {
+        const slot: usize = switch (intr orelse return null) {
+            .useState => 0,
+            .useReducer => 1,
+            .useMemo => 2,
+            .useEffect => 3,
+            .useEmit => 4,
+            .useSelector => 5,
+            .useDispatch => 6,
+            .useContext => 7,
+            .useRef => 8,
+            else => return null,
+        };
+
+        const name = try alloc.dupe(u8, local_name);
+
+        try self.items[slot].append(alloc, name);
+
+        return name;
+    }
+    pub fn finish(self: *HookNameLists, alloc: std.mem.Allocator, out: *Imports) !void {
+        out.use_state_names = try self.items[0].toOwnedSlice(alloc);
+        out.use_reducer_names = try self.items[1].toOwnedSlice(alloc);
+        out.use_memo_names = try self.items[2].toOwnedSlice(alloc);
+        out.use_effect_names = try self.items[3].toOwnedSlice(alloc);
+        out.use_emit_names = try self.items[4].toOwnedSlice(alloc);
+        out.use_selector_names = try self.items[5].toOwnedSlice(alloc);
+        out.use_dispatch_names = try self.items[6].toOwnedSlice(alloc);
+        out.use_context_names = try self.items[7].toOwnedSlice(alloc);
+        out.use_ref_names = try self.items[8].toOwnedSlice(alloc);
+    }
+};
+
+pub fn collectContextCallees(alloc: std.mem.Allocator, state: *const State, funcs: []const Binding) ![]const ContextCalleeImport {
+    var callees: std.ArrayList(ContextCalleeImport) = .empty;
+    const void_type = frontend.types.scalarId(.void);
+
+    for (funcs) |imp| {
+        if (imp.intrinsic != null) continue;
+
+        const key = @backingInt(imp.id orelse continue);
+        const contexts = state.fn_contexts.get(key) orelse continue;
+        const input = if (state.fn_context_meta.get(key)) |meta| meta.orig_input else imp.input_type;
+
+        try callees.append(alloc, .{
+            .local_name = imp.name,
+            .orig_input_void = @backingInt(input orelse void_type) == @backingInt(void_type),
+            .contexts = contexts,
+        });
+    }
+
+    return callees.toOwnedSlice(alloc);
 }
 
 pub fn bindDefImportPub(
@@ -972,7 +976,19 @@ pub const Callees = struct {
     const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
     const SimpleFnRequest = @FieldType(op_rule.ValueInput, "BuildSimpleFnIr");
 
-    fn linkSimpleFn(
+    pub fn unitNoop(void_type: zx.ir.TypeId) SimpleFnRequest {
+        return .{
+            .kind = .UnitNoop,
+            .void_type = @backingInt(void_type),
+            .input_type = @backingInt(void_type),
+            .slice_type = 0,
+            .reducer_fn_id = 0,
+            .reducer_input_type = 0,
+            .has_payload = false,
+        };
+    }
+
+    pub fn linkSimpleFn(
         temp: std.mem.Allocator,
         state: *State,
         file_name: []const u8,
@@ -982,27 +998,10 @@ pub const Callees = struct {
         stores: zx.ir.StoreTable,
         simple_req: SimpleFnRequest,
     ) State.Error!u32 {
-        const ir_res = (op_rule.executeCanonical(temp, .{ .BuildSimpleFnIr = simple_req }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        }).BuildSimpleFnIr;
-
+        const ir = (try @import("listeners.zig").execOp(temp, "BuildSimpleFnIr", simple_req)).BuildSimpleFnIr;
         var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-        try @import("effect_hooks.zig").linkSyntheticProgramPub(
-            temp,
-            state,
-            file_name,
-            input_type,
-            output_type,
-            store_mode,
-            stores,
-            &.{},
-            &.{},
-            ir_res,
-            .{ .value = loaded.destination() },
-        );
+        try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, file_name, input_type, output_type, store_mode, stores, &.{}, &.{}, ir, .{ .value = loaded.destination() });
 
         return loaded.function.?;
     }
@@ -1034,15 +1033,7 @@ pub const Callees = struct {
             return fn_id;
         }
 
-        const noop: SimpleFnRequest = .{
-            .kind = .UnitNoop,
-            .void_type = void_id,
-            .input_type = void_id,
-            .slice_type = 0,
-            .reducer_fn_id = 0,
-            .reducer_input_type = 0,
-            .has_payload = false,
-        };
+        const noop = unitNoop(void_type);
 
         if (dispatch.tx_op != .none) {
             const has_store = dispatch.slice_identity.len > 0;
@@ -1137,42 +1128,22 @@ pub const Callees = struct {
     ) State.Error!u32 {
         const void_type = frontend.types.scalarId(.void);
         const union_stores = try @import("effect_hooks.zig").buildUnionStoresPub(alloc, inner_stores, disp.stores);
-        var slots_flat: std.ArrayList(u32) = .empty;
+        const slots = try std.mem.concat(temp, u32, &.{ union_stores.a_slots, union_stores.b_slots });
 
-        try slots_flat.appendSlice(temp, union_stores.inner_slots);
-        try slots_flat.appendSlice(temp, union_stores.defer_slots);
-
-        const req: op_rule.ValueInput = .{ .BuildDispatchIr = .{
+        const ir_res = (try @import("listeners.zig").execOp(temp, "BuildDispatchIr", .{
             .input_type = @backingInt(wrapper_in_type),
             .input_void = @backingInt(wrapper_in_type) == @backingInt(void_type),
             .callee_fn_ids = &.{ inner_id, @backingInt(disp.defer_fn_id) },
             .callee_takes_payload = &.{ @backingInt(wrapper_in_type) != @backingInt(void_type), disp.payload_type != null },
-            .slot_first = &.{ 0, @intCast(union_stores.inner_slots.len) },
-            .slot_count = &.{ @intCast(union_stores.inner_slots.len), @intCast(union_stores.defer_slots.len) },
-            .slot_indices = slots_flat.items,
-        } };
+            .slot_first = &.{ 0, @intCast(union_stores.a_slots.len) },
+            .slot_count = &.{ @intCast(union_stores.a_slots.len), @intCast(union_stores.b_slots.len) },
+            .slot_indices = slots,
+        })).BuildDispatchIr;
 
-        const ir_res = (op_rule.executeCanonical(temp, req) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        }).BuildDispatchIr;
-
+        const name = try std.fmt.allocPrint(alloc, "{s}::__zx_lst_wrap", .{fn_name});
         var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-        try @import("effect_hooks.zig").linkSyntheticProgramPub(
-            temp,
-            state,
-            try std.fmt.allocPrint(alloc, "{s}::__zx_lst_wrap", .{fn_name}),
-            wrapper_in_type,
-            void_type,
-            .orchestration,
-            union_stores.stores,
-            &.{},
-            &.{},
-            ir_res,
-            .{ .value = loaded.destination() },
-        );
+        try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, name, wrapper_in_type, void_type, .orchestration, union_stores.stores, &.{}, &.{}, ir_res, .{ .value = loaded.destination() });
 
         return loaded.function.?;
     }

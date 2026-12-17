@@ -43,3 +43,75 @@ export type FinalizeGroupOutput = {
     store_writable: bool[],
     ir: DispatchIrOutput
 }
+
+export type UnionStoresInput = {
+    a_paths: string[],
+    a_types: u32[],
+    a_readable: bool[],
+    a_writable: bool[],
+    b_paths: string[],
+    b_types: u32[],
+    b_readable: bool[],
+    b_writable: bool[]
+}
+
+export type UnionStoresOutput = {
+    paths: string[],
+    handles: string[],
+    types: u32[],
+    readable: bool[],
+    writable: bool[],
+    a_slots: u32[],
+    b_slots: u32[]
+}
+
+export enum TargetKind {
+    SliceAction,
+    ActionRef,
+    EventName
+}
+
+export type TargetSliceInfo = {
+    name: string,
+    export_name?: string,
+    identity: string,
+    first_reducer: u64,
+    reducer_count: u64
+}
+
+export type TargetReducerInfo = {
+    name: string,
+    is_extra: bool,
+    payload_type?: u32
+}
+
+export type TargetActionInfo = {
+    name: string,
+    action_type: string,
+    payload_type?: u32
+}
+
+export type ResolveTargetInput = {
+    kind: TargetKind,
+    void_type: u32,
+    explicit_payload?: u32,
+    has_param: bool,
+    target_root: string,
+    target_member?: string,
+    target_import_export?: string,
+    has_import_source: bool,
+    target_import_is_default: bool,
+    default_slice: bool,
+    slices: TargetSliceInfo[],
+    reducers: TargetReducerInfo[],
+    actions: TargetActionInfo[]
+}
+
+export type ResolveTargetOutput = {
+    ok: bool,
+    error_code: string,
+    error_message: string,
+    trigger_key: string,
+    event_name?: string,
+    payload_type?: u32
+}
