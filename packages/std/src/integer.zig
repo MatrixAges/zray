@@ -1,5 +1,14 @@
 const std = @import("std");
 
+pub fn mulWide64(a: u64, b: u64) @import("zxc_abi").native.@"std:integer".Wide64 {
+    const product: u128 = @as(u128, a) * @as(u128, b);
+
+    return .{
+        .hi = @truncate(product >> 64),
+        .lo = @truncate(product),
+    };
+}
+
 pub fn narrow(value: u64) error{IntegerOverflow}!u32 {
     return std.math.cast(u32, value) orelse error.IntegerOverflow;
 }

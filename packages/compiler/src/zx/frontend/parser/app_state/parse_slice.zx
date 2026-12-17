@@ -52,6 +52,7 @@ export default function (in: Input): Output {
         _ => {
             types: in.types,
             type_id: 0,
+            terminator: maybe_angle,
             index: after_callee,
             diagnostic: {
                 code: "",
@@ -77,7 +78,7 @@ export default function (in: Input): Output {
     const open_paren_index = has_generic ? generic.index + 1 : generic.index
 
     if (has_generic) {
-        const gt = tokenAt(tokens, generic.index)
+        const gt = generic.terminator
 
         if (gt.symbol != Symbol.Greater) {
             return fail(generic.types, in.reducers, {

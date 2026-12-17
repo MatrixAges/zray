@@ -17,6 +17,11 @@ export default function (in: Input): Output {
     const depth = in.frame.depth
     const family = in.frame.reset_family ? in.frame.family : in.state.control.family
 
+    const numeric_family = match {
+        in.frame.reset_family => in.frame.numeric_family,
+        _ => in.state.control.numeric_family
+    }
+
     const phase = in.state.frames.isEmpty ? Phase.Done : Phase.Returning
 
     return {
@@ -28,6 +33,7 @@ export default function (in: Input): Output {
             ...in.state.control,
             depth,
             family,
+            numeric_family,
             phase: phase
         }
     }

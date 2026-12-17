@@ -32,6 +32,28 @@ export type Input = Request
 export type Output = Outcome
 
 export default function (in: Input): Output {
+    const is_unsigned = in.type_id >= type_id_u8 && in.type_id <= type_id_u64
+
+    if (in.name.text == "bitReverse") {
+        if (!is_unsigned) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: unsigned_only_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: in.type_id,
+            operator: UnaryOperator.IntBitReverse,
+            span: in.span
+        })
+    }
+
     if (in.type_id == type_id_bool) {
         if (in.name.text == "toU8") {
             return unaryEmit({
@@ -74,7 +96,6 @@ export default function (in: Input): Output {
 
     const is_float = in.type_id == type_id_f32 || in.type_id == type_id_f64
     const is_signed = in.type_id >= type_id_i32
-    const is_unsigned = !is_float && !is_signed
 
     if (!is_float) {
         if (in.name.text == "toF64") {

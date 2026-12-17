@@ -1,7 +1,13 @@
-import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import integers from "std:integer"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
 
-import { maximum } from "../../analyzer/expressions/numbers"
+import { maximum, target } from "../../analyzer/expressions/numbers"
 import { message_closed_scalar, message_negation_overflow } from "../const"
+import integer from "./integer"
 
 import type { Value, Result } from "./model"
 
@@ -38,6 +44,71 @@ export default function (in: Input): Output {
             value: {
                 ...value,
                 boolean: !value.boolean
+            },
+            message: ""
+        }
+    }
+
+    if (in.operator == UnaryOperator.BitNot) {
+        const selected = target({
+            expected: value.type_id,
+            floating: false,
+            negative: false
+        })
+
+        const inverted = integer({
+            left: {
+                magnitude: value.integer,
+                negative: value.negative
+            },
+            right: {
+                magnitude: match {
+                    selected.signed => 1,
+                    _ => maximum({
+                        id: value.type_id,
+                        negative: false
+                    })
+                },
+                negative: selected.signed
+            },
+            operator: BinaryOperator.BitXor,
+            target: selected
+        })
+
+        return {
+            value: {
+                ...value,
+                integer: inverted.value.magnitude,
+                negative: inverted.value.negative
+            },
+            message: inverted.message
+        }
+    }
+
+    if (in.operator == UnaryOperator.IntBitReverse) {
+        const mask = maximum({
+            id: value.type_id,
+            negative: false
+        })
+
+        const reversed = loop({
+            remaining: mask,
+            bits: value.integer,
+            result: 0
+        }, {
+            while: current => current.remaining.isNotZero,
+            next: current => {
+                current.result = current.result * 2 + current.bits % 2
+                current.bits = integers.shiftRight(current.bits, 1)
+                current.remaining = integers.shiftRight(current.remaining, 1)
+            },
+            return: current => current.result
+        })
+
+        return {
+            value: {
+                ...value,
+                integer: reversed
             },
             message: ""
         }

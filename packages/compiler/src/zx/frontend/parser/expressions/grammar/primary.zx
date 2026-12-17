@@ -2,7 +2,7 @@ import { max_nesting_depth } from "core/const"
 
 import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
 
-import { lambda as isLambda } from "../prepare"
+import { lambda as isLambda, Operator } from "../prepare"
 import { consume, fail, frame, Phase, FrameKind } from "../state"
 import startCondition from "./condition/start"
 import keywordPrefix from "./keyword_prefix"
@@ -110,17 +110,23 @@ export default function (in: Input): Output {
         return keywordPrefix(state)
     }
 
-    if (
-        state.control.token.symbol == Symbol.Not ||
-            state.control.token.symbol == Symbol.Minus
-    ) {
+    const sym = state.control.token.symbol
+
+    const unary = (
+        - sym == Symbol.Not
+        - or sym == Symbol.Minus
+        - or sym == Symbol.Tilde
+    )
+
+    if (unary) {
         const continuation = {
             ...frame({
                 kind: FrameKind.Unary,
                 start,
                 depth
             }),
-            flag: state.control.token.symbol == Symbol.Minus
+            flag: sym == Symbol.Minus,
+            operator: sym == Symbol.Tilde ? Operator.BitNot : Operator.None
         }
 
         const frames = state.frames.push(continuation).value

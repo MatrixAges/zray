@@ -1,12 +1,15 @@
 import {
     ascii_ampersand,
+    ascii_asterisk,
     ascii_bang,
     ascii_dot,
     ascii_equals,
     ascii_greater_than,
     ascii_less_than,
     ascii_minus,
+    ascii_percent,
     ascii_pipe,
+    ascii_plus,
     ascii_question
 } from "core/ascii/const"
 
@@ -46,6 +49,8 @@ export default function (in: Input): Output {
     const comparison = in.next == ascii_equals && comparison_prefix
 
     const repeated_prefix = match in.byte {
+        ascii_less_than => true,
+        ascii_greater_than => true,
         ascii_question => true,
         ascii_ampersand => true,
         ascii_pipe => true,
@@ -55,10 +60,21 @@ export default function (in: Input): Output {
 
     const repeated = in.byte == in.next && repeated_prefix
 
+    const wrap_prefix = (
+        - in.byte == ascii_plus
+        - or in.byte == ascii_minus
+        - or in.byte == ascii_asterisk
+    )
+
+    const wrapping = wrap_prefix && in.next == ascii_percent
+    const saturating = in.byte == ascii_minus && in.next == ascii_pipe
+
     const compound = (
         - arrow
         - or comparison
         - or repeated
+        - or wrapping
+        - or saturating
     )
 
     const condition_2 = in.has_next && compound

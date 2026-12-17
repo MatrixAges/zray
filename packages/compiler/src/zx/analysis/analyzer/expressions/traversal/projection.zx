@@ -5,6 +5,7 @@ import { cursor_state_prefix, scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { combine } from "../../module/privates"
@@ -110,6 +111,7 @@ export default function (in: Input): Output {
         const operator = match {
             in.action == Action.Copy => UnaryOperator.Copy,
             node.flag => UnaryOperator.Negate,
+            node.operator == Operator.BitNot => UnaryOperator.BitNot,
             _ => UnaryOperator.Not
         }
 

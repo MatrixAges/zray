@@ -1,0 +1,314 @@
+import bytes from "std:bytes"
+import floats from "std:float"
+import integer from "std:integer"
+
+import {
+    u8_and,
+    u8_or,
+    u8_xor,
+    u8_not,
+    u8_left,
+    u8_right,
+    u8_add,
+    u8_sub,
+    u8_mul,
+    u8_sat,
+    u16_and,
+    u16_or,
+    u16_xor,
+    u16_not,
+    u16_left,
+    u16_right,
+    u16_add,
+    u16_sub,
+    u16_mul,
+    u16_sat,
+    u32_and,
+    u32_or,
+    u32_xor,
+    u32_not,
+    u32_left,
+    u32_right,
+    u32_add,
+    u32_sub,
+    u32_mul,
+    u32_sat,
+    u64_and,
+    u64_or,
+    u64_xor,
+    u64_not,
+    u64_left,
+    u64_right,
+    u64_add,
+    u64_sub,
+    u64_mul,
+    u64_sat,
+    i32_and,
+    i32_or,
+    i32_xor,
+    i32_not,
+    i32_left,
+    i32_right,
+    i32_add,
+    i32_sub,
+    i32_mul,
+    i32_sat,
+    i64_and,
+    i64_or,
+    i64_xor,
+    i64_not,
+    i64_left,
+    i64_right,
+    i64_add,
+    i64_sub,
+    i64_mul,
+    i64_sat,
+    underflow,
+    square,
+    floor_byte,
+    square_max,
+    arithmetic,
+    ceiling
+} from "./folded"
+
+export type Input = {
+    text: u8[],
+    offset: u64,
+    bits: u64,
+    small: u8,
+    medium: u32,
+    large: u64,
+    x_u8: u8,
+    y_u8: u8,
+    x_u16: u16,
+    y_u16: u16,
+    x_u32: u32,
+    y_u32: u32,
+    x_u64: u64,
+    y_u64: u64,
+    x_i32: i32,
+    y_i32: i32,
+    x_i64: i64,
+    y_i64: i64
+}
+
+export type Output = {
+    byte_edges: u8[],
+    square_max: u64,
+    arithmetic: i32,
+    ceiling: i32,
+    updates: u64,
+    nested: bool,
+    hi: u64,
+    lo: u64,
+    number: f64,
+    word: u32,
+    long: u64,
+    runtime_u8: u8[],
+    folded_u8: u8[],
+    reverse_u8: u8,
+    runtime_u16: u16[],
+    folded_u16: u16[],
+    reverse_u16: u16,
+    runtime_u32: u32[],
+    folded_u32: u32[],
+    reverse_u32: u32,
+    runtime_u64: u64[],
+    folded_u64: u64[],
+    reverse_u64: u64,
+    runtime_i32: i32[],
+    folded_i32: i32[],
+    runtime_i64: i64[],
+    folded_i64: i64[]
+}
+
+export default function (in: Input): Output {
+    const nested: Map<string, Map<string, u64>> = Map.empty()
+    const product = integer.mulWide64(in.x_u64, in.y_u64)
+
+    const updates = loop({
+        x: in.x_u64,
+        count: 0
+    }, {
+        while: s => s.count < 2,
+        next: s => {
+            s.x &= 65535
+            s.x |= 128
+            s.x ^= 85
+            s.x <<= in.small
+            s.x >>= in.medium
+            s.x +%= 17
+            s.x -%= 3
+            s.x *%= 7
+            s.x -|= 2
+            s.count += 1
+        },
+        return: s => s.x
+    })
+
+    return {
+        byte_edges: [
+            underflow,
+            square,
+            floor_byte
+        ],
+        square_max,
+        arithmetic,
+        ceiling,
+        updates,
+        nested: nested.isEmpty,
+        hi: product.hi,
+        lo: product.lo,
+        number: floats.fromBits(in.bits),
+        word: bytes.readU32LeOrZero(in.text, in.offset),
+        long: bytes.readU64LeOrZero(in.text, in.offset),
+        runtime_u8: [
+            in.x_u8 & in.y_u8,
+            in.x_u8 | in.y_u8,
+            in.x_u8 ^ in.y_u8,
+            ~in.x_u8,
+            in.x_u8 << in.small,
+            in.x_u8 >> in.small,
+            in.x_u8 +% in.y_u8,
+            in.x_u8 -% in.y_u8,
+            in.x_u8 *% in.y_u8,
+            in.x_u8 -| in.y_u8
+        ],
+        folded_u8: [
+            u8_and,
+            u8_or,
+            u8_xor,
+            u8_not,
+            u8_left,
+            u8_right,
+            u8_add,
+            u8_sub,
+            u8_mul,
+            u8_sat
+        ],
+        reverse_u8: in.x_u8.bitReverse,
+        runtime_u16: [
+            in.x_u16 & in.y_u16,
+            in.x_u16 | in.y_u16,
+            in.x_u16 ^ in.y_u16,
+            ~in.x_u16,
+            in.x_u16 << in.medium,
+            in.x_u16 >> in.medium,
+            in.x_u16 +% in.y_u16,
+            in.x_u16 -% in.y_u16,
+            in.x_u16 *% in.y_u16,
+            in.x_u16 -| in.y_u16
+        ],
+        folded_u16: [
+            u16_and,
+            u16_or,
+            u16_xor,
+            u16_not,
+            u16_left,
+            u16_right,
+            u16_add,
+            u16_sub,
+            u16_mul,
+            u16_sat
+        ],
+        reverse_u16: in.x_u16.bitReverse,
+        runtime_u32: [
+            in.x_u32 & in.y_u32,
+            in.x_u32 | in.y_u32,
+            in.x_u32 ^ in.y_u32,
+            ~in.x_u32,
+            in.x_u32 << in.small,
+            in.x_u32 >> in.small,
+            in.x_u32 +% in.y_u32,
+            in.x_u32 -% in.y_u32,
+            in.x_u32 *% in.y_u32,
+            in.x_u32 -| in.y_u32
+        ],
+        folded_u32: [
+            u32_and,
+            u32_or,
+            u32_xor,
+            u32_not,
+            u32_left,
+            u32_right,
+            u32_add,
+            u32_sub,
+            u32_mul,
+            u32_sat
+        ],
+        reverse_u32: in.x_u32.bitReverse,
+        runtime_u64: [
+            in.x_u64 & in.y_u64,
+            in.x_u64 | in.y_u64,
+            in.x_u64 ^ in.y_u64,
+            ~in.x_u64,
+            in.x_u64 << in.large,
+            in.x_u64 >> in.large,
+            in.x_u64 +% in.y_u64,
+            in.x_u64 -% in.y_u64,
+            in.x_u64 *% in.y_u64,
+            in.x_u64 -| in.y_u64
+        ],
+        folded_u64: [
+            u64_and,
+            u64_or,
+            u64_xor,
+            u64_not,
+            u64_left,
+            u64_right,
+            u64_add,
+            u64_sub,
+            u64_mul,
+            u64_sat
+        ],
+        reverse_u64: in.x_u64.bitReverse,
+        runtime_i32: [
+            in.x_i32 & in.y_i32,
+            in.x_i32 | in.y_i32,
+            in.x_i32 ^ in.y_i32,
+            ~in.x_i32,
+            in.x_i32 << in.medium,
+            in.x_i32 >> in.medium,
+            in.x_i32 +% in.y_i32,
+            in.x_i32 -% in.y_i32,
+            in.x_i32 *% in.y_i32,
+            in.x_i32 -| in.y_i32
+        ],
+        folded_i32: [
+            i32_and,
+            i32_or,
+            i32_xor,
+            i32_not,
+            i32_left,
+            i32_right,
+            i32_add,
+            i32_sub,
+            i32_mul,
+            i32_sat
+        ],
+        runtime_i64: [
+            in.x_i64 & in.y_i64,
+            in.x_i64 | in.y_i64,
+            in.x_i64 ^ in.y_i64,
+            ~in.x_i64,
+            in.x_i64 << in.small,
+            in.x_i64 >> in.small,
+            in.x_i64 +% in.y_i64,
+            in.x_i64 -% in.y_i64,
+            in.x_i64 *% in.y_i64,
+            in.x_i64 -| in.y_i64
+        ],
+        folded_i64: [
+            i64_and,
+            i64_or,
+            i64_xor,
+            i64_not,
+            i64_left,
+            i64_right,
+            i64_add,
+            i64_sub,
+            i64_mul,
+            i64_sat
+        ]
+    }
+}

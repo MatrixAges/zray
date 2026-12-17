@@ -39,6 +39,7 @@ export default function (in: Input): Output {
         }
 
         const standard_unary = match op {
+            UnaryOperator.BitNot => true,
             UnaryOperator.Negate => true,
             UnaryOperator.Not => true,
             UnaryOperator.Copy => true,
@@ -66,6 +67,8 @@ export default function (in: Input): Output {
         }) &&
             (
                 match op {
+                    UnaryOperator.BitNot =>
+                        number == Numeric.Integer || number == Numeric.Signed,
                     UnaryOperator.Not => in.type_id == scalar_bool,
                     UnaryOperator.Copy => true,
                     _ => number == Numeric.Signed || number == Numeric.Float
@@ -91,6 +94,13 @@ export default function (in: Input): Output {
             context.table.first[left] == right && in.type_id == right
     }
 
+    const category = numeric(left)
+    const integer = category == Numeric.Integer || category == Numeric.Signed
+
+    if (operator == BinaryOperator.ShiftLeft || operator == BinaryOperator.ShiftRight) {
+        return integer && numeric(right) == Numeric.Integer && in.type_id == left
+    }
+
     if (left != right) {
         return false
     }
@@ -114,7 +124,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const number = numeric(left) != Numeric.Other
+    const number = category != Numeric.Other
+    const integer_result = integer && in.type_id == left
 
     if (equality) {
         return (
@@ -129,6 +140,13 @@ export default function (in: Input): Output {
     }
 
     return match operator {
+        BinaryOperator.BitAnd => integer_result,
+        BinaryOperator.BitOr => integer_result,
+        BinaryOperator.BitXor => integer_result,
+        BinaryOperator.WrapAdd => integer_result,
+        BinaryOperator.WrapSub => integer_result,
+        BinaryOperator.WrapMul => integer_result,
+        BinaryOperator.SatSub => integer_result,
         BinaryOperator.LogicalAnd => left == scalar_bool && in.type_id == scalar_bool,
         BinaryOperator.LogicalOr => left == scalar_bool && in.type_id == scalar_bool,
         BinaryOperator.Less => number && in.type_id == scalar_bool,

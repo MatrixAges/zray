@@ -1,3 +1,4 @@
+import done from "./done"
 import initial from "./initial"
 import step from "./step"
 
@@ -18,18 +19,14 @@ export default function (in: Input): Output {
         depth: in.depth
     })
 
-    return in.tokens.reduce((state, token) => step({
-        state,
-        token: {
-            kind: token.kind,
-            word: token.word,
-            symbol: token.symbol,
-            span: {
-                start: token.span.start,
-                end: token.span.end
-            },
-            line_break: token.line_break,
-            dollar: token.dollar
+    return loop(return_input, {
+        while: state =>
+            !done(state.control.phase) && state.control.index < in.tokens.length,
+        next: state => {
+            state = step({
+                state,
+                token: in.tokens[state.control.index]
+            })
         }
-    }), return_input).part
+    })
 }

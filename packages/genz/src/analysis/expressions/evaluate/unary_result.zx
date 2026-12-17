@@ -48,10 +48,10 @@ export default function (in: Input): Output {
         return widenResult(in)
     }
 
-    if (
-        in.operator != UnaryOperator.Negate &&
-            in.operator != UnaryOperator.Not
-    ) {
+    const negation = in.operator == UnaryOperator.Negate ||
+        in.operator == UnaryOperator.Not
+
+    if (!negation && in.operator != UnaryOperator.BitNot) {
         return builtinUnaryResult(in)
     }
 

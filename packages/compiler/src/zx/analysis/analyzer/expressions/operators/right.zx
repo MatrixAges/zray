@@ -75,6 +75,19 @@ export default function (in: Input): Output {
 
     const flags = classify(in.operator)
 
+    if (flags.shift) {
+        const untyped = untypedNumber({
+            tree: in.tree,
+            node: in.right
+        })
+
+        return {
+            state: in.state,
+            expected: untyped ? scalar_u8 : null,
+            left
+        }
+    }
+
     const refinement = match {
         flags.logical => assume({
             state: in.state.local.refinement,

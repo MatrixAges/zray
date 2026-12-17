@@ -9,7 +9,7 @@ test "negative parse: unterminated string" {
 }
 
 test "negative parse: illegal token" {
-    try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { return ^ }", .lexical);
+    try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { return @ }", .lexical);
 }
 
 test "negative parse: semicolons are forbidden after declarations" {

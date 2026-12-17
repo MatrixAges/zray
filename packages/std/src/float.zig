@@ -4,6 +4,10 @@ pub fn bits(value: f64) u64 {
     return @bitCast(value);
 }
 
+pub fn fromBits(value: u64) f64 {
+    return @bitCast(value);
+}
+
 pub fn narrow(value: f64) f32 {
     return @floatCast(value);
 }

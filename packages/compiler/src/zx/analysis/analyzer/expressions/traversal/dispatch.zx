@@ -1,6 +1,7 @@
 import { max_u32 } from "core/const"
 import { scalar_bool } from "core/type_table/const"
 
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { reference } from "../../collections/building"
@@ -66,10 +67,11 @@ export default function (in: Input): Output {
     const pipelines = in.context.pipelines
 
     const unary_expected = match {
-        node.kind == ExprKind.Unary && node.flag => payload({
-            types: in.state.types,
-            expected
-        }),
+        node.kind == ExprKind.Unary && (node.flag || node.operator == Operator.BitNot) =>
+            payload({
+                types: in.state.types,
+                expected
+            }),
         _ => 1
     }
 

@@ -7,7 +7,8 @@ import {
     open_list,
     close_list,
     comma,
-    multiply,
+    assign,
+    bit_or_priority,
     no_operator
 } from "./const"
 import priority from "./operator"
@@ -21,6 +22,18 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
+    if (in.previous == "~") {
+        return 0
+    }
+
+    const previous_priority = priority(in.previous)
+
+    const joined_assign = in.current == assign && in.actual.isZero
+
+    if (joined_assign && previous_priority >= bit_or_priority) {
+        return 0
+    }
+
     if (in.previous == hash && in.current == open_object) {
         return 0
     }
@@ -44,7 +57,7 @@ export default function (in: Input): Output {
     const before_close = in.current == close_object
 
     const operator =
-        priority(in.previous) != no_operator || priority(in.current) != no_operator
+        previous_priority != no_operator || priority(in.current) != no_operator
 
     return match {
         (

@@ -59,6 +59,10 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/multiple_append.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/store_ownership_proof.zig").add(b, compiler, target, optimize));
 
+    const bitwise_wrapping_step = @import("build/bitwise_wrapping.zig").add(b, compiler, target, optimize);
+
+    test_step.dependOn(bitwise_wrapping_step);
+
     const store_reclamation = @import("build/store_reclamation.zig").add(b, compiler, target, optimize);
 
     test_step.dependOn(store_reclamation);

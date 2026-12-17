@@ -1,0 +1,35 @@
+import { binary, builtin, primitive } from "../../ast/context"
+import { ExpressionsBuiltinName } from "../../printer/model"
+import operator from "./operator"
+
+import type { Node as Output } from "../../ast/context"
+import type { State as Input } from "./model"
+
+export default function (in: Input): Output {
+    const prim = primitive({
+        state: in.context,
+        value: in.policy.shift_width
+    })
+
+    const trunc = builtin({
+        state: prim.state,
+        name: ExpressionsBuiltinName.Truncate,
+        arguments: [in.source.right]
+    })
+
+    const cast = builtin({
+        state: trunc.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            prim.id,
+            trunc.id
+        ]
+    })
+
+    return binary({
+        state: cast.state,
+        operator: operator(in.source.operator),
+        left: in.source.left,
+        right: cast.id
+    })
+}

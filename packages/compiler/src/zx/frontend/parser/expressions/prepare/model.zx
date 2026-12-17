@@ -16,13 +16,29 @@ export enum Operator {
     GreaterEqual,
     And,
     Or,
-    Pipeline
+    Pipeline,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    WrapAdd,
+    WrapSub,
+    WrapMul,
+    SatSub,
+    BitNot
 }
 
 export enum Family {
     None,
     Coalesce,
     Logical
+}
+
+export enum NumericFamily {
+    None,
+    Arithmetic,
+    Bitwise
 }
 
 export enum Connector {
@@ -37,7 +53,8 @@ export enum Connector {
 export type Binary = {
     operator: Operator,
     precedence: u8,
-    family: Family
+    family: Family,
+    numeric_family: NumericFamily
 }
 
 export type PreparedInput = {

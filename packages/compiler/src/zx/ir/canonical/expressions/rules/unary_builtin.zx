@@ -79,6 +79,10 @@ export default function (in: Input): Output {
         return src_unsigned && dst == 2
     }
 
+    if (in.operator == UnaryOperator.IntBitReverse) {
+        return src_unsigned && dst == src
+    }
+
     if (in.operator == UnaryOperator.IntByteSwap) {
         return src_unsigned && src >= 3 && dst == src
     }

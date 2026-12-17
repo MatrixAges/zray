@@ -1,3 +1,4 @@
+import { Symbol } from "../../lexer"
 import field from "./field"
 import { Phase } from "./model"
 import namePart from "./name_part"
@@ -33,12 +34,25 @@ export default function (in: Input): Output {
         }
     }
 
+    const token: Token = match {
+        in.state.control.pending_greater => {
+            ...in.token,
+            symbol: Symbol.Greater,
+            span: {
+                start: in.token.span.start + 1,
+                end: in.token.span.end
+            }
+        },
+        _ => in.token
+    }
+
     const state = {
         tree: in.state.tree,
         frames: in.state.frames,
         control: {
             ...in.state.control,
-            token: in.token
+            pending_greater: false,
+            token
         }
     }
 

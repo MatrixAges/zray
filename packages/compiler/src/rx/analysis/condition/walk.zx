@@ -54,7 +54,12 @@ export default function (in: Input): Output {
         while: state => state.active,
         next: state => {
             const node = in.nodes[state.condition]
-            const negate = node.kind == ExprKind.Unary && !node.flag
+            const bit_not = node.operator == Operator.BitNot
+            const negate = (
+                - node.kind == ExprKind.Unary
+                - and !node.flag
+                - and !bit_not
+            )
             const binary = node.kind == ExprKind.Binary
             const conjunction = node.operator == Operator.And && state.truth
             const disjunction = node.operator == Operator.Or && !state.truth

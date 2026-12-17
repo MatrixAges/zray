@@ -1,0 +1,60 @@
+import floats from "std:float"
+import integer from "std:integer"
+
+import powerOfFive from "./tables"
+
+export type Input = [u64, u64, u64]
+
+export type Output = f64?
+
+export default function (in: Input): Output {
+    const [n, q, sign] = in
+
+    const zeros: u64 = n.leadingZeros
+    const normalized = n << zeros
+    const index = q *% 2
+    const first = integer.mulWide64(normalized, powerOfFive(index))
+    const refine = (first.hi & 511) == 511
+    const extra = refine ? refinement(normalized, index) : 0
+    const lower = first.lo +% extra
+    const upper = lower < first.lo ? first.hi +% 1 : first.hi
+    const top = upper >> 63
+    const shift = top +% 9
+    const m = upper >> shift
+
+    const biased = ((q *% 217706 +% 5170788) >> 16) -% zeros -% (1 -% top)
+
+    if (biased <= 128) {
+        const distance = 129 -% biased
+
+        if (distance >= 64) {
+            return floats.fromBits(sign)
+        }
+
+        const sub = m >> distance
+
+        return floats.fromBits(sign | ((sub +% (sub & 1)) >> 1))
+    }
+
+    const near = lower <= 1 && q >= 338 && q <= 365
+
+    const tie = near && (m & 3) == 1 && (m << shift) == upper
+
+    if (tie) {
+        return null
+    }
+
+    const rounded = (m +% (m & 1)) >> 1
+    const exponent = biased -% 128
+    const magnitude = ((exponent -% 1) << 52) +% rounded
+
+    if (magnitude >= 9218868437227405312) {
+        return null
+    }
+
+    return floats.fromBits(sign | magnitude)
+}
+
+function refinement(normalized: u64, index: u64): u64 {
+    return integer.mulWide64(normalized, powerOfFive(index +% 1)).hi
+}

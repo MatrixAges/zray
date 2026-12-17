@@ -16,6 +16,7 @@ export type Input = {
 export type Output = {
     types: TypeTree,
     type_id: u64,
+    terminator: Token,
     index: u64,
     diagnostic: Diagnostic
 }
@@ -51,6 +52,7 @@ export default function (in: Input): Output {
     return {
         types: parsed.tree,
         type_id: parsed.control.result,
+        terminator: parsed.control.token,
         index: parsed.control.index,
         diagnostic: parsed.control.diagnostic
     }

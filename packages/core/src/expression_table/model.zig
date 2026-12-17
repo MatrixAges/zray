@@ -76,6 +76,37 @@ pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     Not,
     Copy,
     Widen,
+    IntToF64,
+    IntTryU8,
+    IntTryU16,
+    IntTryU32,
+    Abs,
+    IntClz,
+    IntCtz,
+    IntPopCount,
+    IntByteSwap,
+    IntIsPowerOfTwo,
+    FloatIsFinite,
+    FloatIsInfinite,
+    FloatFloor,
+    FloatCeil,
+    FloatRound,
+    FloatTrunc,
+    FloatSqrt,
+    FloatWiden,
+    FloatNarrow,
+    FloatBits,
+    BoolToInt,
+    StringBytes,
+    StringTrim,
+    StringTrimStart,
+    StringTrimEnd,
+    EnumOrdinal,
+    TagName,
+    ErrorName,
+    WalkLimit,
+    BitNot,
+    IntBitReverse,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -93,6 +124,15 @@ pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum
     GreaterEqual,
     LogicalAnd,
     LogicalOr,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    WrapAdd,
+    WrapSub,
+    WrapMul,
+    SatSub,
 };
 
 pub const Table = struct {
@@ -205,7 +245,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.ErrorName)) return false;
+                    if (rhs > @backingInt(UnaryOperator.IntBitReverse)) return false;
 
                     continue;
                 },
@@ -232,7 +272,7 @@ pub const Validation = struct {
             const end = extra_cursor + @as(usize, @intCast(words));
 
             switch (kind) {
-                .Binary => if (rhs > @backingInt(BinaryOperator.LogicalOr)) return false,
+                .Binary => if (rhs > @backingInt(BinaryOperator.SatSub)) return false,
                 .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.Append)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
                 .Iteration => if (rhs > 1) return false,

@@ -200,8 +200,14 @@ function stepGenericToken(req: {
         return { angle: req.angle + 1, nest: req.nest, status: 0 }
     }
 
-    if (tok.symbol == Symbol.Greater) {
-        if (req.angle == 1) {
+    if (tok.symbol == Symbol.Greater || tok.symbol == Symbol.ShiftRight) {
+        const closing: u64 = tok.symbol == Symbol.ShiftRight ? 2 : 1
+
+        if (req.angle < closing) {
+            return { angle: req.angle, nest: req.nest, status: 2 }
+        }
+
+        if (req.angle == closing) {
             const next_open = req.pos + 1 < req.tokens.length &&
                 req.tokens[req.pos + 1].symbol == Symbol.OpenParen
 
@@ -214,7 +220,7 @@ function stepGenericToken(req: {
             }
         }
 
-        return { angle: req.angle - 1, nest: req.nest, status: 0 }
+        return { angle: req.angle - closing, nest: req.nest, status: 0 }
     }
 
     const is_open = match tok.symbol {

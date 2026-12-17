@@ -49,11 +49,14 @@ export default function (in: Input): Output {
         return left >= scalar_u8 && left <= scalar_i64 ? null : left
     }
 
-    const right = known({
-        context: in.context,
-        node: node.second,
-        declared
-    })
+    const right: u32? = match {
+        flags.shift => null,
+        _ => known({
+            context: in.context,
+            node: node.second,
+            declared
+        })
+    }
 
     if (right.isNotNull) {
         const integer_right = right >= scalar_u8 && right <= scalar_i64
@@ -83,7 +86,7 @@ export default function (in: Input): Output {
         _ => literal({
             source: in.context.source,
             left: node.first,
-            right: node.second
+            right: flags.shift ? node.first : node.second
         })
     }
 }

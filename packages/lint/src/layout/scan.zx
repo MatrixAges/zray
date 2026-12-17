@@ -8,6 +8,7 @@ import {
     comma,
     less,
     greater,
+    shift_right,
     keyword_case,
     keyword_default
 } from "./const"
@@ -64,16 +65,25 @@ export default function (in: Input): Output {
                 current.stack.isEmpty => null,
                 _ => current.stack[current.stack.length - 1]
             }
-            const generic_close =
-                token.text == greater &&
-                parent.isNotNull &&
-                current.input.tokens[parent].text == less
-            const generic_open =
-                token.text == less &&
-                genericAngleOpen({
+            const inside_angle =
+                parent.isNotNull && current.input.tokens[parent].text == less
+            const double_close = match {
+                token.text != shift_right => false,
+                !inside_angle => false,
+                current.stack.length < 2 => false,
+                _ =>
+                    current.input.tokens[current.stack[current.stack.length - 2]].text ==
+                    less
+            }
+            const generic_close = double_close || (token.text == greater && inside_angle)
+            const generic_open = match {
+                token.text != less => false,
+                inside_angle => token.gap.isZero && !token.newline,
+                _ => genericAngleOpen({
                     tokens: current.input.tokens,
                     index: current.index
                 })
+            }
             const closing =
                 (
                     - token.closing
@@ -114,10 +124,11 @@ export default function (in: Input): Output {
 
             const previous_generic_open =
                 parent.isNotNull && parent + 1 == current.index && previous == less
+            const previous_angle = previous == greater || previous == shift_right
             const previous_generic_close =
                 current.index.isNotZero &&
                 current.partners[current.index - 1].isNotNull &&
-                previous == greater
+                previous_angle
             const previous_operator =
                 operatorPriority(previous) != no_operator &&
                 !previous_generic_open &&
@@ -173,6 +184,11 @@ export default function (in: Input): Output {
             if (condition_2) {
                 current.selections[parent] = true
                 current.selection_depth += 1
+            }
+
+            if (double_close && parent.isNotNull) {
+                current.partners[parent] = current.index
+                current.stack = current.stack.pop().value
             }
 
             if (closing && current.stack.isNotEmpty) {

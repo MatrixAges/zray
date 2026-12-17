@@ -3,6 +3,9 @@ import {
     scalar_string,
     scalar_f32,
     scalar_f64,
+    scalar_u8,
+    scalar_u16,
+    scalar_u32,
     scalar_i32,
     scalar_i64
 } from "core/type_table/const"
@@ -46,7 +49,18 @@ export default function (in: Input): Output {
     const wide_remainder = remainder && signed
     const builtin = remainder || (division && !floating)
 
+    const shift = in.operator == BinaryOperator.ShiftLeft ||
+        in.operator == BinaryOperator.ShiftRight
+
+    const shift_width = match {
+        first == scalar_u8 => ExpressionsPrimitive.U3,
+        first == scalar_u16 => ExpressionsPrimitive.U4,
+        first == scalar_u32 || first == scalar_i32 => ExpressionsPrimitive.U5,
+        _ => ExpressionsPrimitive.U6
+    }
+
     const mode = match {
+        shift => Mode.Shift,
         null_comparison => Mode.Nulls,
         comparison && in.operator == BinaryOperator.Equal => Mode.Equal,
         comparison => Mode.NotEqual,
@@ -60,6 +74,7 @@ export default function (in: Input): Output {
         type_id,
         left_none,
         right_none,
+        shift_width,
         wide: first == scalar_i32 ? ExpressionsPrimitive.I33 : ExpressionsPrimitive.I65,
         builtin: division ? ExpressionsBuiltinName.DivTrunc : ExpressionsBuiltinName.Rem
     }

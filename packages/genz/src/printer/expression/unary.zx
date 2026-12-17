@@ -57,9 +57,9 @@ export default function (in: Input): Output {
         ExpressionsKind.MutableSlice => Token.Slice,
         ExpressionsKind.ManyPointer => Token.ManyPointer,
         _ =>
-            match {
-                tree.unary_operator[row] ==
-                    ExpressionsUnaryOperator.Negate => Token.NegateOpen,
+            match tree.unary_operator[row] {
+                ExpressionsUnaryOperator.Negate => Token.NegateOpen,
+                ExpressionsUnaryOperator.BitNot => Token.BitNotOpen,
                 _ => Token.NotOpen
             },
     }

@@ -2,6 +2,7 @@ import {
     ascii_ampersand,
     ascii_asterisk,
     ascii_bang,
+    ascii_caret,
     ascii_close_brace,
     ascii_close_bracket,
     ascii_close_paren,
@@ -20,7 +21,8 @@ import {
     ascii_plus,
     ascii_question,
     ascii_semicolon,
-    ascii_slash
+    ascii_slash,
+    ascii_tilde
 } from "core/ascii/const"
 
 import { Symbol } from "./token_model"
@@ -41,10 +43,18 @@ export default function (in: Input): Output {
     if (in.length == 2) {
         return match in.byte {
             ascii_equals => in.next == ascii_greater_than ? Symbol.Arrow : Symbol.Equal,
-            ascii_minus => Symbol.Pipeline,
+            ascii_minus => match in.next {
+                ascii_greater_than => Symbol.Pipeline,
+                ascii_percent => Symbol.WrapSub,
+                _ => Symbol.SatSub
+            },
+            ascii_plus => Symbol.WrapAdd,
+            ascii_asterisk => Symbol.WrapMul,
             ascii_bang => Symbol.NotEqual,
-            ascii_less_than => Symbol.LessEqual,
-            ascii_greater_than => Symbol.GreaterEqual,
+            ascii_less_than =>
+                in.next == ascii_less_than ? Symbol.ShiftLeft : Symbol.LessEqual,
+            ascii_greater_than =>
+                in.next == ascii_greater_than ? Symbol.ShiftRight : Symbol.GreaterEqual,
             ascii_question => Symbol.Coalesce,
             ascii_ampersand => Symbol.And,
             ascii_dot => Symbol.Range,
@@ -74,6 +84,8 @@ export default function (in: Input): Output {
         ascii_equals => Symbol.Assign,
         ascii_bang => Symbol.Not,
         ascii_ampersand => Symbol.Ampersand,
+        ascii_caret => Symbol.Caret,
+        ascii_tilde => Symbol.Tilde,
         ascii_hash => Symbol.Hash,
         _ => Symbol.Pipe
     }

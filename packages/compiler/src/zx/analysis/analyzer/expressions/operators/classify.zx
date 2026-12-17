@@ -3,6 +3,8 @@ import { BinaryOperator } from "core/expression_table/kinds"
 export type Input = BinaryOperator
 
 export type Output = {
+    shift: bool,
+    integer_only: bool,
     logical: bool,
     comparison: bool,
     equality: bool
@@ -21,7 +23,22 @@ export default function (in: Input): Output {
         }
     )
 
+    const shift = in == BinaryOperator.ShiftLeft || in == BinaryOperator.ShiftRight
+
+    const integer_only = match in {
+        BinaryOperator.BitAnd => true,
+        BinaryOperator.BitOr => true,
+        BinaryOperator.BitXor => true,
+        BinaryOperator.WrapAdd => true,
+        BinaryOperator.WrapSub => true,
+        BinaryOperator.WrapMul => true,
+        BinaryOperator.SatSub => true,
+        _ => shift
+    }
+
     return {
+        shift,
+        integer_only,
         logical: in == BinaryOperator.LogicalAnd || in == BinaryOperator.LogicalOr,
         comparison: equality || ordered,
         equality

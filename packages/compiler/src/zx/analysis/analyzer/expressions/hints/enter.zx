@@ -80,7 +80,7 @@ export default function (in: Input): Output {
 
     if (node.kind == ExprKind.Unary) {
         return match {
-            node.flag => {
+            node.flag || node.operator == Operator.BitNot => {
                 ...work,
                 frames: work.frames.push(child).value
             },
@@ -102,6 +102,15 @@ export default function (in: Input): Output {
                     operation: Operation.Declared,
                     node: node.first
                 }).value
+            }
+        }
+
+        if (
+            node.operator == Operator.ShiftLeft || node.operator == Operator.ShiftRight
+        ) {
+            return {
+                ...work,
+                frames: work.frames.push(child).value
             }
         }
 

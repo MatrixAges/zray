@@ -1,6 +1,7 @@
 import { Symbol } from "@/zx/frontend/lexer"
 
 import flushExtra from "../../extra_flush"
+import { Operator } from "../prepare"
 import { consume, emit, fail, Phase, FrameKind, ExprKind, node } from "../state"
 import finishBinary from "./finish_binary"
 import groupReturn from "./group_return"
@@ -91,8 +92,11 @@ export default function (in: Input): Output {
             count: lambda ? in.frame.count : 0
         })
 
+        const logical_not =
+            !lambda && !in.frame.flag && in.frame.operator != Operator.BitNot
+
         const condition_terms = match {
-            in.frame.kind == FrameKind.Unary && !in.frame.flag =>
+            logical_not =>
                 in.state.tree.nodes[result].condition_terms,
             _ => 1
         }
@@ -106,10 +110,11 @@ export default function (in: Input): Output {
             }),
             first: result,
             flag: in.frame.flag,
+            operator: in.frame.operator,
             head: flushed.head,
             count: in.frame.count,
             condition_terms: condition_terms,
-            condition_list: !lambda && !in.frame.flag &&
+            condition_list: logical_not &&
                 in.state.tree.nodes[result].condition_list
         }
 

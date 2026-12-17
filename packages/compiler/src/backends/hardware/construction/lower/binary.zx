@@ -272,6 +272,31 @@ export default function (in: Input): Output {
             })
         }
 
+        const unsupported = match op {
+            BinaryOperator.BitAnd => true,
+            BinaryOperator.BitOr => true,
+            BinaryOperator.BitXor => true,
+            BinaryOperator.ShiftLeft => true,
+            BinaryOperator.ShiftRight => true,
+            BinaryOperator.WrapAdd => true,
+            BinaryOperator.WrapSub => true,
+            BinaryOperator.WrapMul => true,
+            BinaryOperator.SatSub => true,
+            _ => false
+        }
+
+        if (unsupported) {
+            return {
+                state: {
+                    ...next_state,
+                    valid: false,
+                    message: "unsupported binary operator in hardware lowering"
+                },
+                value: 0,
+                safe: 0
+            }
+        }
+
         const cmp_op = match {
             op == BinaryOperator.Less && info.signed => Operator.signed_less,
             op == BinaryOperator.Less => Operator.unsigned_less,

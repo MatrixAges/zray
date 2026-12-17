@@ -7,7 +7,9 @@ import {
 import {
     scalar_bool,
     scalar_f64,
+    scalar_i64,
     scalar_string,
+    scalar_u64,
     scalar_u8
 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
@@ -47,6 +49,38 @@ export default function (in: Input): Output {
     const right_kind = in.state.local.expressions.kinds[right_index]
 
     const flags = classify(in.operator)
+
+    if (flags.shift) {
+        const integer = left_type >= scalar_u8 && left_type <= scalar_i64
+        const unsigned = right_type >= scalar_u8 && right_type <= scalar_u64
+
+        if (!integer || !unsigned) {
+            return {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "shift requires an integer left operand and unsigned integer shift amount",
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                },
+                value: 0
+            }
+        }
+
+        return finishBinary({
+            state: in.state,
+            table: in.state.local.expressions,
+            type_id: left_type,
+            operator: in.operator,
+            left: in.left,
+            right: in.right,
+            span: in.span
+        })
+    }
+
     const not_coalesce = in.operator != BinaryOperator.Coalesce
     const mismatch = not_coalesce && !flags.logical && left_type != right_type
 
@@ -84,6 +118,23 @@ export default function (in: Input): Output {
     }
 
     const operand = widen_left ? right_type : left_type
+
+    const integer_operand = operand >= scalar_u8 && operand <= scalar_i64
+
+    if (flags.integer_only && !integer_operand) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "operator requires integer operands",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
 
     const tables = {
         base: in.state.types.context.base,

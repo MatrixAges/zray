@@ -1,10 +1,11 @@
 import append from "core/expression_table/append/binary"
+import { scalar_f64, scalar_i64, scalar_u64, scalar_u8 } from "core/type_table/const"
 
 import { prepare, replace } from "@/zx/analysis/analyzer/iteration/update"
 import { advance } from "@/zx/analysis/analyzer/statements/scopes"
 import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 
-import { decode } from "../../operators"
+import { classify, decode, untypedNumber } from "../../operators"
 import { Phase, Action } from "../model"
 
 import type { Work } from "../model"
@@ -21,6 +22,9 @@ export default function (in: Input): Output {
     const position = work.frames.updates.length - 1
     const frame = work.frames.updates[position]
     const statement = work.source.blocks.statements[frame.statement]
+
+    const operator = decode(statement.operator)
+    const flags = classify(operator)
 
     if (in.action == Action.StateTarget) {
         const state_symbol = work.scopes.frames[work.scopes.frames.length -
@@ -55,8 +59,14 @@ export default function (in: Input): Output {
             state: prepared.state,
             scopes: prepared.scopes,
             node: statement.second,
-            expected: prepared.state.local.expressions
-                .types[target],
+            expected: match {
+                !flags.shift => prepared.state.local.expressions.types[target],
+                untypedNumber({
+                    tree: work.source.tree,
+                    node: statement.second
+                }) => scalar_u8,
+                _ => null
+            },
             phase: Phase.Evaluate,
             frames.updates: updates,
             frames.actions: work.frames.actions.push(Action.StateValue).value
@@ -66,18 +76,24 @@ export default function (in: Input): Output {
     const compound = statement.operator != Operator.None
 
     const type_id = work.state.local.expressions.types[frame.target]
+    const right = work.state.local.expressions.types[work.value]
+    const upper = flags.integer_only ? scalar_i64 : scalar_f64
+    const invalid_target = type_id < scalar_u8 || type_id > upper
+    const invalid_amount = flags.shift && (right < scalar_u8 || right > scalar_u64)
 
-    const condition = (
-        - compound
-        - and (type_id < 2 || type_id > 9)
-    )
+    const invalid = invalid_target || invalid_amount
 
-    if (condition) {
+    if (compound && invalid) {
         return {
             ...work,
             state.diagnostic: {
                 code: "type_mismatch",
-                message: "compound updates require numeric state values",
+                message: match {
+                    flags.shift =>
+                        "shift requires an integer left operand and unsigned integer shift amount",
+                    flags.integer_only => "operator requires integer operands",
+                    _ => "compound updates require numeric state values"
+                },
                 start: statement.span.start,
                 end: statement.span.end
             }
@@ -92,7 +108,7 @@ export default function (in: Input): Output {
                 span_start: statement.span.start,
                 span_end: statement.span.end
             },
-            operator: decode(statement.operator),
+            operator,
             left: frame.target,
             right: work.value
         }),

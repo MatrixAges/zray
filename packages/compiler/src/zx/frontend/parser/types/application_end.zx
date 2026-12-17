@@ -21,7 +21,10 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.control.token.symbol != Symbol.Greater) {
+    if (
+        in.control.token.symbol != Symbol.Greater &&
+            in.control.token.symbol != Symbol.ShiftRight
+    ) {
         return fail({
             state: in,
             code: "syntax",
@@ -50,10 +53,7 @@ export default function (in: Input): Output {
             count: 0
         })
 
-        return consume({
-            state: completed,
-            phase: Phase.Suffix
-        })
+        return finishApplication(completed)
     }
 
     const updated = addItem(in)
@@ -90,6 +90,18 @@ export default function (in: Input): Output {
         head: flushed.head,
         count
     })
+
+    return finishApplication(completed)
+}
+
+function finishApplication(completed: State): State {
+    if (completed.control.token.symbol == Symbol.ShiftRight) {
+        return {
+            ...completed,
+            control.phase: Phase.Suffix,
+            control.pending_greater: true
+        }
+    }
 
     return consume({
         state: completed,

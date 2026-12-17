@@ -25,12 +25,21 @@ export default function (in: Input): Output {
 
             const node = current.tree.nodes[id]
 
+            const numeric_unary = node.flag || node.operator == Operator.BitNot
+
             if (node.kind == ExprKind.Number) {
                 current.untyped = true
-            } else if (node.kind == ExprKind.Unary && node.flag) {
+            } else if (node.kind == ExprKind.Unary && numeric_unary) {
                 current.pending = current.pending.push(node.first).value
             } else if (node.kind == ExprKind.Binary) {
                 const arithmetic = match node.operator {
+                    Operator.BitAnd => true,
+                    Operator.BitOr => true,
+                    Operator.BitXor => true,
+                    Operator.WrapAdd => true,
+                    Operator.WrapSub => true,
+                    Operator.WrapMul => true,
+                    Operator.SatSub => true,
                     Operator.Add => true,
                     Operator.Subtract => true,
                     Operator.Multiply => true,
@@ -39,7 +48,12 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                if (arithmetic) {
+                const shift = node.operator == Operator.ShiftLeft ||
+                    node.operator == Operator.ShiftRight
+
+                if (shift) {
+                    current.pending = current.pending.push(node.first).value
+                } else if (arithmetic) {
                     current.pending =
                         current.pending.push(node.first).value.push(node.second).value
                 } else {

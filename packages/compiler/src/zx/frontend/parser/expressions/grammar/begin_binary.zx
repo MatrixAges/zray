@@ -1,6 +1,6 @@
 import { max_nesting_depth } from "core/const"
 
-import { Family } from "../prepare"
+import { Family, NumericFamily } from "../prepare"
 import { fail, frame, FrameKind } from "../state"
 import primary from "./primary"
 
@@ -28,11 +28,17 @@ export default function (in: Input): Output {
         minimum: in.control.minimum,
         allow_lambda: in.control.allow_lambda,
         reset_family: in.control.fresh_family,
-        family: in.control.family
+        family: in.control.family,
+        numeric_family: in.control.numeric_family
     }
 
     const depth = in.control.depth + 1
     const family = in.control.fresh_family ? Family.None : in.control.family
+
+    const numeric_family = match {
+        in.control.fresh_family => NumericFamily.None,
+        _ => in.control.numeric_family
+    }
 
     const frames = in.frames.push(continuation).value
 
@@ -44,7 +50,8 @@ export default function (in: Input): Output {
         control: {
             ...in.control,
             depth,
-            family
+            family,
+            numeric_family
         }
     })
 }

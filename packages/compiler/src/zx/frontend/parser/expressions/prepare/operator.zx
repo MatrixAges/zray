@@ -1,6 +1,6 @@
 import { Symbol } from "@/zx/frontend/lexer"
 
-import { Operator, Family } from "./model"
+import { Operator, Family, NumericFamily } from "./model"
 
 import type { Binary } from "./model"
 
@@ -13,82 +13,152 @@ export default function (in: Input): Output {
         Symbol.Pipeline => {
             operator: Operator.Pipeline,
             precedence: 0,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
         },
         Symbol.Coalesce => {
             operator: Operator.Coalesce,
             precedence: 1,
-            family: Family.Coalesce
+            family: Family.Coalesce,
+            numeric_family: NumericFamily.None
         },
         Symbol.Or => {
             operator: Operator.Or,
             precedence: 2,
-            family: Family.Logical
+            family: Family.Logical,
+            numeric_family: NumericFamily.None
         },
         Symbol.And => {
             operator: Operator.And,
             precedence: 3,
-            family: Family.Logical
+            family: Family.Logical,
+            numeric_family: NumericFamily.None
         },
         Symbol.Equal => {
             operator: Operator.Equal,
             precedence: 4,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
         },
         Symbol.NotEqual => {
             operator: Operator.NotEqual,
             precedence: 4,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
         },
         Symbol.Less => {
             operator: Operator.Less,
             precedence: 5,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
         },
         Symbol.LessEqual => {
             operator: Operator.LessEqual,
             precedence: 5,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
         },
         Symbol.Greater => {
             operator: Operator.Greater,
             precedence: 5,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
         },
         Symbol.GreaterEqual => {
             operator: Operator.GreaterEqual,
             precedence: 5,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
+        },
+        Symbol.Pipe => {
+            operator: Operator.BitOr,
+            precedence: 6,
+            family: Family.None,
+            numeric_family: NumericFamily.Bitwise
+        },
+        Symbol.Caret => {
+            operator: Operator.BitXor,
+            precedence: 7,
+            family: Family.None,
+            numeric_family: NumericFamily.Bitwise
+        },
+        Symbol.Ampersand => {
+            operator: Operator.BitAnd,
+            precedence: 8,
+            family: Family.None,
+            numeric_family: NumericFamily.Bitwise
+        },
+        Symbol.ShiftLeft => {
+            operator: Operator.ShiftLeft,
+            precedence: 9,
+            family: Family.None,
+            numeric_family: NumericFamily.Bitwise
+        },
+        Symbol.ShiftRight => {
+            operator: Operator.ShiftRight,
+            precedence: 9,
+            family: Family.None,
+            numeric_family: NumericFamily.Bitwise
         },
         Symbol.Plus => {
             operator: Operator.Add,
-            precedence: 6,
-            family: Family.None
+            precedence: 10,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
         },
         Symbol.Minus => {
             operator: Operator.Subtract,
-            precedence: 6,
-            family: Family.None
+            precedence: 10,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
+        },
+        Symbol.WrapAdd => {
+            operator: Operator.WrapAdd,
+            precedence: 10,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
+        },
+        Symbol.WrapSub => {
+            operator: Operator.WrapSub,
+            precedence: 10,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
+        },
+        Symbol.SatSub => {
+            operator: Operator.SatSub,
+            precedence: 10,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
         },
         Symbol.Star => {
             operator: Operator.Multiply,
-            precedence: 7,
-            family: Family.None
+            precedence: 11,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
         },
         Symbol.Slash => {
             operator: Operator.Divide,
-            precedence: 7,
-            family: Family.None
+            precedence: 11,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
         },
         Symbol.Percent => {
             operator: Operator.Remainder,
-            precedence: 7,
-            family: Family.None
+            precedence: 11,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
+        },
+        Symbol.WrapMul => {
+            operator: Operator.WrapMul,
+            precedence: 11,
+            family: Family.None,
+            numeric_family: NumericFamily.Arithmetic
         },
         _ => {
             operator: Operator.None,
             precedence: 0,
-            family: Family.None
+            family: Family.None,
+            numeric_family: NumericFamily.None
         }
     }
 }

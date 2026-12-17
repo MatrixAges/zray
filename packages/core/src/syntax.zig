@@ -32,6 +32,15 @@ pub const Operator = enum {
     greater_equal,
     logical_and,
     logical_or,
+    bit_or,
+    bit_xor,
+    bit_and,
+    shift_left,
+    shift_right,
+    wrap_add,
+    wrap_sub,
+    sat_sub,
+    wrap_mul,
     pub fn parse(text: []const u8) ?Operator {
         for (operators) |rule| {
             if (std.mem.eql(u8, text, rule.spelling)) return rule.operator;
@@ -60,14 +69,25 @@ pub const operators = [_]OperatorRule{
     .{ .operator = .less_equal, .spelling = "<=", .precedence = 5 },
     .{ .operator = .greater, .spelling = ">", .precedence = 5 },
     .{ .operator = .greater_equal, .spelling = ">=", .precedence = 5 },
-    .{ .operator = .add, .spelling = "+", .precedence = 6 },
-    .{ .operator = .subtract, .spelling = "-", .precedence = 6 },
-    .{ .operator = .multiply, .spelling = "*", .precedence = 7 },
-    .{ .operator = .divide, .spelling = "/", .precedence = 7 },
-    .{ .operator = .remainder, .spelling = "%", .precedence = 7 },
+    .{ .operator = .bit_or, .spelling = "|", .precedence = 6 },
+    .{ .operator = .bit_xor, .spelling = "^", .precedence = 7 },
+    .{ .operator = .bit_and, .spelling = "&", .precedence = 8 },
+    .{ .operator = .shift_left, .spelling = "<<", .precedence = 9 },
+    .{ .operator = .shift_right, .spelling = ">>", .precedence = 9 },
+    .{ .operator = .add, .spelling = "+", .precedence = 10 },
+    .{ .operator = .subtract, .spelling = "-", .precedence = 10 },
+    .{ .operator = .wrap_add, .spelling = "+%", .precedence = 10 },
+    .{ .operator = .wrap_sub, .spelling = "-%", .precedence = 10 },
+    .{ .operator = .sat_sub, .spelling = "-|", .precedence = 10 },
+    .{ .operator = .multiply, .spelling = "*", .precedence = 11 },
+    .{ .operator = .divide, .spelling = "/", .precedence = 11 },
+    .{ .operator = .remainder, .spelling = "%", .precedence = 11 },
+    .{ .operator = .wrap_mul, .spelling = "*%", .precedence = 11 },
 };
 
 comptime {
+    @setEvalBranchQuota(3000);
+
     for (std.enums.values(Operator)) |operator| {
         var count: usize = 0;
 
