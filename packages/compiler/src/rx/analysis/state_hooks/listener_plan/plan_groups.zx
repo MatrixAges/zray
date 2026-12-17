@@ -1,0 +1,101 @@
+import type {
+    GroupPlan,
+    PlanGroupsInput as Input,
+    PlanGroupsOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    const index: Map<string, u64> = Map.empty()
+    const groups: GroupPlan[] = []
+    const listener_group: u64[] = []
+    const listener_slot: u64[] = []
+
+    const plan = loop({
+        row: 0,
+        ok: true,
+        index,
+        groups,
+        listener_group,
+        listener_slot
+    }, {
+        while: st => st.ok && st.row < in.trigger_keys.length,
+        next: st => {
+            const key = in.trigger_keys[st.row]
+            const payload = in.payload_types[st.row]
+            const found = st.index.get(key)
+
+            if (found.isNull) {
+                const id = st.groups.length
+
+                st.index = st.index.set(key, id).value
+                st.groups = st.groups.push({
+                    key,
+                    event_name: in.event_names[st.row],
+                    payload_type: payload,
+                    member_count: 1
+                }).value
+
+                st.listener_group = st.listener_group.push(id).value
+                st.listener_slot = st.listener_slot.push(0).value
+            } else {
+                const id: u64 = found
+                const group = st.groups[id]
+                const previous = group.payload_type
+
+                const conflict = match {
+                    previous.isNotNull && payload.isNotNull => previous != payload,
+                    _ => false
+                }
+
+                if (conflict) {
+                    st.ok = false
+                } else {
+                    st.listener_group = st.listener_group.push(id).value
+                    st.listener_slot = st.listener_slot.push(group.member_count).value
+
+                    st.groups[id] = {
+                        key,
+                        event_name: group.event_name,
+                        payload_type: previous.isNull ? payload : previous,
+                        member_count: group.member_count + 1
+                    }
+                }
+            }
+
+            if (st.ok) {
+                st.row += 1
+            }
+        }
+    })
+
+    if (!plan.ok) {
+        return {
+            ok: false,
+            conflict_listener: plan.row,
+            groups: [],
+            listener_group: [],
+            listener_slot: [],
+            resolved_payload_types: []
+        }
+    }
+
+    const resolved: u32?[] = []
+
+    const resolved_payload_types = loop(resolved, {
+        while: values => values.length < plan.listener_group.length,
+        next: values => {
+            const id = plan.listener_group[values.length]
+
+            values = values.push(plan.groups[id].payload_type).value
+        }
+    })
+
+    return {
+        ok: true,
+        conflict_listener: 0,
+        groups: plan.groups,
+        listener_group: plan.listener_group,
+        listener_slot: plan.listener_slot,
+        resolved_payload_types
+    }
+}

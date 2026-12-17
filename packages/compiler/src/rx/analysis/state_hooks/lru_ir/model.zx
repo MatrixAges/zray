@@ -5,7 +5,17 @@ import type { Symbols } from "core/symbol_table/model"
 export enum LruIrOp {
     Initial,
     Upsert,
-    Touch
+    Touch,
+    MemoInitial,
+    WrapValue
+}
+
+export type WrapValueInput = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32,
+    wrapper_type: u32
 }
 
 export type Input = {
@@ -20,7 +30,8 @@ export type Input = {
     push_order_ret_type: u32,
     filter_loop_type: u32,
     input_type: u32,
-    capacity: u64
+    capacity: u64,
+    wrap?: WrapValueInput
 }
 
 export type Output = {

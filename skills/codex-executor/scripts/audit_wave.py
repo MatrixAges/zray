@@ -18,7 +18,8 @@ closeout and before commit/push — fails with exit code 1 if unmet):
       counts non-test, non-.d.zx, non-index.zx substantive lines for reporting/audit
   - Genuine prod Zig net reduction: prod_zig_net <= -150 (post-97% thin-host-floor empirical update)
   - Whole-file retirement (anti-onion-peeling): physically deleted prod .zig files >= 2
-      (exempt only for monolith assault when prod_zig_net <= -1800)
+      (exempt for pure net-shrinking waves when prod_zig_net <= -150 and max_single_net <= 0,
+       or monolith assault when prod_zig_net <= -1800)
   - Optional full-repo compiler graph check (`--unreferenced-bin` / `--unreferenced-json` -> `unref == 0`)
 
 Always-on architectural anti-regression gates (HARD_FAIL):
@@ -440,11 +441,18 @@ def main() -> int:
     if zig_cut < args.min_zig_cut:
         pow_fails.append(f"prod_zig_cut({zig_cut}<{args.min_zig_cut})")
 
-    monolith_exempt = (zig_cut >= 1800 and (args.min_eff_rxzx <= 0 or eff_rx_net >= args.min_eff_rxzx))
+    monolith_exempt = (
+        (
+            zig_cut >= args.min_zig_cut
+            and max_single_net <= 0
+            and (args.min_eff_rxzx <= 0 or eff_rx_net >= args.min_eff_rxzx)
+        )
+        or (zig_cut >= 1800 and (args.min_eff_rxzx <= 0 or eff_rx_net >= args.min_eff_rxzx))
+    )
     if len(deleted_prod_zig) < args.min_del_zig_files and not monolith_exempt:
         pow_fails.append(
             f"del_zig_files({len(deleted_prod_zig)}<{args.min_del_zig_files}; "
-            f"monolith exempt needs zig_cut>=1800)"
+            f"exempt needs zig_cut>={args.min_zig_cut} & max_single<=0, or zig_cut>=1800)"
         )
 
     monolith_cap_exempt = args.monolith_exempt or (

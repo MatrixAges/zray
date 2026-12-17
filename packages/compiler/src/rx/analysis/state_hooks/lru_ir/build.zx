@@ -1,7 +1,9 @@
 import buildInitial from "./initial"
+import memoInitial from "./memo_initial"
 import { LruIrOp } from "./model"
 import buildTouch from "./touch"
 import buildUpsert from "./upsert"
+import wrapValue from "./wrap_value"
 
 import type { Input as In, Output as Out } from "./model"
 
@@ -10,13 +12,11 @@ export type Input = In
 export type Output = Out
 
 export default function (in: Input): Output {
-    if (in.op == LruIrOp.Upsert) {
-        return buildUpsert(in)
+    return match in.op {
+        LruIrOp.Initial => buildInitial(in),
+        LruIrOp.Upsert => buildUpsert(in),
+        LruIrOp.Touch => buildTouch(in),
+        LruIrOp.MemoInitial => memoInitial(in),
+        _ => wrapValue(in.wrap)
     }
-
-    if (in.op == LruIrOp.Touch) {
-        return buildTouch(in)
-    }
-
-    return buildInitial(in)
 }

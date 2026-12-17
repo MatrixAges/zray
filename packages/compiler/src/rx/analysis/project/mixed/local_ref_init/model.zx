@@ -42,10 +42,22 @@ export type CheckMemoRequest = Calls & {
     fn_has_stores_or_contracts: bool[]
 }
 
+export type CheckTypeRequest = {
+    mode: u8,
+    type_id: u32,
+    kinds: u8[],
+    first: u32[],
+    second: u32[],
+    children: u32[],
+    field_types: u32[],
+    member_names: string[]
+}
+
 export enum Request {
     ResolveType(ResolveTypeRequest),
     CheckInit(CheckInitRequest),
-    CheckMemo(CheckMemoRequest)
+    CheckMemo(CheckMemoRequest),
+    CheckType(CheckTypeRequest)
 }
 
 export enum Response {

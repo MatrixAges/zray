@@ -2,7 +2,7 @@
 
 > **上位规范**：[自举完成标准](../rules/自举完成标准.md) · [工程执行与自举迁移方法](../WAY.md) · [分包自举计划总览](自举执行计划/README.md) · [越界写法治理清单](自举执行计划/越界写法治理清单.md) · [已完成任务归档](archive/todos.md) · [Carbon 诊断清单（已全量归档）](archive/todos_diagnosis.md)
 > **使用说明**：本清单仅记录终局自举的待完成任务、前置依赖、保留边界与任务状态（`[ ]`），已完成条目定期归档至 [已完成任务归档](archive/todos.md)，不记录波次编号、执行流水账或验收日志（执行档案见 [自举执行计划](自举执行计划/README.md)）；发现任务不合理或边界调整时直接修改对应条目，完成后勾选 `[x]` 并在整理时移入归档。
-> **终局薄宿主边界实证结论**：经对 `cli`（5.7kL）、`genz` 非 `uniqueness` 子目录（6.1kL）、`zx/modules` + `zx/ir`（8.5kL）、`rx/analysis/project/{mixed,history,constraints,source_graph}`（3.1kL）、`backends/zig` + `library` + `hardware`（3.9kL）及 `zx/frontend` + `zx/analysis`（2.8kL）合计 ~30,000L 现存生产 `.zig` 的实证盘点，上述域中 **97%+ 纯业务逻辑已全部自举至 RX/ZX**，余留代码主要为 FFI 列借用、`ArenaAllocator`/线程调度/`comptime` 类型反射及 OS/I/O 薄宿主接口。后续推进应聚焦架构级 `<Store>`/宿主收口、可整文件物理删除的高内聚切口及端到端 `zray -> bin` 100x 冷耗时与峰值 RSS 优化（门禁实证门槛 `PROD_ZIG_NET <= -150` + `DELETED_PROD_ZIG >= 2`）。
+> **终局薄宿主边界实证结论**：经对 `cli`（5.7kL）、`genz` 非 `uniqueness` 子目录（6.1kL）、`zx/modules` + `zx/ir`（8.5kL）、`rx/analysis/project/{mixed,history,constraints,source_graph}`（3.1kL）、`backends/zig` + `library` + `hardware`（3.9kL）及 `zx/frontend` + `zx/analysis`（2.8kL）合计 ~30,000L 现存生产 `.zig` 的实证盘点，上述域中 **97%+ 纯业务逻辑已全部自举至 RX/ZX**，余留代码主要为 FFI 列借用、`ArenaAllocator`/线程调度/`comptime` 类型反射及 OS/I/O 薄宿主接口。后续推进应聚焦架构级 `<Store>`/宿主收口、可整文件物理删除的高内聚切口及端到端 `zray -> bin` 100x 冷耗时与峰值 RSS 优化（门禁实证门槛 `PROD_ZIG_NET <= -150` + `DELETED_PROD_ZIG >= 2`，其中单文件 `MAX_SINGLE <= 0` 纯净瘦身或单波 `<= -1,800` 可豁免删文件数）。
 
 ---
 
@@ -279,7 +279,7 @@ flowchart TD
         - [ ] **轨道 `SH4-F`：`rx/analysis/project/constraints.zig`（1,180L）全面自举清零（OWNS: `packages/compiler/src/rx/analysis/project/constraints*`）**
             - [ ] 进一步剥离 `constraints.zig` 剩余属性打包与宿主胶水并视入口收敛情况 `git rm constraints.zig`（已物理删除 `rx/analysis/project/contracts.zig` `-150L`，将合约解析 `contracts/resolve`、Store 字段类型解析 `store/type/resolve_fields` 与推理输入准备 `constraints/infer/prepare/*` 接入 `RxExecuteInference`，退役 `rx/analysis/facade` 11 项死/冗余操作，再减 `constraints.zig` `-134L`）
         - [ ] **轨道 `SH4-G`：`rx/analysis/project/mixed/`（`ahead`/`reuse`）与 `rx/analysis/` 剩余 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/project/{mixed,*}`）**
-            - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`（已将 `mixed/local_ref_sites.zig` 与 `store/resolve_refs.zig` 迁入纯 RX/ZX 经现有外观接入并物理删除 `-165L`；已物理删除废弃 `.store.rx` 目录 `store/{initializer,prepare,layout,type}` 与 `store/initializer.zig` `-157L` 并迁出 `collectAppStateAliases` 至 `store/app_state_aliases/` 纯 RX/ZX，净减 `registry.zig` `-52L`）
+            - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`（已将 `mixed/local_ref_sites.zig` 与 `store/resolve_refs.zig` 迁入纯 RX/ZX 经现有外观接入并物理删除 `-165L`；已物理删除废弃 `.store.rx` 目录 `store/{initializer,prepare,layout,type}` 与 `store/initializer.zig` `-157L` 并迁出 `collectAppStateAliases` 至 `store/app_state_aliases/` 纯 RX/ZX，净减 `registry.zig` `-52L`；已迁出 `mixed/local_states.zig` 类型合法性与可比较性检查、`buildMemoInitialProgram`/`wrapInValueObject` IR 构造至 `local_ref_init/` 与 `lru_ir/` 减 `-126L`，并迁出 `mixed/listeners.zig` 分组规划与分发表合并至 `listener_plan/` 减 `-36L`）
 
     - [ ] **`SH-4.4`：`compiler/src/backends/zig/` 代码生成后端自举（并行组：2 轨并行，前置：`SH-2.3` `[x]` + `SH-3.3` `[x]`）**
         - 执行条件：`genz` 与 `zx/modules` 均已清零，此时后端 2,916L（`modules.zig` 936L、`library.zig` 884L、`cache.zig` 730L、`output.zig` 366L）可端到端退为纯 RX/ZX 编排 + 极薄并发/磁盘原语。

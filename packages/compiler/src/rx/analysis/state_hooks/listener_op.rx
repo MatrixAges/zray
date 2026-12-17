@@ -52,5 +52,17 @@
                 value={ListenerOp.Response.WrapTx($ctx.listener_tx_wrap_ir)}
             />
         </Case>
+
+        <Case value={ListenerOp.Request.PlanGroups}>
+            <Call fn="listener_plan/plan_groups" in={$in.PlanGroups} />
+
+            <Return value={ListenerOp.Response.PlanGroups($ctx.plan_groups)} />
+        </Case>
+
+        <Case value={ListenerOp.Request.FinalizeGroup}>
+            <Call fn="listener_plan/finalize_group" in={$in.FinalizeGroup} />
+
+            <Return value={ListenerOp.Response.FinalizeGroup($ctx.finalize_group)} />
+        </Case>
     </Switch>
 </Module>

@@ -1,0 +1,50 @@
+import { type_id_void } from "core/const"
+import emptyControl from "core/control_table/empty"
+import emptyLiteral from "core/expression_table/append/empty"
+import objectExpr from "core/expression_table/append/object"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import finishIr from "./finish"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const env = symbolAppend({
+        table: {
+            names: [],
+            types: [],
+            span_start: [],
+            span_end: [],
+            ownership: []
+        },
+        name: "@environment",
+        type_id: type_id_void,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const entry = emptyLiteral({
+        table: emptyExpressions(),
+        metadata: { type_id: in.entry_type, span_start: 0, span_end: 0 },
+        optional: true
+    })
+
+    const obj = objectExpr({
+        table: entry.table,
+        metadata: { type_id: in.slice_type, span_start: 0, span_end: 0 },
+        indices: [0],
+        values: [entry.id],
+        evaluation: []
+    })
+
+    return finishIr({
+        syms: env.table,
+        exprs: obj.table,
+        ctrl: emptyControl(),
+        result_expr: obj.id,
+        output_type: in.slice_type
+    })
+}

@@ -17,8 +17,6 @@ const ListenerInfo = struct {
     def_idx: usize,
     owner_row: usize,
     lst: *const AppState.StateListener,
-    trigger_key: []const u8,
-    event_name: ?[]const u8,
     payload_type: ?zx.ir.TypeId,
     takes_payload: bool,
     full_source: []const u8,
@@ -38,9 +36,8 @@ const DispatchGroup = struct {
     key: []const u8,
     event_name: ?[]const u8,
     payload_type: ?zx.ir.TypeId,
-    indices: std.ArrayList(usize) = .empty,
-    callees: []?CompiledCallee = &.{},
-    remaining: usize = 0,
+    callees: []CompiledCallee,
+    remaining: usize,
 };
 
 pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source) State.Error!void {
@@ -60,6 +57,9 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
 
     const temp = arena.allocator();
     const infos = try temp.alloc(ListenerInfo, total);
+    const trigger_keys = try temp.alloc([]const u8, total);
+    const event_names = try temp.alloc(?[]const u8, total);
+    const payload_types = try temp.alloc(?u32, total);
     var pos: usize = 0;
 
     for (state.definitions, 0..) |def, def_idx| {
@@ -70,14 +70,15 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
             const built = try parseAndBuildListenerAst(state, temp, lst, target.payload_type);
             const bindings = try collectListenerImports(state, cache, sources, temp, def_idx, owner_row, lst, &built.scanned);
             const outbound = try scanTriggers(temp, lst, &built.program, bindings, built.state_identities);
+            trigger_keys[pos] = target.trigger_key;
+            event_names[pos] = target.event_name;
+            payload_types[pos] = if (target.payload_type) |pt| @backingInt(pt) else null;
 
             infos[pos] = .{
                 .def_idx = def_idx,
                 .owner_row = owner_row,
                 .lst = lst,
-                .trigger_key = target.trigger_key,
-                .event_name = target.event_name,
-                .payload_type = target.payload_type,
+                .payload_type = null,
                 .takes_payload = target.payload_type != null and lst.param_name != null,
                 .full_source = built.full_source,
                 .program = built.program,
@@ -90,43 +91,35 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
         }
     }
 
-    var groups: std.ArrayList(DispatchGroup) = .empty;
-    var key_map: std.StringHashMapUnmanaged(usize) = .{};
+    const plan = (try execOp(temp, "PlanGroups", .{
+        .trigger_keys = trigger_keys,
+        .event_names = event_names,
+        .payload_types = payload_types,
+    })).PlanGroups;
 
-    for (infos, 0..) |*info, idx| {
-        if (key_map.get(info.trigger_key)) |g_idx| {
-            const grp = &groups.items[g_idx];
+    if (!plan.ok) {
+        const bad = infos[@intCast(plan.conflict_listener)];
 
-            if (!compatiblePayloads(grp.payload_type, info.payload_type)) {
-                return state.reject(info.lst.location, "contract", "conflicting payload types on listeners for the same target");
-            }
-
-            if (grp.payload_type == null and info.payload_type != null) grp.payload_type = info.payload_type;
-            try grp.indices.append(temp, idx);
-
-            grp.remaining += 1;
-        } else {
-            const g_idx = groups.items.len;
-
-            try groups.append(temp, .{ .key = info.trigger_key, .event_name = info.event_name, .payload_type = info.payload_type, .remaining = 1 });
-            try groups.items[g_idx].indices.append(temp, idx);
-            try key_map.put(temp, info.trigger_key, g_idx);
-        }
+        return state.reject(bad.lst.location, "contract", "conflicting payload types on listeners for the same target");
     }
 
-    for (groups.items) |*grp| {
-        grp.callees = try temp.alloc(?CompiledCallee, grp.indices.items.len);
+    const groups = try temp.alloc(DispatchGroup, plan.groups.len);
 
-        @memset(grp.callees, null);
-
-        for (grp.indices.items) |idx| {
-            if (grp.payload_type != null and infos[idx].payload_type == null) {
-                infos[idx].payload_type = grp.payload_type;
-            }
-        }
+    for (groups, plan.groups) |*grp, group| {
+        grp.* = .{
+            .key = group.key,
+            .event_name = group.event_name,
+            .payload_type = if (group.payload_type) |pt| @fromBackingInt(pt) else null,
+            .callees = try temp.alloc(CompiledCallee, @intCast(group.member_count)),
+            .remaining = @intCast(group.member_count),
+        };
     }
 
-    const cycle_res = try checkCycles(temp, infos);
+    for (infos, plan.resolved_payload_types) |*info, payload| {
+        info.payload_type = if (payload) |pt| @fromBackingInt(pt) else null;
+    }
+
+    const cycle_res = try checkCycles(temp, infos, trigger_keys);
 
     if (!cycle_res.ok) {
         const bad = infos[@intCast(cycle_res.cycle_listener)];
@@ -154,13 +147,10 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
         const idx: usize = @intCast(raw_idx);
         const info = &infos[idx];
         const compiled = try compileOneListener(state, cache, temp, info);
-        const grp = &groups.items[key_map.get(info.trigger_key).?];
+        const grp = &groups[@intCast(plan.listener_group[idx])];
 
-        const slot_in_grp = for (grp.indices.items, 0..) |member_idx, k| {
-            if (member_idx == idx) break k;
-        } else unreachable;
+        grp.callees[@intCast(plan.listener_slot[idx])] = compiled;
 
-        grp.callees[slot_in_grp] = compiled;
         grp.remaining -= 1;
 
         if (grp.remaining == 0) {
@@ -181,8 +171,8 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_r
 
     if (lst.target_kind == .event_name) {
         return .{
-            .trigger_key = try state.allocator.dupe(u8, try std.fmt.allocPrint(temp, "event::{s}", .{lst.target_root})),
-            .event_name = try state.allocator.dupe(u8, lst.target_root),
+            .trigger_key = try std.fmt.allocPrint(temp, "event::{s}", .{lst.target_root}),
+            .event_name = lst.target_root,
             .payload_type = explicit_pt,
         };
     }
@@ -200,7 +190,7 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_r
         const pt = try unifyTargetPayload(state, lst.location, explicit_pt, red.payload_type, lst.param_name != null);
 
         return .{
-            .trigger_key = try state.allocator.dupe(u8, try std.fmt.allocPrint(temp, "action::{s}::{s}", .{ slice.identity, red.name })),
+            .trigger_key = try std.fmt.allocPrint(temp, "action::{s}::{s}", .{ slice.identity, red.name }),
             .event_name = null,
             .payload_type = pt,
         };
@@ -215,7 +205,7 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_r
     const pt = try unifyTargetPayload(state, lst.location, explicit_pt, act.payload_type, lst.param_name != null);
 
     return .{
-        .trigger_key = try state.allocator.dupe(u8, try std.fmt.allocPrint(temp, "event::{s}", .{act.action_type})),
+        .trigger_key = try std.fmt.allocPrint(temp, "event::{s}", .{act.action_type}),
         .event_name = null,
         .payload_type = pt,
     };
@@ -239,12 +229,6 @@ fn unifyTargetPayload(state: *State, loc: rx.ast.Location, explicit_pt: ?zx.ir.T
     }
 
     return target_pt;
-}
-
-fn compatiblePayloads(a: ?zx.ir.TypeId, b: ?zx.ir.TypeId) bool {
-    if (a == null or b == null) return true;
-
-    return @backingInt(a.?) == @backingInt(b.?);
 }
 
 fn resolveTargetDef(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_row: usize, lst: *const AppState.StateListener) State.Error!*const @import("../../store.zig").Definition {
@@ -702,15 +686,13 @@ fn scanTriggers(temp: std.mem.Allocator, lst: *const AppState.StateListener, pro
     })).ScanTriggers;
 }
 
-fn checkCycles(temp: std.mem.Allocator, infos: []const ListenerInfo) State.Error!@FieldType(op_rule.ValueOutput, "CheckCycles") {
-    const tkeys = try temp.alloc([]const u8, infos.len);
+fn checkCycles(temp: std.mem.Allocator, infos: []const ListenerInfo, trigger_keys: []const []const u8) State.Error!@FieldType(op_rule.ValueOutput, "CheckCycles") {
     const names = try temp.alloc([]const u8, infos.len);
     const out_first = try temp.alloc(u64, infos.len);
     const out_count = try temp.alloc(u64, infos.len);
     var flat_keys: std.ArrayList([]const u8) = .empty;
 
     for (infos, 0..) |info, k| {
-        tkeys[k] = info.trigger_key;
         names[k] = info.lst.name;
         out_first[k] = flat_keys.items.len;
         out_count[k] = info.outbound.len;
@@ -719,7 +701,7 @@ fn checkCycles(temp: std.mem.Allocator, infos: []const ListenerInfo) State.Error
     }
 
     return (try execOp(temp, "CheckCycles", .{
-        .trigger_keys = tkeys,
+        .trigger_keys = trigger_keys,
         .outbound_first = out_first,
         .outbound_count = out_count,
         .outbound_keys = flat_keys.items,
@@ -784,83 +766,65 @@ fn compileOneListener(state: *State, cache: *frontend.project.ParseCache, temp: 
     };
 }
 
+fn dupeStrings(alloc: std.mem.Allocator, values: []const []const u8) ![][]const u8 {
+    const owned = try alloc.alloc([]const u8, values.len);
+
+    for (owned, values) |*dest, value| dest.* = try alloc.dupe(u8, value);
+
+    return owned;
+}
+
 fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGroup, has_app_store: bool, first_store_path: ?[]const u8, first_store_type: zx.ir.TypeId) State.Error!void {
     const alloc = state.allocator;
     const void_type = frontend.types.scalarId(.void);
     const in_type = grp.payload_type orelse void_type;
     const input_void = grp.payload_type == null;
+    const callee_ids = try temp.alloc(u32, grp.callees.len);
+    const callee_takes = try temp.alloc(bool, grp.callees.len);
+    const first = try temp.alloc(u32, grp.callees.len);
+    const counts = try temp.alloc(u32, grp.callees.len);
     var paths: std.ArrayList([]const u8) = .empty;
     var types: std.ArrayList(u32) = .empty;
     var readable: std.ArrayList(bool) = .empty;
     var writable: std.ArrayList(bool) = .empty;
 
-    for (grp.callees) |maybe_c| {
-        const c = maybe_c.?;
-
-        for (c.stores.paths, c.stores.types, c.stores.readable, c.stores.writable) |p, t, r, w| {
-            if (for (paths.items, 0..) |ep, k| {
-                if (std.mem.eql(u8, ep, p)) break k;
-            } else null) |k| {
-                readable.items[k] = readable.items[k] or r;
-                writable.items[k] = writable.items[k] or w;
-            } else {
-                try paths.append(alloc, try alloc.dupe(u8, p));
-                try types.append(alloc, t);
-                try readable.append(alloc, r);
-                try writable.append(alloc, w);
-            }
-        }
-    }
-
-    const handles = try alloc.alloc([]const u8, paths.items.len);
-
-    for (handles, 0..) |*h, k| h.* = try std.fmt.allocPrint(alloc, "__zx_listener_{d}", .{k});
-
-    const combined_stores: zx.ir.StoreTable = .{
-        .paths = try paths.toOwnedSlice(alloc),
-        .handles = handles,
-        .types = try types.toOwnedSlice(alloc),
-        .readable = try readable.toOwnedSlice(alloc),
-        .writable = try writable.toOwnedSlice(alloc),
-    };
-
-    const callee_ids = try temp.alloc(u32, grp.callees.len);
-    const callee_takes = try temp.alloc(bool, grp.callees.len);
-    const slot_first = try temp.alloc(u32, grp.callees.len);
-    const slot_count = try temp.alloc(u32, grp.callees.len);
-    var flat_slots: std.ArrayList(u32) = .empty;
-
-    for (grp.callees, 0..) |maybe_c, k| {
-        const c = maybe_c.?;
-
+    for (grp.callees, 0..) |c, k| {
         callee_ids[k] = c.fn_id;
         callee_takes[k] = c.takes_payload;
-        slot_first[k] = @intCast(flat_slots.items.len);
-        slot_count[k] = @intCast(c.stores.paths.len);
+        first[k] = @intCast(paths.items.len);
+        counts[k] = @intCast(c.stores.paths.len);
 
-        for (c.stores.paths) |cp| {
-            const slot_idx = for (combined_stores.paths, 0..) |ap, ai| {
-                if (std.mem.eql(u8, ap, cp)) break ai;
-            } else unreachable;
-
-            try flat_slots.append(temp, @intCast(slot_idx));
-        }
+        try paths.appendSlice(temp, c.stores.paths);
+        try types.appendSlice(temp, c.stores.types);
+        try readable.appendSlice(temp, c.stores.readable);
+        try writable.appendSlice(temp, c.stores.writable);
     }
 
-    const ir_res = (try execOp(temp, "BuildDispatchIr", .{
+    const result = (try execOp(temp, "FinalizeGroup", .{
         .input_type = @backingInt(in_type),
         .input_void = input_void,
         .callee_fn_ids = callee_ids,
         .callee_takes_payload = callee_takes,
-        .slot_first = slot_first,
-        .slot_count = slot_count,
-        .slot_indices = flat_slots.items,
-    })).BuildDispatchIr;
+        .callee_store_first = first,
+        .callee_store_count = counts,
+        .store_paths = paths.items,
+        .store_types = types.items,
+        .store_readable = readable.items,
+        .store_writable = writable.items,
+    })).FinalizeGroup;
+
+    const combined_stores: zx.ir.StoreTable = .{
+        .paths = try dupeStrings(alloc, result.store_paths),
+        .handles = try dupeStrings(alloc, result.store_handles),
+        .types = try alloc.dupe(u32, result.store_types),
+        .readable = try alloc.dupe(bool, result.store_readable),
+        .writable = try alloc.dupe(bool, result.store_writable),
+    };
 
     const disp_name = try std.fmt.allocPrint(alloc, "__zx_lst_disp::{s}", .{grp.key});
     var disp_loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-    try EffectHooks.linkSyntheticProgramPub(temp, state, disp_name, in_type, void_type, .orchestration, combined_stores, &.{}, &.{}, ir_res, .{ .value = disp_loaded.destination() });
+    try EffectHooks.linkSyntheticProgramPub(temp, state, disp_name, in_type, void_type, .orchestration, combined_stores, &.{}, &.{}, result.ir, .{ .value = disp_loaded.destination() });
 
     const dispatch_fn_id = disp_loaded.function.?;
     var defer_fn_id = dispatch_fn_id;
@@ -870,12 +834,12 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
         defer_stores = if (combined_stores.count() > 0) blk: {
             const d_handles = try alloc.dupe([]const u8, combined_stores.handles);
 
-            d_handles[0] = "__zx_eff_defer_lst";
+            d_handles[0] = try alloc.dupe(u8, "__zx_eff_defer_lst");
 
             break :blk .{ .paths = combined_stores.paths, .handles = d_handles, .types = combined_stores.types, .readable = combined_stores.readable, .writable = combined_stores.writable };
         } else .{
-            .paths = try alloc.dupe([]const u8, &.{first_store_path.?}),
-            .handles = try alloc.dupe([]const u8, &.{"__zx_eff_defer_lst"}),
+            .paths = try dupeStrings(alloc, &.{first_store_path.?}),
+            .handles = try dupeStrings(alloc, &.{"__zx_eff_defer_lst"}),
             .types = try alloc.dupe(u32, &.{@backingInt(first_store_type)}),
             .readable = try alloc.dupe(bool, &.{false}),
             .writable = try alloc.dupe(bool, &.{false}),
@@ -916,7 +880,7 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
         .dispatch_fn_id = @fromBackingInt(dispatch_fn_id),
         .defer_fn_id = @fromBackingInt(defer_fn_id),
         .payload_type = grp.payload_type,
-        .event_name = grp.event_name,
+        .event_name = if (grp.event_name) |name| try alloc.dupe(u8, name) else null,
         .stores = defer_stores,
     });
 

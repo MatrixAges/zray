@@ -1,0 +1,53 @@
+import emptyControl from "core/control_table/empty"
+import objectExpr from "core/expression_table/append/object"
+import emptyExpressions from "core/expression_table/empty"
+
+import type { Output, WrapValueInput } from "./model"
+
+export type Input = WrapValueInput?
+
+export default function (in: Input): Output {
+    const w = in
+
+    if (w.isNull) {
+        return {
+            symbols: {
+                names: [],
+                types: [],
+                span_start: [],
+                span_end: [],
+                ownership: []
+            },
+            expressions: emptyExpressions(),
+            control: emptyControl(),
+            root: 0,
+            output_type: 0
+        }
+    }
+
+    const ctrl = w.control
+    const last = ctrl.block_first[w.root] + ctrl.block_count[w.root] - 1
+    const payload = ctrl.statement_payloads[last]
+    const value = ctrl.results[payload].orZero
+
+    const obj = objectExpr({
+        table: copy(w.expressions),
+        metadata: { type_id: w.wrapper_type, span_start: 0, span_end: 0 },
+        indices: [0],
+        values: [value],
+        evaluation: []
+    })
+
+    const result: u32? = obj.id
+
+    return {
+        symbols: copy(w.symbols),
+        expressions: obj.table,
+        control: {
+            ...copy(ctrl),
+            results: copy(ctrl.results).with(payload, result)
+        },
+        root: w.root,
+        output_type: w.wrapper_type
+    }
+}

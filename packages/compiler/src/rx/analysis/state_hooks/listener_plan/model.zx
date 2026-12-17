@@ -1,0 +1,45 @@
+import type { Output as DispatchIrOutput } from "../listener_dispatch_ir"
+
+export type PlanGroupsInput = {
+    trigger_keys: string[],
+    event_names: string?[],
+    payload_types: u32?[]
+}
+
+export type GroupPlan = {
+    key: string,
+    event_name: string?,
+    payload_type: u32?,
+    member_count: u64
+}
+
+export type PlanGroupsOutput = {
+    ok: bool,
+    conflict_listener: u64,
+    groups: GroupPlan[],
+    listener_group: u64[],
+    listener_slot: u64[],
+    resolved_payload_types: u32?[]
+}
+
+export type FinalizeGroupInput = {
+    input_type: u32,
+    input_void: bool,
+    callee_fn_ids: u32[],
+    callee_takes_payload: bool[],
+    callee_store_first: u32[],
+    callee_store_count: u32[],
+    store_paths: string[],
+    store_types: u32[],
+    store_readable: bool[],
+    store_writable: bool[]
+}
+
+export type FinalizeGroupOutput = {
+    store_paths: string[],
+    store_handles: string[],
+    store_types: u32[],
+    store_readable: bool[],
+    store_writable: bool[],
+    ir: DispatchIrOutput
+}

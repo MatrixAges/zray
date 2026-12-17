@@ -67,38 +67,63 @@ pub fn compile(
         const loc = zx.source.locate(prepared.source, @intCast(spec.offset));
         const rloc: rx.ast.Location = .{ .offset = @intCast(spec.offset), .line = loc.line, .column = loc.column };
 
-        if (pt.val_type == frontend.types.scalarId(.void) or hasDisallowedValueType(state.types.items.view(), pt.val_type)) {
+        if (pt.val_type == frontend.types.scalarId(.void) or try checkType(temp, state.types.items.view(), pt.val_type, .disallowed_value)) {
             return state.reject(rloc, "contract", "Local state cannot store void, ref, or capability values");
         }
 
         const identity = try std.fmt.allocPrint(state.allocator, "$store.$hooks/{s}:{d}", .{ path, spec.slot });
 
-        if (spec.is_memo and !spec.is_keyed) {
-            const fc = pt.dep_types.len + 1;
-            const fnames = try temp.alloc([]const u8, fc);
-            const ftids = try temp.alloc(u32, fc);
+        if (!spec.is_keyed) {
+            var req: lru_rule.ValueInput = .{
+                .op = .MemoInitial,
+                .input_type = @backingInt(frontend.types.scalarId(.void)),
+                .entry_type = 0,
+                .slice_type = 0,
+                .key_type = 0,
+                .value_type = 0,
+                .map_type = 0,
+                .order_type = 0,
+                .map_op_ret_type = 0,
+                .push_order_ret_type = 0,
+                .filter_loop_type = 0,
+                .capacity = 0,
+                .wrap = null,
+            };
 
-            for (pt.dep_types, 0..) |dt, di| {
-                fnames[di], ftids[di] = .{ try std.fmt.allocPrint(temp, "d{d}", .{di}), @backingInt(dt) };
+            if (spec.is_memo) {
+                const fc = pt.dep_types.len + 1;
+                const fnames = try temp.alloc([]const u8, fc);
+                const ftids = try temp.alloc(u32, fc);
+
+                for (pt.dep_types, 0..) |dt, di| {
+                    fnames[di], ftids[di] = .{ try std.fmt.allocPrint(temp, "d{d}", .{di}), @backingInt(dt) };
+                }
+
+                fnames[fc - 1], ftids[fc - 1] = .{ "value", @backingInt(pt.val_type) };
+
+                const entry_type = try internObject(state, temp, fnames, ftids);
+                const opt_entry = try internOneChild(state, .{ .optional = entry_type }, .optional, @backingInt(entry_type), 0);
+                const slice_type = try internObject(state, temp, &.{"entry"}, &.{@backingInt(opt_entry)});
+                req.entry_type = @backingInt(opt_entry);
+                req.slice_type = @backingInt(slice_type);
+            } else {
+                const pure_init = try compilePureInit(temp, state, path, spec.init_source, pt.val_type, aliases.items, consts, funcs.items, rloc);
+                const wrap_type = try internObject(state, temp, &.{"value"}, &.{@backingInt(pt.val_type)});
+                const Wrap = zx.facade.DerefOptionalField(lru_rule.ValueInput, "wrap");
+
+                req.op = .WrapValue;
+                req.input_type = @backingInt(pure_init.input_type);
+
+                req.wrap = .{
+                    .symbols = zx.columns.view(@FieldType(Wrap, "symbols"), pure_init.symbols),
+                    .expressions = zx.columns.view(@FieldType(Wrap, "expressions"), pure_init.expressions),
+                    .control = zx.columns.pointer(@FieldType(Wrap, "control"), pure_init.body.control),
+                    .root = @backingInt(pure_init.body.root.?),
+                    .wrapper_type = @backingInt(wrap_type),
+                };
             }
 
-            fnames[fc - 1], ftids[fc - 1] = .{ "value", @backingInt(pt.val_type) };
-
-            const entry_type = try internObject(state, temp, fnames, ftids);
-            const opt_entry = try internOneChild(state, .{ .optional = entry_type }, .optional, @backingInt(entry_type), 0);
-            const slice_type = try internObject(state, temp, &.{"entry"}, &.{@backingInt(opt_entry)});
-            const init_prog = try buildMemoInitialProgram(state, temp, path, slice_type, opt_entry, rloc);
-            dst.* = .{ .name = try std.fmt.allocPrint(state.allocator, "__lstate_{d}", .{spec.slot}), .identity = identity, .initial = init_prog };
-
-            try state.local_states.append(state.allocator, dst.*);
-
-            continue;
-        }
-
-        if (!spec.is_memo and !spec.is_keyed) {
-            const pure_init = try compilePureInit(temp, state, path, spec.init_source, pt.val_type, aliases.items, consts, funcs.items, rloc);
-            const wrap_type = try internObject(state, temp, &.{"value"}, &.{@backingInt(pt.val_type)});
-            const init_prog = try wrapInValueObject(state, temp, pure_init, wrap_type, rloc);
+            const init_prog = try buildLocalProgram(state, temp, path, req, rloc);
             dst.* = .{ .name = try std.fmt.allocPrint(state.allocator, "__lstate_{d}", .{spec.slot}), .identity = identity, .initial = init_prog };
 
             try state.local_states.append(state.allocator, dst.*);
@@ -108,7 +133,7 @@ pub fn compile(
 
         const key_type = pt.key_type.?;
 
-        if (!isValidMapKey(state.types.items.view(), key_type)) {
+        if (!try checkType(temp, state.types.items.view(), key_type, .map_key)) {
             return state.reject(rloc, "contract", "Local state key must be a scalar, string, or enum type");
         }
 
@@ -136,9 +161,11 @@ pub fn compile(
             .filter_loop_type = @backingInt(loop_type),
             .input_type = @backingInt(frontend.types.scalarId(.void)),
             .capacity = spec.capacity,
+            .wrap = null,
         };
 
-        const init_prog = try buildLruProgram(state, temp, path, base_req, rloc);
+        const init_prog = try buildLocalProgram(state, temp, path, base_req, rloc);
+
         dst.* = .{ .name = try std.fmt.allocPrint(state.allocator, "__lstate_{d}", .{spec.slot}), .identity = identity, .initial = init_prog };
 
         try state.local_states.append(state.allocator, dst.*);
@@ -147,14 +174,14 @@ pub fn compile(
             var up_req = base_req;
             up_req.op = .Upsert;
             up_req.input_type = @backingInt(upsert_in);
-            const up_prog = try buildLruProgram(state, temp, path, up_req, rloc);
+            const up_prog = try buildLocalProgram(state, temp, path, up_req, rloc);
 
             try synths.append(temp, try registerLruFn(state, try std.fmt.allocPrint(temp, "__zx_lru_upsert_{d}", .{spec.slot}), path, up_prog));
 
             var tc_req = base_req;
             tc_req.op = .Touch;
             tc_req.input_type = @backingInt(touch_in);
-            const tc_prog = try buildLruProgram(state, temp, path, tc_req, rloc);
+            const tc_prog = try buildLocalProgram(state, temp, path, tc_req, rloc);
 
             try synths.append(temp, try registerLruFn(state, try std.fmt.allocPrint(temp, "__zx_lru_touch_{d}", .{spec.slot}), path, tc_prog));
         }
@@ -261,7 +288,7 @@ fn probeLocalTypes(
                     const dn = try std.fmt.allocPrint(temp, "__ls_dep_{d}_{d}", .{ spec.slot, di });
                     const dt = findSymType(p.value.ir.symbols.names, p.value.ir.symbols.types, dn, map).?;
 
-                    if (!isComparableDep(view, dt)) {
+                    if (!try checkType(temp, view, dt, .comparable_dep)) {
                         return state.reject(rloc, "contract", "useMemo inferred dependency must have a comparable type (scalar, string, enum, or optional), or pass { key, capacity }");
                     }
 
@@ -328,73 +355,19 @@ pub fn initRequest(state: *State, prog: zx.ir.Program, edges: anytype, check_ref
     };
 }
 
-fn isComparableDep(view: zx.ir.TypeTable, tid: zx.ir.TypeId) bool {
-    var cur = tid;
+fn checkType(temp: std.mem.Allocator, view: zx.ir.TypeTable, tid: zx.ir.TypeId, mode: enum(u8) { disallowed_value, map_key, comparable_dep }) State.Error!bool {
+    const res = init_rule.executeCanonical(temp, .{ .CheckType = .{
+        .mode = @intFromEnum(mode),
+        .type_id = @backingInt(tid),
+        .kinds = view.kinds,
+        .first = view.first,
+        .second = view.second,
+        .children = view.children,
+        .field_types = view.field_types,
+        .member_names = view.names,
+    } }) catch |err| return Preparation.mapFacadeError(err);
 
-    for (0..32) |_| {
-        const t = view.get(cur);
-
-        switch (t) {
-            .optional => |child| cur = child,
-            .scalar => |sc| return sc != .void,
-            .enumeration => |e| return !(e.members.len == 1 and std.mem.startsWith(u8, e.members[0], "__capability")),
-            .error_set => return true,
-            else => return false,
-        }
-    }
-
-    return false;
-}
-
-fn buildMemoInitialProgram(
-    state: *State,
-    temp: std.mem.Allocator,
-    path: []const u8,
-    slice_type: zx.ir.TypeId,
-    opt_entry: zx.ir.TypeId,
-    rloc: rx.ast.Location,
-) State.Error!zx.ir.Program {
-    const a = state.allocator;
-    const void_id = frontend.types.scalarId(.void);
-
-    const syms = try zx.ir.SymbolTable.fromValues(a, &.{.{
-        .name = "@environment",
-        .type_id = void_id,
-        .span = .{ .start = 0, .end = 0 },
-        .ownership = .copy,
-    }});
-
-    const kinds = try a.dupe(std.meta.Elem(@FieldType(zx.ir.ExpressionTable, "kinds")), &.{ .None, .Object });
-    const types = try a.dupe(u32, &.{ @backingInt(opt_entry), @backingInt(slice_type) });
-    const spans = try a.dupe(u64, &.{ 0, 0, 0, 0 });
-    const lhs = try a.dupe(u32, &.{ 0, 0 });
-    const rhs = try a.dupe(u32, &.{ 0, 1 });
-    const extra = try a.dupe(u32, &.{ 0, 0, 0 });
-    const ctrl = try a.create(zx.ir.ControlTable);
-
-    ctrl.* = .{
-        .block_count = try a.dupe(u32, &.{1}),
-        .block_first = try a.dupe(u32, &.{0}),
-        .results = try a.dupe(?u32, &.{1}),
-        .statement_kinds = try a.dupe(std.meta.Elem(@FieldType(zx.ir.ControlTable, "statement_kinds")), &.{.Result}),
-        .statement_payloads = try a.dupe(u32, &.{0}),
-    };
-
-    var prog: zx.ir.Program = .{
-        .file_name = path,
-        .types = state.types.items.view(),
-        .functions = .{},
-        .native_modules = state.native_modules.view(),
-        .input_type = void_id,
-        .output_type = slice_type,
-        .symbols = syms,
-        .expressions = .{ .kinds = kinds, .types = types, .spans = spans, .lhs = lhs, .rhs = rhs, .extra = extra },
-        .body = .{ .control = ctrl, .root = @fromBackingInt(@as(u32, 0)) },
-    };
-
-    try validateLocalProg(temp, state, &prog, rloc);
-
-    return prog;
+    return res.Flag;
 }
 
 fn findSymType(names: []const []const u8, types: []const u32, target: []const u8, map: []const zx.ir.TypeId) ?zx.ir.TypeId {
@@ -423,59 +396,7 @@ fn compilePureInit(temp: std.mem.Allocator, state: *State, path: []const u8, ini
     return prog;
 }
 
-fn wrapInValueObject(state: *State, temp: std.mem.Allocator, raw: zx.ir.Program, wrapper_type: zx.ir.TypeId, rloc: rx.ast.Location) State.Error!zx.ir.Program {
-    const a = state.allocator;
-    const ctrl = raw.body.control.*;
-    const root_idx: usize = @intCast(@backingInt(raw.body.root.?));
-    const last_stmt: usize = @intCast(ctrl.block_first[root_idx] + ctrl.block_count[root_idx] - 1);
-    const res_payload: usize = @intCast(ctrl.statement_payloads[last_stmt]);
-    const old_res = ctrl.results[res_payload].?;
-    const old_exprs = raw.expressions;
-    const old_n = old_exprs.kinds.len;
-    const old_ex_n = old_exprs.extra.len;
-    const kinds = try a.alloc(@TypeOf(old_exprs.kinds[0]), old_n + 1);
-    const types = try a.alloc(@TypeOf(old_exprs.types[0]), old_n + 1);
-    const spans = try a.alloc(u64, old_exprs.spans.len + 2);
-    const lhs = try a.alloc(u32, old_n + 1);
-    const rhs = try a.alloc(u32, old_n + 1);
-    const extra = try a.alloc(u32, old_ex_n + 3);
-
-    @memcpy(kinds[0..old_n], old_exprs.kinds);
-    @memcpy(types[0..old_n], old_exprs.types);
-    @memcpy(spans[0..old_exprs.spans.len], old_exprs.spans);
-    @memcpy(lhs[0..old_n], old_exprs.lhs);
-    @memcpy(rhs[0..old_n], old_exprs.rhs);
-    @memcpy(extra[0..old_ex_n], old_exprs.extra);
-
-    kinds[old_n] = .Object;
-    types[old_n] = @backingInt(wrapper_type);
-    spans[old_exprs.spans.len], spans[old_exprs.spans.len + 1] = .{ 0, 0 };
-    lhs[old_n], rhs[old_n] = .{ @intCast(old_ex_n), 1 };
-    extra[old_ex_n], extra[old_ex_n + 1], extra[old_ex_n + 2] = .{ 0, 0, old_res };
-
-    const new_results = try a.dupe(?u32, ctrl.results);
-
-    new_results[res_payload] = @intCast(old_n);
-
-    const new_ctrl = try a.create(zx.ir.ControlTable);
-    new_ctrl.* = ctrl;
-    new_ctrl.results = new_results;
-
-    var prog = raw;
-
-    prog.types = state.types.items.view();
-    prog.functions = .{};
-    prog.native_modules = state.native_modules.view();
-    prog.output_type = wrapper_type;
-    prog.expressions = .{ .kinds = kinds, .types = types, .spans = spans, .lhs = lhs, .rhs = rhs, .extra = extra };
-    prog.body = .{ .control = new_ctrl, .root = raw.body.root };
-
-    try validateLocalProg(temp, state, &prog, rloc);
-
-    return prog;
-}
-
-fn buildLruProgram(state: *State, temp: std.mem.Allocator, path: []const u8, req: lru_rule.ValueInput, rloc: rx.ast.Location) State.Error!zx.ir.Program {
+fn buildLocalProgram(state: *State, temp: std.mem.Allocator, path: []const u8, req: lru_rule.ValueInput, rloc: rx.ast.Location) State.Error!zx.ir.Program {
     const res = lru_rule.executeCanonical(state.allocator, req) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
@@ -575,50 +496,4 @@ fn internOneChild(state: *State, val: zx.ir.TypeTable.Rows.Value, kind: zx.ir.Ty
     state.types.base_index.invalidate();
 
     return @fromBackingInt(@as(u32, @intCast(idx)));
-}
-
-fn isValidMapKey(view: zx.ir.TypeTable, tid: zx.ir.TypeId) bool {
-    const t = view.get(tid);
-
-    return switch (t) {
-        .scalar => |sc| sc != .void,
-        .enumeration => |e| !(e.members.len == 1 and std.mem.startsWith(u8, e.members[0], "__capability")),
-        else => false,
-    };
-}
-
-fn hasDisallowedValueType(view: zx.ir.TypeTable, tid: zx.ir.TypeId) bool {
-    var stack: [32]zx.ir.TypeId = undefined;
-    var sp: usize = 1;
-    stack[0] = tid;
-
-    while (sp > 0) {
-        sp -= 1;
-
-        const t = view.get(stack[sp]);
-
-        switch (t) {
-            .native_reference, .task => return true,
-            .enumeration => |e| if (e.members.len == 1 and std.mem.startsWith(u8, e.members[0], "__capability")) return true,
-            .optional, .list, .set => |child| if (sp < stack.len) {
-                stack[sp], sp = .{ child, sp + 1 };
-            },
-            .map => |pair| {
-                if (sp < stack.len) stack[sp], sp = .{ pair.key, sp + 1 };
-                if (sp < stack.len) stack[sp], sp = .{ pair.value, sp + 1 };
-            },
-            .tuple => |children| for (children.values) |ch| if (sp < stack.len) {
-                stack[sp], sp = .{ @fromBackingInt(ch), sp + 1 };
-            },
-            .object => |obj| for (obj.types[0..obj.len]) |ft| if (sp < stack.len) {
-                stack[sp], sp = .{ @fromBackingInt(ft), sp + 1 };
-            },
-            .tagged_union => |u| for (u.variants.types[0..u.variants.len]) |vt| if (sp < stack.len) {
-                stack[sp], sp = .{ @fromBackingInt(vt), sp + 1 };
-            },
-            else => {},
-        }
-    }
-
-    return false;
 }

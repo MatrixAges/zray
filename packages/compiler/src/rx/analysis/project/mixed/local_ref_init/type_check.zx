@@ -1,0 +1,100 @@
+import strings from "std:string"
+import { type_id_void } from "core/const"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { CheckTypeRequest } from "./model"
+
+export type Input = CheckTypeRequest
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.mode.isZero) {
+        return hasDisallowedValueType(in)
+    }
+
+    if (in.mode == 1) {
+        return isValidMapKey(in, in.type_id)
+    }
+
+    const dep = loop({
+        id: in.type_id,
+        depth: 0
+    }, {
+        while: st => st.depth < 32 && kindOf(in.kinds[st.id]) == Kind.Optional,
+        next: st => {
+            st.id = in.first[st.id]
+            st.depth += 1
+        },
+        return: st => st.id
+    })
+
+    return kindOf(in.kinds[dep]) == Kind.ErrorSet || isValidMapKey(in, dep)
+}
+
+function isCapability(req: CheckTypeRequest, id: u32): bool {
+    return req.second[id] == 1 &&
+        strings.startsWith(req.member_names[req.first[id]], "__capability")
+}
+
+function isValidMapKey(req: CheckTypeRequest, id: u32): bool {
+    return match kindOf(req.kinds[id]) {
+        Kind.Scalar => req.first[id] != type_id_void,
+        Kind.Enumeration => !isCapability(req, id),
+        _ => false
+    }
+}
+
+function hasDisallowedValueType(req: CheckTypeRequest): bool {
+    const stack: u32[] = [req.type_id]
+
+    return loop({
+        stack,
+        invalid: false
+    }, {
+        while: st => !st.invalid && st.stack.isNotEmpty,
+        next: st => {
+            const id = st.stack[st.stack.length - 1]
+            const kind = kindOf(req.kinds[id])
+            const first = req.first[id]
+            const second = req.second[id]
+
+            const unary = kind == Kind.Optional || kind == Kind.List ||
+                kind == Kind.Set
+            const aggregate = kind == Kind.Tuple || kind == Kind.Object ||
+                kind == Kind.TaggedUnion
+
+            st.stack = st.stack.pop().value
+
+            if (kind == Kind.NativeReference || kind == Kind.Task) {
+                st.invalid = true
+            } else if (kind == Kind.Enumeration) {
+                st.invalid = isCapability(req, id)
+            } else if (unary || kind == Kind.Map) {
+                st.stack = st.stack.push(first).value
+
+                if (kind == Kind.Map && st.stack.length < 32) {
+                    st.stack = st.stack.push(second).value
+                }
+            } else if (aggregate) {
+                const types = kind == Kind.Tuple ? req.children : req.field_types
+                const start: u64 = first
+                const end = start + second
+
+                st.stack = loop({
+                    pos: start,
+                    ids: st.stack
+                }, {
+                    while: q => q.pos < end && q.ids.length < 32,
+                    next: q => {
+                        q.ids = q.ids.push(types[q.pos]).value
+                        q.pos += 1
+                    },
+                    return: q => q.ids
+                })
+            }
+        },
+        return: st => st.invalid
+    })
+}
