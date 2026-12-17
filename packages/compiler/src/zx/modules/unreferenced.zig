@@ -18,13 +18,13 @@ fn run(allocator: std.mem.Allocator, request: Rule.Input) std.mem.Allocator.Erro
 
 pub const ExportKind = enum {
     constant,
-    @"type",
+    type,
     enumeration,
     function,
     pub fn label(self: ExportKind) []const u8 {
         return switch (self) {
             .constant => "constant",
-            .@"type" => "type",
+            .type => "type",
             .enumeration => "enum",
             .function => "function",
         };
@@ -168,17 +168,12 @@ pub const Collector = struct {
         }
 
         gop.value_ptr.* = self.exports.items.len;
+        var owned = decl;
+        owned.path = owned_path;
+        owned.name = try self.alloc().dupe(u8, decl.name);
 
-        try self.exports.append(self.alloc(), .{
-            .path = owned_path,
-            .kind = decl.kind,
-            .name = try self.alloc().dupe(u8, decl.name),
-            .line = decl.line,
-            .col = decl.col,
-            .self_used = decl.self_used,
-        });
+        try self.exports.append(self.alloc(), owned);
     }
-
     pub fn recordExports(self: *Collector, path: []const u8, source: []const u8) std.mem.Allocator.Error!void {
         const owned_path = try self.addPath(&self.reachable_set, path);
         const found = try scanZxExports(self.alloc(), self.arena.child_allocator, owned_path, source);
@@ -214,11 +209,7 @@ pub const Collector = struct {
             if (row < deps.sources.zx_count) {
                 const is_std_source = (row < sources.len and standard_sources.isSourcePath(sources[row].path)) or standard_sources.isSourcePath(owner_path);
 
-                if (!is_std_source) {
-                    const src_text = sources[row].original orelse sources[row].source;
-
-                    try self.recordExports(owner_path, src_text);
-                }
+                if (!is_std_source) try self.recordExports(owner_path, sources[row].original orelse sources[row].source);
 
                 if (prefetched.get(row)) |version| {
                     switch (version.result.*) {
@@ -236,26 +227,21 @@ pub const Collector = struct {
         }
     }
     fn recordZxHeader(self: *Collector, header: anytype, source_text: []const u8, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
-        const count = header.importCount();
-
-        for (0..count) |i| {
+        for (0..header.importCount()) |i| {
             const imp = project.import_view.get(header, i);
-            var target_path: ?[]const u8 = null;
 
-            for (edges) |edge| {
+            const target: ?[]const u8 = for (edges) |edge| {
                 if (edge.target == .source and edge.location.offset == imp.span.start) {
-                    const target_row = edge.target.source;
+                    const row = edge.target.source;
 
-                    if (target_row < paths.len) target_path = paths[target_row];
-
-                    break;
+                    break if (row < paths.len) paths[row] else null;
                 }
-            }
+            } else null;
 
-            const target = target_path orelse continue;
+            const path = target orelse continue;
 
             if (imp.wildcard) {
-                try self.markWildcard(target);
+                try self.markWildcard(path);
 
                 continue;
             }
@@ -263,16 +249,10 @@ pub const Collector = struct {
             const is_braced = imp.span.end <= source_text.len and imp.span.start < imp.span.end and
                 std.mem.indexOfScalar(u8, source_text[imp.span.start..imp.span.end], '{') != null;
 
-            if (imp.kind == .function and !is_braced and !imp.exported) {
-                continue;
-            }
+            if (imp.kind == .function and !is_braced and !imp.exported) continue;
 
-            const name_count = imp.nameCount();
-
-            for (0..name_count) |k| {
-                const orig = header.importSourceAt(i, k).text;
-
-                try self.markReference(target, orig);
+            for (0..imp.nameCount()) |k| {
+                try self.markReference(path, header.importSourceAt(i, k).text);
             }
         }
     }
@@ -300,11 +280,11 @@ pub const Collector = struct {
     }
     fn findSourceEdge(edges: anytype, paths: []const []const u8, offset: usize) ?struct { path: []const u8, named: bool } {
         for (edges) |edge| {
-            if (edge.target == .source and edge.location.offset == offset) {
-                const idx = edge.target.source;
+            if (edge.target != .source or edge.location.offset != offset) continue;
 
-                if (idx < paths.len) return .{ .path = paths[idx], .named = edge.named };
-            }
+            const idx = edge.target.source;
+
+            if (idx < paths.len) return .{ .path = paths[idx], .named = edge.named };
         }
 
         return null;
@@ -318,42 +298,34 @@ pub const Collector = struct {
         return null;
     }
     fn collectRxAliases(self: *Collector, aliases: *std.StringHashMapUnmanaged([]const u8), ta: std.mem.Allocator, node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
-        if (std.mem.eql(u8, node.name, "Type")) {
-            if (findAttr(node, "from")) |from_attr| {
-                if (findAttr(node, "as")) |as_attr| {
-                    if (findSourceEdge(edges, paths, from_attr.value_location.offset)) |found| {
-                        try aliases.put(ta, as_attr.value, found.path);
-                    }
-                }
-            }
+        if (std.mem.eql(u8, node.name, "Type")) alias: {
+            const from = findAttr(node, "from") orelse break :alias;
+            const name = findAttr(node, "as") orelse break :alias;
+            const edge = findSourceEdge(edges, paths, from.value_location.offset) orelse break :alias;
+
+            try aliases.put(ta, name.value, edge.path);
         }
 
-        for (node.children) |child| {
-            try self.collectRxAliases(aliases, ta, child, edges, paths);
-        }
+        for (node.children) |child| try self.collectRxAliases(aliases, ta, child, edges, paths);
     }
+
     fn scanRxNode(self: *Collector, aliases: []const Alias, node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
-        if (std.mem.eql(u8, node.name, "Call")) {
-            if (findAttr(node, "fn")) |fn_attr| {
-                if (findSourceEdge(edges, paths, fn_attr.value_location.offset)) |found| {
-                    if (found.named) {
-                        if (std.mem.lastIndexOfScalar(u8, fn_attr.value, '.')) |dot| {
-                            try self.markReference(found.path, fn_attr.value[dot + 1 ..]);
-                        }
-                    }
-                }
-            }
+        if (std.mem.eql(u8, node.name, "Call")) call: {
+            const attr = findAttr(node, "fn") orelse break :call;
+            const edge = findSourceEdge(edges, paths, attr.value_location.offset) orelse break :call;
+
+            if (!edge.named) break :call;
+
+            const dot = std.mem.lastIndexOfScalar(u8, attr.value, '.') orelse break :call;
+
+            try self.markReference(edge.path, attr.value[dot + 1 ..]);
         }
 
         for (node.attributes) |attr| {
-            if (attr.kind == .expression) {
-                try self.scanRxExpressionAliases(aliases, attr.value);
-            }
+            if (attr.kind == .expression) try self.scanRxExpressionAliases(aliases, attr.value);
         }
 
-        for (node.children) |child| {
-            try self.scanRxNode(aliases, child, edges, paths);
-        }
+        for (node.children) |child| try self.scanRxNode(aliases, child, edges, paths);
     }
     fn scanRxExpressionAliases(self: *Collector, aliases: []const Alias, expr: []const u8) std.mem.Allocator.Error!void {
         if (aliases.len == 0) return;
@@ -439,6 +411,19 @@ pub const Collector = struct {
         defer arena.deinit();
 
         const ta = arena.allocator();
+
+        const result = try run(ta, .{ .Format = .{ .CollectorJson = .{
+            .all_files = self.all_set.keys(),
+            .reachable_files = self.reachable_set.keys(),
+            .entry_files = self.entry_set.keys(),
+            .wildcards = self.wildcard_set.keys(),
+            .referenced = try self.referenceRows(ta),
+            .exports = try self.exportRows(ta),
+        } } });
+
+        try writeFile(io, out_path, result.Text);
+    }
+    fn referenceRows(self: *const Collector, ta: std.mem.Allocator) ![]const ReferencePair {
         var refs: std.ArrayList(ReferencePair) = .empty;
 
         for (self.referenced_set.keys()) |key| {
@@ -447,47 +432,24 @@ pub const Collector = struct {
             }
         }
 
-        const result = try run(ta, .{ .Format = .{ .CollectorJson = .{
-            .all_files = self.all_set.keys(),
-            .reachable_files = self.reachable_set.keys(),
-            .entry_files = self.entry_set.keys(),
-            .wildcards = self.wildcard_set.keys(),
-            .referenced = refs.items,
-            .exports = try self.exportRows(ta),
-        } } });
-
-        const data = result.Text;
-
-        if (std.fs.path.dirname(out_path)) |dir| {
-            if (dir.len != 0) try std.Io.Dir.cwd().createDirPath(io, dir);
-        }
-
-        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = out_path, .data = data });
+        return refs.items;
     }
     pub fn recordZxProject(self: *Collector, analyzed: anytype, sources: []const project.Source, entry_path: []const u8) std.mem.Allocator.Error!void {
         try self.markEntry(entry_path);
 
         for (analyzed.modules) |mod| {
-            if (!standard_sources.isSourcePath(mod.path)) {
-                try self.markAll(mod.path);
-            }
+            const is_std = standard_sources.isSourcePath(mod.path);
+
+            if (!is_std) try self.markAll(mod.path);
 
             try self.markReachable(mod.path);
 
-            var mod_source: ?[]const u8 = null;
+            const mod_source: ?[]const u8 = for (sources) |src| {
+                if (std.mem.eql(u8, src.path, mod.path)) break src.original orelse src.source;
+            } else null;
 
-            for (sources) |src| {
-                if (std.mem.eql(u8, src.path, mod.path)) {
-                    mod_source = src.original orelse src.source;
-
-                    break;
-                }
-            }
-
-            if (mod_source) |text| {
-                if (!standard_sources.isSourcePath(mod.path)) {
-                    try self.recordExports(mod.path, text);
-                }
+            if (!is_std) {
+                if (mod_source) |text| try self.recordExports(mod.path, text);
             }
 
             for (mod.imports) |imp| {
@@ -510,9 +472,7 @@ pub const Collector = struct {
 
                 const names = if (imp.source_names.len != 0) imp.source_names else imp.names;
 
-                for (names) |orig| {
-                    try self.markReference(imp.target.path, orig);
-                }
+                for (names) |orig| try self.markReference(imp.target.path, orig);
             }
         }
     }
@@ -522,42 +482,41 @@ pub const Collector = struct {
         defer arena.deinit();
 
         const ta = arena.allocator();
+        const groups = [_][]const []const u8{ other.all_set.keys(), other.reachable_set.keys(), other.entry_set.keys(), other.wildcard_set.keys() };
+        const refs = try other.referenceRows(ta);
+        const exports = other.exports.items;
+        var count = refs.len + exports.len;
 
-        for (other.all_set.keys()) |path| {
-            try self.markAll(try normalizeWorkspacePath(ta, path, member_root, base_root));
+        for (groups) |group| count += group.len;
+
+        var paths = try std.ArrayList([]const u8).initCapacity(ta, count);
+
+        for (groups) |group| paths.appendSliceAssumeCapacity(group);
+        for (refs) |ref| paths.appendAssumeCapacity(ref.path);
+        for (exports) |decl| paths.appendAssumeCapacity(decl.path);
+
+        const result = try run(ta, .{ .NormalizeBatch = .{
+            .paths = paths.items,
+            .member_root = member_root,
+            .base_root = base_root,
+        } });
+
+        var normalized = result.Texts;
+
+        inline for (groups, .{ markAll, markReachable, markEntry, markWildcard }) |group, mark| {
+            for (normalized[0..group.len]) |path| try mark(self, path);
+
+            normalized = normalized[group.len..];
         }
 
-        for (other.reachable_set.keys()) |path| {
-            try self.markReachable(try normalizeWorkspacePath(ta, path, member_root, base_root));
-        }
+        for (refs, normalized[0..refs.len]) |ref, path| try self.markReference(path, ref.name);
 
-        for (other.entry_set.keys()) |path| {
-            try self.markEntry(try normalizeWorkspacePath(ta, path, member_root, base_root));
-        }
+        for (exports, normalized[refs.len..]) |decl, path| {
+            var mapped = decl;
 
-        for (other.wildcard_set.keys()) |path| {
-            try self.markWildcard(try normalizeWorkspacePath(ta, path, member_root, base_root));
-        }
+            mapped.path = path;
 
-        for (other.referenced_set.keys()) |key| {
-            if (std.mem.indexOfScalar(u8, key, 0)) |sep| {
-                const norm_path = try normalizeWorkspacePath(ta, key[0..sep], member_root, base_root);
-
-                try self.markReference(norm_path, key[sep + 1 ..]);
-            }
-        }
-
-        for (other.exports.items) |decl| {
-            const norm_path = try normalizeWorkspacePath(ta, decl.path, member_root, base_root);
-
-            try self.recordExportDecl(.{
-                .path = norm_path,
-                .kind = decl.kind,
-                .name = decl.name,
-                .line = decl.line,
-                .col = decl.col,
-                .self_used = decl.self_used,
-            });
+            try self.recordExportDecl(mapped);
         }
     }
     pub fn mergeJson(self: *Collector, json_bytes: []const u8, scope: []const u8) !void {
@@ -565,13 +524,8 @@ pub const Collector = struct {
 
         defer arena.deinit();
 
-        const ta = arena.allocator();
-        const result = try run(ta, .{ .ParseJson = .{ .bytes = json_bytes, .scope = scope } });
-
-        const parsed = switch (result) {
-            .Parsed => |report| report,
-            else => unreachable,
-        };
+        const result = try run(arena.allocator(), .{ .ParseJson = .{ .bytes = json_bytes, .scope = scope } });
+        const parsed = result.Parsed;
 
         if (!parsed.valid) return error.InvalidUnreferencedReport;
         for (parsed.all_files) |path| try self.markAll(path);
@@ -628,18 +582,28 @@ fn findingInput(item: Finding) FindingInput {
     };
 }
 
-fn reportInput(allocator: std.mem.Allocator, manifests: usize, collector: *const Collector, report: *const Report) !ReportInput {
+fn formatReport(comptime tag: std.meta.Tag(Format), allocator: std.mem.Allocator, manifests: usize, collector: *const Collector, report: *const Report) ![]const u8 {
     const rows = try allocator.alloc(FindingInput, report.findings.len);
 
     for (rows, report.findings) |*row, item| row.* = findingInput(item);
 
-    return .{
+    const input: ReportInput = .{
         .manifests = manifests,
         .all_files_count = collector.all_set.count(),
         .reachable_files_count = collector.reachable_set.count(),
         .exports_count = collector.exports.items.len,
         .findings = rows,
     };
+
+    return (try run(allocator, .{ .Format = @unionInit(Format, @tagName(tag), input) })).Text;
+}
+
+fn writeFile(io: std.Io, out_path: []const u8, data: []const u8) !void {
+    if (std.fs.path.dirname(out_path)) |dir| {
+        if (dir.len != 0) try std.Io.Dir.cwd().createDirPath(io, dir);
+    }
+
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = out_path, .data = data });
 }
 
 pub fn formatMergedJson(allocator: std.mem.Allocator, manifest_count: usize, collector: *const Collector, report: *const Report) ![]u8 {
@@ -647,10 +611,9 @@ pub fn formatMergedJson(allocator: std.mem.Allocator, manifest_count: usize, col
 
     defer temp.deinit();
 
-    const input = try reportInput(temp.allocator(), manifest_count, collector, report);
-    const result = try run(temp.allocator(), .{ .Format = .{ .MergedJson = input } });
+    const json = try formatReport(.MergedJson, temp.allocator(), manifest_count, collector, report);
 
-    return allocator.dupe(u8, result.Text);
+    return allocator.dupe(u8, json);
 }
 
 pub fn writeSummary(writer: *std.Io.Writer, manifest_count: usize, collector: *const Collector, report: *const Report) !void {
@@ -658,41 +621,27 @@ pub fn writeSummary(writer: *std.Io.Writer, manifest_count: usize, collector: *c
 
     defer temp.deinit();
 
-    const input = try reportInput(temp.allocator(), manifest_count, collector, report);
-    const result = try run(temp.allocator(), .{ .Format = .{ .Summary = input } });
-
-    try writer.writeAll(result.Text);
+    try writer.writeAll(try formatReport(.Summary, temp.allocator(), manifest_count, collector, report));
 }
 
 pub fn emitMergedReport(io: std.Io, allocator: std.mem.Allocator, manifest_count: usize, collector: *const Collector, report: *const Report, json_mode: bool, out_json_path: []const u8, stdout: *std.Io.Writer) !void {
+    var temp = std.heap.ArenaAllocator.init(allocator);
+
+    defer temp.deinit();
+
     if (out_json_path.len != 0 or json_mode) {
-        const json_text = try formatMergedJson(allocator, manifest_count, collector, report);
+        const json = try formatReport(.MergedJson, temp.allocator(), manifest_count, collector, report);
 
-        if (out_json_path.len != 0) {
-            if (std.fs.path.dirname(out_json_path)) |dir| {
-                if (dir.len != 0) try std.Io.Dir.cwd().createDirPath(io, dir);
-            }
-
-            try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = out_json_path, .data = json_text });
-        }
+        if (out_json_path.len != 0) try writeFile(io, out_json_path, json);
 
         if (json_mode) {
-            try stdout.writeAll(json_text);
-            try stdout.writeByte('\n');
+            try stdout.writeAll(json);
 
-            return;
+            return stdout.writeByte('\n');
         }
     }
 
-    for (report.findings) |finding| {
-        if (finding.kind == .unreferenced_file) try formatFinding(stdout, finding);
-    }
-
-    for (report.findings) |finding| {
-        if (finding.kind == .unreferenced_export) try formatFinding(stdout, finding);
-    }
-
-    try writeSummary(stdout, manifest_count, collector, report);
+    try stdout.writeAll(try formatReport(.TextReport, temp.allocator(), manifest_count, collector, report));
 }
 
 pub const ReportsOptions = struct {
@@ -713,22 +662,14 @@ pub fn runReports(io: std.Io, allocator: std.mem.Allocator, opts: ReportsOptions
 
     defer collector.deinit();
 
-    for (opts.reports) |spec| {
-        var scope: []const u8 = "compiler";
-        var path: []const u8 = spec;
+    const specs = try run(collector.alloc(), .{ .ParseReportSpecs = opts.reports });
 
-        if (std.mem.indexOfScalar(u8, spec, '=')) |eq| {
-            const candidate_scope = spec[0..eq];
+    for (specs.Specs) |spec| {
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(io, spec.path, allocator, .unlimited);
 
-            if (std.mem.indexOfAny(u8, candidate_scope, "/\\.") == null and candidate_scope.len != 0) {
-                scope = candidate_scope;
-                path = spec[eq + 1 ..];
-            }
-        }
+        defer allocator.free(bytes);
 
-        const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .unlimited);
-
-        try collector.mergeJson(bytes, scope);
+        try collector.mergeJson(bytes, spec.scope);
     }
 
     var report = try collector.buildReport(allocator, &.{});

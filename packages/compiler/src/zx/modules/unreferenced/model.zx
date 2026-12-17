@@ -61,6 +61,17 @@ export type WorkspacePath = {
     base_root: string
 }
 
+export type NormalizeBatch = {
+    paths: string[],
+    member_root: string,
+    base_root: string
+}
+
+export type ReportSpec = {
+    scope: string,
+    path: string
+}
+
 export enum PathRequest {
     RemapPath(PackagePath),
     NormalizePath(WorkspacePath)
@@ -101,6 +112,7 @@ export enum FormatRequest {
     CollectorJson(CollectorPayload),
     Warning(Finding),
     Summary(Report),
+    TextReport(Report),
     MergedJson(Report)
 }
 
@@ -110,6 +122,8 @@ export enum Request {
     BuildReport(Inventory),
     Fixture(string),
     Path(PathRequest),
+    NormalizeBatch(NormalizeBatch),
+    ParseReportSpecs(string[]),
     Format(FormatRequest),
     ParseJson(ParseJsonInput)
 }
@@ -120,5 +134,7 @@ export enum Response {
     Findings(Finding[]),
     Fixture(bool),
     Text(string),
+    Texts(string[]),
+    Specs(ReportSpec[]),
     Parsed(ParsedReport)
 }

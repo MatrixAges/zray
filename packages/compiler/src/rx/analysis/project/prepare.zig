@@ -606,44 +606,37 @@ const InvocationPreparation = struct {
         return out.items;
     }
     fn prepareDispatch(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
-        if (rx.findAttribute(raw_node, "__tx")) |tx_attr| {
-            const index = loader.calls.len;
-            const name_attr = try loader.allocator.create(rx.ast.Attribute);
-            name_attr.* = .{ .name = "fn", .value = try std.fmt.allocPrint(loader.allocator, "__dispatch_{d}", .{index}), .kind = .string, .location = tx_attr.location, .value_location = tx_attr.value_location };
+        const void_id = frontend.types.scalarId(.void);
 
+        if (rx.findAttribute(raw_node, "__tx")) |tx_attr| {
             const id: []const u8, const st: zx.ir.TypeId = if (loader.stores.paths.len > 0) .{ loader.stores.paths[0], @fromBackingInt(loader.stores.types[0]) } else blk: {
                 for (loader.definitions) |*def| if (def.slices.len > 0) break :blk .{ def.slices[0].identity, def.slices[0].state_type };
 
                 break :blk .{ "", @fromBackingInt(@intCast(0)) };
             };
 
-            try loader.calls.append(loader.allocator, .{ .node = raw_node, .input = null, .name_source = name_attr, .target_kind = .Dispatch, .target = index, .callee = .{ .signature = .{ .input_type = frontend.types.scalarId(.void), .output_type = frontend.types.scalarId(.void) } }, .dispatch = .{ .slice_identity = id, .slice_type = st, .tx_op = if (std.mem.eql(u8, tx_attr.value, "begin")) .begin else .commit } });
+            _ = try appendSyntheticCall(loader, "__dispatch_", raw_node, tx_attr.value_location, null, &.{}, null, void_id, void_id, .{
+                .slice_identity = id,
+                .slice_type = st,
+                .tx_op = if (std.mem.eql(u8, tx_attr.value, "begin")) .begin else .commit,
+            });
 
             return false;
         }
 
         const action_attr = rx.findAttribute(raw_node, "action") orelse return loader.fail(raw_node.location, "missing_attribute", "Dispatch requires an action attribute");
         const payload_attr = rx.findAttribute(raw_node, "payload");
-        const dot = std.mem.lastIndexOfScalar(u8, action_attr.value, '.') orelse return loader.fail(action_attr.value_location, "contract", "Dispatch action must use '<alias>.<reducer>' or '<alias>.<slice>.<reducer>'");
-        const prefix = action_attr.value[0..dot];
-        const reducer_name = action_attr.value[dot + 1 ..];
+        const res = (try runStep(scratch, "Synthetic", .{ .DispatchAction = action_attr.value })).Synthetic;
 
-        if (prefix.len == 0 or reducer_name.len == 0) {
-            return loader.fail(action_attr.value_location, "contract", "Dispatch action must use '<alias>.<reducer>' or '<alias>.<slice>.<reducer>'");
-        }
+        if (!res.ok) return loader.fail(action_attr.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
 
-        const binding_name = try std.fmt.allocPrint(loader.allocator, "$state.{s}", .{prefix});
-        var matched_slot: ?usize = null;
+        const binding_name = try loader.allocator.dupe(u8, res.text);
+        const reducer_name = res.secondary;
 
-        for (loader.stores.names, 0..) |name, idx| {
-            if (std.mem.eql(u8, name, binding_name)) {
-                matched_slot = idx;
+        const slot = for (loader.stores.names, 0..) |name, idx| {
+            if (std.mem.eql(u8, name, binding_name)) break idx;
+        } else return loader.fail(action_attr.value_location, "capability", "Dispatch action target is not declared by <State> in this module");
 
-                break;
-            }
-        }
-
-        const slot = matched_slot orelse return loader.fail(action_attr.value_location, "capability", "Dispatch action target is not declared by <State> in this module");
         const identity = loader.stores.paths[slot];
         const state_type: zx.ir.TypeId = @fromBackingInt(loader.stores.types[slot]);
         const AppState = @import("../app_state.zig");
@@ -674,27 +667,12 @@ const InvocationPreparation = struct {
         }
 
         const synth_attr: ?*rx.ast.Attribute = if (payload_attr) |attr| try quoteAttrValue(loader, scratch, attr) else null;
-        const index = loader.calls.len;
-        const name_attr = try loader.allocator.create(rx.ast.Attribute);
+        const setter = Store.Binding{ .name = binding_name, .path = identity, .type_id = state_type };
 
-        name_attr.* = .{
-            .name = "fn",
-            .value = try std.fmt.allocPrint(loader.allocator, "__dispatch_{d}", .{index}),
-            .kind = .string,
-            .location = action_attr.location,
-            .value_location = action_attr.value_location,
-        };
-
-        try loader.calls.append(loader.allocator, .{
-            .node = raw_node,
-            .setter = .{ .name = binding_name, .path = identity, .type_id = state_type },
-            .getters = &.{},
-            .input = synth_attr,
-            .name_source = name_attr,
-            .target_kind = .Dispatch,
-            .target = index,
-            .callee = .{ .signature = .{ .input_type = reducer.payload_type orelse frontend.types.scalarId(.void), .output_type = frontend.types.scalarId(.void) } },
-            .dispatch = .{ .reducer = reducer, .slice_identity = identity, .slice_type = state_type },
+        const index = try appendSyntheticCall(loader, "__dispatch_", raw_node, action_attr.value_location, setter, &.{}, synth_attr, reducer.payload_type orelse void_id, void_id, .{
+            .reducer = reducer,
+            .slice_identity = identity,
+            .slice_type = state_type,
         });
 
         if (synth_attr) |attr| {
@@ -709,33 +687,18 @@ const InvocationPreparation = struct {
 
         return false;
     }
-    fn quoteAttrValue(loader: *Loader, scratch: std.mem.Allocator, attr: *const rx.ast.Attribute) std.mem.Allocator.Error!*rx.ast.Attribute {
-        const expr_text = if (attr.kind == .string) sblk: {
-            var out: std.ArrayList(u8) = .empty;
+    fn quoteAttrValue(loader: *Loader, scratch: std.mem.Allocator, attr: *const rx.ast.Attribute) Loader.Error!*rx.ast.Attribute {
+        const expr_text = if (attr.kind == .string)
+            (try runStep(scratch, "Synthetic", .{ .QuoteString = attr.value })).Synthetic.text
 
-            defer out.deinit(scratch);
-
-            try out.appendSlice(scratch, "\"");
-
-            for (attr.value) |ch| switch (ch) {
-                '\\' => try out.appendSlice(scratch, "\\\\"),
-                '"' => try out.appendSlice(scratch, "\\\""),
-                '\n' => try out.appendSlice(scratch, "\\n"),
-                '\r' => try out.appendSlice(scratch, "\\r"),
-                '\t' => try out.appendSlice(scratch, "\\t"),
-                else => try out.append(scratch, ch),
-            };
-
-            try out.appendSlice(scratch, "\"");
-
-            break :sblk try loader.allocator.dupe(u8, out.items);
-        } else try loader.allocator.dupe(u8, attr.value);
+        else
+            attr.value;
 
         const built = try loader.allocator.create(rx.ast.Attribute);
 
         built.* = .{
             .name = "in",
-            .value = expr_text,
+            .value = try loader.allocator.dupe(u8, expr_text),
             .kind = .expression,
             .location = attr.value_location,
             .value_location = attr.value_location,
@@ -743,7 +706,6 @@ const InvocationPreparation = struct {
 
         return built;
     }
-
     fn extractStoreGetters(loader: *Loader, scratch: std.mem.Allocator, attr: *const rx.ast.Attribute, parsed: anytype) Loader.Error![]const Store.Binding {
         if (attr.kind != .expression or loader.stores.names.len == 0 or std.mem.indexOfScalar(u8, attr.value, '$') == null) {
             return &.{};
@@ -813,53 +775,23 @@ const InvocationPreparation = struct {
             return loader.fail(value_attr.value_location, @tagName(issue.code), issue.message);
         }
 
-        const index = loader.calls.len;
-        const name_attr = try loader.allocator.create(rx.ast.Attribute);
+        const getters = if (payload_type != null) try extractStoreGetters(loader, scratch, value_attr, parsed) else &.{};
+        const input = if (payload_type != null) synth_attr else null;
 
-        name_attr.* = .{
-            .name = "fn",
-            .value = try std.fmt.allocPrint(loader.allocator, "__emit_{d}", .{index}),
-            .kind = .string,
-            .location = event_attr.location,
-            .value_location = event_attr.value_location,
-        };
+        const index = try appendSyntheticCall(loader, "__emit_", raw_node, event_attr.value_location, null, getters, input, payload_type orelse void_scalar, void_scalar, .{
+            .emit_event = try loader.allocator.dupe(u8, event_attr.value),
+        });
 
-        const owned_event = try loader.allocator.dupe(u8, event_attr.value);
-
-        if (payload_type) |pt| {
-            const getters = try extractStoreGetters(loader, scratch, value_attr, parsed);
-
-            try loader.calls.append(loader.allocator, .{
-                .node = raw_node,
-                .getters = getters,
-                .input = synth_attr,
-                .name_source = name_attr,
-                .target_kind = .Dispatch,
-                .target = index,
-                .callee = .{ .signature = .{ .input_type = pt, .output_type = void_scalar } },
-                .dispatch = .{ .emit_event = owned_event },
-            });
-
-            try loader.recordArgument(index, parsed);
-        } else {
-            try loader.calls.append(loader.allocator, .{
-                .node = raw_node,
-                .getters = &.{},
-                .input = null,
-                .name_source = name_attr,
-                .target_kind = .Dispatch,
-                .target = index,
-                .callee = .{ .signature = .{ .input_type = void_scalar, .output_type = void_scalar } },
-                .dispatch = .{ .emit_event = owned_event },
-            });
-        }
+        if (payload_type != null) try loader.recordArgument(index, parsed);
 
         return false;
     }
-    fn appendProviderCall(
+    fn appendSyntheticCall(
         loader: *Loader,
+        comptime prefix: []const u8,
         raw_node: rx.ast.Node,
         name_loc: rx.ast.Location,
+        setter: ?Store.Binding,
         getters: []const Store.Binding,
         input: ?*const rx.ast.Attribute,
         in_type: zx.ir.TypeId,
@@ -871,7 +803,7 @@ const InvocationPreparation = struct {
 
         name_attr.* = .{
             .name = "fn",
-            .value = try std.fmt.allocPrint(loader.allocator, "__provider_{d}", .{index}),
+            .value = try std.fmt.allocPrint(loader.allocator, prefix ++ "{d}", .{index}),
             .kind = .string,
             .location = name_loc,
             .value_location = name_loc,
@@ -879,6 +811,7 @@ const InvocationPreparation = struct {
 
         try loader.calls.append(loader.allocator, .{
             .node = raw_node,
+            .setter = if (setter) |binding| .{ .name = binding.name, .path = binding.path, .type_id = binding.type_id } else null,
             .getters = getters,
             .input = input,
             .name_source = name_attr,
@@ -950,11 +883,7 @@ const InvocationPreparation = struct {
             .defs = scope.defs,
             .contexts = scope.items,
             .state_decls = scope.decls,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
+        }) catch |err| return loadError(err);
 
         if (!res.ok) return loader.fail(ctx_ref.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
 
@@ -967,7 +896,7 @@ const InvocationPreparation = struct {
         if (parsed.diagnostic()) |issue| return loader.fail(val_ref.value_location, @tagName(issue.code), issue.message);
 
         const getters = try extractStoreGetters(loader, scratch, val_ref, parsed);
-        const index = try appendProviderCall(loader, raw_node, ctx_ref.value_location, getters, synth_attr, ctx_value_type, ctx_value_type, .{ .provider_context = try loader.allocator.dupe(u8, res.identity), .provider_type = ctx_value_type });
+        const index = try appendSyntheticCall(loader, "__provider_", raw_node, ctx_ref.value_location, null, getters, synth_attr, ctx_value_type, ctx_value_type, .{ .provider_context = try loader.allocator.dupe(u8, res.identity), .provider_type = ctx_value_type });
 
         try loader.recordArgument(index, parsed);
 
@@ -989,7 +918,7 @@ const InvocationPreparation = struct {
 
         const void_id = frontend.types.scalarId(.void);
 
-        _ = try appendProviderCall(loader, raw_node, cap.value_location, &.{}, null, void_id, void_id, .{ .provider_capability = try loader.allocator.dupe(u8, cap.value), .provider_with_source = matched_edge.target.source, .provider_type = void_id });
+        _ = try appendSyntheticCall(loader, "__provider_", raw_node, cap.value_location, null, &.{}, null, void_id, void_id, .{ .provider_capability = try loader.allocator.dupe(u8, cap.value), .provider_with_source = matched_edge.target.source, .provider_type = void_id });
 
         return false;
     }
@@ -1000,17 +929,12 @@ const InvocationPreparation = struct {
         defer arena.deinit();
 
         const scope = try collectProviderScope(loader, arena.allocator(), std.meta.Elem(@FieldType(rule.ValueInput, "defs")), std.meta.Elem(@FieldType(rule.ValueInput, "state_decls")), std.meta.Elem(@FieldType(rule.ValueInput, "roots")), .roots);
-
-        const res = rule.executeCanonical(arena.allocator(), .{ .owner = loader.owner, .state_ref = state_attr.value, .defs = scope.defs, .roots = scope.items, .state_decls = scope.decls }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
+        const res = rule.executeCanonical(arena.allocator(), .{ .owner = loader.owner, .state_ref = state_attr.value, .defs = scope.defs, .roots = scope.items, .state_decls = scope.decls }) catch |err| return loadError(err);
 
         if (!res.ok) return loader.fail(state_attr.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
 
         const void_id = frontend.types.scalarId(.void);
-        _ = try appendProviderCall(loader, raw_node, state_attr.value_location, &.{}, null, void_id, void_id, .{ .provider_state_root = try loader.allocator.dupe(u8, res.identity), .provider_type = void_id });
+        _ = try appendSyntheticCall(loader, "__provider_", raw_node, state_attr.value_location, null, &.{}, null, void_id, void_id, .{ .provider_state_root = try loader.allocator.dupe(u8, res.identity), .provider_type = void_id });
 
         return false;
     }

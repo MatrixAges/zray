@@ -1,0 +1,112 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+import { ascii_dot } from "core/ascii/const"
+
+export type {
+    Check,
+    Checked,
+    FlowIssue,
+    Open,
+    Opened,
+    Previous,
+    PreviousCall,
+    SelectedCompiled,
+    Verified,
+    VerifyCompiled
+} from "./model"
+
+export enum SyntheticRequest {
+    QuoteString(string),
+    DispatchAction(string)
+}
+
+export type SyntheticOutcome = {
+    ok: bool,
+    text: string,
+    secondary: string,
+    error_code: string,
+    error_message: string
+}
+
+export type Input = SyntheticRequest
+
+export type Output = SyntheticOutcome
+
+export default function (in: Input): Output {
+    return match in {
+        SyntheticRequest.QuoteString(raw) => success(quote(raw), ""),
+        SyntheticRequest.DispatchAction(action) => dispatch(action)
+    }
+}
+
+function success(text: string, secondary: string): Output {
+    return {
+        ok: true,
+        text,
+        secondary,
+        error_code: "",
+        error_message: ""
+    }
+}
+
+function dispatch(action: string): Output {
+    const raw = action.bytes
+    const dot = bytes.lastIndexOfScalar(raw, ascii_dot).orZero
+
+    if (dot.isZero || dot + 1 == raw.length) {
+        return {
+            ok: false,
+            text: "",
+            secondary: "",
+            error_code: "contract",
+            error_message:
+                "Dispatch action must use '<alias>.<reducer>' or '<alias>.<slice>.<reducer>'"
+        }
+    }
+
+    const prefix = encoding.sliceBytes(action, 0, dot)
+    const reducer = encoding.sliceBytes(action, dot + 1, raw.length)
+
+    return success(strings.concatAll([
+        "$state.",
+        prefix
+    ]), reducer)
+}
+
+function quote(text: string): string {
+    const raw = text.bytes
+    const parts: string[] = ["\""]
+
+    const result = loop({
+        i: 0,
+        start: 0,
+        parts
+    }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const escape: string? = match raw[s.i] {
+                34 => "\\\"",
+                92 => "\\\\",
+                10 => "\\n",
+                13 => "\\r",
+                9 => "\\t",
+                _ => null
+            }
+
+            if (escape.isNotNull) {
+                const chunk = encoding.sliceBytes(text, s.start, s.i)
+
+                s.parts = s.parts.push(chunk).value.push(escape).value
+                s.start = s.i + 1
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const tail = encoding.sliceBytes(text, result.start, raw.length)
+
+    return strings.concatAll(result.parts.push(tail).value.push("\"").value)
+}

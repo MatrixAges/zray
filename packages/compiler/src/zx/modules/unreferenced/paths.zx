@@ -14,7 +14,7 @@ export type Output = string
 export default function (in: Input): Output {
     return match in {
         PathRequest.RemapPath(item) => remap(item),
-        PathRequest.NormalizePath(item) => normalize(item)
+        PathRequest.NormalizePath(item) => normalizeWorkspace(item)
     }
 }
 
@@ -61,7 +61,7 @@ function replacePrefix(path: string, prefix: string, target: string): string {
     return `${target}${tail}`
 }
 
-function normalize(item: WorkspacePath): string {
+function normalizeWorkspace(item: WorkspacePath): string {
     const raw = match {
         paths.isAbsolute(item.path) => item.path,
         _ => resolve({

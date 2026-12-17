@@ -1,0 +1,18 @@
+import { PathRequest } from "./model"
+import workspacePath from "./paths"
+
+import type { NormalizeBatch } from "./model"
+
+export type Input = NormalizeBatch
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const { paths, member_root, base_root } = in
+
+    return paths.map(path => workspacePath(PathRequest.NormalizePath({
+        path,
+        member_root,
+        base_root
+    }))).value
+}

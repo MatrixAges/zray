@@ -16,6 +16,7 @@ export default function (in: Input): Output {
         FormatRequest.CollectorJson(payload) => collectorJson(payload),
         FormatRequest.Warning(item) => warning(item),
         FormatRequest.Summary(report) => summary(report),
+        FormatRequest.TextReport(report) => textReport(report),
         FormatRequest.MergedJson(report) => merged(report)
     }
 }
@@ -52,6 +53,20 @@ function summary(report: Report): string {
         `files=${files} exports=${exports} `,
         `reachable=${report.reachable_files_count}/${report.all_files_count}`,
         "\n"
+    ])
+}
+
+function textReport(report: Report): string {
+    const files = report.findings.filter(item => item.kind.isZero).value
+    const exports = report.findings.filter(item => item.kind.isNotZero).value
+
+    const file_warnings = files.map(item => warning(item)).value
+    const export_warnings = exports.map(item => warning(item)).value
+
+    return strings.concatAll([
+        strings.concatAll(file_warnings),
+        strings.concatAll(export_warnings),
+        summary(report)
     ])
 }
 

@@ -1,0 +1,37 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { ReportSpec } from "./model"
+
+export type Input = string[]
+
+export type Output = ReportSpec[]
+
+export default function (in: Input): Output {
+    return in.map(spec => parseSpec(spec)).value
+}
+
+function parseSpec(spec: string): ReportSpec {
+    const eq = strings.indexOf(spec, "=")
+
+    if (eq.isNotNull) {
+        const scope = encoding.sliceBytes(spec, 0, eq)
+
+        const valid =
+            strings.indexOf(scope, "/").isNull &&
+            strings.indexOf(scope, "\\").isNull &&
+            strings.indexOf(scope, ".").isNull
+
+        if (scope.isNotEmpty && valid) {
+            return {
+                scope,
+                path: encoding.sliceBytes(spec, eq + 1, spec.length)
+            }
+        }
+    }
+
+    return {
+        scope: "compiler",
+        path: spec
+    }
+}

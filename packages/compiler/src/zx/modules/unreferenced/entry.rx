@@ -34,6 +34,18 @@
             <Return value={Model.Response.Text($ctx.paths)} />
         </Case>
 
+        <Case value={Model.Request.NormalizeBatch}>
+            <Call fn="batch_paths" in={$in.NormalizeBatch} />
+
+            <Return value={Model.Response.Texts($ctx.batch_paths)} />
+        </Case>
+
+        <Case value={Model.Request.ParseReportSpecs}>
+            <Call fn="parse_specs" in={$in.ParseReportSpecs} />
+
+            <Return value={Model.Response.Specs($ctx.parse_specs)} />
+        </Case>
+
         <Case value={Model.Request.Format}>
             <Call fn="format" in={$in.Format} />
 
