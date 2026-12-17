@@ -1,8 +1,10 @@
-import bytes from "std:bytes"
 import fs from "std:fs"
 import { Kind } from "std:fs"
 
+import sourcePath from "./source_path"
+
 export type Input = {
+    input: string,
     inputs: string[],
     strict: bool
 }
@@ -14,6 +16,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const inputs = match {
+        in.inputs.isEmpty => [in.input],
+        _ => in.inputs
+    }
+
     const empty: string[] = []
     const no_reject: string? = null
 
@@ -23,19 +30,14 @@ export default function (in: Input): Output {
         files: empty,
         rejected_input: no_reject
     }, {
-        while: s => s.rejected_input.isNull && s.idx < in.inputs.length,
+        while: s => s.rejected_input.isNull && s.idx < inputs.length,
         next: s => {
-            const path = in.inputs[s.idx]
-            const raw = path.bytes
-            const has_zx = raw.length >= 3 &&
-                bytes.startsWithText(raw, raw.length - 3, ".zx")
-            const has_rx = raw.length >= 3 &&
-                bytes.startsWithText(raw, raw.length - 3, ".rx")
+            const path = inputs[s.idx]
             const [err, info] = try fs.stat(path)
 
             if (err.isNull && info.kind == Kind.Directory) {
                 s.dirs = s.dirs.push(path).value
-            } else if (has_zx || has_rx) {
+            } else if (sourcePath(path).source) {
                 s.files = s.files.push(path).value
             } else if (in.strict) {
                 s.rejected_input = path

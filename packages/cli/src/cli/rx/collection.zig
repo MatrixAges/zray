@@ -1,12 +1,13 @@
 const std = @import("std");
 const rx_exports = @import("cli_source").rx_exports;
+const zx = @import("zx");
 const rx = @import("rx");
 const compiler = @import("compiler");
 const rx_analysis = @import("rx_analysis");
 const gateway = rx_analysis.gateway;
 const Inputs = @import("watch_inputs").Inputs;
 const Sources = @import("../sources.zig");
-const GatewayRoutes = @import("cli_abi").layouts.@"zig:rx_collection_host".GatewayRoutes;
+const GatewayRoutes = collection_layouts.GatewayRoutes;
 
 pub const Options = struct {
     io: std.Io,
@@ -40,17 +41,14 @@ pub const Result = struct {
 };
 
 fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) !GatewayRoutes {
-    const zx = @import("zx");
     const route_services = rx_exports.gateway_route_services;
     const Param = @typeInfo(@TypeOf(route_services)).@"fn".param_types[1].?;
     const Request = zx.facade.DerefOne(Param);
 
-    const request: Request = .{
+    return route_services(allocator, zx.facade.ref(Param, &Request{
         .services = zx.columns.columns(@FieldType(Request, "services"), zx.memory.borrowTextColumn("service", definition.routes)),
         .service_routes = definition.service_routes,
-    };
-
-    return route_services(allocator, zx.facade.ref(Param, &request));
+    }));
 }
 
 pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
@@ -67,8 +65,8 @@ pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
     return result;
 }
 
-const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
-const FileRead = @import("cli_abi").layouts.@"zig:rx_collection_host".FileRead;
+const PhysicalResolution = collection_layouts.PhysicalResolution;
+const FileRead = collection_layouts.FileRead;
 const rule = @import("cli_source").collect_rx_sources;
 const RecordState = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
 
@@ -216,12 +214,13 @@ pub const State = struct {
         const sources = try allocator.alloc(rx.TextSource, selected.modules.len);
         const stores = try allocator.alloc(rx.ModuleSource, selected.stores.len);
         const functions = try allocator.alloc(compiler.project.Source, selected.functions.len);
+        var parsed_gateway: ?GatewaySource = null;
 
-        const parsed_gateway: ?GatewaySource = if (selected.gateway) |row| gateway: {
-            const document = documents[@intCast(row)].xml.module;
+        if (selected.gateway) |row| {
+            const module = &documents[@intCast(row)].xml.module;
 
-            break :gateway .{ .path = document.path, .node = document.node };
-        } else null;
+            parsed_gateway = .{ .path = module.path, .node = module.node };
+        }
 
         for (selected.modules, modules, sources) |row, *module, *source| {
             const document = &documents[@intCast(row)].xml;
@@ -312,33 +311,23 @@ fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8, required: b
     if (options.inputs) |inputs| try inputs.add(options.io, absolute);
 
     const real = std.Io.Dir.cwd().realPathFileAlloc(options.io, absolute, self.allocator) catch |err| {
-        const problem = try self.fileUnavailable(err);
-
-        return .{
-            .real = "",
-            .root = null,
-            .problem = problem.problem,
-        };
+        return .{ .real = "", .root = null, .problem = (try self.fileUnavailable(err)).problem };
     };
 
+    const scopes = self.project.package_scopes;
     var owner_root: ?[]const u8 = null;
 
-    if (self.project.package_scopes.len != 0) {
-        const scope_root = compiler.project.ImportScope.init(self.project.package_scopes, absolute).root("");
+    if (scopes.len != 0) {
+        const root = compiler.project.ImportScope.init(scopes, absolute).root("");
 
-        if (scope_root.len != 0) {
-            owner_root = std.Io.Dir.cwd().realPathFileAlloc(options.io, scope_root, self.allocator) catch null;
-        }
+        if (root.len != 0)
+            owner_root = std.Io.Dir.cwd().realPathFileAlloc(options.io, root, self.allocator) catch null;
+
+        if (required)
+            try @import("../../package/project.zig").validateWithInputs(options.io, self.allocator, absolute, scopes, options.inputs);
     }
 
-    if (required and self.project.package_scopes.len != 0)
-        try @import("../../package/project.zig").validateWithInputs(options.io, self.allocator, absolute, self.project.package_scopes, options.inputs);
-
-    return .{
-        .real = real,
-        .root = owner_root,
-        .problem = "",
-    };
+    return .{ .real = real, .root = owner_root, .problem = "" };
 }
 
 fn readCollectionFile(self: *State, absolute: []const u8, retained: bool) !FileRead {
@@ -371,36 +360,29 @@ fn collectReferenceEvents(self: *State, file: CollectionDocument, is_zx: bool) !
     const scanner = rx_analysis.project.source_graph.references;
     const row: usize = @intCast(file.row);
 
-    if (is_zx) {
+    if (!is_zx) {
+        try reportReferenceScan(scanner.collect(self, self.documents.items[row].xml.module));
+    } else {
         self.documents.items[row] = .{ .zx = .{ .path = try self.allocator.dupe(u8, file.relative), .source = file.source } };
 
         if (std.mem.endsWith(u8, file.relative, ".state.zx") or std.mem.endsWith(u8, file.relative, ".listener.zx")) {
-            scanner.collectAppStateSource(self, self.temporary.allocator(), file.source) catch |err| switch (err) {
-                error.ReferenceDiagnostic => {},
-                else => return err,
-            };
+            try reportReferenceScan(scanner.collectAppStateSource(self, self.temporary.allocator(), file.source));
         } else {
             const parsed = try self.cache.getModule(file.source, file.absolute);
 
             if (parsed.diagnostic() != null) return &.{};
-
-            scanner.collectZx(self, parsed) catch |err| switch (err) {
-                error.ReferenceDiagnostic => {},
-                else => return err,
-            };
+            try reportReferenceScan(scanner.collectZx(self, parsed));
         }
-    } else {
-        scanner.collect(self, self.documents.items[row].xml.module) catch |err| switch (err) {
-            error.ReferenceDiagnostic => {},
-            else => return err,
-        };
     }
 
     return self.reference_rows.items;
 }
 
+fn reportReferenceScan(scan: State.Error!void) !void {
+    scan catch |err| if (err != error.ReferenceDiagnostic) return err;
+}
+
 fn resolveReference(self: *State, owner: []const u8, event: collection_layouts.ReferenceEvent, module: bool, file: bool) !collection_layouts.ReferenceTarget {
-    const zx = @import("zx");
     var reporter: zx.Reporter = .{};
     const offset: usize = @intCast(event.offset);
 
@@ -425,18 +407,18 @@ fn resolveReference(self: *State, owner: []const u8, event: collection_layouts.R
         return .{ .path = null, .executable = null, .diagnostic = reporter.diagnostic.?.message, .compiled = false };
     };
 
-    switch (target) {
-        .source => |path| return .{ .path = path, .executable = null, .diagnostic = null, .compiled = false },
-        .compiled => |compiled| {
-            const executable: ?bool = if (module and event.type_import) null else if (self.options.libraries) |libraries|
-                (try libraries.add(self.options.io, compiled, self.project, self.options.inputs)).function != null
+    if (target == .source)
+        return .{ .path = target.source, .executable = null, .diagnostic = null, .compiled = false };
 
-            else
-                null;
+    const options = self.options;
+    var executable: ?bool = null;
 
-            return .{ .path = null, .executable = executable, .diagnostic = null, .compiled = true };
-        },
+    if (!(module and event.type_import)) {
+        if (options.libraries) |libraries|
+            executable = (try libraries.add(options.io, target.compiled, self.project, options.inputs)).function != null;
     }
+
+    return .{ .path = null, .executable = executable, .diagnostic = null, .compiled = true };
 }
 
 fn parseCollectionXml(self: *State, file: CollectionDocument) !bool {
@@ -479,43 +461,40 @@ fn validateCollectionXml(self: *State, row: u64) !XmlValidation {
 
 fn prepareCollectionGateway(self: *State, row: u64) !?GatewayRoutes {
     const module = &self.documents.items[@intCast(row)].xml.module;
-    const attrs = self.checked.?.value.data.gateway.attributes;
 
     self.result.gateway_analysis = try gateway.analyze(self.backing, .{
         .owner = module.path,
         .node = module.node,
-        .validated_attributes = attrs,
+        .validated_attributes = self.checked.?.value.data.gateway.attributes,
     });
 
     const value = &self.result.gateway_analysis.?.value;
 
-    if (value.* != .diagnostic) {
-        const routes = try gatewayRoutes(self.allocator, &value.definition);
+    if (value.* == .diagnostic) {
+        const issue = value.diagnostic;
 
-        self.result.gateway_routes = routes;
+        _ = try writeDiagnostic(self, issue.path, issue.code, issue);
 
-        return routes;
+        return null;
     }
 
-    const issue = value.diagnostic;
+    self.result.gateway_routes = try gatewayRoutes(self.allocator, &value.definition);
 
-    _ = try writeDiagnostic(self, issue.path, issue.location.line, issue.location.column, issue.code, issue.message);
-
-    return null;
+    return self.result.gateway_routes;
 }
 
-fn writeDiagnostic(self: *State, path: []const u8, line: usize, column: usize, code: []const u8, message: []const u8) !bool {
+fn writeDiagnostic(self: *State, path: []const u8, code: []const u8, issue: anytype) !bool {
     try self.options.writer.writeAll(try rx_exports.cli_diagnostic(self.temporary.allocator(), &.{
         .path = path,
         .code = code,
-        .message = message,
+        .message = issue.message,
         .source = null,
-        .position = .{ .line = line, .column = column },
+        .position = .{ .line = issue.location.line, .column = issue.location.column },
     }));
 
     return false;
 }
 
 fn diagnose(self: *State, path: []const u8, issue: rx.Diagnostic) !bool {
-    return writeDiagnostic(self, path, issue.location.line, issue.location.column, @tagName(issue.code), issue.message);
+    return writeDiagnostic(self, path, @tagName(issue.code), issue);
 }

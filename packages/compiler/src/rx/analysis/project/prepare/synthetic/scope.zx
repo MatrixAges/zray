@@ -1,0 +1,71 @@
+import memory from "memory"
+import columns from "memory/columns"
+
+import { attributeRow } from "@/rx/schema/tree"
+
+import type { Layout } from "@/rx/syntax/tree/layout"
+import type { Provider, ProviderScope } from "./model"
+
+export type Input = Provider.Pick("definitions", "layout", "children")
+
+export type Output = ProviderScope
+
+export default function (in: Input): Output {
+    const { definitions, layout, children } = in
+
+    const empty: ProviderScope = { defs: [], state_decls: [] }
+
+    const defs = loop({ i: 0, rows: empty.defs }, {
+        while: s => s.i < definitions.length,
+        next: s => {
+            const def = definitions[s.i]
+            const values = def.contexts.isNotZero || def.slices.isNotZero
+            const non_empty = values || def.roots.isNotZero || def.refs.isNotZero
+
+            s.rows = s.rows.push({
+                name: def.name,
+                source_path: def.source_path,
+                non_empty
+            }).value
+
+            s.i += 1
+        },
+        return: s => s.rows
+    })
+
+    const state_decls = loop({ offset: 0, rows: empty.state_decls }, {
+        while: s => s.offset < children.length,
+        next: s => {
+            const node = memory.borrowU8Range(children, s.offset, layout.node_width)
+            const name = columns.readBorrowedRowText(node, layout.node_name, false)
+
+            if (name.isNotNull && name == "State") {
+                const from = value(layout, node, "from")
+
+                if (from.isNotNull) {
+                    const alias = value(layout, node, "as")
+
+                    s.rows = s.rows.push({
+                        from,
+                        as_name: alias.orEmpty
+                    }).value
+                }
+            }
+
+            s.offset += layout.node_width
+        },
+        return: s => s.rows
+    })
+
+    return { defs, state_decls }
+}
+
+function value(layout: Layout, node: u8[], key: string): string? {
+    const row = attributeRow({ layout, node, key })
+
+    if (row.isNull) {
+        return null
+    }
+
+    return columns.readBorrowedRowText(row, layout.attribute_value, false)
+}

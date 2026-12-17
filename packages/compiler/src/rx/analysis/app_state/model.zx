@@ -174,19 +174,121 @@ export type ResolvedAdapter = AdapterTypes & {
     state_type: u32
 }
 
-export type Output = {
+export type Location = {
+    offset: u64,
+    line: u64,
+    column: u64
+}
+
+export type Fragment = {
+    source: u8[],
+    start: u64,
+    is_block: bool,
+    draft_state: bool,
+    expected?: u32,
+    object_location?: Location,
+    state_param?: string,
+    arg_param?: string,
+    arg_type?: u32
+}
+
+export type SlicePlan = {
+    name: string,
+    export_name?: string,
+    identity: string,
+    initial: Fragment,
+    adapter_ids_type?: u32,
+    adapter_entities_type?: u32,
+    reducers: {
+        name: string,
+        is_extra: bool,
+        body: Fragment,
+        adapter_op?: AdapterReducerOp,
+        adapter?: AdapterTypes,
+        location: Location
+    }[]
+}
+
+export type Metadata = {
+    default_slice: bool,
+    slices: SlicePlan[],
+    selectors: {
+        name: string,
+        slice_index: u64,
+        body: Fragment,
+        adapter_op?: AdapterSelectorOp,
+        adapter?: AdapterTypes,
+        location: Location
+    }[],
+    actions: {
+        name: string,
+        action_type: string,
+        payload_type?: u32,
+        location: Location
+    }[],
+    contexts: {
+        name: string,
+        export_name?: string,
+        is_default: bool,
+        identity: string,
+        value_type: u32,
+        default_body?: Fragment,
+        location: Location
+    }[],
+    roots: {
+        name: string,
+        export_name?: string,
+        is_default: bool,
+        identity: string,
+        slice_refs: {
+            local_name: string,
+            import_source?: string,
+            import_export?: string,
+            import_is_default: bool,
+            location: Location
+        }[],
+        location: Location
+    }[],
+    refs: {
+        name: string,
+        export_name?: string,
+        is_default: bool,
+        identity: string,
+        value_type?: u32,
+        owned: bool,
+        init_param?: string,
+        init_param_type?: u32,
+        init_body_source?: u8[],
+        init_is_block: bool,
+        dispose_local?: string,
+        dispose_source?: string,
+        dispose_export?: string,
+        location: Location
+    }[],
+    listeners: {
+        name: string,
+        export_name?: string,
+        is_default: bool,
+        identity: string,
+        target_kind: u8,
+        target_root: string,
+        target_member?: string,
+        target_import_source?: string,
+        target_import_export?: string,
+        target_import_is_default: bool,
+        payload_type?: u32,
+        param_name?: string,
+        body_source: u8[],
+        body_start: u64,
+        is_block: bool,
+        location: Location
+    }[]
+}
+
+export type Output = Metadata & {
     definition_name: string,
     version: u32,
     exports: Export[],
-    constants: PreparedConstant[],
-    slices: PreparedSlice[],
-    reducers: PreparedReducer[],
-    selectors: PreparedSelector[],
-    actions: PreparedAction[],
-    contexts: PreparedContext[],
-    roots: PreparedRoot[],
-    refs: PreparedRef[],
-    listeners: PreparedListener[],
     publication?: Plan,
     diagnostic?: Diagnostic
 }

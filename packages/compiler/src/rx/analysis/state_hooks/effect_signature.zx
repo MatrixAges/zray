@@ -1,0 +1,38 @@
+import integers from "std:integer"
+import { type_id_void } from "core/const"
+
+import type { Input as Wrapper } from "./effect_wrapper_ir"
+
+export type Signature = Wrapper.Omit(
+    "input_void",
+    "orig_output_void",
+    "out_field_idx",
+    "env_field_idx",
+    "is_defer"
+)
+
+export type Input = Signature & { fields: string[] }
+
+export type Output = Wrapper?
+
+export default function (in: Input): Output {
+    const orig_output_void = in.orig_output_type == type_id_void
+    const out = in.fields.findIndex(name => name == "__out")
+    const env = in.fields.findIndex(name => name == "__env")
+    const split = in.has_env && !orig_output_void
+
+    const missing = out.isNull || env.isNull
+
+    if (split && missing) {
+        return null
+    }
+
+    return {
+        ...in.omit("fields"),
+        is_defer: false,
+        input_void: in.input_type == type_id_void,
+        orig_output_void,
+        out_field_idx: integers.narrow(out.orZero),
+        env_field_idx: integers.narrow(env.orZero)
+    }
+}

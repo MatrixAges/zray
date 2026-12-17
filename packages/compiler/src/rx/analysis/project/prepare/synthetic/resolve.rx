@@ -1,0 +1,68 @@
+<Module>
+    <Type from="model" as="Synthetic" />
+
+    <Args in={Synthetic.Provider} out={Synthetic.Plan} />
+
+    <Call fn="provider" in={$in} />
+
+    <If on={$ctx.provider.isNotNull}>
+        <Return value={$ctx.provider} />
+    </If>
+
+    <Call fn="scope" in={$in.pick("definitions", "layout", "children")} />
+
+    <If on={$in.state.isNotNull}>
+        <Call
+            fn="@/rx/analysis/context/resolve_state_provider"
+            in={{
+                ...$ctx.scope,
+                owner: $in.owner,
+                state_ref: $in.state,
+                roots: $in.roots
+            }}
+        />
+
+        <If on={$ctx.resolve_state_provider.ok}>
+            <Return value={{ root: $ctx.resolve_state_provider.identity }} />
+        </If>
+
+        <Return
+            value={{
+                issue: {
+                    attribute: "state",
+                    code: $ctx.resolve_state_provider.error_code,
+                    message: $ctx.resolve_state_provider.error_message
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/rx/analysis/context/resolve_provider"
+        in={{
+            ...$ctx.scope,
+            owner: $in.owner,
+            context_ref: $in.context.orEmpty,
+            contexts: $in.contexts
+        }}
+    />
+
+    <If on={$ctx.resolve_provider.ok}>
+        <Return
+            value={{
+                context: $ctx.resolve_provider.identity,
+                payload: $ctx.resolve_provider.value_type
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            issue: {
+                attribute: "context",
+                code: $ctx.resolve_provider.error_code,
+                message: $ctx.resolve_provider.error_message
+            }
+        }}
+    />
+</Module>

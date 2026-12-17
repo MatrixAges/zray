@@ -1,6 +1,5 @@
 pub const Sha256 = @import("sha256_backend").Sha256;
 pub const encoding = @import("encoding.zig");
-pub const querystring = @import("querystring/root.zig");
 pub const zlib = @import("zlib/root.zig");
 pub const crypto = @import("crypto/root.zig");
 pub const path_posix = @import("path/root.zig").Module(false, @import("zxc_abi").native.@"std:path/posix");
@@ -14,7 +13,6 @@ pub const resolvePathJoined = @import("path/root.zig").resolveJoined;
 pub const pathParent = @import("std").fs.path.dirname;
 pub const pathBasename = @import("std").fs.path.basename;
 pub const os = @import("os.zig");
-pub const url_search_params = @import("url/search_params/root.zig");
 pub const url = @import("url/root.zig");
 pub const url_api = @import("url/api/root.zig");
 pub const fs = @import("fs/root.zig");

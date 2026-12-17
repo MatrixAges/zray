@@ -1,0 +1,98 @@
+import type {
+    ResolveProviderInput,
+    ResolveStateProviderInput
+} from "@/rx/analysis/context"
+import type { Scope } from "@/rx/analysis/store/access"
+import type { Layout } from "@/rx/syntax/tree/layout"
+
+export type Reducer = {
+    name: string,
+    extra: bool,
+    payload?: u32
+}
+
+export type Slice = {
+    identity: string,
+    state_type: u32,
+    definition: u64,
+    index: u64,
+    reducers: Reducer[]
+}
+
+export type Dispatch = Scope & {
+    tx?: string,
+    action?: string,
+    has_payload: bool,
+    slices: Slice[]
+}
+
+export type Listener = {
+    event: bool,
+    root: string,
+    payload?: u32
+}
+
+export type Emit = {
+    event?: string,
+    has_value: bool,
+    void_id: u32,
+    listeners: Listener[]
+}
+
+export type Edge = {
+    dependency: bool,
+    offset: u64,
+    source?: u64
+}
+
+export type Definition = {
+    name: string,
+    source_path: string,
+    contexts: u64,
+    slices: u64,
+    roots: u64,
+    refs: u64
+}
+
+export type Provider = ResolveProviderInput.Pick("owner", "contexts") &
+    ResolveStateProviderInput.Pick("roots") & {
+        context?: string,
+        has_value: bool,
+        state?: string,
+        capability?: string,
+        with_offset?: u64,
+        value_offset?: u64,
+        node_offset: u64,
+        zx_count: u64,
+        edges: Edge[],
+        definitions: Definition[],
+        children: u8[],
+        layout: Layout
+    }
+
+export type ProviderScope = ResolveProviderInput.Pick("defs", "state_decls")
+
+export type Issue = {
+    attribute: string,
+    code: string,
+    message: string
+}
+
+export type Target = {
+    identity: string,
+    state_type: u32,
+    begin?: bool,
+    slot?: u64,
+    definition?: u64,
+    slice?: u64,
+    reducer?: u64
+}
+
+export type Plan = {
+    issue?: Issue,
+    target?: Target,
+    payload?: u32,
+    source?: u64,
+    context?: string,
+    root?: string
+}

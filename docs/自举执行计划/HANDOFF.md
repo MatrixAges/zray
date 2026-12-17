@@ -4,14 +4,14 @@
 
 - **Binary**: `.zig-cache/verification-tmp/w485-stage3/bin/zxc-bootstrap` (`12.89 MB`, `13,514,368 B`, `-Dgenerated-partitions=4` 默认)
 - **SHA-256**: `b0802064b3c0153758e1fc54d0224ddb93cb7322ba84547f51b922fb80a2aecb`
-- **Mode**: 手动 `/goal` 会话（不调 `relay_goal_session.py`）；`CODEX_DELEGATION=on`（worker 默认 `gpt-6.3-astra` `medium`，经轻量 `flash_lite` `codex-worker` 先写 `/tmp` 提示词单行派发且严禁私自回滚其他轨道文件）；按 [behavior_health_diagnosis.md](../behavior_health_diagnosis.md) 分级选择验证范围。
+- **Mode**: 手动 `/goal` 会话（不调 `relay_goal_session.py`）；`CODEX_DELEGATION=on`（worker 默认 `gpt-6.3-astra` `medium`，经轻量 `flash_lite` `codex-worker` 派发）；遵循先做计划再执行、生产 `.rx`/`.zx` 新增 `>= 3,000` 行提交与仅测改动相关模块原则。
 
 ## Latest Completed Wave
 
-- [wave-493.md](waves/wave-493.md)：自举 `bindDefImport` 与被调 `<State>` 授权检查至 `RxListenerOp`（`ResolveDefImport`/`CheckCalleeStores`），统一 `expression.zig` 门面错映/上下文解析及 `app_state.zig`/`project.zig` 源码预处理，净减 `183` 行生产 Zig（`MAX_SINGLE=-5 <= 0`）；`STAGE1_SMOKE=PASS`（`wall=10.71s`、`max_rss=333MB`、`bin=12.84MB`）、`compiler test` 与 `cli test` 全绿、`state-tests` `119/119`、`test-rx-{inference,text,cli}` 全绿、`test:rules` `49/49`、`zxc lint packages/compiler/src` 0 错、`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS`。
+- [wave-494.md](waves/wave-494.md)：对照 [plan-494.md](plans/plan-494.md) 完成 `M1`–`M7` 整模块自举（`std:querystring`、`std:url/search_params`、`prepare/synthetic`、`unreferenced`、`state_hooks`/`effect_hooks`、`cli/loop_copy`、`app_state`/`adapter_ir`）及 `binding` 汇总入口默认导入与 3 处内存安全修复，新增生产 `.rx`/`.zx` `3,269` 行（`EFF_RX_ZX +1,892`），`STAGE1_SMOKE=PASS`（`10.72s`、`332 MB`、`12.86 MB`），相关测试、`ReleaseSafe` `state-tests` `119/119`（0 泄漏）、`zxc lint` 0 错、`test:rules` `49/49`、`REPO_RULES=PASS` 与 `AUDIT=PASS POW=PASS` 全过。
 
 ## Next Queue
 
-1. **继续自举删 Zig 主线（见 [todos_self_hosted.md](../../todos_self_hosted.md)）**：
-    - 下一波推进 `mixed/{listeners,zx}.zig` 导入绑定共享批处理、`flow_compile.zig` 并行 `<State>` 校验收口及 `cli/rx/{load,collection}.zig` 诊断/宿主收敛，并在 `zxc-bootstrap <= 12.86 MB` 窗口安排一次 Tier 2 `stage0` 刷新。
-2. **后续主线与能力**：`SH-2`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。
+1. **Tier 2 `stage0` 刷新与主线推进（见 [todos_self_hosted.md](../../todos_self_hosted.md)）**：
+    - 基于本批成果择机做一次 Tier 2 `stage0` 晋升（`12.86 MB`）。
+    - 继续推进 `rx/analysis/project/mixed/{ahead,reuse}.zig`、`rx/analysis/expression.zig` 与 `zx/modules/` 剩余算法端到端自举及 `FS-1`..`FS-5` 标准库纯 ZX 迁移，每轮按独立 `plan-NNN.md` 累计 `>= 3,000` 行生产 `.rx`/`.zx` 并做定向回归验收后提交。

@@ -1,0 +1,34 @@
+import integers from "std:integer"
+
+import type { HelperOut } from "./model"
+
+export type Input = {
+    helpers: HelperOut[],
+    names: string[],
+    selector_count: u64,
+    first_id: u64
+}
+
+export type Registration = {
+    program: u64,
+    file_name: string,
+    alias: string,
+    id: u32
+}
+
+export type Output = Registration[]
+
+export default function (in: Input): Output {
+    return in.helpers.map((helper, pos) => {
+        const base = helper.is_selector ? 0 : in.selector_count
+        const program = base + helper.target_index
+        const slot = in.first_id + pos
+
+        return {
+            program,
+            file_name: `${in.names[program]}::${slot}`,
+            alias: helper.alias,
+            id: integers.narrow(slot)
+        }
+    }).value
+}

@@ -1,0 +1,27 @@
+import type { Entry, Update } from "../model"
+
+export type Input = Update
+
+export type Output = Entry[]
+
+export default function (in: Input): Output {
+    const replacement: Entry = { key: in.key, value: in.value }
+    const empty: Entry[] = []
+
+    return loop({ index: 0, items: empty, replaced: false }, {
+        while: s => s.index < in.entries.length,
+        next: s => {
+            const current = in.entries[s.index]
+
+            if (current.key != in.key) {
+                s.items = s.items.push(current).value
+            } else if (!s.replaced) {
+                s.items = s.items.push(replacement).value
+                s.replaced = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.replaced ? s.items : s.items.push(replacement).value
+    })
+}

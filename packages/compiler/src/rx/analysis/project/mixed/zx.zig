@@ -370,29 +370,74 @@ pub const Imports = struct {
     }
 };
 
-fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!Imports {
-    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedImportBindings", "rx_mixed_import_bindings");
-    const Input = rule.ValueInput;
-    const EntryPtr = std.meta.Elem(@FieldType(Input, "entries"));
+pub const MixBatch = struct {
+    const MixRule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedImportBindings", "rx_mixed_import_bindings");
+    const Input = MixRule.ValueInput;
+    pub const EntryPtr = std.meta.Elem(@FieldType(Input, "entries"));
     const Entry = zx.facade.DerefOne(EntryPtr);
-    const DeclarationsField = @FieldType(Input, "declarations");
-    const Declarations = zx.facade.DerefOne(DeclarationsField);
+    pub const Declarations = zx.facade.DerefOne(@FieldType(Input, "declarations"));
+
+    pub const Slot = struct {
+        const MembersField = @FieldType(Entry, "members");
+        const Members = zx.facade.DerefOne(MembersField);
+
+        exports: zx.memory.NamedRows,
+        constants: zx.memory.TextColumn,
+        member_columns: Binding.Columns,
+        members: Members,
+        entry: Entry,
+        pub fn populate(slot: *Slot, row: usize, is_source: bool, function_id: ?zx.ir.FunctionId, exports: []const zx.ir.Export, constants: []const zx.ir.Constant, members: []const Binding) EntryPtr {
+            slot.exports = zx.ir.Export.borrowNames(exports);
+            slot.constants = zx.memory.borrowTextColumn("name", constants);
+            slot.member_columns = Binding.borrowColumns(members);
+            slot.members = slot.member_columns.bind(Members);
+
+            slot.entry = .{
+                .row = row,
+                .target = if (is_source) .Source else .Compiled,
+                .function_id = if (function_id) |id| @backingInt(id) else null,
+                .exports = zx.columns.pointer(@FieldType(Entry, "exports"), @as(*const zx.memory.NamedRows, &slot.exports)),
+                .constants = zx.columns.pointer(@FieldType(Entry, "constants"), @as(*const zx.memory.TextColumn, &slot.constants)),
+                .members = if (@typeInfo(MembersField) == .pointer) &slot.members else slot.members,
+            };
+
+            return if (@typeInfo(EntryPtr) == .pointer) &slot.entry else slot.entry;
+        }
+    };
+    pub fn execute(temp: std.mem.Allocator, state: *const State, edge_count: usize, entries: []const EntryPtr, declarations: Declarations) State.Error!MixRule.ValueOutput {
+        return MixRule.executeCanonical(temp, .{
+            .edge_count = edge_count,
+            .entries = entries,
+            .declarations = declarations,
+            .type_kinds = state.types.items.kinds.items,
+            .inputs = state.functions.input_types.items,
+            .outputs = state.functions.output_types.items,
+        }) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
+    }
+};
+
+fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!Imports {
+    const Declarations = MixBatch.Declarations;
 
     const source, const output = switch (parsed.*) {
         .native => |native| .{ native.value.parsed.source, native.value.parsed.output },
         .indexed => |indexed| .{ indexed.source, indexed.output },
     };
 
-    const imports = zx.columns.slice(@FieldType(Declarations, "imports"), output.imports);
-    const names_slice = zx.columns.slice(@FieldType(Declarations, "names"), output.import_names);
-    const originals_slice = zx.columns.slice(@FieldType(Declarations, "originals"), output.import_sources);
+    const decls: Declarations = .{
+        .source = source,
+        .imports = zx.columns.slice(@FieldType(Declarations, "imports"), output.imports),
+        .names = zx.columns.slice(@FieldType(Declarations, "names"), output.import_names),
+        .originals = zx.columns.slice(@FieldType(Declarations, "originals"), output.import_sources),
+    };
+
     const edges = state.graph.modules.items(.dependencies)[index];
 
-    if (edges.len == 0 and imports.len == 0) return .{ .functions = sig.function_imports, .published = sig.reexport_functions };
+    if (edges.len == 0 and decls.imports.len == 0) return .{ .functions = sig.function_imports, .published = sig.reexport_functions };
 
     defer _ = state.import_scratch.reset(.{ .retain_with_limit = 256 << 10 });
     const temp = state.import_scratch.allocator();
-    var entries: std.ArrayList(EntryPtr) = .empty;
+    var entries: std.ArrayList(MixBatch.EntryPtr) = .empty;
     var gen_imports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
     var state_imports: std.ArrayList(StateImport) = .empty;
     var selector_imports: std.ArrayList(SelectorImport) = .empty;
@@ -401,69 +446,57 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var ref_imports: std.ArrayList(RefImport) = .empty;
     var hook_names: HookNameLists = .{};
 
-    for (sig.function_imports) |imp| {
-        _ = try hook_names.record(allocator, imp.intrinsic, imp.name);
-    }
+    for (sig.function_imports) |imp| _ = try hook_names.record(allocator, imp.intrinsic, imp.name);
 
     var cursor_imports: std.ArrayList(Binding) = .empty;
 
-    if (edges.len == imports.len) {
-        const Slot = struct {
-            exports: zx.memory.NamedRows,
-            constants: zx.memory.TextColumn,
-            member_columns: Binding.Columns,
-            members: zx.facade.DerefOne(@FieldType(Entry, "members")),
-            entry: Entry,
-        };
+    if (edges.len == decls.imports.len) {
+        const slots = try temp.alloc(MixBatch.Slot, decls.imports.len);
 
-        const slots = try temp.alloc(Slot, imports.len);
-
-        for (edges, imports, slots, 0..) |edge, declaration, *slot, row| {
+        for (edges, decls.imports, slots, 0..) |edge, declaration, *slot, row| {
             if (declaration.kind == .TypeOnly or edge.target == .native) continue;
 
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
                 const def_idx = edge.target.source - state.graph.sources.rx_end;
+                const loc = edge.locate(source_text);
+                const invalid = "cannot import .store.rx directly from ZX; use .state.zx";
 
-                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0 and state.definitions[def_idx].contexts.len == 0 and state.definitions[def_idx].refs.len == 0 and state.definitions[def_idx].listeners.len == 0)) {
-                    return state.fail(edge.locate(source_text), "cannot import .store.rx directly from ZX; use .state.zx");
-                }
+                if (def_idx >= state.definitions.len) return state.fail(loc, invalid);
 
-                if (declaration.exported) {
-                    return state.fail(edge.locate(source_text), "re-exporting a state slice is not supported");
-                }
+                const def = &state.definitions[def_idx];
 
-                if (declaration.wildcard) {
-                    return state.fail(edge.locate(source_text), "namespace import of a state module is not supported");
-                }
+                if (def.slices.len == 0 and def.selectors.len == 0 and def.actions.len == 0 and
+                    def.contexts.len == 0 and def.refs.len == 0 and def.listeners.len == 0) return state.fail(loc, invalid);
 
-                try bindDefImportPub(state, allocator, source, edge.locate(source_text), declaration, names_slice, originals_slice, &state.definitions[def_idx], &state_imports, &selector_imports, &action_imports, &context_imports, &ref_imports);
+                if (declaration.exported) return state.fail(loc, "re-exporting a state slice is not supported");
+                if (declaration.wildcard) return state.fail(loc, "namespace import of a state module is not supported");
+                try bindDefImportPub(state, allocator, source, loc, declaration, decls.names, decls.originals, def, &state_imports, &selector_imports, &action_imports, &context_imports, &ref_imports);
 
                 continue;
             }
 
-            if (edge.target == .source) {
-                if (state.finished.generatorModule(edge.target.source)) |gen_idx| {
-                    const first: usize = @intCast(declaration.first);
-                    const count: usize = @intCast(declaration.count);
+            const generator = if (edge.target == .source) state.finished.generatorModule(edge.target.source) else null;
 
-                    const reexports_default = for (originals_slice[first..][0..count]) |sp| {
-                        if (std.mem.eql(u8, source[sp.start..sp.end], "default")) break true;
-                    } else false;
+            if (generator) |gen_idx| {
+                const first: usize = @intCast(declaration.first);
+                const count: usize = @intCast(declaration.count);
 
-                    if (declaration.exported and (declaration.kind == .Function or reexports_default)) {
-                        return state.fail(edge.locate(source_text), "re-exporting a generator function is not supported");
-                    }
+                const reexports_default = for (decls.originals[first..][0..count]) |sp| {
+                    if (std.mem.eql(u8, source[sp.start..sp.end], "default")) break true;
+                } else false;
 
-                    if (declaration.kind == .Function) {
-                        if (declaration.wildcard) return state.fail(edge.locate(source_text), "namespace import of a generator module is not supported");
-                        if (declaration.count != 1) return state.fail(edge.locate(source_text), "default generator import requires one binding");
+                if (declaration.exported and (declaration.kind == .Function or reexports_default))
+                    return state.fail(edge.locate(source_text), "re-exporting a generator function is not supported");
 
-                        const tok = names_slice[first];
+                if (declaration.kind == .Function) {
+                    if (declaration.wildcard) return state.fail(edge.locate(source_text), "namespace import of a generator module is not supported");
+                    if (count != 1) return state.fail(edge.locate(source_text), "default generator import requires one binding");
 
-                        try gen_imports.append(allocator, .{ .name = try allocator.dupe(u8, source[tok.start..tok.end]), .module_idx = gen_idx });
+                    const tok = decls.names[first];
 
-                        continue;
-                    }
+                    try gen_imports.append(allocator, .{ .name = try allocator.dupe(u8, source[tok.start..tok.end]), .module_idx = gen_idx });
+
+                    continue;
                 }
             }
 
@@ -485,39 +518,11 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                 if (function) |id| try Cursor.importMethods(allocator, &cursor_imports, state.types.items.view(), @fromBackingInt(state.functions.output_types.items[@backingInt(id)]), members);
             }
 
-            slot.exports = zx.ir.Export.borrowNames(types);
-            slot.constants = zx.memory.borrowTextColumn("name", constants);
-            slot.member_columns = Binding.borrowColumns(members);
-            slot.members = slot.member_columns.bind(@TypeOf(slot.members));
-
-            slot.entry = .{
-                .row = row,
-                .target = if (edge.target == .source) .Source else .Compiled,
-                .function_id = if (function) |id| @backingInt(id) else null,
-                .exports = zx.columns.pointer(@FieldType(Entry, "exports"), @as(*const zx.memory.NamedRows, &slot.exports)),
-                .constants = zx.columns.pointer(@FieldType(Entry, "constants"), @as(*const zx.memory.TextColumn, &slot.constants)),
-                .members = slot.members,
-            };
-
-            try entries.append(temp, slot.entry);
+            try entries.append(temp, slot.populate(row, edge.target == .source, function, types, constants, members));
         }
     }
 
-    const decls_val: Declarations = .{
-        .source = source,
-        .imports = imports,
-        .names = names_slice,
-        .originals = originals_slice,
-    };
-
-    const outcome = rule.executeCanonical(temp, .{
-        .edge_count = edges.len,
-        .entries = entries.items,
-        .declarations = decls_val,
-        .type_kinds = state.types.items.kinds.items,
-        .inputs = state.functions.input_types.items,
-        .outputs = state.functions.output_types.items,
-    }) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
+    const outcome = try MixBatch.execute(temp, state, edges.len, entries.items, decls);
 
     if (outcome.message) |message| {
         const loc = if (outcome.failed_row) |r| edges[@intCast(r)].locate(source_text) else @import("rx").ast.Location{ .offset = 0, .line = 1, .column = 1 };
@@ -684,6 +689,8 @@ fn retainBindings(allocator: std.mem.Allocator, prefix: []const Binding, rows: a
     for (result[prefix.len..], rows) |*slot, row| {
         slot.* = try zx.columns.bridge(Binding, allocator, row);
         slot.name = try allocator.dupe(u8, row.name);
+
+        if (row.namespace) |ns| slot.namespace = try allocator.dupe(u8, ns);
     }
 
     return result;

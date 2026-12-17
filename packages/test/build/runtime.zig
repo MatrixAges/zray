@@ -192,6 +192,13 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     const zxc_std_target = b.dependency("zxc_std", .{ .target = target, .optimize = optimize });
     const sha256_backend = zxc_std_target.module("sha256_backend");
     const bytes_backend = zxc_std_target.module("bytes_backend");
+
+    const string_mod = b.createModule(.{
+        .root_source_file = zxc_std_pkg.path("src/string.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     const Kind = @TypeOf(suites[0].kind);
     const kind_count = std.enums.values(Kind).len;
     var support_modules: [kind_count]?*std.Build.Module = @splat(null);
@@ -364,6 +371,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
                 standard.addImport("bytes_backend", bytes_backend);
                 program.addImport("zxc_abi", abi);
                 program.addImport("zxc_standard", standard);
+                program.addImport("zxc_string", string_mod);
                 group_mod.addImport(b.fmt("program_{d}", .{local_idx}), program);
             }
         }

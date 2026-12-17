@@ -25,15 +25,35 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const invalid = callable && (
-        in.names.count != 1 ||
-            (native ? !in.namespace_callable : member.isNull)
+    const has_callables = match {
+        in.signatures.isNotNull => members.length.isNotZero,
+        _ => in.namespace_callable
+    }
+
+    const barrel_namespace = (
+        - callable
+        - and !native
+        - and !in.reexport
+        - and member.isNull
+        - and has_callables
     )
+
+    const as_namespace = native || barrel_namespace
+    const invalid_native = native && !in.namespace_callable
+    const invalid_source = !native && member.isNull && !barrel_namespace
+
+    const bad_binding = (
+        - in.names.count != 1
+        - or invalid_native
+        - or invalid_source
+    )
+
+    const invalid = callable && bad_binding
 
     const names = in.names.native
 
     const namespace: string? = match {
-        !callable || !native || invalid => null,
+        !callable || !as_namespace || invalid => null,
         names.isNotNull => (memory.readTextColumn(names.locals, 0, false).orEmpty),
         _ => encoding.sliceBytes(
             in.names.source,

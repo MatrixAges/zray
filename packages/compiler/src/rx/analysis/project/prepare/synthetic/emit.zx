@@ -1,0 +1,59 @@
+import type { Emit, Plan } from "./model"
+
+export type Input = Emit
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    const { event, listeners, void_id } = in
+
+    if (event.isNull) {
+        return missing("Emit requires an event attribute")
+    }
+
+    if (!in.has_value) {
+        return missing("Emit requires a value attribute")
+    }
+
+    if (event.isEmpty) {
+        return conflict("Emit event name cannot be empty")
+    }
+
+    const payload: u32? = null
+
+    const result = loop({
+        i: 0,
+        payload,
+        conflict: false
+    }, {
+        while: s => s.i < listeners.length && !s.conflict,
+        next: s => {
+            const listener = listeners[s.i]
+            const value = listener.payload
+
+            if (listener.event && listener.root == event) {
+                if (value.isNotNull && value != void_id) {
+                    s.conflict = s.payload.isNotNull && s.payload != value
+                    s.payload = value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    if (result.conflict) {
+        return conflict("conflicting payload types on listeners for event")
+    }
+
+    return { payload: result.payload }
+}
+
+function missing(message: string): Plan {
+    return { issue: { attribute: "", code: "missing_attribute", message } }
+}
+
+function conflict(message: string): Plan {
+    return { issue: { attribute: "event", code: "contract", message } }
+}

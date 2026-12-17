@@ -1,0 +1,106 @@
+import type {
+    ListenedEventMeta,
+    ReducerMeta,
+    SelectorImportMeta,
+    SliceMeta,
+    StateImportMeta
+} from "./model"
+
+export type Reducer = ReducerMeta.Omit("has_payload")
+
+export type Slice = { identity: string, reducers: Reducer[] }
+
+export type Binding = { local_name: string, identity: string }
+
+export type Selector = Binding & { has_arg: bool }
+
+export type Edge = { offset: u64, source?: u64 }
+
+export type Input = {
+    slices: Slice[],
+    states: Binding[],
+    selectors: Selector[],
+    starts: u64[],
+    edges: Edge[],
+    rx_end: u64,
+    keys: string[],
+    payloads: bool[]
+}
+
+export type Output = {
+    all_slices: SliceMeta[],
+    all_reducers: ReducerMeta[],
+    state_imports: StateImportMeta[],
+    selector_imports: SelectorImportMeta[],
+    state_source_edges: bool[],
+    listened_events: ListenedEventMeta[],
+    missing_slice: bool
+}
+
+export default function (in: Input): Output {
+    const slices: SliceMeta[] = []
+    const reducers: ReducerMeta[] = []
+    const index: Map<string, u64> = Map.empty()
+
+    const flat = loop({ slices, reducers, index }, {
+        while: st => st.slices.length < in.slices.length,
+        next: st => {
+            const pos = st.slices.length
+            const slice = in.slices[pos]
+            const identity = slice.identity
+
+            if (st.index.get(identity).isNull) {
+                st.index = st.index.set(identity, pos).value
+            }
+
+            st.slices = st.slices.push({
+                identity,
+                first_reducer: st.reducers.length,
+                reducer_count: slice.reducers.length
+            }).value
+
+            const rows: ReducerMeta[] = slice.reducers.map(row => ({
+                ...row,
+                has_payload: row.payload_type.isNotNull
+            })).value
+
+            st.reducers = st.reducers.concat(rows).value
+        }
+    })
+
+    return {
+        all_slices: flat.slices,
+        all_reducers: flat.reducers,
+        state_imports: in.states.map(row => ({
+            local_name: row.local_name,
+            slice_index: flat.index.get(row.identity).orZero
+        })).value,
+        selector_imports: in.selectors.map((row, pos) => ({
+            local_name: row.local_name,
+            slice_index: flat.index.get(row.identity).orZero,
+            selector_index: pos,
+            has_arg: row.has_arg
+        })).value,
+        missing_slice: in.states.some(row => flat.index.get(row.identity).isNull) ||
+            in.selectors.some(row => flat.index.get(row.identity).isNull),
+        state_source_edges: in.starts.map((start, pos) => {
+            const slot: u64? = match {
+                start.isNotZero => in.edges.findIndex(edge => edge.offset == start),
+                _ => pos
+            }
+            const idx = slot.orZero
+            const in_range = slot.isNotNull && idx < in.edges.length
+            const source: u64? = in_range ? in.edges[idx].source : null
+
+            return match {
+                source.isNotNull => source >= in.rx_end,
+                _ => false
+            }
+        }).value,
+        listened_events: in.keys.map((key, pos) => ({
+            key,
+            alias: `__zx_lst_${pos}`,
+            takes_payload: in.payloads[pos]
+        })).value
+    }
+}

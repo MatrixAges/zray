@@ -1,0 +1,68 @@
+import strings from "std:string"
+
+import type { Published } from "@/zx/modules/artifact/surface"
+import type { Registration } from "./listener_registrations"
+
+export enum Scope {
+    Hooks,
+    Effects,
+    Probe,
+    Apply
+}
+
+export type Input = {
+    scope: Scope,
+    bindings: Published[],
+    synths: Registration[],
+    aliases: string[],
+    first_hook: u8,
+    last_hook: u8
+}
+
+export type Output = Published[]
+
+export default function (in: Input): Output {
+    const rows: Published[] = []
+    const base = in.bindings.length
+
+    return loop({ pos: 0, rows }, {
+        while: st => st.pos < base + in.synths.length,
+        next: st => {
+            if (st.pos < base) {
+                const row = in.bindings[st.pos]
+
+                if (retain(in, row)) {
+                    st.rows = st.rows.push(row).value
+                }
+            } else {
+                const synth = in.synths[st.pos - base]
+
+                st.rows = st.rows.push({
+                    name: synth.alias,
+                    namespace: null,
+                    id: synth.id,
+                    input_type: synth.input_type,
+                    output_type: synth.output_type,
+                    intrinsic: null
+                }).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.rows
+    })
+}
+
+function retain(req: Input, row: Published): bool {
+    const name = row.name
+    const tag = row.intrinsic.orZero
+
+    return match req.scope {
+        Scope.Hooks => tag < req.first_hook || tag > req.last_hook,
+        Scope.Probe => name != "__zx_apply_fn",
+        Scope.Apply => !strings.startsWith(name, "__zx_") || req.aliases.includes(name),
+        _ => name != "__zx_apply_fn" &&
+            !strings.startsWith(name, "__zx_sh_") &&
+            !strings.startsWith(name, "__zx_lst_")
+    }
+}

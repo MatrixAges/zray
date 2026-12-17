@@ -1,0 +1,21 @@
+export type Input = {
+    shortcuts: u64,
+    widen: u64,
+    conflicts: u64,
+    unreferenced: u64,
+    fail_shortcuts: bool,
+    fail_widen: bool,
+    fail_unreferenced: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return match {
+        in.conflicts.isNotZero => false,
+        in.fail_shortcuts && in.shortcuts.isNotZero => false,
+        in.fail_widen && in.widen.isNotZero => false,
+        in.fail_unreferenced && in.unreferenced.isNotZero => false,
+        _ => true
+    }
+}

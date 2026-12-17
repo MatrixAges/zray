@@ -3,6 +3,7 @@ const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
 const ir = zx.ir;
+const mapFacadeError = @import("project/mixed/ahead.zig").Preparation.mapFacadeError;
 const Module = @import("module.zig");
 const Prepared = @import("project/flow.zig");
 const Flow = @import("program.zig").Flow;
@@ -84,31 +85,21 @@ pub fn checkParallelCall(self: *Self, index: u32, id: u32) Error!void {
 
 pub fn checkParallelGroup(self: *Self, first_call: usize, unit: Prepared.Unit) Error!void {
     const calls_slice = self.calls.items[first_call..];
+    const over_limit = calls_slice.len > 128;
 
-    if (calls_slice.len > 128) {
-        const uses_state = for (calls_slice) |c| {
-            if (c.callee.stores.paths.len > 0) break true;
-        } else false;
+    if (self.tx_depth == 0 and calls_slice.len < 2) return;
 
-        if (uses_state) {
-            const loc = if (unit.count == 0)
-                self.inputs.calls.items(.node)[0].location
+    const needs_check = for (calls_slice) |c| {
+        const has_stores = c.callee.stores.paths.len > 0;
 
-            else switch (self.plan.kinds[@min(unit.first + 128, unit.first + unit.count - 1)]) {
-                .Call => self.inputs.calls.items(.node)[self.plan.items[@min(unit.first + 128, unit.first + unit.count - 1)]].location,
-                .ParallelTask => self.plan.tasks[self.plan.items[@min(unit.first + 128, unit.first + unit.count - 1)]].node.location,
-                else => self.inputs.calls.items(.node)[0].location,
-            };
+        if (over_limit and has_stores) break true;
 
-            return self.failAt(loc, .contract, "Parallel branch count exceeds MAX_READER_SLOTS (128)");
-        }
-    }
+        const has_writable = std.mem.indexOfScalar(bool, c.callee.stores.writable, true) != null;
 
-    if (calls_slice.len == 0 or (self.tx_depth == 0 and calls_slice.len < 2)) return;
+        if (has_writable) break true;
+    } else false;
 
-    if (!for (calls_slice) |c| {
-        if (std.mem.indexOfScalar(bool, c.callee.stores.writable, true) != null) break true;
-    } else false) return;
+    if (!needs_check) return;
 
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckParallelRoots", "rx_check_parallel_roots");
     var arena = std.heap.ArenaAllocator.init(self.scratch);
@@ -119,7 +110,7 @@ pub fn checkParallelGroup(self: *Self, first_call: usize, unit: Prepared.Unit) E
 
     for (calls_slice, branches) |c, *dst| dst.* = .{ .paths = c.callee.stores.paths, .readable = c.callee.stores.readable, .writable = c.callee.stores.writable };
 
-    const res = rule.executeCanonical(arena.allocator(), .{ .in_transaction = self.tx_depth > 0, .branches = branches }) catch |err| return @import("project/mixed/ahead.zig").Preparation.mapFacadeError(@as(anyerror, err));
+    const res = rule.executeCanonical(arena.allocator(), .{ .in_transaction = self.tx_depth > 0, .branches = branches }) catch |err| return mapFacadeError(err);
 
     if (!res.ok) {
         const idx = if (unit.count == 0) 0 else @min(unit.first + res.error_branch_idx, unit.first + unit.count - 1);
@@ -153,19 +144,11 @@ pub fn conditionScope(self: *Self) expression.Condition.Facts {
 }
 
 pub fn value(self: *Self, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool) Error!zx.ir.Program {
-    var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, attribute, self.owner);
-
-    defer parsed.deinit();
-
-    return self.compileValue(&parsed, attribute, expected, retain, null, false, null, null);
+    return self.parseAndCompile(attribute, expected, retain, null, false);
 }
 
 pub fn caseLabel(self: *Self, attribute: rx.ast.Attribute, expected: zx.ir.TypeId, union_tag_label: bool) Error!zx.ir.Program {
-    var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, attribute, self.owner);
-
-    defer parsed.deinit();
-
-    return self.compileValue(&parsed, attribute, expected, false, null, union_tag_label, null, null);
+    return self.parseAndCompile(attribute, expected, false, null, union_tag_label);
 }
 
 pub fn valueParsed(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool) Error!zx.ir.Program {
@@ -173,11 +156,15 @@ pub fn valueParsed(self: *Self, parsed: *const frontend.ExpressionInput.Result, 
 }
 
 pub fn loopPredicate(self: *Self, attribute: rx.ast.Attribute, state: zx.ir.TypeId) Error!zx.ir.Program {
-    var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, attribute, self.owner);
+    return self.parseAndCompile(attribute, frontend.types.scalarId(.bool), false, state, false);
+}
+
+fn parseAndCompile(self: *Self, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool, loop_state: ?zx.ir.TypeId, union_tag_label: bool) Error!zx.ir.Program {
+    var parsed = try expression.Attribute.parseBorrowed(self.scratch, attribute, self.owner);
 
     defer parsed.deinit();
 
-    return self.compileValue(&parsed, attribute, frontend.types.scalarId(.bool), false, state, false, null, null);
+    return self.compileValue(&parsed, attribute, expected, retain, loop_state, union_tag_label, null, null);
 }
 
 fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool, loop_state: ?zx.ir.TypeId, union_tag_label: bool, extra: ?@import("expression.zig").Scope.Extra, positions_out: ?struct { alloc: std.mem.Allocator, out: *?[]const u32 }) Error!zx.ir.Program {
@@ -239,15 +226,12 @@ pub fn internTuple(self: *Self, elems: []const ir.TypeId, loc: rx.ast.Location) 
     var reporter: zx.Reporter = .{};
     var types: frontend.types = .{ .allocator = self.allocator, .reporter = &reporter, .declarations = &.{}, .items = try self.takeTypeStorage() };
 
-    const id = types.tuple(elems) catch |err| {
+    defer {
         self.type_storage, self.types = .{ types.items, types.items.view() };
+    }
 
-        return if (err == error.OutOfMemory) error.OutOfMemory else self.failAt(loc, .contract, reporter.diagnostic.?.message);
-    };
-
-    self.type_storage, self.types = .{ types.items, types.items.view() };
-
-    return id;
+    return types.tuple(elems) catch |err|
+        if (err == error.OutOfMemory) error.OutOfMemory else self.failAt(loc, .contract, reporter.diagnostic.?.message);
 }
 
 pub fn takeTypeStorage(self: *Self) zx.HostError!zx.ir.TypeStorage {
@@ -398,7 +382,7 @@ pub fn compileWrappedArgument(self: *Self, id: zx.ir.FunctionId, orig_attr: ?*co
     };
 
     const ExistingArg = zx.facade.DerefOptional(@FieldType(rule.ValueInput, "existing"));
-    const res = rule.executeCanonical(backing, .{ .wrap_kind = @fromBackingInt(@backingInt(meta.wrap_kind)), .expected = @backingInt(expected), .expected_field_names = expected_fields, .span_start = expr_loc.offset, .span_end = expr_loc.offset, .ctx_sym_ids = ctx_syms, .ctx_types = ctx_u32, .existing = if (u_syms) |oe| .{ .orig_expr = oe, .expressions = zx.columns.view(@FieldType(ExistingArg, "expressions"), orig_prog.expressions) } else null, .fresh = if (has_existing) null else .{ .env_type = @backingInt(orig_prog.input_type), .names = fresh_names, .types = fresh_types } }) catch |err| return @import("project/mixed/ahead.zig").Preparation.mapFacadeError(@as(anyerror, err));
+    const res = rule.executeCanonical(backing, .{ .wrap_kind = @fromBackingInt(@backingInt(meta.wrap_kind)), .expected = @backingInt(expected), .expected_field_names = expected_fields, .span_start = expr_loc.offset, .span_end = expr_loc.offset, .ctx_sym_ids = ctx_syms, .ctx_types = ctx_u32, .existing = if (u_syms) |oe| .{ .orig_expr = oe, .expressions = zx.columns.view(@FieldType(ExistingArg, "expressions"), orig_prog.expressions) } else null, .fresh = if (has_existing) null else .{ .env_type = @backingInt(orig_prog.input_type), .names = fresh_names, .types = fresh_types } }) catch |err| return mapFacadeError(err);
     const exprs = zx.columns.view(ir.ExpressionTable, res.expressions);
 
     if (self.captures) |cap| try cap.observeMapped(exprs, obs_pos);
@@ -481,22 +465,27 @@ pub const Call = struct {
         @memcpy(std.mem.sliceAsBytes(compiler.bindings.items(.type_id)[first..]), std.mem.sliceAsBytes(rows.values));
     }
 
+    fn wrapArgument(self: *Work, compiler: *Compiler, input: ?*const rx.ast.Attribute) Compiler.Error!bool {
+        const id = self.invocation.function_id orelse return false;
+        const loc = compiler.inputs.calls.items(.node)[self.row].location;
+        const wrapped = try compiler.compileWrappedArgument(id, input, loc, self.invocation.callee.input_type) orelse return false;
+
+        if (self.loop_condition) |condition| {
+            return compiler.failAt(condition.value_location, .unsupported, "Calling a function using useContext inside RX <Loop> is not supported");
+        }
+
+        self.invocation.input_omitted = false;
+        self.invocation.argument = wrapped;
+
+        return true;
+    }
+
     pub fn argument(self: *Work, compiler: *Compiler) Compiler.Error!void {
         const attribute = self.input.?;
+
+        if (try self.wrapArgument(compiler, attribute)) return;
+
         const expected = self.invocation.callee.input_type;
-
-        if (self.invocation.function_id) |fn_id| {
-            if (try compiler.compileWrappedArgument(fn_id, attribute, compiler.inputs.calls.items(.node)[self.row].location, expected)) |wrapped| {
-                if (self.loop_condition != null) {
-                    return compiler.failAt(self.loop_condition.?.value_location, .unsupported, "Calling a function using useContext inside RX <Loop> is not supported");
-                }
-
-                self.invocation.input_omitted = false;
-                self.invocation.argument = wrapped;
-
-                return;
-            }
-        }
 
         self.invocation.argument = if (@import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row)) |parsed|
             try compiler.valueParsed(parsed, attribute.*, expected, compiler.retain_metadata)
@@ -506,20 +495,9 @@ pub const Call = struct {
     }
 
     pub fn unit(self: *Work, compiler: *Compiler) Compiler.Error!void {
+        if (try self.wrapArgument(compiler, null)) return;
+
         const node_loc = compiler.inputs.calls.items(.node)[self.row].location;
-
-        if (self.invocation.function_id) |fn_id| {
-            if (try compiler.compileWrappedArgument(fn_id, null, node_loc, self.invocation.callee.input_type)) |wrapped| {
-                if (self.loop_condition != null) {
-                    return compiler.failAt(self.loop_condition.?.value_location, .unsupported, "Calling a function using useContext inside RX <Loop> is not supported");
-                }
-
-                self.invocation.input_omitted = false;
-                self.invocation.argument = wrapped;
-
-                return;
-            }
-        }
 
         self.invocation.argument = try @import("call.zig").unit(compiler.metadataAllocator(), compiler.owner, compiler.types, node_loc);
     }
@@ -569,7 +547,6 @@ pub const ParallelTask = struct {
     const ExternalFunctions = zx.facade.DerefOne(@FieldType(Functions, "external"));
 
     const PurityBind = struct {
-        purity: Purity = undefined,
         prefix: Functions = undefined,
         prefix_external: ExternalFunctions = undefined,
         tail: Functions = undefined,
@@ -577,7 +554,7 @@ pub const ParallelTask = struct {
         fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) Purity {
             ir.FunctionTable.bind(Functions, &self.prefix, &self.prefix_external, &program.functions);
 
-            self.purity = .{
+            return .{
                 .functions = self.prefix,
                 .suffix = if (suffix) |table| tail: {
                     ir.FunctionTable.bind(Functions, &self.tail, &self.tail_external, table);
@@ -589,8 +566,6 @@ pub const ParallelTask = struct {
                 .concurrent = true,
                 .allow_state_writes = null,
             };
-
-            return self.purity;
         }
     };
     pub fn compile(parent: *Self, branch: *const Branch, outputs: *frontend.expressions.BindingStorage) Error!u32 {
@@ -625,15 +600,6 @@ pub const ParallelTask = struct {
         var reporter: zx.Reporter = .{};
         var types: frontend.types = .{ .allocator = parent.allocator, .reporter = &reporter, .declarations = &.{}, .items = try parent.takeTypeStorage() };
         var captures: Captures = .{ .allocator = temp, .marked = prepared.marked, .remaining = @intCast(prepared.remaining) };
-        var nested_context_scope: std.ArrayList(ContextBinding) = .empty;
-
-        for (parent.context_scope.items) |entry_ctx| {
-            try nested_context_scope.append(temp, .{
-                .identity = entry_ctx.identity,
-                .name = entry_ctx.name,
-                .binding_depth = 0,
-            });
-        }
 
         var nested: Self = .{
             .allocator = parent.allocator,
@@ -656,10 +622,11 @@ pub const ParallelTask = struct {
             .unit_input = parent.unit_input,
             .tx_depth = parent.tx_depth,
             .bindings = bindings,
-            .context_scope = nested_context_scope,
         };
 
         types.items = .{};
+
+        for (parent.context_scope.items) |ctx| try nested.pushContext(ctx.identity, ctx.name, 0);
 
         _ = nested.root(branch.body) catch |err| {
             parent.issue = nested.issue;
@@ -697,13 +664,8 @@ pub const ParallelTask = struct {
         const parameter_types: []const ir.TypeId = if (captured.layout) |l| @ptrCast(l.parameter_types) else &.{};
         const optional_count: usize = if (captured.layout) |l| @intCast(l.optional_count) else 0;
         const selected: Lowering.CaptureParameters = .{ .names = environment.names, .positions = positions, .types = parameter_types };
-        const input_type = types.tuple(selected.types) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else fail(parent, branch, reporter.diagnostic.?);
-
-        const environment_type = if (optional_count != 0)
-            types.tuple(source_types) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else fail(parent, branch, reporter.diagnostic.?)
-
-        else
-            input_type;
+        const input_type = try makeTuple(parent, branch, &types, selected.types);
+        const environment_type = if (optional_count == 0) input_type else try makeTuple(parent, branch, &types, source_types);
 
         parent.type_storage = types.items;
         parent.types = parent.type_storage.view();
@@ -730,37 +692,25 @@ pub const ParallelTask = struct {
         };
 
         var program = lowered.program;
+        const suffix_ptr = if (lowered.function_suffix.count() == 0) null else try parent.allocator.create(ir.FunctionTable);
 
-        const suffix_ptr: ?*const ir.FunctionTable = if (lowered.function_suffix.count() != 0) blk: {
-            const tail = try parent.allocator.create(ir.FunctionTable);
-            tail.* = lowered.function_suffix;
-
-            break :blk tail;
-        } else null;
+        if (suffix_ptr) |tail| tail.* = lowered.function_suffix;
 
         var program_purity: PurityBind = .{};
-        const ArgField = @FieldType(ProgramPayload, "argument");
-        const ArgPayload = zx.facade.DerefOne(ArgField);
-        const SpanField = @FieldType(ArgPayload, "span");
-        const span_val: zx.facade.DerefOne(SpanField) = .{ .start = span.start, .end = span.end };
 
-        const arg_val: ArgPayload = .{
-            .source_types = zx.columns.storage.view([]const u32, source_types),
-            .span = span_val,
-            .environment_type = @backingInt(environment_type),
-            .parameter_types = zx.columns.storage.view([]const u32, parameter_types),
-            .result_type = @backingInt(input_type),
-            .symbol_names = program.symbols.names,
-        };
-
-        const prog_val: ProgramPayload = .{
+        const checked = try callTask(parent.metadataAllocator(), "program", .{
             .purity = program_purity.bind(&program, suffix_ptr),
             .result_row = parent.next_binding,
             .result_types = @ptrCast(parent.results.types),
-            .argument = arg_val,
-        };
-
-        const checked = try callTask(parent.metadataAllocator(), "program", prog_val);
+            .argument = .{
+                .source_types = zx.columns.storage.view([]const u32, source_types),
+                .span = .{ .start = span.start, .end = span.end },
+                .environment_type = @backingInt(environment_type),
+                .parameter_types = zx.columns.storage.view([]const u32, parameter_types),
+                .result_type = @backingInt(input_type),
+                .symbol_names = program.symbols.names,
+            },
+        });
 
         if (!checked.pure) return rejectEffects(parent, branch, span);
 
@@ -791,6 +741,10 @@ pub const ParallelTask = struct {
 
         return parent.appendCall(.{ .callee = program, .callee_suffix = suffix_ptr, .argument = argument, .out = result.name });
     }
+    fn makeTuple(parent: *Self, branch: *const Branch, types: *frontend.types, elems: []const ir.TypeId) Error!ir.TypeId {
+        return types.tuple(elems) catch |err|
+            if (err == error.OutOfMemory) error.OutOfMemory else fail(parent, branch, types.reporter.diagnostic.?);
+    }
     fn fail(parent: *Self, branch: *const Branch, issue: zx.Diagnostic) Error {
         parent.issue = .{ .location = branch.node.location, .issue = issue };
 
@@ -804,10 +758,6 @@ pub const ParallelTask = struct {
 
         @field(req, field) = payload;
 
-        return entry.executeCanonical(allocator, req) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
-            else => unreachable,
-        };
+        return entry.executeCanonical(allocator, req) catch |err| return mapFacadeError(err);
     }
 };

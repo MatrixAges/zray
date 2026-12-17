@@ -1,0 +1,11 @@
+import type { Lookup } from "../model"
+
+export type Input = Lookup
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const first = in.entries.find(entry => entry.key == in.key)
+
+    return first.isNotNull ? first.value : null
+}

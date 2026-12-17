@@ -1,0 +1,130 @@
+import encoding from "std:encoding"
+
+import type { Entry } from "./model"
+
+export type Input = Entry[]
+
+export type Output = Entry[]
+
+export default function (in: Input): Output {
+    const has_keys = loop({ index: 0, nonempty: false }, {
+        while: s => s.index < in.length,
+        next: s => {
+            const key = encoding.encodeUtf8(in[s.index].key)
+
+            if (key.isNotEmpty) {
+                s.nonempty = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.nonempty
+    })
+
+    if (!has_keys || in.length < 2) {
+        return in
+    }
+
+    return loop({ width: 1, entries: in }, {
+        while: s => s.width < in.length,
+        next: s => {
+            s.entries = mergeRuns(s.entries, s.width)
+            s.width = s.width * 2
+        },
+        return: s => s.entries
+    })
+}
+
+function mergeRuns(entries: Entry[], width: u64): Entry[] {
+    const empty: Entry[] = []
+
+    return loop({ start: 0, items: empty }, {
+        while: s => s.start < entries.length,
+        next: s => {
+            const boundary = s.start + width
+            const mid = boundary < entries.length ? boundary : entries.length
+            const limit = mid + width
+            const end = limit < entries.length ? limit : entries.length
+
+            s.items = loop({ left: s.start, right: mid, out: s.items }, {
+                while: m => m.left < mid || m.right < end,
+                next: m => {
+                    const take_right = m.right < end && (m.left >= mid ||
+                        lessThanUtf16(entries[m.right].key, entries[m.left].key))
+
+                    if (take_right) {
+                        m.out = m.out.push(entries[m.right]).value
+                        m.right += 1
+                    } else {
+                        m.out = m.out.push(entries[m.left]).value
+                        m.left += 1
+                    }
+                },
+                return: m => m.out
+            })
+
+            s.start = end
+        },
+        return: s => s.items
+    })
+}
+
+function lessThanUtf16(left: string, right: string): bool {
+    const a = left.bytes
+    const b = right.bytes
+
+    const first = loop({ index: 0, equal: true }, {
+        while: s => s.equal && s.index < a.length && s.index < b.length,
+        next: s => {
+            const lead = a[s.index]
+            const width = match {
+                lead < 128 => 1,
+                lead < 224 => 2,
+                lead < 240 => 3,
+                _ => 4
+            }
+
+            if (lead != b[s.index] || scalar(a, s.index) != scalar(b, s.index)) {
+                s.equal = false
+            } else {
+                s.index += width
+            }
+        },
+        return: s => s.index
+    })
+
+    if (first == a.length || first == b.length) {
+        return a.length < b.length
+    }
+
+    return sortKey(scalar(a, first)) < sortKey(scalar(b, first))
+}
+
+function scalar(data: u8[], offset: u64): u64 {
+    const lead: u64 = data[offset]
+
+    if (lead < 128) {
+        return lead
+    }
+
+    const second: u64 = data[offset + 1]
+
+    if (lead < 224) {
+        return (lead % 32) * 64 + second % 64
+    }
+
+    const third: u64 = data[offset + 2]
+    const tail = (second % 64) * 64 + third % 64
+
+    if (lead < 240) {
+        return (lead % 16) * 4096 + tail
+    }
+
+    const fourth: u64 = data[offset + 3]
+
+    return ((lead % 8) * 4096 + tail) * 64 + fourth % 64
+}
+
+function sortKey(cp: u64): u64 {
+    return cp >= 57344 && cp <= 65535 ? cp + 1114112 : cp
+}

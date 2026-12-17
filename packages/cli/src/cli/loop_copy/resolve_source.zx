@@ -1,0 +1,84 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+export type Source = {
+    path: string,
+    source: string,
+    original?: string
+}
+
+export type Input = {
+    path: string,
+    resolved: string,
+    source: string,
+    imports: Source[],
+    files: string[],
+    source_index?: u64,
+    function_index?: u64
+}
+
+export type Output = {
+    path: string,
+    source: string,
+    entry: bool
+}
+
+export default function (in: Input): Output {
+    const entry: Output = {
+        path: in.path,
+        source: in.source,
+        entry: true
+    }
+
+    const index = in.source_index
+
+    if (index.isNotNull) {
+        return match {
+            index < in.imports.length => location(in.imports[index]),
+            _ => entry
+        }
+    }
+
+    const fn_index = in.function_index
+
+    if (fn_index.isNull || fn_index >= in.files.length) {
+        return entry
+    }
+
+    const file = in.files[fn_index]
+    const hash = strings.indexOf(file, "#")
+
+    const path = match {
+        hash.isNotNull => encoding.sliceBytes(file, 0, hash),
+        _ => file
+    }
+
+    if (path == in.path || path == in.resolved) {
+        return entry
+    }
+
+    const found = loop(0, {
+        while: i => i < in.imports.length && in.imports[i].path != path,
+        next: i => {
+            i += 1
+        }
+    })
+
+    if (found < in.imports.length) {
+        return location(in.imports[found])
+    }
+
+    return {
+        path,
+        source: "",
+        entry: false
+    }
+}
+
+function location(item: Source): Output {
+    return {
+        path: item.path,
+        source: item.original ?? item.source,
+        entry: false
+    }
+}

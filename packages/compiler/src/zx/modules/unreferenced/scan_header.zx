@@ -1,0 +1,88 @@
+import bytes from "std:bytes"
+
+import type { CollectorReference, Header as Input, ImportRow, References } from "./model"
+
+export type Output = References
+
+export default function (in: Input): Output {
+    const wildcards: string[] = []
+    const referenced: CollectorReference[] = []
+
+    return loop({
+        i: 0,
+        wildcards,
+        referenced
+    }, {
+        while: s => s.i < in.imports.length,
+        next: s => {
+            const item = in.imports[s.i]
+            const path = target(item, in)
+
+            if (path.isNotNull) {
+                if (item.wildcard) {
+                    s.wildcards = s.wildcards.push(path).value
+                } else if (named(item, in.source)) {
+                    s.referenced = appendNames(s.referenced, path, item.names)
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            wildcards: s.wildcards,
+            referenced: s.referenced
+        })
+    })
+}
+
+function appendNames(
+    refs: CollectorReference[],
+    path: string,
+    names: string[]
+): CollectorReference[] {
+    return loop({
+        i: 0,
+        refs
+    }, {
+        while: s => s.i < names.length,
+        next: s => {
+            s.refs = s.refs.push({
+                path,
+                name: names[s.i]
+            }).value
+
+            s.i += 1
+        },
+        return: s => s.refs
+    })
+}
+
+function target(item: ImportRow, header: Input): string? {
+    if (item.resolved_path.isNotNull) {
+        return item.resolved_path
+    }
+
+    const edge = header.edges.find(row => row.offset == item.start)
+
+    if (edge.isNull || edge.target >= header.paths.length) {
+        return null
+    }
+
+    return header.paths[edge.target]
+}
+
+function named(item: ImportRow, source: u8[]?): bool {
+    if (!item.is_function || item.exported) {
+        return true
+    }
+
+    if (source.isNull) {
+        return item.binding_count > 1
+    }
+
+    if (item.start >= item.end || item.end > source.length) {
+        return false
+    }
+
+    return bytes.count(bytes.slice(source, item.start, item.end), '{').isNotZero
+}

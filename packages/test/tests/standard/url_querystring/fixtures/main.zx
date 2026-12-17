@@ -1,0 +1,108 @@
+import query from "std:querystring"
+import params from "std:url/search_params"
+
+import type { Entry } from "std:querystring"
+
+export type Input = {
+    op: string,
+    text: string,
+    sep: string,
+    assign: string,
+    entries: Entry[],
+    key: string,
+    value?: string
+}
+
+export type Output = {
+    text: string,
+    entries: Entry[],
+    list: string[],
+    opt?: string,
+    flag: bool,
+    count: u64
+}
+
+export default function (in: Input): Output {
+    const empty_entries: Entry[] = []
+    const empty_list: string[] = []
+
+    const base: Output = {
+        text: "",
+        entries: empty_entries,
+        list: empty_list,
+        opt: null,
+        flag: false,
+        count: 0
+    }
+
+    return match in.op {
+        "qs_escape" => ({ ...base, text: query.escape(in.text) }),
+        "qs_unescape" => ({ ...base, text: query.unescape(in.text) }),
+        "qs_parse" => ({ ...base, entries: query.parse(in.text) }),
+        "qs_parse_with" => ({
+            ...base,
+            entries: query.parseWith({
+                query: in.text,
+                separator: in.sep,
+                assignment: in.assign,
+                max_keys: 0
+            })
+        }),
+        "qs_stringify" => ({ ...base, text: query.stringify(in.entries) }),
+        "qs_stringify_with" => ({
+            ...base,
+            text: query.stringifyWith({
+                entries: in.entries,
+                separator: in.sep,
+                assignment: in.assign
+            })
+        }),
+        "sp_parse" => ({ ...base, entries: params.parse(in.text) }),
+        "sp_stringify" => ({ ...base, text: params.stringify(in.entries) }),
+        "sp_get" => ({
+            ...base,
+            opt: params.get({ entries: in.entries, key: in.key })
+        }),
+        "sp_get_all" => ({
+            ...base,
+            list: params.getAll({ entries: in.entries, key: in.key })
+        }),
+        "sp_has" => ({
+            ...base,
+            flag: params.has({
+                entries: in.entries,
+                key: in.key,
+                value: in.value
+            })
+        }),
+        "sp_append" => ({
+            ...base,
+            entries: params.append({
+                entries: in.entries,
+                key: in.key,
+                value: in.value.orEmpty
+            })
+        }),
+        "sp_set" => ({
+            ...base,
+            entries: params.set({
+                entries: in.entries,
+                key: in.key,
+                value: in.value.orEmpty
+            })
+        }),
+        "sp_remove" => ({
+            ...base,
+            entries: params.remove({
+                entries: in.entries,
+                key: in.key,
+                value: in.value
+            })
+        }),
+        "sp_sort" => ({ ...base, entries: params.sort(in.entries) }),
+        "sp_keys" => ({ ...base, list: params.keys(in.entries) }),
+        "sp_values" => ({ ...base, list: params.values(in.entries) }),
+        "sp_size" => ({ ...base, count: params.size(in.entries) }),
+        _ => base
+    }
+}

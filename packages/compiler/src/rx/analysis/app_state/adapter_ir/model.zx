@@ -15,7 +15,13 @@ export type ExtraInitial = {
     root: u32
 }
 
+export enum FieldPlan {
+    Expected,
+    Inferred
+}
+
 export type Input = {
+    field_plan?: FieldPlan,
     state_type: u32,
     state_field_names: string[],
     state_field_types: u32[],
@@ -38,6 +44,12 @@ export type Env = {
 }
 
 export type Output = {
+    program?: Program,
+    fields?: { names: string[], types: u32[] },
+    message?: string
+}
+
+export type Program = {
     symbols: Symbols,
     expressions: Expressions,
     control: Control,

@@ -1,0 +1,67 @@
+import encoding from "std:encoding"
+
+import type { Entry } from "../model"
+
+export type Input = Entry[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const empty: u8[] = []
+
+    const data = loop({ index: 0, out: empty }, {
+        while: s => s.index < in.length,
+        next: s => {
+            const entry = in[s.index]
+
+            if (s.index.isPositive) {
+                s.out = s.out.push('&').value
+            }
+
+            s.out = encode(s.out, entry.key)
+            s.out = s.out.push('=').value
+            s.out = encode(s.out, entry.value)
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    return encoding.decodeUtf8(data)
+}
+
+function encode(prefix: u8[], text: string): u8[] {
+    const data = encoding.encodeUtf8(text)
+    const hex = "0123456789ABCDEF".bytes
+
+    return loop({ index: 0, out: prefix }, {
+        while: s => s.index < data.length,
+        next: s => {
+            const byte = data[s.index]
+
+            if (isUnescaped(byte)) {
+                s.out = s.out.push(byte).value
+            } else if (byte == ' ') {
+                s.out = s.out.push('+').value
+            } else {
+                const value: u64 = byte
+
+                s.out = s.out.push('%').value
+                s.out = s.out.push(hex[value / 16]).value
+                s.out = s.out.push(hex[value % 16]).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+}
+
+function isUnescaped(byte: u8): bool {
+    return match {
+        byte >= 'A' && byte <= 'Z' => true,
+        byte >= 'a' && byte <= 'z' => true,
+        byte >= '0' && byte <= '9' => true,
+        byte == '*' || byte == '-' => true,
+        _ => byte == '.' || byte == '_'
+    }
+}

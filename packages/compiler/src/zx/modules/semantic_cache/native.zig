@@ -106,6 +106,8 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 
     for (exports, value.exports.names, value.exports.ids) |*dst, name, id| dst.* = .{ .name = name, .type_id = @fromBackingInt(id) };
 
+    const function_imports = try @import("../function_import.zig").takePublished(payload, value.members.bindings);
+
     slot.value = .{
         .result = .{ .arena = arena, .value = .{
             .path = value.path,
@@ -113,7 +115,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
             .types = types.view(),
             .nominal_types = nominal.view(),
             .exports = exports,
-            .function_imports = try @import("../function_import.zig").takePublished(payload, value.members.bindings),
+            .function_imports = function_imports,
             .functions = zx.columns.view(ir.SignatureTable, value.members.signatures),
             .native_modules = zx.columns.view(ir.NativeModuleTable, value.modules),
             .dependencies = &.{},

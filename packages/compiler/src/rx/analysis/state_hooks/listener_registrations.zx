@@ -1,0 +1,46 @@
+import { type_id_void } from "core/const"
+
+import type { ListenedEventMeta } from "./model"
+
+export type Input = {
+    events: ListenedEventMeta[],
+    used: u64[],
+    ids: u32[],
+    payloads: u32?[]
+}
+
+export type Registration = {
+    alias: string,
+    id: u32,
+    input_type: u32,
+    output_type: u32
+}
+
+export type Output = Registration[]
+
+export default function (in: Input): Output {
+    const seen: Set<u64> = Set.empty()
+    const rows: Registration[] = []
+
+    return loop({ pos: 0, seen, rows }, {
+        while: st => st.pos < in.used.length,
+        next: st => {
+            const index = in.used[st.pos]
+
+            if (!st.seen.has(index)) {
+                const payload = in.payloads[st.pos]
+
+                st.seen = st.seen.add(index).value
+                st.rows = st.rows.push({
+                    alias: in.events[index].alias,
+                    id: in.ids[st.pos],
+                    input_type: payload.isNull ? type_id_void : payload,
+                    output_type: type_id_void
+                }).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.rows
+    })
+}

@@ -158,12 +158,21 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
     `--wave-gate` enforces the 4 architecture anti-regression hard blocks
     (`commit_fn <= 0`, `compiler`/`genz` `.store.rx <= 0`, `op_switch <= 0`,
     `entries.zig <= 0`), `MAX_SINGLE <= +50` (with monolith exemption),
-    `SEED_NET <= 0`, zero new escapes, `unref=0`,
-    **`PROD_ZIG_NET <= -1000`**, and **whole-file retirement (`DELETED_PROD_ZIG >= 2`,
-    exempt only for monolith assault `PROD_ZIG_NET <= -1800`)**
-    (compact pure RX/ZX absorption and substantive deliverables are evaluated directly
-    rather than an `EFF_RX_ZX` line floor). Prioritise whole-file `.zig` retirement
-    per worker task instead of peeling 20 lines across 60 files. If any gate fails
+    `SEED_NET <= 0`, zero new escapes, `unref=0`, **`prod_rxzx_add >= 3000`**
+    (do NOT `git commit` if production `.rx`/`.zx` added lines are `< 3000`;
+    keep accumulating planned modules across parallel passes until `>= 3000`;
+    **strictly forbid any line-padding cheating** such as bloated boilerplate,
+    micro-fragments/forwarding shells, moving/renaming existing `.rx`/`.zx` files,
+    or dead/unreferenced exports — enforced via `-M` rename detection,
+    substantive `eff_rxzx_add >= 1500`, and `unref=0`),
+    and an **independent plan file** under `docs/自举执行计划/plans/*.md`
+    created before implementation begins (plan first, adjust based on real
+    feedback, never backfill before commit) that all parallel workers follow strictly. Mechanical Zig line-count and
+    deleted-file-count floors are removed; instead, substantive **Proof of Work**
+    and **module/subsystem-based progression verification** are required at
+    closeout (banning scattered Zig-internal helper deduplication). Prioritise
+    end-to-end vertical module/subsystem absorption per worker task instead of
+    peeling 20 lines across 60 files. If any gate fails
     or compile errors appear (and exceed the Orchestrator's tiny-glue budget of
     `<= 8` direct edits / `<= 3` rebuilds / `<= 15m` debug), dispatch a targeted
     Codex rework task (respecting max 1 reuse per session) until `--wave-gate`

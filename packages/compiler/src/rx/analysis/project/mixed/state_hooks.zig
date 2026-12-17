@@ -13,10 +13,10 @@ const lower_rule = zx.facade.Operation(
     "rx_lower_state_hooks",
 );
 
-const SliceMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "all_slices"));
-const ReducerMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "all_reducers"));
-const StateImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "state_imports"));
-const SelectorImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "selector_imports"));
+const Listeners = @import("listeners.zig");
+const Op = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op").ValueInput;
+const Metadata = @FieldType(Op, "HookMetadata");
+const BindingPlan = @FieldType(Op, "HookBindings");
 const ActionImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "action_imports"));
 const RawContextImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "raw_context_imports"));
 const RawContextCalleeMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "raw_context_callees"));
@@ -38,60 +38,42 @@ pub fn compile(
 
     defer scratch.deinit();
 
-    var slice_count: usize = 0;
-    var reducer_count: usize = 0;
-
-    for (state.definitions) |def| {
-        slice_count += def.slices.len;
-
-        for (def.slices) |sl| reducer_count += sl.reducers.len;
-    }
-
-    const flat_slices = try temp.alloc(*const AppState.Slice, slice_count);
-    const flat_reducers = try temp.alloc(*const AppState.SliceReducer, reducer_count);
-    const all_slices = try temp.alloc(SliceMeta, slice_count);
-    const all_reducers = try temp.alloc(ReducerMeta, reducer_count);
-    var s_pos: usize = 0;
-    var r_pos: usize = 0;
+    const RawSlice = std.meta.Elem(@FieldType(Metadata, "slices"));
+    const RawReducer = std.meta.Elem(@FieldType(RawSlice, "reducers"));
+    var slices: std.ArrayList(*const AppState.Slice) = .empty;
+    var reducers: std.ArrayList(*const AppState.SliceReducer) = .empty;
+    var raw_slices: std.ArrayList(RawSlice) = .empty;
 
     for (state.definitions) |def| {
         for (def.slices) |*sl| {
-            const first_r = r_pos;
+            const rows = try temp.alloc(RawReducer, sl.reducers.len);
 
-            for (sl.reducers) |*r| {
-                flat_reducers[r_pos] = r;
+            for (sl.reducers, rows) |*red, *row| {
+                try reducers.append(temp, red);
 
-                all_reducers[r_pos] = .{
-                    .name = r.name,
-                    .is_extra = r.is_extra,
-                    .has_payload = r.payload_type != null,
-                    .payload_type = if (r.payload_type) |pt| @backingInt(pt) else null,
+                row.* = .{
+                    .name = red.name,
+                    .is_extra = red.is_extra,
+                    .payload_type = if (red.payload_type) |pt| @backingInt(pt) else null,
                 };
-
-                r_pos += 1;
             }
 
-            flat_slices[s_pos] = sl;
-            all_slices[s_pos] = .{ .identity = sl.identity, .first_reducer = first_r, .reducer_count = sl.reducers.len };
-            s_pos += 1;
+            try slices.append(temp, sl);
+            try raw_slices.append(temp, .{ .identity = sl.identity, .reducers = rows });
         }
     }
 
-    const state_imports = try temp.alloc(StateImportMeta, prepared.bindings.state_imports.len);
+    const flat_slices = slices.items;
+    const flat_reducers = reducers.items;
+    const states = try temp.alloc(std.meta.Elem(@FieldType(Metadata, "states")), prepared.bindings.state_imports.len);
+    const selectors = try temp.alloc(std.meta.Elem(@FieldType(Metadata, "selectors")), prepared.bindings.selector_imports.len);
 
-    for (prepared.bindings.state_imports, state_imports) |imp, *slot| {
-        slot.* = .{ .local_name = imp.local_name, .slice_index = findSliceIndex(flat_slices, imp.slice) };
+    for (prepared.bindings.state_imports, states) |imp, *row| {
+        row.* = .{ .local_name = imp.local_name, .identity = imp.slice.identity };
     }
 
-    const selector_imports = try temp.alloc(SelectorImportMeta, prepared.bindings.selector_imports.len);
-
-    for (prepared.bindings.selector_imports, selector_imports, 0..) |imp, *slot, idx| {
-        slot.* = .{
-            .local_name = imp.local_name,
-            .slice_index = findSliceIndex(flat_slices, imp.slice),
-            .selector_index = idx,
-            .has_arg = imp.selector.arg_type != null,
-        };
+    for (prepared.bindings.selector_imports, selectors) |imp, *row| {
+        row.* = .{ .local_name = imp.local_name, .identity = imp.slice.identity, .has_arg = imp.selector.arg_type != null };
     }
 
     const action_imports = try temp.alloc(ActionImportMeta, prepared.bindings.action_imports.len);
@@ -106,32 +88,37 @@ pub fn compile(
     }
 
     const raw_prog = prepared.parsed.programOutput();
-    const import_count = raw_prog.imports.len;
-    const dep_edges = state.graph.modules.items(.dependencies)[index];
-    const state_source_edges = try temp.alloc(bool, import_count);
+    const deps = state.graph.modules.items(.dependencies)[index];
+    const starts = try temp.alloc(u64, raw_prog.imports.len);
+    const edges = try temp.alloc(std.meta.Elem(@FieldType(Metadata, "edges")), deps.len);
+    const keys = state.listener_keys.items;
+    const payloads = try temp.alloc(bool, keys.len);
 
-    for (raw_prog.imports, 0..) |imp, i| {
-        const matched_edge = if (imp.span.start != 0) blk: {
-            for (dep_edges) |edge| if (edge.location.offset == imp.span.start) break :blk edge;
+    for (raw_prog.imports, starts) |imp, *start| start.* = imp.span.start;
 
-            break :blk null;
-        } else if (i < dep_edges.len) dep_edges[i] else null;
-
-        state_source_edges[i] = if (matched_edge) |edge| edge.target == .source and edge.target.source >= state.graph.sources.rx_end else false;
-    }
-
-    const listened_events = try temp.alloc(ListenedEventMeta, state.listener_keys.items.len);
-
-    for (state.listener_keys.items, listened_events, 0..) |k, *slot, li| {
-        const disp = state.listener_dispatchers.get(k).?;
-
-        slot.* = .{
-            .key = k,
-            .alias = try std.fmt.allocPrint(temp, "__zx_lst_{d}", .{li}),
-            .takes_payload = disp.payload_type != null,
+    for (deps, edges) |dep, *edge| {
+        edge.* = .{
+            .offset = dep.location.offset,
+            .source = if (dep.target == .source) dep.target.source else null,
         };
     }
 
+    for (keys, payloads) |key, *payload| payload.* = state.listener_dispatchers.get(key).?.payload_type != null;
+
+    const metadata = (try Listeners.execOp(temp, "HookMetadata", .{
+        .slices = raw_slices.items,
+        .states = states,
+        .selectors = selectors,
+        .starts = starts,
+        .edges = edges,
+        .rx_end = state.graph.sources.rx_end,
+        .keys = keys,
+        .payloads = payloads,
+    })).HookMetadata;
+
+    if (metadata.missing_slice) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "unknown state slice in hook imports");
+
+    const listened_events = metadata.listened_events;
     const raw_context_imports = try temp.alloc(RawContextImportMeta, prepared.bindings.context_imports.len);
 
     for (prepared.bindings.context_imports, raw_context_imports) |imp, *slot| {
@@ -167,7 +154,7 @@ pub fn compile(
     const res = lower_rule.executeCanonical(temp, .{
         .source = prepared.source,
         .program = zx.columns.pointer(@FieldType(lower_rule.ValueInput, "program"), &raw_prog),
-        .state_source_edges = state_source_edges,
+        .state_source_edges = metadata.state_source_edges,
         .use_state_names = prepared.bindings.use_state_names,
         .use_reducer_names = prepared.bindings.use_reducer_names,
         .use_memo_names = prepared.bindings.use_memo_names,
@@ -179,11 +166,11 @@ pub fn compile(
         .use_ref_names = prepared.bindings.use_ref_names,
         .orig_input_void = orig_input_void,
         .orig_output_void = orig_output_void,
-        .all_slices = all_slices,
-        .all_reducers = all_reducers,
+        .all_slices = metadata.all_slices,
+        .all_reducers = metadata.all_reducers,
         .listened_events = listened_events,
-        .state_imports = state_imports,
-        .selector_imports = selector_imports,
+        .state_imports = metadata.state_imports,
+        .selector_imports = metadata.selector_imports,
         .action_imports = action_imports,
         .raw_context_imports = raw_context_imports,
         .raw_context_callees = raw_context_callees,
@@ -206,7 +193,7 @@ pub fn compile(
     const path = prepared.signature.path;
     const helper_synths = try registerHelpers(temp, state, prepared.bindings.selector_imports, flat_reducers, res.helpers);
     const synths = try appendListenerSynths(temp, state, listened_events, res.used_listeners, helper_synths);
-    var f_bindings = try filterAndAppendHookBindings(temp, prepared.bindings.functions, synths);
+    var f_bindings = try planBindings(temp, prepared.bindings.functions, synths, .Hooks, &.{});
     const local_refs = try @import("local_refs.zig").compile(temp, state, path, prepared, res.local_refs, f_bindings);
     var filtered_prepared = prepared;
 
@@ -233,7 +220,7 @@ pub fn compile(
     const local_res = try @import("local_states.zig").compile(temp, state, path, prepared, res.local_probe_program, res.local_probe_atoms, filtered_prepared.signature.type_imports, f_bindings, partial_stores, res.local_states);
 
     if (local_res.synths.len != 0) {
-        f_bindings = try filterAndAppendHookBindings(temp, f_bindings, local_res.synths);
+        f_bindings = try planBindings(temp, f_bindings, local_res.synths, .Hooks, &.{});
     }
 
     const store_bindings = try buildStoreBindings(temp, state, flat_slices, local_res.objects, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs, res.used_listeners);
@@ -241,7 +228,7 @@ pub fn compile(
     if (res.apply_program != null) {
         const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, local_res.objects, f_bindings, store_bindings, orig_output_type, orig_output_void, res);
 
-        f_bindings = try filterAndAppendHookBindings(temp, f_bindings, &.{apply_synth});
+        f_bindings = try planBindings(temp, f_bindings, &.{apply_synth}, .Hooks, &.{});
     }
 
     if (res.effects_program != null) {
@@ -435,24 +422,37 @@ fn appendListenerSynths(
 ) ![]const SynthImport {
     if (used.len == 0) return base;
 
-    var out: std.ArrayList(SynthImport) = .empty;
-    var seen: std.AutoHashMapUnmanaged(u64, void) = .{};
+    const ids = try temp.alloc(u32, used.len);
+    const payloads = try temp.alloc(?u32, used.len);
 
-    try out.appendSlice(temp, base);
+    for (used, ids, payloads) |idx, *id, *payload| {
+        const disp = state.listener_dispatchers.get(listened_events[@intCast(idx)].key).?;
 
-    const void_type = frontend.types.scalarId(.void);
-
-    for (used) |idx| {
-        if (seen.contains(idx)) continue;
-        try seen.put(temp, idx, {});
-
-        const meta = listened_events[@intCast(idx)];
-        const disp = state.listener_dispatchers.get(meta.key).?;
-
-        try out.append(temp, .{ .alias = meta.alias, .id = disp.defer_fn_id, .input_type = disp.payload_type orelse void_type, .output_type = void_type });
+        id.* = @backingInt(disp.defer_fn_id);
+        payload.* = if (disp.payload_type) |pt| @backingInt(pt) else null;
     }
 
-    return out.items;
+    const rows = (try Listeners.execOp(temp, "ListenerRegistrations", .{
+        .events = listened_events,
+        .used = used,
+        .ids = ids,
+        .payloads = payloads,
+    })).ListenerRegistrations;
+
+    const out = try temp.alloc(SynthImport, base.len + rows.len);
+
+    @memcpy(out[0..base.len], base);
+
+    for (rows, out[base.len..]) |row, *slot| {
+        slot.* = .{
+            .alias = row.alias,
+            .id = @fromBackingInt(row.id),
+            .input_type = @fromBackingInt(row.input_type),
+            .output_type = @fromBackingInt(row.output_type),
+        };
+    }
+
+    return out;
 }
 
 fn joinSource(temp: std.mem.Allocator, base: []const u8, atoms: []const u8) ![]const u8 {
@@ -482,13 +482,7 @@ fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena
 
     if (txn_type) |tt| aliases[aliases.len - 1] = .{ .name = "__ZxApplyTxn", .type_id = tt };
 
-    const apply_bindings = try temp.alloc(frontend.project.FunctionImport, f_bindings.len);
-    var n: usize = 0;
-
-    for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_") or containsStr(res.apply_helper_aliases, b.name)) {
-        apply_bindings[n], n = .{ b, n + 1 };
-    };
-
+    const apply_bindings = try planBindings(temp, f_bindings, &.{}, .Apply, res.apply_helper_aliases);
     const apply_src = try joinSource(temp, prepared.source, res.apply_atoms);
     const apply_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_apply", .{path});
     const parsed = frontend.ModuleResult.fromProgram(temp, apply_src, apply_path, &res.apply_program.?);
@@ -496,7 +490,7 @@ fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena
     prep.source, prep.parsed, prep.checked = .{ apply_src, &parsed, true };
     prep.signature.type_imports, prep.signature.constant_imports = .{ aliases, &.{} };
     prep.signature.signature.exports, prep.signature.signature.constant_exports = .{ &.{}, &.{} };
-    prep.bindings.functions, prep.bindings.published, prep.bindings.generator_imports = .{ apply_bindings[0..n], &.{}, &.{} };
+    prep.bindings.functions, prep.bindings.published, prep.bindings.generator_imports = .{ apply_bindings, &.{}, &.{} };
 
     const outcome = try Zx.analyze(state, temp, temp, scratch, true, prep, &.{});
 
@@ -507,12 +501,6 @@ fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena
     try Zx.link(state, outcome.analyzed, .{ .value = loaded.destination() });
 
     return .{ .alias = "__zx_apply_fn", .id = @fromBackingInt(loaded.function.?), .input_type = loaded.surface.input_type, .output_type = loaded.surface.output_type };
-}
-
-fn containsStr(list: []const []const u8, target: []const u8) bool {
-    for (list) |item| if (std.mem.eql(u8, item, target)) return true;
-
-    return false;
 }
 
 fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), path: []const u8, orig_output_type: zx.ir.TypeId, orig_output_void: bool, res: anytype) State.Error!zx.ir.TypeId {
@@ -531,34 +519,38 @@ fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared,
     unreachable;
 }
 
-fn findSliceIndex(flat_slices: []const *const AppState.Slice, target: *const AppState.Slice) usize {
-    for (flat_slices, 0..) |sl, idx| if (sl == target or std.mem.eql(u8, sl.identity, target.identity)) return idx;
-
-    unreachable;
-}
-
 fn registerHelpers(temp: std.mem.Allocator, state: *State, selector_imports: anytype, flat_reducers: []const *const AppState.SliceReducer, helpers: anytype) ![]const SynthImport {
-    const out = try temp.alloc(SynthImport, helpers.len);
+    if (helpers.len == 0) return &.{};
 
-    for (helpers, out) |h, *slot| {
-        const prog, const name_prefix = if (h.is_selector) blk: {
-            const sel = selector_imports[@intCast(h.target_index)].selector;
+    const count = selector_imports.len;
+    const names = try temp.alloc([]const u8, count + flat_reducers.len);
+    const programs = try temp.alloc(*const zx.ir.Program, names.len);
 
-            break :blk .{ sel.program, sel.name };
-        } else blk: {
-            const red = flat_reducers[@intCast(h.target_index)];
+    for (selector_imports, names[0..count], programs[0..count]) |imp, *name, *prog| {
+        name.*, prog.* = .{ imp.selector.name, &imp.selector.program };
+    }
 
-            break :blk .{ red.program, red.name };
-        };
+    for (flat_reducers, names[count..], programs[count..]) |red, *name, *prog| {
+        name.*, prog.* = .{ red.name, &red.program };
+    }
 
-        const fn_slot = state.functions.count();
-        var func = frontend.functionFromProgram(prog);
+    const rows = (try Listeners.execOp(temp, "HelperRegistrations", .{
+        .helpers = helpers,
+        .names = names,
+        .selector_count = count,
+        .first_id = state.functions.count(),
+    })).HelperRegistrations;
 
-        func.file_name = try std.fmt.allocPrint(state.allocator, "{s}::{d}", .{ name_prefix, fn_slot });
+    const out = try temp.alloc(SynthImport, rows.len);
+
+    for (rows, out) |row, *slot| {
+        const prog = programs[@intCast(row.program)];
+        var func = frontend.functionFromProgram(prog.*);
+        func.file_name = try state.allocator.dupe(u8, row.file_name);
 
         try state.functions.append(state.allocator, func);
 
-        slot.* = .{ .alias = h.alias, .id = @fromBackingInt(@as(u32, @intCast(fn_slot))), .input_type = prog.input_type, .output_type = prog.output_type };
+        slot.* = .{ .alias = row.alias, .id = @fromBackingInt(row.id), .input_type = prog.input_type, .output_type = prog.output_type };
     }
 
     return out;
@@ -634,28 +626,41 @@ fn buildStoreBindings(temp: std.mem.Allocator, state: *const State, flat_slices:
     return bindings;
 }
 
-fn filterAndAppendHookBindings(alloc: std.mem.Allocator, bindings: []const frontend.project.FunctionImport, synths: []const SynthImport) ![]const frontend.project.FunctionImport {
-    var keep: usize = 0;
+pub fn planBindings(
+    alloc: std.mem.Allocator,
+    bindings: []const frontend.project.FunctionImport,
+    synths: []const SynthImport,
+    scope: @FieldType(BindingPlan, "scope"),
+    aliases: []const []const u8,
+) State.Error![]const frontend.project.FunctionImport {
+    const Import = frontend.project.FunctionImport;
+    const Row = std.meta.Elem(@FieldType(BindingPlan, "bindings"));
+    const rows = try alloc.alloc(Row, bindings.len);
+    const added = try alloc.alloc(std.meta.Elem(@FieldType(BindingPlan, "synths")), synths.len);
 
-    for (bindings) |b| if (!isDroppedStateHookIntrinsic(b.intrinsic)) {
-        keep += 1;
-    };
+    for (bindings, rows) |*binding, *row| row.* = binding.borrow(Row);
 
-    if (keep == bindings.len and synths.len == 0) return bindings;
-
-    const out = try alloc.alloc(frontend.project.FunctionImport, keep + synths.len);
-    var pos: usize = 0;
-
-    for (bindings) |b| if (!isDroppedStateHookIntrinsic(b.intrinsic)) {
-        out[pos], pos = .{ b, pos + 1 };
-    };
-
-    for (synths) |s| {
-        out[pos] = .{ .name = s.alias, .namespace = null, .id = s.id, .input_type = s.input_type, .output_type = s.output_type, .intrinsic = null };
-        pos += 1;
+    for (synths, added) |s, *row| {
+        row.* = .{
+            .alias = s.alias,
+            .id = @backingInt(s.id),
+            .input_type = @backingInt(s.input_type),
+            .output_type = @backingInt(s.output_type),
+        };
     }
 
-    return out;
+    const planned = (try Listeners.execOp(alloc, "HookBindings", .{
+        .scope = scope,
+        .bindings = rows,
+        .synths = added,
+        .aliases = aliases,
+        .first_hook = @backingInt(Import.Intrinsic.Operation.useState),
+        .last_hook = @backingInt(Import.Intrinsic.Operation.useEmit),
+    })).HookBindings;
+
+    if (synths.len == 0 and planned.len == bindings.len) return bindings;
+
+    return Import.takePublished(alloc, planned);
 }
 
 fn resolveContextReq(bindings: Zx.Imports, identity: []const u8) State.ContextReq {
@@ -683,28 +688,27 @@ pub fn compileEntryContextWrapperFn(
     destination: State.Finished.Destination,
 ) State.Error!void {
     const orig_output_type = prepared.signature.signature.ports.output_type;
-    const void_id = @backingInt(frontend.types.scalarId(.void));
-    const def_fn_ids, const def_types = .{ try temp.alloc(u32, reqs.len), try temp.alloc(u32, reqs.len) };
+    const Input = @FieldType(Op, "BuildEntryIr");
+    const defaults = try temp.alloc(std.meta.Elem(@FieldType(Input, "defaults")), reqs.len);
 
-    for (reqs, def_fn_ids, def_types) |req, *fid, *tid| {
-        fid.* = @backingInt(try state.ensureContextDefaultFn(req));
-        tid.* = @backingInt(req.value_type);
+    for (reqs, defaults) |req, *row| {
+        row.* = .{
+            .id = @backingInt(try state.ensureContextDefaultFn(req)),
+            .value_type = @backingInt(req.value_type),
+        };
     }
 
-    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxBuildEntryWrapperIr", "rx_build_entry_wrapper_ir");
-
-    const res = rule.executeCanonical(temp, .{
+    const reply = try Listeners.execOp(temp, "BuildEntryIr", .{
         .orig_input_type = @backingInt(orig_input_type),
         .orig_output_type = @backingInt(orig_output_type),
-        .orig_input_void = @backingInt(orig_input_type) == void_id,
-        .orig_output_void = @backingInt(orig_output_type) == void_id,
         .inner_fn_id = inner_fn_id,
         .inner_input_type = @backingInt(inner_input_type),
         .inner_input_field_names = state.types.items.view().get(inner_input_type).object.names,
         .inner_store_count = @intCast(stores.count()),
-        .def_fn_ids = def_fn_ids,
-        .def_types = def_types,
-    }) catch |err| return Preparation.mapFacadeError(err);
+        .defaults = defaults,
+    });
+
+    if (reply == .InvalidWrapper) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, reply.InvalidWrapper);
 
     try @import("effect_hooks.zig").linkSyntheticProgramPub(
         temp,
@@ -716,13 +720,7 @@ pub fn compileEntryContextWrapperFn(
         stores,
         prepared.signature.signature.exports,
         prepared.signature.signature.constant_exports,
-        res,
+        reply.BuildEntryIr,
         destination,
     );
-}
-
-fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {
-    const tag = intrinsic orelse return false;
-
-    return tag == .useState or tag == .useReducer or tag == .useMemo or tag == .useEffect or tag == .useEmit or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
 }

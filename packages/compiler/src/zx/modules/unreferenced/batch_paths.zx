@@ -1,18 +1,35 @@
 import { PathRequest } from "./model"
 import workspacePath from "./paths"
+import unique from "./unique_report"
 
-import type { NormalizeBatch } from "./model"
+import type { ParsedReport, WorkspaceReport as Input } from "./model"
 
-export type Input = NormalizeBatch
-
-export type Output = string[]
+export type Output = ParsedReport
 
 export default function (in: Input): Output {
-    const { paths, member_root, base_root } = in
+    const report = in.report
 
-    return paths.map(path => workspacePath(PathRequest.NormalizePath({
+    return unique({
+        valid: true,
+        all_files: report.all_files.map(path => normalize(path, in)).value,
+        reachable_files: report.reachable_files.map(path => normalize(path, in)).value,
+        entry_files: report.entry_files.map(path => normalize(path, in)).value,
+        wildcards: report.wildcards.map(path => normalize(path, in)).value,
+        referenced: report.referenced.map(item => ({
+            ...item,
+            path: normalize(item.path, in)
+        })).value,
+        exports: report.exports.map(item => ({
+            ...item,
+            path: normalize(item.path, in)
+        })).value
+    })
+}
+
+function normalize(path: string, input: Input): string {
+    return workspacePath(PathRequest.NormalizePath({
         path,
-        member_root,
-        base_root
-    }))).value
+        member_root: input.member_root,
+        base_root: input.base_root
+    }))
 }

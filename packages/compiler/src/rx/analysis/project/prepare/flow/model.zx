@@ -12,11 +12,10 @@ import type {
     PreviousCall,
     SelectedCompiled,
     Verified,
-    VerifyCompiled,
-    SyntheticRequest,
-    SyntheticOutcome
-} from "../invocation/synthetic"
+    VerifyCompiled
+} from "../invocation/model"
 import type { Case } from "../selection/rows"
+import type { Dispatch, Emit, Provider, Plan as SyntheticPlan } from "../synthetic/model"
 import type { Header, Payload, Task, Unit } from "./payload/shape"
 import type { Counts, Input as RawTree } from "./raw/model"
 import type { Tree } from "./tree/tree"
@@ -153,7 +152,10 @@ export enum Request {
     SelectCompiled(ExportLookup),
     VerifyCompiled(VerifyCompiled),
     PreviousCall(PreviousCall),
-    Synthetic(SyntheticRequest)
+    QuoteString(string),
+    Dispatch(Dispatch),
+    Emit(Emit),
+    Provider(Provider)
 }
 
 export enum Outcome {
@@ -166,6 +168,7 @@ export enum Outcome {
     SelectedCompiled(SelectedCompiled),
     Verified(Verified),
     PreviousName(string?),
-    Synthetic(SyntheticOutcome),
+    Quoted(string),
+    Synthetic(SyntheticPlan),
     Empty(bool)
 }

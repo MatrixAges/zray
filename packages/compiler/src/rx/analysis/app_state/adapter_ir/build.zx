@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import buildInitial from "./initial"
+import { FieldPlan } from "./model"
 import buildReducer from "./reducer"
 import buildSelector from "./selector"
 
@@ -11,6 +12,10 @@ export type Input = In
 export type Output = Out
 
 export default function (in: Input): Output {
+    if (in.field_plan.isNotNull) {
+        return planFields(in, in.field_plan)
+    }
+
     const ids_field_idx = integers.narrow(
         in.state_field_names.findIndex(n => n == "ids").orZero
     )
@@ -26,12 +31,67 @@ export default function (in: Input): Output {
     }
 
     if (resolved.reducer_op.isNotNull) {
-        return buildReducer({ input: resolved, op: resolved.reducer_op })
+        return {
+            program: buildReducer({ input: resolved, op: resolved.reducer_op })
+        }
     }
 
     if (resolved.selector_op.isNotNull) {
-        return buildSelector({ input: resolved, op: resolved.selector_op })
+        return {
+            program: buildSelector({ input: resolved, op: resolved.selector_op })
+        }
     }
 
-    return buildInitial(resolved)
+    if (in.extra.isNull && in.state_field_names.length != 2) {
+        return {
+            message: "getInitialState missing extra fields for custom state type"
+        }
+    }
+
+    return { program: buildInitial(resolved) }
+}
+
+function planFields(data: Input, mode: FieldPlan): Output {
+    const infer = mode == FieldPlan.Inferred
+
+    const { entities_map_type, ids_type } = data.adapter
+
+    const names: string[] = match {
+        infer => ["entities", "ids"],
+        _ => []
+    }
+
+    const types: u32[] = match {
+        infer => [entities_map_type, ids_type],
+        _ => []
+    }
+
+    const fields = loop({
+        pos: 0,
+        names,
+        types,
+        conflict: false
+    }, {
+        while: cur => cur.pos < data.state_field_names.length && !cur.conflict,
+        next: cur => {
+            const name = data.state_field_names[cur.pos]
+
+            if (name == "ids" || name == "entities") {
+                cur.conflict = infer
+            } else {
+                cur.names = cur.names.push(name).value
+                cur.types = cur.types.push(data.state_field_types[cur.pos]).value
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (fields.conflict) {
+        return {
+            message: "getInitialState extra fields cannot redefine ids or entities"
+        }
+    }
+
+    return { fields: { names: fields.names, types: fields.types } }
 }

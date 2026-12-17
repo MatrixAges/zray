@@ -1,0 +1,16 @@
+import parseWith from "./parse_with"
+
+import type { Entry } from "./model"
+
+export type Input = string
+
+export type Output = Entry[]
+
+export default function (in: Input): Output {
+    return parseWith({
+        query: in,
+        separator: "&",
+        assignment: "=",
+        max_keys: 1000
+    })
+}

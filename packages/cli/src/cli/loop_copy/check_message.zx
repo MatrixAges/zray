@@ -1,0 +1,35 @@
+export enum Failure {
+    Check,
+    Read,
+    Import,
+    Project,
+    Unsupported
+}
+
+export type Input = {
+    path: string,
+    kind: Failure,
+    detail: string,
+    enabled: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (!in.enabled) {
+        return ""
+    }
+
+    const { path, detail } = in
+
+    const expected = "expected .zx or .rx source or directory"
+
+    return match in.kind {
+        Failure.Check => `${path}: check failed (${detail})\n`,
+        Failure.Read => `${path}: read failed (${detail})\n`,
+        Failure.Import => `${path}: import resolution failed (${detail})\n`,
+        Failure.Unsupported =>
+            `${path}: unsupported input for check; ${expected}\n`,
+        _ => `${path}: ${detail}\n`
+    }
+}

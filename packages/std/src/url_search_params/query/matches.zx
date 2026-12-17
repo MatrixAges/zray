@@ -1,0 +1,21 @@
+import type { Entry, Match } from "../model"
+
+export type Input = { entry: Entry, criteria: Match }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { entry, criteria } = in
+
+    if (criteria.key != entry.key) {
+        return false
+    }
+
+    const expected = criteria.value
+
+    if (expected.isNull) {
+        return true
+    }
+
+    return entry.value == expected
+}

@@ -1,0 +1,56 @@
+import parse from "./parse_json"
+import unique from "./unique_report"
+
+import type { CollectorReference, Located, ParsedReport, ParseJsonInput } from "./model"
+
+export type Input = ParseJsonInput[]
+
+export type Output = ParsedReport
+
+export default function (in: Input): Output {
+    const files: string[] = []
+    const reachable: string[] = []
+    const entries: string[] = []
+    const wildcards: string[] = []
+    const refs: CollectorReference[] = []
+    const exports: Located[] = []
+
+    const merged = loop({
+        i: 0,
+        valid: true,
+        files,
+        reachable,
+        entries,
+        wildcards,
+        refs,
+        exports
+    }, {
+        while: s => s.valid && s.i < in.length,
+        next: s => {
+            const report = parse(in[s.i])
+
+            s.valid = report.valid
+
+            if (report.valid) {
+                s.files = s.files.concat(report.all_files).value
+                s.reachable = s.reachable.concat(report.reachable_files).value
+                s.entries = s.entries.concat(report.entry_files).value
+                s.wildcards = s.wildcards.concat(report.wildcards).value
+                s.refs = s.refs.concat(report.referenced).value
+                s.exports = s.exports.concat(report.exports).value
+            }
+
+            s.i += 1
+        }
+    })
+
+    return unique({
+        valid: merged.valid,
+        all_files: merged.files,
+        reachable_files: merged.reachable,
+        entry_files: merged.entries,
+        wildcards: merged.wildcards,
+        referenced: merged.refs,
+        exports: merged.exports
+    })
+}

@@ -145,7 +145,7 @@ fn locate(source: []const u8, offset: u64) rx.ast.Location {
 }
 
 fn fail(allocator: std.mem.Allocator, path: []const u8, location: rx.ast.Location, code: []const u8, message: []const u8) std.mem.Allocator.Error!Value {
-    const failed = try target.failure(allocator, .{ .path = path, .location = location, .code = code, .message = message });
+    const failed = try target.failure(allocator, .{ .path = path, .location = location, .code = try allocator.dupe(u8, code), .message = message });
 
     return .{ .diagnostic = failed.diagnostic };
 }
@@ -154,14 +154,13 @@ fn dupOpt(allocator: std.mem.Allocator, value: ?[]const u8) std.mem.Allocator.Er
     return if (value) |v| try allocator.dupe(u8, v) else null;
 }
 
-const FragmentSpec = struct {
-    mode: enum { expr, block, auto } = .expr,
-    expected: ?zx.ir.TypeId = null,
-    object_err_offset: ?u64 = null,
-    state: ?frontend.expressions.Binding = null,
-    arg_name: ?[]const u8 = null,
-    arg_type: ?zx.ir.TypeId = null,
-};
+fn fromLocation(pos: anytype) rx.ast.Location {
+    return .{
+        .offset = @intCast(pos.offset),
+        .line = @intCast(pos.line),
+        .column = @intCast(pos.column),
+    };
+}
 
 const FragmentCompiler = struct {
     allocator: std.mem.Allocator,
@@ -175,26 +174,27 @@ const FragmentCompiler = struct {
     fn failAt(self: *const FragmentCompiler, offset: u64, issue: zx.Diagnostic) rx.HostError!ResultValue {
         return .{ .err = try fail(self.allocator, self.path, locate(self.source, offset + issue.span.start), @tagName(issue.code), issue.message) };
     }
-    fn compileFragment(self: *const FragmentCompiler, body: []const u8, offset: u64, spec: FragmentSpec) rx.HostError!ResultValue {
-        const block = spec.mode == .block or (spec.mode == .auto and std.mem.startsWith(u8, std.mem.trim(u8, body, " \t\r\n"), "{"));
-        var parsed = if (block) try frontend.parseStateBlockInput(self.backing, body, self.path) else try frontend.parseExpressionInput(self.backing, body, self.path);
+    fn compileFragment(self: *const FragmentCompiler, spec: anytype, state: ?frontend.expressions.Binding, arg_name: ?[]const u8) rx.HostError!ResultValue {
+        const body = spec.source;
+        const offset = spec.start;
+        var parsed = if (spec.is_block) try frontend.parseStateBlockInput(self.backing, body, self.path) else try frontend.parseExpressionInput(self.backing, body, self.path);
 
         defer parsed.deinit();
 
         if (parsed.diagnostic()) |issue| return self.failAt(offset, issue);
 
         var bindings: [2]frontend.expressions.Binding = undefined;
-        const has_arg = spec.arg_name != null and spec.arg_type != null;
+        const has_arg = arg_name != null and spec.arg_type != null;
 
-        if (spec.state) |state| bindings[0] = state;
-        if (has_arg) bindings[1] = .{ .name = spec.arg_name.?, .type_id = spec.arg_type.? };
+        if (state) |binding| bindings[0] = binding;
+        if (has_arg) bindings[1] = .{ .name = arg_name.?, .type_id = @fromBackingInt(spec.arg_type.?) };
 
         var opts = self.base;
 
         opts.types = self.types.view();
-        opts.bindings = if (spec.state == null) &.{} else if (has_arg) &bindings else bindings[0..1];
-        opts.draft_state = spec.mode == .block;
-        opts.expected = spec.expected;
+        opts.bindings = if (state == null) &.{} else if (has_arg) &bindings else bindings[0..1];
+        opts.draft_state = spec.draft_state;
+        opts.expected = if (spec.draft_state) state.?.type_id else if (spec.expected) |tid| @fromBackingInt(tid) else null;
         var compiled = try frontend.expressions.compileInput(self.allocator, &parsed, opts, false);
         var keep = false;
 
@@ -204,9 +204,9 @@ const FragmentCompiler = struct {
 
         const program = compiled.value.ir;
 
-        if (spec.object_err_offset) |start| {
+        if (spec.object_location) |pos| {
             if (self.types.view().get(program.output_type) != .object)
-                return .{ .err = try fail(self.allocator, self.path, locate(self.source, start), "contract", "createState initialState must have an object type") };
+                return .{ .err = try fail(self.allocator, self.path, fromLocation(pos), "contract", "createState initialState must have an object type") };
         }
 
         if (try frontend.validateIr(self.allocator, program)) |issue| return self.failAt(offset, issue);
@@ -281,42 +281,42 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
     const slices = try allocator.alloc(Slice, prepared.slices.len);
 
     for (prepared.slices, objects, slices) |item, *obj_slot, *slice_slot| {
-        const span = if (item.const_index) |ci| prepared.constants[@intCast(ci)].value_span else item.initial_span;
-        const state_type: ?zx.ir.TypeId = if (item.state_type) |tid| @fromBackingInt(tid) else null;
+        const initial = item.initial;
 
-        const program = if (item.is_adapter) blk: {
-            const raw: ?[]const u8 = if (item.extra_initial_span) |ex| options.source[@intCast(ex.start)..@intCast(ex.end)] else null;
-            const err_off = if (item.extra_initial_span) |ex| ex.start else item.initial_span.start;
+        const program = if (item.adapter_ids_type) |ids_type| blk: {
+            const raw: ?[]const u8 = if (initial.source.len == 0) null else initial.source;
+            const state_type: ?zx.ir.TypeId = if (initial.expected) |tid| @fromBackingInt(tid) else null;
 
-            switch (try extra_type.buildInitial(allocator, temp, backing, .{ .path = path, .raw = raw, .state_type = state_type, .types = &types, .natives = natives, .aliases = all_aliases, .constants = options.constants, .ids_tid = item.adapter_ids_type.?, .ent_tid = item.adapter_entities_type.? })) {
+            switch (try extra_type.buildInitial(allocator, temp, backing, .{ .path = path, .raw = raw, .state_type = state_type, .types = &types, .natives = natives, .aliases = all_aliases, .constants = options.constants, .ids_tid = ids_type, .ent_tid = item.adapter_entities_type.? })) {
                 .ok => |ir_prog| break :blk ir_prog,
-                .fail => |issue| return fail(allocator, path, locate(options.source, err_off + issue.offset), issue.code, issue.message),
+                .fail => |issue| return fail(allocator, path, locate(options.source, initial.start + issue.offset), issue.code, issue.message),
             }
-        } else switch (try compiler.compileFragment(options.source[@intCast(span.start)..@intCast(span.end)], span.start, .{ .expected = state_type, .object_err_offset = item.initial_span.start })) {
+        } else switch (try compiler.compileFragment(initial, null, null)) {
             .ok => |ir_prog| ir_prog,
             .err => |out| return out,
         };
 
         const name = try allocator.dupe(u8, item.name);
         const identity = try allocator.dupe(u8, item.identity);
-        const reducers = try allocator.alloc(SliceReducer, @intCast(item.reducer_count));
+        const reducers = try allocator.alloc(SliceReducer, item.reducers.len);
 
-        for (reducers, 0..) |*red_slot, idx| {
-            const r = prepared.reducers[@intCast(item.first_reducer + idx)];
-            const state_param = try allocator.dupe(u8, r.state_param);
-            const payload_param = try dupOpt(allocator, r.payload_param);
-            const payload_type: ?zx.ir.TypeId = if (r.payload_type) |pt| @fromBackingInt(pt) else null;
-            const body_src = if (r.adapter_op != null) "" else options.source[@intCast(r.body_span.start)..@intCast(r.body_span.end)];
+        for (item.reducers, reducers) |r, *red_slot| {
+            const state_param = try allocator.dupe(u8, r.body.state_param.?);
+            const payload_param = try dupOpt(allocator, r.body.arg_param);
+            const payload_type: ?zx.ir.TypeId = if (r.body.arg_type) |pt| @fromBackingInt(pt) else null;
 
             const red_program = if (r.adapter_op) |op| switch (try extra_type.buildOp(allocator, temp, path, program.output_type, payload_type, r.adapter.?, op, null, &types, natives)) {
                 .ok => |ir_prog| ir_prog,
-                .fail => |issue| return fail(allocator, path, locate(options.source, r.span.start), issue.code, issue.message),
-            } else switch (try compiler.compileFragment(body_src, r.body_span.start, .{ .mode = .block, .state = .{ .name = state_param, .type_id = program.output_type }, .arg_name = payload_param, .arg_type = payload_type, .expected = program.output_type })) {
+                .fail => |issue| return fail(allocator, path, fromLocation(r.location), issue.code, issue.message),
+            } else switch (try compiler.compileFragment(r.body, .{
+                .name = state_param,
+                .type_id = program.output_type,
+            }, payload_param)) {
                 .ok => |ir_prog| ir_prog,
                 .err => |out| return out,
             };
 
-            red_slot.* = .{ .name = try allocator.dupe(u8, r.name), .is_extra = r.is_extra, .state_param = state_param, .payload_param = payload_param, .payload_type = payload_type, .body_source = try allocator.dupe(u8, body_src), .program = red_program, .location = locate(options.source, r.span.start) };
+            red_slot.* = .{ .name = try allocator.dupe(u8, r.name), .is_extra = r.is_extra, .state_param = state_param, .payload_param = payload_param, .payload_type = payload_type, .body_source = try allocator.dupe(u8, r.body.source), .program = red_program, .location = fromLocation(r.location) };
         }
 
         obj_slot.* = .{ .name = name, .identity = identity, .initial = program };
@@ -327,20 +327,22 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
     for (prepared.selectors, selectors) |sel, *sel_slot| {
         const slice_idx: usize = @intCast(sel.slice_index);
-        const param_name = try allocator.dupe(u8, sel.param);
-        const arg_param = try dupOpt(allocator, sel.arg_param);
-        const arg_type: ?zx.ir.TypeId = if (sel.arg_type) |at| @fromBackingInt(at) else null;
-        const body_src = if (sel.adapter_op != null) "" else options.source[@intCast(sel.body_span.start)..@intCast(sel.body_span.end)];
+        const param_name = try allocator.dupe(u8, sel.body.state_param.?);
+        const arg_param = try dupOpt(allocator, sel.body.arg_param);
+        const arg_type: ?zx.ir.TypeId = if (sel.body.arg_type) |at| @fromBackingInt(at) else null;
 
         const sel_program = if (sel.adapter_op) |op| switch (try extra_type.buildOp(allocator, temp, path, slices[slice_idx].state_type, arg_type, sel.adapter.?, null, op, &types, natives)) {
             .ok => |ir_prog| ir_prog,
-            .fail => |issue| return fail(allocator, path, locate(options.source, sel.span.start), issue.code, issue.message),
-        } else switch (try compiler.compileFragment(body_src, sel.body_span.start, .{ .mode = .auto, .state = .{ .name = param_name, .type_id = slices[slice_idx].state_type }, .arg_name = arg_param, .arg_type = arg_type })) {
+            .fail => |issue| return fail(allocator, path, fromLocation(sel.location), issue.code, issue.message),
+        } else switch (try compiler.compileFragment(sel.body, .{
+            .name = param_name,
+            .type_id = slices[slice_idx].state_type,
+        }, arg_param)) {
             .ok => |ir_prog| ir_prog,
             .err => |out| return out,
         };
 
-        sel_slot.* = .{ .name = try allocator.dupe(u8, sel.name), .slice_index = slice_idx, .param = param_name, .arg_param = arg_param, .arg_type = arg_type, .body_source = try allocator.dupe(u8, body_src), .program = sel_program, .location = locate(options.source, sel.span.start) };
+        sel_slot.* = .{ .name = try allocator.dupe(u8, sel.name), .slice_index = slice_idx, .param = param_name, .arg_param = arg_param, .arg_type = arg_type, .body_source = try allocator.dupe(u8, sel.body.source), .program = sel_program, .location = fromLocation(sel.location) };
     }
 
     const actions = try allocator.alloc(SliceAction, prepared.actions.len);
@@ -349,16 +351,15 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         .name = try allocator.dupe(u8, act.name),
         .action_type = try allocator.dupe(u8, act.action_type),
         .payload_type = if (act.payload_type) |pt| @fromBackingInt(pt) else null,
-        .location = locate(options.source, act.span.start),
+        .location = fromLocation(act.location),
     };
 
     const contexts = try allocator.alloc(Context, prepared.contexts.len);
 
     for (prepared.contexts, contexts) |ctx, *ctx_slot| {
         const value_type: zx.ir.TypeId = @fromBackingInt(ctx.value_type);
-        const default_source = if (ctx.default_span) |span| options.source[@intCast(span.start)..@intCast(span.end)] else null;
 
-        const default_program = if (default_source) |body| switch (try compiler.compileFragment(body, ctx.default_span.?.start, .{ .expected = value_type })) {
+        const default_program = if (ctx.default_body) |body| switch (try compiler.compileFragment(body, null, null)) {
             .ok => |program| program,
             .err => |out| return out,
         } else null;
@@ -369,9 +370,9 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .is_default = ctx.is_default,
             .identity = try allocator.dupe(u8, ctx.identity),
             .value_type = value_type,
-            .default_source = try dupOpt(allocator, default_source),
+            .default_source = if (ctx.default_body) |body| try allocator.dupe(u8, body.source) else null,
             .default_program = default_program,
-            .location = locate(options.source, ctx.span.start),
+            .location = fromLocation(ctx.location),
         };
     }
 
@@ -399,17 +400,15 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .import_source = try dupOpt(allocator, rf.import_source),
             .import_export = try dupOpt(allocator, rf.import_export),
             .import_is_default = rf.import_is_default,
-            .location = locate(options.source, rf.span.start),
+            .location = fromLocation(rf.location),
         };
 
-        rt_slot.* = .{ .name = try allocator.dupe(u8, rt.name), .export_name = try dupOpt(allocator, rt.export_name), .is_default = rt.is_default, .identity = try allocator.dupe(u8, rt.identity), .slice_refs = refs, .location = locate(options.source, rt.span.start) };
+        rt_slot.* = .{ .name = try allocator.dupe(u8, rt.name), .export_name = try dupOpt(allocator, rt.export_name), .is_default = rt.is_default, .identity = try allocator.dupe(u8, rt.identity), .slice_refs = refs, .location = fromLocation(rt.location) };
     }
 
     const refs_out = try allocator.alloc(StateRef, prepared.refs.len);
 
     for (prepared.refs, refs_out) |rf, *rf_slot| {
-        const body_src: ?[]const u8 = if (rf.init_body_span) |bs| options.source[@intCast(bs.start)..@intCast(bs.end)] else null;
-
         rf_slot.* = .{
             .name = try allocator.dupe(u8, rf.name),
             .export_name = try dupOpt(allocator, rf.export_name),
@@ -419,12 +418,12 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .owned = rf.owned,
             .init_param = try dupOpt(allocator, rf.init_param),
             .init_param_type = if (rf.init_param_type) |ipt| @fromBackingInt(ipt) else null,
-            .init_body_source = try dupOpt(allocator, body_src),
+            .init_body_source = try dupOpt(allocator, rf.init_body_source),
             .init_is_block = rf.init_is_block,
             .dispose_local = try dupOpt(allocator, rf.dispose_local),
             .dispose_source = try dupOpt(allocator, rf.dispose_source),
             .dispose_export = try dupOpt(allocator, rf.dispose_export),
-            .location = locate(options.source, rf.span.start),
+            .location = fromLocation(rf.location),
         };
     }
 
@@ -436,7 +435,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         const dup_consts = try allocator.dupe(zx.ir.Constant, options.constants);
 
         for (prepared.listeners, listeners_out) |lst, *lst_slot| {
-            const body_src = try allocator.dupe(u8, options.source[@intCast(lst.body_span.start)..@intCast(lst.body_span.end)]);
+            const body_src = try allocator.dupe(u8, lst.body_source);
 
             lst_slot.* = .{
                 .name = try allocator.dupe(u8, lst.name),
@@ -457,9 +456,9 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
                 .payload_type = if (lst.payload_type) |pt| @fromBackingInt(pt) else null,
                 .param_name = try dupOpt(allocator, lst.param_name),
                 .body_source = body_src,
-                .body_start = @intCast(lst.body_span.start),
+                .body_start = @intCast(lst.body_start),
                 .is_block = lst.is_block,
-                .location = locate(options.source, lst.span.start),
+                .location = fromLocation(lst.location),
             };
         }
     }
@@ -471,7 +470,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .version = prepared.version,
             .types = complete,
             .objects = objects,
-            .default_slice = slices.len == 1 and slices[0].export_name == null,
+            .default_slice = prepared.default_slice,
             .contexts = contexts,
             .roots = roots,
             .refs = refs_out,

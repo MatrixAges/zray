@@ -1,0 +1,70 @@
+import bytes from "std:bytes"
+
+import decodeUtf8OrReplace from "./utf8"
+
+export type Input = {
+    raw: u8[],
+    plus_space: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { raw, plus_space } = in
+
+    const needles = plus_space ? "%+" : "%"
+
+    if (bytes.indexOfAny(raw, 0, needles.bytes).isNull) {
+        return decodeUtf8OrReplace(raw)
+    }
+
+    const output: u8[] = []
+
+    const decoded = loop({
+        index: 0,
+        output
+    }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const decoded_byte = percentByte(raw, s.index)
+
+            if (decoded_byte.isNotNull) {
+                s.output = s.output.push(decoded_byte).value
+                s.index += 3
+            } else {
+                const byte = raw[s.index]
+                const literal: u8 = plus_space && byte == '+' ? ' ' : byte
+
+                s.output = s.output.push(literal).value
+                s.index += 1
+            }
+        },
+        return: s => s.output
+    })
+
+    return decodeUtf8OrReplace(decoded)
+}
+
+function hexValue(byte: u8): u8? {
+    return match {
+        byte >= '0' && byte <= '9' => byte - 48,
+        byte >= 'A' && byte <= 'F' => byte - 55,
+        byte >= 'a' && byte <= 'f' => byte - 87,
+        _ => null
+    }
+}
+
+function percentByte(raw: u8[], index: u64): u8? {
+    if (raw[index] != '%' || raw.length - index < 3) {
+        return null
+    }
+
+    const high = hexValue(raw[index + 1])
+    const low = hexValue(raw[index + 2])
+
+    if (high.isNull || low.isNull) {
+        return null
+    }
+
+    return high * 16 + low
+}

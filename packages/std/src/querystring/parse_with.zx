@@ -1,0 +1,65 @@
+import bytes from "std:bytes"
+
+import decodePercent from "./percent"
+
+import type { Entry, ParseOptions } from "./model"
+
+export type Input = ParseOptions
+
+export type Output = Entry[]
+
+export default function (in: Input): Output {
+    const query = in.query.bytes
+    const separator = in.separator.isEmpty ? "&" : in.separator
+    const assignment = in.assignment.isEmpty ? "=" : in.assignment
+    const entries: Entry[] = []
+    const zero: u32 = 0
+
+    return loop({
+        start: 0,
+        count: zero,
+        entries
+    }, {
+        while: s => s.start < query.length &&
+            (in.max_keys.isZero || s.count < in.max_keys),
+        next: s => {
+            const end = bytes.indexOfText(query, s.start, separator) ?? query.length
+
+            if (s.start < end) {
+                const part = query.slice(s.start, end)
+                const boundary = bytes.indexOfText(part, 0, assignment) ?? part.length
+                const key = decodePercent(
+                    {
+                        raw: part.slice(0, boundary),
+                        plus_space: true
+                    }
+                )
+                const value = match {
+                    boundary == part.length => "",
+                    _ => decodePercent(
+                        {
+                            raw:
+                                part.slice(
+                                    boundary + assignment.bytes.length,
+                                    part.length
+                                ),
+                            plus_space: true
+                        }
+                    )
+                }
+
+                s.entries = s.entries.push({
+                    key,
+                    value
+                }).value
+            }
+
+            if (in.max_keys.isNotZero) {
+                s.count += 1
+            }
+
+            s.start = end + separator.bytes.length
+        },
+        return: s => s.entries
+    })
+}

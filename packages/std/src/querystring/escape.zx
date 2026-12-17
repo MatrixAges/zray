@@ -1,0 +1,52 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = encoding.encodeUtf8(in)
+
+    if (!raw.some(byte => !unreserved(byte))) {
+        return in
+    }
+
+    const output: u8[] = []
+
+    const encoded = loop({
+        index: 0,
+        output
+    }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const byte = raw[s.index]
+
+            if (unreserved(byte)) {
+                s.output = s.output.push(byte).value
+            } else {
+                s.output = s.output.push('%').value
+                s.output = s.output.push(hexDigit(byte / 16)).value
+                s.output = s.output.push(hexDigit(byte % 16)).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.output
+    })
+
+    return encoding.decodeUtf8(encoded)
+}
+
+function unreserved(byte: u8): bool {
+    return match {
+        byte >= 'a' && byte <= 'z' => true,
+        byte >= 'A' && byte <= 'Z' => true,
+        byte >= '0' && byte <= '9' => true,
+        _ => bytes.indexOfScalar("-_.!~*'()".bytes, 0, byte).isNotNull
+    }
+}
+
+function hexDigit(nibble: u8): u8 {
+    return nibble < 10 ? nibble + 48 : nibble + 55
+}

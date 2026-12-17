@@ -19,16 +19,8 @@ pub fn resolveEffectEnvType(
     effects_probe_program: anytype,
     effects_probe_atoms: []const u8,
 ) State.Error!zx.ir.TypeId {
-    const probe_bindings = try temp.alloc(frontend.project.FunctionImport, f_bindings.len);
-    var b_n: usize = 0;
-
-    for (f_bindings) |b| {
-        if (std.mem.eql(u8, b.name, "__zx_apply_fn")) continue;
-
-        probe_bindings[b_n], b_n = .{ b, b_n + 1 };
-    }
-
-    const probe = try StateHooks.analyzeProbePub(temp, state, path, prepared, &effects_probe_program.?, effects_probe_atoms, type_aliases, probe_bindings[0..b_n], store_bindings, "failed to merge effect env type");
+    const probe_bindings = try StateHooks.planBindings(temp, f_bindings, &.{}, .Probe, &.{});
+    const probe = try StateHooks.analyzeProbePub(temp, state, path, prepared, &effects_probe_program.?, effects_probe_atoms, type_aliases, probe_bindings, store_bindings, "failed to merge effect env type");
 
     for (probe.ir.symbols.names, 0..) |nm, si| if (std.mem.eql(u8, nm, "__zx_eff_env")) return probe.map[probe.ir.symbols.types[si]];
 
@@ -123,26 +115,17 @@ pub fn compileWithEffects(
     else
         UnionStores{ .stores = inner_stores };
 
-    var out_idx: u32 = 0;
-    var env_idx: u32 = 0;
-
-    if (res.effects_has_env and !orig_output_void) {
-        const obj_names = state.types.items.view().get(inner_loaded.surface.output_type).object.names;
-
-        for (obj_names, 0..) |nm, k| {
-            if (std.mem.eql(u8, nm, "__out")) out_idx = @intCast(k);
-            if (std.mem.eql(u8, nm, "__env")) env_idx = @intCast(k);
-        }
-    }
-
     const w_input_type = inner_loaded.surface.input_type;
 
-    const w_res = wrapper_rule.executeCanonical(temp, .{
-        .is_defer = false,
+    const fields = if (res.effects_has_env and !orig_output_void)
+        state.types.items.view().get(inner_loaded.surface.output_type).object.names
+    else
+        &.{};
+
+    const reply = try Listeners.execOp(temp, "BuildEffectIr", .{
+        .fields = fields,
         .input_type = @backingInt(w_input_type),
-        .input_void = @backingInt(w_input_type) == @backingInt(void_id),
         .orig_output_type = @backingInt(orig_output_type),
-        .orig_output_void = orig_output_void,
         .has_env = res.effects_has_env,
         .env_type = if (env_type) |et| @backingInt(et) else @backingInt(void_id),
         .inner_fn_id = inner_fn_id,
@@ -150,10 +133,11 @@ pub fn compileWithEffects(
         .inner_slots = union_res.a_slots,
         .target_fn_id = defer_fn_id,
         .defer_slots = union_res.b_slots,
-        .out_field_idx = out_idx,
-        .env_field_idx = env_idx,
-    }) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
+    });
 
+    if (reply == .InvalidWrapper) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, reply.InvalidWrapper);
+
+    const w_res = reply.BuildEffectIr;
     const w_mode: zx.ir.StoreMode = if (needs_context) .orchestration else .transaction;
 
     if (used_context_reqs.len != 0 and index == state.graph.entry) {
@@ -193,19 +177,7 @@ fn compileEffectsFn(
 ) State.Error!frontend.project.artifact.source_link.Loaded {
     const eff_helper_synths = try StateHooks.registerHelpersPub(temp, state, prepared.bindings.selector_imports, flat_reducers, res.effect_helpers);
     const eff_synths = try StateHooks.appendListenerSynthsPub(temp, state, listened_events, res.effect_used_listeners, eff_helper_synths);
-    const base_keep = try temp.alloc(frontend.project.FunctionImport, f_bindings.len + eff_synths.len);
-    var n: usize = 0;
-
-    for (f_bindings) |b| {
-        if (std.mem.startsWith(u8, b.name, "__zx_sh_") or std.mem.startsWith(u8, b.name, "__zx_lst_") or std.mem.eql(u8, b.name, "__zx_apply_fn")) continue;
-
-        base_keep[n], n = .{ b, n + 1 };
-    }
-
-    for (eff_synths) |s| {
-        base_keep[n], n = .{ .{ .name = s.alias, .namespace = null, .id = s.id, .input_type = s.input_type, .output_type = s.output_type, .intrinsic = null }, n + 1 };
-    }
-
+    const base_keep = try StateHooks.planBindings(temp, f_bindings, eff_synths, .Effects, &.{});
     const eff_stores = try StateHooks.buildStoreBindingsPub(temp, state, flat_slices, local_objects, res.effect_used_slices, prepared.bindings.ref_imports, res.effect_used_refs, local_refs, res.effect_used_listeners);
     const eff_src = try StateHooks.joinSourcePub(temp, prepared.source, res.effects_atoms);
     const eff_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_effects", .{path});
@@ -213,7 +185,7 @@ fn compileEffectsFn(
     var eff_prep = filtered_prepared_in;
     eff_prep.source, eff_prep.parsed, eff_prep.checked = .{ eff_src, &eff_parsed, true };
     eff_prep.signature.signature.exports, eff_prep.signature.signature.constant_exports = .{ &.{}, &.{} };
-    eff_prep.bindings.functions, eff_prep.bindings.published = .{ base_keep[0..n], &.{} };
+    eff_prep.bindings.functions, eff_prep.bindings.published = .{ base_keep, &.{} };
 
     if (env_type) |et| {
         eff_prep.signature.type_imports = try appendEffectAliases(temp, eff_prep.signature.type_imports, et, null);

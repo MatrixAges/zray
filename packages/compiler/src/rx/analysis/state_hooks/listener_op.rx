@@ -115,5 +115,81 @@
                 value={ListenerOp.Response.CheckCalleeStores($ctx.check_callee_stores)}
             />
         </Case>
+
+        <Case value={ListenerOp.Request.HookMetadata}>
+            <Call fn="hook_metadata" in={$in.HookMetadata} />
+
+            <Return value={ListenerOp.Response.HookMetadata($ctx.hook_metadata)} />
+        </Case>
+
+        <Case value={ListenerOp.Request.HookBindings}>
+            <Call fn="hook_bindings" in={$in.HookBindings} />
+
+            <Return value={ListenerOp.Response.HookBindings($ctx.hook_bindings)} />
+        </Case>
+
+        <Case value={ListenerOp.Request.HelperRegistrations}>
+            <Call fn="helper_registrations" in={$in.HelperRegistrations} />
+
+            <Return
+                value={ListenerOp.Response.HelperRegistrations($ctx.helper_registrations)}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.ListenerRegistrations}>
+            <Call fn="listener_registrations" in={$in.ListenerRegistrations} />
+
+            <Return
+                value={ListenerOp.Response.ListenerRegistrations(
+                    $ctx.listener_registrations
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.BuildEntryIr}>
+            <Call fn="entry_signature" in={$in.BuildEntryIr} />
+
+            <If on={$ctx.entry_signature.isNotNull}>
+                <Call
+                    fn="../context/entry_wrapper_ir"
+                    in={$ctx.entry_signature}
+                />
+
+                <Return
+                    value={ListenerOp.Response.BuildEntryIr(
+                        $ctx.entry_wrapper_ir
+                    )}
+                />
+            </If>
+
+            <Return
+                value={ListenerOp.Response.InvalidWrapper(
+                    "invalid entry context fields"
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.BuildEffectIr}>
+            <Call fn="effect_signature" in={$in.BuildEffectIr} />
+
+            <If on={$ctx.effect_signature.isNotNull}>
+                <Call
+                    fn="effect_wrapper_ir"
+                    in={$ctx.effect_signature}
+                />
+
+                <Return
+                    value={ListenerOp.Response.BuildEffectIr(
+                        $ctx.effect_wrapper_ir
+                    )}
+                />
+            </If>
+
+            <Return
+                value={ListenerOp.Response.InvalidWrapper(
+                    "invalid effect result fields"
+                )}
+            />
+        </Case>
     </Switch>
 </Module>

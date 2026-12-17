@@ -1,0 +1,11 @@
+import matches from "../query/matches"
+
+import type { Entry, Match } from "../model"
+
+export type Input = Match
+
+export type Output = Entry[]
+
+export default function (in: Input): Output {
+    return in.entries.filter(entry => !matches({ entry, criteria: in })).value
+}

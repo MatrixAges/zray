@@ -1,0 +1,35 @@
+import type { RxModule as Input } from "./model"
+
+export type Output = Map<string, u64>
+
+export default function (in: Input): Output {
+    const aliases: Map<string, u64> = Map.empty()
+
+    return loop({
+        i: 0,
+        aliases
+    }, {
+        while: s => s.i < in.nodes.length,
+        next: s => {
+            const node = in.nodes[s.i]
+
+            if (node.name == "Type") {
+                const from = node.attributes.find(attr => attr.name == "from")
+                const alias = node.attributes.find(attr => attr.name == "as")
+
+                if (from.isNotNull && alias.isNotNull) {
+                    const edge = in.edges.find(row =>
+                        row.offset == from.offset && row.target < in.paths.length
+                    )
+
+                    if (edge.isNotNull) {
+                        s.aliases = s.aliases.set(alias.value, edge.target).value
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.aliases
+    })
+}

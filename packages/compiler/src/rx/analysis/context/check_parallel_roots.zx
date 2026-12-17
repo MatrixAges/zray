@@ -20,6 +20,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    if (in.branches.length > 128 && in.branches.some(b => b.paths.isNotEmpty)) {
+        return fail(
+            128,
+            "contract",
+            "Parallel branch count exceeds MAX_READER_SLOTS (128)"
+        )
+    }
+
     const empty: {
         reads: string[],
         writes: string[]
@@ -36,17 +44,6 @@ export default function (in: Input): Output {
         },
         return: st => st.items
     })
-
-    if (
-        branch_roots.length > 128 &&
-            branch_roots.some(b => b.reads.isNotEmpty || b.writes.isNotEmpty)
-    ) {
-        return fail(
-            128,
-            "contract",
-            "Parallel branch count exceeds MAX_READER_SLOTS (128)"
-        )
-    }
 
     if (in.in_transaction) {
         const empty_tx: u64? = null

@@ -11,19 +11,52 @@ export type Declaration = {
     self_used: bool
 }
 
-export type Alias = {
+export type Edge = {
+    offset: u64,
+    target: u64,
+    named: bool
+}
+
+export type Graph = {
+    edges: Edge[],
+    paths: string[]
+}
+
+export type ImportRow = {
+    start: u64,
+    end: u64,
+    wildcard: bool,
+    exported: bool,
+    is_function: bool,
+    resolved_path: string?,
+    binding_count: u64,
+    names: string[]
+}
+
+export type Header = Graph & {
+    source: u8[]?,
+    imports: ImportRow[]
+}
+
+export type Attribute = {
     name: string,
-    target_path: string
+    value: string,
+    offset: u64,
+    expression: bool
 }
 
-export type Expression = {
-    expr: u8[],
-    aliases: Alias[]
+export type Node = {
+    name: string,
+    attributes: Attribute[]
 }
 
-export type Reference = {
-    target_path: string,
-    member: string
+export type RxModule = Graph & {
+    nodes: Node[]
+}
+
+export type References = {
+    wildcards: string[],
+    referenced: CollectorReference[]
 }
 
 export type Located = Declaration & {
@@ -61,8 +94,8 @@ export type WorkspacePath = {
     base_root: string
 }
 
-export type NormalizeBatch = {
-    paths: string[],
+export type WorkspaceReport = {
+    report: CollectorPayload,
     member_root: string,
     base_root: string
 }
@@ -118,23 +151,23 @@ export enum FormatRequest {
 
 export enum Request {
     ScanExports(Source),
-    ScanAliases(Expression),
+    ScanHeader(Header),
+    ScanModule(RxModule),
     BuildReport(Inventory),
     Fixture(string),
     Path(PathRequest),
-    NormalizeBatch(NormalizeBatch),
+    NormalizeReport(WorkspaceReport),
     ParseReportSpecs(string[]),
     Format(FormatRequest),
-    ParseJson(ParseJsonInput)
+    MergeReports(ParseJsonInput[])
 }
 
 export enum Response {
     Exports(Declaration[]),
-    References(Reference[]),
+    References(References),
     Findings(Finding[]),
     Fixture(bool),
     Text(string),
-    Texts(string[]),
     Specs(ReportSpec[]),
     Parsed(ParsedReport)
 }

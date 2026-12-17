@@ -2,7 +2,7 @@
 
 > **上位规范**：[自举完成标准](../rules/自举完成标准.md) · [工程执行与自举迁移方法](../WAY.md) · [分包自举计划总览](自举执行计划/README.md) · [越界写法治理清单](自举执行计划/越界写法治理清单.md) · [已完成任务归档](archive/todos.md) · [Carbon 诊断清单（已全量归档）](archive/todos_diagnosis.md)
 > **使用说明**：本清单仅记录终局自举的待完成任务、前置依赖、保留边界与任务状态（`[ ]`），已完成条目定期归档至 [已完成任务归档](archive/todos.md)，不记录波次编号、执行流水账或验收日志（执行档案见 [自举执行计划](自举执行计划/README.md)）；发现任务不合理或边界调整时直接修改对应条目，完成后勾选 `[x]` 并在整理时移入归档。
-> **终局薄宿主边界实证结论**：经对 `cli`（5.7kL）、`genz` 非 `uniqueness` 子目录（6.1kL）、`zx/modules` + `zx/ir`（8.5kL）、`rx/analysis/project/{mixed,history,constraints,source_graph}`（3.1kL）、`backends/zig` + `library` + `hardware`（3.9kL）及 `zx/frontend` + `zx/analysis`（2.8kL）合计 ~30,000L 现存生产 `.zig` 的实证盘点，上述域中 **97%+ 纯业务逻辑已全部自举至 RX/ZX**，余留代码主要为 FFI 列借用、`ArenaAllocator`/线程调度/`comptime` 类型反射及 OS/I/O 薄宿主接口。后续推进应聚焦架构级 `<Store>`/宿主收口、可整文件物理删除的高内聚切口及端到端 `zray -> bin` 100x 冷耗时与峰值 RSS 优化（门禁实证门槛 `PROD_ZIG_NET <= -150` + `DELETED_PROD_ZIG >= 2`，其中单文件 `MAX_SINGLE <= 0` 纯净瘦身或单波 `<= -1,800` 可豁免删文件数）。
+> **终局薄宿主边界实证结论**：经对 `cli`（5.7kL）、`genz` 非 `uniqueness` 子目录（6.1kL）、`zx/modules` + `zx/ir`（8.5kL）、`rx/analysis/project/{mixed,history,constraints,source_graph}`（3.1kL）、`backends/zig` + `library` + `hardware`（3.9kL）及 `zx/frontend` + `zx/analysis`（2.8kL）合计 ~30,000L 现存生产 `.zig` 的实证盘点，上述域中 **97%+ 纯业务逻辑已全部自举至 RX/ZX**，余留代码主要为 FFI 列借用、`ArenaAllocator`/线程调度/`comptime` 类型反射及 OS/I/O 薄宿主接口。后续推进应聚焦架构级 `<Store>`/宿主收口、可整文件物理删除的高内聚切口及端到端 `zray -> bin` 100x 冷耗时与峰值 RSS 优化（已启用计划模式，先做计划再做事情：每次准备实施前须先建 `docs/自举执行计划/plans/` 独立待办计划文件，并发 worker 按计划执行并可根据实际反馈动态调整计划，严禁提交前倒补计划；生产 `.rx`/`.zx` 新增行数须 `≥ 3,000` 行才允许提交 Git；严禁任何为了凑行数而注水、重复样板、机械拆碎片/纯转发壳、搬移重命名刷新增或写死代码等作弊行为；已移除机械 Zig 删行数与删文件数硬门槛，验收强制要求提交实质性“工作量证明”并明确确认按完整模块/子系统端到端推进与验证，严禁靠 Zig 内部去重凑行数）。
 
 ---
 
@@ -344,7 +344,7 @@ flowchart TD
 ## FS-Phase：全栈自举收口（排在最后，前置：`SH-Phase 6` 完成；保留 Zig 目标后端与工具链依赖）
 
 - [ ] **FS-Phase 完成（全栈自有代码 100% RX/ZX，保留 Zig 后端与工具链依赖）**
-    - [ ] **`FS-1`：`packages/std` 纯值算法模块全迁 RX/ZX（3 轨并行，前置：`SH-6` `[x]`，零语言扩张；直接复用 `packages/std/modules.json` `"kind": "source"` 加载契约，参见 `packages/std/README.md`）**
+    - [ ] **`FS-1`：`packages/std` 纯值算法模块全迁 RX/ZX（3 轨并行；纯值且不依赖新系统原语的子模块（如 `querystring`/`url/search_params`）可复用 `B1` `"kind": "source"` 契约提前随 `SH` 推进，其余等 `SH-6` `[x]`，参见 `packages/std/README.md`）**
         - [ ] 轨 1（文本与格式）：迁出 `packages/std/src/{json,querystring,encoding.zig,string.zig,bytes}`（非 SIMD 部分）至纯 RX/ZX 并物理删除对应 `.zig`
         - [ ] 轨 2（路径与 URL）：迁出 `packages/std/src/{path,url}`（含 Unicode 映射数据表转为静态常量数组、`idna`/`search_params`/`ipv4`/`ipv6`）至纯 RX/ZX 并物理删除对应 `.zig`
         - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`

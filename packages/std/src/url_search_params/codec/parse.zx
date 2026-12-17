@@ -1,0 +1,152 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import type { Entry } from "../model"
+
+export type Input = string
+
+export type Output = Entry[]
+
+export default function (in: Input): Output {
+    const data = in.bytes
+    const start = data.isNotEmpty && data[0] == '?' ? 1 : 0
+    const empty: Entry[] = []
+
+    return loop({ start, items: empty }, {
+        while: s => s.start < data.length,
+        next: s => {
+            const end = bytes.indexOfScalar(data, s.start, '&') ?? data.length
+
+            if (end > s.start) {
+                const part = data.slice(s.start, end)
+                const split = bytes.indexOfScalar(part, 0, '=') ?? part.length
+                const key = decode(part.slice(0, split))
+                const value = match {
+                    split < part.length => decode(part.slice(split + 1, part.length)),
+                    _ => ""
+                }
+
+                s.items = s.items.push({ key, value }).value
+            }
+
+            s.start = end + 1
+        },
+        return: s => s.items
+    })
+}
+
+function decode(raw: u8[]): string {
+    const first = bytes.indexOfAny(raw, 0, "%+".bytes)
+    const data = first.isNull ? raw : unescape(raw, first)
+
+    const [failure, text] = try encoding.decodeUtf8(data)
+
+    if (failure.isNull) {
+        return text
+    }
+
+    const [_, repaired] = try encoding.decodeUtf8(replaceInvalid(data))
+
+    return repaired.orEmpty
+}
+
+function unescape(raw: u8[], start: u64): u8[] {
+    return loop({ index: start, out: raw.slice(0, start) }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const byte = raw[s.index]
+
+            if (byte == '%' && s.index + 2 < raw.length) {
+                const high = hexDigit(raw[s.index + 1])
+                const low = hexDigit(raw[s.index + 2])
+
+                if (high < 16 && low < 16) {
+                    const decoded: u8 = high * 16 + low
+
+                    s.out = s.out.push(decoded).value
+                    s.index += 2
+                } else {
+                    s.out = s.out.push(byte).value
+                }
+            } else {
+                const literal: u8 = byte == '+' ? ' ' : byte
+
+                s.out = s.out.push(literal).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+}
+
+function hexDigit(byte: u8): u8 {
+    return match {
+        byte >= '0' && byte <= '9' => byte - 48,
+        byte >= 'A' && byte <= 'F' => byte - 55,
+        byte >= 'a' && byte <= 'f' => byte - 87,
+        _ => 16
+    }
+}
+
+function replaceInvalid(data: u8[]): u8[] {
+    const empty: u8[] = []
+
+    return loop({ index: 0, out: empty }, {
+        while: s => s.index < data.length,
+        next: s => {
+            const lead = data[s.index]
+            const width = match {
+                lead < 128 => 1,
+                lead < 194 => 0,
+                lead < 224 => 2,
+                lead < 240 => 3,
+                lead < 245 => 4,
+                _ => 0
+            }
+
+            const count = loop({ size: 1 }, {
+                while: p => p.size < width && s.index + p.size < data.length &&
+                    continues(lead, data[s.index + p.size], p.size),
+                next: p => {
+                    p.size += 1
+                },
+                return: p => p.size
+            })
+
+            if (count == width) {
+                s.out = loop({ offset: 0, buf: s.out }, {
+                    while: p => p.offset < count,
+                    next: p => {
+                        p.buf = p.buf.push(data[s.index + p.offset]).value
+                        p.offset += 1
+                    },
+                    return: p => p.buf
+                })
+            } else {
+                s.out = s.out.push(239).value.push(191).value.push(189).value
+            }
+
+            s.index += count
+        },
+        return: s => s.out
+    })
+}
+
+function continues(lead: u8, byte: u8, offset: u64): bool {
+    if (byte < 128 || byte > 191) {
+        return false
+    }
+
+    if (offset > 1) {
+        return true
+    }
+
+    return match lead {
+        224 => byte >= 160,
+        237 => byte <= 159,
+        240 => byte >= 144,
+        244 => byte <= 143,
+        _ => true
+    }
+}

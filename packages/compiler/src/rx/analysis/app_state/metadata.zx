@@ -1,0 +1,223 @@
+import { ascii_line_feed, ascii_open_brace } from "core/ascii/const"
+
+import skipWhitespace from "../expression/fast_path/skip_ws"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type {
+    Fragment,
+    Location,
+    Metadata,
+    PreparedRoot,
+    PreparedSlice,
+    SlicePlan
+} from "./model"
+import type { Output as Resolved } from "./resolve_types"
+
+export type Input = {
+    source: u8[],
+    resolved: Resolved,
+    roots: PreparedRoot[]
+}
+
+export type Output = Metadata
+
+export default function (in: Input): Output {
+    const { source, resolved, roots } = in
+
+    const lines = lineStarts(source)
+
+    const { slices } = resolved
+
+    const selectors = resolved.selectors.map(sel => {
+        const body_source: u8[] = match {
+            sel.adapter_op.isNotNull => [],
+            _ => source.slice(sel.body_span.start, sel.body_span.end)
+        }
+
+        const body: Fragment = {
+            source: body_source,
+            start: sel.body_span.start,
+            is_block: startsWithBrace(body_source),
+            draft_state: false,
+            state_param: sel.param,
+            arg_param: sel.arg_param,
+            arg_type: sel.arg_type
+        }
+
+        return {
+            name: sel.name,
+            slice_index: sel.slice_index,
+            body,
+            adapter_op: sel.adapter_op,
+            adapter: sel.adapter,
+            location: position(lines, sel.span.start)
+        }
+    }).value
+
+    const contexts = resolved.contexts.map(ctx => {
+        const default_body: Fragment? = match {
+            ctx.default_span.isNotNull => {
+                source: source.slice(ctx.default_span.start, ctx.default_span.end),
+                start: ctx.default_span.start,
+                is_block: false,
+                draft_state: false,
+                expected: ctx.value_type
+            },
+            _ => null
+        }
+
+        return {
+            ...ctx.omit("span", "default_span"),
+            default_body,
+            location: position(lines, ctx.span.start)
+        }
+    }).value
+
+    const root_plans = roots.map(root => {
+        const slice_refs = root.slice_refs.map(entry => ({
+            ...entry.omit("span"),
+            location: position(lines, entry.span.start)
+        })).value
+
+        return {
+            ...root.omit("span", "slice_refs"),
+            slice_refs,
+            location: position(lines, root.span.start)
+        }
+    }).value
+
+    const refs = resolved.refs.map(item => {
+        const span = item.init_body_span
+        const init_body_source: u8[]? = match {
+            span.isNotNull => source.slice(span.start, span.end),
+            _ => null
+        }
+
+        return {
+            ...item.omit("span", "init_body_span"),
+            init_body_source,
+            location: position(lines, item.span.start)
+        }
+    }).value
+
+    return {
+        default_slice: slices.isSingle && slices[0].export_name.isNull,
+        slices: slices.map(item => planSlice(in, lines, item)).value,
+        selectors,
+        actions: resolved.actions.map(action => ({
+            ...action.omit("span"),
+            location: position(lines, action.span.start)
+        })).value,
+        contexts,
+        roots: root_plans,
+        refs,
+        listeners: resolved.listeners.map(item => ({
+            ...item.omit("span", "body_span"),
+            body_source: source.slice(item.body_span.start, item.body_span.end),
+            body_start: item.body_span.start,
+            location: position(lines, item.span.start)
+        })).value
+    }
+}
+
+function planSlice(data: Input, lines: u64[], item: PreparedSlice): SlicePlan {
+    const { source, resolved } = data
+
+    const span: Span = match {
+        item.extra_initial_span.isNotNull => item.extra_initial_span,
+        item.is_adapter => {
+            start: item.initial_span.start,
+            end: item.initial_span.start
+        },
+        item.const_index.isNotNull => resolved.constants[item.const_index].value_span,
+        _ => item.initial_span
+    }
+
+    const initial: Fragment = {
+        source: source.slice(span.start, span.end),
+        start: span.start,
+        is_block: false,
+        draft_state: false,
+        expected: item.state_type,
+        object_location: position(lines, item.initial_span.start)
+    }
+
+    const first = item.first_reducer
+    const rows = resolved.reducers.slice(first, first + item.reducer_count)
+
+    const reducers = rows.map(row => {
+        const body_source: u8[] = match {
+            row.adapter_op.isNotNull => [],
+            _ => source.slice(row.body_span.start, row.body_span.end)
+        }
+
+        const body: Fragment = {
+            source: body_source,
+            start: row.body_span.start,
+            is_block: true,
+            draft_state: true,
+            state_param: row.state_param,
+            arg_param: row.payload_param,
+            arg_type: row.payload_type
+        }
+
+        return {
+            name: row.name,
+            is_extra: row.is_extra,
+            body,
+            adapter_op: row.adapter_op,
+            adapter: row.adapter,
+            location: position(lines, row.span.start)
+        }
+    }).value
+
+    return {
+        name: item.name,
+        export_name: item.export_name,
+        identity: item.identity,
+        initial,
+        adapter_ids_type: item.adapter_ids_type,
+        adapter_entities_type: item.adapter_entities_type,
+        reducers
+    }
+}
+
+function startsWithBrace(source: u8[]): bool {
+    const index = skipWhitespace({ src: source, start: 0 })
+
+    return index < source.length && source[index] == ascii_open_brace
+}
+
+function lineStarts(source: u8[]): u64[] {
+    const starts: u64[] = [0]
+
+    return loop({ pos: 0, starts }, {
+        while: cur => cur.pos < source.length,
+        next: cur => {
+            if (source[cur.pos] == ascii_line_feed) {
+                cur.starts = cur.starts.push(cur.pos + 1).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.starts
+    })
+}
+
+function position(lines: u64[], offset: u64): Location {
+    const index = loop({ first: 0, end: lines.length }, {
+        while: cur => cur.first + 1 < cur.end,
+        next: cur => {
+            const mid = cur.first + (cur.end - cur.first) / 2
+
+            if (lines[mid] <= offset) {
+                cur.first = mid
+            } else {
+                cur.end = mid
+            }
+        },
+        return: cur => cur.first
+    })
+
+    return { offset, line: index + 1, column: offset - lines[index] + 1 }
+}

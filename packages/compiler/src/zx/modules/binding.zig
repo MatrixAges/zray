@@ -141,7 +141,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
             });
         }
 
-        if (!exported and item.kind == .function and !item.wildcard) {
+        if (!exported and item.kind == .function and !item.wildcard and namespace == null) {
             if (result.functions[0].output_type) |out| try Cursor.importMethods(allocator, imports, project.types.view(), @fromBackingInt(out), imported.members);
         }
     }

@@ -30,6 +30,7 @@ export default function (in: Input): Output {
             })
 
             const namespace: string? = match {
+                selected.namespace.isNotNull => selected.namespace,
                 row < first_named => null,
                 _ => memory.readTextColumn(rows.namespaces, row - first_named, true)
             }

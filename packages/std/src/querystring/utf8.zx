@@ -1,0 +1,78 @@
+import encoding from "std:encoding"
+
+export type Input = u8[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [_, text] = try encoding.decodeUtf8(in)
+
+    return text ?? replaceInvalidBytes(in)
+}
+
+function sequenceWidth(first: u8): u64 {
+    return match {
+        first < 128 => 1,
+        first >= 194 && first <= 223 => 2,
+        first >= 224 && first <= 239 => 3,
+        first >= 240 && first <= 244 => 4,
+        _ => 0
+    }
+}
+
+function validContinuation(first: u8, offset: u64, byte: u8): bool {
+    if (byte < 128 || byte > 191) {
+        return false
+    }
+
+    if (offset != 1) {
+        return true
+    }
+
+    return match first {
+        224 => byte >= 160,
+        237 => byte <= 159,
+        240 => byte >= 144,
+        244 => byte <= 143,
+        _ => true
+    }
+}
+
+function replaceInvalidBytes(raw: u8[]): string {
+    const output: u8[] = []
+
+    const repaired = loop({
+        index: 0,
+        output
+    }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const first = raw[s.index]
+            const width = sequenceWidth(first)
+            const remaining = raw.length - s.index
+            const count = loop({
+                offset: 1
+            }, {
+                while: p => p.offset < width && p.offset < remaining &&
+                    validContinuation(first, p.offset, raw[s.index + p.offset]),
+                next: p => {
+                    p.offset += 1
+                },
+                return: p => p.offset
+            })
+
+            if (count == width) {
+                s.output = s.output.concat(raw.slice(s.index, s.index + count)).value
+            } else {
+                s.output = s.output.push(239).value.push(191).value.push(189).value
+            }
+
+            s.index += count
+        },
+        return: s => s.output
+    })
+
+    const [_, text] = try encoding.decodeUtf8(repaired)
+
+    return text.orEmpty
+}

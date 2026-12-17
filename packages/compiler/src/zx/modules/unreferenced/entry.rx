@@ -10,8 +10,15 @@
             <Return value={Model.Response.Exports($ctx.scan_exports)} />
         </Case>
 
-        <Case value={Model.Request.ScanAliases}>
-            <Call fn="scan_rx_aliases" in={$in.ScanAliases} />
+        <Case value={Model.Request.ScanHeader}>
+            <Call fn="scan_header" in={$in.ScanHeader} />
+
+            <Return value={Model.Response.References($ctx.scan_header)} />
+        </Case>
+
+        <Case value={Model.Request.ScanModule}>
+            <Call fn="collect_aliases" in={$in.ScanModule} />
+            <Call fn="scan_rx_aliases" in={[$in.ScanModule, $ctx.collect_aliases]} />
 
             <Return value={Model.Response.References($ctx.scan_rx_aliases)} />
         </Case>
@@ -34,10 +41,10 @@
             <Return value={Model.Response.Text($ctx.paths)} />
         </Case>
 
-        <Case value={Model.Request.NormalizeBatch}>
-            <Call fn="batch_paths" in={$in.NormalizeBatch} />
+        <Case value={Model.Request.NormalizeReport}>
+            <Call fn="batch_paths" in={$in.NormalizeReport} />
 
-            <Return value={Model.Response.Texts($ctx.batch_paths)} />
+            <Return value={Model.Response.Parsed($ctx.batch_paths)} />
         </Case>
 
         <Case value={Model.Request.ParseReportSpecs}>
@@ -52,10 +59,10 @@
             <Return value={Model.Response.Text($ctx.format)} />
         </Case>
 
-        <Case value={Model.Request.ParseJson}>
-            <Call fn="parse_json" in={$in.ParseJson} />
+        <Case value={Model.Request.MergeReports}>
+            <Call fn="merge_reports" in={$in.MergeReports} />
 
-            <Return value={Model.Response.Parsed($ctx.parse_json)} />
+            <Return value={Model.Response.Parsed($ctx.merge_reports)} />
         </Case>
     </Switch>
 </Module>

@@ -424,16 +424,10 @@ const InvocationPreparation = struct {
     fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.ptr(entry.ValueOutput, "PendingCall"), "previous")) Loader.Error!bool {
         const raw_node = Flow.borrow(rx.ast.Node, node).*;
 
-        if (std.mem.eql(u8, raw_node.name, "Dispatch")) {
-            return prepareDispatch(loader, scratch, raw_node);
-        }
-
-        if (std.mem.eql(u8, raw_node.name, "Emit")) {
-            return prepareEmit(loader, scratch, raw_node);
-        }
-
-        if (std.mem.eql(u8, raw_node.name, "Provider")) {
-            return prepareProvider(loader, scratch, raw_node);
+        inline for (.{ "Dispatch", "Emit", "Provider" }, .{ prepareDispatch, prepareEmit, prepareProvider }) |tag, prepare| {
+            if (std.mem.eql(u8, raw_node.name, tag)) {
+                return prepare(loader, scratch, raw_node);
+            }
         }
 
         var state: Invocation = .{ .loader = loader };
@@ -605,74 +599,74 @@ const InvocationPreparation = struct {
 
         return out.items;
     }
+    fn failSynthetic(loader: *Loader, node: rx.ast.Node, issue: anytype) Loader.Error {
+        const location = if (issue.attribute.len == 0) node.location else rx.findAttribute(node, issue.attribute).?.value_location;
+
+        return loader.fail(location, try loader.allocator.dupe(u8, issue.code), try loader.allocator.dupe(u8, issue.message));
+    }
     fn prepareDispatch(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
+        const Dispatch = Opt.ptr(FlowRun, "Dispatch");
+        const Slice = std.meta.Elem(@FieldType(Dispatch, "slices"));
+        const Reducer = std.meta.Elem(@FieldType(Slice, "reducers"));
         const void_id = frontend.types.scalarId(.void);
-
-        if (rx.findAttribute(raw_node, "__tx")) |tx_attr| {
-            const id: []const u8, const st: zx.ir.TypeId = if (loader.stores.paths.len > 0) .{ loader.stores.paths[0], @fromBackingInt(loader.stores.types[0]) } else blk: {
-                for (loader.definitions) |*def| if (def.slices.len > 0) break :blk .{ def.slices[0].identity, def.slices[0].state_type };
-
-                break :blk .{ "", @fromBackingInt(@intCast(0)) };
-            };
-
-            _ = try appendSyntheticCall(loader, "__dispatch_", raw_node, tx_attr.value_location, null, &.{}, null, void_id, void_id, .{
-                .slice_identity = id,
-                .slice_type = st,
-                .tx_op = if (std.mem.eql(u8, tx_attr.value, "begin")) .begin else .commit,
-            });
-
-            return false;
-        }
-
-        const action_attr = rx.findAttribute(raw_node, "action") orelse return loader.fail(raw_node.location, "missing_attribute", "Dispatch requires an action attribute");
+        const tx = rx.findAttribute(raw_node, "__tx");
+        const action = rx.findAttribute(raw_node, "action");
         const payload_attr = rx.findAttribute(raw_node, "payload");
-        const res = (try runStep(scratch, "Synthetic", .{ .DispatchAction = action_attr.value })).Synthetic;
+        var slices: std.ArrayList(Slice) = .empty;
 
-        if (!res.ok) return loader.fail(action_attr.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
+        for (loader.definitions, 0..) |def, d| {
+            for (def.slices, 0..) |slice, i| {
+                const reducers = try scratch.alloc(Reducer, slice.reducers.len);
 
-        const binding_name = try loader.allocator.dupe(u8, res.text);
-        const reducer_name = res.secondary;
-
-        const slot = for (loader.stores.names, 0..) |name, idx| {
-            if (std.mem.eql(u8, name, binding_name)) break idx;
-        } else return loader.fail(action_attr.value_location, "capability", "Dispatch action target is not declared by <State> in this module");
-
-        const identity = loader.stores.paths[slot];
-        const state_type: zx.ir.TypeId = @fromBackingInt(loader.stores.types[slot]);
-        const AppState = @import("../app_state.zig");
-        var found_reducer: ?*const AppState.SliceReducer = null;
-
-        outer: for (loader.definitions) |*def| {
-            for (def.slices) |*slice| {
-                if (!std.mem.eql(u8, slice.identity, identity)) continue;
-
-                for (slice.reducers) |*red| {
-                    if (!red.is_extra and std.mem.eql(u8, red.name, reducer_name)) {
-                        found_reducer = red;
-
-                        break :outer;
-                    }
+                for (slice.reducers, reducers) |*red, *row| {
+                    row.* = .{
+                        .name = red.name,
+                        .extra = red.is_extra,
+                        .payload = if (red.payload_type) |pt| @backingInt(pt) else null,
+                    };
                 }
+
+                try slices.append(scratch, .{
+                    .definition = d,
+                    .index = i,
+                    .identity = slice.identity,
+                    .state_type = @backingInt(slice.state_type),
+                    .reducers = reducers,
+                });
             }
         }
 
-        const reducer = found_reducer orelse return loader.fail(action_attr.value_location, "name", "unknown state reducer action");
+        const plan = (try runStep(scratch, "Dispatch", .{
+            .tx = if (tx) |a| a.value else null,
+            .action = if (action) |a| a.value else null,
+            .has_payload = payload_attr != null,
+            .names = loader.stores.names,
+            .paths = loader.stores.paths,
+            .types = loader.stores.types,
+            .slices = slices.items,
+        })).Synthetic;
 
-        if (reducer.payload_type != null and payload_attr == null) {
-            return loader.fail(raw_node.location, "missing_attribute", "Dispatch action requires a payload attribute");
-        }
+        if (plan.issue) |issue| return failSynthetic(loader, raw_node, issue);
 
-        if (reducer.payload_type == null and payload_attr != null) {
-            return loader.fail(payload_attr.?.value_location, "contract", "Dispatch action does not accept a payload");
-        }
+        const resolved = plan.target.?;
+        const state_type: zx.ir.TypeId = @fromBackingInt(resolved.state_type);
+        const identity = try loader.allocator.dupe(u8, resolved.identity);
 
-        const synth_attr: ?*rx.ast.Attribute = if (payload_attr) |attr| try quoteAttrValue(loader, scratch, attr) else null;
-        const setter = Store.Binding{ .name = binding_name, .path = identity, .type_id = state_type };
+        const setter: ?Store.Binding = if (resolved.slot) |slot| .{
+            .name = loader.stores.names[slot],
+            .path = identity,
+            .type_id = state_type,
+        } else null;
 
-        const index = try appendSyntheticCall(loader, "__dispatch_", raw_node, action_attr.value_location, setter, &.{}, synth_attr, reducer.payload_type orelse void_id, void_id, .{
-            .reducer = reducer,
+        const synth_attr = if (plan.payload != null) try quoteAttrValue(loader, scratch, payload_attr.?) else null;
+        const name = tx orelse action.?;
+        const input_type: zx.ir.TypeId = if (plan.payload) |pt| @fromBackingInt(pt) else void_id;
+
+        const index = try appendSyntheticCall(loader, "__dispatch_", raw_node, name.value_location, setter, &.{}, synth_attr, input_type, void_id, .{
+            .reducer = if (resolved.reducer) |r| &loader.definitions[resolved.definition.?].slices[resolved.slice.?].reducers[r] else null,
             .slice_identity = identity,
             .slice_type = state_type,
+            .tx_op = if (resolved.begin) |begin| (if (begin) .begin else .commit) else .none,
         });
 
         if (synth_attr) |attr| {
@@ -689,7 +683,7 @@ const InvocationPreparation = struct {
     }
     fn quoteAttrValue(loader: *Loader, scratch: std.mem.Allocator, attr: *const rx.ast.Attribute) Loader.Error!*rx.ast.Attribute {
         const expr_text = if (attr.kind == .string)
-            (try runStep(scratch, "Synthetic", .{ .QuoteString = attr.value })).Synthetic.text
+            (try runStep(scratch, "QuoteString", attr.value)).Quoted
 
         else
             attr.value;
@@ -737,58 +731,69 @@ const InvocationPreparation = struct {
         return list.items;
     }
     fn prepareEmit(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
-        const event_attr = rx.findAttribute(raw_node, "event") orelse return loader.fail(raw_node.location, "missing_attribute", "Emit requires an event attribute");
-        const value_attr = rx.findAttribute(raw_node, "value") orelse return loader.fail(raw_node.location, "missing_attribute", "Emit requires a value attribute");
-
-        if (event_attr.value.len == 0) {
-            return loader.fail(event_attr.value_location, "contract", "Emit event name cannot be empty");
-        }
-
+        const Emit = Opt.ptr(FlowRun, "Emit");
+        const Listener = std.meta.Elem(@FieldType(Emit, "listeners"));
+        const event = rx.findAttribute(raw_node, "event");
+        const value = rx.findAttribute(raw_node, "value");
         const void_scalar = frontend.types.scalarId(.void);
-        const void_id = @backingInt(void_scalar);
-        var payload_type: ?zx.ir.TypeId = null;
+        var listeners: std.ArrayList(Listener) = .empty;
 
-        for (loader.definitions) |*def| {
-            for (def.listeners) |*lst| {
-                const matches = (lst.target_kind == .event_name and std.mem.eql(u8, lst.target_root, event_attr.value));
-
-                if (!matches) continue;
-
-                const pt = lst.payload_type orelse continue;
-
-                if (@backingInt(pt) == void_id) continue;
-
-                if (payload_type) |prev_pt| {
-                    if (@backingInt(prev_pt) != @backingInt(pt)) {
-                        return loader.fail(event_attr.value_location, "contract", "conflicting payload types on listeners for event");
-                    }
-                } else {
-                    payload_type = pt;
-                }
+        for (loader.definitions) |def| {
+            for (def.listeners) |*listener| {
+                try listeners.append(scratch, .{
+                    .event = listener.target_kind == .event_name,
+                    .root = listener.target_root,
+                    .payload = if (listener.payload_type) |pt| @backingInt(pt) else null,
+                });
             }
         }
 
-        const synth_attr = try quoteAttrValue(loader, scratch, value_attr);
-        const parsed = try loader.inputs.parse(synth_attr.*, loader.owner);
+        const plan = (try runStep(scratch, "Emit", .{
+            .event = if (event) |a| a.value else null,
+            .has_value = value != null,
+            .void_id = @backingInt(void_scalar),
+            .listeners = listeners.items,
+        })).Synthetic;
 
-        if (parsed.diagnostic()) |issue| {
-            return loader.fail(value_attr.value_location, @tagName(issue.code), issue.message);
-        }
+        if (plan.issue) |issue| return failSynthetic(loader, raw_node, issue);
 
-        const getters = if (payload_type != null) try extractStoreGetters(loader, scratch, value_attr, parsed) else &.{};
-        const input = if (payload_type != null) synth_attr else null;
-
-        const index = try appendSyntheticCall(loader, "__emit_", raw_node, event_attr.value_location, null, getters, input, payload_type orelse void_scalar, void_scalar, .{
-            .emit_event = try loader.allocator.dupe(u8, event_attr.value),
+        return appendValueCall(loader, scratch, raw_node, event.?, value.?, plan.payload, .{
+            .emit_event = try loader.allocator.dupe(u8, event.?.value),
         });
+    }
+    fn appendValueCall(
+        loader: *Loader,
+        scratch: std.mem.Allocator,
+        node: rx.ast.Node,
+        name: *const rx.ast.Attribute,
+        value: *const rx.ast.Attribute,
+        payload: ?u32,
+        dispatch: DispatchTarget,
+    ) Loader.Error!bool {
+        const attr = if (dispatch.emit_event != null) try quoteAttrValue(loader, scratch, value) else blk: {
+            const input = try loader.allocator.create(rx.ast.Attribute);
+            input.* = value.*;
+            input.name = "in";
 
-        if (payload_type != null) try loader.recordArgument(index, parsed);
+            break :blk input;
+        };
+
+        const parsed = try loader.inputs.parse(attr.*, loader.owner);
+
+        if (parsed.diagnostic()) |issue| return loader.fail(value.value_location, @tagName(issue.code), issue.message);
+
+        const void_id = frontend.types.scalarId(.void);
+        const getters = if (payload != null) try extractStoreGetters(loader, scratch, value, parsed) else &.{};
+        const input_type: zx.ir.TypeId = if (payload) |pt| @fromBackingInt(pt) else void_id;
+        const index = try appendSyntheticCall(loader, if (dispatch.emit_event != null) "__emit_" else "__provider_", node, name.value_location, null, getters, if (payload != null) attr else null, input_type, dispatch.provider_type orelse void_id, dispatch);
+
+        if (payload != null) try loader.recordArgument(index, parsed);
 
         return false;
     }
     fn appendSyntheticCall(
         loader: *Loader,
-        comptime prefix: []const u8,
+        prefix: []const u8,
         raw_node: rx.ast.Node,
         name_loc: rx.ast.Location,
         setter: ?Store.Binding,
@@ -803,7 +808,7 @@ const InvocationPreparation = struct {
 
         name_attr.* = .{
             .name = "fn",
-            .value = try std.fmt.allocPrint(loader.allocator, prefix ++ "{d}", .{index}),
+            .value = try std.fmt.allocPrint(loader.allocator, "{s}{d}", .{ prefix, index }),
             .kind = .string,
             .location = name_loc,
             .value_location = name_loc,
@@ -823,118 +828,100 @@ const InvocationPreparation = struct {
 
         return index;
     }
-    fn collectProviderScope(
-        loader: *const Loader,
-        a: std.mem.Allocator,
-        comptime DefInfo: type,
-        comptime DeclInfo: type,
-        comptime ItemInfo: type,
-        comptime kind: enum { contexts, roots },
-    ) std.mem.Allocator.Error!struct { defs: []DefInfo, items: []ItemInfo, decls: []DeclInfo } {
-        const defs = try a.alloc(DefInfo, loader.definitions.len);
-        var items: std.ArrayList(ItemInfo) = .empty;
-        var decls: std.ArrayList(DeclInfo) = .empty;
-
-        for (loader.definitions, defs, 0..) |def, *dst, def_idx| {
-            dst.* = .{ .name = def.name, .source_path = def.source_path, .non_empty = def.contexts.len != 0 or def.slices.len != 0 or def.roots.len != 0 or def.refs.len != 0 };
-
-            switch (kind) {
-                .contexts => for (def.contexts) |ctx| try items.append(a, .{ .def_idx = def_idx, .identity = ctx.identity, .export_name = ctx.export_name, .is_default = ctx.is_default, .value_type = @backingInt(ctx.value_type) }),
-                .roots => for (def.roots) |rt| try items.append(a, .{ .def_idx = def_idx, .identity = rt.identity, .export_name = rt.export_name, .is_default = rt.is_default }),
-            }
-        }
-
-        if (loader.module_node) |mod_node| {
-            for (mod_node.children) |child| {
-                if (!std.mem.eql(u8, child.name, "State")) continue;
-
-                const from_attr = rx.findAttribute(child, "from") orelse continue;
-
-                try decls.append(a, .{ .from = from_attr.value, .as_name = if (rx.findAttribute(child, "as")) |attr| attr.value else "" });
-            }
-        }
-
-        return .{ .defs = defs, .items = items.items, .decls = decls.items };
-    }
     fn prepareProvider(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
-        const ctx_attr, const val_attr = .{ rx.findAttribute(raw_node, "context"), rx.findAttribute(raw_node, "value") };
-        const cap_attr, const with_attr, const state_attr = .{ rx.findAttribute(raw_node, "capability"), rx.findAttribute(raw_node, "with"), rx.findAttribute(raw_node, "state") };
-        const mode_count: u8 = @as(u8, @intFromBool(ctx_attr != null or val_attr != null)) + @intFromBool(cap_attr != null or with_attr != null) + @intFromBool(state_attr != null);
+        const Provider = Opt.ptr(FlowRun, "Provider");
+        const Definition = std.meta.Elem(@FieldType(Provider, "definitions"));
+        const Edge = std.meta.Elem(@FieldType(Provider, "edges"));
+        const Context = std.meta.Elem(@FieldType(Provider, "contexts"));
+        const Root = std.meta.Elem(@FieldType(Provider, "roots"));
+        const ctx = rx.findAttribute(raw_node, "context");
+        const val_attr = rx.findAttribute(raw_node, "value");
+        const cap = rx.findAttribute(raw_node, "capability");
+        const with = rx.findAttribute(raw_node, "with");
+        const state = rx.findAttribute(raw_node, "state");
+        const edges = try scratch.alloc(Edge, if (with != null) loader.references.edges.len else 0);
 
-        if (mode_count > 1) {
-            return loader.fail(raw_node.location, "contract", if (state_attr != null) "Provider cannot mix context/value, capability/with, and state attributes" else "Provider cannot mix context/value and capability/with attributes");
+        for (edges, 0..) |*row, i| {
+            const edge = loader.references.edges[i];
+
+            row.* = .{
+                .dependency = edge.reference == .dependency,
+                .offset = edge.location.offset,
+                .source = if (edge.target == .source) edge.target.source else null,
+            };
         }
 
-        if (state_attr) |st_attr| return prepareStateProvider(loader, scratch, raw_node, st_attr);
-        if (cap_attr != null or with_attr != null) return prepareCapabilityProvider(loader, raw_node, cap_attr, with_attr);
+        const defs = try scratch.alloc(Definition, loader.definitions.len);
+        var contexts: std.ArrayList(Context) = .empty;
+        var roots: std.ArrayList(Root) = .empty;
 
-        const ctx_ref = ctx_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a context or capability attribute");
-        const val_ref = val_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a value attribute");
-        const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxResolveProvider", "rx_resolve_provider");
-        var arena = std.heap.ArenaAllocator.init(scratch);
+        for (loader.definitions, defs, 0..) |def, *row, i| {
+            row.* = .{
+                .name = def.name,
+                .source_path = def.source_path,
+                .contexts = def.contexts.len,
+                .slices = def.slices.len,
+                .roots = def.roots.len,
+                .refs = def.refs.len,
+            };
 
-        defer arena.deinit();
+            if (ctx != null) for (def.contexts) |item| {
+                try contexts.append(scratch, .{
+                    .def_idx = i,
+                    .identity = item.identity,
+                    .export_name = item.export_name,
+                    .is_default = item.is_default,
+                    .value_type = @backingInt(item.value_type),
+                });
+            };
 
-        const scope = try collectProviderScope(loader, arena.allocator(), std.meta.Elem(@FieldType(rule.ValueInput, "defs")), std.meta.Elem(@FieldType(rule.ValueInput, "state_decls")), std.meta.Elem(@FieldType(rule.ValueInput, "contexts")), .contexts);
+            if (state != null) for (def.roots) |item| {
+                try roots.append(scratch, .{
+                    .def_idx = i,
+                    .identity = item.identity,
+                    .export_name = item.export_name,
+                    .is_default = item.is_default,
+                });
+            };
+        }
 
-        const res = rule.executeCanonical(arena.allocator(), .{
+        const plan = (try runStep(scratch, "Provider", .{
             .owner = loader.owner,
-            .context_ref = ctx_ref.value,
-            .defs = scope.defs,
-            .contexts = scope.items,
-            .state_decls = scope.decls,
-        }) catch |err| return loadError(err);
+            .context = if (ctx) |a| a.value else null,
+            .has_value = val_attr != null,
+            .capability = if (cap) |a| a.value else null,
+            .state = if (state) |a| a.value else null,
+            .with_offset = if (with) |a| a.location.offset else null,
+            .value_offset = if (with) |a| a.value_location.offset else null,
+            .node_offset = raw_node.location.offset,
+            .zx_count = loader.signatures.graph.sources.zx_count,
+            .edges = edges,
+            .definitions = defs,
+            .contexts = contexts.items,
+            .roots = roots.items,
+            .children = if (loader.module_node) |node| std.mem.sliceAsBytes(node.children) else &.{},
+            .layout = comptime rx.astLayout(FlowLayout),
+        })).Synthetic;
 
-        if (!res.ok) return loader.fail(ctx_ref.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
-
-        const ctx_value_type: zx.ir.TypeId = @fromBackingInt(res.value_type);
-        const synth_attr = try loader.allocator.create(rx.ast.Attribute);
-        synth_attr.* = val_ref.*;
-        synth_attr.name = "in";
-        const parsed = try loader.inputs.parse(synth_attr.*, loader.owner);
-
-        if (parsed.diagnostic()) |issue| return loader.fail(val_ref.value_location, @tagName(issue.code), issue.message);
-
-        const getters = try extractStoreGetters(loader, scratch, val_ref, parsed);
-        const index = try appendSyntheticCall(loader, "__provider_", raw_node, ctx_ref.value_location, null, getters, synth_attr, ctx_value_type, ctx_value_type, .{ .provider_context = try loader.allocator.dupe(u8, res.identity), .provider_type = ctx_value_type });
-
-        try loader.recordArgument(index, parsed);
-
-        return false;
-    }
-    fn prepareCapabilityProvider(loader: *Loader, raw_node: rx.ast.Node, cap_attr: ?*const rx.ast.Attribute, with_attr: ?*const rx.ast.Attribute) Loader.Error!bool {
-        const cap = cap_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a capability attribute");
-        const with_ref = with_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a with attribute");
-
-        const matched_edge = for (loader.references.edges) |edge| {
-            if (edge.reference != .dependency) continue;
-
-            const off = edge.location.offset;
-
-            if (off == with_ref.location.offset or off == with_ref.value_location.offset or off == raw_node.location.offset) break edge;
-        } else return loader.fail(with_ref.value_location, "capability", "Provider 'with' module reference was not resolved");
-
-        if (matched_edge.target != .source or matched_edge.target.source >= loader.signatures.graph.sources.zx_count) return loader.fail(with_ref.value_location, "capability", "Provider 'with' must resolve to a ZX module");
+        if (plan.issue) |issue| return failSynthetic(loader, raw_node, issue);
 
         const void_id = frontend.types.scalarId(.void);
 
-        _ = try appendSyntheticCall(loader, "__provider_", raw_node, cap.value_location, null, &.{}, null, void_id, void_id, .{ .provider_capability = try loader.allocator.dupe(u8, cap.value), .provider_with_source = matched_edge.target.source, .provider_type = void_id });
+        if (plan.context) |identity| {
+            return appendValueCall(loader, scratch, raw_node, ctx.?, val_attr.?, plan.payload, .{
+                .provider_context = try loader.allocator.dupe(u8, identity),
+                .provider_type = @fromBackingInt(plan.payload.?),
+            });
+        }
 
-        return false;
-    }
-    fn prepareStateProvider(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node, state_attr: *const rx.ast.Attribute) Loader.Error!bool {
-        const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxResolveStateProvider", "rx_resolve_state_provider");
-        var arena = std.heap.ArenaAllocator.init(scratch);
+        const name = cap orelse state.?;
 
-        defer arena.deinit();
-
-        const scope = try collectProviderScope(loader, arena.allocator(), std.meta.Elem(@FieldType(rule.ValueInput, "defs")), std.meta.Elem(@FieldType(rule.ValueInput, "state_decls")), std.meta.Elem(@FieldType(rule.ValueInput, "roots")), .roots);
-        const res = rule.executeCanonical(arena.allocator(), .{ .owner = loader.owner, .state_ref = state_attr.value, .defs = scope.defs, .roots = scope.items, .state_decls = scope.decls }) catch |err| return loadError(err);
-
-        if (!res.ok) return loader.fail(state_attr.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
-
-        const void_id = frontend.types.scalarId(.void);
-        _ = try appendSyntheticCall(loader, "__provider_", raw_node, state_attr.value_location, null, &.{}, null, void_id, void_id, .{ .provider_state_root = try loader.allocator.dupe(u8, res.identity), .provider_type = void_id });
+        _ = try appendSyntheticCall(loader, "__provider_", raw_node, name.value_location, null, &.{}, null, void_id, void_id, .{
+            .provider_capability = if (cap) |a| try loader.allocator.dupe(u8, a.value) else null,
+            .provider_with_source = plan.source,
+            .provider_state_root = if (plan.root) |root| try loader.allocator.dupe(u8, root) else null,
+            .provider_type = void_id,
+        });
 
         return false;
     }

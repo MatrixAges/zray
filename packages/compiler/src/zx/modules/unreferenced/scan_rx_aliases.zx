@@ -1,13 +1,100 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
 import lexeme from "./lexeme"
 
-import type { Expression as Input, Reference } from "./model"
+import type { CollectorReference, Node, References, RxModule } from "./model"
 
-export type Output = Reference[]
+export type Input = [RxModule, Map<string, u64>]
+
+export type Output = References
 
 export default function (in: Input): Output {
-    const { expr, aliases } = in
+    const [module, aliases] = in
 
-    const empty: Reference[] = []
+    const refs: CollectorReference[] = []
+
+    const referenced = loop({
+        i: 0,
+        refs
+    }, {
+        while: s => s.i < module.nodes.length,
+        next: s => {
+            const node = module.nodes[s.i]
+
+            if (node.name == "Call") {
+                const call = callReference(node, module)
+
+                if (call.isNotNull) {
+                    s.refs = s.refs.push(call).value
+                }
+            }
+
+            if (aliases.size.isNotZero) {
+                s.refs = loop({
+                    j: 0,
+                    rows: s.refs
+                }, {
+                    while: a => a.j < node.attributes.length,
+                    next: a => {
+                        const attr = node.attributes[a.j]
+
+                        if (attr.expression) {
+                            const found = scan(attr.value.bytes, aliases, module.paths)
+
+                            a.rows = a.rows.concat(found).value
+                        }
+
+                        a.j += 1
+                    },
+                    return: a => a.rows
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s.refs
+    })
+
+    return {
+        wildcards: [],
+        referenced
+    }
+}
+
+function callReference(node: Node, module: RxModule): CollectorReference? {
+    const attr = node.attributes.find(item => item.name == "fn")
+
+    if (attr.isNull) {
+        return null
+    }
+
+    const edge = module.edges.find(row =>
+        row.offset == attr.offset && row.target < module.paths.length
+    )
+
+    if (edge.isNull || !edge.named) {
+        return null
+    }
+
+    const dot = bytes.lastIndexOfScalar(attr.value.bytes, '.')
+
+    if (dot.isNull || dot + 1 == attr.value.length) {
+        return null
+    }
+
+    return {
+        path: module.paths[edge.target],
+        name: encoding.sliceBytes(attr.value, dot + 1, attr.value.length)
+    }
+}
+
+function scan(
+    expr: u8[],
+    aliases: Map<string, u64>,
+    paths: string[]
+): CollectorReference[] {
+    const empty: CollectorReference[] = []
 
     return loop({
         i: 0,
@@ -27,7 +114,7 @@ export default function (in: Input): Output {
                 const dot = skipSpace(expr, token.end)
 
                 if (dot < expr.length && expr[dot] == '.') {
-                    const alias = aliases.find(item => item.name == token.name)
+                    const alias = aliases.get(token.name)
                     const start = skipSpace(expr, dot + 1)
 
                     if (alias.isNotNull && start < expr.length) {
@@ -39,8 +126,8 @@ export default function (in: Input): Output {
 
                         if (member.name.isNotEmpty) {
                             s.refs = s.refs.push({
-                                target_path: alias.target_path,
-                                member: member.name
+                                path: paths[alias],
+                                name: member.name
                             }).value
                         }
                     }

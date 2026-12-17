@@ -1,0 +1,168 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import { ascii_dot } from "core/ascii/const"
+
+import type { Dispatch, Plan, Reducer, Slice } from "./model"
+
+export type Hit = { row: u64, reducer: u64 }
+
+export type Input = Dispatch
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    const { tx, action, slices, names, paths, types } = in
+
+    if (tx.isNotNull) {
+        const begin = tx == "begin"
+
+        if (paths.isNotEmpty) {
+            return {
+                target: {
+                    begin,
+                    identity: paths[0],
+                    state_type: types[0]
+                }
+            }
+        }
+
+        return {
+            target: {
+                begin,
+                identity: slices.isEmpty ? "" : slices[0].identity,
+                state_type: slices.isEmpty ? 0 : slices[0].state_type
+            }
+        }
+    }
+
+    if (action.isNull) {
+        return failure(
+            "",
+            "missing_attribute",
+            "Dispatch requires an action attribute"
+        )
+    }
+
+    const raw = action.bytes
+    const dot = bytes.lastIndexOfScalar(raw, ascii_dot).orZero
+
+    if (dot.isZero || dot + 1 == raw.length) {
+        return failure(
+            "action",
+            "contract",
+            "Dispatch action must use '<alias>.<reducer>' or '<alias>.<slice>.<reducer>'"
+        )
+    }
+
+    const prefix = encoding.sliceBytes(action, 0, dot)
+    const slot = binding(names, `$state.${prefix}`)
+
+    if (slot.isNull) {
+        return failure(
+            "action",
+            "capability",
+            "Dispatch action target is not declared by <State> in this module"
+        )
+    }
+
+    const identity = paths[slot]
+    const name = encoding.sliceBytes(action, dot + 1, raw.length)
+    const hit = resolve(slices, identity, name)
+
+    if (hit.isNull) {
+        return failure("action", "name", "unknown state reducer action")
+    }
+
+    const slice = slices[hit.row]
+    const payload = slice.reducers[hit.reducer].payload
+
+    if (payload.isNotNull && !in.has_payload) {
+        return failure(
+            "",
+            "missing_attribute",
+            "Dispatch action requires a payload attribute"
+        )
+    }
+
+    if (payload.isNull && in.has_payload) {
+        return failure(
+            "payload",
+            "contract",
+            "Dispatch action does not accept a payload"
+        )
+    }
+
+    return {
+        payload,
+        target: {
+            identity,
+            state_type: types[slot],
+            slot,
+            definition: slice.definition,
+            slice: slice.index,
+            reducer: hit.reducer
+        }
+    }
+}
+
+function failure(attribute: string, code: string, message: string): Plan {
+    return {
+        issue: { attribute, code, message }
+    }
+}
+
+function binding(names: string[], key: string): u64? {
+    const found: u64? = null
+
+    return loop({ i: 0, found }, {
+        while: s => s.i < names.length && s.found.isNull,
+        next: s => {
+            if (names[s.i] == key) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function resolve(slices: Slice[], identity: string, name: string): Hit? {
+    const found: Hit? = null
+
+    return loop({ i: 0, found }, {
+        while: s => s.i < slices.length && s.found.isNull,
+        next: s => {
+            const slice = slices[s.i]
+
+            if (slice.identity == identity) {
+                const reducer = findReducer(slice.reducers, name)
+
+                if (reducer.isNotNull) {
+                    s.found = { row: s.i, reducer }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function findReducer(reducers: Reducer[], name: string): u64? {
+    const found: u64? = null
+
+    return loop({ i: 0, found }, {
+        while: s => s.i < reducers.length && s.found.isNull,
+        next: s => {
+            const reducer = reducers[s.i]
+
+            if (!reducer.extra && reducer.name == name) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

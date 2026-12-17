@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import fs from "std:fs"
 import { Kind } from "std:fs"
 
@@ -10,6 +9,7 @@ import {
     skip_zig_out,
     skip_zxc
 } from "./const"
+import sourcePath from "./source_path"
 
 export type State = {
     dirs: string[],
@@ -49,12 +49,6 @@ export default function (in: Input): Output {
                 dir_path == "." => entry.name,
                 _ => `${dir_path}/${entry.name}`
             }
-            const raw = entry.name.bytes
-            const has_zx = raw.length >= 3 &&
-                bytes.startsWithText(raw, raw.length - 3, ".zx")
-            const has_rx = raw.length >= 3 &&
-                bytes.startsWithText(raw, raw.length - 3, ".rx")
-            const is_src = has_zx || has_rx
             const is_file = entry.kind == Kind.File ||
                 entry.kind == Kind.SymbolicLink
 
@@ -72,7 +66,7 @@ export default function (in: Input): Output {
                 if (!skip) {
                     s.dirs = s.dirs.push(child).value
                 }
-            } else if (is_file && is_src) {
+            } else if (is_file && sourcePath(entry.name).source) {
                 s.files = s.files.push(child).value
             }
 

@@ -4,7 +4,11 @@ const zx = @import("zx");
 const project = @import("project.zig");
 const standard_sources = @import("standard_sources.zig");
 const Rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "Unreferenced", "unreferenced");
-const Alias = std.meta.Elem(@FieldType(@FieldType(Rule.Input, "ScanAliases"), "aliases"));
+const Header = @FieldType(Rule.Input, "ScanHeader");
+const ImportRow = std.meta.Elem(@FieldType(Header, "imports"));
+const Edge = std.meta.Elem(@FieldType(Header, "edges"));
+const Node = std.meta.Elem(@FieldType(@FieldType(Rule.Input, "ScanModule"), "nodes"));
+const JsonInput = std.meta.Elem(@FieldType(Rule.Input, "MergeReports"));
 const Format = @FieldType(Rule.Input, "Format");
 const ReportInput = @FieldType(Format, "MergedJson");
 const FindingInput = @FieldType(Format, "Warning");
@@ -227,116 +231,89 @@ pub const Collector = struct {
         }
     }
     fn recordZxHeader(self: *Collector, header: anytype, source_text: []const u8, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
-        for (0..header.importCount()) |i| {
+        var arena = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+
+        defer arena.deinit();
+
+        const ta = arena.allocator();
+        const imports = try ta.alloc(ImportRow, header.importCount());
+
+        for (imports, 0..) |*row, i| {
             const imp = project.import_view.get(header, i);
+            const names = try ta.alloc([]const u8, imp.nameCount());
 
-            const target: ?[]const u8 = for (edges) |edge| {
-                if (edge.target == .source and edge.location.offset == imp.span.start) {
-                    const row = edge.target.source;
+            for (names, 0..) |*name, k| name.* = header.importSourceAt(i, k).text;
 
-                    break if (row < paths.len) paths[row] else null;
-                }
-            } else null;
-
-            const path = target orelse continue;
-
-            if (imp.wildcard) {
-                try self.markWildcard(path);
-
-                continue;
-            }
-
-            const is_braced = imp.span.end <= source_text.len and imp.span.start < imp.span.end and
-                std.mem.indexOfScalar(u8, source_text[imp.span.start..imp.span.end], '{') != null;
-
-            if (imp.kind == .function and !is_braced and !imp.exported) continue;
-
-            for (0..imp.nameCount()) |k| {
-                try self.markReference(path, header.importSourceAt(i, k).text);
-            }
+            row.* = .{
+                .start = imp.span.start,
+                .end = imp.span.end,
+                .wildcard = imp.wildcard,
+                .exported = imp.exported,
+                .is_function = imp.kind == .function,
+                .resolved_path = null,
+                .binding_count = names.len,
+                .names = names,
+            };
         }
-    }
 
+        const result = try run(ta, .{ .ScanHeader = .{
+            .source = source_text,
+            .imports = imports,
+            .edges = try sourceEdges(ta, edges),
+            .paths = paths,
+        } });
+
+        try self.applyReferences(result.References);
+    }
+    fn sourceEdges(ta: std.mem.Allocator, edges: anytype) ![]const Edge {
+        var rows: std.ArrayList(Edge) = try .initCapacity(ta, edges.len);
+
+        for (edges) |edge| {
+            if (edge.target == .source) rows.appendAssumeCapacity(.{
+                .offset = edge.location.offset,
+                .target = edge.target.source,
+                .named = edge.named,
+            });
+        }
+
+        return rows.items;
+    }
     fn recordRxModule(self: *Collector, root_node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
         var arena = std.heap.ArenaAllocator.init(self.arena.child_allocator);
 
         defer arena.deinit();
 
         const ta = arena.allocator();
-        var aliases: std.StringHashMapUnmanaged([]const u8) = .empty;
+        var nodes: std.ArrayList(Node) = .empty;
 
-        try self.collectRxAliases(&aliases, ta, root_node, edges, paths);
+        try appendNode(ta, &nodes, root_node);
 
-        const rows = try ta.alloc(Alias, aliases.count());
-        var it = aliases.iterator();
+        const result = try run(ta, .{ .ScanModule = .{
+            .nodes = nodes.items,
+            .edges = try sourceEdges(ta, edges),
+            .paths = paths,
+        } });
 
-        for (rows) |*row| {
-            const item = it.next().?;
-
-            row.* = .{ .name = item.key_ptr.*, .target_path = item.value_ptr.* };
-        }
-
-        try self.scanRxNode(rows, root_node, edges, paths);
+        try self.applyReferences(result.References);
     }
-    fn findSourceEdge(edges: anytype, paths: []const []const u8, offset: usize) ?struct { path: []const u8, named: bool } {
-        for (edges) |edge| {
-            if (edge.target != .source or edge.location.offset != offset) continue;
+    fn appendNode(ta: std.mem.Allocator, nodes: *std.ArrayList(Node), node: dsl.ast.Node) std.mem.Allocator.Error!void {
+        const attrs = try ta.alloc(std.meta.Elem(@FieldType(Node, "attributes")), node.attributes.len);
 
-            const idx = edge.target.source;
-
-            if (idx < paths.len) return .{ .path = paths[idx], .named = edge.named };
+        for (attrs, node.attributes) |*row, attr| {
+            row.* = .{
+                .name = attr.name,
+                .value = attr.value,
+                .offset = attr.value_location.offset,
+                .expression = attr.kind == .expression,
+            };
         }
 
-        return null;
+        try nodes.append(ta, .{ .name = node.name, .attributes = attrs });
+        for (node.children) |child| try appendNode(ta, nodes, child);
     }
-
-    fn findAttr(node: dsl.ast.Node, name: []const u8) ?dsl.ast.Attribute {
-        for (node.attributes) |attr| {
-            if (std.mem.eql(u8, attr.name, name)) return attr;
-        }
-
-        return null;
-    }
-    fn collectRxAliases(self: *Collector, aliases: *std.StringHashMapUnmanaged([]const u8), ta: std.mem.Allocator, node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
-        if (std.mem.eql(u8, node.name, "Type")) alias: {
-            const from = findAttr(node, "from") orelse break :alias;
-            const name = findAttr(node, "as") orelse break :alias;
-            const edge = findSourceEdge(edges, paths, from.value_location.offset) orelse break :alias;
-
-            try aliases.put(ta, name.value, edge.path);
-        }
-
-        for (node.children) |child| try self.collectRxAliases(aliases, ta, child, edges, paths);
-    }
-
-    fn scanRxNode(self: *Collector, aliases: []const Alias, node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
-        if (std.mem.eql(u8, node.name, "Call")) call: {
-            const attr = findAttr(node, "fn") orelse break :call;
-            const edge = findSourceEdge(edges, paths, attr.value_location.offset) orelse break :call;
-
-            if (!edge.named) break :call;
-
-            const dot = std.mem.lastIndexOfScalar(u8, attr.value, '.') orelse break :call;
-
-            try self.markReference(edge.path, attr.value[dot + 1 ..]);
-        }
-
-        for (node.attributes) |attr| {
-            if (attr.kind == .expression) try self.scanRxExpressionAliases(aliases, attr.value);
-        }
-
-        for (node.children) |child| try self.scanRxNode(aliases, child, edges, paths);
-    }
-    fn scanRxExpressionAliases(self: *Collector, aliases: []const Alias, expr: []const u8) std.mem.Allocator.Error!void {
-        if (aliases.len == 0) return;
-
-        var temp = std.heap.ArenaAllocator.init(self.arena.child_allocator);
-
-        defer temp.deinit();
-
-        const result = try run(temp.allocator(), .{ .ScanAliases = .{ .expr = expr, .aliases = aliases } });
-
-        for (result.References) |ref| try self.markReference(ref.target_path, ref.member);
+    fn applyReferences(self: *Collector, rows: anytype) std.mem.Allocator.Error!void {
+        for (rows.wildcards) |path| try self.markWildcard(path);
+        for (rows.referenced) |ref| try self.markReference(ref.path, ref.name);
     }
 
     const Located = std.meta.Elem(@FieldType(@FieldType(Rule.Input, "BuildReport"), "exports"));
@@ -411,17 +388,20 @@ pub const Collector = struct {
         defer arena.deinit();
 
         const ta = arena.allocator();
+        const result = try run(ta, .{ .Format = .{ .CollectorJson = try self.payload(ta) } });
 
-        const result = try run(ta, .{ .Format = .{ .CollectorJson = .{
+        try writeFile(io, out_path, result.Text);
+    }
+
+    fn payload(self: *const Collector, ta: std.mem.Allocator) !@FieldType(Format, "CollectorJson") {
+        return .{
             .all_files = self.all_set.keys(),
             .reachable_files = self.reachable_set.keys(),
             .entry_files = self.entry_set.keys(),
             .wildcards = self.wildcard_set.keys(),
             .referenced = try self.referenceRows(ta),
             .exports = try self.exportRows(ta),
-        } } });
-
-        try writeFile(io, out_path, result.Text);
+        };
     }
     fn referenceRows(self: *const Collector, ta: std.mem.Allocator) ![]const ReferencePair {
         var refs: std.ArrayList(ReferencePair) = .empty;
@@ -452,28 +432,38 @@ pub const Collector = struct {
                 if (mod_source) |text| try self.recordExports(mod.path, text);
             }
 
+            if (mod.imports.len == 0) continue;
+
+            var arena = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+
+            defer arena.deinit();
+
+            const ta = arena.allocator();
+            var imports: std.ArrayList(ImportRow) = try .initCapacity(ta, mod.imports.len);
+
             for (mod.imports) |imp| {
                 if (imp.target.kind != .source) continue;
 
-                if (imp.wildcard) {
-                    try self.markWildcard(imp.target.path);
-
-                    continue;
-                }
-
-                const is_braced = if (mod_source) |text|
-                    imp.span.end <= text.len and imp.span.start < imp.span.end and
-                        std.mem.indexOfScalar(u8, text[imp.span.start..imp.span.end], '{') != null
-
-                else
-                    imp.names.len > 1 or imp.exported;
-
-                if (imp.kind == .function and !is_braced and !imp.exported) continue;
-
-                const names = if (imp.source_names.len != 0) imp.source_names else imp.names;
-
-                for (names) |orig| try self.markReference(imp.target.path, orig);
+                imports.appendAssumeCapacity(.{
+                    .start = imp.span.start,
+                    .end = imp.span.end,
+                    .wildcard = imp.wildcard,
+                    .exported = imp.exported,
+                    .is_function = imp.kind == .function,
+                    .resolved_path = imp.target.path,
+                    .binding_count = imp.names.len,
+                    .names = if (imp.source_names.len != 0) imp.source_names else imp.names,
+                });
             }
+
+            const result = try run(ta, .{ .ScanHeader = .{
+                .source = mod_source,
+                .imports = imports.items,
+                .edges = &.{},
+                .paths = &.{},
+            } });
+
+            try self.applyReferences(result.References);
         }
     }
     pub fn mergeFrom(self: *Collector, other: *const Collector, member_root: []const u8, base_root: []const u8) std.mem.Allocator.Error!void {
@@ -482,57 +472,35 @@ pub const Collector = struct {
         defer arena.deinit();
 
         const ta = arena.allocator();
-        const groups = [_][]const []const u8{ other.all_set.keys(), other.reachable_set.keys(), other.entry_set.keys(), other.wildcard_set.keys() };
-        const refs = try other.referenceRows(ta);
-        const exports = other.exports.items;
-        var count = refs.len + exports.len;
 
-        for (groups) |group| count += group.len;
-
-        var paths = try std.ArrayList([]const u8).initCapacity(ta, count);
-
-        for (groups) |group| paths.appendSliceAssumeCapacity(group);
-        for (refs) |ref| paths.appendAssumeCapacity(ref.path);
-        for (exports) |decl| paths.appendAssumeCapacity(decl.path);
-
-        const result = try run(ta, .{ .NormalizeBatch = .{
-            .paths = paths.items,
+        const result = try run(ta, .{ .NormalizeReport = .{
+            .report = try other.payload(ta),
             .member_root = member_root,
             .base_root = base_root,
         } });
 
-        var normalized = result.Texts;
-
-        inline for (groups, .{ markAll, markReachable, markEntry, markWildcard }) |group, mark| {
-            for (normalized[0..group.len]) |path| try mark(self, path);
-
-            normalized = normalized[group.len..];
-        }
-
-        for (refs, normalized[0..refs.len]) |ref, path| try self.markReference(path, ref.name);
-
-        for (exports, normalized[refs.len..]) |decl, path| {
-            var mapped = decl;
-
-            mapped.path = path;
-
-            try self.recordExportDecl(mapped);
-        }
+        try self.applyReport(result.Parsed);
     }
+
     pub fn mergeJson(self: *Collector, json_bytes: []const u8, scope: []const u8) !void {
+        try self.mergeReports(&.{.{ .bytes = json_bytes, .scope = scope }});
+    }
+    fn mergeReports(self: *Collector, inputs: []const JsonInput) !void {
         var arena = std.heap.ArenaAllocator.init(self.arena.child_allocator);
 
         defer arena.deinit();
 
-        const result = try run(arena.allocator(), .{ .ParseJson = .{ .bytes = json_bytes, .scope = scope } });
-        const parsed = result.Parsed;
+        const result = try run(arena.allocator(), .{ .MergeReports = inputs });
 
-        if (!parsed.valid) return error.InvalidUnreferencedReport;
+        if (!result.Parsed.valid) return error.InvalidUnreferencedReport;
+        try self.applyReport(result.Parsed);
+    }
+
+    fn applyReport(self: *Collector, parsed: @FieldType(Rule.Output, "Parsed")) std.mem.Allocator.Error!void {
         for (parsed.all_files) |path| try self.markAll(path);
         for (parsed.reachable_files) |path| try self.markReachable(path);
         for (parsed.entry_files) |path| try self.markEntry(path);
-        for (parsed.wildcards) |path| try self.markWildcard(path);
-        for (parsed.referenced) |ref| try self.markReference(ref.path, ref.name);
+        try self.applyReferences(parsed);
 
         for (parsed.exports) |e| {
             try self.recordExportDecl(.{
@@ -662,14 +630,23 @@ pub fn runReports(io: std.Io, allocator: std.mem.Allocator, opts: ReportsOptions
 
     defer collector.deinit();
 
-    const specs = try run(collector.alloc(), .{ .ParseReportSpecs = opts.reports });
+    {
+        var arena = std.heap.ArenaAllocator.init(allocator);
 
-    for (specs.Specs) |spec| {
-        const bytes = try std.Io.Dir.cwd().readFileAlloc(io, spec.path, allocator, .unlimited);
+        defer arena.deinit();
 
-        defer allocator.free(bytes);
+        const ta = arena.allocator();
+        const specs = try run(ta, .{ .ParseReportSpecs = opts.reports });
+        const inputs = try ta.alloc(JsonInput, specs.Specs.len);
 
-        try collector.mergeJson(bytes, spec.scope);
+        for (inputs, specs.Specs) |*input, spec| {
+            input.* = .{
+                .bytes = try std.Io.Dir.cwd().readFileAlloc(io, spec.path, ta, .unlimited),
+                .scope = spec.scope,
+            };
+        }
+
+        try collector.mergeReports(inputs);
     }
 
     var report = try collector.buildReport(allocator, &.{});

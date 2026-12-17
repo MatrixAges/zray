@@ -1,0 +1,29 @@
+import strings from "std:string"
+
+export type Input = string
+
+export type Output = {
+    source: bool,
+    rx: bool,
+    report: bool
+}
+
+export default function (in: Input): Output {
+    const rx = strings.endsWith(in, ".rx")
+    const source = rx || strings.endsWith(in, ".zx")
+
+    const report = match {
+        !source => false,
+        strings.endsWith(in, ".gateway.rx") => false,
+        strings.endsWith(in, ".store.rx") => false,
+        strings.endsWith(in, ".state.zx") => false,
+        strings.endsWith(in, ".listener.zx") => false,
+        _ => true
+    }
+
+    return {
+        source,
+        rx,
+        report
+    }
+}

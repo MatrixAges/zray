@@ -8,11 +8,11 @@ const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxBui
 const In = rule.ValueInput;
 pub const Adapter = @FieldType(In, "adapter");
 
-fn internType(alloc: std.mem.Allocator, temp: std.mem.Allocator, types: *zx.ir.TypeStorage, names: ?[][]const u8, tids: []const u32) rx.HostError!zx.ir.TypeId {
+fn internType(alloc: std.mem.Allocator, temp: std.mem.Allocator, types: *zx.ir.TypeStorage, names: ?[]const []const u8, tids: []const u32) rx.HostError!zx.ir.TypeId {
     var rep: zx.Reporter = .{};
     var th: frontend.types = .{ .allocator = alloc, .scratch = temp, .reporter = &rep, .declarations = &.{}, .items = types.* };
 
-    const id = (if (names) |nm| th.object(.{ .names = nm, .types = @constCast(tids) }) else th.tuple(@ptrCast(tids))) catch |err| {
+    const id = (if (names) |nm| th.object(.{ .names = @constCast(nm), .types = @constCast(tids) }) else th.tuple(@ptrCast(tids))) catch |err| {
         types.* = th.items;
 
         return if (err == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
@@ -24,6 +24,7 @@ fn internType(alloc: std.mem.Allocator, temp: std.mem.Allocator, types: *zx.ir.T
 }
 
 pub fn buildInitial(alloc: std.mem.Allocator, temp: std.mem.Allocator, backing: std.mem.Allocator, p: anytype) rx.HostError!Result {
+    const adapter = std.mem.zeroInit(Adapter, .{ .ids_type = p.ids_tid, .entities_map_type = p.ent_tid });
     var final_tid: ?zx.ir.TypeId = p.state_type;
     var extra_arg: @FieldType(In, "extra") = null;
 
@@ -31,15 +32,10 @@ pub fn buildInitial(alloc: std.mem.Allocator, temp: std.mem.Allocator, backing: 
         var exp_extra: ?zx.ir.TypeId = null;
 
         if (final_tid) |st| {
-            const o = p.types.view().get(st).object;
-            const en, const et = .{ try temp.alloc([]const u8, o.len), try temp.alloc(u32, o.len) };
-            var n: usize = 0;
+            const expected = try execute(temp, p.types, st, .Expected, adapter, null);
+            const fields = expected.fields.?;
 
-            for (o.names[0..o.len], o.types[0..o.len]) |nm, tp| if (!std.mem.eql(u8, nm, "ids") and !std.mem.eql(u8, nm, "entities")) {
-                en[n], et[n], n = .{ nm, tp, n + 1 };
-            };
-
-            exp_extra = try internType(alloc, temp, p.types, en[0..n], et[0..n]);
+            exp_extra = try internType(alloc, temp, p.types, fields.names, fields.types);
         }
 
         var parsed = try frontend.parseExpression(backing, raw, p.path);
@@ -53,32 +49,26 @@ pub fn buildInitial(alloc: std.mem.Allocator, temp: std.mem.Allocator, backing: 
         if (comp.value == .diagnostic) return .{ .fail = .{ .code = @tagName(comp.value.diagnostic.code), .message = try temp.dupe(u8, comp.value.diagnostic.message), .offset = comp.value.diagnostic.span.start } };
 
         const ex_prog = comp.value.ir;
-        const got = p.types.view().get(ex_prog.output_type);
 
-        if (got != .object) return .{ .fail = .{ .code = "contract", .message = "getInitialState argument must be an object literal" } };
-
-        const flds = got.object;
+        if (p.types.view().get(ex_prog.output_type) != .object) return .{ .fail = .{ .code = "contract", .message = "getInitialState argument must be an object literal" } };
 
         if (final_tid == null) {
-            const names, const tids = .{ try temp.alloc([]const u8, flds.len + 2), try temp.alloc(u32, flds.len + 2) };
+            const inferred = try execute(temp, p.types, ex_prog.output_type, .Inferred, adapter, null);
 
-            names[0], tids[0], names[1], tids[1] = .{ "entities", p.ent_tid, "ids", p.ids_tid };
+            if (inferred.message) |message| return .{ .fail = .{ .code = "contract", .message = message } };
 
-            for (0..flds.len) |i| {
-                if (std.mem.eql(u8, flds.names[i], "ids") or std.mem.eql(u8, flds.names[i], "entities")) return .{ .fail = .{ .code = "contract", .message = "getInitialState extra fields cannot redefine ids or entities" } };
+            const fields = inferred.fields.?;
 
-                names[2 + i], tids[2 + i] = .{ flds.names[i], flds.types[i] };
-            }
-
-            final_tid = try internType(alloc, temp, p.types, names, tids);
+            final_tid = try internType(alloc, temp, p.types, fields.names, fields.types);
         }
 
+        const flds = p.types.view().get(ex_prog.output_type).object;
         const Ex = zx.facade.DerefOptional(@FieldType(In, "extra"));
 
         extra_arg = .{ .field_names = flds.names[0..flds.len], .symbols = zx.columns.view(@FieldType(Ex, "symbols"), ex_prog.symbols), .expressions = zx.columns.view(@FieldType(Ex, "expressions"), ex_prog.expressions), .control = zx.columns.pointer(@FieldType(Ex, "control"), ex_prog.body.control), .root = @backingInt(ex_prog.body.root.?) };
-    } else if (p.types.view().get(final_tid.?).object.len != 2) return .{ .fail = .{ .code = "contract", .message = "getInitialState missing extra fields for custom state type" } };
+    }
 
-    return runIr(alloc, temp, p.path, final_tid.?, frontend.types.scalarId(.void), std.mem.zeroInit(Adapter, .{ .ids_type = p.ids_tid, .entities_map_type = p.ent_tid }), null, null, extra_arg, p.types, p.natives);
+    return runIr(alloc, temp, p.path, final_tid.?, frontend.types.scalarId(.void), adapter, null, null, extra_arg, p.types, p.natives);
 }
 
 pub fn buildOp(alloc: std.mem.Allocator, temp: std.mem.Allocator, path: []const u8, state_type: zx.ir.TypeId, arg_type: ?zx.ir.TypeId, src_adp: anytype, red_op: anytype, sel_op: anytype, types: *zx.ir.TypeStorage, natives: zx.ir.NativeModuleTable) rx.HostError!Result {
@@ -94,9 +84,40 @@ pub fn buildOp(alloc: std.mem.Allocator, temp: std.mem.Allocator, path: []const 
     return runIr(alloc, temp, path, state_type, in_tid, adp, ro, so, null, types, natives);
 }
 
-fn runIr(alloc: std.mem.Allocator, temp: std.mem.Allocator, path: []const u8, state_type: zx.ir.TypeId, in_tid: zx.ir.TypeId, adp: Adapter, red_op: @FieldType(In, "reducer_op"), sel_op: @FieldType(In, "selector_op"), extra_arg: @FieldType(In, "extra"), types: *zx.ir.TypeStorage, natives: zx.ir.NativeModuleTable) rx.HostError!Result {
+const ProgramInput = struct {
+    input_type: zx.ir.TypeId,
+    reducer_op: @FieldType(In, "reducer_op"),
+    selector_op: @FieldType(In, "selector_op"),
+    extra: @FieldType(In, "extra"),
+};
+
+fn execute(allocator: std.mem.Allocator, types: *zx.ir.TypeStorage, state_type: zx.ir.TypeId, plan: @FieldType(In, "field_plan"), adapter: Adapter, program: ?ProgramInput) rx.HostError!rule.ValueOutput {
     const o = types.view().get(state_type).object;
-    const res = rule.executeCanonical(alloc, .{ .state_type = @backingInt(state_type), .state_field_names = o.names[0..o.len], .state_field_types = o.types[0..o.len], .input_type = @backingInt(in_tid), .adapter = adp, .reducer_op = red_op, .selector_op = sel_op, .extra = extra_arg }) catch |err| return if (@as(anyerror, err) == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
+
+    return rule.executeCanonical(allocator, .{
+        .field_plan = plan,
+        .state_type = @backingInt(state_type),
+        .state_field_names = o.names[0..o.len],
+        .state_field_types = o.types[0..o.len],
+        .input_type = @backingInt(if (program) |p| p.input_type else frontend.types.scalarId(.void)),
+        .adapter = adapter,
+        .reducer_op = if (program) |p| p.reducer_op else null,
+        .selector_op = if (program) |p| p.selector_op else null,
+        .extra = if (program) |p| p.extra else null,
+    }) catch |err| return if (@as(anyerror, err) == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
+}
+
+fn runIr(alloc: std.mem.Allocator, temp: std.mem.Allocator, path: []const u8, state_type: zx.ir.TypeId, in_tid: zx.ir.TypeId, adp: Adapter, red_op: @FieldType(In, "reducer_op"), sel_op: @FieldType(In, "selector_op"), extra_arg: @FieldType(In, "extra"), types: *zx.ir.TypeStorage, natives: zx.ir.NativeModuleTable) rx.HostError!Result {
+    const result = try execute(alloc, types, state_type, null, adp, .{
+        .input_type = in_tid,
+        .reducer_op = red_op,
+        .selector_op = sel_op,
+        .extra = extra_arg,
+    });
+
+    if (result.message) |message| return .{ .fail = .{ .code = "contract", .message = message } };
+
+    const res = result.program.?;
     const ctrl_ptr = try alloc.create(zx.ir.ControlTable);
     ctrl_ptr.* = zx.columns.view(zx.ir.ControlTable, res.control);
 

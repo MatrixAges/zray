@@ -1522,7 +1522,7 @@ pub fn build(b: *std.Build) void {
     const standard_resources_mod = consolidate.addDirectoryTestModule(
         b,
         "tests/standard/resources",
-        &.{ "allocation", "bytes", "crypto", "json", "math", "path_resolve", "querystring", "string", "time", "zlib/compress", "zlib/decompress", "url_search_params/codec", "url_search_params/update", "url_search_params/lists", "url_search_params/views" },
+        &.{ "allocation", "bytes", "crypto", "json", "math", "path_resolve", "string", "time", "zlib/compress", "zlib/decompress" },
         target,
         optimize,
         &.{
@@ -1544,6 +1544,7 @@ pub fn build(b: *std.Build) void {
     standard_step.dependOn(@import("build/standard_fs.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/standard_json.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/standard_cli.zig").add(b, compiler, target, optimize));
+    standard_step.dependOn(@import("build/standard_url_querystring.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/child_input.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/child_process.zig").add(b, compiler, cli_dependency, target, optimize));
     standard_step.dependOn(@import("build/process_context.zig").add(b, compiler, target, optimize));

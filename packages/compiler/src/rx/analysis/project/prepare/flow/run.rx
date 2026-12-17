@@ -84,10 +84,28 @@
             <Return value={Flow.Outcome.PreviousName($ctx.previous_result)} />
         </Case>
 
-        <Case value={Flow.Request.Synthetic}>
-            <Call fn="../invocation/synthetic" in={$in.Synthetic} />
+        <Case value={Flow.Request.QuoteString}>
+            <Call fn="../invocation/synthetic" in={$in.QuoteString} />
 
-            <Return value={Flow.Outcome.Synthetic($ctx.synthetic)} />
+            <Return value={Flow.Outcome.Quoted($ctx.synthetic)} />
+        </Case>
+
+        <Case value={Flow.Request.Dispatch}>
+            <Call fn="../synthetic/dispatch" in={$in.Dispatch} />
+
+            <Return value={Flow.Outcome.Synthetic($ctx.dispatch)} />
+        </Case>
+
+        <Case value={Flow.Request.Emit}>
+            <Call fn="../synthetic/emit" in={$in.Emit} />
+
+            <Return value={Flow.Outcome.Synthetic($ctx.emit)} />
+        </Case>
+
+        <Case value={Flow.Request.Provider}>
+            <Call module="../synthetic/resolve" in={$in.Provider} />
+
+            <Return value={Flow.Outcome.Synthetic($ctx.resolve)} />
         </Case>
     </Switch>
 </Module>

@@ -1,3 +1,4 @@
+import type { EntryWrapperIrOutput } from "../context"
 import type {
     Input as BuildAstInput,
     Output as BuildAstOutput
@@ -6,6 +7,25 @@ import type {
     Input as CheckCyclesInput,
     Output as CheckCyclesOutput
 } from "./check_listener_cycles"
+import type {
+    Input as EffectSignatureInput
+} from "./effect_signature"
+import type { Output as EffectWrapperIrOutput } from "./effect_wrapper_ir"
+import type {
+    Input as EntrySignatureInput
+} from "./entry_signature"
+import type {
+    Input as HelperRegistrationsInput,
+    Output as HelperRegistrationsOutput
+} from "./helper_registrations"
+import type {
+    Input as HookBindingsInput,
+    Output as HookBindingsOutput
+} from "./hook_bindings"
+import type {
+    Input as HookMetadataInput,
+    Output as HookMetadataOutput
+} from "./hook_metadata"
 import type {
     Input as DispatchIrInput,
     Output as DispatchIrOutput
@@ -26,6 +46,10 @@ import type {
     UnionStoresInput,
     UnionStoresOutput
 } from "./listener_plan/model"
+import type {
+    Input as ListenerRegistrationsInput,
+    Output as ListenerRegistrationsOutput
+} from "./listener_registrations"
 import type {
     Input as SimpleFnIrInput,
     Output as SimpleFnIrOutput
@@ -52,7 +76,13 @@ export enum Request {
     BuildStoreBindings(BuildStoreBindingsInput),
     ResolveDefImport(ResolveDefImportInput),
     CheckCalleeStores(CheckCalleeStoresInput),
-    ResolveTarget(ResolveTargetInput)
+    ResolveTarget(ResolveTargetInput),
+    HookMetadata(HookMetadataInput),
+    HookBindings(HookBindingsInput),
+    HelperRegistrations(HelperRegistrationsInput),
+    ListenerRegistrations(ListenerRegistrationsInput),
+    BuildEntryIr(EntrySignatureInput),
+    BuildEffectIr(EffectSignatureInput)
 }
 
 export enum Response {
@@ -68,5 +98,12 @@ export enum Response {
     BuildStoreBindings(BuildStoreBindingsOutput),
     ResolveDefImport(ResolveDefImportOutput),
     CheckCalleeStores(CheckCalleeStoresOutput),
-    ResolveTarget(ResolveTargetOutput)
+    ResolveTarget(ResolveTargetOutput),
+    HookMetadata(HookMetadataOutput),
+    HookBindings(HookBindingsOutput),
+    HelperRegistrations(HelperRegistrationsOutput),
+    ListenerRegistrations(ListenerRegistrationsOutput),
+    BuildEntryIr(EntryWrapperIrOutput),
+    BuildEffectIr(EffectWrapperIrOutput),
+    InvalidWrapper(string)
 }

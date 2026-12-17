@@ -12,14 +12,24 @@ Hard gates always enforced:
   - Protected directory untouched (packages/genz/src/analysis/uniqueness/atomic)
   - Clean `git diff --check`
 
-Proof-of-Work & whole-file retirement release gate (`--wave-gate`, required before solo
+Proof-of-Work & governance release gate (`--wave-gate`, required before solo
 closeout and before commit/push — fails with exit code 1 if unmet):
+  - Production .rx/.zx added lines (--min-rxzx-add, default 3000): total added lines across
+      non-test .rx/.zx files under packages/ (with -M rename detection so moves/renames cannot
+      inflate added lines); blocks --wave-gate (do not git commit) if < 3000
+  - Anti-cheating / anti-padding floor: substantive effective RX/ZX added lines (excluding
+      blanks, comments, braces, pure imports, barrels, and .d.zx declarations) MUST be at
+      least half of --min-rxzx-add (1500 when default 3000), blocking boilerplate/wrapper/blank padding
+  - Independent plan file (--no-require-plan disables, enabled by default on --wave-gate
+      working-tree mode): requires at least one added/modified .md plan file under
+      docs/自举执行计划/plans/ (created before implementation begins and kept updated based
+      on real execution feedback; never backfilled right before commit)
   - Effective RX/ZX net lines (--min-eff-rxzx, default 0; legacy floor removed per DeepThink Phase 1):
       counts non-test, non-.d.zx, non-index.zx substantive lines for reporting/audit
-  - Genuine prod Zig net reduction: prod_zig_net <= -150 (post-97% thin-host-floor empirical update)
-  - Whole-file retirement (anti-onion-peeling): physically deleted prod .zig files >= 2
-      (exempt for pure net-shrinking waves when prod_zig_net <= -150 and max_single_net <= 0,
-       or monolith assault when prod_zig_net <= -1800)
+  - Mechanical Zig line-count (`--min-zig-cut`, default 0) and deleted-file-count (`--min-del-zig-files`,
+      default 0) hard floors are removed and observational only unless explicitly passed; closeout
+      instead enforces substantive Proof-of-Work and module/subsystem-based progression verification
+      (banning scattered Zig-internal helper deduplication)
   - Optional full-repo compiler graph check (`--unreferenced-bin` / `--unreferenced-json` -> `unref == 0`)
 
 Always-on architectural anti-regression gates (HARD_FAIL):
@@ -215,8 +225,10 @@ def main() -> int:
     ap.add_argument("--wave-gate", action="store_true", help="Enforce Proof-of-Work & whole-file retirement release gate (blocks if unmet)")
     ap.add_argument("--diagnosis-gate", action="store_true", help="Carbon diagnosis phase gate: enforce architecture/governance/hygiene/unref checks while exempting self-hosting Zig-cut, deleted-file count, and +50 single-file cap")
     ap.add_argument("--min-eff-rxzx", type=int, default=0, help="PoW floor: net effective RX/ZX lines added (default: 0, disabled per DeepThink Phase 1)")
-    ap.add_argument("--min-zig-cut", type=int, default=150, help="PoW floor: prod Zig net lines removed (default: 150)")
-    ap.add_argument("--min-del-zig-files", type=int, default=2, help="PoW floor: prod .zig files physically deleted (default: 2)")
+    ap.add_argument("--min-rxzx-add", type=int, default=3000, help="PoW commit floor: production .rx/.zx added lines required before git commit (default: 3000; 0 disables)")
+    ap.add_argument("--no-require-plan", action="store_true", help="Disable requiring an independent plan file under docs/自举执行计划/plans/ in --wave-gate")
+    ap.add_argument("--min-zig-cut", type=int, default=0, help="Optional PoW floor: prod Zig net lines removed (default: 0, disabled; evaluated via module Proof-of-Work)")
+    ap.add_argument("--min-del-zig-files", type=int, default=0, help="Optional PoW floor: prod .zig files physically deleted (default: 0, disabled; evaluated via module Proof-of-Work)")
     ap.add_argument("--monolith-exempt", action="store_true", help="Explicitly exempt +50 single-file cap for monolith assault")
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")
     ap.add_argument("--check-serve", action="store_true", help="Also report zxc-bootstrap --serve process count")
@@ -228,20 +240,29 @@ def main() -> int:
     workdir = os.path.realpath(args.workdir)
     diff_range = [f"{args.commit}~1", args.commit] if args.commit else [args.base]
 
-    ns_out = run_git(workdir, ["diff", "--numstat"] + diff_range + ["--", "packages/"]).stdout.splitlines()
-    name_status_out = run_git(workdir, ["diff", "--name-status"] + diff_range + ["--", "packages/"]).stdout.splitlines()
+    ns_out = run_git(workdir, ["diff", "--numstat", "-M"] + diff_range + ["--", "packages/"]).stdout.splitlines()
+    name_status_out = run_git(workdir, ["diff", "--name-status", "-M"] + diff_range + ["--", "packages/"]).stdout.splitlines()
     st_out = [] if args.commit else run_git(workdir, ["status", "--porcelain", "--", "packages/"]).stdout.splitlines()
+
+    def normalize_rename_path(raw_path: str) -> str:
+        if "=>" not in raw_path:
+            return raw_path
+        normalized = re.sub(r"\{[^{}]* => ([^{}]*)\}", r"\1", raw_path)
+        if " => " in normalized:
+            normalized = normalized.split(" => ", 1)[1]
+        return normalized.replace("//", "/")
 
     prod_files: list[tuple[int, int, int, str]] = []
     seed_files: list[tuple[int, int, int, str]] = []
-    z_a = z_d = s_a = s_d = tz_a = tz_d = rx_a = rx_d = 0
+    z_a = z_d = s_a = s_d = tz_a = tz_d = rx_a = rx_d = prod_rx_a = 0
     seen_paths = set()
 
     for line in ns_out:
         parts = line.split("\t", 2)
         if len(parts) != 3:
             continue
-        a_s, d_s, p = parts
+        a_s, d_s, raw_p = parts
+        p = normalize_rename_path(raw_p)
         a = 0 if a_s == "-" else int(a_s)
         d = 0 if d_s == "-" else int(d_s)
         seen_paths.add(p)
@@ -260,6 +281,8 @@ def main() -> int:
         elif p.endswith((".rx", ".zx")):
             rx_a += a
             rx_d += d
+            if not is_test_path(p):
+                prod_rx_a += a
 
     deleted_prod_zig: list[str] = []
     added_prod_zig: list[str] = []
@@ -296,8 +319,8 @@ def main() -> int:
             if is_cg_store_rx(p):
                 cg_store_add += 1
 
-    # Compute effective RX/ZX added/deleted lines from unified -U0 diff
-    diff_u0 = run_git(workdir, ["diff", "-U0"] + diff_range + ["--", "packages/"]).stdout
+    # Compute effective RX/ZX added/deleted lines from unified -U0 diff (with -M rename protection)
+    diff_u0 = run_git(workdir, ["diff", "-U0", "-M"] + diff_range + ["--", "packages/"]).stdout
     eff_rx_a = 0
     eff_rx_d = 0
     cur_file = ""
@@ -350,6 +373,8 @@ def main() -> int:
                                 seed_files.append((n_lines, n_lines, 0, p))
                     elif p.endswith((".rx", ".zx")):
                         rx_a += n_lines
+                        if not is_test_path(p):
+                            prod_rx_a += n_lines
                         if is_substantive_rxzx_file(p):
                             eff_rx_a += sum(1 for ln in raw_lines if is_effective_rxzx_line(ln))
 
@@ -432,27 +457,49 @@ def main() -> int:
     op_switch_net = op_switch_plus - op_switch_minus
     entries_net = entries_plus - entries_minus
 
+    plan_ns = run_git(workdir, ["-c", "core.quotePath=false", "diff", "--name-status"] + diff_range + ["--", "docs/自举执行计划/plans/"], check=False).stdout.splitlines()
+    plan_st = [] if args.commit else run_git(workdir, ["-c", "core.quotePath=false", "status", "--porcelain", "--", "docs/自举执行计划/plans/"], check=False).stdout.splitlines()
+    plan_files: list[str] = []
+    for line in plan_ns:
+        parts = line.split("\t")
+        if len(parts) >= 2 and not parts[0].startswith("D"):
+            pf = parts[-1].strip()
+            if pf.endswith(".md") and pf not in plan_files:
+                plan_files.append(pf)
+    for line in plan_st:
+        if len(line) < 4:
+            continue
+        xy = line[:2]
+        pf = line[3:].strip()
+        if " -> " in pf:
+            pf = pf.split(" -> ", 1)[1]
+        if "D" not in xy and pf.endswith(".md") and (Path(workdir) / pf).is_file() and pf not in plan_files:
+            plan_files.append(pf)
+
     # Evaluate Proof-of-Work & Whole-File Retirement criteria (strict net floor, no backdoor)
     pow_fails = []
     zig_cut = -prod_zig_net
+    if args.min_rxzx_add > 0 and prod_rx_a < args.min_rxzx_add:
+        pow_fails.append(f"prod_rxzx_add({prod_rx_a}<{args.min_rxzx_add}; do not git commit until >= {args.min_rxzx_add})")
+    min_eff_rxzx_add = args.min_rxzx_add // 2
+    if args.min_rxzx_add > 0 and eff_rx_a < min_eff_rxzx_add:
+        pow_fails.append(
+            f"anti_padding_eff_rxzx_add({eff_rx_a}<{min_eff_rxzx_add}; "
+            f"no blank/import/brace/barrel/.d.zx padding to game {args.min_rxzx_add})"
+        )
+    if not args.no_require_plan and not args.commit and not plan_files:
+        pow_fails.append("missing_plan_file(docs/自举执行计划/plans/*.md)")
     if args.min_eff_rxzx > 0 and eff_rx_net < args.min_eff_rxzx:
         pow_fails.append(f"eff_rxzx({eff_rx_net:+d}<+{args.min_eff_rxzx})")
 
-    if zig_cut < args.min_zig_cut:
+    if args.min_zig_cut > 0 and zig_cut < args.min_zig_cut:
         pow_fails.append(f"prod_zig_cut({zig_cut}<{args.min_zig_cut})")
 
-    monolith_exempt = (
-        (
-            zig_cut >= args.min_zig_cut
-            and max_single_net <= 0
-            and (args.min_eff_rxzx <= 0 or eff_rx_net >= args.min_eff_rxzx)
-        )
-        or (zig_cut >= 1800 and (args.min_eff_rxzx <= 0 or eff_rx_net >= args.min_eff_rxzx))
-    )
-    if len(deleted_prod_zig) < args.min_del_zig_files and not monolith_exempt:
+    monolith_exempt = (zig_cut >= 1800 and (args.min_eff_rxzx <= 0 or eff_rx_net >= args.min_eff_rxzx))
+    if args.min_del_zig_files > 0 and len(deleted_prod_zig) < args.min_del_zig_files and not monolith_exempt:
         pow_fails.append(
             f"del_zig_files({len(deleted_prod_zig)}<{args.min_del_zig_files}; "
-            f"exempt needs zig_cut>={args.min_zig_cut} & max_single<=0, or zig_cut>=1800)"
+            f"monolith exempt needs zig_cut>=1800)"
         )
 
     monolith_cap_exempt = args.monolith_exempt or (
@@ -558,9 +605,11 @@ def main() -> int:
             "raw_add": rx_a,
             "raw_del": rx_d,
             "raw_net": rx_a - rx_d,
+            "prod_add": prod_rx_a,
             "eff_rxzx": eff_rx_net,
             "new_files": len(new_rxzx_files),
         },
+        "plan_files": plan_files,
         "added_prod_zig": added_prod_zig,
         "deleted_rx": del_rx,
         "ptrcast_delta": {"net": ptrcast_plus - ptrcast_minus, "add": ptrcast_plus, "del": ptrcast_minus},
@@ -592,10 +641,12 @@ def main() -> int:
     print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) CAP<={args.cap}{' (monolith_exempt)' if monolith_cap_exempt else ''} | SEED_NET: {seed_net:+d}")
     print(
         f"EFF_RX_ZX: {eff_rx_net:+d} "
-        f"(eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}"
+        f"(prod_add=+{prod_rx_a}, eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}"
         + (f", unref_repo={unref_repo_summary[0]}f/{unref_repo_summary[1]}e" if unref_repo_summary is not None else "")
         + ")"
     )
+    if plan_files:
+        print(f"PLAN_FILES({len(plan_files)}): {', '.join(plan_files[:5])}")
     print(
         f"GOV: ptrCast={ptrcast_plus - ptrcast_minus:+d}(+{ptrcast_plus}/-{ptrcast_minus}) "
         f"commit_fn={commit_fn_net:+d} cg_store={cg_store_net:+d} op_switch={op_switch_net:+d}(+{op_switch_plus}/-{op_switch_minus}) entries={entries_net:+d} "

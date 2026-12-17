@@ -1,0 +1,37 @@
+import strings from "std:string"
+
+import escape from "./escape"
+
+import type { StringifyOptions } from "./model"
+
+export type Input = StringifyOptions
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const separator = in.separator.isEmpty ? "&" : in.separator
+    const assignment = in.assignment.isEmpty ? "=" : in.assignment
+    const parts: string[] = []
+
+    const chunks = loop({
+        index: 0,
+        parts
+    }, {
+        while: s => s.index < in.entries.length,
+        next: s => {
+            const entry = in.entries[s.index]
+
+            if (s.index.isNotZero) {
+                s.parts = s.parts.push(separator).value
+            }
+
+            s.parts = s.parts.push(escape(entry.key)).value
+            s.parts = s.parts.push(assignment).value
+            s.parts = s.parts.push(escape(entry.value)).value
+            s.index += 1
+        },
+        return: s => s.parts
+    })
+
+    return strings.concatAll(chunks)
+}

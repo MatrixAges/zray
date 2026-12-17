@@ -1,0 +1,45 @@
+import { type_id_void } from "core/const"
+
+import type { EntryWrapperIrInput } from "../context"
+
+export type DefaultFn = { id: u32, value_type: u32 }
+
+export type Signature = EntryWrapperIrInput.Omit(
+    "orig_input_void",
+    "orig_output_void",
+    "def_fn_ids",
+    "def_types"
+)
+
+export type Input = Signature & { defaults: DefaultFn[] }
+
+export type Output = EntryWrapperIrInput?
+
+export default function (in: Input): Output {
+    const orig_input_void = in.orig_input_type == type_id_void
+    const fields = in.inner_input_field_names
+    const expected = orig_input_void ? in.defaults.length : in.defaults.length + 1
+
+    const missing_input = !orig_input_void && !fields.includes("__zx_in")
+
+    if (fields.length != expected || missing_input) {
+        return null
+    }
+
+    const checked = loop(0, {
+        while: pos => pos < in.defaults.length && fields.includes(`__zx_ctx_${pos}`),
+        next: pos => { pos += 1 }
+    })
+
+    if (checked != in.defaults.length) {
+        return null
+    }
+
+    return {
+        ...in.omit("defaults"),
+        orig_input_void,
+        orig_output_void: in.orig_output_type == type_id_void,
+        def_fn_ids: in.defaults.map(row => row.id).value,
+        def_types: in.defaults.map(row => row.value_type).value
+    }
+}

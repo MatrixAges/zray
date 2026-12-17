@@ -28,6 +28,8 @@ pub fn at(self: *const Self, index: usize) ir.Function {
 }
 
 pub fn append(self: *Self, allocator: std.mem.Allocator, value: ir.Function) std.mem.Allocator.Error!void {
+    const control = value.body.control.*;
+
     try self.reserve(allocator, 1);
     if (value.external != null) try self.external.reserve(allocator, 1);
 
@@ -43,7 +45,7 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: ir.Function) std
     self.contracts.appendAssumeCapacity(value.contracts);
     self.symbols.appendAssumeCapacity(value.symbols);
     self.expressions.appendAssumeCapacity(value.expressions);
-    self.control.appendAssumeCapacity(value.body.control.*);
+    self.control.appendAssumeCapacity(control);
     self.roots.appendAssumeCapacity(if (value.body.root) |id| @backingInt(id) else null);
     self.stores.appendAssumeCapacity(value.stores);
 }

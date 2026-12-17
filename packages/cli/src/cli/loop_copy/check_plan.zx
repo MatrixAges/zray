@@ -1,0 +1,72 @@
+export enum Mode {
+    Check,
+    Inputs,
+    Source
+}
+
+export enum Pass {
+    Semantic,
+    Generator,
+    Widen
+}
+
+export type Input = {
+    mode: Mode,
+    warn_loop_copy: bool,
+    warn_shortcuts: bool,
+    fail_shortcuts: bool,
+    warn_redundant_widen: bool,
+    fail_redundant_widen: bool,
+    check_ownership: bool,
+    report_unreferenced: bool,
+    fail_on_findings: bool
+}
+
+export type Output = {
+    passes: Pass[],
+    loop_copy: bool,
+    ownership: bool,
+    fail_shortcuts: bool,
+    fail_widen: bool,
+    unreferenced: bool,
+    fail_unreferenced: bool,
+    report_errors: bool,
+    inspect: bool
+}
+
+export default function (in: Input): Output {
+    const check = in.mode == Mode.Check
+    const lint = in.mode == Mode.Inputs
+    const shortcuts = !lint && (in.warn_shortcuts || in.fail_shortcuts)
+    const fail_widen = check || in.fail_redundant_widen
+    const ownership = check || in.check_ownership
+    const unreferenced = check && in.report_unreferenced
+    const initial: Pass[] = []
+
+    const hints = match {
+        shortcuts => [
+            Pass.Semantic,
+            Pass.Generator
+        ],
+        _ => initial
+    }
+
+    const passes = match {
+        in.warn_redundant_widen || fail_widen => hints.push(Pass.Widen).value,
+        _ => hints
+    }
+
+    const enabled = ownership || in.warn_loop_copy || passes.isNotEmpty
+
+    return {
+        passes,
+        loop_copy: in.warn_loop_copy,
+        ownership,
+        fail_shortcuts: shortcuts && in.fail_shortcuts,
+        fail_widen,
+        unreferenced,
+        fail_unreferenced: unreferenced && in.fail_on_findings,
+        report_errors: check,
+        inspect: !lint || enabled
+    }
+}

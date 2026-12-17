@@ -5,6 +5,7 @@ import strings from "std:string"
 import { resolve } from "@/standard/path"
 
 import ignoredSubpath from "./ignored_subpath"
+import sourcePath from "./source_path"
 
 export type Input = {
     root_dir: string,
@@ -54,8 +55,7 @@ export default function (in: Input): Output {
                 parent.isEmpty => name,
                 _ => `${parent}/${name}`
             }
-            const source = (strings.endsWith(name, ".zx") ||
-                strings.endsWith(name, ".rx")) && !strings.endsWith(name, ".d.zx")
+            const source = sourcePath(name).source && !strings.endsWith(name, ".d.zx")
 
             if (!ignoredSubpath(path)) {
                 if (entry.kind == Kind.Directory) {

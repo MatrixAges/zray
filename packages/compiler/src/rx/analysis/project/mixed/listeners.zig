@@ -1,6 +1,5 @@
 const std = @import("std");
 const frontend = @import("frontend");
-const rx = @import("rx");
 const zx = @import("zx");
 const State = @import("state.zig");
 const Zx = @import("zx.zig");
@@ -10,11 +9,11 @@ const EffectHooks = @import("effect_hooks.zig");
 const RefInit = @import("../../store/compile_ref_init.zig");
 const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
 const scan_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
-const mix_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedImportBindings", "rx_mixed_import_bindings");
+const MixBatch = Zx.MixBatch;
+const Preparation = @import("ahead.zig").Preparation;
 const AstProgram = @FieldType(@FieldType(op_rule.ValueOutput, "BuildAst"), "program");
 
 const ListenerInfo = struct {
-    def_idx: usize,
     owner_row: usize,
     lst: *const AppState.StateListener,
     payload_type: ?zx.ir.TypeId,
@@ -66,16 +65,16 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
         const owner_row = state.graph.sources.rx_end + def_idx;
 
         for (def.listeners) |*lst| {
-            const target = try resolveTarget(state, temp, def_idx, owner_row, lst);
-            const built = try parseAndBuildListenerAst(state, temp, lst, target.payload_type);
-            const bindings = try collectListenerImports(state, cache, sources, temp, def_idx, owner_row, lst, &built.scanned);
+            const scanned = scan_rule.executeCanonical(temp, lst.source) catch |err| return Preparation.mapFacadeError(err);
+            const target = try resolveTarget(state, temp, def_idx, lst, &scanned);
+            const built = try parseAndBuildListenerAst(state, temp, lst, target.payload_type, &scanned);
+            const bindings = try collectListenerImports(state, cache, sources, temp, def_idx, owner_row, lst, &scanned);
             const outbound = try scanTriggers(temp, lst, &built.program, bindings, built.state_identities);
             trigger_keys[pos] = target.trigger_key;
             event_names[pos] = target.event_name;
             payload_types[pos] = if (target.payload_type) |pt| @backingInt(pt) else null;
 
             infos[pos] = .{
-                .def_idx = def_idx,
                 .owner_row = owner_row,
                 .lst = lst,
                 .payload_type = null,
@@ -145,17 +144,13 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
 
     for (cycle_res.order) |raw_idx| {
         const idx: usize = @intCast(raw_idx);
-        const info = &infos[idx];
-        const compiled = try compileOneListener(state, cache, temp, info);
         const grp = &groups[@intCast(plan.listener_group[idx])];
 
-        grp.callees[@intCast(plan.listener_slot[idx])] = compiled;
+        grp.callees[@intCast(plan.listener_slot[idx])] = try compileOneListener(state, cache, temp, &infos[idx]);
 
         grp.remaining -= 1;
 
-        if (grp.remaining == 0) {
-            try finalizeGroup(state, temp, grp, has_app_store, first_store_path, first_store_type);
-        }
+        if (grp.remaining == 0) try finalizeGroup(state, temp, grp, has_app_store, first_store_path, first_store_type);
     }
 }
 
@@ -165,7 +160,7 @@ const ResolvedTarget = struct {
     payload_type: ?zx.ir.TypeId,
 };
 
-fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_row: usize, lst: *const AppState.StateListener) State.Error!ResolvedTarget {
+fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, lst: *const AppState.StateListener, scanned: *const scan_rule.ValueOutput) State.Error!ResolvedTarget {
     const Input = @FieldType(op_rule.ValueInput, "ResolveTarget");
 
     var req: Input = .{
@@ -189,7 +184,7 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_r
     };
 
     if (lst.target_kind != .event_name) {
-        const def = try resolveTargetDef(state, temp, def_idx, owner_row, lst);
+        const def = try resolveTargetDef(state, def_idx, lst, scanned);
         const slices = try temp.alloc(std.meta.Child(@FieldType(Input, "slices")), def.slices.len);
         const actions = try temp.alloc(std.meta.Child(@FieldType(Input, "actions")), def.actions.len);
         var count: usize = 0;
@@ -208,15 +203,15 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_r
                 .reducer_count = sl.reducers.len,
             };
 
-            for (sl.reducers) |r| {
-                reducers[first] = .{
+            for (sl.reducers, reducers[first..][0..sl.reducers.len]) |r, *reducer| {
+                reducer.* = .{
                     .name = r.name,
                     .is_extra = r.is_extra,
                     .payload_type = if (r.payload_type) |pt| @backingInt(pt) else null,
                 };
-
-                first += 1;
             }
+
+            first += sl.reducers.len;
         }
 
         for (actions, def.actions) |*row, a| {
@@ -244,10 +239,10 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_r
     };
 }
 
-fn resolveTargetDef(state: *State, temp: std.mem.Allocator, def_idx: usize, owner_row: usize, lst: *const AppState.StateListener) State.Error!*const @import("../../store.zig").Definition {
+fn resolveTargetDef(state: *State, def_idx: usize, lst: *const AppState.StateListener, scanned: *const scan_rule.ValueOutput) State.Error!*const @import("../../store.zig").Definition {
     const imp_src = lst.target_import_source orelse return &state.definitions[def_idx];
+    const owner_row = state.graph.sources.rx_end + def_idx;
     const edges = state.graph.modules.items(.dependencies)[owner_row];
-    const scanned = scan_rule.executeCanonical(temp, lst.source) catch |err| return mapOpErr(err);
 
     for (scanned.imports) |imp| {
         const raw_path = lst.source[@intCast(imp.path.start)..@intCast(imp.path.end)];
@@ -271,15 +266,12 @@ fn resolveTargetDef(state: *State, temp: std.mem.Allocator, def_idx: usize, owne
 
 const BuiltAstResult = struct {
     full_source: []const u8,
-    scanned: scan_rule.ValueOutput,
     program: AstProgram,
     extra_aliases: []const zx.ir.Export,
     state_identities: []const []const u8,
 };
 
-fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const AppState.StateListener, payload_type: ?zx.ir.TypeId) State.Error!BuiltAstResult {
-    const scanned = scan_rule.executeCanonical(temp, lst.source) catch |err| return mapOpErr(err);
-
+fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const AppState.StateListener, payload_type: ?zx.ir.TypeId, scanned: *const scan_rule.ValueOutput) State.Error!BuiltAstResult {
     var parsed = if (lst.is_block)
         try frontend.parseStateBlockInput(temp, lst.body_source, lst.identity)
     else
@@ -346,7 +338,6 @@ fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const 
 
     return .{
         .full_source = full_source,
-        .scanned = scanned,
         .program = ast_res.program,
         .extra_aliases = extra_aliases,
         .state_identities = state_identities,
@@ -372,26 +363,13 @@ fn collectListenerImports(
     var context_imports: std.ArrayList(Zx.ContextImport) = .empty;
     var ref_imports: std.ArrayList(Zx.RefImport) = .empty;
     var hook_names: Zx.HookNameLists = .{};
-    const MixInput = mix_rule.ValueInput;
-    const EntryPtr = std.meta.Elem(@FieldType(MixInput, "entries"));
-    const Entry = zx.facade.DerefOne(EntryPtr);
-    const Declarations = zx.facade.DerefOne(@FieldType(MixInput, "declarations"));
-    const MixImport = std.meta.Elem(@FieldType(Declarations, "imports"));
-    const MixSpan = std.meta.Elem(@FieldType(Declarations, "names"));
-
-    const Slot = struct {
-        exports: zx.memory.NamedRows,
-        constants: zx.memory.TextColumn,
-        member_columns: std.meta.Child(@FieldType(frontend.ResolvedImports, "imports")).Columns,
-        members: zx.facade.DerefOne(@FieldType(Entry, "members")),
-        entry: Entry,
-    };
-
-    var entries: std.ArrayList(EntryPtr) = .empty;
+    const MixImport = std.meta.Elem(@FieldType(MixBatch.Declarations, "imports"));
+    const MixSpan = std.meta.Elem(@FieldType(MixBatch.Declarations, "names"));
+    var entries: std.ArrayList(MixBatch.EntryPtr) = .empty;
     var mix_imports: std.ArrayList(MixImport) = .empty;
-    const slots = try temp.alloc(Slot, scanned.imports.len);
+    const slots = try temp.alloc(MixBatch.Slot, scanned.imports.len);
 
-    for (scanned.imports, slots, 0..) |imp, *slot, imp_i| {
+    for (scanned.imports, slots) |imp, *slot| {
         if (imp.kind == .TypeOnly) continue;
 
         const edge = for (edges) |e| {
@@ -473,23 +451,7 @@ fn collectListenerImports(
             .count = imp.count,
         });
 
-        const BindType = std.meta.Child(@FieldType(frontend.ResolvedImports, "imports"));
-
-        slot.exports = zx.ir.Export.borrowNames(types);
-        slot.constants = zx.memory.borrowTextColumn("name", constants);
-        slot.member_columns = BindType.borrowColumns(members);
-        slot.members = slot.member_columns.bind(@TypeOf(slot.members));
-
-        slot.entry = .{
-            .row = row,
-            .target = if (edge.target == .source) .Source else .Compiled,
-            .function_id = if (function) |id| @backingInt(id) else null,
-            .exports = zx.columns.pointer(@FieldType(Entry, "exports"), @as(*const zx.memory.NamedRows, &slot.exports)),
-            .constants = zx.columns.pointer(@FieldType(Entry, "constants"), @as(*const zx.memory.TextColumn, &slot.constants)),
-            .members = slot.members,
-        };
-
-        try entries.append(temp, slots[imp_i].entry);
+        try entries.append(temp, slot.populate(row, edge.target == .source, function, types, constants, members));
     }
 
     if (entries.items.len != 0) {
@@ -499,21 +461,12 @@ fn collectListenerImports(
         for (scanned.names, mix_names) |sp, *dst| dst.* = .{ .start = sp.start, .end = sp.end };
         for (scanned.sources, mix_originals) |sp, *dst| dst.* = .{ .start = sp.start, .end = sp.end };
 
-        const decls_val: Declarations = .{
+        const outcome = try MixBatch.execute(temp, state, mix_imports.items.len, entries.items, .{
             .source = lst.source,
             .imports = mix_imports.items,
             .names = mix_names,
             .originals = mix_originals,
-        };
-
-        const outcome = mix_rule.executeCanonical(temp, .{
-            .edge_count = mix_imports.items.len,
-            .entries = entries.items,
-            .declarations = decls_val,
-            .type_kinds = state.types.items.kinds.items,
-            .inputs = state.functions.input_types.items,
-            .outputs = state.functions.output_types.items,
-        }) catch |err| return mapMixErr(err);
+        });
 
         if (outcome.message) |message| return state.reject(lst.location, "contract", try state.allocator.dupe(u8, message));
 
@@ -526,7 +479,14 @@ fn collectListenerImports(
         }
     }
 
-    try bindSameFileMembers(state, temp, def_idx, lst.location, &state_imports, &selector_imports, &action_imports, &context_imports, &ref_imports);
+    const def = &state.definitions[def_idx];
+    const loc = lst.location;
+
+    for (def.slices) |*sl| try appendLocal(temp, &state_imports, .{ .local_name = sl.name, .slice = sl, .location = loc });
+    for (def.selectors) |*sel| try appendLocal(temp, &selector_imports, .{ .local_name = sel.name, .selector = sel, .slice = &def.slices[sel.slice_index], .location = loc });
+    for (def.actions) |*act| try appendLocal(temp, &action_imports, .{ .local_name = act.name, .action = act, .location = loc });
+    for (def.contexts) |*ctx| try appendLocal(temp, &context_imports, .{ .local_name = ctx.name, .context = ctx, .location = loc });
+    for (def.refs) |*rf| try appendLocal(temp, &ref_imports, .{ .local_name = rf.name, .ref = rf, .location = loc });
 
     var out: Zx.Imports = .{
         .functions = funcs.items,
@@ -544,30 +504,9 @@ fn collectListenerImports(
     return out;
 }
 
-fn bindSameFileMembers(
-    state: *State,
-    temp: std.mem.Allocator,
-    def_idx: usize,
-    loc: rx.ast.Location,
-    state_imports: *std.ArrayList(Zx.StateImport),
-    selector_imports: *std.ArrayList(Zx.SelectorImport),
-    action_imports: *std.ArrayList(Zx.ActionImport),
-    context_imports: *std.ArrayList(Zx.ContextImport),
-    ref_imports: *std.ArrayList(Zx.RefImport),
-) !void {
-    const def = &state.definitions[def_idx];
-
-    for (def.slices) |*sl| if (!hasNamed(state_imports.items, sl.name)) try state_imports.append(temp, .{ .local_name = sl.name, .slice = sl, .location = loc });
-    for (def.selectors) |*sel| if (!hasNamed(selector_imports.items, sel.name)) try selector_imports.append(temp, .{ .local_name = sel.name, .selector = sel, .slice = &def.slices[sel.slice_index], .location = loc });
-    for (def.actions) |*act| if (!hasNamed(action_imports.items, act.name)) try action_imports.append(temp, .{ .local_name = act.name, .action = act, .location = loc });
-    for (def.contexts) |*ctx| if (!hasNamed(context_imports.items, ctx.name)) try context_imports.append(temp, .{ .local_name = ctx.name, .context = ctx, .location = loc });
-    for (def.refs) |*rf| if (!hasNamed(ref_imports.items, rf.name)) try ref_imports.append(temp, .{ .local_name = rf.name, .ref = rf, .location = loc });
-}
-
-fn hasNamed(items: anytype, name: []const u8) bool {
-    for (items) |it| if (std.mem.eql(u8, it.local_name, name)) return true;
-
-    return false;
+fn appendLocal(temp: std.mem.Allocator, list: anytype, member: @TypeOf(list.items[0])) !void {
+    for (list.items) |it| if (std.mem.eql(u8, it.local_name, member.local_name)) return;
+    try list.append(temp, member);
 }
 
 fn ensureZxDepCompiled(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, idx: usize) State.Error!void {
@@ -803,21 +742,5 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
 pub fn execOp(temp: std.mem.Allocator, comptime field: []const u8, value: @FieldType(op_rule.ValueInput, field)) State.Error!op_rule.ValueOutput {
     const req = @unionInit(op_rule.ValueInput, field, value);
 
-    return op_rule.executeCanonical(temp, req) catch |err| return mapOpErr(err);
-}
-
-fn mapOpErr(err: anyerror) State.Error {
-    return switch (@as(anyerror, err)) {
-        error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
-        else => unreachable,
-    };
-}
-
-fn mapMixErr(err: anyerror) State.Error {
-    return switch (@as(anyerror, err)) {
-        error.OutOfMemory => error.OutOfMemory,
-        error.Overflow => error.InternalOverflow,
-        else => unreachable,
-    };
+    return op_rule.executeCanonical(temp, req) catch |err| return Preparation.mapFacadeError(err);
 }

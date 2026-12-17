@@ -1,0 +1,102 @@
+import type { Plan, Provider } from "./model"
+
+export type Input = Provider
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const context = in.context.isNotNull || in.has_value
+    const capability = in.capability.isNotNull || in.with_offset.isNotNull
+
+    if (in.state.isNotNull) {
+        if (context || capability) {
+            return mixed(
+                "Provider cannot mix context/value, capability/with, and state attributes"
+            )
+        }
+
+        return null
+    }
+
+    if (capability) {
+        if (context) {
+            return mixed(
+                "Provider cannot mix context/value and capability/with attributes"
+            )
+        }
+
+        if (in.capability.isNull) {
+            return missing("Provider requires a capability attribute")
+        }
+
+        if (in.with_offset.isNull) {
+            return missing("Provider requires a with attribute")
+        }
+
+        return dependency(in)
+    }
+
+    if (in.context.isNull) {
+        return missing("Provider requires a context or capability attribute")
+    }
+
+    if (!in.has_value) {
+        return missing("Provider requires a value attribute")
+    }
+
+    return null
+}
+
+function dependency(input: Provider): Plan {
+    const { edges, with_offset, value_offset, node_offset } = input
+
+    const found: u64? = null
+
+    const row = loop({ i: 0, found }, {
+        while: s => s.i < edges.length && s.found.isNull,
+        next: s => {
+            const edge = edges[s.i]
+            const offset = edge.offset
+            const match_with = match {
+                with_offset.isNotNull => offset == with_offset,
+                _ => false
+            }
+            const match_val = match {
+                value_offset.isNotNull => offset == value_offset,
+                _ => false
+            }
+            const matches = match_with || match_val || offset == node_offset
+
+            if (edge.dependency && matches) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+
+    if (row.isNull) {
+        return invalid("Provider 'with' module reference was not resolved")
+    }
+
+    const source = edges[row].source
+
+    if (source.isNull || source >= input.zx_count) {
+        return invalid("Provider 'with' must resolve to a ZX module")
+    }
+
+    return { source }
+}
+
+function invalid(message: string): Plan {
+    return { issue: { attribute: "with", code: "capability", message } }
+}
+
+function missing(message: string): Plan {
+    return { issue: { attribute: "", code: "missing_attribute", message } }
+}
+
+function mixed(message: string): Plan {
+    return { issue: { attribute: "", code: "contract", message } }
+}

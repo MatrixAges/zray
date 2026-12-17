@@ -11,9 +11,8 @@
                 definition_name: "",
                 version: 1,
                 exports: [],
-                constants: [],
+                default_slice: false,
                 slices: [],
-                reducers: [],
                 selectors: [],
                 actions: [],
                 contexts: [],
@@ -39,9 +38,8 @@
                 definition_name: "",
                 version: 1,
                 exports: [],
-                constants: [],
+                default_slice: false,
                 slices: [],
-                reducers: [],
                 selectors: [],
                 actions: [],
                 contexts: [],
@@ -68,9 +66,8 @@
                 definition_name: "",
                 version: 1,
                 exports: [],
-                constants: [],
+                default_slice: false,
                 slices: [],
-                reducers: [],
                 selectors: [],
                 actions: [],
                 contexts: [],
@@ -97,9 +94,8 @@
                 definition_name: "",
                 version: 1,
                 exports: [],
-                constants: [],
+                default_slice: false,
                 slices: [],
-                reducers: [],
                 selectors: [],
                 actions: [],
                 contexts: [],
@@ -144,9 +140,8 @@
                 definition_name: "",
                 version: 1,
                 exports: [],
-                constants: [],
+                default_slice: false,
                 slices: [],
-                reducers: [],
                 selectors: [],
                 actions: [],
                 contexts: [],
@@ -178,9 +173,8 @@
                 definition_name: "",
                 version: 1,
                 exports: [],
-                constants: [],
+                default_slice: false,
                 slices: [],
-                reducers: [],
                 selectors: [],
                 actions: [],
                 contexts: [],
@@ -212,9 +206,8 @@
                 definition_name: "",
                 version: 1,
                 exports: [],
-                constants: [],
+                default_slice: false,
                 slices: [],
-                reducers: [],
                 selectors: [],
                 actions: [],
                 contexts: [],
@@ -226,21 +219,22 @@
         />
     </If>
 
+    <Call
+        fn="metadata"
+        in={{
+            source: $in.source,
+            resolved: $ctx.resolve_types,
+            roots: $ctx.resolve_roots
+        }}
+    />
+
     <If on={$ctx.resolve_types.delta.kinds.isEmpty}>
         <Return
             value={{
                 definition_name: $ctx.validate_slices.definition_name,
                 version: $ctx.validate_slices.version,
                 exports: $ctx.resolve_types.exports,
-                constants: $ctx.resolve_types.constants,
-                slices: $ctx.resolve_types.slices,
-                reducers: $ctx.resolve_types.reducers,
-                selectors: $ctx.resolve_types.selectors,
-                actions: $ctx.resolve_types.actions,
-                contexts: $ctx.resolve_types.contexts,
-                roots: $ctx.resolve_roots,
-                refs: $ctx.resolve_types.refs,
-                listeners: $ctx.resolve_types.listeners
+                ...$ctx.metadata
             }}
         />
     </If>
@@ -260,15 +254,7 @@
             definition_name: $ctx.validate_slices.definition_name,
             version: $ctx.validate_slices.version,
             exports: $ctx.resolve_types.exports,
-            constants: $ctx.resolve_types.constants,
-            slices: $ctx.resolve_types.slices,
-            reducers: $ctx.resolve_types.reducers,
-            selectors: $ctx.resolve_types.selectors,
-            actions: $ctx.resolve_types.actions,
-            contexts: $ctx.resolve_types.contexts,
-            roots: $ctx.resolve_roots,
-            refs: $ctx.resolve_types.refs,
-            listeners: $ctx.resolve_types.listeners,
+            ...$ctx.metadata,
             publication: $ctx.append
         }}
     />

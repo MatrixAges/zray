@@ -1,0 +1,23 @@
+import type { Lookup } from "../model"
+
+export type Input = Lookup
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+
+    return loop({ index: 0, items: empty }, {
+        while: s => s.index < in.entries.length,
+        next: s => {
+            const entry = in.entries[s.index]
+
+            if (entry.key == in.key) {
+                s.items = s.items.push(entry.value).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.items
+    })
+}
