@@ -76,6 +76,15 @@ export default function (in: Input): Output {
                     forest: built.forest
                 }
                 current.value = built.fact
+            } else if (frame.action == WorkAction.ArrayResult) {
+                const state = summary({
+                    forest: current.memory.forest,
+                    fact: current.value
+                })
+
+                const borrowed = state == State.Borrowed || state == State.Loaned
+
+                current.value = uniform(borrowed ? State.Borrowed : State.Owned)
             } else if (frame.action == WorkAction.Copy) {
                 current.value = uniform(State.Copy)
             } else if (frame.action == WorkAction.Borrowed) {

@@ -1,0 +1,144 @@
+import simd from "std:simd"
+
+export type Block = Vec<u8, 16>
+
+export type Checker = {
+    errors: Block,
+    previous: Block,
+    incomplete: Block
+}
+
+export type Input = {
+    state: Checker,
+    a: Block,
+    b: Block,
+    c: Block,
+    d: Block
+}
+
+export type Output = Checker
+
+export default function (in: Input): Output {
+    const state = in.state
+    const a = in.a
+    const b = in.b
+    const c = in.c
+    const d = in.d
+
+    if (((a | b) | (c | d)).reduceMax < 128) {
+        return {
+            ...state,
+            errors: state.errors | state.incomplete
+        }
+    }
+
+    const first = checkBytes(a, state.previous) | checkBytes(b, a)
+    const last = checkBytes(c, b) | checkBytes(d, c)
+
+    return {
+        errors: state.errors | first | last,
+        previous: d,
+        incomplete: incomplete(d)
+    }
+}
+
+function incomplete(v: Block): Block {
+    const maximum: Block = [
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        239,
+        223,
+        191
+    ]
+
+    const full: Block = Vec.splat(255)
+    const zero: Block = Vec.splat(0)
+
+    return v.gt(maximum).select(full, zero)
+}
+
+function checkBytes(current: Block, previous: Block): Block {
+    const lead_high: Block = [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        128,
+        128,
+        128,
+        128,
+        33,
+        1,
+        21,
+        73
+    ]
+
+    const lead_low: Block = [
+        231,
+        163,
+        131,
+        131,
+        139,
+        203,
+        203,
+        203,
+        203,
+        203,
+        203,
+        203,
+        203,
+        219,
+        203,
+        203
+    ]
+
+    const next_high: Block = [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        230,
+        174,
+        186,
+        186,
+        1,
+        1,
+        1,
+        1
+    ]
+
+    const low: Block = Vec.splat(15)
+    const third: Block = Vec.splat(96)
+    const fourth: Block = Vec.splat(112)
+    const high: Block = Vec.splat(128)
+
+    const prev1 = simd.shufflePrev16(current, previous, 1)
+    const prev2 = simd.shufflePrev16(current, previous, 2)
+    const prev3 = simd.shufflePrev16(current, previous, 3)
+
+    const a = simd.tableLookup16(lead_high, prev1 >> 4)
+    const b = simd.tableLookup16(lead_low, prev1 & low)
+    const c = simd.tableLookup16(next_high, current >> 4)
+    const required = ((prev2 -| third) | (prev3 -| fourth)) & high
+
+    return (a & b & c) ^ required
+}

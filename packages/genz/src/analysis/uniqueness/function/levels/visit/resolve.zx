@@ -1,8 +1,13 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
-import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
 import memory from "memory"
 
 import { buffer_slot } from "@/analysis/uniqueness/flow/body"
@@ -103,6 +108,16 @@ export default function (in: Input): Output {
         }
     }
 
+    if (
+        kind == ExpressionKind.Binary &&
+            decodeBinaryOperator(expressions.rhs[node]) == BinaryOperator.ArrayFilled
+    ) {
+        return {
+            ...current,
+            value: Knowledge.All
+        }
+    }
+
     switch (kind) {
         case ExpressionKind.List:
             return {
@@ -117,6 +132,17 @@ export default function (in: Input): Output {
             }
 
         case ExpressionKind.Unary:
+            if (
+                decodeUnaryOperator(expressions.rhs[node]) ==
+                    UnaryOperator.ArrayWithCapacity
+            ) {
+                return {
+                    ...current,
+                    empty: true,
+                    value: Knowledge.All
+                }
+            }
+
             if (
                 decodeUnaryOperator(expressions.rhs[node]) == UnaryOperator.Copy
             ) {

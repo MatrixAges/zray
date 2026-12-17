@@ -24,17 +24,21 @@ export default function (in: Input): Output {
     const kind = expressions.kinds[node]
 
     if (kind == ExpressionKind.ListOperation) {
-        const pop =
-            decodeCollectionKind(
-                expressions.extra[expressions.lhs[node]]
-            ) == CollectionKind.Pop
+        const preserves = match decodeCollectionKind(
+            expressions.extra[expressions.lhs[node]]
+        ) {
+            CollectionKind.Pop => true,
+            CollectionKind.AssumeCapacitySlice => true,
+            _ => false
+        }
 
-        const popped = request.slot == buffer_slot && pop
+        const buffer = request.slot == buffer_slot && preserves
 
-        const retained = popped || (request.slot == splice_retained_slot && prefix({
-            expressions,
-            payload: integers.narrow(node)
-        }))
+        const retained = buffer ||
+            (request.slot == splice_retained_slot && prefix({
+                expressions,
+                payload: integers.narrow(node)
+            }))
 
         if (retained) {
             const lhs: u64 = expressions.lhs[node]

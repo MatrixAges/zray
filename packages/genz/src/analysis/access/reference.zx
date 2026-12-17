@@ -14,6 +14,7 @@ export type Input = {
     active: bool,
     iteration: bool,
     public_value_output: bool,
+    abi_state: bool,
     thread: bool,
     borrow_input: bool,
     borrowed_symbols: bool[],
@@ -60,7 +61,8 @@ export default function (in: Input): Output {
         sym_index < in.borrowed_symbols.length && in.borrowed_symbols[sym_index]
 
     const ptr_symbol = borrow_self || borrow_alias
-    const borrowed_input = ptr_symbol && !in.allow_pointer
+    const raw_abi_input = in.abi_state && in.symbol.isZero
+    const borrowed_input = ptr_symbol && (!in.allow_pointer || raw_abi_input)
 
     const deref_input = thread_input || borrowed_input
 
@@ -73,6 +75,7 @@ export default function (in: Input): Output {
             key: in.symbol
         }).isNotNull => Result.Direct,
         in.public_value_output && in.symbol.isZero => Result.ViewValue,
+        raw_abi_input => Result.ValueLayout,
         _ => Result.Value
     }
 
@@ -116,12 +119,13 @@ export default function (in: Input): Output {
 
     const result = match {
         !in.active => Result.Direct,
-        ptr_symbol && in.allow_pointer => Result.Direct,
+        ptr_symbol && in.allow_pointer && !raw_abi_input => Result.Direct,
         get({
             index: in.state,
             key: in.symbol
         }).isNotNull => Result.Direct,
         in.public_value_output && in.symbol.isZero => Result.ViewValue,
+        raw_abi_input => Result.ValueLayout,
         _ => Result.Value
     }
 

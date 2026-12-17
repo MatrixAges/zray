@@ -1,5 +1,5 @@
 import { UnaryOperator } from "core/expression_table/kinds"
-import { scalar_bool } from "core/type_table/const"
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -26,6 +26,10 @@ export default function (in: Input): Output {
     const dst_row: u64 = dst
     const src_kind = kind(in.table.kinds[src_row])
     const dst_kind = kind(in.table.kinds[dst_row])
+
+    if (in.operator == UnaryOperator.ArrayWithCapacity) {
+        return dst_kind == Kind.List && src == scalar_u64
+    }
 
     if (in.operator == UnaryOperator.VecSplat) {
         return dst_kind == Kind.Vector && in.table.first[dst_row] == src

@@ -22,6 +22,7 @@ export type Environment = {
     state: Index,
     active: bool,
     public_value_output: bool,
+    abi_state: bool,
     thread: bool,
     borrow_input: bool,
     borrowed_symbols: bool[],
@@ -75,6 +76,7 @@ export default function (in: Input): Output {
 
     const mode = match formed.result {
         Result.ViewValue => StateValueMode.ViewValue,
+        Result.ValueLayout => StateValueMode.ValueLayout,
         _ => StateValueMode.Value
     }
 

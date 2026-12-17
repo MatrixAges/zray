@@ -1,7 +1,40 @@
 pub const containsNativeReference = @import("native_references.zig").contains;
 pub const nativeReferenceOwner = @import("native_references.zig").owner;
 const Span = @import("source.zig").Span;
-pub const Operator = @import("syntax.zig").Operator;
+
+pub const Operator = enum {
+    coalesce,
+    add,
+    subtract,
+    multiply,
+    divide,
+    remainder,
+    equal,
+    not_equal,
+    less,
+    less_equal,
+    greater,
+    greater_equal,
+    logical_and,
+    logical_or,
+    bit_and,
+    bit_or,
+    bit_xor,
+    shift_left,
+    shift_right,
+    wrap_add,
+    wrap_sub,
+    wrap_mul,
+    sat_sub,
+    vec_eq,
+    vec_ne,
+    vec_lt,
+    vec_le,
+    vec_gt,
+    vec_ge,
+    array_filled,
+};
+
 pub const TypeId = @import("type_table/root.zig").Rows.TypeId;
 pub const SymbolId = enum(u32) { _ };
 pub const ExprId = enum(u32) { _ };
@@ -99,6 +132,9 @@ pub const ListOperation = enum {
     set_has,
     set_delete,
     append,
+    append_assume_capacity,
+    append_slice_assume_capacity,
+    assume_capacity_slice,
 };
 
 pub const MapEntry = struct { key: ExprId, value: ExprId };
@@ -195,6 +231,16 @@ pub const Expression = struct {
                 enum_ordinal,
                 tag_name,
                 error_name,
+                walk_limit,
+                bit_not,
+                int_bit_reverse,
+                vec_splat,
+                vec_reduce_max,
+                vec_reduce_min,
+                vec_reduce_or,
+                vec_reduce_and,
+                vec_reduce_add,
+                array_with_capacity,
             },
             operand: ExprId,
         },

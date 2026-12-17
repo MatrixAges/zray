@@ -2,12 +2,14 @@ import integers from "std:integer"
 
 import { type_id_string } from "../../const"
 import {
+    BinaryOperator,
     ExpressionKind,
     CollectionKind,
     TransformKind,
     UnaryOperator
 } from "../../expression_table"
 import {
+    binaryOperator as decodeBinaryOperator,
     collectionKind as decodeCollectionKind,
     transformKind as decodeTransformKind,
     unaryOperator as decodeUnaryOperator
@@ -122,11 +124,17 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.ListOperation) {
         const operation = decodeCollectionKind(expressions.extra[first])
 
-        const map_read =
-            operation == CollectionKind.MapGet ||
-            operation == CollectionKind.MapHas
+        const infallible = match operation {
+            CollectionKind.MapGet => true,
+            CollectionKind.MapHas => true,
+            CollectionKind.SetHas => true,
+            CollectionKind.AppendAssumeCapacity => true,
+            CollectionKind.AppendSliceAssumeCapacity => true,
+            CollectionKind.AssumeCapacitySlice => true,
+            _ => false
+        }
 
-        if (map_read || operation == CollectionKind.SetHas) {
+        if (infallible) {
             return {
                 bits: in.bits,
                 names: in.names
@@ -207,8 +215,13 @@ export default function (in: Input): Output {
 
     const extra_bit: u64 = match kind {
         ExpressionKind.Unary => match decodeUnaryOperator(expressions.rhs[in.index]) {
+            UnaryOperator.ArrayWithCapacity => bit_out_of_memory,
             UnaryOperator.Copy => bit_out_of_memory,
             UnaryOperator.WalkLimit => bit_walk_depth_exceeded,
+            _ => 0
+        },
+        ExpressionKind.Binary => match decodeBinaryOperator(expressions.rhs[in.index]) {
+            BinaryOperator.ArrayFilled => bit_out_of_memory,
             _ => 0
         },
         ExpressionKind.Map => match {

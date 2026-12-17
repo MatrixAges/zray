@@ -33,7 +33,7 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 - **自包含 `brief`**：Swarm worker 默认以全新上下文启动（除非显式 `fork`），`add` 时须在 `brief` 中写明互斥 `--owns` 边界、目标、完成标准与本节护栏。
 - **强制非驻留**：所有构建与测试命令（含 worker 内）须显式设置 `export ZXC_RESIDENT_GENERATOR=0`，避免 `zxc-bootstrap --serve` 残留。
-- **禁止 worktree 与禁止子 agent 运行 `zig build`**：所有 worker 必须使用 `workspace="inherit"`；**严禁任何子 agent / Swarm worker 运行 `zig build`（含 `zig build test` / `zig build-*` / `zxc-bootstrap` / `zxc build`）**，worker 仅在各自严格互斥的 `--owns` 内修改文件并运行 `zxc format --write` / `zxc lint` / `zig ast-check` / `git diff --check`；全部 `zig build` 与测试统一由主 agent（Orchestrator）经 `python3 scripts/run_bounded.py`（全局 `flock` 串行锁 + 12 GB RSS 看门狗）串行执行。
+- **禁止 worktree 与禁止子 agent 运行 `zig build`**：所有 worker 必须使用 `workspace="inherit"`；**严禁任何子 agent / Swarm worker 运行 `zig build`（含 `zig build test` / `zig build-*` / `zxc-bootstrap` / `zxc build`）**，worker 仅在各自严格互斥的 `--owns` 内修改文件并运行 `zxc format --write` / `zxc lint` / `zig ast-check` / `git diff --check`；全部 `zig build` 与测试统一由主 agent（Orchestrator）经 `python3 scripts/run_bounded.py`（全局 `flock` 串行锁 + 默认 8 GB RSS / 2 GB Swap 增量双看门狗）串行执行。
 - **防作弊与进程/worktree 清零**：严禁删改或放宽既有测试断言（除非明确规范演进）；收口、提交与接力前，Orchestrator 必须确认已完成所有 `swarm(action="kill", ...)`，且零 `zxc-bootstrap --serve`、零孤儿 `zig`/`maker`/`partition-objects` 构建进程、零多余 Git worktree。
 - **主控收口与分阶段门禁**：最终集成、构建测试、带 RSS/墙钟红线的 `smoke_stage1.py`、门禁审计（语言能力/清理/修复波 `audit_wave.py --base HEAD --diagnosis-gate --check-serve`，自举删 Zig 波 `audit_wave.py --base HEAD --wave-gate --check-serve`，以及 `check_repo_rules.py --files --base HEAD --check-serve`）、`HANDOFF.md` 更新、全量提交推送与会话接力由 Orchestrator 亲自收口。
 - **性能与验证防退化硬原则（4 条铁律）**：

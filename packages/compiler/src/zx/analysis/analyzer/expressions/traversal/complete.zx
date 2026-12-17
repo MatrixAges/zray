@@ -1,6 +1,6 @@
 import asynchronous from "./asynchronous"
 import binary from "./binary"
-import { target, unionResume as unionPayload, vectorResume } from "./calls"
+import { arrayResume, target, unionResume as unionPayload, vectorResume } from "./calls"
 import coercion from "./coercion"
 import conditional from "./conditional"
 import cursorReply from "./cursor/reply"
@@ -127,6 +127,10 @@ export default function (in: Input): Output {
 
     if (action == Action.MethodTarget) {
         return target(work)
+    }
+
+    if (action == Action.ArrayLength || action == Action.ArrayFill) {
+        return arrayResume({work, action})
     }
 
     const vector = match action {

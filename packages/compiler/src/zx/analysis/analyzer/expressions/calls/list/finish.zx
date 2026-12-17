@@ -75,7 +75,15 @@ export default function (in: Input): Output {
     const boolean_op =
         in.kind == CollectionKind.MapHas || in.kind == CollectionKind.SetHas
 
-    if (in.kind == CollectionKind.Slice || boolean_op) {
+    const direct = match in.kind {
+        CollectionKind.Slice => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.AssumeCapacitySlice => true,
+        _ => boolean_op
+    }
+
+    if (direct) {
         const result = append({
             table: in.state.local.expressions,
             metadata: {

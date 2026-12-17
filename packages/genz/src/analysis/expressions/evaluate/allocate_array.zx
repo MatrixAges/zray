@@ -1,0 +1,185 @@
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+
+import { bind, block, evaluate } from "@/ast/body"
+import {
+    builtin,
+    checked,
+    field,
+    identifier,
+    initialize,
+    integer,
+    method,
+    slice
+} from "@/ast/context"
+import { empty } from "@/ast/fields"
+import { origin } from "@/ast/rows"
+import { ExpressionsBuiltinName as F } from "@/printer/model"
+
+import { publishAst as publish } from "../../collections/workflow"
+import { allocator_name } from "../../construction"
+import { head } from "../../state/list"
+import { len_field, ptr_field } from "../../types/state"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Body, StateBody } from "@/ast/body"
+
+export type ArrayLayout = {
+    element: u32,
+    type_id: u32,
+    selected: bool
+}
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    layout: ArrayLayout,
+    size: u32,
+    fill?: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const layout = match {
+        in.layout.selected =>
+            host.materializeType(in.frame, in.layout.type_id, StoredType.StateType),
+        _ => 0
+    }
+
+    const bases = origin(in.writer)
+
+    const body: Body = {
+        tags: [],
+        offsets: []
+    }
+
+    const allocator = identifier({
+        state: initialize(bases),
+        name: allocator_name.bytes
+    })
+
+    const size = builtin({
+        state: allocator.state,
+        name: F.IntCast,
+        arguments: [in.size]
+    })
+
+    const allocation = checked(method({
+        state: size.state,
+        target: allocator.id,
+        path: ["alloc"],
+        arguments: [
+            in.layout.element,
+            size.id
+        ]
+    }))
+
+    const raw = bind({
+        state: {
+            context: allocation.state,
+            body
+        },
+        value: allocation.id
+    })
+
+    const initialized = match {
+        in.fill.isNotNull => fill(raw.state, raw.id, in.fill),
+        _ => raw.state
+    }
+
+    const length = field({
+        state: initialized.context,
+        target: raw.id,
+        name: len_field.bytes
+    })
+
+    const used = match {
+        in.fill.isNull => integer({
+            state: length.state,
+            value: 0
+        }),
+        _ => length
+    }
+
+    const ptr = field({
+        state: used.state,
+        target: raw.id,
+        name: ptr_field.bytes
+    })
+
+    const native = match {
+        !in.layout.selected && in.fill.isNull => slice({
+            state: ptr.state,
+            target: raw.id,
+            end: used.id
+        }),
+        _ => ({
+            state: ptr.state,
+            id: raw.id
+        })
+    }
+
+    const result = match {
+        in.layout.selected => head({
+            context: native.state,
+            fields: empty({}),
+            first: bases.field_base,
+            layout,
+            ptr: ptr.id,
+            len: used.id,
+            cap: length.id
+        }),
+        _ => ({
+            context: native.state,
+            fields: empty({}),
+            root: native.id
+        })
+    }
+
+    const value = block({
+        state: {
+            context: result.context,
+            body: initialized.body
+        },
+        value: result.root
+    })
+
+    const published = publish({
+        ...in.pick("frame", "writer"),
+        output: {
+            state: {
+                context: value.state,
+                body
+            },
+            fields: result.fields,
+            root: value.id,
+            serial: value.state.serial,
+            uses_allocator: true,
+            valid: value.state.valid
+        }
+    })
+
+    return published.root
+}
+
+function fill(state: StateBody, target: u32, value: u32): StateBody {
+    const call = builtin({
+        state: state.context,
+        name: F.Memset,
+        arguments: [
+            target,
+            value
+        ]
+    })
+
+    return evaluate({
+        state: {
+            context: call.state,
+            body: state.body
+        },
+        value: call.id,
+        discard: false
+    })
+}

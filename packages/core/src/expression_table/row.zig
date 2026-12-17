@@ -2,6 +2,31 @@ const ir = @import("../ir.zig");
 const model = @import("model.zig");
 const Original = @FieldType(ir.Expression, "value");
 
+comptime {
+    @setEvalBranchQuota(100_000);
+
+    const Unary = @FieldType(@FieldType(Original, "unary"), "operator");
+
+    for (.{
+        .{ ir.ListOperation, model.CollectionKind },
+        .{ ir.Operator, model.BinaryOperator },
+        .{ Unary, model.UnaryOperator },
+    }) |pair| {
+        const Source, const Target = pair;
+        const names = @typeInfo(Source).@"enum".field_names;
+
+        if (names.len != @typeInfo(Target).@"enum".field_names.len)
+            @compileError("Variant count mismatch between " ++ @typeName(Source) ++ " and " ++ @typeName(Target));
+
+        for (names) |name| {
+            const value = @field(Source, name);
+
+            if (Reader.reverse(Source, model.convertEnum(Target, value)) != value)
+                @compileError("Enum conversion failed for " ++ @typeName(Source) ++ "." ++ name);
+        }
+    }
+}
+
 pub const Expression = struct {
     type_id: ir.TypeId,
     span: @import("../source.zig").Span,

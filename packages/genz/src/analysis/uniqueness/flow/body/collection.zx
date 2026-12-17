@@ -87,9 +87,14 @@ export default function (in: Input): Output {
                     result_scope.body.expressions.extra[state.index]
                 const used = match result_scope.operation {
                     CollectionKind.Push => true,
+                    CollectionKind.AppendAssumeCapacity => true,
                     CollectionKind.Append => true,
                     CollectionKind.MapSet => true,
                     CollectionKind.SetAdd => true,
+                    CollectionKind.AppendSliceAssumeCapacity => nested({
+                        body: result_scope.body,
+                        node
+                    }),
                     CollectionKind.Concat => nested({
                         body: result_scope.body,
                         node
@@ -153,6 +158,19 @@ export default function (in: Input): Output {
 
     if (!contents) {
         return in.state
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const base: u64 = expressions.lhs[node]
+
+        return {
+            ...in.state,
+            queue: whole({
+                queue: in.state.queue,
+                first: body.prepared.first,
+                node: expressions.extra[base + 1]
+            })
+        }
     }
 
     if (kind == ExpressionKind.Index) {

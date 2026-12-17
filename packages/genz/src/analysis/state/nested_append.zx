@@ -27,6 +27,19 @@ export default function (in: Input): Output {
             if (kind == ExpressionKind.Scope) {
                 state.value =
                     expressions.extra[expressions.lhs[index]]
+            } else if (kind == ExpressionKind.ListOperation) {
+                const base: u64 = expressions.lhs[index]
+                const operation = decodeCollectionKind(expressions.extra[base])
+
+                state.active = match operation {
+                    CollectionKind.AppendAssumeCapacity => true,
+                    CollectionKind.AppendSliceAssumeCapacity => true,
+                    CollectionKind.AssumeCapacitySlice => true,
+                    _ => false
+                }
+
+                state.appended = state.active
+                state.value = expressions.extra[base + 1]
             } else if (kind == ExpressionKind.TupleField) {
                 const target: u64 = expressions.lhs[index]
                 if (

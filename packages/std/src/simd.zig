@@ -150,10 +150,14 @@ pub inline fn shufflePrev16(cur: Vec16, prev: Vec16, count: u8) Vec16 {
     return out;
 }
 
-inline fn highBits(v: Vec16) Vec16 {
+inline fn weightedBits(p: Vec(16, bool)) Vec16 {
     const weights: Vec16 = .{ 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };
 
-    return @select(u8, v >= @as(Vec16, @splat(128)), weights, @as(Vec16, @splat(0)));
+    return @select(u8, p, weights, @as(Vec16, @splat(0)));
+}
+
+inline fn highBits(v: Vec16) Vec16 {
+    return weightedBits(v >= @as(Vec16, @splat(128)));
 }
 
 pub inline fn movemask16(v: Vec16) u16 {
@@ -201,14 +205,29 @@ pub inline fn boolMask16(v: Vec(16, bool)) u16 {
     return mask;
 }
 
+inline fn reduceMask64(p0: Vec16, p1: Vec16, p2: Vec16, p3: Vec16) u64 {
+    const lo = pairAdd16(p0, p1);
+    const hi = pairAdd16(p2, p3);
+    const fours = pairAdd16(lo, hi);
+    const words: Vec(2, u64) = @bitCast(pairAdd16(fours, fours));
+
+    return words[0];
+}
+
+pub inline fn boolMaskBulk64(p0: Vec(16, bool), p1: Vec(16, bool), p2: Vec(16, bool), p3: Vec(16, bool)) u64 {
+    if (neon) {
+        return reduceMask64(weightedBits(p0), weightedBits(p1), weightedBits(p2), weightedBits(p3));
+    }
+
+    return @as(u64, boolMask16(p0)) |
+        (@as(u64, boolMask16(p1)) << 16) |
+        (@as(u64, boolMask16(p2)) << 32) |
+        (@as(u64, boolMask16(p3)) << 48);
+}
+
 pub inline fn movemaskBulk64(p0: Vec16, p1: Vec16, p2: Vec16, p3: Vec16) u64 {
     if (neon) {
-        const lo = pairAdd16(highBits(p0), highBits(p1));
-        const hi = pairAdd16(highBits(p2), highBits(p3));
-        const fours = pairAdd16(lo, hi);
-        const words: Vec(2, u64) = @bitCast(pairAdd16(fours, fours));
-
-        return words[0];
+        return reduceMask64(highBits(p0), highBits(p1), highBits(p2), highBits(p3));
     }
 
     return @as(u64, movemask16(p0)) |
@@ -227,6 +246,20 @@ pub inline fn prefixXor64(mask: u64) u64 {
             : [q] "=x" (-> Vec(2, u64)),
             : [ones] "x" (ones),
               [_] "0" (input),
+        );
+
+        return prod[0];
+    }
+
+    if (comptime neon and builtin.cpu.has(.aarch64, .aes)) {
+        const ones: Vec(1, u64) = .{std.math.maxInt(u64)};
+        const input: Vec(1, u64) = .{mask};
+
+        const prod = asm (
+            \\pmull %[ret].1q, %[q].1d, %[ones].1d
+            : [ret] "=w" (-> Vec(2, u64)),
+            : [q] "w" (input),
+              [ones] "w" (ones),
         );
 
         return prod[0];

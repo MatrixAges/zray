@@ -67,8 +67,10 @@ export default function (in: Input): Output {
         ...in.base,
         operation: match operation {
             CollectionKind.Push => Operation.Push,
+            CollectionKind.AppendAssumeCapacity => Operation.Push,
             CollectionKind.Append => Operation.Push,
             CollectionKind.Concat => Operation.Concat,
+            CollectionKind.AppendSliceAssumeCapacity => Operation.Concat,
             CollectionKind.Sort => Operation.Written,
             CollectionKind.Reverse => Operation.Written,
             CollectionKind.MapSet => Operation.Written,

@@ -6,6 +6,7 @@ import iteration from "../iteration/enter"
 import { Phase, Action } from "../model"
 import parallel from "../parallel/enter"
 import { constructor as walkConstructor, enter as walkEnter } from "../walk"
+import arrayStatic from "./array_static"
 import copyEnter from "./copy_enter"
 import emptyCollection from "./empty_collection"
 import staticOwner from "./static_owner"
@@ -57,6 +58,10 @@ export default function (in: Input): Output {
 
         if (collection.handled) {
             return collection.work
+        }
+
+        if (owner == "Array") {
+            return arrayStatic(collection.work)
         }
 
         if (owner == "Vec") {

@@ -91,6 +91,8 @@ export default function (in: Input): Output {
                 }
                 const grows = match operation {
                     CollectionKind.Push => true,
+                    CollectionKind.AppendSliceAssumeCapacity => true,
+                    CollectionKind.AppendAssumeCapacity => true,
                     CollectionKind.Append => true,
                     CollectionKind.Concat => true,
                     _ => false
@@ -98,18 +100,12 @@ export default function (in: Input): Output {
                 const append = kind == ExpressionKind.ListOperation && grows
                 const is_list_update = kind == ExpressionKind.ListUpdate
 
-                const valid_kind = kind == ExpressionKind.ListOperation &&
-                    (
-                        operation == CollectionKind.Sort ||
-                            operation == CollectionKind.Reverse
-                    )
-
-                const write = (
-                    - is_list_update
-                    - or (
-                        valid_kind
-                    )
-                )
+                const write = is_list_update || match operation {
+                    CollectionKind.AssumeCapacitySlice => true,
+                    CollectionKind.Sort => true,
+                    CollectionKind.Reverse => true,
+                    _ => false
+                }
 
                 if (append || write) {
                     const lhs: u64 = expressions.lhs[node]

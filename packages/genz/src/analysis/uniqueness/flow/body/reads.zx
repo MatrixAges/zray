@@ -95,15 +95,20 @@ export default function (in: Input): Output {
                         })
                     }
                 } else if (kind == ExpressionKind.Binary) {
-                    if (decodeBinaryOperator(rhs) != BinaryOperator.Coalesce) {
+                    const operator = decodeBinaryOperator(rhs)
+
+                    if (operator != BinaryOperator.Coalesce) {
                         const pos: u64 = lhs
 
-                        state.roots = readsPush({
-                            roots: state.roots,
-                            first: prepared_first,
-                            node: expressions.extra[pos],
-                            whole: true
-                        })
+                        if (operator != BinaryOperator.ArrayFilled) {
+                            state.roots = readsPush({
+                                roots: state.roots,
+                                first: prepared_first,
+                                node: expressions.extra[pos],
+                                whole: true
+                            })
+                        }
+
                         state.roots = readsPush({
                             roots: state.roots,
                             first: prepared_first,

@@ -34,7 +34,9 @@ export default function (in: Input): Output {
 
     const collection = owner_name == "Map" || owner_name == "Set"
 
-    if (!collection && owner_name != "Vec") {
+    const builtin = collection || owner_name == "Vec" || owner_name == "Array"
+
+    if (!builtin) {
         return ""
     }
 

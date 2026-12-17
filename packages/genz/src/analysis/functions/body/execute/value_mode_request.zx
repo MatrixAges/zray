@@ -1,19 +1,23 @@
 import type { Input as Output } from "../../value_mode/model"
 import type { Input as Body } from "./model"
 
-export type Input = Body
+export type Input = {
+    source: Body,
+    force_state: bool
+}
 
 export default function (in: Input): Output {
-    const input_index: u64 = in.input_id
-    const output_index: u64 = in.output_id
+    const input_index: u64 = in.source.input_id
+    const output_index: u64 = in.source.output_id
 
     return {
-        input: in.queries[input_index],
-        output: in.queries[output_index],
-        kinds: in.placement.types.kinds,
-        first: in.placement.types.first,
-        output_type: in.output_id,
-        state_active: in.state_active,
-        public_value: in.public_value
+        force_state: in.force_state,
+        input: in.source.queries[input_index],
+        output: in.source.queries[output_index],
+        kinds: in.source.placement.types.kinds,
+        first: in.source.placement.types.first,
+        output_type: in.source.output_id,
+        state_active: in.source.state_active,
+        public_value: in.source.public_value
     }
 }

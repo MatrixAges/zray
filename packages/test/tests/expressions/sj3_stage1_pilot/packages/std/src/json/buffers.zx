@@ -1,0 +1,33 @@
+import encoding from "std:encoding"
+
+export type Input = u8[]
+
+export type Output = {
+    text: string,
+    bytes: u8[],
+    filled: u32[]
+}
+
+export default function (in: Input): Output {
+    const buf: u8[] = Array.withCapacity(in.length + 3)
+    const first = buf.appendAssumeCapacity(91)
+    const body = first.appendSliceAssumeCapacity(in)
+    const end = body.appendSliceAssumeCapacity("]!")
+    const filled: u32[] = Array.filled(in.length, 42)
+
+    return loop({
+        i: 0,
+        values: filled
+    }, {
+        while: s => s.i < in.length,
+        next: s => {
+            s.values[s.i] = s.values[s.i] + in[s.i]
+            s.i += 1
+        },
+        return: s => {
+            text: encoding.trustValidatedUtf8Slice(in),
+            bytes: end.assumeCapacitySlice(in.length + 2),
+            filled: s.values
+        }
+    })
+}

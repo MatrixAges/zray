@@ -1,0 +1,134 @@
+import append from "core/expression_table/append/unary"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
+import { construct } from "@/zx/analysis/analyzer/types"
+
+import { finishBinary } from "../../operators"
+import { Action, Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    action: Action
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const position = work.frames.methods.length - 1
+    const frame = work.frames.methods[position]
+    const node = work.source.tree.nodes[frame.node]
+    const hint = frame.expected
+    const state = work.state
+
+    if (in.action == Action.ArrayLength) {
+        if (node.count == 2) {
+            const empty_hint: u32? = null
+
+            const element = match {
+                hint.isNull => empty_hint,
+                _ => row({
+                    tables: {
+                        base: state.types.context.base,
+                        delta: state.types.delta
+                    },
+                    id: hint
+                }).first
+            }
+
+            return {
+                ...work,
+                node: work.source.tree.extra_data[node.head + 1],
+                expected: element,
+                phase: Phase.Evaluate,
+                frames.actions: work.frames.actions.push(Action.ArrayFill).value,
+                frames.methods: work.frames.methods.with(
+                    position,
+                    {...frame, target: work.value}
+                )
+            }
+        }
+
+        const result = append({
+            table: state.local.expressions,
+            metadata: {
+                type_id: hint.orZero,
+                span_start: node.span.start,
+                span_end: node.span.end
+            },
+            operator: UnaryOperator.ArrayWithCapacity,
+            operand: work.value
+        })
+
+        return {
+            ...work,
+            state.local.expressions: result.table,
+            value: result.id,
+            frames.methods: work.frames.methods.pop().value
+        }
+    }
+
+    const list = match {
+        hint.isNotNull => {state, id: hint},
+        _ => construct({
+            state,
+            candidate: {
+                kind: Kind.List,
+                first: state.local.expressions.types[work.value],
+                second: 0,
+                label: "",
+                children: [],
+                fields: {names: [], types: []},
+                names: []
+            },
+            span: node.span
+        })
+    }
+
+    if (list.state.diagnostic.message.isNotEmpty) {
+        return {...work, state: list.state}
+    }
+
+    if (hint.isNull && containsCapability({
+        tables: {
+            base: list.state.types.context.base,
+            delta: list.state.types.delta
+        },
+        id: list.id
+    }).has_capability) {
+        return {
+            ...work,
+            state: {
+                ...list.state,
+                diagnostic: {
+                    code: "capability",
+                    message: "capability handles cannot be stored in lists",
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
+
+    const result = finishBinary({
+        state: list.state,
+        table: list.state.local.expressions,
+        type_id: list.id,
+        operator: BinaryOperator.ArrayFilled,
+        left: frame.target,
+        right: work.value,
+        span: node.span
+    })
+
+    return {
+        ...work,
+        state: result.state,
+        value: result.value,
+        frames.methods: work.frames.methods.pop().value
+    }
+}

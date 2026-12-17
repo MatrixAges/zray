@@ -1,4 +1,10 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    UnaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
 
 import stepSlot from "./step_slot"
 
@@ -78,7 +84,17 @@ export default function (in: Input): Output {
                             rhs_i < in.expressions.rhs.length &&
                             in.expressions.rhs[rhs_i].isZero
 
-                        if (empty_coll) {
+                        const fresh = match rk {
+                            ExpressionKind.Unary =>
+                                decodeUnaryOperator(in.expressions.rhs[rhs_i]) ==
+                                UnaryOperator.ArrayWithCapacity,
+                            ExpressionKind.Binary =>
+                                decodeBinaryOperator(in.expressions.rhs[rhs_i]) ==
+                                BinaryOperator.ArrayFilled,
+                            _ => false
+                        }
+
+                        if (empty_coll || fresh) {
                             s.done = true
                         } else {
                             const passthrough = match rk {

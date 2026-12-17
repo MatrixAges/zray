@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import os
+import platform
 import re
 import shlex
 import signal
@@ -62,6 +63,134 @@ def _iter_shell_scripts(cmd: list[str]) -> list[str]:
     return scripts
 
 
+def _is_darwin_arm64() -> bool:
+    return platform.system() == "Darwin" and platform.machine().lower() in {"arm64", "aarch64"}
+
+
+def _extract_zig_target(args: list[str]) -> str | None:
+    idx = 0
+    while idx < len(args):
+        tok = args[idx]
+        if tok in {"-target", "--target"}:
+            return args[idx + 1] if idx + 1 < len(args) else ""
+        if tok.startswith("-target="):
+            return tok.split("=", 1)[1]
+        if tok.startswith("--target="):
+            return tok.split("=", 1)[1]
+        idx += 1
+    return None
+
+
+def _is_host_darwin_arm64_target(target: str | None) -> bool:
+    if target is None:
+        return True
+    norm = target.strip().lower()
+    if not norm or norm == "native" or norm.startswith("native-"):
+        return True
+    parts = norm.split("-")
+    arch = parts[0]
+    if arch not in {"arm64", "aarch64"}:
+        return False
+    if len(parts) == 1:
+        return True
+    os_part = parts[1]
+    return os_part.startswith("macos") or os_part.startswith("darwin")
+
+
+def _check_darwin_arm64_no_llvm_direct(
+    cmd: list[str],
+    *,
+    max_rss_mb: float,
+    timeout: float,
+    allow_no_llvm_host: bool,
+) -> str | None:
+    if allow_no_llvm_host or not _is_darwin_arm64():
+        return None
+    if not cmd or _basename(cmd[0]) != "zig" or len(cmd) < 2:
+        return None
+    subcmd = cmd[1]
+    rest = cmd[2:]
+    if "-fno-llvm" not in rest:
+        return None
+    if not _is_host_darwin_arm64_target(_extract_zig_target(rest)):
+        return None
+    if subcmd == "test":
+        return (
+            "Blocked host 'zig test -fno-llvm' on Apple Silicon macOS: "
+            "Zig 0.17.1 self-hosted aarch64 Mach-O test linking can exhaust 60+ GB RAM/swap. "
+            "Use 'zig build-obj -fno-llvm', cross-target '-target x86_64-linux', "
+            "or pass '--allow-no-llvm-host' with strict '--max-rss-mb'."
+        )
+    if subcmd in {"build-exe", "run"}:
+        if 0 < max_rss_mb <= 2048.0 and timeout <= 30.0:
+            return None
+        return (
+            f"Blocked unbounded host 'zig {subcmd} -fno-llvm' on Apple Silicon macOS: "
+            "requires strict bounds ('--timeout <= 30 --max-rss-mb <= 2048'), "
+            "a cross-target, or explicit '--allow-no-llvm-host'."
+        )
+    return None
+
+
+def _check_darwin_arm64_no_llvm_shell(
+    script: str,
+    *,
+    max_rss_mb: float,
+    timeout: float,
+    allow_no_llvm_host: bool,
+) -> str | None:
+    if allow_no_llvm_host or not _is_darwin_arm64():
+        return None
+    for raw_seg in re.split(r"[;\n|]+|&&", script):
+        seg = raw_seg.strip()
+        if not seg:
+            continue
+        try:
+            tokens = shlex.split(seg)
+        except ValueError:
+            tokens = seg.split()
+        idx = 0
+        matched_token = False
+        while idx < len(tokens):
+            tok = tokens[idx]
+            if idx == 0 and ("=" in tok and not tok.startswith("-")):
+                idx += 1
+                continue
+            if _basename(tok) == "env":
+                idx += 1
+                continue
+            if _basename(tok) == "zig":
+                matched_token = True
+                err = _check_darwin_arm64_no_llvm_direct(
+                    tokens[idx:],
+                    max_rss_mb=max_rss_mb,
+                    timeout=timeout,
+                    allow_no_llvm_host=allow_no_llvm_host,
+                )
+                if err:
+                    return err
+                break
+            break
+        if not matched_token:
+            m = re.search(r"(?:^|\s)(?:[^\s/;]+/)?zig\s+(test|build-exe|run)\b", seg)
+            if m and re.search(r"(?:^|\s)-fno-llvm(?:\s|$)", seg):
+                subcmd = m.group(1)
+                if subcmd == "test":
+                    return (
+                        "Blocked host 'zig test -fno-llvm' on Apple Silicon macOS: "
+                        "Zig 0.17.1 self-hosted aarch64 Mach-O test linking can exhaust 60+ GB RAM/swap. "
+                        "Use 'zig build-obj -fno-llvm', cross-target '-target x86_64-linux', "
+                        "or pass '--allow-no-llvm-host' with strict '--max-rss-mb'."
+                    )
+                if not (0 < max_rss_mb <= 2048.0 and timeout <= 30.0):
+                    return (
+                        f"Blocked unbounded host 'zig {subcmd} -fno-llvm' on Apple Silicon macOS: "
+                        "requires strict bounds ('--timeout <= 30 --max-rss-mb <= 2048'), "
+                        "a cross-target, or explicit '--allow-no-llvm-host'."
+                    )
+    return None
+
+
 def _is_git_worktree_add(cmd: list[str]) -> bool:
     if not cmd or _basename(cmd[0]) != "git":
         return False
@@ -108,7 +237,13 @@ def _needs_build_lock(cmd: list[str]) -> bool:
     return False
 
 
-def _check_shell_script(script: str) -> str | None:
+def _check_shell_script(
+    script: str,
+    *,
+    max_rss_mb: float = 8192.0,
+    timeout: float = 300.0,
+    allow_no_llvm_host: bool = False,
+) -> str | None:
     if DEBUGGER_IN_SHELL_RE.search(script):
         return (
             "Blocked debugger/profiler invocation (lldb/gdb/debugserver/sample) in sandbox: "
@@ -128,10 +263,24 @@ def _check_shell_script(script: str) -> str | None:
                 "Blocked un-pruned find targeting .zig-cache/o or node_modules: "
                 "use git ls-files, rg, targeted paths, or explicit -maxdepth."
             )
+    err = _check_darwin_arm64_no_llvm_shell(
+        script,
+        max_rss_mb=max_rss_mb,
+        timeout=timeout,
+        allow_no_llvm_host=allow_no_llvm_host,
+    )
+    if err:
+        return err
     return None
 
 
-def validate_command(cmd: list[str]) -> str | None:
+def validate_command(
+    cmd: list[str],
+    *,
+    max_rss_mb: float = 8192.0,
+    timeout: float = 300.0,
+    allow_no_llvm_host: bool = False,
+) -> str | None:
     if not cmd:
         return "No command specified."
 
@@ -161,8 +310,22 @@ def validate_command(cmd: list[str]) -> str | None:
                 "use git ls-files, rg, targeted paths, or explicit -maxdepth."
             )
 
+    err = _check_darwin_arm64_no_llvm_direct(
+        cmd,
+        max_rss_mb=max_rss_mb,
+        timeout=timeout,
+        allow_no_llvm_host=allow_no_llvm_host,
+    )
+    if err:
+        return err
+
     for script in _iter_shell_scripts(cmd):
-        err = _check_shell_script(script)
+        err = _check_shell_script(
+            script,
+            max_rss_mb=max_rss_mb,
+            timeout=timeout,
+            allow_no_llvm_host=allow_no_llvm_host,
+        )
         if err:
             return err
 
@@ -192,22 +355,80 @@ def _pgid_rss_kb(pgid: int) -> int:
     return total
 
 
-def _kill_process_group(proc: subprocess.Popen[bytes]) -> None:
+def _parse_darwin_swap_used_mb(raw: str) -> float | None:
+    match = re.search(r"\bused\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([KMGTPE]?)(?:B)?\b", raw, re.IGNORECASE)
+    if not match:
+        return None
+    value = float(match.group(1))
+    unit = match.group(2).upper()
+    scale = {
+        "": 1.0,
+        "M": 1.0,
+        "K": 1.0 / 1024.0,
+        "G": 1024.0,
+        "T": 1024.0 * 1024.0,
+        "P": 1024.0 * 1024.0 * 1024.0,
+    }.get(unit)
+    if scale is None:
+        return None
+    return value * scale
+
+
+def _darwin_swap_used_mb() -> float | None:
+    if platform.system() != "Darwin":
+        return None
+    try:
+        out = subprocess.check_output(
+            ["sysctl", "-n", "vm.swapusage"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+    except Exception:
+        return None
+    return _parse_darwin_swap_used_mb(out)
+
+
+def _evaluate_memory_guard(
+    *,
+    pgid: int,
+    rss_mb: float,
+    max_rss_mb: float,
+    baseline_swap_mb: float | None,
+    current_swap_mb: float | None,
+    max_swap_growth_mb: float,
+) -> str | None:
+    if max_rss_mb > 0 and rss_mb > max_rss_mb:
+        return f"process group {pgid} exceeded max RSS {max_rss_mb:g} MB (observed {rss_mb:.1f} MB)"
+    if max_swap_growth_mb > 0 and baseline_swap_mb is not None and current_swap_mb is not None:
+        growth_mb = current_swap_mb - baseline_swap_mb
+        min_pgid_rss_mb = min(256.0, max(16.0, max_swap_growth_mb / 8.0))
+        if growth_mb > max_swap_growth_mb and rss_mb >= min_pgid_rss_mb:
+            return (
+                f"system swap grew by {growth_mb:.1f} MB "
+                f"(limit {max_swap_growth_mb:g} MB; swap {baseline_swap_mb:.1f} -> {current_swap_mb:.1f} MB, "
+                f"pgid RSS {rss_mb:.1f} MB)"
+            )
+    return None
+
+
+def _kill_process_group(proc: subprocess.Popen[bytes], *, immediate: bool = False) -> None:
     try:
         pgid = os.getpgid(proc.pid)
     except ProcessLookupError:
         return
 
-    try:
-        os.killpg(pgid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
+    if not immediate:
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
 
-    try:
-        proc.wait(timeout=3.0)
-        return
-    except subprocess.TimeoutExpired:
-        pass
+        try:
+            proc.wait(timeout=3.0)
+            return
+        except subprocess.TimeoutExpired:
+            pass
 
     try:
         os.killpg(pgid, signal.SIGKILL)
@@ -242,11 +463,19 @@ def _acquire_build_lock(lock_path: str, lock_timeout: float) -> TextIO | None:
 
 
 def _default_max_rss_mb() -> float:
-    raw = os.environ.get("ZXC_MAX_RSS_MB", "12288").strip()
+    raw = os.environ.get("ZXC_MAX_RSS_MB", "8192").strip()
     try:
         return float(raw)
     except ValueError:
-        return 12288.0
+        return 8192.0
+
+
+def _default_max_swap_growth_mb() -> float:
+    raw = os.environ.get("ZXC_MAX_SWAP_GROWTH_MB", "2048").strip()
+    try:
+        return float(raw)
+    except ValueError:
+        return 2048.0
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -298,7 +527,18 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--max-rss-mb",
         type=float,
         default=_default_max_rss_mb(),
-        help="Kill child process group if total RSS exceeds this limit in MB (default: 12288; 0 disables).",
+        help="Kill child process group if total RSS exceeds this limit in MB (default: 8192; 0 disables).",
+    )
+    parser.add_argument(
+        "--max-swap-growth-mb",
+        type=float,
+        default=_default_max_swap_growth_mb(),
+        help="Kill child process group on macOS if system swap grows by more than this MB while running (default: 2048; 0 disables).",
+    )
+    parser.add_argument(
+        "--allow-no-llvm-host",
+        action="store_true",
+        help="Allow Apple Silicon host zig test/build-exe/run -fno-llvm commands (normally blocked due to Zig 0.17.1 OOM/swap bug).",
     )
     parser.add_argument(
         "command",
@@ -320,8 +560,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.max_rss_mb < 0:
         sys.stderr.write("[run_bounded] ERROR: --max-rss-mb must be >= 0\n")
         return 2
+    if args.max_swap_growth_mb < 0:
+        sys.stderr.write("[run_bounded] ERROR: --max-swap-growth-mb must be >= 0\n")
+        return 2
 
-    violation = validate_command(args.command)
+    violation = validate_command(
+        args.command,
+        max_rss_mb=args.max_rss_mb,
+        timeout=args.timeout,
+        allow_no_llvm_host=args.allow_no_llvm_host,
+    )
     if violation:
         sys.stderr.write(f"[run_bounded] BLOCKED: {violation}\n")
         return 2
@@ -359,8 +607,9 @@ def main(argv: list[str] | None = None) -> int:
 
     rendered = " ".join(shlex.quote(part) for part in args.command)
     stop_event = threading.Event()
-    oom_state: dict[str, float | None] = {"rss_mb": None}
+    oom_state: dict[str, str | None] = {"reason": None}
     watchdog_thread: threading.Thread | None = None
+    baseline_swap_mb = _darwin_swap_used_mb() if args.max_swap_growth_mb > 0 else None
 
     try:
         proc = subprocess.Popen(
@@ -379,29 +628,37 @@ def main(argv: list[str] | None = None) -> int:
         prev_term = signal.signal(signal.SIGTERM, _handle_signal)
         prev_hup = signal.signal(signal.SIGHUP, _handle_signal)
 
-        if args.max_rss_mb > 0:
-            poll_interval = 0.2 if args.max_rss_mb <= 256.0 else 0.5
+        if args.max_rss_mb > 0 or args.max_swap_growth_mb > 0:
+            poll_interval = 0.2 if (0 < args.max_rss_mb <= 256.0) else 0.25
             pgid = proc.pid
 
-            def _watch_rss() -> None:
+            def _watch_memory() -> None:
                 while not stop_event.wait(poll_interval):
                     if proc.poll() is not None:
                         return
                     rss_mb = _pgid_rss_kb(pgid) / 1024.0
-                    if rss_mb > args.max_rss_mb:
-                        oom_state["rss_mb"] = rss_mb
-                        _kill_process_group(proc)
+                    current_swap_mb = _darwin_swap_used_mb() if baseline_swap_mb is not None else None
+                    reason = _evaluate_memory_guard(
+                        pgid=pgid,
+                        rss_mb=rss_mb,
+                        max_rss_mb=args.max_rss_mb,
+                        baseline_swap_mb=baseline_swap_mb,
+                        current_swap_mb=current_swap_mb,
+                        max_swap_growth_mb=args.max_swap_growth_mb,
+                    )
+                    if reason is not None:
+                        oom_state["reason"] = reason
+                        _kill_process_group(proc, immediate=True)
                         return
 
-            watchdog_thread = threading.Thread(target=_watch_rss, name="rss-watchdog", daemon=True)
+            watchdog_thread = threading.Thread(target=_watch_memory, name="memory-watchdog", daemon=True)
             watchdog_thread.start()
 
         try:
             rc = proc.wait(timeout=args.timeout)
-            if oom_state["rss_mb"] is not None:
+            if oom_state["reason"] is not None:
                 sys.stderr.write(
-                    f"[run_bounded] OOM_GUARD: process group {proc.pid} exceeded max RSS "
-                    f"{args.max_rss_mb:g} MB (observed {oom_state['rss_mb']:.1f} MB); "
+                    f"[run_bounded] OOM_GUARD: {oom_state['reason']}; "
                     f"killed process group: {rendered}\n"
                 )
                 return 137
@@ -410,10 +667,9 @@ def main(argv: list[str] | None = None) -> int:
             pgid = proc.pid
             stop_event.set()
             _kill_process_group(proc)
-            if oom_state["rss_mb"] is not None:
+            if oom_state["reason"] is not None:
                 sys.stderr.write(
-                    f"[run_bounded] OOM_GUARD: process group {pgid} exceeded max RSS "
-                    f"{args.max_rss_mb:g} MB (observed {oom_state['rss_mb']:.1f} MB); "
+                    f"[run_bounded] OOM_GUARD: {oom_state['reason']}; "
                     f"killed process group: {rendered}\n"
                 )
                 return 137

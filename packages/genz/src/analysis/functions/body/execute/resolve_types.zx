@@ -22,6 +22,7 @@ export type Input = Function.Pick(
     "public_value",
     "thread"
 ) & {
+    abi_state: bool,
     state_active?: bool,
     borrow_input: bool
 }
@@ -71,6 +72,28 @@ export default function (in: Input): Output {
         return {
             input_type: base,
             output_type: base + 1
+        }
+    }
+
+    if (in.abi_state) {
+        const base_input_type =
+            host.materializeType(in.frame, in.input_id, StoredType.AbiType)
+
+        const input_type = match {
+            in.borrow_input => wrapConstPointer({
+                writer: in.writer,
+                value: base_input_type
+            }),
+            _ => base_input_type
+        }
+
+        return {
+            input_type,
+            output_type: host.materializeType(
+                in.frame,
+                in.output_id,
+                StoredType.AbiType
+            )
         }
     }
 

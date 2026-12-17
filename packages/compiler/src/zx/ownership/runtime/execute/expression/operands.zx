@@ -1,5 +1,6 @@
 import decodeOptional from "core/expression_table/decode/optional"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnary from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import { uniform } from "@/zx/ownership/facts"
 import { widenOptional as optionalId } from "@/zx/ownership/ir"
@@ -191,10 +192,15 @@ export default function (in: Input): Output {
     if (condition_2) {
         const child: u64 = in.machine.program.expressions.lhs[in.payload]
 
+        const array = in.kind == ExpressionKind.Unary &&
+            decodeUnary(in.machine.program.expressions.rhs[in.payload]) ==
+            UnaryOperator.ArrayWithCapacity
+
         const work = push({
             work: in.machine.work,
             frame: {
                 action: match {
+                    array => WorkAction.ArrayResult,
                     in.kind == ExpressionKind.AwaitTask => WorkAction.Borrowed,
                     _ => WorkAction.Copy
                 },

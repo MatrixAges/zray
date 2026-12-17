@@ -1,5 +1,12 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    CollectionKind,
+    BinaryOperator,
+    UnaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -38,6 +45,12 @@ export default function (in: Input): Output {
                     CollectionKind.SetDelete => true,
                     _ => false
                 }
+            } else if (kind == ExpressionKind.Unary) {
+                state.found = decodeUnaryOperator(expressions.rhs[row]) ==
+                    UnaryOperator.ArrayWithCapacity
+            } else if (kind == ExpressionKind.Binary) {
+                state.found = decodeBinaryOperator(expressions.rhs[row]) ==
+                    BinaryOperator.ArrayFilled
             } else if (kind == ExpressionKind.Map) {
                 state.found = expressions.rhs[row].isNotZero
             } else if (kind == ExpressionKind.Call) {

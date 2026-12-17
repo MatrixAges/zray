@@ -1,6 +1,7 @@
 import strings from "std:string"
+import decodeBinary from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
-import { ExpressionKind } from "core/expression_table/kinds"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -173,6 +174,38 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Binary) {
+        const expressions = in.machine.program.expressions
+        const first: u64 = expressions.lhs[in.payload]
+
+        if (decodeBinary(expressions.rhs[in.payload]) == BinaryOperator.ArrayFilled) {
+            const result = push({
+                work: in.machine.work,
+                frame: {...in.frame, action: WorkAction.ArrayResult}
+            })
+
+            const fill = push({
+                work: result,
+                frame: {
+                    ...in.frame,
+                    action: WorkAction.Aggregate,
+                    subject: expressions.extra[first + 1]
+                }
+            })
+
+            return {
+                ...in.machine,
+                work: push({
+                    work: fill,
+                    frame: {
+                        action: WorkAction.Value,
+                        subject: expressions.extra[first],
+                        moving: false,
+                        index: 0
+                    }
+                })
+            }
+        }
+
         const work = push({
             work: in.machine.work,
             frame: {
@@ -189,9 +222,7 @@ export default function (in: Input): Output {
                 work: work,
                 frame: {
                     action: WorkAction.Value,
-                    subject:
-                        in.machine.program.expressions
-                        .extra[in.machine.program.expressions.lhs[in.payload]],
+                    subject: expressions.extra[first],
                     moving: in.container && in.frame.moving,
                     index: 0
                 }

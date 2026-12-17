@@ -190,7 +190,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         }
 
         if (outcome.open_value) |value| {
-            try value_scope.open(self, value.mode);
+            try value_scope.open(self, value.mode, value.abi_state);
             if (value.reset) @import("context.zig").reset(self, .Body);
 
             self.borrow_input = value.borrow_input;
@@ -294,13 +294,21 @@ pub const Value = struct {
     const Scope = struct {
         representation: @typeInfo(@typeInfo(@TypeOf(state.enter)).@"fn".return_type.?).error_union.payload = null,
         output: ?state.Scope.Frame(.Value) = null,
-        fn open(self: *Scope, lowering: *Lower, mode: anytype) Error!void {
+        prior_abi_state: bool = false,
+        has_abi_state: bool = false,
+        fn open(self: *Scope, lowering: *Lower, mode: anytype, abi_state: bool) Error!void {
+            self.prior_abi_state = lowering.abi_state;
+            self.has_abi_state = true;
+            lowering.abi_state = abi_state;
+
             if (mode.enter) self.representation = try state.enter(lowering);
             if (mode.bind_input) try lowering.state_symbols.put(lowering.allocator, argument, {});
 
             self.output = state.Scope.activate(lowering, .Value, .{ .value_output = mode.value_output });
         }
         fn close(self: *const Scope, lowering: *Lower) void {
+            if (self.has_abi_state) lowering.abi_state = self.prior_abi_state;
+
             if (self.output) |saved| {
                 saved.restore();
 

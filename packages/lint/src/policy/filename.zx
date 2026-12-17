@@ -7,6 +7,7 @@ export type Input = u8[]
 export type Output = {
     base: u8[],
     rx: bool,
+    std_source: bool,
     declaration: bool,
     regular: bool,
     is_index: bool,
@@ -59,6 +60,9 @@ export default function (in: Input): Output {
     return {
         base,
         rx,
+        std_source: bytes.startsWithText(path, 0, "std/src/") ||
+            bytes.startsWithText(path, 0, "packages/std/src/") ||
+            bytes.indexOfText(path, 0, "/packages/std/src/").isNotNull,
         declaration,
         regular,
         is_index: bytes.equals(base, "index.zx"),

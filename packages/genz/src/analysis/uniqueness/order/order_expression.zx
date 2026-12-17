@@ -1,5 +1,6 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
-import { ExpressionKind } from "core/expression_table/kinds"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import { collections, control } from "./expression"
 import { Action, Role } from "./model"
@@ -75,7 +76,10 @@ export default function (in: Input): Output {
                 action: Action.Operand,
                 first: in.id,
                 second: table.extra[extra_pos + 1],
-                role: Role.observe
+                role: match decodeBinaryOperator(table.rhs[payload]) {
+                    BinaryOperator.ArrayFilled => Role.use,
+                    _ => Role.observe
+                }
             }),
             second: push({
                 action: Action.Operand,

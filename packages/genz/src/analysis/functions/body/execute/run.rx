@@ -20,8 +20,16 @@
         <Return value={$ctx.resume} />
     </If>
 
+    <Call fn="uses_capacity" in={$in.source.placement.expressions} />
+
     <If on={$in.source.aggregate}>
-        <Call fn="value_mode_request" in={$in.source} />
+        <Call
+            fn="value_mode_request"
+            in={{
+                source: $in.source,
+                force_state: $ctx.uses_capacity
+            }}
+        />
 
         <Call module="../../value_mode/plan" />
 
@@ -40,6 +48,7 @@
                     value: $ctx.plan.value_output,
                     state_active: $ctx.plan.enter || $in.source.state_active,
                     borrow_input: $ctx.borrow_check,
+                    abi_state: false,
                     stmt: null,
                     effects: {
                         uses_context: false,
@@ -54,6 +63,67 @@
                 },
                 open_value: {
                     mode: $ctx.plan,
+                    abi_state: false,
+                    reset: !$in.source.prototype_only,
+                    borrow_input: $ctx.borrow_check
+                }
+            }}
+        />
+    </If>
+
+    <If
+        on={(
+            - $ctx.uses_capacity
+            - and !$in.source.prototype_only
+            - and !$in.source.thread
+            - and $in.source.adapter.isNull
+        )}
+    >
+        <Call
+            fn="value_mode_request"
+            in={{
+                source: $in.source,
+                force_state: true
+            }}
+        />
+
+        <Call module="../../value_mode/plan" />
+
+        <Call
+            fn="borrow_check"
+            in={{
+                source: $in.source,
+                state_active: $in.source.state_active
+            }}
+        />
+
+        <Return
+            value={{
+                state: {
+                    stage: Phase.Stage.Prepare,
+                    value: $ctx.plan.value_output,
+                    state_active: true,
+                    borrow_input: $ctx.borrow_check,
+                    abi_state: true,
+                    stmt: null,
+                    effects: {
+                        uses_context: false,
+                        uses_parallel: false,
+                        uses_io: false
+                    },
+                    statements: 0,
+                    contract_index: 0,
+                    contract_spans: [],
+                    guards: 0,
+                    prelude: 0
+                },
+                open_value: {
+                    mode: {
+                        enter: true,
+                        bind_input: false,
+                        value_output: $ctx.plan.value_output
+                    },
+                    abi_state: true,
                     reset: !$in.source.prototype_only,
                     borrow_input: $ctx.borrow_check
                 }
@@ -74,6 +144,7 @@
         in={{
             source: $in.source,
             value: $in.source.value,
+            abi_state: false,
             state_active: $in.source.state_active,
             borrow_input: $ctx.borrow_check
         }}

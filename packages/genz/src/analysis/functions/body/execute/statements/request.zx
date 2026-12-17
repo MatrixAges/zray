@@ -13,6 +13,7 @@ import type { StatementsSync } from "../phase"
 
 export type Input = {
     source: Body,
+    abi_state: bool,
     statements: StatementsSource,
     sync: StatementsSync,
     prior?: StmtOutcome,
@@ -51,6 +52,7 @@ export default function (in: Input): Output {
             symbol_types: statements.symbol_types,
             value_output: source.value,
             state_active: statements.state_active,
+            abi_state: in.abi_state,
             public_value_output: source.public_value,
             thread: source.thread,
             locals: {

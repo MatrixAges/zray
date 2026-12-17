@@ -60,6 +60,9 @@ pub const CollectionKind = if (Layouts != void) Layouts.CollectionKind else enum
     SetHas,
     SetDelete,
     Append,
+    AppendAssumeCapacity,
+    AppendSliceAssumeCapacity,
+    AssumeCapacitySlice,
 };
 
 pub const TransformKind = if (Layouts != void) Layouts.TransformKind else enum {
@@ -113,6 +116,7 @@ pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     VecReduceOr,
     VecReduceAnd,
     VecReduceAdd,
+    ArrayWithCapacity,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -145,6 +149,7 @@ pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum
     VecLe,
     VecGt,
     VecGe,
+    ArrayFilled,
 };
 
 pub const Table = struct {
@@ -257,7 +262,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.VecReduceAdd)) return false;
+                    if (rhs > @backingInt(UnaryOperator.ArrayWithCapacity)) return false;
 
                     continue;
                 },
@@ -284,8 +289,8 @@ pub const Validation = struct {
             const end = extra_cursor + @as(usize, @intCast(words));
 
             switch (kind) {
-                .Binary => if (rhs > @backingInt(BinaryOperator.VecGe)) return false,
-                .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.Append)) return false,
+                .Binary => if (rhs > @backingInt(BinaryOperator.ArrayFilled)) return false,
+                .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.AssumeCapacitySlice)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
                 .Iteration => if (rhs > 1) return false,
                 .Scope => for (table.extra[end - rhs .. end]) |borrow| {

@@ -85,6 +85,15 @@ export default function (in: Input): Output {
                 true,
                 null
             ),
+        context.state_active && context.abi_state =>
+            convertStateValue(
+                context.writer,
+                context.output_type,
+                owned.root,
+                StateValueMode.Layout,
+                true,
+                null
+            ),
         _ => {
             root: owned.root,
             parts: [],

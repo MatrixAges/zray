@@ -35,6 +35,8 @@ export default function (in: Input): Output {
 
     const growing = match in.operation {
         CollectionKind.Push => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.AppendAssumeCapacity => true,
         CollectionKind.Append => true,
         CollectionKind.Concat => true,
         _ => false
@@ -49,6 +51,7 @@ export default function (in: Input): Output {
     }
 
     return match in.operation {
+        CollectionKind.AssumeCapacitySlice => in.target.unique ? in_place_flag : no_flags,
         CollectionKind.Slice => no_flags,
         CollectionKind.MapGet => no_flags,
         CollectionKind.MapHas => no_flags,

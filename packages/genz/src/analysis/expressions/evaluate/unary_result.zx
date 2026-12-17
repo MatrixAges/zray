@@ -6,6 +6,7 @@ import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
 
 import emitUnary from "../../operators/unary"
 import emitBorrowed from "../../state/list/emit/emit_borrowed"
+import allocateArray from "./allocate_array"
 import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
 import vector from "./vector_unary"
@@ -21,6 +22,14 @@ export type Input = Unary.Omit("operand") & {
 export type Output = u32
 
 export default function (in: Input): Output {
+    if (in.array.isNotNull) {
+        return allocateArray({
+            ...in.pick("frame", "writer"),
+            layout: in.array,
+            size: in.value
+        })
+    }
+
     if (in.operator == UnaryOperator.Copy) {
         return copyResult(in)
     }

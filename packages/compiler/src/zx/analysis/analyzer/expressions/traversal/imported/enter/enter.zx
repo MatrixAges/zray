@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -8,9 +9,9 @@ import {
     isHookName
 } from "@/zx/analysis/analyzer/capability"
 import checkHookContext from "@/zx/analysis/analyzer/capability/hook/check_hook_context"
+import items from "@/zx/analysis/analyzer/expressions/items"
 import { read as readBinding } from "@/zx/analysis/analyzer/imports"
 
-import items from "../../../items"
 import intrinsic from "../../utilities/enter"
 import { native_arity_message, tuple_arity_message, input_arity_message } from "../const"
 import invalid from "../invalid"
@@ -86,6 +87,15 @@ export default function (in: Input): Output {
     const external_slot = match {
         self_call || in_extra => null,
         _ => work.functions.externals[fn_row]
+    }
+
+    if (external_slot.isNotNull && restrictedEncoding(work, external_slot)) {
+        return fail(work, {
+            code: "capability",
+            message: "std:encoding.trustValidatedUtf8Slice is internal to std/src/",
+            start: node.span.start,
+            end: node.span.end
+        })
     }
 
     const native_tuple =
@@ -247,4 +257,29 @@ function allStorePathsBound(
         },
         return: cur => cur.ok
     })
+}
+
+function restrictedEncoding(work: Work, slot: u64): bool {
+    const external = work.functions.external
+    const members = external.members[slot]
+
+    if (members[members.length - 1] != "trustValidatedUtf8Slice") {
+        return false
+    }
+
+    const module_id = external.modules[slot]
+
+    if (work.native_modules.specifiers[module_id] != "std:encoding") {
+        return false
+    }
+
+    const name = work.source.file_name.orEmpty
+    const slash: u8 = '/'
+    const path = name.bytes.map(ch => ch == '\\' ? slash : ch).value
+
+    const standard = bytes.startsWithText(path, 0, "std/src/") ||
+        bytes.startsWithText(path, 0, "packages/std/src/") ||
+        bytes.indexOfText(path, 0, "/packages/std/src/").isNotNull
+
+    return !standard || bytes.indexOfText(path, 0, "/../").isNotNull
 }

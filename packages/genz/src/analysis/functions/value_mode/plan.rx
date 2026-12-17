@@ -18,13 +18,14 @@
             first: $in.first,
             output_type: $in.output_type,
             unrepresented_state:
-                $ctx.function_layout.enter && !$ctx.function_layout.represented_output
+                ($ctx.function_layout.enter || $in.force_state) &&
+                !$ctx.function_layout.represented_output
         }}
     />
 
     <Return
         value={{
-            enter: $ctx.function_layout.enter,
+            enter: $ctx.function_layout.enter || $in.force_state,
             bind_input:
                 ($ctx.function_layout.enter || $in.state_active) && !$in.public_value,
             value_output: $ctx.representation

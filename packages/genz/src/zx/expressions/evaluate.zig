@@ -343,6 +343,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         .state = zx.facade.ref(@FieldType(References, "state"), &state_view),
         .active = self.state_active,
         .public_value_output = self.public_value_output,
+        .abi_state = self.abi_state,
         .thread = self.thread_state,
         .borrow_input = self.borrow_input,
         .borrowed_symbols = self.borrowed_symbols,

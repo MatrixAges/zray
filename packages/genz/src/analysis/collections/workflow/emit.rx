@@ -4,6 +4,16 @@
     <Args in={Emission.Input} out={Emission.Output} />
 
     <If
+        on={$in.kind == Emission.CollectionKind.AppendAssumeCapacity ||
+            $in.kind == Emission.CollectionKind.AppendSliceAssumeCapacity ||
+            $in.kind == Emission.CollectionKind.AssumeCapacitySlice}
+    >
+        <Call fn="assume_capacity" in={$in} />
+
+        <Return value={$ctx.assume_capacity} />
+    </If>
+
+    <If
         on={$in.kind == Emission.CollectionKind.Push ||
             $in.kind == Emission.CollectionKind.Append ||
             $in.kind == Emission.CollectionKind.Concat}

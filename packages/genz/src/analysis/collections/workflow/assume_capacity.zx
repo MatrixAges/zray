@@ -1,0 +1,306 @@
+import { CollectionKind } from "core/expression_table/kinds"
+
+import { assignment, bind, branch, copyValue, evaluate } from "@/ast/body"
+import {
+    binary,
+    builtin,
+    field,
+    initialize,
+    integer,
+    primitive,
+    slice,
+    standard,
+    subscript,
+    text
+} from "@/ast/context"
+import { empty } from "@/ast/fields"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { head } from "../../state/list"
+import { cap_field, len_field, ptr_field } from "../../types/state"
+
+import type { Body, StateBody } from "@/ast/body"
+import type { Node, State } from "@/ast/context"
+import type { Input as Request, Output as Result } from "./emission"
+
+export type Input = Request
+
+export type Output = Result
+
+export type Tail = {
+    ptr: u32,
+    end: u32,
+    count: u32
+}
+
+export default function (in: Input): Output {
+    const context = initialize(in.bases)
+
+    const body: Body = {
+        tags: [],
+        offsets: []
+    }
+
+    const truncate = in.kind == CollectionKind.AssumeCapacitySlice
+    const single = in.kind == CollectionKind.AppendAssumeCapacity
+    const writable = truncate ? in.in_place : in.frontier
+
+    const missing_capacity = !truncate && !in.selected
+
+    if (!writable || missing_capacity) {
+        const message = text({
+            state: context,
+            kind: ExpressionsKind.String,
+            value: "error[ownership-conflict]: expected unique list storage".bytes
+        })
+
+        const failure = builtin({
+            state: message.state,
+            name: F.CompileError,
+            arguments: [message.id]
+        })
+
+        return {
+            state: {
+                context: failure.state,
+                body
+            },
+            fields: empty({}),
+            root: failure.id,
+            serial: failure.state.serial,
+            uses_allocator: false,
+            valid: failure.state.valid
+        }
+    }
+
+    const amount = match {
+        truncate => size(context, in.first),
+        single => integer({
+            state: context,
+            value: 1
+        }),
+        _ => field({
+            state: context,
+            target: in.first,
+            name: len_field.bytes
+        })
+    }
+
+    const count = bind({
+        state: {
+            context: amount.state,
+            body
+        },
+        value: amount.id
+    })
+
+    const cap = match {
+        in.selected => field({
+            state: count.state.context,
+            target: in.value,
+            name: cap_field.bytes
+        }),
+        _ => ({
+            state: count.state.context,
+            id: in.length
+        })
+    }
+
+    const available = match {
+        truncate || single => cap,
+        _ => binary({
+            state: cap.state,
+            operator: B.Subtract,
+            left: cap.id,
+            right: in.length
+        })
+    }
+
+    const valid = binary({
+        state: available.state,
+        operator: single ? B.Less : B.LessEqual,
+        left: single ? in.length : count.id,
+        right: truncate ? in.length : available.id
+    })
+
+    const check = standard({
+        state: valid.state,
+        path: [
+            "debug",
+            "assert"
+        ],
+        arguments: [valid.id],
+        fallible: false
+    })
+
+    const checked = evaluate({
+        state: {
+            context: check.state,
+            body: count.state.body
+        },
+        value: check.id,
+        discard: false
+    })
+
+    if (!in.selected) {
+        const prefix = slice({
+            state: checked.context,
+            target: in.items,
+            end: count.id
+        })
+
+        return {
+            state: {
+                context: prefix.state,
+                body: checked.body
+            },
+            fields: empty({}),
+            root: prefix.id,
+            serial: prefix.state.serial,
+            uses_allocator: false,
+            valid: prefix.state.valid
+        }
+    }
+
+    const ptr = field({
+        state: checked.context,
+        target: in.value,
+        name: ptr_field.bytes
+    })
+
+    const length = match {
+        truncate => ({
+            state: ptr.state,
+            id: count.id
+        }),
+        _ => binary({
+            state: ptr.state,
+            operator: B.Add,
+            left: in.length,
+            right: count.id
+        })
+    }
+
+    const state = {
+        context: length.state,
+        body: checked.body
+    }
+
+    const written = match {
+        truncate => state,
+        single => write(state, ptr.id, in),
+        _ => appendSlice(state, in, {
+            ptr: ptr.id,
+            end: length.id,
+            count: count.id
+        })
+    }
+
+    const result = head({
+        context: written.context,
+        fields: empty({}),
+        first: in.bases.field_base,
+        layout: in.layout,
+        ptr: ptr.id,
+        len: length.id,
+        cap: cap.id
+    })
+
+    return {
+        state: {
+            context: result.context,
+            body: written.body
+        },
+        fields: result.fields,
+        root: result.root,
+        serial: result.context.serial,
+        uses_allocator: false,
+        valid: result.context.valid
+    }
+}
+
+function size(state: State, value: u32): Node {
+    const target = primitive({
+        state,
+        value: P.Usize
+    })
+
+    const cast = builtin({
+        state: target.state,
+        name: F.IntCast,
+        arguments: [value]
+    })
+
+    return builtin({
+        state: cast.state,
+        name: F.As,
+        arguments: [
+            target.id,
+            cast.id
+        ]
+    })
+}
+
+function write(state: StateBody, ptr: u32, request: Request): StateBody {
+    const slot = subscript({
+        state: state.context,
+        target: ptr,
+        index: request.length
+    })
+
+    return assignment({
+        state: {
+            context: slot.state,
+            body: state.body
+        },
+        target: slot.id,
+        value: request.first
+    })
+}
+
+function appendSlice(state: StateBody, request: Request, range: Tail): StateBody {
+    const zero = integer({
+        state: state.context,
+        value: 0
+    })
+
+    const nonempty = binary({
+        state: zero.state,
+        operator: B.NotEqual,
+        left: range.count,
+        right: zero.id
+    })
+
+    const tail = slice({
+        state: nonempty.state,
+        target: range.ptr,
+        start: request.length,
+        end: range.end
+    })
+
+    const copied = copyValue({
+        state: {
+            context: tail.state,
+            body: {
+                tags: [],
+                offsets: []
+            }
+        },
+        target: tail.id,
+        source: request.first
+    })
+
+    return branch({
+        state: {
+            context: copied.context,
+            body: state.body
+        },
+        condition: nonempty.id,
+        yes: copied.body
+    })
+}

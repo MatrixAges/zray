@@ -1,0 +1,86 @@
+import { scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { payload } from "@/zx/analysis/analyzer/types"
+
+import { Action, Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+
+    const method = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: node.first
+    })
+
+    const hint = payload({
+        types: in.state.types,
+        expected: in.expected
+    })
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const filled = method.text == "filled"
+    const unknown = !filled && method.text != "withCapacity"
+
+    const message = match {
+        unknown => "unknown Array operation",
+        filled && node.count != 2 => "Array.filled requires a length and a value",
+        !filled && node.count != 1 => "Array.withCapacity requires one argument",
+        !filled && hint.isNull => "Array.withCapacity requires a list target type",
+        hint.isNotNull && row({tables, id: hint}).kind != Kind.List =>
+            "Array constructor requires a list target type",
+        _ => ""
+    }
+
+    if (message.isNotEmpty) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: unknown ? "name" : "type_mismatch",
+                message,
+                start: method.start,
+                end: method.end
+            }
+        }
+    }
+
+    if (hint.isNotNull && containsCapability({tables, id: hint}).has_capability) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "capability",
+                message: "capability handles cannot be stored in lists",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    return {
+        ...in,
+        node: in.source.tree.extra_data[node.head],
+        expected: scalar_u64,
+        phase: Phase.Evaluate,
+        frames.actions: in.frames.actions.push(Action.ArrayLength).value,
+        frames.methods: in.frames.methods.push({
+            node: in.node,
+            expected: hint,
+            target: 0
+        }).value
+    }
+}

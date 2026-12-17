@@ -1,13 +1,15 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
-import { UnaryOperator } from "core/expression_table/kinds"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 import { kind_vector } from "core/type_table/const"
 
+import { materializeType } from "../../state/elements"
 import selectListType from "../../state/list/emit/select_type"
 
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
+import type { ArrayLayout } from "./allocate_array"
 import type { Input as Binary } from "./binary/model"
 import type { Expressions } from "./state/model"
 
@@ -22,6 +24,7 @@ export type Input = {
     shared: bool,
     scratch?: bool,
     state_active: bool,
+    element_storage: bool[],
     represented: bool[]
 }
 
@@ -32,6 +35,7 @@ export type Unary = {
     operand: u32,
     type_id: u32,
     type_expr: u32,
+    array?: ArrayLayout,
     wrap_bytes: bool,
     vector: bool,
     lanes: u32,
@@ -49,6 +53,32 @@ export type Output = {
 export default function (in: Input): Output {
     const { frame, writer, expressions, types, id } = in
 
+    const type_id = expressions.types[id]
+
+    const creates_array = match {
+        in.binary =>
+            decodeBinaryOperator(expressions.rhs[id]) == BinaryOperator.ArrayFilled,
+        _ => decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.ArrayWithCapacity
+    }
+
+    const array: ArrayLayout? = match {
+        creates_array => {
+            type_id,
+            selected: in.state_active && in.represented[type_id],
+            element: materializeType({
+                frame,
+                source: {
+                    types,
+                    active: in.state_active,
+                    selected: in.represented,
+                    element_storage: in.element_storage
+                },
+                list: type_id
+            })
+        },
+        _ => null
+    }
+
     if (in.binary) {
         const base: u64 = expressions.lhs[id]
 
@@ -56,6 +86,7 @@ export default function (in: Input): Output {
             binary: {
                 frame,
                 writer,
+                array,
                 expressions: expressions.pick("kinds", "types"),
                 types,
                 operator: decodeBinaryOperator(expressions.rhs[id]),
@@ -67,7 +98,6 @@ export default function (in: Input): Output {
     }
 
     const operator = decodeUnaryOperator(expressions.rhs[id])
-    const type_id = expressions.types[id]
 
     const wrap_bytes =
         operator == UnaryOperator.StringBytes &&
@@ -82,6 +112,7 @@ export default function (in: Input): Output {
         unary: {
             frame,
             writer,
+            array,
             operator,
             operand: expressions.lhs[id],
             type_id,

@@ -1,7 +1,76 @@
 <Module>
     <Type from="model" as="Binary" />
+    <Type from="@/analysis/state/elements/execute_model" as="Element" />
 
     <Args in={Binary.Resolved} out={Binary.Output} />
+
+    <If on={$in.source.array.isNotNull && $in.conversion.isNotNull}>
+        <Call
+            module="@/analysis/collections/workflow/bind_operand"
+            in={{
+                ...$in.source.pick("frame", "writer"),
+                spans: {
+                    parts: [],
+                    last: 0
+                },
+                value: $in.left
+            }}
+        />
+
+        <Call
+            fn="@/analysis/aggregate/execute/publish_operand"
+            in={{
+                ...$in.source.pick("frame", "writer"),
+                value: $in.right
+            }}
+        />
+
+        <Call
+            module="@/analysis/state/elements/execute"
+            in={{
+                source: $in.conversion,
+                list: $in.source.array.type_id,
+                operation: Element.Operation.Write,
+                active: $in.source.array.selected,
+                used: false,
+                value: $ctx.publish_operand.root,
+                name: []
+            }}
+        />
+
+        <Call
+            fn="@/analysis/collections/workflow/append_spans"
+            in={[
+                $ctx.bind_operand.spans,
+                [
+                    $ctx.publish_operand.span,
+                    $ctx.execute.binding,
+                    $ctx.execute.body
+                ]
+            ]}
+        />
+
+        <Call
+            fn="../allocate_array"
+            in={{
+                ...$in.source.pick("frame", "writer"),
+                layout: $in.source.array,
+                size: $ctx.bind_operand.root,
+                fill: $ctx.execute.root
+            }}
+        />
+
+        <Call
+            module="@/analysis/collections/workflow/finish_block"
+            in={{
+                ...$in.source.pick("frame", "writer"),
+                spans: $ctx.append_spans,
+                value: $ctx.allocate_array
+            }}
+        />
+
+        <Return value={$ctx.finish_block} />
+    </If>
 
     <Call fn="operand_type" in={$in.source} />
 

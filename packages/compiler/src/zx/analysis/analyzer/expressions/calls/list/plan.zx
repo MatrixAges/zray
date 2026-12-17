@@ -60,24 +60,20 @@ export default function (in: Input): Output {
         method_slice => CollectionKind.Slice,
         method_concat => CollectionKind.Concat,
         method_concat_text => CollectionKind.Concat,
+        "appendAssumeCapacity" => CollectionKind.AppendAssumeCapacity,
+        "appendSliceAssumeCapacity" => CollectionKind.AppendSliceAssumeCapacity,
+        "assumeCapacitySlice" => CollectionKind.AssumeCapacitySlice,
         method_append => CollectionKind.Append,
         _ => CollectionKind.Push,
     }
 
     const known =
         (
-            - text
-            - or replacement
+            - replacement
             - or last_nth
             - or search
+            - or kind != CollectionKind.Push
             - or in.name == method_push
-            - or in.name == method_append
-            - or in.name == method_pop
-            - or in.name == method_sort
-            - or in.name == method_reverse
-            - or in.name == method_splice
-            - or in.name == method_slice
-            - or in.name == method_concat
         )
 
     const slice_range = kind == CollectionKind.Slice &&
@@ -92,7 +88,9 @@ export default function (in: Input): Output {
         ],
         last_nth => [type_id_u64],
         search => [in.element],
-        push_like => [in.element],
+        push_like || kind == CollectionKind.AppendAssumeCapacity => [in.element],
+        kind == CollectionKind.AppendSliceAssumeCapacity => [in.list],
+        kind == CollectionKind.AssumeCapacitySlice => [type_id_u64],
         kind == CollectionKind.Concat => [text ? type_id_string : in.list],
         kind == CollectionKind.Splice => [
             type_id_u64,

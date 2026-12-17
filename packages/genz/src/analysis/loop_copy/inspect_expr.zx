@@ -118,7 +118,7 @@ export default function (in: Input): Output {
 
     const transferred = base_transferred && !aliased_return
 
-    if (in.include_non_loop) {
+    if (in.include_non_loop && !classified.requires_unique) {
         const is_copy =
             in.expressions.kinds[t_idx] == ExpressionKind.Unary &&
             decodeUnaryOperator(in.expressions.rhs[t_idx]) ==

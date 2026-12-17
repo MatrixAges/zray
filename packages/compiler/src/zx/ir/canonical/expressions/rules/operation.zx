@@ -111,6 +111,47 @@ export default function (in: Input): Output {
         return a0 && a1
     }
 
+    const capacity = match operation {
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.AssumeCapacitySlice => true,
+        _ => false
+    }
+
+    if (capacity) {
+        if (count != 1 || in.type_id != source_id) {
+            return false
+        }
+
+        const element = table.first[source_type]
+
+        const hint = match operation {
+            CollectionKind.AppendAssumeCapacity => element,
+            CollectionKind.AssumeCapacitySlice => type_id_u64,
+            _ => source_id
+        }
+
+        const id = expressions.extra[lhs + 2]
+
+        if (typed({
+            expressions,
+            index: context.index,
+            id,
+            type_id: hint
+        })) {
+            return true
+        }
+
+        return operation == CollectionKind.AppendSliceAssumeCapacity &&
+            element == type_id_u8 &&
+            typed({
+                expressions,
+                index: context.index,
+                id,
+                type_id: type_id_string
+            })
+    }
+
     const type_index: u64 = in.type_id
 
     const condition = (

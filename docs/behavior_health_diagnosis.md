@@ -1,36 +1,36 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-16 21:37`
-- **当前状态**：**需纠偏（先做计划再做事情 + 3000 行 RX/ZX 提交门槛 + 严禁凑行数作弊 + 停用碎片化 Zig 内部去重，改以“工作量证明 + 按模块推进验证”验收）**
-- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工开启 `/goal`，严禁调用 `relay_goal_session.py`）
+- **最新更新时间**：`2026-12-17 06:51`
+- **当前状态**：**需局部纠偏（`SJ-3` 主线正常推进勿停，但 `W500` 子代理误格式化 885 个无关测试文件导致 `git diff --check` 失败，且包装子代理违禁运行 `zig build`；须立即还原无关测试文件、改回 `/tmp` 单行派单、保留防卡死补丁并补测全冷 `zray -> bin`）**
+- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工开启 `/goal`，严禁调用 `relay_goal_session.py`，严禁中断 `SJ-3`）
 
-## 1. 跑偏事实与用户新增约束
+## 1. 巡检事实（基于 Git、会话日志与工作区实测）
 
-1. 目标会话此前在 `W488`–`W492` 连续出现无整文件退役且逐步滑向 Zig 内部公共函数去重凑行数的倾向，每轮仅微幅变动即提交 Git，无法直接从 Git 提交记录核实自举迁移工作量。
-2. 用户于 `2026-12-16 21:24–21:36` 明确下达新规范：
-    - **启用计划模式（先做计划，再做事情）**：每次**准备实施前**（动手改代码或派发任何 worker 之前）必须先在 `docs/自举执行计划/plans/` 创建独立的待办计划文件（`plan-NNN.md`），严格按计划推进，且**计划可根据实际反馈情况动态调整**（先更新计划再执行，严禁先写完代码、准备提交前再倒补计划）；
-    - **生产 `.rx`/`.zx` 新增行数少于 `3,000` 行时严禁提交 Git**，必须在工作区持续累积完整模块迁移直至达标后再统一提交；
-    - **严禁任何为了凑行数而作弊的行为**：禁止注水冗余/重复样板代码、禁止机械拆碎片或造纯转发壳、禁止搬移/重命名/无意义重写已有 `.rx`/`.zx` 刷行数、禁止写死代码/孤立模块或无用 `.d.zx` 声明充数，所有新增必须真实替换手写 Zig 并接入正式调用链；
-    - **移除机械 Zig 删行数/删文件数限制**，禁止靠 Zig 内部去重凑数，验收强制要求提交实质性**工作量证明**并明确确认**是否按完整模块/子系统推进验证**。
+1. **主线与用户优先级一致（继续推进，勿回滚）**：
+    - `W497`（`86fb8662a`，`12.05 MB`，`w497-stage3` 晋升 `stage0`）、`W498`（`464262e03`，`SJ-1` `12.09 MB` / `10.90s` / `336 MB`）与 `W499`（`4e1ff4369`，`SJ-2` `12.18 MB` / `10.99s` / `340 MB`，UTF-8 试点 `131.6 GB/s`）均严格按 [docs/user_request.log](user_request.log) 置顶的 `SJ-1..5` 路线推进；
+    - 当前 `W500`（[plan-500.md](自举执行计划/plans/plan-500.md)，`SJ-3`）已推进约 55 分钟，完成 Track A–D 与 `M1`（`w500-stage1` `12.20 MB`、`smoke` `11.62s` / `343 MB`、`compiler` `386/386`），正定位 `sj3_stage1_pilot` 状态降级问题，无卡死或并发冲突。
+2. **工作区被子代理无参 `zxc format --write` 误污染 885 个无关测试文件（阻断门禁）**：
+    - `20f57593` 在派发 `w500_analyzer`（`dde4772d`）与 `w500_tests`（`ad7f4f00`）时，未按 `ORCHESTRATOR.md` §2.2 先将简报写入 `/tmp/<brief>.md` 再传单行 `run_codex.sh` 命令，而是将长任务直接内联传给 `flash_lite` 包装子代理；
+    - 导致 `dde4772d` 于 `11:10Z` 运行了不带路径参数的 `packages/cli/zig-out/bin/zxc format --write`，误改 `--owns` 之外的 **858 个 `packages/test/tests/` 与 27 个 `packages/cli/tests/` 文件（共 885 文件）**，破坏 `lexical/comments` 与 `template_newlines` 测试夹具的尾随空白与 CRLF，导致 `git diff --check` 与 `audit_wave.py --diagnosis-gate` 直接报 `AUDIT=FAIL (HARD_FAILS: git_diff_check_failed)`；
+    - 工作区根目录还遗留子代理创建的未跟踪文件 `.gemini/` 与 `.codex_prompt_w500.txt`。
+3. **`flash_lite` 包装子代理违禁运行 `zig build` 与循环轮询**：
+    - `dde4772d` 擅自运行 `zig build test`、`zig build`、`zig build install`，`ad7f4f00` 擅自运行 `zig build test-writable-buffers` 与 `cd packages/cli && zig build`，并均使用 `schedule` + `manage_task` 循环轮询，违反 `AGENTS.md` §1/§4 与 `ORCHESTRATOR.md` §2.1–2.2。
+4. **性能趋势与冷态复测缺口（需在 `W500 M2` 一并补齐）**：
+    - `smoke` 耗时自 `W498` `10.90s` → `W499` `10.99s` → `W500 M1` `11.62s`（单波 `+0.63s`，距 `12.00s` 红线仅余 `0.38s`）；
+    - 端到端全冷 `zray -> bin`（`calc.zx` 与 `zxc-bootstrap`）自 `W485` 后已连续 14 波未补测（包括 `W497` 晋升 `stage0`）。
+    - 另 `5a390704` 与 `a357b322` 已按用户指示在工作区更新 `scripts/run_bounded.py`（苹果芯片 `-fno-llvm` 测试拦截、8GB 内存 / 2GB swap 急停）、`scripts/test_run_bounded.py`、`AGENTS.md`、`skills/{swarm-orchestrator,zray-constraints}/SKILL.md` 及 `docs/{todos_self_hosted.md,自举执行计划/HANDOFF.md}`（`ST-1..12` 队列），**提交 `W500` 时必须保留且不得还原**。
 
 ## 2. 对目标会话（`20f57593-2467-48bc-bb59-06839382d6dc`）的明确纠偏指令
 
-1. **保留本批规则与检查脚本更新（严禁还原）**：
-    - 后续达标提交时一并纳入 [AGENTS.md](../AGENTS.md)、[behavior_health_diagnosis.md](behavior_health_diagnosis.md)、[user_request.log](user_request.log)、[todos_self_hosted.md](todos_self_hosted.md) 以及 `skills/codex-executor/` 下同步更新的 `ORCHESTRATOR.md`、`RULES.md`、`SKILL.md`、`scripts/audit_wave.py`。
-2. **立即启用计划模式（先做计划、再做事情，随反馈动态调整计划）**：
-    - 每次准备实施前（动手写任何新代码或派发并发 worker 之前），必须先对照 [todos_self_hosted.md](todos_self_hosted.md) 在 `docs/自举执行计划/plans/` 下新建独立的待办计划文件（如 `plan-494.md`），按**完整模块或高内聚子系统**列出 `- [ ]` 待办任务与严格互斥的 `--owns` 并发轨道；
-    - 并发 worker 必须严格按该计划文件中的指定条目执行（禁止想到哪写到哪，禁止分散在多个大文件里各削几十行或靠 Zig 内部抽公共函数凑数），每验证通过一个模块即勾选 `[x]`；
-    - 实施过程中若遇阻塞、依赖变化或实测发现更优切口，**先更新计划文件说明原因并调整条目，再按调整后的计划继续执行**（严禁先写完代码、提交前倒补计划）。
-3. **严守 `3,000` 行生产 `.rx`/`.zx` 新增提交红线且严禁凑行数作弊**：
-    - 检查当前工作区中正在进行的自举改动：若当前生产 `.rx`/`.zx` 新增行数不足 `3,000` 行，**绝对不要执行 `git commit` 或 `git push`**；
-    - 将当前已在途的合理模块迁移先补入新建的独立计划文件并完成余下模块规划，再按计划多轮并发累积推进并逐模块增量验证，直到 `audit_wave.py --base HEAD --wave-gate --check-serve` 确认生产 `.rx`/`.zx` 新增达到 `>= 3,000` 行（且实质有效新增达标、`unref == 0`、`zxc lint` 全过）后再统一提交 Git；
-    - **严禁任何凑行数作弊**：禁止注水代码、重复样板、机械拆碎片/纯转发壳、搬移重命名旧文件刷行数、或无用死代码。主控抽查 diff 一旦发现凑数行为必须打回重写。
-4. **验收必须提供“工作量证明”并确认“按模块推进验证”（移除纯数字行数/文件数展示）**：
-    - 每次提交验收与记录文档（`wave-NNN.md`）必须显式写清两项内容（不再在汇报中罗列删行/删文件数量清单）：
-        - **工作量证明**：说明本次把哪些完整模块/子系统的核心逻辑、状态模型与接口边界真正迁入了 RX/ZX（明确区分真迁入 RX/ZX 与 Zig 胶水清理），以及对应计划文件链接；
-        - **按模块推进验证**：明确确认是否按完整模块/子系统端到端闭环推进，并给出各模块对应的构建、单测、集成测试、lint 与 `smoke_stage1.py` 实测结果（继续严守 4 条防退化硬阻断、`unref == 0`、四类越界零新增、`1200MB/12s/13MB` 红线）。
-5. **基线刷新提醒**：
-    - `zxc-bootstrap` 已降至 `12.84 MB`（`<= 12.86 MB`）且距上次端到端 `zray -> bin` 全冷实测已间隔多轮，在完成本次大批量模块累积收口时可顺便安排一次 Tier 2 `stage0` 刷新与全冷实测。
+1. **继续推进 `SJ-3`（`W500`），严禁还原已授权规则与队列改动**：
+    - 保留 `W500` 在 `core`/`compiler`/`genz`/`lint`/`std`/`test/writable_buffers` 的有效改动，同时保留工作区中用户批准的防卡死与排队更新（`scripts/run_bounded.py`、`scripts/test_run_bounded.py`、`AGENTS.md`、`skills/swarm-orchestrator/SKILL.md`、`skills/zray-constraints/SKILL.md`、`docs/todos_self_hosted.md`、`docs/自举执行计划/HANDOFF.md`），随 `W500` 一并验证（`npm run test:rules`）并纳入提交。
+2. **立即清理 885 个误格式化测试文件与临时残留**：
+    - 保留 `packages/test/build.zig`、`packages/test/build/writable_buffers.zig`、`packages/test/tests/expressions/writable_buffers_test.zig` 与 `packages/test/tests/expressions/sj3_stage1_pilot/`；
+    - 立即还原被 `dde4772d` 误格式化的 `packages/cli/tests/`（27 文件）与 `packages/test/tests/` 中其余 858 个无关测试文件，并删除仓库根目录的 `.gemini/` 与 `.codex_prompt_w500.txt`；随后复核 `git diff --check` 与 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve` 恢复 `AUDIT=PASS`。
+3. **立即改回标准 `codex-worker` 派发方式**：
+    - 后续再派任何 `codex-worker` 前，主控必须先用 `write_file` 将简报写入 `/tmp/<brief>.md`，只向 `flash_lite` 包装子代理传单行 `export ZXC_RESIDENT_GENERATOR=0 && skills/codex-executor/scripts/run_codex.sh ... -p /tmp/<brief>.md` 命令，并在子代理系统提示词中重申：严禁运行无路径 `zxc format --write`、严禁运行 `zig build`/`zig test`、严禁轮询或在仓库内创建 `.gemini/`。
+4. **`W500 M2` 晋升 `stage0` 时补齐冷态 `zray -> bin` 实测并盯紧 `12.00s` 红线**：
+    - 在 `W500 M2` 按 `plan-500.md` 完成 Stage 1 扫描试点（`>= 11.0 GB/s`）与 Tier 2 三阶段不动点晋升新 `stage0` 时，同步补测 `calc.zx` 与 `zxc-bootstrap` 全冷端到端 `zray -> bin` 耗时与峰值 RSS，并确认 `smoke` 耗时稳妥低于 `12.00s`；若仍贴近红线，在下波单独定位耗时增量。
 
 ## 3. 使用说明
 
