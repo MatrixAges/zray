@@ -142,3 +142,45 @@ export type BuildStoreBindingsInput = {
 }
 
 export type BuildStoreBindingsOutput = StoreBindingRow[]
+
+export enum DefMemberKind {
+    Slice,
+    Selector,
+    Action,
+    Context,
+    Ref
+}
+
+export type DefImportMatch = {
+    kind: DefMemberKind,
+    index: u64,
+    local_name: string
+}
+
+export type ResolveDefImportInput = {
+    is_default: bool,
+    orig_names: string[],
+    local_names: string[],
+    default_slice: bool,
+    slice_exports: string?[],
+    selector_names: string[],
+    action_names: string[],
+    context_exports: string?[],
+    context_defaults: bool[],
+    ref_exports: string?[],
+    ref_defaults: bool[]
+}
+
+export type ResolveDefImportOutput = {
+    ok: bool,
+    error_message: string,
+    matches: DefImportMatch[]
+}
+
+export type CheckCalleeStoresInput = {
+    store_paths: string[],
+    store_handles: string[],
+    allowed: string[]
+}
+
+export type CheckCalleeStoresOutput = bool

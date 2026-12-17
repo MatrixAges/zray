@@ -1,0 +1,57 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type {
+    CheckCalleeStoresInput as Input,
+    CheckCalleeStoresOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    return loop({
+        pos: 0,
+        ok: true
+    }, {
+        while: st => st.ok && st.pos < in.store_paths.length,
+        next: st => {
+            st.ok =
+                authorized(in.store_paths[st.pos], in.store_handles[st.pos], in.allowed)
+            st.pos += 1
+        },
+        return: st => st.ok
+    })
+}
+
+function authorized(path: string, handle: string, allowed: string[]): bool {
+    if (
+        strings.startsWith(path, "$lref.") ||
+            strings.startsWith(path, "$store.$hooks/")
+    ) {
+        return true
+    }
+
+    const listener = strings.startsWith(handle, "$__zx_listener_") ||
+        strings.startsWith(handle, "__zx_listener_") ||
+        handle == "__zx_eff_defer_lst"
+
+    if (listener) {
+        return true
+    }
+
+    const check_id = baseIdentity(path)
+
+    return allowed.some(id => id == path || id == check_id)
+}
+
+function baseIdentity(path: string): string {
+    if (strings.startsWith(path, "$store.@root(")) {
+        const marker = strings.indexOf(path, ")/")
+
+        if (marker.isNotNull) {
+            const tail = encoding.sliceBytes(path, marker + 2, path.length)
+
+            return `$store.${tail}`
+        }
+    }
+
+    return path
+}

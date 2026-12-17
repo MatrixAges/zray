@@ -2,6 +2,7 @@ const std = @import("std");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
+const AppState = @import("app_state.zig");
 const Module = @import("module.zig");
 const SourceMap = @import("module.zig").SourceMap;
 const Inputs = @import("project/prepare.zig").CallInputs;
@@ -249,6 +250,9 @@ const InferencePhase = struct {
             contract.store_definitions = try registry.publish(self.allocator, self.frame.definitions, contract, reuse == .Frame);
         }
 
+        fn isStatePath(path: []const u8) bool {
+            return std.mem.endsWith(u8, path, ".state.zx") or std.mem.endsWith(u8, path, ".listener.zx");
+        }
         fn normalize(self: *State) Error!void {
             const augmented = try frontend.project.standard_sources.augment(self.allocator, self.options.sources, self.options.project);
 
@@ -275,7 +279,7 @@ const InferencePhase = struct {
             var state_count: usize = 0;
 
             for (prepared) |item| {
-                if (std.mem.endsWith(u8, item.path, ".state.zx") or std.mem.endsWith(u8, item.path, ".listener.zx")) state_count += 1;
+                if (isStatePath(item.path)) state_count += 1;
             }
 
             if (state_count == 0) {
@@ -291,17 +295,13 @@ const InferencePhase = struct {
             var state_i: usize = 0;
 
             for (prepared) |item| {
-                if (std.mem.endsWith(u8, item.path, ".state.zx") or std.mem.endsWith(u8, item.path, ".listener.zx")) {
+                if (isStatePath(item.path)) {
                     var normalized_item = item;
 
                     if (std.fs.path.isAbsolute(item.path) and self.options.project.root_dir.len > 0) {
                         const rel = try std.fs.path.relative(self.allocator, self.options.project.root_dir, null, self.options.project.root_dir, item.path);
 
-                        if (@import("builtin").os.tag == .windows) {
-                            for (rel) |*ch| {
-                                if (ch.* == '\\') ch.* = '/';
-                            }
-                        }
+                        if (@import("builtin").os.tag == .windows) std.mem.replaceScalar(u8, rel, '\\', '/');
 
                         normalized_item.path = rel;
                     }
@@ -463,6 +463,13 @@ pub const Derivation = struct {
 
         if (options.select_reachable_rx) try self.compactReachableRx();
     }
+    fn castSlice(comptime Dst: type, allocator: std.mem.Allocator, src: anytype) ![]Dst {
+        const dst = try allocator.alloc(Dst, src.len);
+
+        for (dst, src) |*slot, value| slot.* = @intCast(value);
+
+        return dst;
+    }
     fn compactReachableRx(self: *Derivation) rx.HostError!void {
         const Solver = @import("project/constraints.zig").Solver;
         const CompactInput = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "Compact"));
@@ -478,21 +485,14 @@ pub const Derivation = struct {
 
         const temp = scratch.allocator();
         const has_deps = deps.source_dependencies != null;
-        const order = try temp.alloc(u64, deps.order.len);
-
-        for (order, deps.order) |*dst, v| dst.* = v;
-
-        const roots = try temp.alloc(u64, deps.additional_roots.len);
-
-        for (roots, deps.additional_roots) |*dst, v| dst.* = v;
 
         const req_val: CompactInput = .{
             .zx_count = zx_count,
             .old_rx_end = old_rx_end,
             .old_len = old_len,
-            .order = order,
+            .order = try castSlice(u64, temp, deps.order),
             .entry = deps.entry,
-            .additional_roots = roots,
+            .additional_roots = try castSlice(u64, temp, deps.additional_roots),
             .has_deps = has_deps,
             .dep_starts = if (deps.source_dependencies) |d| d.starts else &.{},
             .dep_ends = if (deps.source_dependencies) |d| d.ends else &.{},
@@ -530,44 +530,39 @@ pub const Derivation = struct {
 
         new_modules.len = new_len;
 
-        const old_slice = deps.modules;
-
         for (0..old_len) |old_row| {
             const mapped_row = row_map[old_row];
 
             if (mapped_row == std.math.maxInt(u64)) continue;
 
-            var mod = old_slice.get(old_row);
+            var mod = deps.modules.get(old_row);
 
             for (mod.dependencies) |edge| {
-                if (edge.target == .source and edge.target.source >= zx_count) {
-                    const edges = try self.allocator.dupe(graph_model.Edge, mod.dependencies);
+                if (edge.target != .source or edge.target.source < zx_count) continue;
 
-                    for (edges) |*e| {
-                        if (e.target == .source) {
-                            const mapped = row_map[e.target.source];
+                const edges = try self.allocator.dupe(graph_model.Edge, mod.dependencies);
 
-                            std.debug.assert(mapped != std.math.maxInt(u64));
+                for (edges) |*e| {
+                    if (e.target != .source) continue;
 
-                            e.target = .{ .source = @intCast(mapped) };
-                        }
-                    }
+                    const mapped = row_map[e.target.source];
 
-                    mod.dependencies = edges;
+                    std.debug.assert(mapped != std.math.maxInt(u64));
 
-                    break;
+                    e.target = .{ .source = @intCast(mapped) };
                 }
+
+                mod.dependencies = edges;
+
+                break;
             }
 
             new_modules.set(@intCast(mapped_row), mod);
         }
 
         const new_slice = new_modules.slice();
-        const new_order = try self.allocator.alloc(usize, out.new_order.len);
-        const new_roots = try self.allocator.alloc(usize, out.new_roots.len);
-
-        for (new_order, out.new_order) |*dst, v| dst.* = @intCast(v);
-        for (new_roots, out.new_roots) |*dst, v| dst.* = @intCast(v);
+        const new_order = try castSlice(usize, self.allocator, out.new_order);
+        const new_roots = try castSlice(usize, self.allocator, out.new_roots);
 
         deps.order = new_order;
         deps.entry = @intCast(out.new_entry);
@@ -610,6 +605,12 @@ pub const Derivation = struct {
         derivation: *Derivation,
         exports: []?[]const zx.ir.Export,
         visiting: zx.simd.DenseBitSet,
+        fn failFromDiagnostic(project_state: *frontend.project.Project, diag: anytype) zx.Error {
+            const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), diag.code) orelse .contract;
+            const message = project_state.allocator.dupe(u8, diag.message) catch return error.OutOfMemory;
+
+            return project_state.reporter.fail(code, .{ .start = @intCast(diag.start), .end = @intCast(diag.end) }, message);
+        }
         fn resolve(ctx_ptr: *anyopaque, project_state: *frontend.project.Project, path: []const u8) zx.Error!?frontend.project.Imported {
             const resolver: *@This() = @ptrCast(@alignCast(ctx_ptr));
             const self = resolver.derivation;
@@ -646,44 +647,32 @@ pub const Derivation = struct {
                 else => unreachable,
             };
 
-            if (scanned.diagnostic) |diag| {
-                const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), diag.code) orelse .contract;
-
-                return project_state.reporter.fail(code, .{ .start = @intCast(diag.start), .end = @intCast(diag.end) }, try project_state.allocator.dupe(u8, diag.message));
-            }
+            if (scanned.diagnostic) |diag| return failFromDiagnostic(project_state, diag);
 
             var aliases: std.ArrayList(zx.ir.Export) = .empty;
 
             for (scanned.imports) |imp| {
                 if (imp.kind != .TypeOnly and imp.kind != .Enumeration) continue;
 
-                var target_edge: ?@import("project/source_graph/model.zig").Edge = null;
-
-                for (state_edges) |edge| {
-                    if (edge.location.offset == imp.span.start) {
-                        target_edge = edge;
-
-                        break;
-                    }
-                }
-
-                const edge = target_edge orelse continue;
-
-                const dep_exports: []const zx.ir.Export = if (edge.target == .native) blk: {
-                    break :blk (try project_state.resolveNativeExports(path, edge.target.native, .{ .start = @intCast(imp.span.start), .end = @intCast(imp.span.end) })) orelse continue;
-                } else if (edge.target == .source) blk: {
-                    const src_row = edge.target.source;
-
-                    if (src_row < project_state.units.len) {
-                        try project_state.loadSignatureDependency(src_row);
-
-                        break :blk project_state.units[src_row].signature.?.exports;
-                    } else if (src_row >= state_start) {
-                        const imported = (try resolve(ctx_ptr, project_state, paths[src_row])) orelse continue;
-
-                        break :blk imported.exports;
-                    } else continue;
+                const edge = for (state_edges) |edge| {
+                    if (edge.location.offset == imp.span.start) break edge;
                 } else continue;
+
+                const dep_exports: []const zx.ir.Export = switch (edge.target) {
+                    .native => |native| (try project_state.resolveNativeExports(path, native, .{ .start = @intCast(imp.span.start), .end = @intCast(imp.span.end) })) orelse continue,
+                    .source => |row| blk: {
+                        if (row < project_state.units.len) {
+                            try project_state.loadSignatureDependency(row);
+
+                            break :blk project_state.units[row].signature.?.exports;
+                        }
+
+                        if (row < state_start) continue;
+
+                        break :blk ((try resolve(ctx_ptr, project_state, paths[row])) orelse continue).exports;
+                    },
+                    .compiled => continue,
+                };
 
                 for (0..@intCast(imp.count)) |i| {
                     const slot: usize = @intCast(imp.first + i);
@@ -693,59 +682,20 @@ pub const Derivation = struct {
                     const dst_name = doc.source[@intCast(dst_span.start)..@intCast(dst_span.end)];
 
                     for (dep_exports) |exp| {
-                        if (std.mem.eql(u8, exp.name, src_name)) {
-                            try aliases.append(temp, .{ .name = dst_name, .type_id = exp.type_id });
+                        if (!std.mem.eql(u8, exp.name, src_name)) continue;
+                        try aliases.append(temp, .{ .name = dst_name, .type_id = exp.type_id });
 
-                            break;
-                        }
+                        break;
                     }
                 }
             }
 
-            const prepare_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPrepareAppState", "rx_prepare_app_state");
-            const Req = prepare_rule.ValueInput;
-            const Aliases = @FieldType(Req, "aliases");
-            const alias_rows = zx.ir.Export.borrowNames(aliases.items);
+            const prepared = try AppState.prepareSource(temp, path, doc.source, project_state.types.view(), project_state.nominal_origins.items.view(), aliases.items, true);
 
-            const alias_view: Aliases = .{
-                .group = null,
-                .rows = if (alias_rows.count == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Aliases, "rows")).optional.child, &alias_rows),
-                .row_count = alias_rows.count,
-                .names = &.{},
-                .ids = &.{},
-            };
+            if (prepared.diagnostic) |issue| return failFromDiagnostic(project_state, issue);
+            if (prepared.publication) |plan| try frontend.type_table.commitPlan(project_state.allocator, &project_state.types, &project_state.nominal_origins.items, plan);
 
-            const origins_table = project_state.nominal_origins.items.view();
-            const origins_view = @TypeOf(origins_table).borrow(@FieldType(Req, "origins"), origins_table);
-
-            const prepared = prepare_rule.executeCanonical(temp, .{
-                .owner = path,
-                .source = doc.source,
-                .base = zx.ir.TypeTable.borrow(@FieldType(Req, "base"), project_state.types.view()),
-                .origins = origins_view,
-                .aliases = alias_view,
-                .shared = true,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-                else => unreachable,
-            };
-
-            if (prepared.diagnostic) |issue| {
-                const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse .contract;
-
-                return project_state.reporter.fail(code, .{ .start = @intCast(issue.start), .end = @intCast(issue.end) }, try project_state.allocator.dupe(u8, issue.message));
-            }
-
-            if (prepared.publication) |plan| {
-                try frontend.type_table.commitPlan(project_state.allocator, &project_state.types, &project_state.nominal_origins.items, plan);
-            }
-
-            const exports = try project_state.allocator.alloc(zx.ir.Export, prepared.exports.len);
-
-            for (prepared.exports, exports) |item, *slot| {
-                slot.* = .{ .name = try project_state.allocator.dupe(u8, item.name), .type_id = @fromBackingInt(item.type_id) };
-            }
+            const exports = try AppState.dupeExports(project_state.allocator, prepared.exports);
 
             resolver.exports[state_idx] = exports;
 

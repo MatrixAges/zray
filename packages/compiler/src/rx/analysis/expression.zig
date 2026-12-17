@@ -15,6 +15,14 @@ pub const Result = struct {
     }
 };
 
+fn mapFacadeErr(err: anyerror) rx.HostError {
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
+        else => unreachable,
+    };
+}
+
 fn collectValueAttributes(scratch: std.mem.Allocator, input: anytype) rx.HostError!struct { node: @TypeOf(rx.ast.view(input)), items: zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes").Output } {
     const node = rx.ast.view(input);
     const raw = @TypeOf(node) == rx.ast.View;
@@ -25,12 +33,7 @@ fn collectValueAttributes(scratch: std.mem.Allocator, input: anytype) rx.HostErr
     const layout = if (raw) comptime rx.astLayout(zx.facade.DerefOne(@typeInfo(@FieldType(Tree, "layout")).optional.child)) else {};
     const tree: Tree = if (raw) .{ .layout = layout, .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} } else .{ .layout = null, .source = view.source, .decoded = view.decoded, .nodes = zx.columns.slice(@FieldType(Tree, "nodes"), view.nodes), .attributes = zx.columns.slice(@FieldType(Tree, "attributes"), view.attributes), .first = view.first, .next = view.next };
     const root_val: zx.facade.DerefOne(@FieldType(Input, "root")) = if (raw) .{ .rows = std.mem.asBytes(&node.node), .head = 0 } else .{ .rows = &.{}, .head = node.index + 1 };
-
-    const items = rule.executeCanonical(scratch, .{ .tree = tree, .root = root_val }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    const items = rule.executeCanonical(scratch, .{ .tree = tree, .root = root_val }) catch |err| return mapFacadeErr(err);
 
     return .{ .node = node, .items = items };
 }
@@ -108,11 +111,7 @@ fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: [
         .value = owned_source,
         .value_offset = attribute.value_location.offset,
         .is_expression = true,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    }) catch |err| return mapFacadeErr(err);
 
     const diag: ?zx.Diagnostic = if (out.attr.kind == .Diagnostic) .{
         .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), out.attr.diag_code.?) orelse unreachable,
@@ -196,17 +195,11 @@ fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.
         .start = attribute.value_location.offset,
         .expressions = program.expressions.spans,
         .symbols = symbols_val,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
+    }) catch |err| return mapFacadeErr(err);
 
     program.expressions.spans = result.expressions;
     program.symbols.span_start = result.symbols.starts;
     program.symbols.span_end = result.symbols.ends;
-
-    return;
 }
 
 fn diagnostic(attribute: rx.ast.Attribute, issue: zx.Diagnostic) Diagnostic {
@@ -242,24 +235,24 @@ pub const Scope = struct {
     };
     pub fn selectWithExtra(allocator: std.mem.Allocator, parsed: ?*const ParseResult, bindings: Bindings, facts: []const []const u8, extra: Extra) rx.HostError!Selection {
         const base: Selection = if (parsed) |p| try select(allocator, p, bindings, facts) else .{ .bindings = .{} };
-        const base_n = base.bindings.names.len;
-        const names, const types, const pos = .{ try allocator.alloc([]const u8, base_n + extra.names.len), try allocator.alloc(zx.ir.TypeId, base_n + extra.names.len), try allocator.alloc(u32, base_n + extra.names.len) };
+        var n = base.bindings.names.len;
+        const capacity = n + extra.names.len;
+        const names, const types, const pos = .{ try allocator.alloc([]const u8, capacity), try allocator.alloc(zx.ir.TypeId, capacity), try allocator.alloc(u32, capacity) };
 
-        @memcpy(names[0..base_n], base.bindings.names);
-        @memcpy(types[0..base_n], base.bindings.types);
+        @memcpy(names[0..n], base.bindings.names);
+        @memcpy(types[0..n], base.bindings.types);
 
-        if (base.positions) |sp| @memcpy(pos[0..base_n], sp) else for (0..base_n) |i| pos[i] = @intCast(i);
+        if (base.positions) |sp| @memcpy(pos[0..n], sp) else for (0..n) |i| pos[i] = @intCast(i);
 
-        var n = base_n;
+        for (extra.names, extra.types, extra.positions, extra.sym_ids) |name, ty, position, *sid| {
+            sid.* = for (names[0..n], 0..) |existing, i| {
+                if (std.mem.eql(u8, existing, name)) break @intCast(i + 1);
+            } else append: {
+                names[n], types[n], pos[n] = .{ name, ty, position };
+                n += 1;
 
-        for (extra.names, extra.types, extra.positions, extra.sym_ids) |en, et, ep, *sid| {
-            if (for (names[0..n], 0..) |nm, k| {
-                if (std.mem.eql(u8, nm, en)) break k;
-            } else null) |idx| {
-                sid.* = @intCast(idx + 1);
-            } else {
-                names[n], types[n], pos[n], sid.*, n = .{ en, et, ep, @intCast(n + 1), n + 1 };
-            }
+                break :append @intCast(n);
+            };
         }
 
         return .{ .bindings = .{ .names = names[0..n], .types = types[0..n] }, .positions = pos[0..n] };
@@ -267,73 +260,61 @@ pub const Scope = struct {
     pub fn resolveContexts(a: std.mem.Allocator, resolved: []const []const u8, b_names: []const []const u8, b_types: []const zx.ir.TypeId, ctx_u32: []u32, ctx_syms: []u32) !?Extra {
         const names, const raw, const pos = .{ try a.alloc([]const u8, resolved.len), try a.alloc(zx.ir.TypeId, resolved.len), try a.alloc(u32, resolved.len) };
 
-        for (resolved, 0..) |bname, k| {
+        for (resolved, 0..) |name, k| {
             var i = b_names.len;
 
-            const idx = while (i > 0) {
+            while (i > 0) {
                 i -= 1;
 
-                if (std.mem.eql(u8, b_names[i], bname)) break i;
+                if (std.mem.eql(u8, b_names[i], name)) break;
             } else return null;
 
-            names[k], raw[k], ctx_u32[k], pos[k] = .{ bname, b_types[idx], @backingInt(b_types[idx]), @intCast(idx) };
+            names[k], raw[k], ctx_u32[k], pos[k] = .{ name, b_types[i], @backingInt(b_types[i]), @intCast(i) };
         }
 
         return .{ .names = names, .types = raw, .positions = pos, .sym_ids = ctx_syms };
     }
-    pub fn select(allocator: std.mem.Allocator, parsed: *const ParseResult, bindings: Bindings, facts: []const []const u8) rx.HostError!Selection {
-        const names = bindings.names;
 
-        if (names.len < 2 or parsed.diagnostic() != null) return .{ .bindings = bindings };
-
+    fn extractIndexed(parsed: *const ParseResult) ?struct { source: []const u8, output: *const @FieldType(frontend.ExpressionInput.Indexed, "output") } {
         return switch (parsed.*) {
-            .native => |result| switch (result.value.parsed.analysis) {
-                .literal => indexed(allocator, "", &.{}, bindings, facts),
-                .indexed => |output| indexed(allocator, result.value.parsed.source, output.expressions.nodes, bindings, facts),
+            .native => |*result| switch (result.value.parsed.analysis) {
+                .literal => null,
+                .indexed => |*output| .{ .source = result.value.parsed.source, .output = output },
             },
-            .indexed => |result| indexed(allocator, result.source, result.output.expressions.nodes, bindings, facts),
+            .indexed => |*result| .{ .source = result.source, .output = &result.output },
         };
     }
-    fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, bindings: Bindings, facts: []const []const u8) rx.HostError!Selection {
+    pub fn select(allocator: std.mem.Allocator, parsed: *const ParseResult, bindings: Bindings, facts: []const []const u8) rx.HostError!Selection {
+        if (bindings.names.len < 2 or parsed.diagnostic() != null) return .{ .bindings = bindings };
+
+        const expr = extractIndexed(parsed);
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionScope", "rx_expression_scope");
 
         const request: rule.ValueInput = .{
-            .source = source,
-            .nodes = if (@TypeOf(nodes) == @TypeOf(&.{})) &.{} else zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
+            .source = if (expr) |e| e.source else "",
+            .nodes = if (expr) |e| zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), e.output.expressions.nodes) else &.{},
             .names = bindings.names,
             .types = @ptrCast(bindings.types),
             .facts = facts,
         };
 
-        const selected = zx.columns.invoke(rule.executeCanonical, allocator, &request) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
+        const selected = zx.columns.invoke(rule.executeCanonical, allocator, &request) catch |err| return mapFacadeErr(err);
 
         return .{ .bindings = .{ .names = selected.names, .types = @ptrCast(selected.types) }, .positions = selected.positions };
     }
     pub fn pathText(allocator: std.mem.Allocator, parsed: *const ParseResult) std.mem.Allocator.Error!?[]const u8 {
-        return switch (parsed.*) {
-            .native => |result| switch (result.value.parsed.analysis) {
-                .literal => null,
-                .indexed => |out| indexedPath(allocator, result.value.parsed.source, out.expressions.nodes, out.result),
-            },
-            .indexed => |result| indexedPath(allocator, result.source, result.output.expressions.nodes, result.output.result),
-        };
-    }
-    fn indexedPath(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, root: u64) std.mem.Allocator.Error!?[]const u8 {
+        const expr = extractIndexed(parsed) orelse return null;
         var reversed: std.ArrayList([]const u8) = .empty;
 
         defer reversed.deinit(allocator);
 
-        var cur = root;
+        var cur = expr.output.result;
 
         while (true) {
-            const node = nodes[@intCast(cur)];
+            const node = expr.output.expressions.nodes[@intCast(cur)];
 
             if (node.kind != .Identifier and node.kind != .Field) return null;
-            try reversed.append(allocator, source[node.name.start..node.name.end]);
+            try reversed.append(allocator, expr.source[node.name.start..node.name.end]);
             if (node.kind == .Identifier) break;
 
             cur = node.first;
@@ -412,22 +393,14 @@ pub const Condition = struct {
     }
 
     pub fn assumeParsed(allocator: std.mem.Allocator, parsed: *const frontend.ExpressionInput.Result, present: bool, scope: Facts) zx.Error!void {
-        switch (parsed.*) {
-            .native => |result| switch (result.value.parsed.analysis) {
-                .literal => {},
-                .indexed => |output| try assumeIndexed(allocator, result.value.parsed.source, output.expressions.nodes, output.result, present, scope),
-            },
-            .indexed => |result| try assumeIndexed(allocator, result.source, result.output.expressions.nodes, result.output.result, present, scope),
-        }
-    }
-    fn assumeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, index: u64, present: bool, scope: Facts) zx.Error!void {
+        const expr = Scope.extractIndexed(parsed) orelse return;
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const outcome = try walkCondition(scratch.allocator(), source, nodes, index, scope.bindings, scope.implicit_input, present);
+        const outcome = try walkCondition(scratch.allocator(), expr.source, expr.output.expressions.nodes, expr.output.result, scope.bindings, scope.implicit_input, present);
 
         try scope.facts.ensureUnusedCapacity(scope.allocator, outcome.borrowed.len + outcome.rendered.len);
 

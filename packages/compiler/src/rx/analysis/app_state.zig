@@ -184,11 +184,9 @@ const FragmentCompiler = struct {
         if (parsed.diagnostic()) |issue| return self.failAt(offset, issue);
 
         var bindings: [2]frontend.expressions.Binding = undefined;
-
-        if (spec.state) |state| bindings[0] = state;
-
         const has_arg = spec.arg_name != null and spec.arg_type != null;
 
+        if (spec.state) |state| bindings[0] = state;
         if (has_arg) bindings[1] = .{ .name = spec.arg_name.?, .type_id = spec.arg_type.? };
 
         var opts = self.base;
@@ -219,29 +217,16 @@ const FragmentCompiler = struct {
     }
 };
 
-pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options) rx.HostError!Value {
-    const root_loc: rx.ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
-
-    const path = rx.normalizeAppStatePath(allocator, options.owner) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return fail(allocator, options.owner, root_loc, "module", "State definition must have a project-relative .state.zx path");
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(backing);
-
-    defer scratch.deinit();
-
-    const temp = scratch.allocator();
+pub fn prepareSource(temp: std.mem.Allocator, path: []const u8, source: []const u8, types: zx.ir.TypeTable, nominal_types: @FieldType(frontend.AnalysisResult, "nominal_types"), aliases: []const zx.ir.Export, shared: bool) rx.HostError!prepare_rule.ValueOutput {
     const Req = prepare_rule.ValueInput;
     const Aliases = @FieldType(Req, "aliases");
-    const alias_rows = zx.ir.Export.borrowNames(options.aliases);
+    const alias_rows = zx.ir.Export.borrowNames(aliases);
 
-    const prepared = prepare_rule.executeCanonical(temp, .{
+    return prepare_rule.executeCanonical(temp, .{
         .owner = path,
-        .source = options.source,
-        .base = zx.ir.TypeTable.borrow(@FieldType(Req, "base"), options.types),
-        .origins = @TypeOf(options.nominal_types).borrow(@FieldType(Req, "origins"), options.nominal_types),
+        .source = source,
+        .base = zx.ir.TypeTable.borrow(@FieldType(Req, "base"), types),
+        .origins = @TypeOf(nominal_types).borrow(@FieldType(Req, "origins"), nominal_types),
         .aliases = .{
             .group = null,
             .rows = if (alias_rows.count == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Aliases, "rows")).optional.child, &alias_rows),
@@ -249,16 +234,37 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .names = &.{},
             .ids = &.{},
         },
-        .shared = options.shared,
+        .shared = shared,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
+}
 
-    if (prepared.diagnostic) |issue| {
-        return fail(allocator, path, locate(options.source, issue.start), issue.code, issue.message);
-    }
+pub fn dupeExports(allocator: std.mem.Allocator, raw_exports: anytype) std.mem.Allocator.Error![]zx.ir.Export {
+    const exports = try allocator.alloc(zx.ir.Export, raw_exports.len);
+
+    for (raw_exports, exports) |item, *slot| slot.* = .{ .name = try allocator.dupe(u8, item.name), .type_id = @fromBackingInt(item.type_id) };
+
+    return exports;
+}
+
+pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options) rx.HostError!Value {
+    const path = rx.normalizeAppStatePath(allocator, options.owner) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+
+        return fail(allocator, options.owner, .{ .offset = 0, .line = 1, .column = 1 }, "module", "State definition must have a project-relative .state.zx path");
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(backing);
+
+    defer scratch.deinit();
+
+    const temp = scratch.allocator();
+    const prepared = try prepareSource(temp, path, options.source, options.types, options.nominal_types, options.aliases, options.shared);
+
+    if (prepared.diagnostic) |issue| return fail(allocator, path, locate(options.source, issue.start), issue.code, issue.message);
 
     var types = try frontend.type_table.storage(allocator, options.types);
 
@@ -266,12 +272,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
     if (prepared.publication) |plan| try frontend.type_table.commitPlan(allocator, &types, null, plan);
 
-    const exports = try allocator.alloc(zx.ir.Export, prepared.exports.len);
-
-    for (prepared.exports, exports) |item, *slot| {
-        slot.* = .{ .name = try allocator.dupe(u8, item.name), .type_id = @fromBackingInt(item.type_id) };
-    }
-
+    const exports = try dupeExports(allocator, prepared.exports);
     const all_aliases = try std.mem.concat(temp, zx.ir.Export, &.{ options.aliases, exports });
     const natives = try frontend.native_context.copy(allocator, options.native_modules);
     const base: frontend.expressions.Options = .{ .borrow_types = true, .type_storage = &types, .type_allocator = allocator, .native_modules = natives, .aliases = all_aliases, .constants = options.constants, .scratch_backing = backing };
@@ -344,14 +345,12 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
     const actions = try allocator.alloc(SliceAction, prepared.actions.len);
 
-    for (prepared.actions, actions) |act, *act_slot| {
-        act_slot.* = .{
-            .name = try allocator.dupe(u8, act.name),
-            .action_type = try allocator.dupe(u8, act.action_type),
-            .payload_type = if (act.payload_type) |pt| @fromBackingInt(pt) else null,
-            .location = locate(options.source, act.span.start),
-        };
-    }
+    for (prepared.actions, actions) |act, *act_slot| act_slot.* = .{
+        .name = try allocator.dupe(u8, act.name),
+        .action_type = try allocator.dupe(u8, act.action_type),
+        .payload_type = if (act.payload_type) |pt| @fromBackingInt(pt) else null,
+        .location = locate(options.source, act.span.start),
+    };
 
     const contexts = try allocator.alloc(Context, prepared.contexts.len);
 
@@ -380,15 +379,15 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
     for (objects) |*obj| obj.initial.types = complete;
 
-    for (slices) |*s| {
-        for (s.reducers) |*r| r.program.types = complete;
-    }
+    for (slices) |s| for (s.reducers) |*r| {
+        r.program.types = complete;
+    };
 
     for (selectors) |*s| s.program.types = complete;
 
-    for (contexts) |*c| {
-        if (c.default_program) |*prog| prog.types = complete;
-    }
+    for (contexts) |*c| if (c.default_program) |*prog| {
+        prog.types = complete;
+    };
 
     const roots = try allocator.alloc(StateRoot, prepared.roots.len);
 

@@ -1,0 +1,158 @@
+import { DefMemberKind } from "./model"
+
+import type {
+    DefImportMatch,
+    ResolveDefImportInput as Input,
+    ResolveDefImportOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    const matches: DefImportMatch[] = []
+
+    if (in.is_default) {
+        if (in.local_names.isSingle) {
+            const member = defaultMember(in, in.local_names[0])
+
+            if (member.isNotNull) {
+                return {
+                    ok: true,
+                    error_message: "",
+                    matches: [member]
+                }
+            }
+        }
+
+        return {
+            ok: false,
+            error_message: "state module has no default createState export",
+            matches
+        }
+    }
+
+    const result = loop({
+        matches,
+        ok: true
+    }, {
+        while: st => st.ok && st.matches.length < in.orig_names.length,
+        next: st => {
+            const k = st.matches.length
+            const member = namedMember(in, in.orig_names[k], in.local_names[k])
+
+            if (member.isNull) {
+                st.ok = false
+            } else {
+                st.matches = st.matches.push(member).value
+            }
+        }
+    })
+
+    if (!result.ok) {
+        return {
+            ok: false,
+            error_message: "unknown exported state member",
+            matches
+        }
+    }
+
+    return {
+        ok: true,
+        error_message: "",
+        matches: result.matches
+    }
+}
+
+function defaultMember(req: Input, local_name: string): DefImportMatch? {
+    const context = req.context_defaults.findIndex(flag => flag)
+
+    if (context.isNotNull) {
+        return {
+            kind: DefMemberKind.Context,
+            index: context,
+            local_name
+        }
+    }
+
+    const ref_index = req.ref_defaults.findIndex(flag => flag)
+
+    if (ref_index.isNotNull) {
+        return {
+            kind: DefMemberKind.Ref,
+            index: ref_index,
+            local_name
+        }
+    }
+
+    if (req.default_slice) {
+        return {
+            kind: DefMemberKind.Slice,
+            index: 0,
+            local_name
+        }
+    }
+
+    return null
+}
+
+function namedMember(req: Input, name: string, local_name: string): DefImportMatch? {
+    const slice_index = req.slice_exports.findIndex(
+        item => item.isNotNull && item == name
+    )
+
+    if (slice_index.isNotNull) {
+        return {
+            kind: DefMemberKind.Slice,
+            index: slice_index,
+            local_name
+        }
+    }
+
+    const selector_index = req.selector_names.findIndex(
+        item => item == name
+    )
+
+    if (selector_index.isNotNull) {
+        return {
+            kind: DefMemberKind.Selector,
+            index: selector_index,
+            local_name
+        }
+    }
+
+    const action_index = req.action_names.findIndex(
+        item => item == name
+    )
+
+    if (action_index.isNotNull) {
+        return {
+            kind: DefMemberKind.Action,
+            index: action_index,
+            local_name
+        }
+    }
+
+    const context_index = req.context_exports.findIndex(
+        item => item.isNotNull && item == name
+    )
+
+    if (context_index.isNotNull) {
+        return {
+            kind: DefMemberKind.Context,
+            index: context_index,
+            local_name
+        }
+    }
+
+    const ref_index = req.ref_exports.findIndex(
+        item => item.isNotNull && item == name
+    )
+
+    if (ref_index.isNotNull) {
+        return {
+            kind: DefMemberKind.Ref,
+            index: ref_index,
+            local_name
+        }
+    }
+
+    return null
+}
