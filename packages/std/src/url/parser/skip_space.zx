@@ -1,0 +1,13 @@
+export type Input = {raw: u8[], at: u64}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const ignored = "\t\n\r".bytes
+
+    return loop({i: in.at}, {
+        while: s => s.i < in.raw.length && ignored.includes(in.raw[s.i]),
+        next: s => {s.i += 1},
+        return: s => s.i
+    })
+}

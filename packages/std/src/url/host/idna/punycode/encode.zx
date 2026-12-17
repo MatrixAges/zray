@@ -1,0 +1,195 @@
+import encoding from "std:encoding"
+
+import adapt from "./adapt"
+import limit from "./limit"
+import { maximum } from "./model"
+
+export type Input = u32[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.some(cp => cp > 1114111 || (cp >= 55296 && cp <= 57343))) {
+        throw error.InvalidPunycode
+    }
+
+    const seed: u8[] = []
+
+    const basic_bytes = loop({ i: 0, out: seed }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const cp = in[s.i]
+
+            if (cp < 128) {
+                s.out = s.out.push(asciiByte(cp)).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const basic = basic_bytes.length
+    const bytes = basic.isZero ? basic_bytes : appendDash(basic_bytes)
+
+    const result = loop({
+        bytes,
+        handled: basic,
+        target: 128,
+        delta: 0,
+        bias: 72,
+        ok: true
+    }, {
+        while: s => s.ok && s.handled < in.length,
+        next: s => {
+            const point = minimum(in, s.target)
+            const gap = point - s.target
+
+            if (gap > (maximum - s.delta) / (s.handled + 1)) {
+                s.ok = false
+            } else {
+                const initial = s.delta + gap * (s.handled + 1)
+
+                const pass = processPoint({
+                    points: in,
+                    bytes: s.bytes,
+                    point,
+                    handled: s.handled,
+                    delta: initial,
+                    bias: s.bias,
+                    basic
+                })
+
+                s.bytes = pass.bytes
+                s.ok = pass.ok && pass.delta < maximum
+
+                if (s.ok) {
+                    s.handled = pass.handled
+                    s.bias = pass.bias
+                    s.delta = pass.delta + 1
+                    s.target = point + 1
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (!result.ok) {
+        throw error.InvalidPunycode
+    }
+
+    const [_, text] = try encoding.decodeUtf8(result.bytes)
+
+    return text.orEmpty
+}
+
+function appendDash(bytes: u8[]): u8[] {
+    return bytes.push('-').value
+}
+
+function asciiByte(cp: u32): u8 {
+    const digits = "@ABCDEFGHIJKLMNO".bytes
+
+    return (digits[cp / 16] - 64) * 16 + (digits[cp % 16] - 64)
+}
+
+function processPoint(input: {
+    points: u32[],
+    bytes: u8[],
+    point: u64,
+    handled: u64,
+    delta: u64,
+    bias: u64,
+    basic: u64
+}): {
+    bytes: u8[],
+    handled: u64,
+    delta: u64,
+    bias: u64,
+    ok: bool
+} {
+    return loop({
+        i: 0,
+        bytes: input.bytes,
+        handled: input.handled,
+        delta: input.delta,
+        bias: input.bias,
+        ok: true
+    }, {
+        while: p => p.ok && p.i < input.points.length,
+        next: p => {
+            const cp = input.points[p.i]
+
+            if (cp < input.point) {
+                if (p.delta == maximum) {
+                    p.ok = false
+                } else {
+                    p.delta += 1
+                }
+            } else if (cp == input.point) {
+                p.bytes = emitDigits(p.bytes, p.delta, p.bias)
+                p.bias = adapt({
+                    delta: p.delta,
+                    count: p.handled + 1,
+                    first: p.handled == input.basic
+                })
+                p.delta = 0
+                p.handled += 1
+            }
+
+            p.i += 1
+        },
+        return: p => ({
+            bytes: p.bytes,
+            handled: p.handled,
+            delta: p.delta,
+            bias: p.bias,
+            ok: p.ok
+        })
+    })
+}
+
+function minimum(points: u32[], target: u64): u64 {
+    return loop({ i: 0, best: 1114112 }, {
+        while: s => s.i < points.length,
+        next: s => {
+            const point: u64 = points[s.i]
+
+            if (point >= target && point < s.best) {
+                s.best = point
+            }
+
+            s.i += 1
+        },
+        return: s => s.best
+    })
+}
+
+function emitDigits(bytes: u8[], delta: u64, bias: u64): u8[] {
+    const digits = "abcdefghijklmnopqrstuvwxyz0123456789".bytes
+
+    return loop({
+        bytes,
+        value: delta,
+        weight: 36,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const threshold = limit({ weight: s.weight, bias })
+
+            if (s.value < threshold) {
+                s.bytes = s.bytes.push(digits[s.value]).value
+                s.done = true
+            } else {
+                const rest = s.value - threshold
+                const digit = threshold + rest % (36 - threshold)
+
+                s.bytes = s.bytes.push(digits[digit]).value
+                s.value = rest / (36 - threshold)
+                s.weight += 36
+            }
+        },
+        return: s => s.bytes
+    })
+}

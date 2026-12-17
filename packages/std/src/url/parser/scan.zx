@@ -1,0 +1,168 @@
+import encoding from "std:encoding"
+
+import { isSpecial } from "../scheme"
+import readScheme from "./scheme"
+import skip from "./skip_space"
+
+export type Input = {
+    input: string,
+    parent?: string,
+    opaque: bool,
+    validate: bool
+}
+
+export type Output = {
+    scheme: string,
+    relative: bool,
+    opaque: bool,
+    authority?: string,
+    path?: string,
+    rooted: bool,
+    query?: string,
+    fragment?: string
+}
+
+export default function (in: Input): Output {
+    const text = clean(in.input, in.validate)
+    const raw = text.bytes
+    const hash = before(raw, '#')
+    const question = before(raw.slice(0, hash), '?')
+    const main = raw.slice(0, question)
+    const address_scheme = readScheme({text, end: question})
+    const colon = address_scheme.colon
+    const explicit = colon < question
+
+    if (!explicit && in.parent.isNull) {
+        throw error.InvalidUrl
+    }
+
+    const scheme = explicit ? address_scheme.scheme : in.parent.orEmpty
+    const start = skip({raw: main, at: explicit ? colon + 1 : 0})
+    const second = skip({raw: main, at: start + 1})
+    const special = isSpecial(scheme)
+    const file = scheme == "file"
+    const rooted = start < question && slash(raw[start], special)
+    const pair = rooted && second < question && slash(raw[second], special)
+    const forward = pair && raw[start] == '/' && raw[second] == '/'
+
+    const network = special && !file
+    const same_scheme = network && in.parent.orEmpty == scheme && !forward
+    const relative = !explicit || same_scheme
+    const opaque = relative ? in.opaque : !special && !rooted
+
+    const invalid = relative && opaque && hash.isNotZero
+
+    if (invalid) {
+        throw error.InvalidUrl
+    }
+
+    const query: string? = question < hash ? span(text, question + 1, hash) : null
+    const fragment: string? = hash < raw.length ? span(text, hash + 1, raw.length) : null
+    const authority = pair || (network && !relative)
+
+    if (!authority) {
+        const offset = rooted ? start + 1 : start
+
+        return {
+            scheme,
+            relative,
+            opaque,
+            rooted,
+            query,
+            fragment,
+            authority: null,
+            path: span(text, offset, question)
+        }
+    }
+
+    const address = match {
+        network => skipSlashes(main, start),
+        _ => skip({raw: main, at: second + 1})
+    }
+
+    const end = loop({ i: address }, {
+        while: s => s.i < question && !slash(raw[s.i], special),
+        next: s => { s.i += 1 },
+        return: s => s.i
+    })
+
+    const path: string? = match {
+        end < question => span(text, end + 1, question),
+        special && !file => "",
+        _ => null
+    }
+
+    return {
+        scheme,
+        relative,
+        opaque,
+        rooted,
+        query,
+        fragment,
+        path,
+        authority: span(text, address, end)
+    }
+}
+
+function clean(text: string, validate: bool): string {
+    const raw = text.bytes
+
+    const start = loop({ i: 0 }, {
+        while: s => s.i < raw.length && raw[s.i] <= 32,
+        next: s => { s.i += 1 },
+        return: s => s.i
+    })
+
+    const end = loop({ i: raw.length }, {
+        while: s => s.i > start && raw[s.i - 1] <= 32,
+        next: s => { s.i -= 1 },
+        return: s => s.i
+    })
+
+    const trimmed = raw.slice(start, end)
+
+    const ignored = "\t\n\r".bytes
+
+    if (validate || !trimmed.some(b => ignored.includes(b))) {
+        return span(text, start, end)
+    }
+
+    const cleaned = trimmed.filter(b => b != 9 && b != 10 && b != 13).value
+
+    const [err, result] = try encoding.decodeUtf8(cleaned)
+
+    if (err.isNotNull) {
+        throw error.InvalidUrl
+    }
+
+    return result
+}
+
+function span(text: string, start: u64, end: u64): string {
+    const [failure, value] = try encoding.sliceBytes(text, start, end)
+
+    if (failure.isNotNull) {
+        throw error.InvalidUrl
+    }
+
+    return value
+}
+
+function before(raw: u8[], byte: u8): u64 {
+    const at = raw.indexOf(byte)
+
+    return at.isNull ? raw.length : at
+}
+
+function slash(b: u8, special: bool): bool {
+    return b == '/' || (special && b == 92)
+}
+
+function skipSlashes(raw: u8[], start: u64): u64 {
+    return loop({ i: start }, {
+        while: s => s.i < raw.length && "/\\\t\r\n".bytes.includes(raw[s.i]),
+        next: s => { s.i += 1 },
+        return: s => s.i
+    })
+}
+

@@ -1,0 +1,20 @@
+export type Input = {
+    delta: u64,
+    count: u64,
+    first: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const scaled = in.first ? in.delta / 700 : in.delta / 2
+
+    return loop({ delta: scaled + scaled / in.count, weight: 0 }, {
+        while: s => s.delta > 455,
+        next: s => {
+            s.delta = s.delta / 35
+            s.weight += 36
+        },
+        return: s => s.weight + 36 * s.delta / (s.delta + 38)
+    })
+}

@@ -1,0 +1,76 @@
+import encoding from "std:encoding"
+
+import skip from "./skip_space"
+
+export type Input = { text: string, end: u64 }
+
+export type Output = { scheme: string, colon: u64 }
+
+export default function (in: Input): Output {
+    const colon = schemeEnd(in.text.bytes.slice(0, in.end))
+
+    if (colon == in.end) {
+        return {scheme: "", colon}
+    }
+
+    const [failure, name] = try encoding.sliceBytes(in.text, 0, colon)
+
+    if (failure.isNotNull) {
+        throw error.InvalidUrl
+    }
+
+    const scheme = match {
+        same(name, "http") => "http",
+        same(name, "https") => "https",
+        same(name, "ftp") => "ftp",
+        same(name, "file") => "file",
+        same(name, "ws") => "ws",
+        same(name, "wss") => "wss",
+        _ => name
+    }
+
+    return {scheme, colon}
+}
+
+function alpha(b: u8): bool {
+    const upper = b >= 'A' && b <= 'Z'
+
+    return upper || (b >= 'a' && b <= 'z')
+}
+
+function schemeEnd(raw: u8[]): u64 {
+    if (raw.isEmpty || !alpha(raw[0])) {
+        return raw.length
+    }
+
+    const marker = raw.indexOf(':')
+    const colon = marker.isNull ? raw.length : marker
+    const rest = raw.slice(1, colon)
+
+    const bad = rest.some(b => !alpha(b) && !schemeExtra(b))
+
+    return bad ? raw.length : colon
+}
+
+function schemeExtra(b: u8): bool {
+    return (b >= '0' && b <= '9') || "+-.\t\r\n".bytes.includes(b)
+}
+
+function same(name: string, lower: string): bool {
+    const raw = name.bytes
+
+    const result = loop({i: 0, at: 0, ok: true}, {
+        while: s => s.ok && s.i < raw.length,
+        next: s => {
+            const b = raw[s.i]
+            const upper = b >= 'A' && b <= 'Z'
+            const folded = upper ? b + 32 : b
+            s.ok = s.at < lower.bytes.length && folded == lower.bytes[s.at]
+            s.i = skip({raw, at: s.i + 1})
+            s.at += 1
+        },
+        return: s => s
+    })
+
+    return result.ok && result.at == lower.bytes.length
+}

@@ -1,0 +1,50 @@
+import encoding from "std:encoding"
+
+export type Input = u32[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.some(cp => cp > 1114111 || (cp >= 55296 && cp <= 57343))) {
+        throw error.InvalidDomain
+    }
+
+    const bytes: u8[] = []
+
+    const raw = loop({ i: 0, bytes }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const cp = in[s.i]
+
+            if (cp < 128) {
+                s.bytes = s.bytes.push(byte(cp)).value
+            } else {
+                if (cp < 2048) {
+                    s.bytes = s.bytes.push(byte(192 + cp / 64)).value
+                } else {
+                    if (cp < 65536) {
+                        s.bytes = s.bytes.push(byte(224 + cp / 4096)).value
+                    } else {
+                        s.bytes = s.bytes.push(byte(240 + cp / 262144)).value
+                        s.bytes = s.bytes.push(byte(128 + cp / 4096 % 64)).value
+                    }
+
+                    s.bytes = s.bytes.push(byte(128 + cp / 64 % 64)).value
+                }
+
+                s.bytes = s.bytes.push(byte(128 + cp % 64)).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.bytes
+    })
+
+    return encoding.decodeUtf8(raw)
+}
+
+function byte(value: u32): u8 {
+    const digits = "@ABCDEFGHIJKLMNO".bytes
+
+    return (digits[value / 16] - 64) * 16 + (digits[value % 16] - 64)
+}

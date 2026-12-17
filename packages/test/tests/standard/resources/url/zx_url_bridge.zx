@@ -1,0 +1,136 @@
+import url from "std:url"
+import { Platform } from "std:url"
+
+import { parse as parseHost } from "./host"
+import idna from "./host/idna"
+import ipv4 from "./host/ipv4"
+import ipv6 from "./host/ipv6"
+import { Set as PercentSet, decodeBytes, encode } from "./percent"
+import { format as serializeFormat, path as serializePath } from "./serialize"
+
+import type { Url, Resolve, FilePath, FileUrl } from "std:url"
+
+export type Input = {
+    op: string,
+    text: string,
+    opt_text?: string,
+    flag: bool,
+    set: u8,
+    u32_val: u32,
+    u16_list: u16[],
+    points: u32[],
+    url_val: Url
+}
+
+export type Output = {
+    text: string,
+    bytes: u8[],
+    bool_val: bool,
+    u32_val: u32,
+    u16_list: u16[],
+    points: u32[],
+    url_val: Url,
+    opt_url?: Url
+}
+
+export default function (in: Input): Output {
+    const bytes: u8[] = []
+    const words: u16[] = []
+    const points: u32[] = []
+
+    const base: Output = {
+        text: "",
+        bytes,
+        bool_val: false,
+        u32_val: 0,
+        u16_list: words,
+        points,
+        url_val: in.url_val,
+        opt_url: null
+    }
+
+    const request: Resolve = {
+        input: in.text,
+        base: in.opt_text
+    }
+
+    const platform = in.flag ? Platform.Windows : Platform.Posix
+
+    const file_path: FilePath = {
+        path: in.text,
+        cwd: in.opt_text.orEmpty,
+        platform
+    }
+
+    const file_url: FileUrl = {
+        url: in.url_val,
+        platform
+    }
+
+    return match in.op {
+        "percent_encode" => ({
+            ...base,
+            text: encode({
+                input: in.text,
+                set: percentSet(in.set)
+            })
+        }),
+        "percent_decode" => ({ ...base, bytes: decodeBytes(in.text) }),
+        "ipv4_parse" => ({ ...base, u32_val: ipv4.parse(in.text) }),
+        "ipv4_serialize" => ({ ...base, text: ipv4.serialize(in.u32_val) }),
+        "ipv4_ends_in_number" => ({ ...base, bool_val: ipv4.endsInNumber(in.text) }),
+        "ipv6_parse" => ({ ...base, u16_list: ipv6.parse(in.text) }),
+        "ipv6_serialize" => ({ ...base, text: ipv6.serialize(in.u16_list) }),
+        "punycode_encode" => ({ ...base, text: idna.encodePunycode(in.points) }),
+        "punycode_decode" => ({ ...base, points: idna.decodePunycode(in.text) }),
+        "nfc_normalize" => ({ ...base, points: idna.normalizeNfc(in.points) }),
+        "idna_to_ascii" => ({ ...base, text: idna.toAscii(in.text) }),
+        "idna_to_unicode" => ({ ...base, text: idna.toUnicode(in.text) }),
+        "host_parse" => ({
+            ...base,
+            text: parseHost({
+                input: in.text,
+                is_opaque: in.flag
+            })
+        }),
+        "url_parse_base" => ({ ...base, url_val: url.resolve(request) }),
+        "url_serialize" => ({
+            ...base,
+            text: serializeFormat({
+                url: in.url_val,
+                exclude_fragment: in.flag
+            })
+        }),
+        "url_serialize_path" => ({ ...base, text: serializePath(in.url_val) }),
+        "url_origin" => ({ ...base, text: url.origin(in.url_val) }),
+        "url_path_to_file_url" => ({ ...base, text: url.pathToFileURL(file_path) }),
+        "url_file_url_to_path" => ({ ...base, text: url.fileURLToPath(file_url) }),
+        "url_file_url_to_bytes" => ({ ...base, bytes: url.fileURLToBytes(file_url) }),
+        "api_parse" => ({ ...base, url_val: url.parse(in.text) }),
+        "api_resolve" => ({ ...base, url_val: url.resolve(request) }),
+        "api_try_parse" => ({ ...base, opt_url: url.tryParse(request) }),
+        "api_can_parse" => ({ ...base, bool_val: url.canParse(request) }),
+        "api_stringify" => ({ ...base, text: url.stringify(in.url_val) }),
+        "api_pathname" => ({ ...base, text: url.pathname(in.url_val) }),
+        "api_origin" => ({ ...base, text: url.origin(in.url_val) }),
+        "api_domain_to_ascii" => ({ ...base, text: url.domainToASCII(in.text) }),
+        "api_domain_to_unicode" => ({ ...base, text: url.domainToUnicode(in.text) }),
+        "api_path_to_file_url" => ({ ...base, text: url.pathToFileURL(file_path) }),
+        "api_file_url_to_path" => ({ ...base, text: url.fileURLToPath(file_url) }),
+        "api_file_url_to_bytes" => ({ ...base, bytes: url.fileURLToBytes(file_url) }),
+        _ => base
+    }
+}
+
+function percentSet(value: u8): PercentSet {
+    return match value {
+        0 => PercentSet.Control,
+        1 => PercentSet.Fragment,
+        2 => PercentSet.Query,
+        3 => PercentSet.SpecialQuery,
+        4 => PercentSet.Path,
+        5 => PercentSet.Userinfo,
+        _ => PercentSet.Component
+    }
+}
+

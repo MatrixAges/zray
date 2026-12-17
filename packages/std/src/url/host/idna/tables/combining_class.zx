@@ -1,0 +1,43 @@
+import row from "../data/norm_classes"
+import hex from "./hex"
+
+export type Input = u32
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const low: u32 = 0
+    const high: u32 = 422
+
+    const index = loop({ low, high }, {
+        while: s => s.low < s.high,
+        next: s => {
+            const mid = (s.low + s.high) / 2
+            const bytes = row(mid / 5).bytes
+            const start = mid % 5 * 12
+            const point = hex({ bytes, start: start + 5, length: 5 })
+
+            if (point < in) {
+                s.low = mid + 1
+            } else {
+                s.high = mid
+            }
+        },
+        return: s => s.low
+    })
+
+    if (index == 422) {
+        return 0
+    }
+
+    const bytes = row(index / 5).bytes
+    const start = index % 5 * 12
+
+    const first = hex({ bytes, start, length: 5 })
+
+    if (first > in) {
+        return 0
+    }
+
+    return hex({ bytes, start: start + 10, length: 2 })
+}

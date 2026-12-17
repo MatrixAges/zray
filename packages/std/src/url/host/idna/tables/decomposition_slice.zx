@@ -1,0 +1,46 @@
+import row from "../data/norm_decompositions"
+import hex from "./hex"
+
+export type Input = u32
+
+export type Output = { offset: u32, count: u32 }
+
+export default function (in: Input): Output {
+    const low: u32 = 0
+    const high: u32 = 2081
+
+    const index = loop({ low, high }, {
+        while: s => s.low < s.high,
+        next: s => {
+            const mid = (s.low + s.high) / 2
+            const bytes = row(mid / 7).bytes
+            const start = mid % 7 * 9
+            const point = hex({ bytes, start, length: 5 })
+
+            if (point < in) {
+                s.low = mid + 1
+            } else {
+                s.high = mid
+            }
+        },
+        return: s => s.low
+    })
+
+    if (index == 2081) {
+        return { offset: 0, count: 0 }
+    }
+
+    const bytes = row(index / 7).bytes
+    const start = index % 7 * 9
+
+    const first = hex({ bytes, start, length: 5 })
+
+    if (first != in) {
+        return { offset: 0, count: 0 }
+    }
+
+    return {
+        offset: hex({ bytes, start: start + 5, length: 3 }),
+        count: hex({ bytes, start: start + 8, length: 1 })
+    }
+}

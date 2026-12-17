@@ -1,0 +1,78 @@
+import { Bidi, properties } from "./tables"
+
+export type Input = u32[][]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const required = in.some(label => label.some(cp => right(properties(cp).bidi)))
+
+    return !required || !in.some(label => !validLabel(label))
+}
+
+function right(kind: Bidi): bool {
+    return kind == Bidi.R || kind == Bidi.AL || kind == Bidi.AN
+}
+
+function allowed(kind: Bidi, rtl: bool): bool {
+    if (right(kind)) {
+        return rtl
+    }
+
+    return match kind {
+        Bidi.L => !rtl,
+        Bidi.EN => true,
+        Bidi.ES => true,
+        Bidi.CS => true,
+        Bidi.ET => true,
+        Bidi.ON => true,
+        Bidi.BN => true,
+        Bidi.NSM => true,
+        _ => false
+    }
+}
+
+function validLabel(label: u32[]): bool {
+    if (label.isEmpty) {
+        return true
+    }
+
+    const first = properties(label[0]).bidi
+    const rtl = first == Bidi.R || first == Bidi.AL
+
+    if (!rtl && first != Bidi.L) {
+        return false
+    }
+
+    const result = loop({
+        i: 0,
+        last: first,
+        ok: true,
+        european: false,
+        arabic: false
+    }, {
+        while: s => s.ok && s.i < label.length,
+        next: s => {
+            const kind = properties(label[s.i]).bidi
+
+            s.ok = allowed(kind, rtl)
+
+            if (kind != Bidi.NSM) {
+                s.last = kind
+            }
+
+            s.european = s.european || kind == Bidi.EN
+            s.arabic = s.arabic || kind == Bidi.AN
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const mixed = result.european && result.arabic
+
+    if (!result.ok || mixed) {
+        return false
+    }
+
+    return result.last == Bidi.EN || (rtl ? right(result.last) : result.last == Bidi.L)
+}

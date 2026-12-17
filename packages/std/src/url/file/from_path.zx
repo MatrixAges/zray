@@ -1,0 +1,147 @@
+import encoding from "std:encoding"
+import posix from "std:path/posix"
+import win32 from "std:path/win32"
+
+import { parse as parseHost } from "../host"
+import { Platform } from "../model"
+import { parse } from "../parser"
+import { encode, Set } from "../percent"
+import { isWindowsDrive } from "../scheme"
+import { format } from "../serialize"
+
+import type { FilePath } from "../model"
+
+export type Input = FilePath
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [failure, original] = try encoding.decodeUtf8(in.path.bytes)
+
+    if (failure.isNotNull) {
+        throw error.InvalidFilePath
+    }
+
+    const windows = in.platform == Platform.Windows
+    const path = windows ? stripDevice(original) : original
+    const paths: string[] = [path]
+
+    const resolved = match {
+        windows && unc(path) => path,
+        windows => win32.resolve({cwd: in.cwd, paths}),
+        _ => posix.resolve({cwd: in.cwd, paths})
+    }
+
+    if (windows && unc(resolved)) {
+        const raw = resolved.bytes
+
+        const [prefix_error, prefix] = try encoding.sliceBytes(resolved, 0, 8)
+
+        const extended = prefix_error.isNull && prefix == "\\\\?\\UNC\\"
+
+        const start: u64 = extended ? 8 : 2
+
+        const boundary = loop({i: start}, {
+            while: s => s.i < raw.length && raw[s.i] != 92,
+            next: s => {s.i += 1},
+            return: s => s.i
+        })
+
+        if (boundary == start || boundary == raw.length) {
+            throw error.InvalidFilePath
+        }
+
+        const [_, name] = try encoding.sliceBytes(resolved, start, boundary)
+        const [_, rest] = try encoding.sliceBytes(resolved, boundary, raw.length)
+
+        const host = parseHost({input: name.orEmpty, is_opaque: false})
+
+        return fileUrl(host, rest.orEmpty, true)
+    }
+
+    const trailing = separated(original, windows) && !separated(resolved, windows)
+
+    const result = match {trailing => `${resolved}/`, _ => resolved}
+
+    return fileUrl("", result, windows)
+}
+
+function stripDevice(path: string): string {
+    const raw = path.bytes
+
+    const device = unc(path) && raw.length >= 7
+
+    const extended = device && raw[2] == '?' && raw[3] == 92
+
+    if (!extended) {
+        return path
+    }
+
+    const [err, drive] = try encoding.sliceBytes(path, 4, 6)
+
+    const absolute = raw[6] == '/' || raw[6] == 92
+    const valid = err.isNull && isWindowsDrive({input: drive, normalized: true})
+
+    if (!valid || !absolute) {
+        return path
+    }
+
+    const [_, rest] = try encoding.sliceBytes(path, 4, raw.length)
+
+    return rest.orEmpty
+}
+
+function unc(path: string): bool {
+    const raw = path.bytes
+
+    return raw.length >= 2 && raw[0] == 92 && raw[1] == 92
+}
+
+function separated(path: string, windows: bool): bool {
+    const raw = path.bytes
+
+    if (raw.isEmpty) {
+        return false
+    }
+
+    const last = raw[raw.length - 1]
+
+    return last == '/' || (windows && last == 92)
+}
+
+function fileUrl(host: string, path: string, windows: bool): string {
+    const raw = path.bytes
+    const hex = "0123456789ABCDEF".bytes
+    const out: u8[] = []
+
+    const literal = loop({i: 0, out}, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const byte = raw[s.i]
+            const escape = "%[]|~".bytes.includes(byte) || (byte == 92 && !windows)
+            if (escape) {
+                const n: u64 = byte
+                s.out = s.out.push('%').value
+                s.out = s.out.push(hex[n / 16]).value
+                s.out = s.out.push(hex[n % 16]).value
+            } else {
+                s.out = s.out.push(byte == 92 ? '/' : byte).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const [err, input] = try encoding.decodeUtf8(literal)
+
+    if (err.isNotNull) {
+        throw error.InvalidFilePath
+    }
+
+    const encoded = encode({input, set: Set.Path})
+    const prefix = windows && host.isEmpty ? "file:///" : "file://"
+    const url = parse({input: `${prefix}${host}${encoded}`, base: null})
+
+    return format({url, exclude_fragment: false})
+}

@@ -1,0 +1,49 @@
+import { parse } from "./parser"
+import { defaultPort } from "./scheme"
+import { path } from "./serialize"
+
+import type { Url } from "./model"
+
+export type Input = Url
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.scheme == "blob") {
+        const raw_path = path(in)
+
+        const [failure, inner] = try parse({ input: raw_path, base: null })
+
+        if (failure == error.OutOfMemory) {
+            throw error.OutOfMemory
+        }
+
+        if (failure.isNotNull) {
+            return "null"
+        }
+
+        if (inner.scheme != "http" && inner.scheme != "https") {
+            return "null"
+        }
+
+        return tuple(inner)
+    }
+
+    return defaultPort(in.scheme).isNull ? "null" : tuple(in)
+}
+
+function tuple(url: Url): string {
+    const host = url.host
+
+    if (host.isNull) {
+        throw error.InvalidUrl
+    }
+
+    const port = url.port
+
+    if (port.isNotNull) {
+        return `${url.scheme}://${host}:${port}`
+    }
+
+    return `${url.scheme}://${host}`
+}

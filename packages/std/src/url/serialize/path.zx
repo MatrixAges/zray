@@ -1,0 +1,33 @@
+import encoding from "std:encoding"
+
+import type { Url } from "../model"
+
+export type Input = Url
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.opaque_path.isNotNull) {
+        return in.opaque_path
+    }
+
+    const out: u8[] = []
+
+    const bytes = loop({ index: 0, out }, {
+        while: s => s.index < in.path.length,
+        next: s => {
+            s.out = s.out.push('/').value
+            s.out = s.out.concat(in.path[s.index].bytes).value
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    const [err, text] = try encoding.decodeUtf8(bytes)
+
+    if (err.isNotNull) {
+        return ""
+    }
+
+    return text
+}

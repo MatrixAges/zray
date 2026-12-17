@@ -1,0 +1,50 @@
+import row from "../data/norm_compositions"
+import hex from "./hex"
+
+export type Input = {
+    first: u32,
+    second: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const low: u32 = 0
+    const high: u32 = 961
+
+    const index = loop({ low, high }, {
+        while: s => s.low < s.high,
+        next: s => {
+            const mid = (s.low + s.high) / 2
+            const bytes = row(mid / 4).bytes
+            const start = mid % 4 * 15
+            const point = hex({ bytes, start, length: 5 })
+            const second = hex({ bytes, start: start + 5, length: 5 })
+            const before = point < in.first || (point == in.first && second < in.second)
+
+            if (before) {
+                s.low = mid + 1
+            } else {
+                s.high = mid
+            }
+        },
+        return: s => s.low
+    })
+
+    if (index == 961) {
+        return 0
+    }
+
+    const bytes = row(index / 4).bytes
+    const start = index % 4 * 15
+
+    const first = hex({ bytes, start, length: 5 })
+
+    if (
+        first != in.first || hex({ bytes, start: start + 5, length: 5 }) != in.second
+    ) {
+        return 0
+    }
+
+    return hex({ bytes, start: start + 10, length: 5 })
+}

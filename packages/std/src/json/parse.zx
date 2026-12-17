@@ -1,0 +1,27 @@
+import parseValue from "./parse_value"
+import skip from "./whitespace"
+
+import type { JsonValue } from "./model"
+
+export type Input = string
+
+export type Output = JsonValue
+
+export default function (in: Input): Output {
+    const root = parseValue({
+        input: in,
+        start: 0,
+        depth: 0
+    })
+
+    const end = skip({
+        raw: in.bytes,
+        start: root.next
+    })
+
+    if (end != in.bytes.length) {
+        throw error.UnexpectedToken
+    }
+
+    return root.value
+}

@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const impl = @import("implementation");
+const impl = @import("implementation").ipv4;
 
 fn check(input: []const u8, expected: []const u8) !void {
     const address = try impl.parse(input);

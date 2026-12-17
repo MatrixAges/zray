@@ -1,0 +1,58 @@
+import encoding from "std:encoding"
+
+import { encode, decodeBytes, Set } from "../percent"
+import { endsInNumber, parse as parseV4, serialize as formatV4 } from "./ipv4"
+import { parse as parseV6, serialize as formatV6 } from "./ipv6"
+import parseDomain from "./parse_domain"
+
+export type Input = { input: string, is_opaque: bool }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = in.input.bytes
+
+    if (raw.isNotEmpty && raw[0] == '[') {
+        if (raw[raw.length - 1] != ']') {
+            throw error.InvalidHost
+        }
+
+        const [failure, inner] = try encoding.sliceBytes(in.input, 1, raw.length - 1)
+
+        if (failure.isNotNull) {
+            throw error.InvalidIpv6
+        }
+
+        const address = formatV6(parseV6(inner))
+
+        return `[${address}]`
+    }
+
+    if (in.is_opaque) {
+        const [failure, text] = try encoding.decodeUtf8(raw)
+
+        const forbidden = "\t\n\r #/:<>?@[\\]^|".bytes
+
+        if (failure.isNotNull || raw.some(b => b.isZero || forbidden.includes(b))) {
+            throw error.InvalidHost
+        }
+
+        return encode({ input: text, set: Set.Control })
+    }
+
+    const decoded_bytes = decodeBytes(in.input)
+
+    const [err, decoded] = try encoding.decodeUtf8(decoded_bytes)
+
+    if (err.isNotNull) {
+        throw error.InvalidDomain
+    }
+
+    const domain = parseDomain(decoded)
+
+    if (endsInNumber(domain)) {
+        return formatV4(parseV4(domain))
+    }
+
+    return domain
+}

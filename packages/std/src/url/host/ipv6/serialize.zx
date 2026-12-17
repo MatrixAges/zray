@@ -1,0 +1,75 @@
+import encoding from "std:encoding"
+
+export type Input = u16[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const best = loop({
+        index: 0,
+        run: 0,
+        start: 0,
+        size: 0
+    }, {
+        while: s => s.index < in.length,
+        next: s => {
+            if (in[s.index].isZero) {
+                s.run += 1
+
+                if (s.run >= 2 && s.run > s.size) {
+                    s.start = s.index + 1 - s.run
+                    s.size = s.run
+                }
+            } else {
+                s.run = 0
+            }
+
+            s.index += 1
+        },
+        return: s => s
+    })
+
+    const out: u8[] = []
+
+    const raw = loop({ index: 0, out }, {
+        while: s => s.index < in.length,
+        next: s => {
+            if (best.size.isPositive && s.index == best.start) {
+                s.out = s.out.push(':').value.push(':').value
+                s.index += best.size
+            } else {
+                if (s.index.isPositive && s.index != best.start + best.size) {
+                    s.out = s.out.push(':').value
+                }
+
+                s.out = appendHex(s.out, in[s.index])
+                s.index += 1
+            }
+        },
+        return: s => s.out
+    })
+
+    const [err, text] = try encoding.decodeUtf8(raw)
+
+    if (err.isNotNull) {
+        return ""
+    }
+
+    return text
+}
+
+function appendHex(out: u8[], value: u64): u8[] {
+    const hex = "0123456789abcdef".bytes
+
+    return loop({ divisor: 4096, out }, {
+        while: s => s.divisor.isPositive,
+        next: s => {
+            if (s.divisor == 1 || value >= s.divisor) {
+                s.out = s.out.push(hex[value / s.divisor % 16]).value
+            }
+
+            s.divisor = s.divisor / 16
+        },
+        return: s => s.out
+    })
+}

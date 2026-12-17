@@ -1,0 +1,67 @@
+import decompose from "./normalization"
+import { combiningClass, composition } from "./tables"
+
+export type Input = u32[]
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    if (in.some(cp => cp > 1114111 || (cp >= 55296 && cp <= 57343))) {
+        throw error.InvalidUnicodeScalar
+    }
+
+    const points = decompose(in)
+    const out: u32[] = []
+    const previous: u32 = 0
+
+    return loop({
+        i: 0,
+        starter: 0,
+        active: false,
+        previous,
+        out
+    }, {
+        while: s => s.i < points.length,
+        next: s => {
+            const cp = points[s.i]
+            const rank = combiningClass(cp)
+            const allowed = s.active && (s.previous.isZero || s.previous < rank)
+            const combined: u32 = allowed ? compose(s.out[s.starter], cp) : 0
+
+            if (combined.isNotZero) {
+                s.out = s.out.with(s.starter, combined)
+            } else {
+                if (rank.isZero) {
+                    s.starter = s.out.length
+                    s.active = true
+                }
+
+                s.out = s.out.push(cp).value
+                s.previous = rank
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function compose(first: u32, second: u32): u32 {
+    const leading = first >= 4352 && first < 4371
+    const vowel = second >= 4449 && second < 4470
+
+    if (leading && vowel) {
+        return 44032 + (first - 4352) * 588 + (second - 4449) * 28
+    }
+
+    const syllable = first >= 44032 && first < 55204
+    const trailing = second > 4519 && second < 4547
+
+    const combine = syllable && trailing && ((first - 44032) % 28).isZero
+
+    if (combine) {
+        return first + second - 4519
+    }
+
+    return composition({ first, second })
+}

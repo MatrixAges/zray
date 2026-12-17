@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const impl = @import("implementation");
+const impl = @import("implementation").percent;
 
 fn checkEncode(set: impl.Set, expected: []const u8) !void {
     var input: [95]u8 = undefined;

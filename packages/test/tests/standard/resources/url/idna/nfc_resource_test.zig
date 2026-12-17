@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const impl = @import("implementation");
+const impl = @import("implementation").nfc;
 
 fn check(allocator: std.mem.Allocator, input: []const u21, expected: []const u21) !void {
     const result = try impl.normalize(allocator, input);

@@ -1,0 +1,88 @@
+import encoding from "std:encoding"
+
+import { encode, Set } from "../percent"
+import { isSpecial, isWindowsDrive } from "../scheme"
+
+export type Input = { scheme: string, prefix: string[], input: string }
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const file = in.scheme == "file"
+    const special = isSpecial(in.scheme)
+    const raw = in.input.bytes
+
+    return loop({ start: 0, at: 0, parts: in.prefix }, {
+        while: s => s.at <= raw.length,
+        next: s => {
+            const end = s.at == raw.length
+            const boundary = end || separator(raw[s.at], special)
+            if (boundary) {
+                const [_, segment] = try encoding.sliceBytes(in.input, s.start, s.at)
+                const part = segment.orEmpty
+                const dots = dotCount(part.bytes)
+                const size = s.parts.length
+                const first = file && size.isZero
+
+                if (dots.isPositive) {
+                    const root = file && size == 1 && isWindowsDrive({
+                        input: s.parts[0],
+                        normalized: true
+                    })
+
+                    const shorten = dots == 2 && size.isPositive && !root
+                    if (shorten) {
+                        s.parts = s.parts.slice(0, size - 1)
+                    }
+
+                    if (end) {
+                        s.parts = s.parts.push("").value
+                    }
+                } else if (
+                    first && isWindowsDrive(
+                        {input: part, normalized: false}
+                    )
+                ) {
+                    const [_, letter] = try encoding.sliceBytes(part, 0, 1)
+                    s.parts = s.parts.push(`${letter.orEmpty}:`).value
+                } else {
+                    const encoded = encode({input: part, set: Set.Path})
+                    s.parts = s.parts.push(encoded).value
+                }
+
+                s.start = s.at + 1
+            }
+
+            s.at += 1
+        },
+        return: s => s.parts
+    })
+}
+
+function separator(b: u8, special: bool): bool {
+    return b == '/' || (special && b == 92)
+}
+
+function dotCount(raw: u8[]): u64 {
+    const first = dotWidth(raw, 0)
+
+    if (first.isZero || first == raw.length) {
+        return first.isZero ? 0 : 1
+    }
+
+    return first + dotWidth(raw, first) == raw.length ? 2 : 0
+}
+
+function dotWidth(raw: u8[], at: u64): u64 {
+    if (at >= raw.length) {
+        return 0
+    }
+
+    if (raw[at] == '.') {
+        return 1
+    }
+
+    const encoded = raw.length - at >= 3 && raw[at] == '%' && raw[at + 1] == '2'
+
+    return encoded && (raw[at + 2] == 'e' || raw[at + 2] == 'E') ? 3 : 0
+}

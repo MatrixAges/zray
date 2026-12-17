@@ -1,0 +1,20 @@
+export type JsonMember = {
+    key: string,
+    value: JsonValue
+}
+
+export enum JsonValue {
+    Null,
+    Bool(bool),
+    Number(f64),
+    String(string),
+    Array(JsonValue[]),
+    Object(JsonMember[])
+}
+
+export type PrettyOptions = {
+    value: JsonValue,
+    indent: u8
+}
+
+export const max_depth: u64 = 128

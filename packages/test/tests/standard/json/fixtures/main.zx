@@ -6,18 +6,46 @@ import transform from "./transform"
 import type { JsonMember } from "std:json"
 
 export type Input = {
+    op: string,
+    value: JsonValue,
+    indent: u8,
     text: string,
     probe: string
 }
 
 export type Output = {
+    parsed: JsonValue,
     compact: string,
     pretty: string,
     probe_null: bool
 }
 
 export default function (in: Input): Output {
-    const parsed = json.parse(in.text)
+    if (in.op == "try") {
+        const result = json.tryParse(in.text)
+
+        return {
+            parsed: result ?? JsonValue.Null,
+            compact: "",
+            pretty: "",
+            probe_null: result.isNull
+        }
+    }
+
+    const parsed = in.op == "write" ? in.value : json.parse(in.text)
+
+    if (in.op != "transform") {
+        return {
+            parsed,
+            compact: json.stringify(parsed),
+            pretty: json.stringifyPretty({
+                value: parsed,
+                indent: in.indent
+            }),
+            probe_null: false
+        }
+    }
+
     const transformed = transform(parsed)
     const maybe = json.tryParse(in.probe)
 
@@ -28,18 +56,19 @@ export default function (in: Input): Output {
         },
         {
             key: "valid_probe",
-            value: JsonValue.Bool(maybe != null)
+            value: JsonValue.Bool(maybe.isNotNull)
         }
     ]
 
     const wrapped = JsonValue.Object(members)
 
     return {
+        parsed,
         compact: json.stringify(wrapped),
         pretty: json.stringifyPretty({
             value: wrapped,
             indent: 2
         }),
-        probe_null: maybe == null
+        probe_null: maybe.isNull
     }
 }

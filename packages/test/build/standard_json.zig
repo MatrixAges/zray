@@ -47,25 +47,18 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
                 .root_source_file = b.path("tests/standard/json/execution_test.zig"),
                 .target = target,
                 .optimize = optimize,
-                .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "standard", .module = standard } },
+                .imports = &.{.{ .name = "program", .module = program }},
             }),
+        });
+
+        tests.root_module.addAnonymousImport("allocation_testing", .{
+            .root_source_file = b.path("tests/support/allocation_testing.zig"),
+            .target = target,
+            .optimize = optimize,
         });
 
         step.dependOn(&b.addRunArtifact(tests).step);
     }
-
-    const resource_tests = b.addTest(.{
-        .name = "standard-json-resources",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/resources/json_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "standard", .module = compiler.module("standard") }},
-        }),
-    });
-
-    resource_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    step.dependOn(&b.addRunArtifact(resource_tests).step);
 
     return step;
 }

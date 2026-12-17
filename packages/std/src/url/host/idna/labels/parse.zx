@@ -1,0 +1,133 @@
+import validBidi from "../bidi"
+import validJoiners from "../joiners"
+import normalize from "../nfc"
+import { decode } from "../punycode"
+import { MappingStatus, mapping, mappingValueAt, properties } from "../tables"
+import { decodePoints, encodePoints } from "../utf8"
+import isAscii from "./is_ascii"
+
+export type Input = string
+
+export type Output = u32[][]
+
+export default function (in: Input): Output {
+    const points = normalize(mapped(decodePoints(in)))
+    const labels: u32[][] = []
+
+    const result = loop({ start: 0, at: 0, labels }, {
+        while: s => s.at <= points.length,
+        next: s => {
+            if (s.at == points.length || points[s.at] == 46) {
+                const part = points.slice(s.start, s.at)
+                const label = checkedLabel(part)
+
+                s.labels = s.labels.push(label).value
+                s.start = s.at + 1
+            }
+
+            s.at += 1
+        },
+        return: s => s.labels
+    })
+
+    if (!validBidi(result)) {
+        throw error.InvalidDomain
+    }
+
+    return result
+}
+
+function mapped(points: u32[]): u32[] {
+    const out: u32[] = []
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < points.length,
+        next: s => {
+            const cp = points[s.i]
+            const entry = mapping(cp)
+
+            if (entry.status == MappingStatus.Mapped) {
+                const end = entry.offset + entry.count
+
+                s.out = loop({ at: entry.offset, values: s.out }, {
+                    while: p => p.at < end,
+                    next: p => {
+                        p.values = p.values.push(mappingValueAt(p.at)).value
+                        p.at += 1
+                    },
+                    return: p => p.values
+                })
+            } else if (entry.status != MappingStatus.Ignored) {
+                s.out = s.out.push(cp).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function prefixed(label: u32[]): bool {
+    if (label.length < 4) {
+        return false
+    }
+
+    const xn = label[0] == 120 && label[1] == 110
+
+    return xn && label[2] == 45 && label[3] == 45
+}
+
+function checkedLabel(part: u32[]): u32[] {
+    if (part.isEmpty) {
+        return part
+    }
+
+    const label = match {
+        prefixed(part) => unpack(part.slice(4, part.length)),
+        _ => part
+    }
+
+    if (prefixed(label) || properties(label[0]).mark) {
+        throw error.InvalidDomain
+    }
+
+    if (label.some(cp => !allowed(cp)) || !validJoiners(label)) {
+        throw error.InvalidDomain
+    }
+
+    return label
+}
+
+function allowed(cp: u32): bool {
+    const status = mapping(cp).status
+
+    return cp != 46 &&
+        (status == MappingStatus.Valid || status == MappingStatus.Deviation)
+}
+
+function unpack(payload: u32[]): u32[] {
+    if (!isAscii(payload)) {
+        throw error.InvalidDomain
+    }
+
+    const decoded = decode(encodePoints(payload))
+    const normalized = normalize(decoded)
+
+    if (isAscii(decoded) || decoded.length != normalized.length) {
+        throw error.InvalidDomain
+    }
+
+    const equal = loop({ i: 0 }, {
+        while: s => s.i < decoded.length && decoded[s.i] == normalized[s.i],
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i == decoded.length
+    })
+
+    if (!equal) {
+        throw error.InvalidDomain
+    }
+
+    return decoded
+}

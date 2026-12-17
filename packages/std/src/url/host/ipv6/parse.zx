@@ -1,0 +1,182 @@
+export type Input = string
+
+export type Output = u16[]
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const end = raw.length
+    const leading = end >= 2 && raw[0] == ':' && raw[1] == ':'
+    const words: u16[] = []
+
+    const parsed = loop({
+        at: leading ? 2 : 0,
+        compressed: leading,
+        split: 0,
+        words,
+        ok: true
+    }, {
+        while: s => s.ok && s.at < end,
+        next: s => {
+            const part = loop({ at: s.at, dotted: false }, {
+                while: p => p.at < end && raw[p.at] != ':',
+                next: p => {
+                    if (raw[p.at] == '.') {
+                        p.dotted = true
+                    }
+
+                    p.at += 1
+                },
+                return: p => p
+            })
+
+            if (s.words.length >= 8 || part.at == s.at) {
+                s.ok = false
+            } else if (part.dotted) {
+                const tail = dottedTail(raw, s.at)
+
+                const misplaced = part.at != end || s.words.length > 6
+
+                if (misplaced || tail.isEmpty) {
+                    s.ok = false
+                } else {
+                    s.words = s.words.concat(tail).value
+                }
+            } else {
+                const word = hexWord(raw, s.at, part.at)
+
+                if (word.isNull) {
+                    s.ok = false
+                } else {
+                    s.words = s.words.push(word).value
+                }
+            }
+
+            if (part.at == end) {
+                s.at = end
+            } else if (part.at + 1 == end) {
+                s.ok = false
+            } else if (raw[part.at + 1] == ':') {
+                if (s.compressed) {
+                    s.ok = false
+                }
+
+                s.compressed = true
+                s.split = s.words.length
+                s.at = part.at + 2
+            } else {
+                s.at = part.at + 1
+            }
+        },
+        return: s => s
+    })
+
+    const count = parsed.words.length
+
+    if (!parsed.ok || (parsed.compressed ? count >= 8 : count != 8)) {
+        throw error.InvalidIpv6
+    }
+
+    if (!parsed.compressed) {
+        return parsed.words
+    }
+
+    const zeros: u16[] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+    ]
+
+    return parsed.words.splice(parsed.split, 0, zeros.slice(0, 8 - count)).value
+}
+
+function hexWord(raw: u8[], start: u64, end: u64): u16? {
+    if (end - start > 4) {
+        return null
+    }
+
+    const zero: u16 = 0
+
+    const result = loop({ at: start, value: zero, ok: true }, {
+        while: s => s.ok && s.at < end,
+        next: s => {
+            const byte = raw[s.at]
+            const digit: u16 = match {
+                byte >= '0' && byte <= '9' => byte - 48,
+                byte >= 'A' && byte <= 'F' => byte - 55,
+                byte >= 'a' && byte <= 'f' => byte - 87,
+                _ => 16
+            }
+
+            if (digit == 16) {
+                s.ok = false
+            } else {
+                s.value = s.value * 16 + digit
+            }
+
+            s.at += 1
+        },
+        return: s => s
+    })
+
+    return result.ok ? result.value : null
+}
+
+function dottedTail(raw: u8[], start: u64): u16[] {
+    const empty: u16[] = []
+    const zero: u16 = 0
+
+    const result = loop({
+        at: start,
+        digits: 0,
+        octet: zero,
+        count: 0,
+        high: zero,
+        words: empty,
+        ok: true
+    }, {
+        while: s => s.ok && s.at <= raw.length,
+        next: s => {
+            if (s.at == raw.length || raw[s.at] == '.') {
+                if (s.digits.isZero || s.count >= 4) {
+                    s.ok = false
+                } else if (s.count.isEven) {
+                    s.high = s.octet * 256
+                } else {
+                    s.words = s.words.push(s.high + s.octet).value
+                }
+
+                s.count += 1
+                s.digits = 0
+                s.octet = zero
+            } else {
+                const byte = raw[s.at]
+
+                const leading_zero = s.digits.isPositive && s.octet.isZero
+                const decimal = byte >= '0' && byte <= '9'
+
+                if (!decimal || leading_zero) {
+                    s.ok = false
+                } else {
+                    const digit: u16 = byte - 48
+
+                    s.octet = s.octet * 10 + digit
+                    s.digits += 1
+
+                    if (s.octet > 255) {
+                        s.ok = false
+                    }
+                }
+            }
+
+            s.at += 1
+        },
+        return: s => s
+    })
+
+    return result.ok && result.count == 4 ? result.words : empty
+}

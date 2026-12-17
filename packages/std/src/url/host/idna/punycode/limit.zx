@@ -1,0 +1,16 @@
+export type Input = {
+    weight: u64,
+    bias: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.weight <= in.bias) {
+        return 1
+    }
+
+    const difference = in.weight - in.bias
+
+    return difference < 26 ? difference : 26
+}

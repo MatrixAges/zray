@@ -1534,14 +1534,17 @@ pub fn build(b: *std.Build) void {
     );
 
     standard_step.dependOn(consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod));
-    standard_step.dependOn(@import("build/url_file.zig").add(b, compiler, target, optimize));
-    standard_step.dependOn(@import("build/url_api_resources.zig").add(b, compiler, target, optimize));
-    standard_step.dependOn(@import("build/url_parser.zig").add(b, compiler, target, optimize));
-    standard_step.dependOn(@import("build/url_host.zig").add(b, compiler, target, optimize));
-    standard_step.dependOn(@import("build/url_idna.zig").add(b, target, optimize));
-    standard_step.dependOn(@import("build/url_punycode.zig").add(b, target, optimize));
-    standard_step.dependOn(@import("build/url_nfc.zig").add(b, target, optimize));
-    standard_step.dependOn(@import("build/url_primitives.zig").add(b, target, optimize));
+
+    const url_zx = @import("build/url_zx_impl.zig").create(b, compiler, target, optimize);
+
+    standard_step.dependOn(@import("build/url_file.zig").add(b, url_zx, target, optimize));
+    standard_step.dependOn(@import("build/url_api_resources.zig").add(b, url_zx, target, optimize));
+    standard_step.dependOn(@import("build/url_parser.zig").add(b, url_zx, target, optimize));
+    standard_step.dependOn(@import("build/url_host.zig").add(b, url_zx, target, optimize));
+    standard_step.dependOn(@import("build/url_idna.zig").add(b, url_zx, target, optimize));
+    standard_step.dependOn(@import("build/url_punycode.zig").add(b, url_zx, target, optimize));
+    standard_step.dependOn(@import("build/url_nfc.zig").add(b, url_zx, target, optimize));
+    standard_step.dependOn(@import("build/url_primitives.zig").add(b, url_zx, target, optimize));
     standard_step.dependOn(@import("build/standard_fs.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/standard_json.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/standard_cli.zig").add(b, compiler, target, optimize));

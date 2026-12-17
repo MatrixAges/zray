@@ -1,0 +1,152 @@
+import adapt from "./adapt"
+import limit from "./limit"
+import { maximum } from "./model"
+
+export type Input = string
+
+export type Output = u32[]
+
+export type ReadInput = {
+    at: u64,
+    value: u64,
+    bias: u64
+}
+
+export type Digits = {
+    at: u64,
+    value: u64,
+    ok: bool
+}
+
+export default function (in: Input): Output {
+    const bytes = in.bytes
+
+    if (bytes.some(byte => byte >= 128)) {
+        throw error.InvalidPunycode
+    }
+
+    const start = loop({ at: bytes.length }, {
+        while: s => s.at.isPositive && bytes[s.at - 1] != '-',
+        next: s => {
+            s.at -= 1
+        },
+        return: s => s.at
+    })
+
+    const empty: u32[] = []
+
+    const points = loop({ i: 0, out: empty }, {
+        while: s => s.i + 1 < start,
+        next: s => {
+            const cp: u32 = bytes[s.i]
+
+            s.out = s.out.push(cp).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const result = loop({
+        at: start,
+        points,
+        point: 128,
+        index: 0,
+        bias: 72,
+        ok: true
+    }, {
+        while: s => s.ok && s.at < bytes.length,
+        next: s => {
+            const read = readDigits(bytes, { at: s.at, value: s.index, bias: s.bias })
+            const count = s.points.length + 1
+            const advance = read.value / count
+
+            if (!read.ok || advance > 1114111 - s.point) {
+                s.ok = false
+            } else {
+                const point = s.point + advance
+                const index = read.value % count
+
+                if (point >= 55296 && point <= 57343) {
+                    s.ok = false
+                } else {
+                    s.points = s.points.splice(index, 0, [scalar(point)]).value
+                    s.bias = adapt({
+                        delta: read.value - s.index,
+                        count,
+                        first: s.index.isZero
+                    })
+                    s.point = point
+                    s.index = index + 1
+                    s.at = read.at
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (!result.ok) {
+        throw error.InvalidPunycode
+    }
+
+    return result.points
+}
+
+function readDigits(bytes: u8[], input: ReadInput): Digits {
+    const { at, value, bias } = input
+
+    const result = loop({
+        at,
+        value,
+        weight: 36,
+        factor: 1,
+        done: false,
+        ok: true
+    }, {
+        while: s => !s.done && s.ok && s.at < bytes.length,
+        next: s => {
+            const byte = bytes[s.at]
+            const digit: u64 = match {
+                byte >= 97 && byte <= 122 => byte - 97,
+                byte >= 65 && byte <= 90 => byte - 65,
+                byte >= 48 && byte <= 57 => byte - 22,
+                _ => 36
+            }
+            const threshold = limit({ weight: s.weight, bias })
+
+            if (digit == 36 || digit > (maximum - s.value) / s.factor) {
+                s.ok = false
+            } else {
+                s.value += digit * s.factor
+                s.at += 1
+
+                if (digit < threshold) {
+                    s.done = true
+                } else if (s.factor > maximum / (36 - threshold)) {
+                    s.ok = false
+                } else {
+                    s.factor = s.factor * (36 - threshold)
+                    s.weight += 36
+                }
+            }
+        },
+        return: s => s
+    })
+
+    return { at: result.at, value: result.value, ok: result.done }
+}
+
+function scalar(value: u64): u32 {
+    const point: u32 = 0
+    const digits = "@ABCDEFGHIJKLMNO".bytes
+
+    return loop({ divisor: 1048576, point }, {
+        while: s => s.divisor.isPositive,
+        next: s => {
+            const digit: u32 = digits[value / s.divisor % 16] - 64
+
+            s.point = s.point * 16 + digit
+            s.divisor = s.divisor / 16
+        },
+        return: s => s.point
+    })
+}

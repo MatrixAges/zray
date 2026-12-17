@@ -1,0 +1,113 @@
+export type Input = u8[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const forbidden = "#%/:<>?@[\\]^|".bytes
+
+    const domain = loop({
+        at: 0,
+        escape: 0,
+        high: 0,
+        ok: true,
+        unicode: false,
+        size: 0,
+        radix: 10,
+        value: 0,
+        digits: true,
+        decimal: true,
+        limit: 4294967295,
+        prefix: true,
+        numeric: false,
+        valid: false,
+        address: false
+    }, {
+        while: s => s.ok && s.at < in.length,
+        next: s => {
+            const byte = in[s.at]
+            const skip = byte == 9 || byte == 10 || byte == 13
+
+            if (!skip) {
+                const nibble = digit(byte)
+                if (s.escape == 1) {
+                    s.ok = nibble < 16
+                    s.high = nibble * 16
+                    s.escape = 2
+                } else if (s.escape.isZero && byte == '%') {
+                    s.escape = 1
+                } else {
+                    const encoded = s.escape == 2
+                    const b: u64 = encoded ? s.high + nibble : byte
+                    s.escape = 0
+
+                    if (encoded && nibble >= 16) {
+                        s.ok = false
+                    } else if (b >= 128) {
+                        s.unicode = true
+                    } else if (b == 46) {
+                        s.numeric = s.numeric && s.size.isPositive
+                        s.prefix = s.prefix && s.valid && s.value <= 255
+                        s.limit = s.limit / 256
+                        s.size = 0
+                        s.radix = 10
+                        s.value = 0
+                        s.digits = true
+                        s.decimal = true
+                    } else {
+                        const control = b <= 32 || b == 127
+                        s.ok = !control && !forbidden.some(code => code == b)
+                        const first = s.size.isZero && b == 48
+                        const marker = b == 120 || b == 88
+                        const hex = s.size == 1 && s.radix == 8 && marker
+                        const d = digit(b)
+
+                        if (first) {
+                            s.radix = 8
+                        } else if (hex) {
+                            s.radix = 16
+                        } else {
+                            s.digits = s.digits && d < s.radix
+                            if (s.value <= s.limit) {
+                                s.value = s.value * s.radix + d
+                            }
+                        }
+
+                        s.decimal = s.decimal && d < 10
+                        s.numeric = s.decimal || (s.radix == 16 && s.digits)
+                        s.valid = s.digits && s.value <= s.limit
+                        s.address = s.prefix && s.valid && s.limit.isPositive
+                        s.size += 1
+                    }
+                }
+            }
+
+            s.at += 1
+        },
+        return: s => s
+    })
+
+    if (!domain.ok || domain.escape.isNotZero) {
+        throw error.InvalidHost
+    }
+
+    if (domain.unicode) {
+        return false
+    }
+
+    const invalid = domain.numeric && !domain.address
+
+    if (invalid) {
+        throw error.InvalidIpv4
+    }
+
+    return true
+}
+
+function digit(b: u64): u64 {
+    return match {
+        b >= 48 && b <= 57 => b - 48,
+        b >= 65 && b <= 70 => b - 55,
+        b >= 97 && b <= 102 => b - 87,
+        _ => 16
+    }
+}

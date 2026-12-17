@@ -14,7 +14,17 @@ test "file path conversion rejects malformed UTF-8 on both platforms" {
 }
 
 test "file path conversion rejects missing host in raw URL records" {
-    const value = url.Url{ .scheme = "file", .path = &.{ "C:", "a" } };
+    const value = url.Url{
+        .scheme = "file",
+        .username = "",
+        .password = "",
+        .host = null,
+        .port = null,
+        .path = &.{ "C:", "a" },
+        .opaque_path = null,
+        .query = null,
+        .fragment = null,
+    };
 
     for ([_]bool{ false, true }) |windows| {
         try std.testing.expectError(error.InvalidFileUrl, url.fileUrlToPath(std.testing.allocator, value, windows));

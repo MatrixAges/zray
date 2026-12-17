@@ -1,0 +1,78 @@
+import encoding from "std:encoding"
+
+import { parse } from "../host"
+import { endsInNumber, parse as parseV4 } from "../host/ipv4"
+import validateDomain from "./validate_domain"
+import validateV6 from "./validate_ipv6"
+
+export type Input = { input: string, is_opaque: bool }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = in.input.bytes
+
+    if (raw.isNotEmpty && raw[0] == '[') {
+        const end = loop({i: raw.length}, {
+            while: s => s.i.isPositive && "\t\n\r".bytes.includes(raw[s.i - 1]),
+            next: s => {s.i -= 1},
+            return: s => s.i
+        })
+
+        if (raw[end - 1] != ']') {
+            throw error.InvalidHost
+        }
+
+        if (!validateV6(raw.slice(1, end - 1))) {
+            throw error.InvalidIpv6
+        }
+
+        return in.input
+    }
+
+    const forbidden = " #/:<>?@[\\]^|".bytes
+
+    if (in.is_opaque) {
+        const [err, _] = try encoding.decodeUtf8(raw)
+
+        if (err.isNotNull || raw.some(b => b.isZero || forbidden.includes(b))) {
+            throw error.InvalidHost
+        }
+
+        return in.input
+    }
+
+    if (raw.some(b => b == '%' || "\t\n\r".bytes.includes(b))) {
+        if (validateDomain(raw)) {
+            return in.input
+        }
+
+        const cleaned = raw.filter(b => !"\t\n\r".bytes.includes(b)).value
+
+        const [err, input] = try encoding.decodeUtf8(cleaned)
+
+        if (err.isNotNull) {
+            throw error.InvalidDomain
+        }
+
+        return parse({input, is_opaque: false})
+    }
+
+    if (raw.some(b => b >= 128)) {
+        return parse(in)
+    }
+
+    if (raw.isEmpty || raw.some(b => b < 32 || b == 127 || forbidden.includes(b))) {
+        throw error.InvalidHost
+    }
+
+    if (endsInNumber(in.input)) {
+        const [failure, _] = try parseV4(in.input)
+
+        if (failure.isNotNull) {
+            throw error.InvalidIpv4
+        }
+    }
+
+    return in.input
+}

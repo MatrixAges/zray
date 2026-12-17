@@ -1,0 +1,25 @@
+export type Input = {
+    raw: u8[],
+    start: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop(in.start, {
+        while: i => i < in.raw.length && whitespace(in.raw[i]),
+        next: i => {
+            i += 1
+        }
+    })
+}
+
+function whitespace(byte: u8): bool {
+    return match byte {
+        32 => true,
+        9 => true,
+        13 => true,
+        10 => true,
+        _ => false
+    }
+}

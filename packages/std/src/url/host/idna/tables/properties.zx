@@ -1,0 +1,83 @@
+import row from "../data/properties_data"
+import hex from "./hex"
+import { Bidi, Joining } from "./model"
+
+import type { Properties } from "./model"
+
+export type Input = u32
+
+export type Output = Properties
+
+export default function (in: Input): Output {
+    const low: u32 = 0
+    const high: u32 = 1183
+
+    const index = loop({ low, high }, {
+        while: s => s.low < s.high,
+        next: s => {
+            const mid = (s.low + s.high) / 2
+            const bytes = row(mid / 5).bytes
+            const start = mid % 5 * 13
+            const point = hex({ bytes, start: start + 5, length: 5 })
+
+            if (point < in) {
+                s.low = mid + 1
+            } else {
+                s.high = mid
+            }
+        },
+        return: s => s.low
+    })
+
+    if (index == 1183) {
+        return { bidi: Bidi.L, joining: Joining.U, mark: false }
+    }
+
+    const bytes = row(index / 5).bytes
+    const start = index % 5 * 13
+
+    const first = hex({ bytes, start, length: 5 })
+
+    if (first > in) {
+        return { bidi: Bidi.L, joining: Joining.U, mark: false }
+    }
+
+    const flags = hex({ bytes, start: start + 12, length: 1 })
+
+    const bidi = match hex({ bytes, start: start + 10, length: 2 }) {
+        0 => Bidi.AL,
+        1 => Bidi.AN,
+        2 => Bidi.B,
+        3 => Bidi.BN,
+        4 => Bidi.CS,
+        5 => Bidi.EN,
+        6 => Bidi.ES,
+        7 => Bidi.ET,
+        8 => Bidi.FSI,
+        9 => Bidi.L,
+        10 => Bidi.LRE,
+        11 => Bidi.LRI,
+        12 => Bidi.LRO,
+        13 => Bidi.NSM,
+        14 => Bidi.ON,
+        15 => Bidi.PDF,
+        16 => Bidi.PDI,
+        17 => Bidi.R,
+        18 => Bidi.RLE,
+        19 => Bidi.RLI,
+        20 => Bidi.RLO,
+        21 => Bidi.S,
+        _ => Bidi.WS
+    }
+
+    const joining = match flags % 8 {
+        0 => Joining.C,
+        1 => Joining.D,
+        2 => Joining.L,
+        3 => Joining.R,
+        4 => Joining.T,
+        _ => Joining.U
+    }
+
+    return { bidi, joining, mark: flags >= 8 }
+}

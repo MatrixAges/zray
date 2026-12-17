@@ -43,11 +43,11 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
     const files = b.addWriteFiles();
     const src_files = b.addWriteFiles();
     var entries: std.ArrayList(Entry) = .empty;
-    var src_entries: std.ArrayList(Entry) = .empty;
+    var source_modules: std.ArrayList(Module) = .empty;
 
     for (modules, 0..) |module, index| {
         if (std.mem.eql(u8, module.kind, "source")) {
-            try collectSourceModule(b, standard, module, index, src_files, &src_entries);
+            try source_modules.append(b.allocator, module);
 
             continue;
         }
@@ -68,9 +68,44 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
         });
     }
 
+    std.mem.sort(Module, source_modules.items, {}, struct {
+        fn lt(_: void, a: Module, z: Module) bool {
+            return std.mem.order(u8, a.specifier, z.specifier) == .lt;
+        }
+    }.lt);
+
+    var bundle: std.ArrayList(u8) = .empty;
+    var catalog: std.Io.Writer.Allocating = .init(b.allocator);
+
+    try catalog.writer.writeAll(
+        \\pub const compressed_sources = @embedFile("bundle.z");
+        \\pub const Entry = struct {
+        \\    specifier: []const u8, path: []const u8, module: []const u8,
+        \\    implementation_path: []const u8, offset: usize, len: usize,
+        \\};
+        \\pub const modules = [_]Entry{
+        \\
+    );
+
+    for (source_modules.items) |module| {
+        try collectSourceModule(b, standard, module, &bundle, &catalog.writer);
+    }
+
+    try catalog.writer.print("}};\npub const uncompressed_len: usize = {d};\n", .{bundle.items.len});
+
+    const flate = std.compress.flate;
+    const window = try b.allocator.alloc(u8, flate.max_window_len);
+    var compressed = try std.Io.Writer.Allocating.initCapacity(b.allocator, 4096);
+    var compressor = try flate.Compress.init(&compressed.writer, window, .raw, .level_9);
+
+    try compressor.writer.writeAll(bundle.items);
+    try compressor.finish();
+
+    _ = src_files.add("bundle.z", compressed.written());
+
     return .{
         .interfaces = try renderCatalog(b, generator, files, entries.items, "interfaces"),
-        .sources = try renderCatalog(b, generator, src_files, src_entries.items, "sources"),
+        .sources = b.createModule(.{ .root_source_file = src_files.add("catalog.zig", catalog.written()) }),
     };
 }
 
@@ -78,9 +113,8 @@ fn collectSourceModule(
     b: *std.Build,
     standard: *std.Build.Dependency,
     module: Module,
-    index: usize,
-    src_files: *std.Build.Step.WriteFile,
-    src_entries: *std.ArrayList(Entry),
+    bundle: *std.ArrayList(u8),
+    catalog: *std.Io.Writer,
 ) !void {
     const abs_root = try standard.builder.root.joinString(b.allocator, module.root);
     var dir = try std.Io.Dir.cwd().openDir(b.graph.io, abs_root, .{ .iterate = true });
@@ -119,21 +153,24 @@ fn collectSourceModule(
 
     for (rel_paths.items) |walked_path| {
         const rel_in_pkg = b.fmt("{s}/{s}", .{ module.root, walked_path });
-        const destination = b.fmt("sources/{d}/{s}", .{ index, walked_path });
 
         b.dependOnFileContents(standard.path(rel_in_pkg));
 
-        _ = src_files.addCopyFile(standard.path(rel_in_pkg), destination);
+        const bytes = try dir.readFileAlloc(b.graph.io, walked_path, b.allocator, .unlimited);
 
-        try src_entries.append(b.allocator, .{
-            .specifier = module.specifier,
-            .path = b.fmt("std/{s}", .{rel_in_pkg}),
-            .source = destination,
-            .text = null,
-            .module = module_entry,
-            .namespace = &.{},
-            .implementation_path = impl_root,
-        });
+        defer b.allocator.free(bytes);
+
+        try catalog.print(
+            "    .{{ .specifier = \"{f}\", .path = \"std/{f}\", .module = \"{f}\", " ++
+                ".implementation_path = \"{f}\", .offset = {d}, .len = {d} }},\n",
+            .{
+                std.zig.fmtString(module.specifier), std.zig.fmtString(rel_in_pkg),
+                std.zig.fmtString(module_entry),     std.zig.fmtString(impl_root),
+                bundle.items.len,                    bytes.len,
+            },
+        );
+
+        try bundle.appendSlice(b.allocator, bytes);
     }
 }
 

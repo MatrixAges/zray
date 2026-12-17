@@ -1,5 +1,5 @@
 const std = @import("std");
-const impl = @import("implementation");
+const impl = @import("implementation").nfc;
 const data = @import("normalization_data");
 const Rows = @import("normalization_rows.zig");
 

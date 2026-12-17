@@ -346,8 +346,8 @@ flowchart TD
 
 - [ ] **FS-Phase 完成（全栈自有代码 100% RX/ZX，保留 Zig 后端与工具链依赖）**
     - [ ] **`FS-1`：`packages/std` 纯值算法模块全迁 RX/ZX（3 轨并行；纯值且不依赖新系统原语的子模块（如 `querystring`/`url/search_params`）可复用 `B1` `"kind": "source"` 契约提前随 `SH` 推进，其余等 `SH-6` `[x]`，参见 `packages/std/README.md`）**
-        - [ ] 轨 1（文本与格式）：迁出 `packages/std/src/{json,querystring,encoding.zig,string.zig,bytes}`（非 SIMD 部分）至纯 RX/ZX 并物理删除对应 `.zig`
-        - [ ] 轨 2（路径与 URL）：迁出 `packages/std/src/{path,url}`（含 Unicode 映射数据表转为静态常量数组、`idna`/`search_params`/`ipv4`/`ipv6`）至纯 RX/ZX 并物理删除对应 `.zig`
+        - [ ] 轨 1（文本与格式）：迁出 `packages/std/src/{json,querystring,encoding.zig,string.zig,bytes}`（非 SIMD 部分）至纯 RX/ZX 并物理删除对应 `.zig`（`querystring` 与 `json` 已完成并全量物理删 `.zig`）
+        - [ ] 轨 2（路径与 URL）：迁出 `packages/std/src/{path,url}`（含 Unicode 映射数据表转为静态常量数组、`idna`/`search_params`/`ipv4`/`ipv6`）至纯 RX/ZX 并物理删除对应 `.zig`（`url/search_params` 与完整 `url` 及 Unicode 18.0.0 IDNA 已完成并全量物理删 `.zig`）
         - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`
         - [ ] 跑通全量 `packages/test` 标准库回归与 `failing_allocator` 零分配用例，冷态编译指标无回退
     - [ ] **`FS-2`：系统级内存/原子/SIMD 与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定（前置：`SH-6` + `State & Hooks (S2/S3)` `[x]`）**

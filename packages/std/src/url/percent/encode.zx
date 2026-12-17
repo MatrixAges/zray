@@ -1,0 +1,60 @@
+import encoding from "std:encoding"
+
+import { Set } from "./model"
+
+export type Input = { input: string, set: Set }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = in.input.bytes
+
+    const extra = match in.set {
+        Set.Control => "",
+        Set.Fragment => " \"<>`",
+        Set.Query => " \"#<>",
+        Set.SpecialQuery => " \"#<>'",
+        Set.Path => " \"#<>?^`{}",
+        Set.Userinfo => " \"#<>?^`{}/:;=@[\\]|",
+        _ => " \"#<>?^`{}/:;=@[\\]|$%&+,"
+    }
+
+    if (!raw.some(byte => needsEscape(byte, extra.bytes))) {
+        return in.input
+    }
+
+    const hex = "0123456789ABCDEF".bytes
+    const out: u8[] = []
+
+    const encoded = loop({ index: 0, out }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const byte = raw[s.index]
+
+            if (needsEscape(byte, extra.bytes)) {
+                const value: u64 = byte
+
+                s.out = s.out.push('%').value
+                s.out = s.out.push(hex[value / 16]).value
+                s.out = s.out.push(hex[value % 16]).value
+            } else {
+                s.out = s.out.push(byte).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    const [err, text] = try encoding.decodeUtf8(encoded)
+
+    if (err.isNotNull) {
+        return in.input
+    }
+
+    return text
+}
+
+function needsEscape(byte: u8, extra: u8[]): bool {
+    return byte < 32 || byte > 126 || extra.includes(byte)
+}

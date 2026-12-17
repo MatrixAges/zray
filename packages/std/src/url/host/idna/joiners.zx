@@ -1,0 +1,49 @@
+import { Joining, properties, combiningClass } from "./tables"
+
+export type Input = u32[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < in.length,
+        next: s => {
+            const point = in[s.i]
+
+            if (point == 8204 || point == 8205) {
+                const virama = s.i.isPositive && combiningClass(in[s.i - 1]) == 9
+
+                s.ok = virama || (point == 8204 && connected(in, s.i))
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function connected(label: u32[], index: u64): bool {
+    const left = loop({ i: index, kind: Joining.T }, {
+        while: s => s.i.isPositive && s.kind == Joining.T,
+        next: s => {
+            s.i -= 1
+            s.kind = properties(label[s.i]).joining
+        },
+        return: s => s.kind
+    })
+
+    if (left != Joining.L && left != Joining.D) {
+        return false
+    }
+
+    const right = loop({ i: index + 1, kind: Joining.T }, {
+        while: s => s.i < label.length && s.kind == Joining.T,
+        next: s => {
+            s.kind = properties(label[s.i]).joining
+            s.i += 1
+        },
+        return: s => s.kind
+    })
+
+    return right == Joining.R || right == Joining.D
+}

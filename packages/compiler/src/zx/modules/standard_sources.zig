@@ -1,6 +1,7 @@
 const std = @import("std");
 const project = @import("project.zig");
-pub const catalog = @import("standard_source_catalog").modules;
+const data = @import("standard_source_catalog");
+pub const catalog = data.modules;
 
 pub const Augmented = struct {
     sources: []const project.Source,
@@ -8,54 +9,60 @@ pub const Augmented = struct {
 };
 
 pub fn isSourceStandard(specifier: []const u8) bool {
-    for (catalog) |item| {
-        if (std.mem.eql(u8, item.specifier, specifier)) return true;
-    }
+    for (catalog) |item| if (std.mem.eql(u8, item.specifier, specifier)) return true;
 
     return false;
 }
 
 pub fn isSourcePath(path: []const u8) bool {
-    for (catalog) |item| {
-        if (std.mem.eql(u8, item.path, path)) return true;
-    }
+    for (catalog) |item| if (std.mem.eql(u8, item.path, path)) return true;
 
     return false;
 }
 
 pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) std.mem.Allocator.Error!Augmented {
-    if (catalog.len == 0) return .{ .sources = sources, .options = options };
-
-    var next_sources = sources;
-    var extra_sources: std.ArrayList(project.Source) = .empty;
-
-    for (catalog) |item| {
-        if (!hasSource(sources, item.path)) {
-            try extra_sources.append(allocator, .{ .path = item.path, .source = item.source });
-        }
-    }
-
-    if (extra_sources.items.len != 0) {
-        const merged = try allocator.alloc(project.Source, sources.len + extra_sources.items.len);
-
-        @memcpy(merged[0..sources.len], sources);
-        @memcpy(merged[sources.len..], extra_sources.items);
-
-        next_sources = merged;
-    }
-
     var std_packages: std.ArrayList(project.Package) = .empty;
+
+    try discover(allocator, &std_packages, sources, options);
+
+    if (std_packages.items.len == 0) return .{ .sources = sources, .options = options };
+
+    const bundle = try allocator.alloc(u8, data.uncompressed_len);
+    var reader = std.Io.Reader.fixed(data.compressed_sources);
+    var decoder = std.compress.flate.Decompress.init(&reader, .raw, &.{});
+    var writer = std.Io.Writer.fixed(bundle);
+
+    decoder.reader.streamExact(&writer, bundle.len) catch @panic("invalid standard source bundle");
+
     var std_roots: std.ArrayList([]const u8) = .empty;
+    var extra_sources: std.ArrayList(project.Source) = .empty;
+    var index: usize = 0;
 
-    for (catalog) |item| {
-        if (!hasPackage(std_packages.items, item.specifier)) {
-            try std_packages.append(allocator, .{ .specifier = item.specifier, .entry = item.module });
+    while (index < std_packages.items.len) : (index += 1) {
+        const start = extra_sources.items.len;
+
+        for (catalog) |item| {
+            if (!std.mem.eql(u8, item.specifier, std_packages.items[index].specifier)) continue;
+
+            if (!hasText(std_roots.items, item.implementation_path)) {
+                try std_roots.append(allocator, item.implementation_path);
+            }
+
+            if (!hasSource(sources, item.path)) {
+                try extra_sources.append(allocator, .{
+                    .path = item.path,
+                    .source = bundle[item.offset..][0..item.len],
+                });
+            }
         }
 
-        if (item.implementation_path.len != 0 and !hasText(std_roots.items, item.implementation_path)) {
-            try std_roots.append(allocator, item.implementation_path);
-        }
+        try discover(allocator, &std_packages, extra_sources.items[start..], null);
     }
+
+    const next_sources = if (extra_sources.items.len == 0)
+        sources
+    else
+        try std.mem.concat(allocator, project.Source, &.{ sources, extra_sources.items });
 
     var next_options = options;
 
@@ -91,18 +98,65 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
     return .{ .sources = next_sources, .options = next_options };
 }
 
-fn hasSource(sources: []const project.Source, path: []const u8) bool {
-    for (sources) |item| {
-        if (std.mem.eql(u8, item.path, path)) return true;
+fn discover(
+    allocator: std.mem.Allocator,
+    packages: *std.ArrayList(project.Package),
+    sources: []const project.Source,
+    options: ?project.Options,
+) !void {
+    for (catalog, 0..) |item, i| {
+        if (i != 0 and std.mem.eql(u8, catalog[i - 1].specifier, item.specifier)) continue;
+        if (hasPackage(packages.items, item.specifier)) continue;
+
+        const needed = for (sources) |source| {
+            if (references(source.source, item.specifier)) break true;
+        } else if (options) |opts| blk: {
+            if (configured(opts.packages, item)) break :blk true;
+
+            for (opts.package_scopes) |scope| {
+                if (configured(scope.packages, item)) break :blk true;
+            }
+
+            break :blk false;
+        } else false;
+
+        if (needed) try packages.append(allocator, .{ .specifier = item.specifier, .entry = item.module });
+    }
+}
+
+fn configured(packages: []const project.Package, item: data.Entry) bool {
+    for (packages) |pkg| {
+        if (std.mem.eql(u8, pkg.specifier, item.specifier) or std.mem.eql(u8, pkg.entry, item.specifier) or
+            std.mem.eql(u8, pkg.entry, item.module)) return true;
     }
 
     return false;
 }
 
-fn hasPackage(packages: []const project.Package, specifier: []const u8) bool {
-    for (packages) |pkg| {
-        if (std.mem.eql(u8, pkg.specifier, specifier)) return true;
+fn references(source: []const u8, specifier: []const u8) bool {
+    var pos: usize = 0;
+
+    while (std.mem.indexOfPos(u8, source, pos, specifier)) |start| {
+        pos = start + specifier.len;
+
+        if (start == 0 or pos == source.len) continue;
+
+        const quote = source[start - 1];
+
+        if ((quote == '"' or quote == '\'') and source[pos] == quote) return true;
     }
+
+    return false;
+}
+
+fn hasSource(sources: []const project.Source, path: []const u8) bool {
+    for (sources) |item| if (std.mem.eql(u8, item.path, path)) return true;
+
+    return false;
+}
+
+fn hasPackage(packages: []const project.Package, specifier: []const u8) bool {
+    for (packages) |pkg| if (std.mem.eql(u8, pkg.specifier, specifier)) return true;
 
     return false;
 }
@@ -134,10 +188,5 @@ fn appendMissingPackages(allocator: std.mem.Allocator, existing: []const project
 
     if (added.items.len == 0) return existing;
 
-    const merged = try allocator.alloc(project.Package, existing.len + added.items.len);
-
-    @memcpy(merged[0..existing.len], existing);
-    @memcpy(merged[existing.len..], added.items);
-
-    return merged;
+    return std.mem.concat(allocator, project.Package, &.{ existing, added.items });
 }

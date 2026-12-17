@@ -1,0 +1,90 @@
+import { isWindowsDrive } from "../scheme"
+import authority from "./authority"
+import scan from "./scan"
+import skip from "./skip_space"
+import validateHost from "./validate_host"
+
+import type { Resolve } from "../model"
+import type { Output as Parts } from "./scan"
+
+export type Input = Resolve
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.base.isNull) {
+        return valid(scan({
+            input: in.input,
+            parent: null,
+            opaque: false,
+            validate: true
+        }))
+    }
+
+    const base = scan({
+        input: in.base,
+        parent: null,
+        opaque: false,
+        validate: true
+    })
+
+    if (!valid(base)) {
+        return false
+    }
+
+    return valid(scan({
+        input: in.input,
+        parent: base.scheme,
+        opaque: base.opaque,
+        validate: true
+    }))
+}
+
+function valid(parts: Parts): bool {
+    if (parts.authority.isNull) {
+        return true
+    }
+
+    const input = parts.authority
+
+    if (parts.scheme == "file") {
+        if (input.isEmpty || drive(input)) {
+            return true
+        }
+
+        const [failure, _] = try validateHost({input, is_opaque: false})
+
+        if (failure == error.OutOfMemory) {
+            throw error.OutOfMemory
+        }
+
+        return failure.isNull
+    }
+
+    const [err, _] = try authority({scheme: parts.scheme, input, validate: true})
+
+    if (err == error.OutOfMemory) {
+        throw error.OutOfMemory
+    }
+
+    return err.isNull
+}
+
+function drive(input: string): bool {
+    const raw = input.bytes
+    const second = skip({raw, at: 1})
+
+    if (second >= raw.length || skip({raw, at: second + 1}) != raw.length) {
+        return false
+    }
+
+    if (raw.length == 2) {
+        return isWindowsDrive({input, normalized: false})
+    }
+
+    const upper = raw[0] >= 'A' && raw[0] <= 'Z'
+    const lower = raw[0] >= 'a' && raw[0] <= 'z'
+    const separator = raw[second] == ':' || raw[second] == '|'
+
+    return (upper || lower) && separator
+}

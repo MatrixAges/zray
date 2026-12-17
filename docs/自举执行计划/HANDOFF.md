@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-495.md](waves/wave-495.md)：对照 [plan-495.md](plans/plan-495.md) 完成有限类型化 `throw` 语句（`throw error.<Name>` / `throw <err>`）全链路实现、`test-throw` 回归套件（29/29 steps）、`compiler test` 386/386、`cli test`、`test-rx-inference` 与 `test-state` 119/119、三阶段自编译不动点（`stage1 == stage2 == stage3`）及 `STAGE1_SMOKE=PASS`（`11.34s`、`339 MB`、`12.92 MB`），正式晋升 `w495-stage3` 为新 `stage0`，`AUDIT=PASS`、`REPO_RULES=PASS` 与 `test:rules` 49/49 全过。
+- [wave-496.md](waves/wave-496.md)：对照 [plan-496.md](plans/plan-496.md) 完成 `std:json` 与 `std:url`（含 Unicode 18.0.0 IDNA/NFC/Punycode 静态表、IPv4/IPv6、File URL 与 WHATWG 解析/零分配 `canParse`）纯 ZX 全量自举（`PROD_RX_ZX=+5,465`、`EFF=+4,008`、`MAX_SINGLE=+43`），同步完成 `standard_source_catalog` `flate` 压缩与按需加载，`STAGE1_SMOKE=PASS`（`10.88s`、`334 MB`、`12.97 MB`），全套 JSON 与 URL 一致性测试（含 `test-url-api-library` / `test-url-api-native` 各 6,193 条、`test-url-idna` 6,396 条、`test-url-nfc`、`test-url-parser` WPT 9 组）全过，`AUDIT=PASS POW=PASS`、`REPO_RULES=PASS`、`test:rules` 49/49 全绿。
 
 ## Next Queue
 
-1. **`FS-1` 纯 ZX 标准库迁移（优先推进 `std:json` + `std:url` + 编译器/CLI 模块累积 `>= 3,000` 生产 `.rx`/`.zx` 行）**：
-    - 基于新 `stage0`（已内置默认命名空间导入与 `throw error.<Name>`/`throw <err>`），按新独立 `plan-496.md` 启动 `std:json` 与 `std:url`（含 IDNA Unicode 静态数据表、IPv4/IPv6、file URL 与 WHATWG 解析/序列化）纯 ZX 迁移，并搭配高内聚编译器/CLI 模块迁移累积满足提交门槛，仅运行直接相关的标准库与编译器测试。
+1. **完成 `FS-1` 剩余纯值标准库全迁纯 ZX（`plan-497.md`）**：
+    - 迁移 `packages/std/src/{encoding.zig,integer.zig,float.zig,math.zig,string.zig,bytes.zig}`（非 SIMD 标量/格式逻辑）、`packages/std/src/path/`（`posix`/`win32`/portable 路径算法）与 `packages/std/src/zlib/{header,stored,checksum_writer}.zig` 纯压缩帧/校验逻辑，物理删除对应 `.zig` 与 `.d.zx`（如可行），保持 `PROD_RX_ZX >= 3,000` 与 `zxc-bootstrap <= 13.00 MB`，随后继续按 [todos_self_hosted.md](../../todos_self_hosted.md) 推进 `SH-Phase 0..6` 与 `FS-2..5` / `CB-3`。

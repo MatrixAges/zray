@@ -1,0 +1,64 @@
+import encoding from "std:encoding"
+
+import { Platform } from "../model"
+import toBytes from "./to_bytes"
+
+import type { FileUrl } from "../model"
+
+export type Input = FileUrl
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const bytes = toBytes(in)
+    const windows = in.platform == Platform.Windows
+
+    if (in.url.opaque_path.isNotNull) {
+        if (!valid(in.url.opaque_path, windows)) {
+            throw error.InvalidFileUrlPath
+        }
+    } else if (in.url.path.some(part => !valid(part, windows))) {
+        throw error.InvalidFileUrlPath
+    }
+
+    const [failure, text] = try encoding.decodeUtf8(bytes)
+
+    if (failure.isNotNull) {
+        throw error.InvalidFileUrlPath
+    }
+
+    return text
+}
+
+function valid(part: string, windows: bool): bool {
+    const raw = part.bytes
+
+    return loop({i: 0, ok: true}, {
+        while: s => s.ok && s.i < raw.length,
+        next: s => {
+            if (raw[s.i] != '%') {
+                s.i += 1
+            } else if (raw.length - s.i < 3) {
+                s.ok = false
+            } else {
+                const high = digit(raw[s.i + 1])
+                const low = digit(raw[s.i + 2])
+                const slash = high == 2 && low == 15
+                const backslash = windows && high == 5 && low == 12
+                const separator = slash || backslash
+                s.ok = high < 16 && low < 16 && !separator
+                s.i += 3
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function digit(b: u8): u8 {
+    return match {
+        b >= '0' && b <= '9' => b - 48,
+        b >= 'a' && b <= 'f' => b - 87,
+        b >= 'A' && b <= 'F' => b - 55,
+        _ => 16
+    }
+}

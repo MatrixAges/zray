@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const impl = @import("implementation");
+const impl = @import("implementation").idna;
 const Mode = enum { ascii, unicode };
 
 fn check(allocator: std.mem.Allocator, mode: Mode, input: []const u8, expected: []const u8) !void {

@@ -1,0 +1,114 @@
+import skip from "./skip_space"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const start = skip({raw: in, at: 0})
+    const second = skip({raw: in, at: start + 1})
+    const leading = second < in.length && in[start] == ':' && in[second] == ':'
+
+    const first = match {
+        leading => skip({raw: in, at: second + 1}),
+        _ => start
+    }
+
+    const result = loop({
+        at: first,
+        compressed: leading,
+        count: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.at < in.length,
+        next: s => {
+            const stop = loop({ i: s.at }, {
+                while: p => p.i < in.length && in[p.i] != ':',
+                next: p => { p.i += 1 },
+                return: p => p.i
+            })
+
+            const next = skip({raw: in, at: stop + 1})
+            const part = in.slice(s.at, stop)
+            if (part.includes('.')) {
+                s.ok = stop == in.length && validTail(part)
+                s.count += 2
+            } else {
+                s.ok = validWord(part)
+                s.count += 1
+            }
+
+            if (stop == in.length) {
+                s.at = stop
+            } else if (next == in.length) {
+                s.ok = false
+            } else if (in[next] == ':') {
+                s.ok = s.ok && !s.compressed
+                s.compressed = true
+                s.at = skip({raw: in, at: next + 1})
+            } else {
+                s.at = next
+            }
+        },
+        return: s => s
+    })
+
+    return result.ok && (result.compressed ? result.count < 8 : result.count == 8)
+}
+
+function validWord(raw: u8[]): bool {
+    const word = loop({i: 0, count: 0, ok: true}, {
+        while: s => s.ok && s.i < raw.length,
+        next: s => {
+            s.ok = hex(raw[s.i])
+            s.i = skip({raw, at: s.i + 1})
+            s.count += 1
+        },
+        return: s => s
+    })
+
+    return word.ok && word.count.isPositive && word.count <= 4
+}
+
+function hex(b: u8): bool {
+    const decimal = b >= '0' && b <= '9'
+    const lower = b >= 'a' && b <= 'f'
+    const upper = b >= 'A' && b <= 'F'
+
+    return decimal || lower || upper
+}
+
+function validTail(raw: u8[]): bool {
+    const tail = loop({
+        i: 0,
+        start: 0,
+        value: 0,
+        count: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.i <= raw.length,
+        next: s => {
+            if (s.i == raw.length || raw[s.i] == '.') {
+                s.ok = s.i > s.start
+                s.count += 1
+                s.start = skip({raw, at: s.i + 1})
+                s.value = 0
+            } else {
+                const b = raw[s.i]
+                const decimal = b >= '0' && b <= '9'
+                const leading = s.i > s.start && s.value.isZero
+                if (!decimal || leading) {
+                    s.ok = false
+                } else {
+                    s.value = s.value * 10 + (b - 48)
+                    s.ok = s.value <= 255
+                }
+            }
+
+            s.i = skip({raw, at: s.i + 1})
+        },
+        return: s => s
+    })
+
+    return tail.ok && tail.count == 4
+}

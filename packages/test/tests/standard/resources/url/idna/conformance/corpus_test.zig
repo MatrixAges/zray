@@ -1,5 +1,5 @@
 const std = @import("std");
-const impl = @import("implementation");
+const impl = @import("implementation").idna;
 const text = @import("idna_data").text;
 const Rows = @import("rows.zig");
 const unescape = @import("unescape.zig");

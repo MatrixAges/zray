@@ -1,0 +1,21 @@
+import parse from "./parse"
+
+import type { JsonValue } from "./model"
+
+export type Input = string
+
+export type Output = JsonValue?
+
+export default function (in: Input): Output {
+    const [err, value] = try parse(in)
+
+    if (err == error.OutOfMemory) {
+        throw error.OutOfMemory
+    }
+
+    if (err.isNotNull) {
+        return null
+    }
+
+    return value
+}

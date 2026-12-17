@@ -1,0 +1,45 @@
+import path from "./path"
+
+import type { Url } from "../model"
+
+export type Input = { url: Url, exclude_fragment: bool }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const url = in.url
+    const prefix = authority(url)
+    const pathname = path(url)
+
+    const query_text = url.query
+    const fragment_text = url.fragment
+
+    const query = match { query_text.isNull => "", _ => `?${query_text}` }
+
+    const fragment = match {
+        in.exclude_fragment || fragment_text.isNull => "",
+        _ => `#${fragment_text}`
+    }
+
+    return `${url.scheme}:${prefix}${pathname}${query}${fragment}`
+}
+
+function authority(url: Url): string {
+    if (url.host.isNull) {
+        const escape =
+            url.opaque_path.isNull && url.path.length > 1 && url.path[0].isEmpty
+
+        return escape ? "/." : ""
+    }
+
+    const credentials = match {
+        url.password.isNotEmpty => `${url.username}:${url.password}@`,
+        url.username.isNotEmpty => `${url.username}@`,
+        _ => ""
+    }
+
+    const port = url.port
+    const suffix = match { port.isNull => "", _ => `:${port}` }
+
+    return `//${credentials}${url.host}${suffix}`
+}

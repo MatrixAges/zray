@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const impl = @import("implementation");
+const impl = @import("implementation").punycode;
 
 fn checkEncode(allocator: std.mem.Allocator, point: u21) !void {
     const input = [_]u21{ 0x41, 0x42, point };

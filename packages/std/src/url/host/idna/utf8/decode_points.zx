@@ -1,0 +1,48 @@
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const [failure, _] = try encoding.encodeUtf8(in)
+
+    if (failure.isNotNull) {
+        throw error.InvalidDomain
+    }
+
+    const points: u32[] = []
+    const raw = in.bytes
+
+    return loop({ index: 0, points }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const first: u32 = raw[s.index]
+            const width: u64 = match {
+                first < 128 => 1,
+                first < 224 => 2,
+                first < 240 => 3,
+                _ => 4
+            }
+            const initial: u32 = match width {
+                1 => first,
+                2 => first % 32,
+                3 => first % 16,
+                _ => first % 8
+            }
+
+            const point = loop({ i: 1, value: initial }, {
+                while: p => p.i < width,
+                next: p => {
+                    p.value = p.value * 64 + raw[s.index + p.i] % 64
+                    p.i += 1
+                },
+                return: p => p.value
+            })
+
+            s.points = s.points.push(point).value
+            s.index += width
+        },
+        return: s => s.points
+    })
+}

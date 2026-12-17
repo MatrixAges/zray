@@ -1,0 +1,89 @@
+export type Input = string
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const end = raw.isNotEmpty && raw[raw.length - 1] == '.' ? raw.length - 1 : raw.length
+    const zero: u32 = 0
+    const first: u32 = 16777216
+    const maximum: u32 = 4294967295
+
+    const result = loop({
+        at: 0,
+        place: first,
+        address: zero,
+        limit: maximum,
+        ok: true
+    }, {
+        while: s => s.ok && s.at <= end,
+        next: s => {
+            const stop = loop({ i: s.at }, {
+                while: p => p.i < end && raw[p.i] != '.',
+                next: p => {
+                    p.i += 1
+                },
+                return: p => p.i
+            })
+
+            const last = stop == end
+            const value = number(raw.slice(s.at, stop), last ? s.limit : 255)
+
+            if (value.isNull) {
+                s.ok = false
+            } else if (last) {
+                s.address += value
+            } else if (s.place == 1) {
+                s.ok = false
+            } else {
+                s.address += value * s.place
+                s.limit = s.place - 1
+                s.place = s.place / 256
+            }
+
+            s.at = stop + 1
+        },
+        return: s => s
+    })
+
+    if (!result.ok) {
+        throw error.InvalidIpv4
+    }
+
+    return result.address
+}
+
+function number(raw: u8[], limit: u32): u32? {
+    if (raw.isEmpty) {
+        return null
+    }
+
+    const prefix = raw.length >= 2 && raw[0] == '0'
+    const hex = prefix && (raw[1] == 'x' || raw[1] == 'X')
+    const radix: u32 = match { hex => 16, prefix => 8, _ => 10 }
+    const zero: u32 = 0
+
+    const result = loop({ at: hex ? 2 : 0, value: zero, ok: true }, {
+        while: s => s.ok && s.at < raw.length,
+        next: s => {
+            const byte = raw[s.at]
+            const digit: u32 = match {
+                byte >= '0' && byte <= '9' => byte - 48,
+                byte >= 'A' && byte <= 'F' => byte - 55,
+                byte >= 'a' && byte <= 'f' => byte - 87,
+                _ => 16
+            }
+
+            if (digit >= radix || s.value > (limit - digit) / radix) {
+                s.ok = false
+            } else {
+                s.value = s.value * radix + digit
+            }
+
+            s.at += 1
+        },
+        return: s => s
+    })
+
+    return result.ok ? result.value : null
+}

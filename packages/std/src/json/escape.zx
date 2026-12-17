@@ -1,0 +1,62 @@
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const output: u8[] = [34]
+
+    const result = loop({
+        start: 0,
+        index: 0,
+        output
+    }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const byte = raw[s.index]
+            const special = byte < 32 || byte == 34 || byte == 92
+
+            if (special) {
+                const prefix = raw.slice(s.start, s.index)
+                s.output = s.output.concat(prefix).value.push(92).value
+
+                const short = escapeCode(byte)
+
+                if (short.isNotZero) {
+                    s.output = s.output.push(short).value
+                } else {
+                    const hex = "0123456789abcdef".bytes
+                    s.output = s.output.concat("u00".bytes).value
+                    s.output = s.output.push(hex[byte / 16]).value
+                    s.output = s.output.push(hex[byte % 16]).value
+                }
+
+                s.start = s.index + 1
+            }
+
+            s.index += 1
+        }
+    })
+
+    const tail = raw.slice(result.start, raw.length)
+    const bytes = result.output.concat(tail).value.push(34).value
+
+    const [_, text] = try encoding.decodeUtf8(bytes)
+
+    return text.orEmpty
+}
+
+function escapeCode(byte: u8): u8 {
+    return match byte {
+        34 => 34,
+        92 => 92,
+        8 => 'b',
+        12 => 'f',
+        10 => 'n',
+        13 => 'r',
+        9 => 't',
+        _ => 0
+    }
+}

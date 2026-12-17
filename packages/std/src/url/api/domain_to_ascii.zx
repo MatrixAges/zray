@@ -1,0 +1,15 @@
+import { parse } from "../host"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [err, ascii] = try parse({input: in, is_opaque: false})
+
+    if (err == error.OutOfMemory) {
+        throw error.OutOfMemory
+    }
+
+    return err.isNull ? ascii : ""
+}

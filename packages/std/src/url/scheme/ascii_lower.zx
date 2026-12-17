@@ -1,0 +1,36 @@
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    if (!raw.some(byte => byte >= 'A' && byte <= 'Z')) {
+        return in
+    }
+
+    const empty: u8[] = []
+    const delta: u8 = 32
+
+    const lower = loop({ index: 0, out: empty }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const byte = raw[s.index]
+            const ch: u8 = byte >= 'A' && byte <= 'Z' ? byte + delta : byte
+
+            s.out = s.out.push(ch).value
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    const [err, text] = try encoding.decodeUtf8(lower)
+
+    if (err.isNotNull) {
+        return in
+    }
+
+    return text
+}

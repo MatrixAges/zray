@@ -1,0 +1,53 @@
+export type Input = string
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    if (!raw.includes('%')) {
+        return raw
+    }
+
+    const out: u8[] = []
+
+    return loop({ index: 0, out }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const decoded = escapeByte(raw, s.index)
+
+            if (decoded.isNotNull) {
+                s.out = s.out.push(decoded).value
+                s.index += 3
+            } else {
+                s.out = s.out.push(raw[s.index]).value
+                s.index += 1
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function escapeByte(raw: u8[], index: u64): u8? {
+    if (raw[index] != '%' || raw.length - index < 3) {
+        return null
+    }
+
+    const high = digit(raw[index + 1])
+    const low = digit(raw[index + 2])
+
+    if (high.isNull || low.isNull) {
+        return null
+    }
+
+    return high * 16 + low
+}
+
+function digit(byte: u8): u8? {
+    return match {
+        byte >= '0' && byte <= '9' => byte - 48,
+        byte >= 'A' && byte <= 'F' => byte - 55,
+        byte >= 'a' && byte <= 'f' => byte - 87,
+        _ => null
+    }
+}

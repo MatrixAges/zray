@@ -1,0 +1,70 @@
+import { combiningClass, decompositionSlice, decompositionValueAt } from "./tables"
+
+export type Input = u32[]
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const points: u32[] = []
+
+    return loop({ i: 0, points }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const cp = in[s.i]
+
+            if (cp >= 44032 && cp < 55204) {
+                const offset = cp - 44032
+
+                s.points = s.points.push(4352 + offset / 588).value
+                s.points = s.points.push(4449 + offset % 588 / 28).value
+
+                if ((offset % 28).isNotZero) {
+                    s.points = s.points.push(4519 + offset % 28).value
+                }
+            } else {
+                const slice = decompositionSlice(cp)
+
+                if (slice.count.isZero) {
+                    s.points = ordered(s.points, cp)
+                } else {
+                    const end = slice.offset + slice.count
+
+                    s.points = loop({ at: slice.offset, out: s.points }, {
+                        while: p => p.at < end,
+                        next: p => {
+                            const value = decompositionValueAt(p.at)
+
+                            p.out = ordered(p.out, value)
+                            p.at += 1
+                        },
+                        return: p => p.out
+                    })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.points
+    })
+}
+
+function ordered(points: u32[], cp: u32): u32[] {
+    const rank = combiningClass(cp)
+
+    const append = rank.isZero || points.isEmpty ||
+        combiningClass(points[points.length - 1]) <= rank
+
+    if (append) {
+        return points.push(cp).value
+    }
+
+    const at = loop({ i: points.length - 1 }, {
+        while: s => s.i.isPositive && combiningClass(points[s.i - 1]) > rank,
+        next: s => {
+            s.i -= 1
+        },
+        return: s => s.i
+    })
+
+    return points.splice(at, 0, [cp]).value
+}

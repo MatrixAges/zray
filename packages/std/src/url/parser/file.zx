@@ -1,0 +1,104 @@
+import encoding from "std:encoding"
+
+import { parse } from "../host"
+import { isWindowsDrive } from "../scheme"
+import append from "./path"
+
+import type { Url } from "../model"
+import type { Output as Parts } from "./scan"
+
+export type Input = { parts: Parts, base: Url }
+
+export type Output = Url
+
+export default function (in: Input): Output {
+    const parts = in.parts
+    const base = in.base
+    const empty: string[] = []
+
+    const url: Url = {
+        scheme: "file",
+        username: "",
+        password: "",
+        host: "",
+        path: empty
+    }
+
+    const path = parts.path.orEmpty
+
+    if (parts.authority.isNotNull) {
+        const name = parts.authority
+
+        if (isWindowsDrive({input: name, normalized: false})) {
+            const drive = append({scheme: "file", prefix: empty, input: name})
+
+            const segments = match {
+                parts.path.isNull => drive,
+                _ => append({scheme: "file", prefix: drive, input: path})
+            }
+
+            return {...url, path: segments}
+        }
+
+        const host = match {
+            name.isEmpty => "",
+            _ => parse({input: name, is_opaque: false})
+        }
+
+        return {
+            ...url,
+            host: host == "localhost" ? "" : host,
+            path: append({scheme: "file", prefix: empty, input: path})
+        }
+    }
+
+    if (base.scheme != "file") {
+        return {
+            ...url,
+            path: append({scheme: "file", prefix: empty, input: path})
+        }
+    }
+
+    if (!parts.rooted && path.isEmpty) {
+        return base
+    }
+
+    const count = base.path.length
+
+    const drive = count.isPositive && isWindowsDrive(
+        {input: base.path[0], normalized: true}
+    )
+
+    const keep = match {
+        startsDrive(path) || count.isZero => 0,
+        parts.rooted => drive ? 1 : 0,
+        count == 1 && drive => 1,
+        _ => count - 1
+    }
+
+    return {
+        ...url,
+        host: base.host,
+        path: append(
+            {
+                scheme: "file",
+                prefix: base.path.slice(0, keep),
+                input: path
+            }
+        )
+    }
+}
+
+function startsDrive(path: string): bool {
+    const raw = path.bytes
+
+    const longer = raw.length > 2 && raw[2] != '/' && raw[2] != 92
+
+    if (raw.length < 2 || longer) {
+        return false
+    }
+
+    const [err, drive] = try encoding.sliceBytes(path, 0, 2)
+
+    return err.isNull && isWindowsDrive({input: drive, normalized: false})
+}

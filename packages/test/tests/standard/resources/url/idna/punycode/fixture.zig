@@ -1,5 +1,5 @@
 const std = @import("std");
-const impl = @import("implementation");
+const impl = @import("implementation").punycode;
 
 pub fn checkEncode(allocator: std.mem.Allocator, input: []const u21, expected: []const u8) !void {
     const output = try impl.encode(allocator, input);

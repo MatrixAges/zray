@@ -1,0 +1,186 @@
+import { JsonValue, max_depth } from "./model"
+import parseNumber from "./number"
+import parseJsonString from "./string"
+import skip from "./whitespace"
+
+import type { JsonMember } from "./model"
+
+export type Input = {
+    input: string,
+    start: u64,
+    depth: u64
+}
+
+export type Output = {
+    value: JsonValue,
+    next: u64
+}
+
+export default function parseValue(in: Input): Output {
+    const input = in.input
+    const raw = input.bytes
+
+    const start = skip({
+        raw,
+        start: in.start
+    })
+
+    const byte = token(raw, start)
+
+    const keyword = byte == 'n' || byte == 'f' || byte == 't'
+
+    if (keyword) {
+        const literal = match byte {
+            'n' => "null",
+            't' => "true",
+            _ => "false"
+        }
+
+        const next = start + literal.bytes.length
+
+        if (next > raw.length) {
+            throw error.UnexpectedEndOfInput
+        }
+
+        if (!literal.bytes.every((ch, i) => raw[start + i] == ch)) {
+            throw error.UnexpectedToken
+        }
+
+        return {
+            value: byte == 'n' ? JsonValue.Null : JsonValue.Bool(byte == 't'),
+            next
+        }
+    }
+
+    if (byte == 34) {
+        const text = parseJsonString({
+            input,
+            start
+        })
+
+        return {
+            value: JsonValue.String(text.value),
+            next: text.next
+        }
+    }
+
+    const digit = byte >= '0' && byte <= '9'
+
+    if (byte == '-' || digit) {
+        const number = parseNumber({
+            raw,
+            start
+        })
+
+        return {
+            value: JsonValue.Number(number.value),
+            next: number.next
+        }
+    }
+
+    const object = byte == '{'
+
+    if (!object && byte != '[') {
+        throw error.UnexpectedToken
+    }
+
+    if (in.depth >= max_depth) {
+        throw error.DepthLimitExceeded
+    }
+
+    const close: u8 = object ? '}' : ']'
+
+    const first = skip({
+        raw,
+        start: start + 1
+    })
+
+    const items: JsonValue[] = []
+    const members: JsonMember[] = []
+
+    const result = loop({
+        pos: first,
+        done: token(raw, first) == close,
+        items,
+        members
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const key = match {
+                object => memberKey(input, s.pos),
+                _ => {
+                    value: "",
+                    next: s.pos
+                }
+            }
+
+            const child = parseValue({
+                input,
+                start: key.next,
+                depth: in.depth + 1
+            })
+
+            if (object) {
+                s.members = s.members.push({
+                    key: key.value,
+                    value: child.value
+                }).value
+            } else {
+                s.items = s.items.push(child.value).value
+            }
+
+            const end = skip({
+                raw,
+                start: child.next
+            })
+            s.done = token(raw, end) == close
+            s.pos = s.done ? end : after(raw, end, ',')
+        }
+    })
+
+    return {
+        value: object ? JsonValue.Object(result.members) : JsonValue.Array(result.items),
+        next: result.pos + 1
+    }
+}
+
+function token(raw: u8[], pos: u64): u8 {
+    if (pos >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return raw[pos]
+}
+
+function after(raw: u8[], pos: u64, expected: u8): u64 {
+    if (token(raw, pos) != expected) {
+        throw error.UnexpectedToken
+    }
+
+    return skip({ raw, start: pos + 1 })
+}
+
+function memberKey(input: string, start: u64): { value: string, next: u64 } {
+    const raw = input.bytes
+
+    if (token(raw, start) != 34) {
+        throw error.UnexpectedToken
+    }
+
+    const key = parseJsonString({
+        input,
+        start
+    })
+
+    const colon = skip({
+        raw,
+        start: key.next
+    })
+
+    return {
+        value: key.value,
+        next: after(raw,
+            colon,
+            ':')
+    }
+}

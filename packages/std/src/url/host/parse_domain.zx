@@ -1,0 +1,22 @@
+import { asciiLower } from "../scheme"
+import { toAscii } from "./idna"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const ascii = !in.bytes.some(b => b >= 128)
+    const domain = ascii ? asciiLower(in) : toAscii(in)
+
+    const forbidden = "#%/:<>?@[\\]^|".bytes
+
+    if (
+        domain.isEmpty ||
+            domain.bytes.some(b => b <= 32 || b == 127 || forbidden.includes(b))
+    ) {
+        throw error.InvalidHost
+    }
+
+    return domain
+}

@@ -1,0 +1,116 @@
+import encoding from "std:encoding"
+
+import { parse } from "../host"
+import { encode, Set } from "../percent"
+import { defaultPort, isSpecial } from "../scheme"
+import skip from "./skip_space"
+import validateHost from "./validate_host"
+
+export type Input = { scheme: string, input: string, validate: bool }
+
+export type Output = {
+    username: string,
+    password: string,
+    host: string,
+    port?: u16
+}
+
+export default function (in: Input): Output {
+    const raw = in.input.bytes
+    const special = isSpecial(in.scheme)
+
+    const after_user = loop({ i: raw.length }, {
+        while: s => s.i.isPositive && raw[s.i - 1] != '@',
+        next: s => { s.i -= 1 },
+        return: s => s.i
+    })
+
+    const start = skip({raw, at: after_user})
+
+    const stop = loop({ i: start, bracket: false }, {
+        while: s => s.i < raw.length && (s.bracket || raw[s.i] != ':'),
+        next: s => {
+            const b = raw[s.i]
+            if (b == '[' || b == ']') {
+                s.bracket = b == '['
+            }
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    const required = special || stop < raw.length || start.isPositive
+
+    if (start == stop && required) {
+        throw error.InvalidUrl
+    }
+
+    const [err, name] = try encoding.sliceBytes(in.input, start, stop)
+
+    if (err.isNotNull) {
+        throw error.InvalidHost
+    }
+
+    const request = {input: name, is_opaque: !special}
+    const host = in.validate ? validateHost(request) : parse(request)
+
+    const port = readPort(raw, stop, in.scheme)
+
+    if (in.validate || start.isZero) {
+        return {
+            username: "",
+            password: "",
+            host,
+            port
+        }
+    }
+
+    const end = start - 1
+    const colon = raw.slice(0, end).indexOf(':')
+    const split = colon.isNull ? end : colon
+
+    const [_, user] = try encoding.sliceBytes(in.input, 0, split)
+
+    const [_, pass] =
+        try encoding.sliceBytes(in.input, split < end ? split + 1 : end, end)
+
+    return {
+        username: encode({input: user.orEmpty, set: Set.Userinfo}),
+        password: encode({input: pass.orEmpty, set: Set.Userinfo}),
+        host,
+        port
+    }
+}
+
+function readPort(raw: u8[], stop: u64, scheme: string): u16? {
+    if (stop + 1 >= raw.length) {
+        return null
+    }
+
+    const zero: u16 = 0
+
+    const result = loop({ i: skip({raw, at: stop + 1}), value: zero, ok: true }, {
+        while: s => s.ok && s.i < raw.length,
+        next: s => {
+            const b = raw[s.i]
+            const overflow = s.value > 6553 || (s.value == 6553 && b > '5')
+            const decimal = b >= '0' && b <= '9'
+            if (!decimal || overflow) {
+                s.ok = false
+            } else {
+                const digit: u16 = b - 48
+                s.value = s.value * 10 + digit
+            }
+            s.i = skip({raw, at: s.i + 1})
+        },
+        return: s => s
+    })
+
+    if (!result.ok) {
+        throw error.InvalidUrl
+    }
+
+    const standard = defaultPort(scheme)
+
+    return standard.isNotNull && standard == result.value ? null : result.value
+}

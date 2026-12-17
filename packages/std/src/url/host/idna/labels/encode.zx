@@ -1,0 +1,39 @@
+import encoding from "std:encoding"
+
+import { encode } from "../punycode"
+import { encodePoints } from "../utf8"
+import isAscii from "./is_ascii"
+
+export type Input = {
+    labels: u32[][],
+    ascii: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const bytes: u8[] = []
+
+    const result = loop({ i: 0, bytes }, {
+        while: s => s.i < in.labels.length,
+        next: s => {
+            const label = in.labels[s.i]
+
+            if (s.i.isPositive) {
+                s.bytes = s.bytes.push('.').value
+            }
+
+            if (in.ascii && !isAscii(label)) {
+                s.bytes = s.bytes.concat("xn--".bytes).value
+                s.bytes = s.bytes.concat(encode(label).bytes).value
+            } else {
+                s.bytes = s.bytes.concat(encodePoints(label).bytes).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.bytes
+    })
+
+    return encoding.decodeUtf8(result)
+}

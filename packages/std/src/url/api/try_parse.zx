@@ -1,0 +1,17 @@
+import { parse } from "../parser"
+
+import type { Resolve, Url } from "../model"
+
+export type Input = Resolve
+
+export type Output = Url?
+
+export default function (in: Input): Output {
+    const [err, url] = try parse(in)
+
+    if (err == error.OutOfMemory) {
+        throw error.OutOfMemory
+    }
+
+    return err.isNull ? url : null
+}

@@ -1,0 +1,52 @@
+import row from "../data/mapping_entries"
+import hex from "./hex"
+import { MappingStatus } from "./model"
+
+import type { MappingSlice } from "./model"
+
+export type Input = u32
+
+export type Output = MappingSlice
+
+export default function (in: Input): Output {
+    if (in > 1114111) {
+        return { status: MappingStatus.Disallowed, offset: 0, count: 0 }
+    }
+
+    const low: u32 = 0
+    const high: u32 = 9416
+
+    const index = loop({ low, high }, {
+        while: s => s.low < s.high,
+        next: s => {
+            const mid = (s.low + s.high) / 2
+            const bytes = row(mid / 5).bytes
+            const start = mid % 5 * 13
+            const point = hex({ bytes, start, length: 6 })
+
+            if (point < in) {
+                s.low = mid + 1
+            } else {
+                s.high = mid
+            }
+        },
+        return: s => s.low
+    })
+
+    const bytes = row(index / 5).bytes
+    const start = index % 5 * 13
+
+    const status = match hex({ bytes, start: start + 6, length: 1 }) {
+        0 => MappingStatus.Valid,
+        1 => MappingStatus.Ignored,
+        2 => MappingStatus.Mapped,
+        3 => MappingStatus.Deviation,
+        _ => MappingStatus.Disallowed
+    }
+
+    return {
+        status,
+        offset: hex({ bytes, start: start + 7, length: 4 }),
+        count: hex({ bytes, start: start + 11, length: 2 })
+    }
+}

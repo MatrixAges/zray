@@ -1,5 +1,5 @@
 const std = @import("std");
-const impl = @import("implementation");
+const impl = @import("implementation").punycode;
 const fixture = @import("fixture.zig");
 
 test "Punycode matches independent codec on 256 mixed scalar sequences" {

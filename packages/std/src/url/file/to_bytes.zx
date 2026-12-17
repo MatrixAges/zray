@@ -1,0 +1,77 @@
+import encoding from "std:encoding"
+
+import { toUnicode } from "../host/idna"
+import { Platform } from "../model"
+import { decodeBytes } from "../percent"
+import { path } from "../serialize"
+
+import type { FileUrl } from "../model"
+
+export type Input = FileUrl
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const host = in.url.host.orEmpty
+
+    if (in.url.scheme != "file" || in.url.host.isNull) {
+        throw error.InvalidFileUrl
+    }
+
+    if (in.platform == Platform.Posix) {
+        if (host.isNotEmpty) {
+            throw error.InvalidFileUrlHost
+        }
+
+        return decodeBytes(path(in.url))
+    }
+
+    const raw = path(in.url).bytes
+    const backslash: u8 = 92
+    const replaced = raw.map(b => b == '/' ? backslash : b).value
+
+    const [failure, text] = try encoding.decodeUtf8(replaced)
+
+    if (failure.isNotNull) {
+        throw error.InvalidFileUrlPath
+    }
+
+    const decoded = decodeBytes(text)
+
+    if (host.isNotEmpty) {
+        const [err, unicode] = try toUnicode(host)
+
+        if (err == error.OutOfMemory) {
+            throw error.OutOfMemory
+        }
+
+        if (err.isNull) {
+            return prependUnc(unicode, decoded)
+        }
+
+        return prependUnc(host, decoded)
+    }
+
+    const rooted = decoded.length >= 3 && decoded[0] == 92
+
+    if (!rooted || decoded[2] != ':') {
+        throw error.InvalidFileUrlPath
+    }
+
+    const letter = decoded[1]
+
+    const upper = letter >= 'A' && letter <= 'Z'
+    const lower = letter >= 'a' && letter <= 'z'
+
+    if (!upper && !lower) {
+        throw error.InvalidFileUrlPath
+    }
+
+    return decoded.slice(1, decoded.length)
+}
+
+function prependUnc(name: string, tail: u8[]): u8[] {
+    const head = `\\\\${name}`
+
+    return copy(head.bytes).concat(tail).value
+}
