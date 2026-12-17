@@ -4,6 +4,7 @@ import {
     kind_object,
     kind_optional,
     kind_set,
+    kind_vector,
     kind_tagged_union,
     kind_task,
     kind_tuple
@@ -30,7 +31,8 @@ export default function (in: Input): Output {
     const valid_deep = in.deep && deep_unary
 
     const condition = (
-        - kind == kind_optional
+        - kind == kind_vector
+        - or kind == kind_optional
         - or (valid_deep)
     )
 

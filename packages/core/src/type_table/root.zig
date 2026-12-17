@@ -89,6 +89,7 @@ pub fn at(self: Self, index: usize) model.Type {
         } } },
         .map => .{ .map = .{ .key = @fromBackingInt(@intCast(first)), .value = @fromBackingInt(@intCast(second)) } },
         .set => .{ .set = @fromBackingInt(@intCast(first)) },
+        .vector => .{ .vector = .{ .element = @fromBackingInt(@intCast(first)), .lanes = @intCast(second) } },
     };
 }
 
@@ -127,6 +128,14 @@ pub fn validStructure(table: Self) bool {
             },
             .scalar => if (first >= @typeInfo(model.Scalar).@"enum".field_names.len or second != 0) return false,
             .optional, .list, .set => if (second != 0) return false,
+            .vector => {
+                if (first < @backingInt(model.Scalar.bool) or first > @backingInt(model.Scalar.f64)) return false;
+
+                switch (second) {
+                    2, 4, 8, 16, 32, 64 => {},
+                    else => return false,
+                }
+            },
             .native_reference => if (first > 1 or second != 0) return false,
             .task, .map => {},
         }
@@ -202,6 +211,7 @@ pub const Rows = struct {
         tagged_union = 9,
         map = 10,
         set = 11,
+        vector = 12,
     };
 
     pub const Field = struct { name: []const u8, type_id: TypeId };
@@ -235,6 +245,7 @@ pub const Rows = struct {
         tagged_union: struct { name: []const u8, variants: Fields },
         map: struct { key: TypeId, value: TypeId },
         set: TypeId,
+        vector: struct { element: TypeId, lanes: u32 },
         pub fn nominalName(self: Type) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,
@@ -258,6 +269,7 @@ pub const Rows = struct {
         tagged_union: struct { name: []const u8, variants: Fields },
         map: struct { key: TypeId, value: TypeId },
         set: TypeId,
+        vector: struct { element: TypeId, lanes: u32 },
         pub fn nominalName(self: Value) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,

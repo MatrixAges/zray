@@ -1,0 +1,60 @@
+import { UnaryOperator as Op } from "core/expression_table/kinds"
+
+import { initialize, integer, primitive } from "@/ast/context"
+import { origin } from "@/ast/rows"
+
+import { scalar } from "../../types/abi"
+import { invoke, publish } from "../../vector_runtime"
+
+import type { Unary } from "./operator"
+
+export type Input = Unary.Omit("operand") & {
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { writer, shared, operator, value } = in
+
+    const state = initialize(origin(writer))
+
+    if (operator == Op.VecSplat) {
+        const lanes = integer({ state, value: in.lanes })
+        const child = primitive({ state: lanes.state, value: scalar(in.child) })
+
+        return publish([
+            writer,
+            invoke({
+                state: child.state,
+                shared,
+                method: "splat",
+                args: [lanes.id, child.id, value]
+            })
+        ])
+    }
+
+    const unary = operator == Op.Negate || operator == Op.BitNot || operator == Op.Not
+
+    const op = match operator {
+        Op.Negate => "negate",
+        Op.BitNot => "bit_not",
+        Op.Not => "not",
+        Op.VecReduceMax => "Max",
+        Op.VecReduceMin => "Min",
+        Op.VecReduceOr => "Or",
+        Op.VecReduceAnd => "And",
+        _ => "Add"
+    }
+
+    return publish([
+        writer,
+        invoke({
+            state,
+            shared,
+            method: unary ? "unary" : "reduce",
+            op,
+            args: [value]
+        })
+    ])
+}

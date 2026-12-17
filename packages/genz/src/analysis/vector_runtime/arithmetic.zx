@@ -1,0 +1,146 @@
+import { binary, builtin, conditional } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import choose from "./choose"
+import operations from "./operations"
+
+import type { Node as Output, State } from "@/ast/context"
+
+export type Input = {
+    state: State,
+    op: u32,
+    left: u32,
+    right: u32,
+    width: u32,
+    info: u32,
+    zero: u32,
+    native: bool
+}
+
+export default function (in: Input): Output {
+    const { op, left, right } = in
+
+    const truncated = builtin(
+        { state: in.state, name: Fn.Truncate, arguments: [right] }
+    )
+
+    const amount = builtin(
+        {
+            state: truncated.state,
+            name: Fn.As,
+            arguments: [in.width, truncated.id]
+        }
+    )
+
+    const shl = binary({
+        state: amount.state,
+        operator: Op.ShiftLeft,
+        left,
+        right: amount.id
+    })
+
+    const shr = binary({
+        state: shl.state,
+        operator: Op.ShiftRight,
+        left,
+        right: amount.id
+    })
+
+    const shift = choose({
+        state: shr.state,
+        op,
+        name: "shl",
+        yes: shl.id,
+        no: shr.id
+    })
+
+    const sub = binary({
+        state: shift.state,
+        operator: Op.Subtract,
+        left,
+        right
+    })
+
+    const gt = binary({
+        state: sub.state,
+        operator: Op.Greater,
+        left,
+        right
+    })
+
+    const sat = match {
+        in.native => binary({
+            state: gt.state,
+            operator: Op.SaturatingSubtract,
+            left,
+            right
+        }),
+        _ => conditional({
+            state: gt.state,
+            condition: gt.id,
+            yes: sub.id,
+            no: in.zero
+        })
+    }
+
+    const saturated = choose({
+        state: sat.state,
+        op,
+        name: "sat_sub",
+        yes: sat.id,
+        no: shift.id
+    })
+
+    const quotient = binary({
+        state: saturated.state,
+        operator: Op.Divide,
+        left,
+        right
+    })
+
+    const trunc = builtin(
+        {
+            state: quotient.state,
+            name: Fn.DivTrunc,
+            arguments: [left, right]
+        }
+    )
+
+    const div = choose({
+        state: trunc.state,
+        op: in.info,
+        name: "float",
+        yes: quotient.id,
+        no: trunc.id
+    })
+
+    const special = choose({
+        state: div.state,
+        op,
+        name: "div",
+        yes: div.id,
+        no: saturated.id
+    })
+
+    return operations({
+        state: special.state,
+        op,
+        left,
+        right,
+        fallback: special.id,
+        operations: [
+            { name: "add", operator: Op.Add },
+            { name: "sub", operator: Op.Subtract },
+            { name: "mul", operator: Op.Multiply },
+            { name: "wrap_add", operator: Op.WrapAdd },
+            { name: "wrap_sub", operator: Op.WrapSub },
+            { name: "wrap_mul", operator: Op.WrapMul },
+            { name: "bit_and", operator: Op.BitAnd },
+            { name: "bit_or", operator: Op.BitOr },
+            { name: "bit_xor", operator: Op.BitXor }
+        ]
+    })
+}

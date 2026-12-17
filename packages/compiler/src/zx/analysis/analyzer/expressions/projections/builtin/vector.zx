@@ -1,0 +1,98 @@
+import { ValueKind } from "core/expression_table/append/model"
+import append from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import {
+    scalar_bool,
+    scalar_f64,
+    scalar_i64,
+    scalar_u64,
+    scalar_u8
+} from "core/type_table/const"
+
+import { value } from "../../utilities/building"
+import {
+    name_code,
+    type_code,
+    vector_bits_message,
+    vector_numeric_message
+} from "./const"
+import reject from "./reject"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    if (in.name.text == "length") {
+        return {
+            handled: true,
+            result: value({
+                state: in.state,
+                span: in.span,
+                type_id: scalar_u64,
+                kind: ValueKind.Length,
+                value: in.target
+            })
+        }
+    }
+
+    const operator: UnaryOperator? = match in.name.text {
+        "reduceMax" => UnaryOperator.VecReduceMax,
+        "reduceMin" => UnaryOperator.VecReduceMin,
+        "reduceAdd" => UnaryOperator.VecReduceAdd,
+        "reduceOr" => UnaryOperator.VecReduceOr,
+        "reduceAnd" => UnaryOperator.VecReduceAnd,
+        _ => null
+    }
+
+    if (operator.isNull) {
+        return reject({
+            state: in.state,
+            code: name_code,
+            message: "unknown vector property",
+            start: in.name.start,
+            end: in.name.end
+        })
+    }
+
+    const element = in.type_row.first
+
+    const bits =
+        operator == UnaryOperator.VecReduceOr || operator == UnaryOperator.VecReduceAnd
+
+    const valid = match {
+        bits => element >= scalar_bool && element <= scalar_i64,
+        _ => element >= scalar_u8 && element <= scalar_f64
+    }
+
+    if (!valid) {
+        return reject({
+            state: in.state,
+            code: type_code,
+            message: bits ? vector_bits_message : vector_numeric_message,
+            start: in.name.start,
+            end: in.name.end
+        })
+    }
+
+    const result = append({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: element,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator,
+        operand: in.target
+    })
+
+    return {
+        handled: true,
+        result: {
+            state: {...in.state, local.expressions: result.table},
+            value: result.id
+        }
+    }
+}

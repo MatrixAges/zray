@@ -3,7 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import { ExpressionsKind } from "@/printer/model"
 
-import { mapSet, named, task, wrapped } from "./emit"
+import { mapSet, named, task, wrapped, vector } from "./emit"
 import members from "./members"
 import typeName from "./name"
 import isNamed from "./named"
@@ -80,6 +80,12 @@ export default function (in: Input): Output {
     }
 
     return match target {
+        Kind.Vector => vector({
+            table,
+            start,
+            child,
+            lanes: second
+        }),
         Kind.Optional => wrapped({
             table,
             child,

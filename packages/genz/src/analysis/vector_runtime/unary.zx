@@ -1,0 +1,96 @@
+import { binary, builtin, unary } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsUnaryOperator as Unary
+} from "@/printer/model"
+
+import choose from "./choose"
+import lanes from "./lanes"
+
+import type { Symbols as Input, Symbols as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { value, item, op } = in
+
+    const mask = builtin(
+        {
+            state: in.rows.context,
+            name: Fn.Splat,
+            arguments: [in.rows.symbols.no]
+        }
+    )
+
+    const typed = builtin(
+        {
+            state: mask.state,
+            name: Fn.As,
+            arguments: [in.value_type, mask.id]
+        }
+    )
+
+    const logical = binary({
+        state: typed.state,
+        operator: Op.Equal,
+        left: value,
+        right: typed.id
+    })
+
+    const negate = unary(
+        { state: logical.state, operator: Unary.Negate, operand: value }
+    )
+
+    const bits = unary({ state: negate.state, operator: Unary.BitNot, operand: value })
+
+    const other = choose({
+        state: bits.state,
+        op,
+        name: "bit_not",
+        yes: bits.id,
+        no: logical.id
+    })
+
+    const native = choose({
+        state: other.state,
+        op,
+        name: "negate",
+        yes: negate.id,
+        no: other.id
+    })
+
+    const not_item = unary({ state: native.state, operator: Unary.Not, operand: item })
+
+    const neg_item = unary(
+        { state: not_item.state, operator: Unary.Negate, operand: item }
+    )
+
+    const bit_item = unary(
+        { state: neg_item.state, operator: Unary.BitNot, operand: item }
+    )
+
+    const rest = choose({
+        state: bit_item.state,
+        op,
+        name: "bit_not",
+        yes: bit_item.id,
+        no: not_item.id
+    })
+
+    const scalar = choose({
+        state: rest.state,
+        op,
+        name: "negate",
+        yes: neg_item.id,
+        no: rest.id
+    })
+
+    return lanes({
+        source: { ...in, rows.context: scalar.state },
+        name: "unary",
+        params: [in.op_param, in.value_param],
+        return_type: in.value_type,
+        count: in.value_len,
+        native: native.id,
+        scalar: scalar.id
+    })
+}

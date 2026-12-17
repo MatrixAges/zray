@@ -10,11 +10,12 @@ export default function (in: Input): Output {
         Kind.List => true,
         Kind.Task => true,
         Kind.Set => true,
+        Kind.Vector => true,
         Kind.Map => true,
         _ => false
     }
 
-    const two_children = kind == Kind.Task || kind == Kind.Map
+    const has_second = kind == Kind.Task || kind == Kind.Map || kind == Kind.Vector
     const has_fields = kind == Kind.Object || kind == Kind.TaggedUnion
 
     return {
@@ -35,7 +36,7 @@ export default function (in: Input): Output {
         candidate: {
             kind,
             first: child ? types[0] : 0,
-            second: two_children ? types[1] : 0,
+            second: has_second ? types[1] : 0,
             label: "",
             children: match {
                 kind == Kind.Tuple => types,

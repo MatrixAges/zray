@@ -407,6 +407,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.cache = splice.iteration.?;
         input.value_functions = self.value_functions;
         input.receipt = null;
+        input.shared = self.shared_types;
         input.condition = null;
         input.unpacked = null;
         input.call_resolved = null;
@@ -425,7 +426,13 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
                 call_res = .{ .prepared = prepared, .result = @backingInt(resolved_val) };
                 input.call_resolved = zx.facade.ref(@FieldType(Input, "call_resolved"), &call_res);
             } else if (request.branches) |b| {
-                const cond: zx.facade.DerefOptionalField(Input, "condition") = .{ .condition = @backingInt(try self.expr(@fromBackingInt(b.@"test"))), .yes = @backingInt(try self.expr(@fromBackingInt(b.yes))), .no = @backingInt(try self.expr(@fromBackingInt(b.no))) };
+                const cond: zx.facade.DerefOptionalField(Input, "condition") = .{
+                    .shared = b.shared,
+                    .vector_select = b.vector_select,
+                    .condition = @backingInt(try self.expr(@fromBackingInt(b.@"test"))),
+                    .yes = @backingInt(try self.expr(@fromBackingInt(b.yes))),
+                    .no = @backingInt(try self.expr(@fromBackingInt(b.no))),
+                };
 
                 input.condition = zx.facade.ref(@FieldType(Input, "condition"), &cond);
             } else {

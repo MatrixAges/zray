@@ -20,6 +20,7 @@ export default function (in: Input): Output {
         Kind.List => true,
         Kind.Task => true,
         Kind.Set => true,
+        Kind.Vector => true,
         Kind.Map => true,
         _ => false
     }
@@ -35,7 +36,11 @@ export default function (in: Input): Output {
     return {
         kind: type_kind,
         first: single ? in.references[0] : in.source.first[in.index],
-        second: two_children ? in.references[1] : 0,
+        second: match {
+            type_kind == Kind.Vector => in.source.second[in.index],
+            two_children => in.references[1],
+            _ => 0
+        },
         label: in.source.labels[in.index],
         children: match {
             type_kind == Kind.Tuple => in.references,

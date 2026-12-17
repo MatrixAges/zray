@@ -33,6 +33,7 @@ export type Input = {
     splice: SpliceSource,
     store: StoreContext,
     id: u32,
+    shared: bool,
     result_type: u32
 }
 
@@ -87,6 +88,9 @@ export default function (in: Input): Output {
         members: {
             field_names: types.field_names,
             type_first: types.first,
+            type_kinds: types.kinds,
+            type_second: types.second,
+            shared: in.shared,
             unboxed: selection.unboxed
         },
         expressions: expressions.pick(

@@ -81,9 +81,21 @@ export default function (in: Input): Output {
             node: in.right
         })
 
+        const target = row({
+            tables: {
+                base: in.state.types.context.base,
+                delta: in.state.types.delta
+            },
+            id: type_id
+        })
+
         return {
             state: in.state,
-            expected: untyped ? scalar_u8 : null,
+            expected: match {
+                untyped => scalar_u8,
+                target.kind == Kind.Vector => type_id,
+                _ => null
+            },
             left
         }
     }

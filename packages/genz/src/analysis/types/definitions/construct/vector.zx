@@ -1,0 +1,54 @@
+import { namespace_name } from "@/analysis/runtime/const"
+import { ExpressionsKind } from "@/printer/model"
+
+import { vector_name } from "../../abi"
+
+import type { Build } from "../model"
+
+export type Input = {
+    state: Build,
+    start: u32,
+    first: u32,
+    second: u32
+}
+
+export type Output = Build
+
+export default function (in: Input): Output {
+    const [integer, lane_off] = in.state.integer.append(in.second)
+
+    const args: u32[] = [in.start + 2, in.state.values[in.first]]
+
+    const tags = in.state.tags.concat([
+        ExpressionsKind.Identifier,
+        ExpressionsKind.Field,
+        ExpressionsKind.Integer,
+        ExpressionsKind.Call
+    ]).value
+
+    const [identifier, ident_off] =
+        in.state.identifier.append(namespace_name.bytes)
+
+    const [field_target, field_off] = in.state.field_target.append(in.start)
+
+    const [call_callee, call_off] = in.state.call_callee.append(in.start + 1)
+
+    const offsets = in.state.offsets.concat([
+        ident_off,
+        field_off,
+        lane_off,
+        call_off
+    ]).value
+
+    return {
+        ...in.state,
+        tags,
+        offsets,
+        integer,
+        identifier,
+        field_target,
+        field_name: in.state.field_name.push(vector_name.bytes).value,
+        call_callee,
+        call_arguments: in.state.call_arguments.push(args).value
+    }
+}

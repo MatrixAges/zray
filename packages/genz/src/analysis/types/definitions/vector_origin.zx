@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import arenaOrigin from "./arena_origin"
+
+import type { Input as Output } from "../../map_runtime/declarations/model"
+import type { ArenaLayout, Rows } from "./bundle_model"
+
+export type Input = Rows.Pick("arena") & {
+    layout: ArenaLayout,
+    kinds: u8[]
+}
+
+export default function (in: Input): Output {
+    const base = arenaOrigin(in.layout)
+    const arena = in.arena
+
+    if (arena.isNull) {
+        return base
+    }
+
+    return {
+        bases: {
+            ...base.bases,
+            expression_base:
+                base.bases.expression_base +
+                integers.narrow(arena.context.expressions.tags.length),
+            statement_base:
+                base.bases.statement_base + integers.narrow(arena.statements.tags.length),
+            field_base: base.bases.field_base + integers.narrow(
+                arena.fields.name.length
+            )
+        },
+        exported: base.exported,
+        declaration_base:
+            base.declaration_base + integers.narrow(arena.declarations.tags.length)
+    }
+}

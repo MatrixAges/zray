@@ -1,6 +1,6 @@
 import asynchronous from "./asynchronous"
 import binary from "./binary"
-import { target, unionResume as unionPayload } from "./calls"
+import { target, unionResume as unionPayload, vectorResume } from "./calls"
 import coercion from "./coercion"
 import conditional from "./conditional"
 import cursorReply from "./cursor/reply"
@@ -82,7 +82,9 @@ export default function (in: Input): Output {
         return coercion(work)
     }
 
-    if (action == Action.BinaryLeft || action == Action.BinaryRight) {
+    const is_binary = action == Action.BinaryLeft || action == Action.BinaryRight
+
+    if (is_binary || action == Action.BinaryShift) {
         return binary({ work, action })
     }
 
@@ -125,6 +127,18 @@ export default function (in: Input): Output {
 
     if (action == Action.MethodTarget) {
         return target(work)
+    }
+
+    const vector = match action {
+        Action.VectorSplat => true,
+        Action.VectorCompare => true,
+        Action.VectorYes => true,
+        Action.VectorNo => true,
+        _ => false
+    }
+
+    if (vector) {
+        return vectorResume({work, action})
     }
 
     if (action == Action.UnionPayload) {
@@ -180,7 +194,9 @@ export default function (in: Input): Output {
         return binding({ work, action })
     }
 
-    if (action == Action.StateTarget || action == Action.StateValue) {
+    const is_state = action == Action.StateTarget || action == Action.StateValue
+
+    if (is_state || action == Action.StateShift) {
         return update({ work, action })
     }
 

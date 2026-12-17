@@ -1,0 +1,29 @@
+import {
+    scalar_bool,
+    scalar_u8,
+    scalar_u16,
+    scalar_u32,
+    scalar_i32,
+    scalar_f32
+} from "core/type_table/const"
+
+export type Input = {
+    scalar: u32,
+    lanes: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const width: u64 = match in.scalar {
+        scalar_bool => 1,
+        scalar_u8 => 1,
+        scalar_u16 => 2,
+        scalar_u32 => 4,
+        scalar_i32 => 4,
+        scalar_f32 => 4,
+        _ => 8
+    }
+
+    return (width * in.lanes + 7) / 8
+}

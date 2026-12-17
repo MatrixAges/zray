@@ -1,3 +1,4 @@
+import { scalar_bool, scalar_f64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import hashableKey from "../types/validation/hashable_key"
@@ -14,6 +15,17 @@ export type Output = State
 
 export default function (in: Input): Output {
     const head = current(in.frames)
+
+    const scalar = in.result >= scalar_bool && in.result <= scalar_f64
+
+    if (head.vector_lanes.isNotZero && !scalar) {
+        return fail({
+            state: in,
+            code: "type_mismatch",
+            message: "Vec element type must be a numeric or bool scalar",
+            name: head.name
+        })
+    }
 
     if (head.set) {
         const valid_key = hashableKey({
@@ -36,6 +48,7 @@ export default function (in: Input): Output {
     }
 
     const wrapped_kind = match {
+        head.vector_lanes.isNotZero => Kind.Vector,
         head.set => Kind.Set,
         head.list => Kind.List,
         _ => Kind.Optional
@@ -46,7 +59,7 @@ export default function (in: Input): Output {
         candidate: {
             kind: wrapped_kind,
             first: in.result,
-            second: 0,
+            second: head.vector_lanes,
             label: "",
             children: [],
             fields: {

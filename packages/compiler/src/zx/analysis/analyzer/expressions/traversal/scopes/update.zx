@@ -1,11 +1,8 @@
-import append from "core/expression_table/append/binary"
-import { scalar_f64, scalar_i64, scalar_u64, scalar_u8 } from "core/type_table/const"
-
 import { prepare, replace } from "@/zx/analysis/analyzer/iteration/update"
 import { advance } from "@/zx/analysis/analyzer/statements/scopes"
 import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 
-import { classify, decode, untypedNumber } from "../../operators"
+import { binary, classify, decode, right } from "../../operators"
 import { Phase, Action } from "../model"
 
 import type { Work } from "../model"
@@ -46,85 +43,70 @@ export default function (in: Input): Output {
             }
         }
 
-        const target = prepared.places[prepared.places.length - 1].value
+        const {state, scopes, places} = prepared
+
+        const target = places[places.length - 1].value
 
         const updates = work.frames.updates.with(position, {
             ...frame,
-            places: prepared.places,
+            places,
             target
         })
 
+        const type_id = state.local.expressions.types[target]
+
+        const operand = match {
+            !flags.shift => {
+                state,
+                expected: type_id,
+                left: target
+            },
+            _ => right({
+                state,
+                tree: work.source.tree,
+                operator,
+                left: target,
+                right: statement.second,
+                span: statement.span
+            })
+        }
+
+        const action = flags.shift ? Action.StateShift : Action.StateValue
+
         return {
             ...work,
-            state: prepared.state,
-            scopes: prepared.scopes,
+            state: operand.state,
+            scopes,
             node: statement.second,
-            expected: match {
-                !flags.shift => prepared.state.local.expressions.types[target],
-                untypedNumber({
-                    tree: work.source.tree,
-                    node: statement.second
-                }) => scalar_u8,
-                _ => null
-            },
+            expected: operand.expected,
             phase: Phase.Evaluate,
             frames.updates: updates,
-            frames.actions: work.frames.actions.push(Action.StateValue).value
-        }
-    }
-
-    const compound = statement.operator != Operator.None
-
-    const type_id = work.state.local.expressions.types[frame.target]
-    const right = work.state.local.expressions.types[work.value]
-    const upper = flags.integer_only ? scalar_i64 : scalar_f64
-    const invalid_target = type_id < scalar_u8 || type_id > upper
-    const invalid_amount = flags.shift && (right < scalar_u8 || right > scalar_u64)
-
-    const invalid = invalid_target || invalid_amount
-
-    if (compound && invalid) {
-        return {
-            ...work,
-            state.diagnostic: {
-                code: "type_mismatch",
-                message: match {
-                    flags.shift =>
-                        "shift requires an integer left operand and unsigned integer shift amount",
-                    flags.integer_only => "operator requires integer operands",
-                    _ => "compound updates require numeric state values"
-                },
-                start: statement.span.start,
-                end: statement.span.end
-            }
+            frames.actions: work.frames.actions.push(action).value
         }
     }
 
     const value = match {
-        compound => append({
-            table: work.state.local.expressions,
-            metadata: {
-                type_id,
-                span_start: statement.span.start,
-                span_end: statement.span.end
-            },
+        statement.operator != Operator.None => binary({
+            state: work.state,
             operator,
             left: frame.target,
-            right: work.value
+            right: work.value,
+            span: statement.span
         }),
         _ => {
-            table: work.state.local.expressions,
-            id: work.value
+            state: work.state,
+            value: work.value
         }
     }
 
+    if (value.state.diagnostic.message.isNotEmpty) {
+        return {...work, state: value.state}
+    }
+
     const replaced = replace({
-        state: {
-            ...work.state,
-            local.expressions: value.table
-        },
+        state: value.state,
         places: frame.places,
-        value: value.id
+        value: value.value
     })
 
     const result = advance({

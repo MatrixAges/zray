@@ -26,12 +26,29 @@ export default function (in: Input): Output {
     const lhs: u64 = expressions.lhs[in.payload]
 
     if (in.kind == ExpressionKind.Conditional) {
-        return typed({
-            expressions,
-            index: context.index,
-            id: expressions.rhs[in.payload],
-            type_id: scalar_bool
-        }) &&
+        const condition: u64 = expressions.rhs[in.payload]
+
+        if (condition >= context.index) {
+            return false
+        }
+
+        const mask = expressions.types[condition]
+        const table = context.table
+
+        const vector = kind(table.kinds[mask]) == Kind.Vector
+        const boolean = table.first[mask] == scalar_bool
+        const same_size = table.second[mask] == table.second[in.type_id]
+
+        const valid_mask = (
+            - in.target == Kind.Vector
+            - and vector
+            - and boolean
+            - and same_size
+        )
+
+        const valid_condition = mask == scalar_bool || valid_mask
+
+        return valid_condition &&
             typed({
                 expressions,
                 index: context.index,

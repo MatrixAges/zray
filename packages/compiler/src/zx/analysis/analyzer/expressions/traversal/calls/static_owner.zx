@@ -1,0 +1,88 @@
+import { lookup } from "@/zx/analysis/analyzer/bindings"
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { lookup as constant } from "@/zx/analysis/constants"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { lookup as injected } from "../../injected"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+    const callee = in.source.tree.nodes[node.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return ""
+    }
+
+    const owner = in.source.tree.nodes[callee.first]
+
+    if (owner.kind != ExprKind.Identifier) {
+        return ""
+    }
+
+    const owner_name = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: callee.first
+    }).text
+
+    const collection = owner_name == "Map" || owner_name == "Set"
+
+    if (!collection && owner_name != "Vec") {
+        return ""
+    }
+
+    if (lookup({
+        active: in.state.local.active,
+        names: in.state.local.symbols.names,
+        scope_floor: 0,
+        name: owner_name
+    }).isNotNull) {
+        return ""
+    }
+
+    if (in.source.constant_values.isNotNull && constant({
+        active: in.state.local.active,
+        names: in.state.local.symbols.names,
+        constants: in.source.constant_values,
+        name: owner_name
+    }).isNotNull) {
+        return ""
+    }
+
+    const has_injected =
+        in.state.local.expression_bindings.isNotEmpty ||
+        in.state.local.expression_units.isNotEmpty
+
+    if (has_injected) {
+        const root_binding = injected({
+            local: in.state.local,
+            source: in.source,
+            node: callee.first
+        })
+
+        const member_binding = injected({
+            local: in.state.local,
+            source: in.source,
+            node: node.first
+        })
+
+        const shadowed =
+            root_binding.unit || root_binding.symbol.isNotNull
+
+        const member_shadowed =
+            member_binding.unit || member_binding.symbol.isNotNull
+
+        if (shadowed || member_shadowed) {
+            return ""
+        }
+    }
+
+    return owner_name
+}

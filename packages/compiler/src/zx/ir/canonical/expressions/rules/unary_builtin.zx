@@ -1,4 +1,5 @@
 import { UnaryOperator } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -25,6 +26,28 @@ export default function (in: Input): Output {
     const dst_row: u64 = dst
     const src_kind = kind(in.table.kinds[src_row])
     const dst_kind = kind(in.table.kinds[dst_row])
+
+    if (in.operator == UnaryOperator.VecSplat) {
+        return dst_kind == Kind.Vector && in.table.first[dst_row] == src
+    }
+
+    if (src_kind == Kind.Vector) {
+        if (dst != in.table.first[src_row]) {
+            return false
+        }
+
+        const bits =
+            dst == scalar_bool || dst_num == Numeric.Integer || dst_num == Numeric.Signed
+
+        return match in.operator {
+            UnaryOperator.VecReduceMax => dst_num != Numeric.Other,
+            UnaryOperator.VecReduceMin => dst_num != Numeric.Other,
+            UnaryOperator.VecReduceAdd => dst_num != Numeric.Other,
+            UnaryOperator.VecReduceOr => bits,
+            UnaryOperator.VecReduceAnd => bits,
+            _ => false
+        }
+    }
 
     const src_int = src_num == Numeric.Integer || src_num == Numeric.Signed
     const src_unsigned = src_num == Numeric.Integer

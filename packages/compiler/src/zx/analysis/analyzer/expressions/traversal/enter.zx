@@ -1,3 +1,5 @@
+import { scalar_u8 } from "core/type_table/const"
+
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import leaf from "../leaf"
@@ -51,8 +53,20 @@ export default function (in: Input): Output {
     const node = current.source.tree.nodes[current.node]
     const expected = current.expected
 
+    const actions = current.frames.actions
+
+    const shift = match {
+        actions.isEmpty => false,
+        _ => match actions[actions.length - 1] {
+            Action.BinaryShift => true,
+            Action.StateShift => true,
+            _ => false
+        }
+    }
+
     const frames = match {
         expected.isNull => current.frames,
+        shift && expected != scalar_u8 => current.frames,
         _ => {
             ...current.frames,
             actions: current.frames.actions.push(Action.Coerce).value,

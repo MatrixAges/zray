@@ -21,6 +21,7 @@ import integerMismatch from "../integer_mismatch"
 import finishBinary from "./binary_finish"
 import classify from "./classify"
 import comparable from "./comparable"
+import vectorBinary from "./vector_binary"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../../model"
@@ -49,6 +50,22 @@ export default function (in: Input): Output {
     const right_kind = in.state.local.expressions.kinds[right_index]
 
     const flags = classify(in.operator)
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const left_row = row({tables, id: left_type})
+
+    if (left_row.kind == Kind.Vector) {
+        return vectorBinary({
+            ...in,
+            target: left_row,
+            shift: flags.shift,
+            equality: flags.equality
+        })
+    }
 
     if (flags.shift) {
         const integer = left_type >= scalar_u8 && left_type <= scalar_i64
@@ -136,15 +153,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
-
-    const target = row({
-        tables,
-        id: operand
-    })
+    const target = left_row
 
     const numeric = operand >= scalar_u8 && operand <= scalar_f64
 

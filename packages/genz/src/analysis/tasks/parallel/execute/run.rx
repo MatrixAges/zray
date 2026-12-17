@@ -681,6 +681,7 @@
         <Call
             fn="@/analysis/expressions/evaluate/read_request"
             in={{
+                shared: $in.update.shared,
                 ...$in.pick(
                     "frame",
                     "writer",
@@ -820,6 +821,9 @@
         <Call
             fn="@/analysis/expressions/evaluate/conditional_operands"
             in={{
+                shared: $in.update.shared,
+                type_kinds: $in.types.kinds,
+                expression_types: $in.expressions.types,
                 ...$in.pick("frame", "writer", "id"),
                 expressions: $in.expressions.pick("rhs", "lhs", "extra")
             }}

@@ -1,3 +1,4 @@
+import { scalar_bool, scalar_f64 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { check as checkName, NameKind } from "lint/naming"
@@ -26,6 +27,20 @@ export default function (in: Input): Output {
 
     if (type_kind == Kind.Scalar) {
         return false
+    }
+
+    if (type_kind == Kind.Vector) {
+        const valid_lanes = match second {
+            2 => true,
+            4 => true,
+            8 => true,
+            16 => true,
+            32 => true,
+            64 => true,
+            _ => false
+        }
+
+        return first >= scalar_bool && first <= scalar_f64 && valid_lanes
     }
 
     if (type_kind == Kind.NativeReference) {

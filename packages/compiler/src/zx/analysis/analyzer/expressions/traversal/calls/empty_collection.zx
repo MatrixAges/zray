@@ -3,20 +3,19 @@ import append from "core/expression_table/append/sequence"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { lookup } from "@/zx/analysis/analyzer/bindings"
 import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
 import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { payload } from "@/zx/analysis/analyzer/types"
-import { lookup as constant } from "@/zx/analysis/constants"
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
-import { lookup as injected } from "../../injected"
 import { Phase } from "../model"
 
 import type { Work } from "../model"
 
-export type Input = Work
+export type Input = {
+    work: Work,
+    owner: string
+}
 
 export type Output = {
     handled: bool,
@@ -24,100 +23,34 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const node = in.source.tree.nodes[in.node]
-    const callee = in.source.tree.nodes[node.first]
+    const in_work = in.work
+    const node = in_work.source.tree.nodes[in_work.node]
+    const is_map = in.owner == "Map"
 
-    const unhandled: Output = {
-        handled: false,
-        work: in
-    }
-
-    if (callee.kind != ExprKind.Field) {
-        return unhandled
-    }
-
-    const owner = in.source.tree.nodes[callee.first]
-
-    if (owner.kind != ExprKind.Identifier) {
-        return unhandled
-    }
-
-    const owner_name = readName({
-        source: in.source,
-        kind: NameKind.Expression,
-        index: callee.first
-    }).text
-
-    const is_map = owner_name == "Map"
-    const is_set = owner_name == "Set"
-
-    if (!is_map && !is_set) {
-        return unhandled
-    }
-
-    if (lookup({
-        active: in.state.local.active,
-        names: in.state.local.symbols.names,
-        scope_floor: 0,
-        name: owner_name
-    }).isNotNull) {
-        return unhandled
-    }
-
-    if (in.source.constant_values.isNotNull && constant({
-        active: in.state.local.active,
-        names: in.state.local.symbols.names,
-        constants: in.source.constant_values,
-        name: owner_name
-    }).isNotNull) {
-        return unhandled
-    }
-
-    const has_injected =
-        in.state.local.expression_bindings.isNotEmpty ||
-        in.state.local.expression_units.isNotEmpty
-
-    if (has_injected) {
-        const root_binding = injected({
-            local: in.state.local,
-            source: in.source,
-            node: callee.first
-        })
-
-        const member_binding = injected({
-            local: in.state.local,
-            source: in.source,
-            node: node.first
-        })
-
-        const shadowed =
-            root_binding.unit || root_binding.symbol.isNotNull
-
-        const member_shadowed =
-            member_binding.unit || member_binding.symbol.isNotNull
-
-        if (shadowed || member_shadowed) {
-            return unhandled
+    if (!is_map && in.owner != "Set") {
+        return {
+            handled: false,
+            work: in_work
         }
     }
 
     const method_name = readName({
-        source: in.source,
+        source: in_work.source,
         kind: NameKind.Expression,
         index: node.first
     })
 
     const hint = payload({
-        types: in.state.types,
-        expected: in.expected
+        types: in_work.state.types,
+        expected: in_work.expected
     })
 
     const expected_kind = is_map ? Kind.Map : Kind.Set
 
     const wrong_kind = hint.isNotNull && row({
         tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
+            base: in_work.state.types.context.base,
+            delta: in_work.state.types.delta
         },
         id: hint
     }).kind != expected_kind
@@ -148,7 +81,7 @@ export default function (in: Input): Output {
         return {
             handled: true,
             work: {
-                ...in,
+                ...in_work,
                 state.diagnostic: {
                     code: bad_name ? "name" : "type_mismatch",
                     message: error_message,
@@ -161,15 +94,15 @@ export default function (in: Input): Output {
 
     if (containsCapability({
         tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
+            base: in_work.state.types.context.base,
+            delta: in_work.state.types.delta
         },
         id: hint
     }).has_capability) {
         return {
             handled: true,
             work: {
-                ...in,
+                ...in_work,
                 state.diagnostic: {
                     code: "capability",
                     message:
@@ -184,7 +117,7 @@ export default function (in: Input): Output {
     const empty_values: u32[] = []
 
     const result = append({
-        table: in.state.local.expressions,
+        table: in_work.state.local.expressions,
         metadata: {
             type_id: hint,
             span_start: node.span.start,
@@ -197,7 +130,7 @@ export default function (in: Input): Output {
     return {
         handled: true,
         work: {
-            ...in,
+            ...in_work,
             state.local.expressions: result.table,
             value: result.id,
             phase: Phase.Complete

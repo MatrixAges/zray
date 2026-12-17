@@ -87,6 +87,9 @@ export default function (in: Input): Output {
                         s.ok = false
                     } else if (lk == Kind.Scalar) {
                         s.ok = in.source.first[l_local] == r_tbl.first[r_local]
+                    } else if (lk == Kind.Vector) {
+                        s.ok = in.source.first[l_local] == r_tbl.first[r_local] &&
+                            in.source.second[l_local] == r_tbl.second[r_local]
                     } else if (single_child) {
                         s.stack_left =
                             s.stack_left.push(in.source.first[l_local]).value

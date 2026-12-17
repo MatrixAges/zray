@@ -26,6 +26,7 @@ export default function (in: Input): Output {
 
     const condition = (
         - target.kind == Kind.List
+        - or target.kind == Kind.Vector
         - or target.kind == Kind.Tuple
         - or type_id == scalar_string
     )
@@ -38,7 +39,7 @@ export default function (in: Input): Output {
         ...in.state,
         diagnostic: {
             code: "type_mismatch",
-            message: "indexing requires a list, tuple or string",
+            message: "indexing requires a list, vector, tuple or string",
             start: in.span.start,
             end: in.span.end
         }

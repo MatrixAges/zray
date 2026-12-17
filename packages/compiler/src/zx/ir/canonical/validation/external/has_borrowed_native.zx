@@ -15,6 +15,10 @@ export type Output = bool
 export default function (in: Input): Output {
     const index: u64 = in.id
 
+    if (kind(in.table.kinds[index]) == Kind.Vector) {
+        return false
+    }
+
     const first = firstTarget({
         base: in.table.kinds,
         delta: [],

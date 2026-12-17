@@ -1,0 +1,170 @@
+import append from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { finishBinary, vectorType } from "../../operators"
+import { choice } from "../../utilities/building"
+import { Action, Phase } from "../model"
+
+import type { BinaryOperator } from "core/expression_table/kinds"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    action: Action
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const position = work.frames.vectors.length - 1
+    const frame = work.frames.vectors[position]
+    const node = work.source.tree.nodes[frame.node]
+    const actual = work.state.local.expressions.types[work.value]
+
+    const tables = {
+        base: work.state.types.context.base,
+        delta: work.state.types.delta
+    }
+
+    const target = row({tables, id: frame.type_id})
+    const argument = row({tables, id: actual})
+
+    const valid = match in.action {
+        Action.VectorSplat => actual == target.first,
+        Action.VectorCompare => actual == frame.type_id,
+        Action.VectorYes =>
+            argument.kind == Kind.Vector && argument.second == target.second,
+        _ => actual == work.state.local.expressions.types[frame.yes]
+    }
+
+    if (!valid) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: match in.action {
+                    Action.VectorSplat =>
+                        "splat argument must match the vector element type",
+                    Action.VectorCompare => "comparison requires matching vector types",
+                    Action.VectorYes =>
+                        "select requires a vector with the mask lane count",
+                    _ => "select branches must have the same vector type"
+                },
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    if (in.action == Action.VectorYes) {
+        return {
+            ...work,
+            node: work.source.tree.extra_data[node.head + 1],
+            expected: actual,
+            phase: Phase.Evaluate,
+            frames.actions: work.frames.actions.push(Action.VectorNo).value,
+            frames.vectors: work.frames.vectors.with(
+                position,
+                {...frame, yes: work.value}
+            )
+        }
+    }
+
+    const operator = frame.operator
+    const lanes = target.second
+    const span = node.span
+    const value = work.value
+
+    const result: Result = match {
+        in.action == Action.VectorSplat => splat({
+            state: work.state,
+            type_id: frame.type_id,
+            operand: value,
+            span
+        }),
+        operator.isNotNull => compare({
+            state: work.state,
+            operator,
+            lanes,
+            left: frame.target,
+            right: value,
+            span
+        }),
+        _ => choice({
+            state: work.state,
+            condition: frame.target,
+            yes: frame.yes,
+            no: value,
+            span
+        })
+    }
+
+    return {
+        ...work,
+        state: result.state,
+        value: result.value,
+        frames.vectors: work.frames.vectors.pop().value
+    }
+}
+
+function splat(arg: {
+    state: Prepared,
+    type_id: u32,
+    operand: u32,
+    span: Span
+}): Result {
+    const {state, type_id, operand, span} = arg
+
+    const result = append({
+        table: state.local.expressions,
+        metadata: {
+            type_id,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: UnaryOperator.VecSplat,
+        operand
+    })
+
+    return {
+        state: {...state, local.expressions: result.table},
+        value: result.id
+    }
+}
+
+function compare(arg: {
+    state: Prepared,
+    operator: BinaryOperator,
+    lanes: u32,
+    left: u32,
+    right: u32,
+    span: Span
+}): Result {
+    const mask = vectorType({
+        state: arg.state,
+        element: scalar_bool,
+        lanes: arg.lanes,
+        span: arg.span
+    })
+
+    if (mask.state.diagnostic.message.isNotEmpty) {
+        return {state: mask.state, value: 0}
+    }
+
+    return finishBinary({
+        state: mask.state,
+        table: mask.state.local.expressions,
+        type_id: mask.id,
+        operator: arg.operator,
+        left: arg.left,
+        right: arg.right,
+        span: arg.span
+    })
+}

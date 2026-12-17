@@ -48,7 +48,10 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Length) {
-        const has_length = child_kind == Kind.List || child_type == scalar_string
+        const has_length =
+            child_kind == Kind.Vector || child_kind == Kind.List ||
+            child_type == scalar_string
+
         const has_size = child_kind == Kind.Map || child_kind == Kind.Set
 
         return in.type_id == scalar_u64 && (has_length || has_size)
@@ -64,7 +67,7 @@ export default function (in: Input): Output {
             (
                 match {
                     child_type == scalar_string => in.type_id == scalar_u8,
-                    _ => child_kind == Kind.List &&
+                    _ => (child_kind == Kind.List || child_kind == Kind.Vector) &&
                         table.first[child_type_index] == in.type_id
                 }
             )
@@ -87,6 +90,7 @@ export default function (in: Input): Output {
 
     return match {
         in.kind == ExpressionKind.Field => obj_field || union_payload,
+        child_kind == Kind.Vector => first == in.type_id,
         _ => child_kind == Kind.Tuple && table.children[first + field] == in.type_id
     }
 }

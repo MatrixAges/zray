@@ -1,0 +1,161 @@
+import { binary, builtin, conditional, subscript } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import choose from "./choose"
+import lanes from "./lanes"
+
+import type { Symbols as Input, Symbols as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { op, out, item } = in
+
+    const first = subscript(
+        {
+            state: in.rows.context,
+            target: in.value,
+            index: in.rows.symbols.zero
+        }
+    )
+
+    const native = builtin(
+        { state: first.state, name: Fn.Reduce, arguments: [op, in.value] }
+    )
+
+    const info = builtin(
+        { state: native.state, name: Fn.TypeInfo, arguments: [in.item_type] }
+    )
+
+    const plus = binary({
+        state: info.state,
+        operator: Op.Add,
+        left: out,
+        right: item
+    })
+
+    const wrap = binary({
+        state: plus.state,
+        operator: Op.WrapAdd,
+        left: out,
+        right: item
+    })
+
+    const sum = choose({
+        state: wrap.state,
+        op: info.id,
+        name: "float",
+        yes: plus.id,
+        no: wrap.id
+    })
+
+    const both = binary({
+        state: sum.state,
+        operator: Op.LogicalAnd,
+        left: out,
+        right: item
+    })
+
+    const bit_and = binary({
+        state: both.state,
+        operator: Op.BitAnd,
+        left: out,
+        right: item
+    })
+
+    const intersection = choose({
+        state: bit_and.state,
+        op: info.id,
+        name: "bool",
+        yes: both.id,
+        no: bit_and.id
+    })
+
+    const either = binary({
+        state: intersection.state,
+        operator: Op.LogicalOr,
+        left: out,
+        right: item
+    })
+
+    const bit_or = binary({
+        state: either.state,
+        operator: Op.BitOr,
+        left: out,
+        right: item
+    })
+
+    const combined = choose({
+        state: bit_or.state,
+        op: info.id,
+        name: "bool",
+        yes: either.id,
+        no: bit_or.id
+    })
+
+    const gt = binary({
+        state: combined.state,
+        operator: Op.Greater,
+        left: out,
+        right: item
+    })
+
+    const max = conditional({
+        state: gt.state,
+        condition: gt.id,
+        yes: out,
+        no: item
+    })
+
+    const min = conditional({
+        state: max.state,
+        condition: gt.id,
+        yes: item,
+        no: out
+    })
+
+    const a = choose({
+        state: min.state,
+        op,
+        name: "And",
+        yes: intersection.id,
+        no: sum.id
+    })
+
+    const b = choose({
+        state: a.state,
+        op,
+        name: "Or",
+        yes: combined.id,
+        no: a.id
+    })
+
+    const c = choose({
+        state: b.state,
+        op,
+        name: "Min",
+        yes: min.id,
+        no: b.id
+    })
+
+    const scalar = choose({
+        state: c.state,
+        op,
+        name: "Max",
+        yes: max.id,
+        no: c.id
+    })
+
+    return lanes({
+        source: { ...in, rows.context: scalar.state },
+        name: "reduce",
+        params: [in.op_param, in.value_param],
+        return_type: in.item_type,
+        count: in.value_len,
+        native: native.id,
+        scalar: scalar.id,
+        initial: first.id,
+        reduce: true
+    })
+}

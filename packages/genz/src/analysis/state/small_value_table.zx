@@ -2,6 +2,8 @@ import { scalar_string, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { vectorWords } from "../types"
+
 import type { Table } from "core/type_table/model"
 
 export type Input = Table
@@ -79,6 +81,15 @@ export default function (in: Input): Output {
                     }
 
                     current.small = current.small.push(true).value
+                    current.words = current.words.push(width).value
+                    current.index += 1
+                } else if (target == Kind.Vector) {
+                    const width = vectorWords({
+                        scalar: current.types.first[first],
+                        lanes: count
+                    })
+
+                    current.small = current.small.push(width <= 4).value
                     current.words = current.words.push(width).value
                     current.index += 1
                 } else if (target == Kind.Enumeration || target == Kind.ErrorSet) {

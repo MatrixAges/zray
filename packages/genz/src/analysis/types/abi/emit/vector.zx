@@ -1,0 +1,61 @@
+import { namespace_name } from "@/analysis/runtime/const"
+import { ExpressionsKind } from "@/printer/model"
+
+import { abi_binding, vector_name } from "../const"
+
+import type { Expressions } from "../model"
+
+export type Input = {
+    table: Expressions,
+    start: u32,
+    child: u32,
+    lanes: u32
+}
+
+export type Output = Expressions
+
+export default function (in: Input): Output {
+    const { table, start, child, lanes } = in
+    const [integer, lane_off] = table.integer.append(lanes)
+
+    const arguments: u32[] = [start + 3, child]
+
+    const tags = table.tags.concat([
+        ExpressionsKind.Identifier,
+        ExpressionsKind.Field,
+        ExpressionsKind.Field,
+        ExpressionsKind.Integer,
+        ExpressionsKind.Call
+    ]).value
+
+    const [identifier, ident_off] = table.identifier.append(abi_binding.bytes)
+
+    const [ft1, field_off0] = table.field_target.append(start)
+
+    const [field_target, field_off1] = ft1.append(start + 1)
+
+    const [call_callee, call_off] = table.call_callee.append(start + 2)
+
+    const offsets = table.offsets.concat([
+        ident_off,
+        field_off0,
+        field_off1,
+        lane_off,
+        call_off
+    ]).value
+
+    return {
+        ...table,
+        tags,
+        offsets,
+        integer,
+        identifier,
+        field_target,
+        field_name: table.field_name.concat([
+            namespace_name.bytes,
+            vector_name.bytes
+        ]).value,
+        call_callee,
+        call_arguments: table.call_arguments.push(arguments).value
+    }
+}

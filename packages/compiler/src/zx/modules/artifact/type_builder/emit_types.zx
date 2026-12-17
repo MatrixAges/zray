@@ -9,6 +9,7 @@ import {
     kind_optional,
     kind_scalar,
     kind_set,
+    kind_vector,
     kind_tagged_union,
     kind_task,
     kind_tuple
@@ -117,6 +118,7 @@ export default function (in: Input): Output {
                 kind_optional => true,
                 kind_list => true,
                 kind_set => true,
+                kind_vector => true,
                 _ => false
             }
 
@@ -130,7 +132,7 @@ export default function (in: Input): Output {
                 it.labels = it.labels.push(source.labels[gid]).value
             } else if (single_ref) {
                 it.first = it.first.push(type_map[src_first]).value
-                it.second = it.second.push(zero).value
+                it.second = it.second.push(kind == kind_vector ? src_second : zero).value
                 it.labels = it.labels.push("").value
             } else if (kind == kind_task || kind == kind_map) {
                 it.first = it.first.push(type_map[src_first]).value

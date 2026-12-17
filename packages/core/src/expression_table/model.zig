@@ -107,6 +107,12 @@ pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     WalkLimit,
     BitNot,
     IntBitReverse,
+    VecSplat,
+    VecReduceMax,
+    VecReduceMin,
+    VecReduceOr,
+    VecReduceAnd,
+    VecReduceAdd,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -133,6 +139,12 @@ pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum
     WrapSub,
     WrapMul,
     SatSub,
+    VecEq,
+    VecNe,
+    VecLt,
+    VecLe,
+    VecGt,
+    VecGe,
 };
 
 pub const Table = struct {
@@ -245,7 +257,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.IntBitReverse)) return false;
+                    if (rhs > @backingInt(UnaryOperator.VecReduceAdd)) return false;
 
                     continue;
                 },
@@ -272,7 +284,7 @@ pub const Validation = struct {
             const end = extra_cursor + @as(usize, @intCast(words));
 
             switch (kind) {
-                .Binary => if (rhs > @backingInt(BinaryOperator.SatSub)) return false,
+                .Binary => if (rhs > @backingInt(BinaryOperator.VecGe)) return false,
                 .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.Append)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
                 .Iteration => if (rhs > 1) return false,

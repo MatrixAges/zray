@@ -9,6 +9,7 @@ import scalar from "./scalar"
 import sequence from "./sequence"
 import tagged from "./tagged"
 import tuple from "./tuple"
+import vector from "./vector"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Name } from "@/zx/analysis/semantic/resolving/source"
@@ -80,6 +81,7 @@ export default function (in: Input): Output {
             name: in.name,
             span: in.span
         }),
+        type_row.kind == Kind.Vector => vector({ ...in, type_id, type_row }),
         type_row.kind == Kind.Tuple => tuple({
             state: in.state,
             target: in.target,

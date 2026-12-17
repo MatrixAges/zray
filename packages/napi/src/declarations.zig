@@ -49,7 +49,7 @@ fn hasUnsupportedType(types: ir.TypeTable, seen: []const bool) bool {
         if (!reachable) continue;
 
         switch (types.at(index)) {
-            .task, .native_reference, .map, .set => return true,
+            .task, .native_reference, .map, .set, .vector => return true,
             else => {},
         }
     }
@@ -66,6 +66,7 @@ fn mark(types: ir.TypeTable, id: ir.TypeId, seen: []bool) void {
 
     switch (types.at(index)) {
         .optional, .list, .set => |child| mark(types, child, seen),
+        .vector => |vec| mark(types, vec.element, seen),
         .map => |mp| {
             mark(types, mp.key, seen);
             mark(types, mp.value, seen);
@@ -81,7 +82,7 @@ fn definition(writer: *std.Io.Writer, types: ir.TypeTable, value: ir.Type, incom
     const name = prefix(incoming);
 
     switch (value) {
-        .task, .native_reference, .map, .set => unreachable,
+        .task, .native_reference, .map, .set, .vector => unreachable,
         .tagged_union => |tagged| {
             if (tagged.variants.len == 0) try writer.writeAll("never");
 

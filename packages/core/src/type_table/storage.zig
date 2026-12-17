@@ -72,6 +72,7 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zi
         .optional, .list, .set => |child| @backingInt(child),
         .task => |task| @backingInt(task.result),
         .map => |pair| @backingInt(pair.key),
+        .vector => |v| @backingInt(v.element),
         .object, .tagged_union => @intCast(self.field_types.items.len),
         .tuple => @intCast(self.children.items.len),
         .error_set, .enumeration => @intCast(self.names.items.len),
@@ -84,6 +85,7 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zi
         .error_set, .enumeration => @intCast(names.len),
         .task => |task| @backingInt(task.errors),
         .map => |pair| @backingInt(pair.value),
+        .vector => |v| v.lanes,
         else => 0,
     };
 

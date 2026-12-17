@@ -1,0 +1,31 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { Numeric } from "./model"
+import numeric from "./numeric"
+
+export type Input = {
+    operator: BinaryOperator,
+    element: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const category = numeric(in.element)
+    const integer = category == Numeric.Integer || category == Numeric.Signed
+
+    return match in.operator {
+        BinaryOperator.Add => category != Numeric.Other,
+        BinaryOperator.Subtract => category != Numeric.Other,
+        BinaryOperator.Multiply => category != Numeric.Other,
+        BinaryOperator.Divide => category == Numeric.Float,
+        BinaryOperator.BitAnd => integer,
+        BinaryOperator.BitOr => integer,
+        BinaryOperator.BitXor => integer,
+        BinaryOperator.WrapAdd => integer,
+        BinaryOperator.WrapSub => integer,
+        BinaryOperator.WrapMul => integer,
+        BinaryOperator.SatSub => integer,
+        _ => false
+    }
+}

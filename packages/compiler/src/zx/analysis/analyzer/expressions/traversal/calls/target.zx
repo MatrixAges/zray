@@ -31,6 +31,7 @@ import capabilityTarget from "./capability_target"
 import mapTarget from "./map_target"
 import selectionTarget from "./selection_target"
 import transformTarget from "./transform_target"
+import vectorTarget from "./vector_target"
 
 import type { Work, ListCall } from "../model"
 
@@ -61,6 +62,15 @@ export default function (in: Input): Output {
         },
         id: list
     })
+
+    if (target.kind == Kind.Vector) {
+        return vectorTarget({
+            work: in,
+            frame,
+            name: name.text,
+            target
+        })
+    }
 
     const cursor = target.kind == Kind.TaggedUnion &&
         strings.startsWith(target.label, cursor_state_prefix)

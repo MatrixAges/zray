@@ -1,0 +1,50 @@
+import { binary } from "@/ast/context"
+
+import choose from "./choose"
+
+import type { State, Node as Output } from "@/ast/context"
+import type { ExpressionsBinaryOperator } from "@/printer/model"
+
+export type Operation = {
+    name: string,
+    operator: ExpressionsBinaryOperator
+}
+
+export type Input = {
+    state: State,
+    op: u32,
+    left: u32,
+    right: u32,
+    fallback: u32,
+    operations: Operation[]
+}
+
+export default function (in: Input): Output {
+    return loop({
+        node: { state: in.state, id: in.fallback },
+        index: 0
+    }, {
+        while: current => current.index < in.operations.length,
+        next: current => {
+            const operation = in.operations[current.index]
+            const fallback = current.node.id
+            current.index += 1
+
+            const value = binary({
+                state: current.node.state,
+                operator: operation.operator,
+                left: in.left,
+                right: in.right
+            })
+
+            current.node = choose({
+                state: value.state,
+                op: in.op,
+                name: operation.name,
+                yes: value.id,
+                no: fallback
+            })
+        },
+        return: current => current.node
+    })
+}

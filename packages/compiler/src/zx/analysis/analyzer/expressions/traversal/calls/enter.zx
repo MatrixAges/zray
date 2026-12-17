@@ -8,7 +8,9 @@ import parallel from "../parallel/enter"
 import { constructor as walkConstructor, enter as walkEnter } from "../walk"
 import copyEnter from "./copy_enter"
 import emptyCollection from "./empty_collection"
+import staticOwner from "./static_owner"
 import unionConstructor from "./union_constructor"
+import vectorStatic from "./vector_static"
 
 import type { Work } from "../model"
 
@@ -49,10 +51,16 @@ export default function (in: Input): Output {
             return gen.work
         }
 
-        const collection = emptyCollection(gen.work)
+        const owner = staticOwner(gen.work)
+
+        const collection = emptyCollection({ work: gen.work, owner })
 
         if (collection.handled) {
             return collection.work
+        }
+
+        if (owner == "Vec") {
+            return vectorStatic(collection.work)
         }
 
         const current = collection.work

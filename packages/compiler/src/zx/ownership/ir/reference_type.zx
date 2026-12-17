@@ -29,6 +29,10 @@ export default function (in: Input): Output {
         return: state => state.target
     })
 
+    if (result.kind == Kind.Vector) {
+        return false
+    }
+
     const valid_result = result.kind == Kind.Scalar && result.first == 10
 
     const union_type = result.kind == Kind.TaggedUnion

@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import {
     type_name_void,
     type_name_bool,
@@ -63,6 +64,7 @@ export default function (in: Input): Output {
         Kind.Enumeration => enumeration_kind_tag,
         Kind.TaggedUnion => tagged_union_kind_tag,
         Kind.Map => map_kind_tag,
+        Kind.Vector => "vector",
         Kind.Set => set_kind_tag,
         _ => native_reference_kind_tag
     }
@@ -102,6 +104,17 @@ export default function (in: Input): Output {
                     in.digests[types.second[in.index]]
                 ]
             ).value,
+            digests: in.digests,
+            has_forward: false
+        }
+    }
+
+    if (tag == Kind.Vector) {
+        return {
+            fields: fields.concat([
+                in.digests[first],
+                bytes.encodeU64Le(types.second[in.index])
+            ]).value,
             digests: in.digests,
             has_forward: false
         }

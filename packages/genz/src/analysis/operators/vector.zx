@@ -1,0 +1,67 @@
+import { BinaryOperator as Op } from "core/expression_table/kinds"
+
+import { unary } from "@/ast/context"
+import { ExpressionsUnaryOperator } from "@/printer/model"
+
+import { invoke } from "../vector_runtime"
+
+import type { Node as Output } from "@/ast/context"
+import type { State as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { operator, shared, left, right } = in.source
+
+    if (operator == Op.Equal || operator == Op.NotEqual) {
+        const equal = invoke({
+            state: in.context,
+            shared,
+            method: "eql",
+            args: [left, right]
+        })
+
+        if (operator == Op.NotEqual) {
+            return unary({
+                state: equal.state,
+                operator: ExpressionsUnaryOperator.Not,
+                operand: equal.id
+            })
+        }
+
+        return equal
+    }
+
+    const comparison: string? = match operator {
+        Op.VecEq => "eq",
+        Op.VecNe => "ne",
+        Op.VecLt => "lt",
+        Op.VecLe => "le",
+        Op.VecGt => "gt",
+        Op.VecGe => "ge",
+        _ => null
+    }
+
+    const op: string? = match operator {
+        Op.Add => "add",
+        Op.Subtract => "sub",
+        Op.Multiply => "mul",
+        Op.Divide => "div",
+        Op.WrapAdd => "wrap_add",
+        Op.WrapSub => "wrap_sub",
+        Op.WrapMul => "wrap_mul",
+        Op.SatSub => "sat_sub",
+        Op.BitAnd => "bit_and",
+        Op.BitOr => "bit_or",
+        Op.BitXor => "bit_xor",
+        Op.ShiftLeft => "shl",
+        Op.ShiftRight => "shr",
+        _ => comparison
+    }
+
+    return invoke({
+        state: in.context,
+        shared,
+        method: comparison.isNotNull ? "compare" : "binary",
+        op,
+        args: [left, right]
+    })
+}

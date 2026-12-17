@@ -64,6 +64,7 @@ export default function (in: Input): Output {
                         Kind.List => true,
                         Kind.Optional => state.values[first],
                         Kind.Set => state.values[first],
+                        Kind.Vector => state.values[first],
                         Kind.Map => state.values[first] || state.values[second],
                         _ => false
                     }
@@ -134,6 +135,7 @@ export default function (in: Input): Output {
                         const has_nested = match target {
                             Kind.Optional => cur.values[first],
                             Kind.Set => cur.values[first],
+                            Kind.Vector => cur.values[first],
                             Kind.Map => cur.values[first] || cur.values[second],
                             _ => false
                         }

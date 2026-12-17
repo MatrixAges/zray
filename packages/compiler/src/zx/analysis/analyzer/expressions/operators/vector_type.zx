@@ -1,0 +1,37 @@
+import { Kind } from "core/type_table/model"
+
+import { construct } from "../../types"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Prepared } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    element: u32,
+    lanes: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    return construct({
+        state: in.state,
+        candidate: {
+            kind: Kind.Vector,
+            first: in.element,
+            second: in.lanes,
+            label: "",
+            children: [],
+            fields: {
+                names: [],
+                types: []
+            },
+            names: []
+        },
+        span: in.span
+    })
+}

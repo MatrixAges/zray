@@ -1,0 +1,9 @@
+# Wave 499：ZX 正式 `Vec<T, N>` SIMD 向量、`std:simd` 与纯 ZX UTF-8 Lookup4 试点（`SJ-2`）
+
+**结论**：对照 [plan-499.md](../plans/plan-499.md) 全链路落地 `SJ-2` 语言级 `Vec<T, N>` 向量类型、`std:simd` 跨平台原语与结构化 `genz` 双模式降级，纯 ZX 64B lookup4 UTF-8 试点反汇编实证 ARM64 NEON `tbl.16b` / `umaxv.16b` 零标量回退且 `canada.json` / `gsoc-2018.json` 均突破 `120 GB/s`，全套编译与仓规全绿（非删 Zig 诊断波，维持 `w497-stage3` 固定 `stage0`）。
+
+- **指标**：`w499-stage1` `12.18 MB`（`12,771,760 B`，`STAGE1_SMOKE=PASS wall=10.99s max_rss=340MB`）；`compiler` 单测 `386/386`、`test-simd-vectors` + `test-simd-vectors-no-llvm` + `check-sj2-x86_64-v3` `36/36` 步骤 / `9/9` 测试集、`test-bitwise-wrapping` + `test-expression-runtime` `40/40` 步骤 / `17/17` 测试集、`test:rules` `49/49`、`180` `.zx`/`.rx` `format`/`lint` 与 `sj2` `--report-unreferenced` 全绿；`bench-sj2-utf8-pilot` 实测 `CANADA=131.619 GB/s`、`GSOC=129.815 GB/s`、`TWITTER=59.799 GB/s`；`audit_wave --diagnosis-gate` `AUDIT=PASS POW=EXEMPT(diagnosis)`、`REPO_RULES=PASS`。
+- **Core 与前端语义**：`type_table` 扩展 `Kind.Vector`（9 标量 × 6 通道）与 `UnaryOperator`/`BinaryOperator` 向量算子且字面量零 OOM；`parser/types` 仅在 `Application` 内接受数字通道，`semantic`/`modules`/`rx`/`ownership`/`napi` 完整区分依赖遍历（仅 `first`）与类型判等；`analyzer` 与 `canonical` 打通 `[...]` 字面量、`Vec.splat`、按道比较/`.select`、归约、下标与移位标量自动扩展。
+- **Genz 与双模式降级**：新增结构化 `@reduce`/`@select` AST 原语，按 `program_has_vectors` 按需生成 `zx.Vec`（LLVM `@Vector` / `-fno-llvm` `[N]T`）与 `zx.vec.*` 运行时辅助，动态下标以 `@as([N]T, v)` 对齐 LLVM 限制（零模板、零 `RawCode`）。
+- **Lint、`std:simd` 与 UTF-8 试点**：更新 `lint` 布局与 `widen` 豁免；新增纯值零拷贝 `std:simd`（NEON `tbl`/`tbx`/`addp`、x86_64 SSSE3/AVX2/PCLMUL 及标量回退）；落地全宽度向量、诊断/格式化及 `sj2_utf8_pilot`（覆盖截断/超长/代理项边界、`x86_64_v3` 与 `-fno-llvm` 构建）。
+- **Diff 摘要**：`176` tracked files changed (`+1,163 / -302`) + `77` new files（含 `vector_runtime/`、`std:simd`、`simd_vectors_test`、`sj2_utf8_pilot` 及计划/波次文档），零越界新增、零保护目录改动。

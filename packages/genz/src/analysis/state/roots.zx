@@ -29,7 +29,10 @@ export default function (in: Input): Output {
         next: current => {
             const target = kind(current.types.kinds[current.index])
 
-            if (target == Kind.Task || target == Kind.Set) {
+            const single =
+                target == Kind.Task || target == Kind.Set || target == Kind.Vector
+
+            if (single) {
                 current.roots =
                     current.roots.push(
                         current.types.first[current.index]

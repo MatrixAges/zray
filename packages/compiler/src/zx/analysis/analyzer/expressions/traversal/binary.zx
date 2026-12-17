@@ -1,6 +1,6 @@
 import { mark, restore } from "@/zx/ir/canonical/refinement/facts"
 
-import { binary as finish, decode, right } from "../operators"
+import { binary as finish, classify, decode, right } from "../operators"
 import { Phase, Action } from "./model"
 
 import type { Work } from "./model"
@@ -31,13 +31,15 @@ export default function (in: Input): Output {
             span: node.span
         })
 
+        const action = classify(operator).shift ? Action.BinaryShift : Action.BinaryRight
+
         return {
             ...work,
             state: result.state,
             node: node.second,
             expected: result.expected,
             phase: Phase.Evaluate,
-            frames.actions: work.frames.actions.push(Action.BinaryRight).value,
+            frames.actions: work.frames.actions.push(action).value,
             frames.binaries: work.frames.binaries.with(position, {
                 ...frame,
                 left: result.left,

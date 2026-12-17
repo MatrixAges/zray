@@ -46,7 +46,9 @@ export default function (in: Input): Output {
     }
 
     if (in.frame.operation == Operation.Index) {
-        if (in.type_id == scalar_string || target.kind == Kind.List) {
+        const sequence = target.kind == Kind.List || target.kind == Kind.Vector
+
+        if (in.type_id == scalar_string || sequence) {
             return in.type_id == scalar_string ? scalar_u8 : target.first
         }
 
@@ -77,13 +79,27 @@ export default function (in: Input): Output {
         index: in.frame.node
     }).text
 
-    const has_length = target.kind == Kind.List || in.type_id == scalar_string
+    const has_length =
+        target.kind == Kind.List || target.kind == Kind.Vector ||
+        in.type_id == scalar_string
+
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
     const is_length = has_length && name == "length"
     const is_size = has_size && name == "size"
 
     if (is_length || is_size) {
         return scalar_u64
+    }
+
+    if (target.kind == Kind.Vector) {
+        return match name {
+            "reduceMax" => target.first,
+            "reduceMin" => target.first,
+            "reduceAdd" => target.first,
+            "reduceOr" => target.first,
+            "reduceAnd" => target.first,
+            _ => null
+        }
     }
 
     if (target.kind != Kind.Object) {

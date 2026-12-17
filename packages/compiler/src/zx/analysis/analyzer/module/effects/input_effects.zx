@@ -35,10 +35,13 @@ export default function (in: Input): Output {
         return []
     }
 
-    const is_leaf =
-        root_kind == Kind.Scalar ||
-        root_kind == Kind.ErrorSet ||
-        root_kind == Kind.NativeReference
+    const is_leaf = match root_kind {
+        Kind.Scalar => true,
+        Kind.Vector => true,
+        Kind.ErrorSet => true,
+        Kind.NativeReference => true,
+        _ => false
+    }
 
     if (is_leaf) {
         return []

@@ -39,6 +39,19 @@ export default function pairType(in: Input): Output {
         return in.state
     }
 
+    const old_code = old_types.kinds[old_idx]
+    const kind = kindOf(old_code)
+
+    if (kind == Kind.Vector) {
+        const same_element = new_types.first[new_idx] == old_types.first[old_idx]
+        const same_lanes = new_types.second[new_idx] == old_types.second[old_idx]
+        const same_vector = new_types.kinds[new_idx] == old_code && same_element
+
+        if (!same_vector || !same_lanes) {
+            return in.state
+        }
+    }
+
     const updated = loop({
         done: false,
         map: in.state.type_map
@@ -59,18 +72,20 @@ export default function pairType(in: Input): Output {
         }).value
     }
 
-    const old_code = old_types.kinds[old_idx]
-
     if (old_code != new_types.kinds[new_idx]) {
         return next_state
     }
 
-    const kind = kindOf(old_code)
     const old_first = old_types.first[old_idx]
     const new_first = new_types.first[new_idx]
 
-    const single_child =
-        kind == Kind.Optional || kind == Kind.List || kind == Kind.Set
+    const single_child = match kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        _ => false
+    }
 
     if (single_child) {
         return pairType({

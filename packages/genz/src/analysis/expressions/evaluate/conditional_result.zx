@@ -1,22 +1,41 @@
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { initialize } from "@/ast/context"
+import { astExpressionCount, origin, publish as publishAstRows } from "@/ast/rows"
 
+import { invoke, publish } from "../../vector_runtime"
 import publication from "./conditional_publication"
 
 import type { AstWriter } from "ast_rows"
 import type { Input as Branches } from "../../selection/conditional"
 
-export type Input = [AstWriter, Branches]
+export type Condition = Branches & {
+    shared: bool,
+    vector_select: bool
+}
+
+export type Input = [AstWriter, Condition]
 
 export type Output = u32
 
 export default function (in: Input): Output {
     const [writer, branches] = in
 
+    if (branches.vector_select) {
+        return publish([
+            writer,
+            invoke({
+                state: initialize(origin(writer)),
+                shared: branches.shared,
+                method: "select",
+                args: [branches.condition, branches.yes, branches.no]
+            })
+        ])
+    }
+
     const root = astExpressionCount(writer)
 
     const published = publishAstRows([
         writer,
-        publication(branches)
+        publication(branches.pick("condition", "yes", "no"))
     ])
 
     return root

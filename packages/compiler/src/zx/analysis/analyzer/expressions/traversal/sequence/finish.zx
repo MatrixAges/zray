@@ -15,12 +15,12 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.frames.sequences[in.frames.sequences.length - 1]
     const span = in.source.tree.nodes[frame.node].span
-    const tuple = frame.tuple
+    const fixed = frame.fixed
 
     const type_id = match {
-        tuple.isNotNull => {
+        fixed.isNotNull => {
             state: in.state,
-            id: tuple
+            id: fixed
         },
         _ => construct({
             state: in.state,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
             span_start: span.start,
             span_end: span.end
         },
-        kind: tuple.isNotNull ? SequenceKind.Tuple : SequenceKind.List,
+        kind: fixed.isNotNull ? SequenceKind.Tuple : SequenceKind.List,
         values: frame.values
     })
 

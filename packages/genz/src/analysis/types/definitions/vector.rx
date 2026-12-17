@@ -1,0 +1,18 @@
+<Module>
+    <Type from="../../map_runtime/declarations/model" as="Rows" />
+    <Type from="vector_origin" as="Vector" />
+
+    <Args in={Vector.Input} out={Rows.Output?} />
+
+    <Call fn="../../vector_runtime/program_has_vectors" in={{ kinds: $in.kinds }} />
+
+    <If on={!$ctx.program_has_vectors}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="vector_origin" in={$in} />
+
+    <Call module="../../vector_runtime/build" />
+
+    <Return value={$ctx.build} />
+</Module>

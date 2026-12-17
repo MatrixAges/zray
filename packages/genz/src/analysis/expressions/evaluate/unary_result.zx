@@ -8,6 +8,7 @@ import emitUnary from "../../operators/unary"
 import emitBorrowed from "../../state/list/emit/emit_borrowed"
 import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
+import vector from "./vector_unary"
 import walkLimitResult from "./walk_limit"
 import widenResult from "./widen_result"
 
@@ -46,6 +47,10 @@ export default function (in: Input): Output {
 
     if (identity_cast) {
         return widenResult(in)
+    }
+
+    if (in.vector || in.operator == UnaryOperator.VecSplat) {
+        return vector(in)
     }
 
     const negation = in.operator == UnaryOperator.Negate ||

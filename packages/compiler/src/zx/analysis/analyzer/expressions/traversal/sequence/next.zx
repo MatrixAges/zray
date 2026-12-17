@@ -1,3 +1,4 @@
+import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { Phase, Action } from "../model"
@@ -16,7 +17,7 @@ export default function (in: Input): Output {
         return finish(in)
     }
 
-    const tuple = frame.tuple
+    const fixed = frame.fixed
 
     const tables = {
         base: in.state.types.context.base,
@@ -25,13 +26,13 @@ export default function (in: Input): Output {
 
     const target = row({
         tables,
-        id: tuple.orZero
+        id: fixed.orZero
     })
 
     const table = target.delta ? tables.delta : tables.base
 
     const expected = match {
-        tuple.isNull => frame.element,
+        fixed.isNull || target.kind == Kind.Vector => frame.element,
         _ => table.children[target.first + frame.index]
     }
 

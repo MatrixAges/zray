@@ -1,0 +1,75 @@
+import { builtin, call, importPath } from "@/ast/context"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import { callId } from "../map_runtime/declarations/ast"
+import arithmetic from "./arithmetic"
+import lanes from "./lanes"
+
+import type { Symbols as Input, Symbols as Output } from "./model"
+
+export default function (in: Input): Output {
+    const child = callId(
+        { state: in.rows, name: "vecChild", arguments: [in.left_type] }
+    )
+
+    const info = builtin(
+        {
+            state: child.state.context,
+            name: Fn.TypeInfo,
+            arguments: [child.id]
+        }
+    )
+
+    const log = importPath(
+        { state: info.state, module: "std", path: ["math", "Log2Int"] }
+    )
+
+    const width = call({
+        state: log.state,
+        callee: log.id,
+        arguments: [child.id],
+        fallible: false
+    })
+
+    const vector = builtin(
+        {
+            state: width.state,
+            name: Fn.Vector,
+            arguments: [in.left_len, width.id]
+        }
+    )
+
+    const native = arithmetic({
+        state: vector.state,
+        op: in.op,
+        left: in.left,
+        right: in.right,
+        width: vector.id,
+        info: info.id,
+        zero: in.rows.symbols.zero,
+        native: true
+    })
+
+    const scalar = arithmetic({
+        state: native.state,
+        op: in.op,
+        left: in.lhs,
+        right: in.rhs,
+        width: width.id,
+        info: info.id,
+        zero: in.rows.symbols.zero,
+        native: false
+    })
+
+    const params = [in.op_param]
+
+    return lanes({
+        source: { ...in, rows: { ...child.state, context: scalar.state } },
+        name: "binary",
+        params: params.concat(in.pair).value,
+        return_type: in.left_type,
+        count: in.left_len,
+        native: native.id,
+        scalar: scalar.id
+    })
+}

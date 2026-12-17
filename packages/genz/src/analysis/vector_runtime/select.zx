@@ -1,0 +1,49 @@
+import { builtin, conditional, subscript } from "@/ast/context"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import { callId } from "../map_runtime/declarations/ast"
+import lanes from "./lanes"
+
+import type { Symbols as Input, Symbols as Output } from "./model"
+
+export default function (in: Input): Output {
+    const child = callId(
+        { state: in.rows, name: "vecChild", arguments: [in.yes_type] }
+    )
+
+    const native = builtin({
+        state: child.state.context,
+        name: Fn.Select,
+        arguments: [
+            child.id,
+            in.cond,
+            in.yes,
+            in.no
+        ]
+    })
+
+    const mask = subscript({ state: native.state, target: in.cond, index: in.i })
+    const yes = subscript({ state: mask.state, target: in.yes, index: in.i })
+    const no = subscript({ state: yes.state, target: in.no, index: in.i })
+
+    const scalar = conditional({
+        state: no.state,
+        condition: mask.id,
+        yes: yes.id,
+        no: no.id
+    })
+
+    return lanes({
+        source: { ...in, rows: { ...child.state, context: scalar.state } },
+        name: "select",
+        params: [
+            { name: "cond", value: in.rows.symbols.anytype_prim },
+            { name: "yes", value: in.rows.symbols.anytype_prim },
+            { name: "no", value: in.yes_type }
+        ],
+        return_type: in.yes_type,
+        count: in.yes_len,
+        native: native.id,
+        scalar: scalar.id
+    })
+}

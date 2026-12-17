@@ -1,0 +1,56 @@
+import { binary, builtin, text } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import lanes from "./lanes"
+
+import type { Symbols as Input, Symbols as Output } from "./model"
+
+export default function (in: Input): Output {
+    const tag = text(
+        {
+            state: in.rows.context,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "And"
+        }
+    )
+
+    const mask = binary({
+        state: tag.state,
+        operator: Op.Equal,
+        left: in.left,
+        right: in.right
+    })
+
+    const native = builtin(
+        { state: mask.state, name: Fn.Reduce, arguments: [tag.id, mask.id] }
+    )
+
+    const equal = binary({
+        state: native.state,
+        operator: Op.Equal,
+        left: in.lhs,
+        right: in.rhs
+    })
+
+    const scalar = binary({
+        state: equal.state,
+        operator: Op.LogicalAnd,
+        left: in.out,
+        right: equal.id
+    })
+
+    return lanes({
+        source: { ...in, rows.context: scalar.state },
+        name: "eql",
+        params: in.pair,
+        return_type: in.rows.symbols.bool_prim,
+        count: in.left_len,
+        native: native.id,
+        scalar: scalar.id,
+        initial: in.rows.symbols.yes
+    })
+}

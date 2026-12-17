@@ -1,0 +1,152 @@
+import append from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { scalar_bool, scalar_i64, scalar_u64, scalar_u8 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { vectorArithmetic } from "@/zx/ir/canonical/expressions/rules"
+
+import finish from "./binary_finish"
+import vectorType from "./vector_type"
+
+import type { BinaryOperator } from "core/expression_table/kinds"
+import type { TypeRow } from "core/type_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Prepared } from "../../model"
+import type { Result } from "../model"
+
+export type Input = {
+    state: Prepared,
+    operator: BinaryOperator,
+    left: u32,
+    right: u32,
+    span: Span,
+    target: TypeRow,
+    shift: bool,
+    equality: bool
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const left = in.state.local.expressions.types[in.left]
+    const right = in.state.local.expressions.types[in.right]
+    const element = in.target.first
+
+    const amount = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: right
+    })
+
+    const scalar = right >= scalar_u8 && right <= scalar_u64
+
+    const lanes = in.target.second
+
+    const vector = (
+        - amount.kind == Kind.Vector
+        - and amount.second == lanes
+        - and amount.first >= scalar_u8
+        - and amount.first <= scalar_u64
+    )
+
+    const integer = element >= scalar_u8 && element <= scalar_i64
+
+    const valid_amount = scalar || vector
+
+    const message = match {
+        in.shift && (!integer || !valid_amount) =>
+            "vector shift requires integer lanes and an unsigned scalar or matching unsigned lanes",
+        in.shift => "",
+        left != right => "vector operands must have the same type",
+        in.equality => "",
+        vectorArithmetic({operator: in.operator, element}) => "",
+        _ => "operator is not supported for this vector type"
+    }
+
+    if (message.isNotEmpty) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message,
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
+
+    const operand: Result = match {
+        in.shift && scalar => broadcast({
+            state: in.state,
+            value: in.right,
+            element: right,
+            lanes,
+            span: in.span
+        }),
+        _ => {
+            state: in.state,
+            value: in.right
+        }
+    }
+
+    if (operand.state.diagnostic.message.isNotEmpty) {
+        return operand
+    }
+
+    return finish({
+        state: operand.state,
+        table: operand.state.local.expressions,
+        type_id: in.equality ? scalar_bool : left,
+        operator: in.operator,
+        left: in.left,
+        right: operand.value,
+        span: in.span
+    })
+}
+
+function broadcast(arg: {
+    state: Prepared,
+    value: u32,
+    element: u32,
+    lanes: u32,
+    span: Span
+}): Result {
+    const {state, value, element, lanes, span} = arg
+
+    const index: u64 = value
+    const span_start = state.local.expressions.spans[index * 2]
+    const span_end = state.local.expressions.spans[index * 2 + 1]
+
+    const splat = vectorType({
+        state,
+        element,
+        lanes,
+        span
+    })
+
+    if (splat.state.diagnostic.message.isNotEmpty) {
+        return {state: splat.state, value: 0}
+    }
+
+    const result = append({
+        table: splat.state.local.expressions,
+        metadata: {
+            type_id: splat.id,
+            span_start,
+            span_end
+        },
+        operator: UnaryOperator.VecSplat,
+        operand: value
+    })
+
+    return {
+        state: {...splat.state, local.expressions: result.table},
+        value: result.id
+    }
+}

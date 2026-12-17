@@ -1,0 +1,94 @@
+import {
+    binary,
+    builtin,
+    fixedArray,
+    identifier,
+    result,
+    subscript,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import { bounds_error } from "../intrinsics/index"
+import { addFn, branchStmt, errorUnion, stmtPos } from "../map_runtime/declarations/ast"
+
+import type { Symbols as Input, Symbols as Output } from "./model"
+
+export default function (in: Input): Output {
+    const start = stmtPos(in.rows)
+    const index_type = in.rows.symbols.u64_prim
+
+    const target = errorUnion({
+        state: in.rows,
+        payload: in.item_type,
+        errors: [bounds_error],
+        inferred: false
+    })
+
+    const index = identifier({ state: target.state.context, name: "index" })
+
+    const invalid = binary({
+        state: index.state,
+        operator: Op.GreaterEqual,
+        left: index.id,
+        right: in.value_len
+    })
+
+    const failure = text(
+        {
+            state: invalid.state,
+            kind: ExpressionsKind.ErrorValue,
+            value: bounds_error.bytes
+        }
+    )
+
+    const guard = branchStmt({
+        state: {
+            ...target.state,
+            context: result({ state: failure.state, value: failure.id })
+        },
+        condition: invalid.id,
+        yes_start: start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const cast = builtin(
+        { state: guard.context, name: Fn.IntCast, arguments: [index.id] }
+    )
+
+    const array = fixedArray({
+        state: cast.state,
+        length: in.value_len,
+        element: in.item_type
+    })
+
+    const lanes = builtin(
+        { state: array.state, name: Fn.As, arguments: [array.id, in.value] }
+    )
+
+    const item = subscript({ state: lanes.state, target: lanes.id, index: cast.id })
+    const done = result({ state: item.state, value: item.id })
+
+    return {
+        ...in,
+        rows: addFn({
+            state: { ...guard, context: done },
+            name: "get",
+            params: [
+                in.value_param,
+                { name: "index", value: index_type }
+            ],
+            return_type: target.id,
+            body_start: start + 1,
+            body_count: 2,
+            exported: true,
+            inlined: true
+        })
+    }
+}

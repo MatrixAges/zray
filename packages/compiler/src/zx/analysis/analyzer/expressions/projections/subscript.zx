@@ -35,10 +35,13 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    if (target.kind == Kind.Tuple) {
-        if (
-            expressions.kinds[in.index] != ExpressionKind.Integer
-        ) {
+    const vector = target.kind == Kind.Vector
+    const literal = expressions.kinds[in.index] == ExpressionKind.Integer
+
+    const fixed = vector && literal
+
+    if (target.kind == Kind.Tuple || fixed) {
+        if (!literal) {
             return {
                 state: {
                     ...in.state,
@@ -65,7 +68,10 @@ export default function (in: Input): Output {
                     ...in.state,
                     diagnostic: {
                         code: "type_mismatch",
-                        message: "tuple index is out of bounds",
+                        message: match {
+                            vector => "vector index is out of bounds",
+                            _ => "tuple index is out of bounds"
+                        },
                         start: in.index_span.start,
                         end: in.index_span.end
                     }
@@ -79,7 +85,7 @@ export default function (in: Input): Output {
         const result = project({
             table: expressions,
             metadata: {
-                type_id: table.children[target.first + index],
+                type_id: vector ? target.first : table.children[target.first + index],
                 span_start: in.span.start,
                 span_end: in.span.end
             },

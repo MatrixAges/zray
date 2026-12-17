@@ -3,6 +3,7 @@ import {
     kind_map,
     kind_scalar,
     kind_set,
+    kind_vector,
     scalar_bool,
     scalar_string,
     scalar_u8,
@@ -19,6 +20,10 @@ export type Input = Receiver
 export type Output = Plan?
 
 export default function (in: Input): Output {
+    if (in.kind == Kind.Known && in.type_kind == kind_vector) {
+        return null
+    }
+
     const is_map_or_set = in.kind == Kind.Known &&
         (in.type_kind == kind_map || in.type_kind == kind_set)
 

@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-498.md](waves/wave-498.md)：对照 [plan-498.md](plans/plan-498.md) 全链路落地 `SJ-1` 原生位运算（`&`/`|`/`^`/`~`/`<<`/`>>`）、回绕/饱和算术（`+%`/`-%`/`*%`/`-|`）、`.bitReverse`、`mulWide64`、`fromBits` 与 `readU32LeOrZero`/`readU64LeOrZero`，反汇编证实 1:1 ARM64 指令降级，纯 ZX SWAR/Eisel-Lemire `number` 试点逐位精确且全部定向测试（`386/386`、`35/35`）、`zxc lint`/`format`、`test:rules 49/49`、`--diagnosis-gate` 与 `REPO_RULES` 全绿（维持 `w497-stage3` 固定 `stage0`）。
+- [wave-499.md](waves/wave-499.md)：对照 [plan-499.md](plans/plan-499.md) 全链路落地 `SJ-2` 语言级 `Vec<T, N>` SIMD 向量类型、`std:simd` 硬件原语、LLVM/`-fno-llvm` 双模式结构化 `genz` 降级与纯 ZX 64B lookup4 UTF-8 校验试点（`CANADA=131.6 GB/s`、`GSOC=129.8 GB/s`、`TWITTER=59.8 GB/s`，`otool -tV` 证实 `tbl.16b`/`umaxv.16b` 零标量回退），全套测试、`x86_64_v3` 交叉编译、`-fno-llvm` 验证、`--diagnosis-gate` 与 `REPO_RULES` 全绿（维持 `w497-stage3` 固定 `stage0`）。
 
 ## Next Queue
 
-1. **继续推进 `SJ-2`（`Vec<T, N>` SIMD 向量语言能力 + `lookup4` UTF-8 试点 + 三阶段晋升 `stage0`）**：对齐 [packages/simd/README.md](../../packages/simd/README.md) 契约与 [zx_simd_json_plan.md](../../zx_simd_json_plan.md) §2.2，扩展 `core/type_table`、`compiler`、`genz`（结构化降级 ARM64 NEON / x86_64 AVX2 / `-fno-llvm` 标量回退）与 `lint`，以纯 ZX 64B SIMD UTF-8 校验试点实测 `>= 120 GB/s` 与 `objdump` 无标量回退。
-2. **随后推进 `SJ-3`–`SJ-5`**：可写局部缓冲与可信 UTF-8 切片（+ `stage0` 晋升）→ 纯 RX/ZX 重写 `packages/std/src/json/` → `skills/simd-json-benchmark` 四方量化零退化验收。
+1. **推进 `SJ-3`（预分配可写局部缓冲 + 可信 UTF-8 切片 + 纯 ZX Stage 1 扫描试点 + Tier 2 `stage0` 晋升）**：在 `genz/zx/uniqueness` 独占所有权保护下落地 `Array.withCapacity`/`Array.filled` 与原地写（`buf[i] = v` / `appendAssumeCapacity`），在 `packages/std` 内部受控提供前置 SIMD 校验可信 UTF-8 切片转换，实测 Stage 1 扫描 ZX 试点 `>= 11.0 GB/s`，并执行 Tier 2 三阶段不动点（`stage1 == stage2 == stage3 <= 13.00 MB`）晋升新 `stage0`。
+2. **随后推进 `SJ-4`–`SJ-5`**：纯 RX/ZX 重写 `packages/std/src/json/` → `skills/simd-json-benchmark` 四方一致性与量化零退化验收。
 3. 完成 `SJ` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

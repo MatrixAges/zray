@@ -5,6 +5,7 @@ import { Mode } from "../model"
 import publish from "../publish"
 import remainder from "../remainder"
 import shift from "../shift"
+import vector from "../vector"
 
 import type { Input as Source, Output, Policy } from "../model"
 
@@ -21,6 +22,7 @@ export default function (in: Input): Output {
     const node = match policy.mode {
         Mode.SignedRemainder => remainder(state),
         Mode.Builtin => builtin(state),
+        Mode.Vector => vector(state),
         Mode.Shift => shift(state),
         _ => direct(state)
     }

@@ -72,6 +72,76 @@ export default function (in: Input): Output {
         if (value.kind == NodeKind.Application) {
             const name = value.name.text
 
+            if (name == "Vec") {
+                if (value.count != 2) {
+                    return fail({
+                        state: in,
+                        code: "type_mismatch",
+                        message: "Vec<T, N> requires 2 type arguments",
+                        name: value.name
+                    })
+                }
+
+                const element = item({
+                    source: in.context.source,
+                    position: value.position,
+                    reference: head.reference
+                })
+
+                const lanes = node({
+                    source: in.context.source,
+                    reference: item({
+                        source: in.context.source,
+                        position: element.next,
+                        reference: head.reference
+                    }).value
+                })
+
+                const vector_lanes: u32 = match lanes.name.text {
+                    "2" => 2,
+                    "4" => 4,
+                    "8" => 8,
+                    "16" => 16,
+                    "32" => 32,
+                    "64" => 64,
+                    _ => 0
+                }
+
+                if (lanes.kind != NodeKind.Named || vector_lanes.isZero) {
+                    return fail({
+                        state: in,
+                        code: "type_mismatch",
+                        message: "Vec lane count must be one of 2, 4, 8, 16, 32, 64",
+                        name: value.name
+                    })
+                }
+
+                const state = replace({
+                    state: in,
+                    frame: {
+                        ...head,
+                        operation: Operation.Wrap,
+                        name: value.name,
+                        vector_lanes
+                    }
+                })
+
+                const child = frame({
+                    operation: Operation.Node,
+                    name: {
+                        text: "",
+                        start: 0,
+                        end: 0
+                    },
+                    reference: element.value
+                })
+
+                return {
+                    ...state,
+                    frames: state.frames.push(child).value
+                }
+            }
+
             if (name == "Cursor") {
                 return fail({
                     state: in,

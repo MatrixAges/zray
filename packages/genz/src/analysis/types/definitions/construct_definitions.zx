@@ -18,7 +18,7 @@ import {
     named as isNamed,
     scalar
 } from "../abi"
-import { definition, finish, initial, mapSet, task } from "./construct"
+import { definition, finish, initial, mapSet, task, vector } from "./construct"
 
 import type { Plan, Types } from "./model"
 
@@ -41,6 +41,7 @@ export default function (in: Input): Output {
             const count = match {
                 (named && target == Kind.NativeReference) || map_or_set => pointer_nodes,
                 named || string => wrapped_nodes,
+                target == Kind.Vector => 4,
                 target == Kind.Task => task_nodes,
                 _ => leaf_nodes
             }
@@ -59,6 +60,7 @@ export default function (in: Input): Output {
                     (named && target == Kind.NativeReference) || map_or_set =>
                         start + 2,
                     named || string => start + 1,
+                    target == Kind.Vector => start + 3,
                     target == Kind.Task => start + 4,
                     _ => start
                 }
@@ -183,6 +185,13 @@ export default function (in: Input): Output {
                         offsets: current.offsets.push(cs_off).value,
                         const_slice
                     }
+                } else if (target == Kind.Vector) {
+                    current = vector({
+                        state: current,
+                        start,
+                        first,
+                        second
+                    })
                 } else if (target == Kind.Map || target == Kind.Set) {
                     current = mapSet({
                         state: current,

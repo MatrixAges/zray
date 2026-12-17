@@ -15,6 +15,7 @@ import { Numeric } from "./model"
 import numeric from "./numeric"
 import typed from "./typed"
 import unaryBuiltin from "./unary_builtin"
+import vectorArithmetic from "./vector_arithmetic"
 
 import type { Check } from "./model"
 
@@ -57,7 +58,12 @@ export default function (in: Input): Output {
             })
         }
 
-        const number = numeric(in.type_id)
+        const element = match in.target {
+            Kind.Vector => context.table.first[in.type_id],
+            _ => in.type_id
+        }
+
+        const number = numeric(element)
 
         return typed({
             expressions,
@@ -69,7 +75,7 @@ export default function (in: Input): Output {
                 match op {
                     UnaryOperator.BitNot =>
                         number == Numeric.Integer || number == Numeric.Signed,
-                    UnaryOperator.Not => in.type_id == scalar_bool,
+                    UnaryOperator.Not => element == scalar_bool,
                     UnaryOperator.Copy => true,
                     _ => number == Numeric.Signed || number == Numeric.Float
                 }
@@ -94,10 +100,56 @@ export default function (in: Input): Output {
             context.table.first[left] == right && in.type_id == right
     }
 
-    const category = numeric(left)
+    const comparison = match operator {
+        BinaryOperator.VecEq => true,
+        BinaryOperator.VecNe => true,
+        BinaryOperator.VecLt => true,
+        BinaryOperator.VecLe => true,
+        BinaryOperator.VecGt => true,
+        BinaryOperator.VecGe => true,
+        _ => false
+    }
+
+    const vector = target == Kind.Vector
+    const element = vector ? context.table.first[left] : left
+    const category = numeric(element)
+
+    if (comparison) {
+        const equality =
+            operator == BinaryOperator.VecEq || operator == BinaryOperator.VecNe
+
+        const comparable_lane = equality || category != Numeric.Other
+        const boolean = context.table.first[in.type_id] == scalar_bool
+        const same_size = context.table.second[in.type_id] == context.table.second[left]
+
+        return (
+            - vector
+            - and left == right
+            - and comparable_lane
+            - and in.target == Kind.Vector
+            - and boolean
+            - and same_size
+        )
+    }
+
     const integer = category == Numeric.Integer || category == Numeric.Signed
 
     if (operator == BinaryOperator.ShiftLeft || operator == BinaryOperator.ShiftRight) {
+        if (vector) {
+            const table = context.table
+            const amounts = kind(table.kinds[right]) == Kind.Vector
+            const same_size = table.second[right] == table.second[left]
+            const unsigned = numeric(table.first[right]) == Numeric.Integer
+
+            return (
+                - integer
+                - and in.type_id == left
+                - and amounts
+                - and same_size
+                - and unsigned
+            )
+        }
+
         return integer && numeric(right) == Numeric.Integer && in.type_id == left
     }
 
@@ -127,6 +179,10 @@ export default function (in: Input): Output {
     const number = category != Numeric.Other
     const integer_result = integer && in.type_id == left
 
+    if (vector && equality) {
+        return in.type_id == scalar_bool
+    }
+
     if (equality) {
         return (
             - number
@@ -137,6 +193,10 @@ export default function (in: Input): Output {
             - or target == Kind.Optional
             - and in.type_id == scalar_bool
         )
+    }
+
+    if (vector) {
+        return in.type_id == left && vectorArithmetic({operator, element})
     }
 
     return match operator {

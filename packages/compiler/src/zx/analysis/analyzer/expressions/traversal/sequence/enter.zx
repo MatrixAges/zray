@@ -30,12 +30,17 @@ export default function (in: Input): Output {
     })
 
     const tuple = hint.isNotNull && target.kind == Kind.Tuple
+    const vector = hint.isNotNull && target.kind == Kind.Vector
+
+    const fixed = tuple || vector
 
     const message = match {
+        vector && target.second != node.count =>
+            "vector literal length does not match the declared lane count",
         tuple && target.second != node.count =>
             "tuple arity does not match the declared type",
-        hint.isNotNull && !tuple && target.kind != Kind.List =>
-            "a list literal requires a list or tuple type",
+        hint.isNotNull && !fixed && target.kind != Kind.List =>
+            "a list literal requires a list, tuple or vector type",
         hint.isNull && node.count.isZero =>
             "an empty list requires a declared element type",
         _ => "",
@@ -80,7 +85,7 @@ export default function (in: Input): Output {
 
     const frame: Sequence = {
         node: in.node,
-        tuple: tuple ? hint : null,
+        fixed: fixed ? hint : null,
         element: hint.isNotNull && !tuple ? target.first : null,
         items: items({
             extra_data: in.source.tree.extra_data,

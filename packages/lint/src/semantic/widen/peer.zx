@@ -36,11 +36,41 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (
-        input.expr_kinds[other] == ExpressionKind.Unary &&
-            decodeUnaryOperator(input.expr_rhs[other]) == UnaryOperator.Widen
-    ) {
-        return false
+    const kind = input.expr_kinds[other]
+
+    if (kind == ExpressionKind.Unary) {
+        const op = decodeUnaryOperator(input.expr_rhs[other])
+
+        const excluded = match op {
+            UnaryOperator.Widen => true,
+            UnaryOperator.VecSplat => true,
+            UnaryOperator.VecReduceMax => true,
+            UnaryOperator.VecReduceMin => true,
+            UnaryOperator.VecReduceOr => true,
+            UnaryOperator.VecReduceAnd => true,
+            UnaryOperator.VecReduceAdd => true,
+            _ => false
+        }
+
+        if (excluded) {
+            return false
+        }
+    } else if (kind == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(input.expr_rhs[other])
+
+        const comparison = match op {
+            BinaryOperator.VecEq => true,
+            BinaryOperator.VecNe => true,
+            BinaryOperator.VecLt => true,
+            BinaryOperator.VecLe => true,
+            BinaryOperator.VecGt => true,
+            BinaryOperator.VecGe => true,
+            _ => false
+        }
+
+        if (comparison) {
+            return false
+        }
     }
 
     return !isUntypedLiteralExpr(input, other)

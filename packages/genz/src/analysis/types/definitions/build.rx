@@ -127,8 +127,34 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="vector"
+        in={{
+            layout: {
+                ...$in.pick(
+                    "origin",
+                    "declaration_base",
+                    "exported",
+                    "growth_scan",
+                    "has_stores"
+                ),
+                abi: $ctx.fields,
+                state: $ctx.build,
+                growth: $ctx.growth,
+                maps: $ctx.map
+            },
+            arena: $ctx.arena,
+            kinds: $in.types.kinds
+        }}
+    />
+
+    <If on={$ctx.vector.isNotNull && !$ctx.vector.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
+            vectors: $ctx.vector,
             abi: {
                 ...$ctx.fields.types,
                 fields: $ctx.fields.fields

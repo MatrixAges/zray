@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     const condition = match {
         !is_tuple => false,
-        in.target != Kind.Tuple => true,
+        in.target != Kind.Tuple && in.target != Kind.Vector => true,
         _ => table.second[in.type_id] != count
     }
 
@@ -99,7 +99,8 @@ export default function (in: Input): Output {
                     }
                 } else {
                     const expected = match {
-                        check.kind == ExpressionKind.List => first,
+                        check.kind == ExpressionKind.List ||
+                            check.target == Kind.Vector => first,
                         _ => table.children[first + current.index]
                     }
 

@@ -15,8 +15,8 @@ import type {
     Prepared as LiteralPrepared
 } from "../../iteration/literals/evaluate_model"
 import type { Cursor as MutationCursor } from "../../iteration/mutation/execute/model"
-import type { Input as Condition } from "../../selection/conditional"
 import type { Output as Branches } from "./conditional_operands"
+import type { Condition } from "./conditional_result"
 import type { Input as Regular } from "./regular"
 import type { Observe } from "./requests"
 import type { Expressions } from "./state/model"
@@ -42,6 +42,7 @@ export type Input = Regular.Pick(
     "id",
     "types"
 ) & {
+    shared: bool,
     buffered: Buffered,
     cache: Cache,
     expressions: Expressions,

@@ -1,5 +1,6 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import firstTarget from "@/zx/analysis/semantic/querying/first_target"
 
@@ -15,6 +16,13 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const index: u64 = in.id
+
+    if (row({
+        tables: in.tables,
+        id: in.id
+    }).kind == Kind.Vector) {
+        return false
+    }
 
     const first = firstTarget({
         base: in.tables.base.kinds,

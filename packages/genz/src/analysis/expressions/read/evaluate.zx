@@ -1,9 +1,12 @@
+import { kind_vector } from "core/type_table/const"
+
 import anchor from "./anchor"
 import complete from "./complete"
 import list from "./list"
 import { ReadAction } from "./model"
 import path from "./path"
 import rawProjection from "./raw_projection"
+import vector from "./vector"
 
 import type { Operand } from "./model"
 import type { Input, Outcome as Output } from "./progress"
@@ -18,6 +21,15 @@ export default function (in: Input): Output {
             source,
             raw: false
         })
+    }
+
+    if (source.members.type_kinds[source.target_type] == kind_vector) {
+        const read = action == ReadAction.TupleField || action == ReadAction.Index ||
+            action == ReadAction.Length
+
+        if (read) {
+            return vector(in)
+        }
     }
 
     if (cursor.index_target.isNotNull && value.isNotNull) {

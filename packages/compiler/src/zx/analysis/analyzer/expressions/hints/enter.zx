@@ -79,15 +79,9 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Unary) {
-        return match {
-            node.flag || node.operator == Operator.BitNot => {
-                ...work,
-                frames: work.frames.push(child).value
-            },
-            _ => {
-                ...work,
-                result: 1
-            }
+        return {
+            ...work,
+            frames: work.frames.push(child).value
         }
     }
 

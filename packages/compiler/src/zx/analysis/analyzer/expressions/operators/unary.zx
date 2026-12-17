@@ -1,6 +1,14 @@
 import append from "core/expression_table/append/unary"
 import { UnaryOperator } from "core/expression_table/kinds"
-import { scalar_i64, scalar_u8 } from "core/type_table/const"
+import {
+    scalar_bool,
+    scalar_i32,
+    scalar_f64,
+    scalar_i64,
+    scalar_u8
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../../model"
@@ -18,7 +26,31 @@ export type Output = Result
 export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.operand]
 
-    const integer = type_id >= scalar_u8 && type_id <= scalar_i64
+    const target = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: type_id
+    })
+
+    const element = target.kind == Kind.Vector ? target.first : type_id
+    const integer = element >= scalar_u8 && element <= scalar_i64
+
+    if (in.operator == UnaryOperator.Not && element != scalar_bool) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "logical not requires a boolean or boolean vector",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
 
     if (in.operator == UnaryOperator.BitNot && !integer) {
         return {
@@ -37,12 +69,9 @@ export default function (in: Input): Output {
 
     const is_negate = in.operator == UnaryOperator.Negate
 
-    const condition = (
-        - is_negate
-        - and (type_id < 6 || type_id > 9)
-    )
+    const signed = element >= scalar_i32 && element <= scalar_f64
 
-    if (condition) {
+    if (is_negate && !signed) {
         return {
             state: {
                 ...in.state,

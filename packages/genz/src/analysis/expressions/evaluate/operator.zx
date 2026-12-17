@@ -1,6 +1,7 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { UnaryOperator } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
 
 import selectListType from "../../state/list/emit/select_type"
 
@@ -32,6 +33,9 @@ export type Unary = {
     type_id: u32,
     type_expr: u32,
     wrap_bytes: bool,
+    vector: bool,
+    lanes: u32,
+    child: u32,
     shared: bool,
     scratch?: bool
 }
@@ -55,6 +59,7 @@ export default function (in: Input): Output {
                 expressions: expressions.pick("kinds", "types"),
                 types,
                 operator: decodeBinaryOperator(expressions.rhs[id]),
+                shared: in.shared,
                 left_ir: expressions.extra[base],
                 right_ir: expressions.extra[base + 1]
             }
@@ -82,6 +87,12 @@ export default function (in: Input): Output {
             type_id,
             type_expr: in.type_expr,
             wrap_bytes,
+            vector: types.kinds[expressions.types[expressions.lhs[id]]] == kind_vector,
+            lanes: types.second[type_id],
+            child: match {
+                operator == UnaryOperator.VecSplat => types.first[types.first[type_id]],
+                _ => 0
+            },
             shared: in.shared,
             scratch: in.scratch
         }

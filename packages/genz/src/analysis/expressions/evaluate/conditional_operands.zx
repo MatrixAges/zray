@@ -1,3 +1,5 @@
+import { kind_vector } from "core/type_table/const"
+
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { ConditionalExpressions } from "./state/model"
@@ -6,10 +8,15 @@ export type Input = {
     frame: Lowering,
     writer: AstWriter,
     expressions: ConditionalExpressions,
+    type_kinds: u8[],
+    expression_types: u32[],
+    shared: bool,
     id: u32
 }
 
 export type Output = {
+    shared: bool,
+    vector_select: bool,
     test: u32,
     yes: u32,
     no: u32
@@ -22,6 +29,9 @@ export default function (in: Input): Output {
     const base: u64 = expressions.lhs[row]
 
     return {
+        shared: in.shared,
+        vector_select:
+            in.type_kinds[in.expression_types[expressions.rhs[row]]] == kind_vector,
         test: expressions.rhs[row],
         yes: expressions.extra[base],
         no: expressions.extra[base + 1]

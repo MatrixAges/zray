@@ -1,0 +1,72 @@
+import {
+    binary,
+    builtin,
+    field,
+    primitive,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBuiltinName as Fn,
+    ExpressionsPrimitive,
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind
+} from "@/printer/model"
+
+import member from "./reflect_member"
+
+import type { State as Input, State as Output } from "../map_runtime/declarations/model"
+
+export default function (in: Input): Output {
+    const info = builtin({
+        state: in.context,
+        name: Fn.TypeInfo,
+        arguments: [in.symbols.v]
+    })
+
+    const tag = text(
+        {
+            state: info.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "vector"
+        }
+    )
+
+    const test = binary({
+        state: tag.state,
+        operator: Op.Equal,
+        left: info.id,
+        right: tag.id
+    })
+
+    const vector = field({ state: test.state, target: info.id, name: "vector" })
+    const array = field({ state: vector.state, target: info.id, name: "array" })
+
+    const count_type = primitive({
+        state: array.state,
+        value: ExpressionsPrimitive.ComptimeInt
+    })
+
+    const fields = {
+        condition: test.id,
+        vector: vector.id,
+        array: array.id
+    }
+
+    const length = member({
+        ...fields,
+        rows: { ...in, context: count_type.state },
+        name: "vecLen",
+        field_name: "len",
+        return_type: count_type.id
+    })
+
+    const child_type = length.symbols.type_prim
+
+    return member({
+        ...fields,
+        rows: length,
+        name: "vecChild",
+        field_name: "child",
+        return_type: child_type
+    })
+}

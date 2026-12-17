@@ -51,8 +51,13 @@ export default function (in: Input): Output {
             state.kinds = state.kinds.push(code).value
             state.labels = state.labels.push(prev_types.labels[gid]).value
 
-            const single_child =
-                kind == Kind.Optional || kind == Kind.List || kind == Kind.Set
+            const single_child = match kind {
+                Kind.Optional => true,
+                Kind.List => true,
+                Kind.Set => true,
+                Kind.Vector => true,
+                _ => false
+            }
 
             if (single_child) {
                 state.first = state.first.push(
@@ -63,7 +68,8 @@ export default function (in: Input): Output {
                         id: old_first
                     })
                 ).value
-                state.second = state.second.push(0).value
+                state.second =
+                    state.second.push(kind == Kind.Vector ? old_second : 0).value
             } else if (kind == Kind.Task || kind == Kind.Map) {
                 state.first = state.first.push(
                     mapType({

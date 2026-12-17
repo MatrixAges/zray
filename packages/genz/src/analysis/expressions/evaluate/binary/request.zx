@@ -23,7 +23,8 @@ export default function (in: Input): Output {
     const current = readAstOrigin(source.writer)
 
     return {
-        ...source.omit("frame", "writer"),
+        ...source.omit("frame", "writer", "shared"),
+        shared: source.shared == true,
         left,
         right,
         type_expr,

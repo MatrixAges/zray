@@ -1,0 +1,58 @@
+import { conditional, field, result } from "@/ast/context"
+
+import { addFn, stmtPos } from "../map_runtime/declarations/ast"
+
+import type { State } from "../map_runtime/declarations/model"
+
+export type Input = {
+    rows: State,
+    condition: u32,
+    vector: u32,
+    array: u32,
+    name: string,
+    field_name: string,
+    return_type: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const start = stmtPos(in.rows)
+    const parameter = in.rows.symbols.type_prim
+
+    const yes = field({
+        state: in.rows.context,
+        target: in.vector,
+        name: in.field_name.bytes
+    })
+
+    const no = field({
+        state: yes.state,
+        target: in.array,
+        name: in.field_name.bytes
+    })
+
+    const value = conditional({
+        state: no.state,
+        condition: in.condition,
+        yes: yes.id,
+        no: no.id
+    })
+
+    const body = result({ state: value.state, value: value.id })
+
+    return addFn({
+        state: { ...in.rows, context: body },
+        name: in.name,
+        params: [{
+            name: "V",
+            value: parameter,
+            comptime_parameter: true
+        }],
+        return_type: in.return_type,
+        body_start: start,
+        body_count: 1,
+        exported: true,
+        inlined: true
+    })
+}

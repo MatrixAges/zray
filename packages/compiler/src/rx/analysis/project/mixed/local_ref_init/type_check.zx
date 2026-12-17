@@ -60,8 +60,13 @@ function hasDisallowedValueType(req: CheckTypeRequest): bool {
             const first = req.first[id]
             const second = req.second[id]
 
-            const unary = kind == Kind.Optional || kind == Kind.List ||
-                kind == Kind.Set
+            const unary = match kind {
+                Kind.Optional => true,
+                Kind.List => true,
+                Kind.Set => true,
+                Kind.Vector => true,
+                _ => false
+            }
             const aggregate = kind == Kind.Tuple || kind == Kind.Object ||
                 kind == Kind.TaggedUnion
 

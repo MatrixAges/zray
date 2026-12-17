@@ -6,6 +6,7 @@ import {
     kind_object,
     kind_optional,
     kind_scalar,
+    kind_vector,
     scalar_string
 } from "core/type_table/const"
 
@@ -59,6 +60,7 @@ export default function (in: Input): Output {
             state.valid = base.valid && match kind {
                 kind_scalar => in.borrowed || in.types.first[index] != scalar_string,
                 kind_error_set => true,
+                kind_vector => true,
                 kind_enumeration => true,
                 kind_native_reference => true,
                 _ => false

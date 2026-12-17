@@ -24,8 +24,15 @@ export default function (in: Input): Output {
     const target = kind(in.types.kinds[in.index])
     const first: u64 = in.types.first[in.index]
 
+    const single = (
+        - target == Kind.Optional
+        - or target == Kind.List
+        - or target == Kind.Set
+        - or target == Kind.Vector
+    )
+
     const direct_children: u64[]? = match {
-        target == Kind.Optional || target == Kind.List || target == Kind.Set => [first],
+        single => [first],
         target == Kind.Map => [
             first,
             in.types.second[in.index]

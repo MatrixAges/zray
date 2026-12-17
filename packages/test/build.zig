@@ -62,6 +62,7 @@ pub fn build(b: *std.Build) void {
     const bitwise_wrapping_step = @import("build/bitwise_wrapping.zig").add(b, compiler, target, optimize);
 
     test_step.dependOn(bitwise_wrapping_step);
+    test_step.dependOn(@import("build/simd_vectors.zig").add(b, compiler, target, optimize));
 
     const store_reclamation = @import("build/store_reclamation.zig").add(b, compiler, target, optimize);
 

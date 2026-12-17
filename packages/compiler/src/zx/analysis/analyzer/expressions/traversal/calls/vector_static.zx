@@ -1,0 +1,74 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { payload } from "@/zx/analysis/analyzer/types"
+
+import { Action, Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+
+    const method = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: node.first
+    })
+
+    const hint = payload({
+        types: in.state.types,
+        expected: in.expected
+    })
+
+    const target = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: hint.orZero
+    })
+
+    const unknown = method.text != "splat"
+
+    const message = match {
+        unknown => "unknown Vec operation",
+        node.count != 1 => "Vec.splat requires one argument",
+        hint.isNull || target.kind != Kind.Vector =>
+            "Vec.splat requires a vector target type",
+        _ => ""
+    }
+
+    if (message.isNotEmpty || hint.isNull) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: unknown ? "name" : "type_mismatch",
+                message,
+                start: unknown ? method.start : node.span.start,
+                end: unknown ? method.end : node.span.end
+            }
+        }
+    }
+
+    return {
+        ...in,
+        node: in.source.tree.extra_data[node.head],
+        expected: target.first,
+        phase: Phase.Evaluate,
+        frames.actions: in.frames.actions.push(Action.VectorSplat).value,
+        frames.vectors: in.frames.vectors.push({
+            node: in.node,
+            target: 0,
+            type_id: hint,
+            operator: null,
+            yes: 0
+        }).value
+    }
+}

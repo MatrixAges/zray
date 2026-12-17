@@ -5,6 +5,7 @@ import {
     map_set_nodes,
     pointer_nodes,
     task_nodes,
+    vector_nodes,
     wrapped_nodes
 } from "./const"
 
@@ -21,6 +22,7 @@ export default function (in: Input): Output {
         in.named && in.target == Kind.NativeReference => pointer_nodes,
         in.target == Kind.Map || in.target == Kind.Set => map_set_nodes,
         in.named || in.string => wrapped_nodes,
+        in.target == Kind.Vector => vector_nodes,
         in.target == Kind.Task => task_nodes,
         _ => leaf_nodes
     }

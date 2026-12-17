@@ -1,0 +1,100 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+import { scalar_bool, scalar_f64, scalar_u8 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { payload } from "@/zx/analysis/analyzer/types"
+
+import { Action, Phase } from "../model"
+
+import type { TypeRow } from "core/type_table/model"
+import type { Work, Method } from "../model"
+
+export type Input = {
+    work: Work,
+    frame: Method,
+    name: string,
+    target: TypeRow
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const node = work.source.tree.nodes[in.frame.node]
+    const select = in.name == "select"
+
+    const operator: BinaryOperator? = match in.name {
+        "eq" => BinaryOperator.VecEq,
+        "ne" => BinaryOperator.VecNe,
+        "lt" => BinaryOperator.VecLt,
+        "lteq" => BinaryOperator.VecLe,
+        "gt" => BinaryOperator.VecGt,
+        "gteq" => BinaryOperator.VecGe,
+        _ => null
+    }
+
+    const unknown = !select && operator.isNull
+    const ordered = !select && in.name != "eq" && in.name != "ne"
+    const numeric = in.target.first >= scalar_u8 && in.target.first <= scalar_f64
+
+    const message = match {
+        unknown => "unknown vector method",
+        select && in.target.first != scalar_bool => "select requires a boolean vector",
+        select && node.count != 2 => "select requires two arguments",
+        !select && node.count != 1 => "vector comparison requires one argument",
+        ordered && !numeric => "ordered vector comparison requires numeric elements",
+        _ => ""
+    }
+
+    if (message.isNotEmpty) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: unknown ? "name" : "type_mismatch",
+                message,
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    const receiver = work.state.local.expressions.types[work.value]
+
+    const hint = payload({
+        types: work.state.types,
+        expected: in.frame.expected
+    })
+
+    const output = row({
+        tables: {
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
+        },
+        id: hint.orZero
+    })
+
+    const expected: u32? = match {
+        !select => receiver,
+        output.kind == Kind.Vector && output.second == in.target.second => hint,
+        _ => null
+    }
+
+    const action = select ? Action.VectorYes : Action.VectorCompare
+
+    return {
+        ...work,
+        node: work.source.tree.extra_data[node.head],
+        expected,
+        phase: Phase.Evaluate,
+        frames.methods: work.frames.methods.pop().value,
+        frames.actions: work.frames.actions.push(action).value,
+        frames.vectors: work.frames.vectors.push({
+            node: in.frame.node,
+            target: work.value,
+            type_id: receiver,
+            operator,
+            yes: 0
+        }).value
+    }
+}

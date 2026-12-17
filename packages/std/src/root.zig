@@ -20,6 +20,7 @@ pub const http = @import("http/root.zig");
 pub const integer = @import("integer.zig");
 pub const float = @import("float.zig");
 pub const bytes = @import("bytes.zig");
+pub const simd = @import("simd.zig");
 pub const time = @import("time.zig");
 pub const math = @import("math.zig");
 pub const random = @import("crypto/random.zig");

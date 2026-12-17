@@ -1,0 +1,36 @@
+import { binary, conditional, text } from "@/ast/context"
+import { ExpressionsBinaryOperator, ExpressionsKind } from "@/printer/model"
+
+import type { Node as Output, State } from "@/ast/context"
+
+export type Input = {
+    state: State,
+    op: u32,
+    name: string,
+    yes: u32,
+    no: u32
+}
+
+export default function (in: Input): Output {
+    const tag = text(
+        {
+            state: in.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: in.name.bytes
+        }
+    )
+
+    const test = binary({
+        state: tag.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.op,
+        right: tag.id
+    })
+
+    return conditional({
+        state: test.state,
+        condition: test.id,
+        yes: in.yes,
+        no: in.no
+    })
+}

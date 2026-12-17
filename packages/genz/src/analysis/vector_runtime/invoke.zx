@@ -1,0 +1,55 @@
+import { call, path, text } from "@/ast/context"
+import { ExpressionsKind } from "@/printer/model"
+
+import { namespace_name } from "../runtime/const"
+import { abi_binding } from "../types/abi"
+
+import type { State, Node as Output } from "@/ast/context"
+
+export type Input = {
+    state: State,
+    shared: bool,
+    method: string,
+    op?: string,
+    args: u32[],
+    checked?: bool
+}
+
+export default function (in: Input): Output {
+    const callee = path({
+        state: in.state,
+        path: match {
+            in.shared => [
+                abi_binding,
+                namespace_name,
+                "vec",
+                in.method
+            ],
+            _ => [namespace_name, "vec", in.method]
+        }
+    })
+
+    if (in.op.isNotNull) {
+        const tag = text({
+            state: callee.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: in.op.bytes
+        })
+
+        const first: u32[] = [tag.id]
+
+        return call({
+            state: tag.state,
+            callee: callee.id,
+            arguments: first.concat(in.args).value,
+            fallible: false
+        })
+    }
+
+    return call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: in.args,
+        fallible: in.checked == true
+    })
+}

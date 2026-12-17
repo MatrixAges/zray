@@ -23,6 +23,16 @@ export default function (in: Input): Output {
         }
     )
 
+    const lane_comparison = match in {
+        BinaryOperator.VecEq => true,
+        BinaryOperator.VecNe => true,
+        BinaryOperator.VecLt => true,
+        BinaryOperator.VecLe => true,
+        BinaryOperator.VecGt => true,
+        BinaryOperator.VecGe => true,
+        _ => false
+    }
+
     const shift = in == BinaryOperator.ShiftLeft || in == BinaryOperator.ShiftRight
 
     const integer_only = match in {
@@ -40,7 +50,7 @@ export default function (in: Input): Output {
         shift,
         integer_only,
         logical: in == BinaryOperator.LogicalAnd || in == BinaryOperator.LogicalOr,
-        comparison: equality || ordered,
+        comparison: equality || ordered || lane_comparison,
         equality
     }
 }

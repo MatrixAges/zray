@@ -1,0 +1,115 @@
+import {
+    assignment,
+    binary,
+    result,
+    subscript,
+    undefined as undefinedValue,
+    variable
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn, branchStmt, stmtPos, whileLoop } from "../map_runtime/declarations/ast"
+
+import type { FieldSpec } from "../map_runtime/declarations/model"
+import type { Symbols } from "./model"
+
+export type Input = {
+    source: Symbols,
+    name: string,
+    params: FieldSpec[],
+    return_type: u32,
+    count: u32,
+    native: u32,
+    scalar: u32,
+    initial?: u32,
+    reduce?: bool
+}
+
+export type Output = Symbols
+
+export default function (in: Input): Output {
+    const { source, initial } = in
+    const { rows, out, i } = source
+    const { zero, one, usize_prim } = rows.symbols
+
+    const native_start = stmtPos(rows)
+
+    const slot = subscript({ state: rows.context, target: out, index: i })
+
+    const advance = binary({
+        state: slot.state,
+        operator: Op.Add,
+        left: i,
+        right: one
+    })
+
+    const test = binary({
+        state: advance.state,
+        operator: Op.Less,
+        left: i,
+        right: in.count
+    })
+
+    const empty = undefinedValue(test.state)
+
+    const native = result({ state: empty.state, value: in.native })
+
+    const store = assignment({
+        state: native,
+        target: initial.isNotNull ? out : slot.id,
+        value: in.scalar
+    })
+
+    const step = assignment({ state: store, target: i, value: advance.id })
+    const before = { ...rows, context: step }
+    const start = stmtPos(before)
+
+    const branch = branchStmt({
+        state: before,
+        condition: source.llvm,
+        yes_start: native_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const acc = variable({
+        state: branch.context,
+        name: "out",
+        type_expr: in.return_type,
+        value: match {
+            initial.isNotNull => initial,
+            _ => empty.id
+        }
+    })
+
+    const index = variable({
+        state: acc,
+        name: "i",
+        type_expr: usize_prim,
+        value: in.reduce == true ? one : zero
+    })
+
+    const iter = whileLoop({
+        state: { ...branch, context: index },
+        condition: test.id,
+        body_start: native_start + 1,
+        body_count: 2
+    })
+
+    const done = result({ state: iter.context, value: out })
+
+    return {
+        ...source,
+        rows: addFn({
+            state: { ...iter, context: done },
+            name: in.name,
+            params: in.params,
+            return_type: in.return_type,
+            body_start: start,
+            body_count: 5,
+            exported: true,
+            inlined: true
+        })
+    }
+}

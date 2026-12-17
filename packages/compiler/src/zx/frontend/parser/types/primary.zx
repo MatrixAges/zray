@@ -1,6 +1,7 @@
 import { max_nesting_depth } from "core/const"
 
 import { Kind, Symbol } from "../../lexer"
+import addNode from "./add_node"
 import close from "./close"
 import consume from "./consume"
 import fail from "./fail"
@@ -59,6 +60,25 @@ export default function (in: Input): Output {
             kind: TypeKind.Group,
             name: in.control.token.span,
             phase: Phase.Start
+        })
+    }
+
+    const application = in.frames.isNotEmpty &&
+        in.frames[in.frames.length - 1].kind == TypeKind.Application
+
+    if (in.control.token.kind == Kind.Number && application) {
+        const argument = addNode({
+            state: in,
+            kind: TypeKind.Named,
+            name: in.control.token.span,
+            child: 0,
+            head: 0,
+            count: 0
+        })
+
+        return consume({
+            state: argument,
+            phase: Phase.NumberEnd
         })
     }
 

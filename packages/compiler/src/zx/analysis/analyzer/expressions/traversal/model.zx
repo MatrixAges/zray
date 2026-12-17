@@ -1,4 +1,4 @@
-import type { CollectionKind } from "core/expression_table/kinds"
+import type { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
 import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { Name } from "@/zx/analysis/semantic/resolving/source"
@@ -77,7 +77,7 @@ export type Conditional = {
 
 export type Sequence = {
     node: u64,
-    tuple?: u32,
+    fixed?: u32,
     element?: u32,
     items: u64[],
     index: u64,
@@ -107,6 +107,14 @@ export type Method = {
     node: u64,
     expected?: u32,
     target: u32
+}
+
+export type VectorCall = {
+    node: u64,
+    target: u32,
+    type_id: u32,
+    operator?: BinaryOperator,
+    yes: u32
 }
 
 export type UnionValue = {
@@ -161,6 +169,7 @@ export type Frames = {
     objects: Object[]
     imported: Imported[]
     methods: Method[]
+    vectors: VectorCall[]
     union_values: UnionValue[]
     lists: ListCall[]
     templates: Template[]

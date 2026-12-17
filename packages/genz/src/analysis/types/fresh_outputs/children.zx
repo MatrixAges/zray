@@ -4,6 +4,7 @@ import {
     kind_object,
     kind_optional,
     kind_set,
+    kind_vector,
     kind_tuple
 } from "core/type_table/const"
 
@@ -24,7 +25,13 @@ export type Output = {
 export default function (in: Input): Output {
     const index: u64 = in.id
     const kind = in.types.kinds[index]
-    const single = kind == kind_optional || kind == kind_list || kind == kind_set
+
+    const single = (
+        - kind == kind_vector
+        - or kind == kind_optional
+        - or kind == kind_list
+        - or kind == kind_set
+    )
 
     const count: u64 = match {
         single => 1,

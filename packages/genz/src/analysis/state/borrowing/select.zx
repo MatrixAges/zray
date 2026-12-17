@@ -2,6 +2,7 @@ import { scalar_string, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { vectorWords } from "../../types"
 import { minimum_words, list_words, string_words } from "./const"
 import fixpoint from "./select_fixpoint"
 
@@ -82,6 +83,9 @@ export default function (in: Input): Output {
 
             const width = match {
                 target == Kind.Optional => fields.words[first] + 1,
+                target == Kind.Vector => vectorWords(
+                    { scalar: in.types.first[first], lanes: count }
+                ),
                 target == Kind.List => list_words,
                 target == Kind.Map || target == Kind.Set => 6,
                 aggregate => fields.total,

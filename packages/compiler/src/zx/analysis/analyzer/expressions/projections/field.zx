@@ -44,7 +44,10 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    const has_length = target.kind == Kind.List || type_id == type_id_string
+    const has_length =
+        target.kind == Kind.List || target.kind == Kind.Vector ||
+        type_id == type_id_string
+
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
     const is_length = has_length && in.name.text == "length"
     const is_size = has_size && in.name.text == "size"
