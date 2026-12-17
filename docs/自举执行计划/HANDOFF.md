@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-488.md](waves/wave-488.md)：双轨并行自举 `local_states.zig`（`-126L`）与 `listeners.zig`（`-36L`），净减 `162` 行生产 Zig（`MAX_SINGLE=-36 <= 0`），同步校准纯瘦身波免删文件门槛；`STAGE1_SMOKE=PASS`（`wall=11.86s`、`max_rss=338MB`、`bin=12.84MB`）、`compiler test` 与 `cli test` 全绿、`state-tests` `119/119`、`test-rx-{inference,text,cli}` 全绿、`test:rules` `49/49`、`zxc lint` 0 错、`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS`。
+- [wave-489.md](waves/wave-489.md)：双轨并行自举三类探测 AST 修补与包装链接（`state_hooks.zig -65L`、`effect_hooks.zig -41L`、`local_states.zig -17L`）及 `zx.zig` `compileDispatch` 合成函数 IR 构造（`-36L`），净减 `159` 行生产 Zig（`MAX_SINGLE=-17 <= 0`）；`STAGE1_SMOKE=PASS`（`wall=11.76s`、`max_rss=335MB`、`bin=12.86MB`）、`compiler test` 与 `cli test` 全绿、`state-tests` `119/119`、`test-rx-{inference,text,cli}` 全绿、`test:rules` `49/49`、`zxc lint packages/compiler/src` 0 错、`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS`。
 
 ## Next Queue
 
 1. **继续自举删 Zig 主线（见 [todos_self_hosted.md](../../todos_self_hosted.md)）**：
-    - 下一波优先推进 **`SH-2.1`（`genz/src/zx/state_value/` 3 个 `.zig` 272L + `construction/publication.zig` 318L + `node/`）** 与 **`SH-1`/`SH-3`（`packages/dsl` / `rx/syntax_adapter/root.zig`、`zx/ir/` 或 `cli/library/`）** 正交组合，优先选择完整函数组或整文件自举切口并保持 `<= 13.00 MB`。
+    - 下一波优先从剩余大纯逻辑 `.zig` 切入高 ROI 轨道：如 `compiler/src/rx/analysis/project/prepare.zig`（1,333L）、`compiler/src/zx/modules/unreferenced.zig`（751L，或 `SH-1`/`SH-2` 整文件如 `genz/src/zx/state_value/` / `construction/publication.zig`），优先实现大块净删或整文件物理删除并控制 `zxc-bootstrap <= 12.90 MB`。
 2. **后续主线与能力**：`SH-2`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。

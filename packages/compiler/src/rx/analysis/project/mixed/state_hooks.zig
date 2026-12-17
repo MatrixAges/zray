@@ -244,7 +244,7 @@ pub fn compile(
     const lowered_src = try joinSource(temp, prepared.source, res.lowered_atoms);
     const lowered_parsed = frontend.ModuleResult.fromProgram(temp, lowered_src, path, &lowered_prog);
     const partial_stores = try buildStoreBindings(temp, state, flat_slices, &.{}, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs, &.{});
-    const local_res = try @import("local_states.zig").compile(temp, state, path, prepared, &lowered_parsed, lowered_src, filtered_prepared.signature.type_imports, f_bindings, partial_stores, res.local_states, res.local_probe_body);
+    const local_res = try @import("local_states.zig").compile(temp, state, path, prepared, res.local_probe_program, res.local_probe_atoms, filtered_prepared.signature.type_imports, f_bindings, partial_stores, res.local_states);
 
     if (local_res.synths.len != 0) {
         f_bindings = try filterAndAppendHookBindings(temp, f_bindings, @ptrCast(local_res.synths));
@@ -253,7 +253,7 @@ pub fn compile(
     const store_bindings = try buildStoreBindings(temp, state, flat_slices, local_res.objects, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs, res.used_listeners);
 
     if (res.apply_program != null) {
-        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, local_res.objects, f_bindings, store_bindings, &lowered_parsed, lowered_src, orig_output_type, orig_output_void, res);
+        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, local_res.objects, f_bindings, store_bindings, orig_output_type, orig_output_void, res);
 
         f_bindings = try filterAndAppendHookBindings(temp, f_bindings, &.{apply_synth});
     }
@@ -275,7 +275,6 @@ pub fn compile(
             listened_events,
             f_bindings,
             store_bindings,
-            &lowered_parsed,
             lowered_src,
             used_context_reqs,
             orig_input_type,
@@ -505,8 +504,8 @@ pub fn reportDiag(state: *State, orig_source: []const u8, issue: zx.Diagnostic) 
     return Zx.diagnostic(state, orig_source, d);
 }
 
-fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, lowered_src: []const u8, orig_output_type: zx.ir.TypeId, orig_output_void: bool, res: anytype) State.Error!SynthImport {
-    const txn_type = if (res.apply_has_txn) try resolveTxnType(temp, state, prepared, f_bindings, store_bindings, lowered_parsed, lowered_src, orig_output_type, orig_output_void, res.effects_has_env, res.apply_probe_body.?) else null;
+fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), orig_output_type: zx.ir.TypeId, orig_output_void: bool, res: anytype) State.Error!SynthImport {
+    const txn_type = if (res.apply_has_txn) try resolveTxnType(temp, state, prepared, f_bindings, store_bindings, path, orig_output_type, orig_output_void, res) else null;
     const base_n = prepared.signature.type_imports.len;
     const aliases = try temp.alloc(zx.ir.Export, base_n + res.apply_written_slices.len + @intFromBool(txn_type != null));
 
@@ -553,71 +552,18 @@ fn containsStr(list: []const []const u8, target: []const u8) bool {
     return false;
 }
 
-fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, lowered_src: []const u8, orig_output_type: zx.ir.TypeId, orig_output_void: bool, effects_has_env: bool, probe_body: u64) State.Error!zx.ir.TypeId {
-    var probe_parsed = lowered_parsed.*;
-    probe_parsed.indexed.output.body = probe_body;
-    const orig_imps = probe_parsed.indexed.output.imports;
-    const kept_imps = try temp.alloc(@TypeOf(orig_imps[0]), orig_imps.len);
-    var i_n: usize = 0;
-
-    for (orig_imps) |imp| {
-        const drop_tail = if (imp.count == 1) blk: {
-            const sp = probe_parsed.indexed.output.import_names[imp.first];
-
-            break :blk std.mem.eql(u8, lowered_src[@intCast(sp.start)..@intCast(sp.end)], "__zx_apply_fn");
-        } else false;
-
-        const eff_alias = effects_has_env and imp.kind == .TypeOnly and imp.count > 0 and blk: {
-            const sp = probe_parsed.indexed.output.import_names[imp.first];
-
-            break :blk std.mem.startsWith(u8, lowered_src[@intCast(sp.start)..@intCast(sp.end)], "__ZxEff");
-        };
-
-        if (eff_alias) {
-            if (!orig_output_void) {
-                var patched_imp = imp;
-
-                patched_imp.count = 1;
-                kept_imps[i_n], i_n = .{ patched_imp, i_n + 1 };
-            }
-        } else if (!drop_tail) {
-            kept_imps[i_n], i_n = .{ imp, i_n + 1 };
-        }
-    }
-
-    probe_parsed.indexed.output.imports = kept_imps[0..i_n];
-
+fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), path: []const u8, orig_output_type: zx.ir.TypeId, orig_output_void: bool, res: anytype) State.Error!zx.ir.TypeId {
+    const probe_src = try joinSource(temp, prepared.source, res.apply_probe_atoms);
+    var probe_parsed = frontend.ModuleResult.fromProgram(temp, probe_src, path, &res.apply_probe_program.?);
     var aliases = prepared.signature.type_imports;
 
-    if (effects_has_env) {
-        const repl_name = if (orig_output_void) "void" else "__ZxEffOut";
-        const orig_nodes = probe_parsed.indexed.output.types.nodes;
-        const patched_nodes = try temp.dupe(@TypeOf(orig_nodes[0]), orig_nodes);
-        const probe_src = try std.mem.concat(temp, u8, &.{ lowered_src, repl_name });
+    if (res.effects_has_env and !orig_output_void) {
+        const next_aliases = try temp.alloc(zx.ir.Export, aliases.len + 1);
 
-        for (probe_parsed.indexed.output.declarations) |d| {
-            if (!d.enumeration and std.mem.eql(u8, lowered_src[@intCast(d.name.start)..@intCast(d.name.end)], "Output")) {
-                patched_nodes[@intCast(d.value)] = .{
-                    .kind = .Named,
-                    .name = .{ .start = @intCast(lowered_src.len), .end = @intCast(lowered_src.len + repl_name.len) },
-                    .child = 0,
-                    .head = 0,
-                    .count = 0,
-                };
-            }
-        }
+        @memcpy(next_aliases[0..aliases.len], aliases);
 
-        probe_parsed.indexed.source = probe_src;
-        probe_parsed.indexed.output.types.nodes = patched_nodes;
-
-        if (!orig_output_void) {
-            const next_aliases = try temp.alloc(zx.ir.Export, aliases.len + 1);
-
-            @memcpy(next_aliases[0..aliases.len], aliases);
-
-            next_aliases[aliases.len] = .{ .name = "__ZxEffOut", .type_id = orig_output_type };
-            aliases = next_aliases;
-        }
+        next_aliases[aliases.len] = .{ .name = "__ZxEffOut", .type_id = orig_output_type };
+        aliases = next_aliases;
     }
 
     const p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
@@ -824,30 +770,19 @@ pub fn compileEntryContextWrapperFn(
         else => unreachable,
     };
 
-    const ctrl_ptr = try temp.create(zx.ir.ControlTable);
-
-    ctrl_ptr.* = zx.columns.view(zx.ir.ControlTable, res.control);
-
-    var prog: zx.ir.Program = .{
-        .file_name = try std.fmt.allocPrint(state.allocator, "{s}::__zx_ctx_entry", .{path}),
-        .types = state.types.items.view(),
-        .functions = state.functions.view(),
-        .native_modules = state.native_modules.view(),
-        .stores = stores,
-        .exports = prepared.signature.signature.exports,
-        .constant_exports = prepared.signature.signature.constant_exports,
-        .input_type = orig_input_type,
-        .output_type = orig_output_type,
-        .symbols = zx.columns.view(zx.ir.SymbolTable, res.symbols),
-        .expressions = zx.columns.view(zx.ir.ExpressionTable, res.expressions),
-        .body = .{ .control = ctrl_ptr, .root = @fromBackingInt(res.root) },
-    };
-
-    var reporter: zx.Reporter = .{};
-
-    prog.output_ownership = frontend.analyzeOwnership(temp, prog, &reporter) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "ownership", reporter.diagnostic.?.message);
-
-    try @import("../mixed.zig").Body.link(state, &.{ .program = prog, .nominal_types = state.types.origins.items.view(), .owned_declarations = true }, .{ .functions = state.functions.count(), .types = state.types.items.count() }, null, destination);
+    try @import("effect_hooks.zig").linkSyntheticProgramPub(
+        temp,
+        state,
+        try std.fmt.allocPrint(state.allocator, "{s}::__zx_ctx_entry", .{path}),
+        orig_input_type,
+        orig_output_type,
+        .transaction,
+        stores,
+        prepared.signature.signature.exports,
+        prepared.signature.signature.constant_exports,
+        res,
+        destination,
+    );
 }
 
 fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {

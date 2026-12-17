@@ -3,6 +3,8 @@ import strings from "std:string"
 import projectUsed from "../project_used"
 import effectFn from "./effect_fn"
 import effectMain from "./effect_main"
+import patchProbe from "./patch_probe"
+import { ProbeKind } from "./patch_probe"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type {
@@ -77,7 +79,6 @@ export default function (in: Input): Output {
 
 function emptyErrorOutput(diag: DiagnosticOut?): Output {
     const no_prog: Program? = null
-    const no_u: u64? = null
     const empty_u64: u64[] = []
     const empty_b: bool[] = []
     const empty_s: string[] = []
@@ -91,18 +92,21 @@ function emptyErrorOutput(diag: DiagnosticOut?): Output {
         used_listeners: empty_u64,
         local_refs: [],
         local_states: [],
-        local_probe_body: no_u,
+        local_probe_program: no_prog,
+        local_probe_atoms: "",
         helpers: [],
         apply_program: no_prog,
         apply_atoms: "",
-        apply_probe_body: no_u,
+        apply_probe_program: no_prog,
+        apply_probe_atoms: "",
         apply_helper_aliases: empty_s,
         apply_written_slices: empty_u64,
         apply_conflicts: empty_b,
         apply_has_txn: false,
         effects_program: no_prog,
         effects_atoms: "",
-        effects_probe_body: no_u,
+        effects_probe_program: no_prog,
+        effects_probe_atoms: "",
         effects_has_env: false,
         effect_used_slices: [],
         effect_used_refs: empty_u64,
@@ -139,34 +143,50 @@ function finishLowerOutput(req: {
 
     const no_diag: DiagnosticOut? = null
     const no_prog: Program? = null
-    const no_u: u64? = null
     const empty_u64: u64[] = []
     const empty_s: string[] = []
 
     if (analyzed.effect_hooks.isEmpty) {
-        const lp: Program? = req.main_prog
+        const lowered_atoms = strings.concatAll(req.main_pool.atoms)
+
+        const base = {
+            source: hooks.source,
+            lowered_atoms,
+            program: req.main_prog,
+            effects_has_env: false,
+            orig_output_void: hooks.orig_output_void
+        }
+
+        const local_probe = optionalProbe(base, ProbeKind.Local, req.local_probe_body)
+        const txn_body: u64? = req.apply_has_txn ? req.apply_probe_body : null
+        const apply_probe = optionalProbe(base, ProbeKind.ApplyTxn, txn_body)
+
+        const lp: Program? = copy(req.main_prog)
 
         return {
             lowered_program: lp,
-            lowered_atoms: strings.concatAll(req.main_pool.atoms),
+            lowered_atoms,
             used_slices: projectUsed(req.used_for_main),
             used_context_identities: empty_s,
             used_refs: empty_u64,
             used_listeners: analyzed.used_listeners,
             local_refs: [],
             local_states: [],
-            local_probe_body: req.local_probe_body,
+            local_probe_program: local_probe.program,
+            local_probe_atoms: local_probe.atoms,
             helpers: [],
             apply_program: req.apply_program,
             apply_atoms: req.apply_atoms,
-            apply_probe_body: req.apply_probe_body,
+            apply_probe_program: apply_probe.program,
+            apply_probe_atoms: apply_probe.atoms,
             apply_helper_aliases: req.apply_helper_aliases,
             apply_written_slices: req.apply_written_slices,
             apply_conflicts: req.apply_conflicts,
             apply_has_txn: req.apply_has_txn,
             effects_program: no_prog,
             effects_atoms: "",
-            effects_probe_body: no_u,
+            effects_probe_program: no_prog,
+            effects_probe_atoms: "",
             effects_has_env: false,
             effect_used_slices: [],
             effect_used_refs: empty_u64,
@@ -198,30 +218,49 @@ function finishLowerOutput(req: {
         eff_keep_privs: eff.keep_privs
     })
 
-    const lp: Program? = em.program
+    const lowered_atoms = strings.concatAll(em.pool.atoms)
+
+    const base = {
+        source: hooks.source,
+        lowered_atoms,
+        program: em.program,
+        effects_has_env: em.has_env,
+        orig_output_void: hooks.orig_output_void
+    }
+
+    const local_probe = optionalProbe(base, ProbeKind.Local, req.local_probe_body)
+    const txn_body: u64? = req.apply_has_txn ? req.apply_probe_body : null
+    const apply_probe = optionalProbe(base, ProbeKind.ApplyTxn, txn_body)
+    const env_body: u64? = em.has_env ? em.effects_probe_body : null
+    const effects_probe = optionalProbe(base, ProbeKind.EffectsEnv, env_body)
+
+    const lp: Program? = copy(em.program)
     const ep: Program? = eff.program
 
     return {
         lowered_program: lp,
-        lowered_atoms: strings.concatAll(em.pool.atoms),
+        lowered_atoms,
         used_slices: projectUsed(req.used_for_main),
         used_context_identities: empty_s,
         used_refs: empty_u64,
         used_listeners: analyzed.used_listeners,
         local_refs: [],
         local_states: [],
-        local_probe_body: req.local_probe_body,
+        local_probe_program: local_probe.program,
+        local_probe_atoms: local_probe.atoms,
         helpers: [],
         apply_program: req.apply_program,
         apply_atoms: req.apply_atoms,
-        apply_probe_body: req.apply_probe_body,
+        apply_probe_program: apply_probe.program,
+        apply_probe_atoms: apply_probe.atoms,
         apply_helper_aliases: req.apply_helper_aliases,
         apply_written_slices: req.apply_written_slices,
         apply_conflicts: req.apply_conflicts,
         apply_has_txn: req.apply_has_txn,
         effects_program: ep,
         effects_atoms: strings.concatAll(eff.pool.atoms),
-        effects_probe_body: em.effects_probe_body,
+        effects_probe_program: effects_probe.program,
+        effects_probe_atoms: effects_probe.atoms,
         effects_has_env: em.has_env,
         effect_used_slices: projectUsed(analyzed.effect_used),
         effect_used_refs: analyzed.effect_used_refs,
@@ -229,4 +268,30 @@ function finishLowerOutput(req: {
         effect_helpers: analyzed.effect_helpers,
         diagnostic: no_diag
     }
+}
+
+function optionalProbe(
+    base: {
+        source: string,
+        lowered_atoms: string,
+        program: Program,
+        effects_has_env: bool,
+        orig_output_void: bool
+    },
+    kind: ProbeKind,
+    body: u64?
+): {
+    program?: Program,
+    atoms: string
+} {
+    if (body.isNull) {
+        const no_prog: Program? = null
+
+        return { program: no_prog, atoms: "" }
+    }
+
+    const probe = patchProbe({ ...base, kind, probe_body: body })
+    const program: Program? = probe.program
+
+    return { program, atoms: probe.atoms }
 }

@@ -1,0 +1,162 @@
+import block from "core/control_table/append/block"
+import result from "core/control_table/append/result"
+import setter from "core/control_table/append/setter"
+import emptyControl from "core/control_table/empty"
+import callExpr from "core/expression_table/append/call"
+import emptyLiteral from "core/expression_table/append/empty"
+import { SequenceKind, ValueKind } from "core/expression_table/append/model"
+import sequenceExpr from "core/expression_table/append/sequence"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Result } from "core/expression_table/append/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export enum SimpleFnKind {
+    ProviderIdentity,
+    UnitNoop,
+    ReducerDispatch
+}
+
+export type Input = {
+    kind: SimpleFnKind,
+    void_type: u32,
+    input_type: u32,
+    slice_type: u32,
+    reducer_fn_id: u32,
+    reducer_input_type: u32,
+    has_payload: bool
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
+}
+
+export default function (in: Input): Output {
+    const sym = symbolAppend({
+        table: {
+            names: [],
+            types: [],
+            span_start: [],
+            span_end: [],
+            ownership: []
+        },
+        name: "in",
+        type_id: in.input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    return match in.kind {
+        SimpleFnKind.ProviderIdentity => finish(
+            sym.table,
+            valueExpr({
+                table: emptyExpressions(),
+                metadata: { type_id: in.input_type, span_start: 0, span_end: 0 },
+                kind: ValueKind.Reference,
+                value: sym.id
+            }),
+            emptyControl()
+        ),
+        SimpleFnKind.UnitNoop => finish(
+            sym.table,
+            unit(emptyExpressions(), in.void_type),
+            emptyControl()
+        ),
+        _ => buildReducer(in, sym.table, sym.id)
+    }
+}
+
+function buildReducer(req: Input, symbols: Symbols, sym_id: u32): Output {
+    const sg = valueExpr({
+        table: emptyExpressions(),
+        metadata: { type_id: req.slice_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.StoreGet,
+        value: 0
+    })
+
+    const arg = match {
+        req.has_payload => buildPayloadTuple(req, sg, sym_id),
+        req.reducer_input_type != req.slice_type => sequenceExpr({
+            table: sg.table,
+            metadata: { type_id: req.reducer_input_type, span_start: 0, span_end: 0 },
+            kind: SequenceKind.Tuple,
+            values: [sg.id]
+        }),
+        _ => sg
+    }
+
+    const empty_stores: u32[] = []
+
+    const call_res = callExpr({
+        table: arg.table,
+        metadata: { type_id: req.slice_type, span_start: 0, span_end: 0 },
+        function_id: req.reducer_fn_id,
+        argument: arg.id,
+        stores: empty_stores
+    })
+
+    const set_ctrl = setter({
+        table: emptyControl(),
+        slot: 0,
+        value: call_res.id
+    })
+
+    return finish(symbols, unit(call_res.table, req.void_type), set_ctrl)
+}
+
+function buildPayloadTuple(req: Input, sg: Result, sym_id: u32): Result {
+    const payload = valueExpr({
+        table: sg.table,
+        metadata: { type_id: req.input_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: sym_id
+    })
+
+    return sequenceExpr({
+        table: payload.table,
+        metadata: { type_id: req.reducer_input_type, span_start: 0, span_end: 0 },
+        kind: SequenceKind.Tuple,
+        values: [
+            sg.id,
+            payload.id
+        ]
+    })
+}
+
+function unit(table: Expressions, void_type: u32): Result {
+    return emptyLiteral({
+        table,
+        metadata: { type_id: void_type, span_start: 0, span_end: 0 },
+        optional: false
+    })
+}
+
+function finish(symbols: Symbols, expr: Result, control: Control): Output {
+    const value: u32? = expr.id
+
+    const ctrl = result({
+        table: control,
+        value
+    })
+
+    const blk = block({
+        table: ctrl,
+        first: 0
+    })
+
+    return {
+        symbols,
+        expressions: expr.table,
+        control: blk.table,
+        root: blk.id
+    }
+}

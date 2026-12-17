@@ -14,35 +14,12 @@ pub fn resolveEffectEnvType(
     type_aliases: []const zx.ir.Export,
     f_bindings: []const frontend.project.FunctionImport,
     store_bindings: @FieldType(frontend.Context, "stores"),
-    lowered_parsed: *const frontend.ModuleResult,
-    lowered_src: []const u8,
-    probe_body: u64,
+    path: []const u8,
+    effects_probe_program: anytype,
+    effects_probe_atoms: []const u8,
 ) State.Error!zx.ir.TypeId {
-    var probe_parsed = lowered_parsed.*;
-    probe_parsed.indexed.output.body = probe_body;
-    const orig_imps = probe_parsed.indexed.output.imports;
-    const kept_imps = try temp.alloc(@TypeOf(orig_imps[0]), orig_imps.len);
-    var i_n: usize = 0;
-
-    for (orig_imps) |imp| {
-        const drop_apply = if (imp.count == 1) blk: {
-            const sp = probe_parsed.indexed.output.import_names[imp.first];
-
-            break :blk std.mem.eql(u8, lowered_src[@intCast(sp.start)..@intCast(sp.end)], "__zx_apply_fn");
-        } else false;
-
-        const drop_eff_alias = if (imp.kind == .TypeOnly and imp.count > 0) blk: {
-            const sp = probe_parsed.indexed.output.import_names[imp.first];
-
-            break :blk std.mem.startsWith(u8, lowered_src[@intCast(sp.start)..@intCast(sp.end)], "__ZxEff");
-        } else false;
-
-        if (!drop_apply and !drop_eff_alias) {
-            kept_imps[i_n], i_n = .{ imp, i_n + 1 };
-        }
-    }
-
-    probe_parsed.indexed.output.imports = kept_imps[0..i_n];
+    const probe_src = try StateHooks.joinSourcePub(temp, prepared.source, effects_probe_atoms);
+    var probe_parsed = frontend.ModuleResult.fromProgram(temp, probe_src, path, &effects_probe_program.?);
     const probe_bindings = try temp.alloc(frontend.project.FunctionImport, f_bindings.len);
     var b_n: usize = 0;
 
@@ -53,25 +30,6 @@ pub fn resolveEffectEnvType(
     }
 
     const filtered_probe_bindings = probe_bindings[0..b_n];
-    const orig_nodes = probe_parsed.indexed.output.types.nodes;
-    const patched_nodes = try temp.dupe(@TypeOf(orig_nodes[0]), orig_nodes);
-    const probe_src = try std.mem.concat(temp, u8, &.{ lowered_src, "void" });
-
-    for (probe_parsed.indexed.output.declarations) |d| {
-        if (!d.enumeration and std.mem.eql(u8, lowered_src[@intCast(d.name.start)..@intCast(d.name.end)], "Output")) {
-            patched_nodes[@intCast(d.value)] = .{
-                .kind = .Named,
-                .name = .{ .start = @intCast(lowered_src.len), .end = @intCast(lowered_src.len + 4) },
-                .child = 0,
-                .head = 0,
-                .count = 0,
-            };
-        }
-    }
-
-    probe_parsed.indexed.source = probe_src;
-    probe_parsed.indexed.output.types.nodes = patched_nodes;
-
     var p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = filtered_probe_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
 
     if (p.value == .diagnostic and std.mem.eql(u8, p.value.diagnostic.message, "unused private function") and probe_parsed.indexed.output.private_functions.len != 0) {
@@ -106,7 +64,6 @@ pub fn compileWithEffects(
     listened_events: []const StateHooks.ListenedEventMeta,
     f_bindings: []const frontend.project.FunctionImport,
     store_bindings: @FieldType(frontend.Context, "stores"),
-    lowered_parsed_in: *const frontend.ModuleResult,
     lowered_src: []const u8,
     used_context_reqs: []const State.ContextReq,
     orig_input_type: zx.ir.TypeId,
@@ -118,7 +75,7 @@ pub fn compileWithEffects(
     const void_id = frontend.types.scalarId(.void);
 
     const env_type: ?zx.ir.TypeId = if (res.effects_has_env)
-        try resolveEffectEnvType(temp, state, prepared, filtered_prepared_in.signature.type_imports, f_bindings, store_bindings, lowered_parsed_in, lowered_src, res.effects_probe_body.?)
+        try resolveEffectEnvType(temp, state, prepared, filtered_prepared_in.signature.type_imports, f_bindings, store_bindings, path, res.effects_probe_program, res.effects_probe_atoms)
     else
         null;
 

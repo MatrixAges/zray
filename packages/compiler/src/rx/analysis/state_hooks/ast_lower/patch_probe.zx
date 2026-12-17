@@ -1,0 +1,134 @@
+import strings from "std:string"
+
+import { ImportKind } from "@/zx/frontend/parser/imports"
+import { TypeKind } from "@/zx/frontend/parser/types"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+
+export enum ProbeKind {
+    Local,
+    ApplyTxn,
+    EffectsEnv
+}
+
+export type Input = {
+    kind: ProbeKind,
+    source: string,
+    lowered_atoms: string,
+    program: Program,
+    probe_body: u64,
+    effects_has_env: bool,
+    orig_output_void: bool
+}
+
+export type Output = {
+    program: Program,
+    atoms: string
+}
+
+export default function (in: Input): Output {
+    const { source, lowered_atoms, program, kind } = in
+
+    const empty: Import[] = []
+
+    const kept_imps = loop({ pos: 0, items: empty }, {
+        while: c => c.pos < program.imports.length,
+        next: c => {
+            const imp = program.imports[c.pos]
+            const name = match {
+                imp.count.isZero => "",
+                _ => spanText(source, lowered_atoms, program.import_names[imp.first])
+            }
+
+            const drop_apply = imp.count == 1 && name == "__zx_apply_fn"
+            const eff_alias =
+                imp.kind == ImportKind.TypeOnly && strings.startsWith(name, "__ZxEff")
+
+            const txn_alias = in.effects_has_env && eff_alias
+
+            const drop = match kind {
+                ProbeKind.Local => imp.count == 1 && strings.startsWith(name, "__zx_"),
+                ProbeKind.ApplyTxn =>
+                    drop_apply ||
+                    (txn_alias && in.orig_output_void),
+                _ => drop_apply || eff_alias
+            }
+
+            if (!drop) {
+                if (kind == ProbeKind.ApplyTxn && txn_alias) {
+                    c.items = c.items.push({ ...imp, count: 1 }).value
+                } else {
+                    c.items = c.items.push(imp).value
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.items
+    })
+
+    const body_opt: u64? = in.probe_body
+    const probe: Program = { ...program, body: body_opt, imports: kept_imps }
+
+    const patch_output = match kind {
+        ProbeKind.ApplyTxn => in.effects_has_env,
+        _ => true
+    }
+
+    if (!patch_output) {
+        return { program: probe, atoms: lowered_atoms }
+    }
+
+    const repl_name = match kind {
+        ProbeKind.ApplyTxn => in.orig_output_void ? "void" : "__ZxEffOut",
+        _ => "void"
+    }
+
+    const lowered_len = source.length + lowered_atoms.length
+    const repl_span: Span = { start: lowered_len, end: lowered_len + repl_name.length }
+    const probe_atoms = strings.concatAll([lowered_atoms, repl_name])
+
+    const patched_nodes = loop({ pos: 0, nodes: copy(program.types.nodes) }, {
+        while: c => c.pos < program.declarations.length,
+        next: c => {
+            const d = program.declarations[c.pos]
+
+            if (
+                !d.enumeration && spanText(source, lowered_atoms, d.name) == "Output"
+            ) {
+                c.nodes = c.nodes.with(d.value, {
+                    kind: TypeKind.Named,
+                    name: repl_span,
+                    child: 0,
+                    head: 0,
+                    count: 0
+                })
+            }
+
+            c.pos += 1
+        },
+        return: c => c.nodes
+    })
+
+    return {
+        program: {
+            ...probe,
+            types: { ...program.types, nodes: patched_nodes }
+        },
+        atoms: probe_atoms
+    }
+}
+
+function spanText(source: string, atoms: string, sp: Span): string {
+    if (sp.end <= source.length) {
+        return source.slice(sp.start, sp.end)
+    }
+
+    if (sp.start >= source.length) {
+        return atoms.slice(sp.start - source.length, sp.end - source.length)
+    }
+
+    return ""
+}

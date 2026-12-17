@@ -39,13 +39,12 @@ pub fn compile(
     state: *State,
     path: []const u8,
     prepared: Zx.Prepared,
-    lowered_parsed: *const frontend.ModuleResult,
-    lowered_src: []const u8,
+    local_probe_program: anytype,
+    local_probe_atoms: []const u8,
     type_aliases: []const zx.ir.Export,
     f_bindings: []const frontend.project.FunctionImport,
     partial_stores: @FieldType(frontend.Context, "stores"),
     specs: anytype,
-    local_probe_body: ?u64,
 ) State.Error!Output {
     if (specs.len == 0) return .{};
 
@@ -59,7 +58,7 @@ pub fn compile(
 
     for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_")) try funcs.append(temp, b);
 
-    const probed = try probeLocalTypes(temp, state, prepared, lowered_parsed, lowered_src, type_aliases, funcs.items, partial_stores, specs, local_probe_body.?);
+    const probed = try probeLocalTypes(temp, state, path, prepared, local_probe_program, local_probe_atoms, type_aliases, funcs.items, partial_stores, specs);
     const objs = try temp.alloc(Store.Object, specs.len);
     var synths: std.ArrayList(SynthImport) = .empty;
 
@@ -193,53 +192,17 @@ pub fn compile(
 fn probeLocalTypes(
     temp: std.mem.Allocator,
     state: *State,
+    path: []const u8,
     prepared: Zx.Prepared,
-    lowered_parsed: *const frontend.ModuleResult,
-    lowered_src: []const u8,
+    local_probe_program: anytype,
+    local_probe_atoms: []const u8,
     type_aliases: []const zx.ir.Export,
     f_bindings: []const frontend.project.FunctionImport,
     partial_stores: @FieldType(frontend.Context, "stores"),
     specs: anytype,
-    local_probe_body: u64,
 ) State.Error![]ProbeTypes {
-    var probe_parsed = lowered_parsed.*;
-    probe_parsed.indexed.output.body = local_probe_body;
-    const orig_imps = probe_parsed.indexed.output.imports;
-    const kept_imps = try temp.alloc(@TypeOf(orig_imps[0]), orig_imps.len);
-    var i_n: usize = 0;
-
-    for (orig_imps) |imp| {
-        const is_synth = if (imp.count == 1) blk: {
-            const sp = probe_parsed.indexed.output.import_names[imp.first];
-
-            break :blk std.mem.startsWith(u8, lowered_src[@intCast(sp.start)..@intCast(sp.end)], "__zx_");
-        } else false;
-
-        if (!is_synth) {
-            kept_imps[i_n], i_n = .{ imp, i_n + 1 };
-        }
-    }
-
-    probe_parsed.indexed.output.imports = kept_imps[0..i_n];
-    const orig_nodes = probe_parsed.indexed.output.types.nodes;
-    const patched_nodes = try temp.dupe(@TypeOf(orig_nodes[0]), orig_nodes);
-    const probe_src = try std.mem.concat(temp, u8, &.{ lowered_src, "void" });
-
-    for (probe_parsed.indexed.output.declarations) |d| {
-        if (!d.enumeration and std.mem.eql(u8, lowered_src[@intCast(d.name.start)..@intCast(d.name.end)], "Output")) {
-            patched_nodes[@intCast(d.value)] = .{
-                .kind = .Named,
-                .name = .{ .start = @intCast(lowered_src.len), .end = @intCast(lowered_src.len + 4) },
-                .child = 0,
-                .head = 0,
-                .count = 0,
-            };
-        }
-    }
-
-    probe_parsed.indexed.source = probe_src;
-    probe_parsed.indexed.output.types.nodes = patched_nodes;
-
+    const probe_src = try @import("state_hooks.zig").joinSourcePub(temp, prepared.source, local_probe_atoms);
+    var probe_parsed = frontend.ModuleResult.fromProgram(temp, probe_src, path, &local_probe_program.?);
     var p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = partial_stores, .base_index = &state.types.base_index }, .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
 
     if (p.value == .diagnostic and std.mem.eql(u8, p.value.diagnostic.message, "unused private function") and probe_parsed.indexed.output.private_functions.len != 0) {
@@ -247,13 +210,7 @@ fn probeLocalTypes(
         p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = partial_stores, .base_index = &state.types.base_index }, .{ .aliases = type_aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
     }
 
-    if (p.value == .diagnostic) {
-        var d = p.value.diagnostic;
-
-        if (d.span.start >= prepared.source.len) d.span = .{ .start = 0, .end = 0 };
-
-        return Zx.diagnostic(state, prepared.source, d);
-    }
+    if (p.value == .diagnostic) return @import("state_hooks.zig").reportDiag(state, prepared.source, p.value.diagnostic);
 
     const prev_types = state.types.items.count();
     const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, prev_types) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "failed to merge local state types");
@@ -331,15 +288,31 @@ fn memoRequest(temp: std.mem.Allocator, prog: zx.ir.Program) !@FieldType(init_ru
     for (flags, fns.stores, fns.contracts) |*flag, stores, contracts| flag.* = stores.count() != 0 or contracts.kinds.len != 0;
 
     return .{
-        .target_name = "", .root_first = @intCast(root.first), .root_count = @intCast(root.len),
-        .stmt_kinds = std.mem.sliceAsBytes(ctrl.statement_kinds), .stmt_payloads = ctrl.statement_payloads,
-        .destructure_values = ctrl.destructure_values, .evaluations = ctrl.evaluations, .constant_values = ctrl.constant_values,
-        .constant_symbols = ctrl.constant_symbols, .symbol_names = prog.symbols.names,
-        .destructure_tag = @intFromEnum(StmtKind.Destructure), .evaluate_tag = @intFromEnum(StmtKind.Evaluate), .constant_tag = @intFromEnum(StmtKind.Constant),
-        .store_get_tag = @intFromEnum(ExprKind.StoreGet), .call_tag = @intFromEnum(ExprKind.Call),
-        .expr_kinds = std.mem.sliceAsBytes(exprs.kinds), .expr_lhs = exprs.lhs, .expr_extra = exprs.extra,
-        .fn_callee_starts = edges.starts, .fn_callee_counts = edges.counts, .fn_callee_ids = edges.ids,
-        .fn_has_stores_or_contracts = flags, .fn_externals = fns.externals, .ext_io = fns.external.io, .ext_proc = fns.external.process,
+        .target_name = "",
+        .root_first = @intCast(root.first),
+        .root_count = @intCast(root.len),
+        .stmt_kinds = std.mem.sliceAsBytes(ctrl.statement_kinds),
+        .stmt_payloads = ctrl.statement_payloads,
+        .destructure_values = ctrl.destructure_values,
+        .evaluations = ctrl.evaluations,
+        .constant_values = ctrl.constant_values,
+        .constant_symbols = ctrl.constant_symbols,
+        .symbol_names = prog.symbols.names,
+        .destructure_tag = @backingInt(StmtKind.Destructure),
+        .evaluate_tag = @backingInt(StmtKind.Evaluate),
+        .constant_tag = @backingInt(StmtKind.Constant),
+        .store_get_tag = @backingInt(ExprKind.StoreGet),
+        .call_tag = @backingInt(ExprKind.Call),
+        .expr_kinds = std.mem.sliceAsBytes(exprs.kinds),
+        .expr_lhs = exprs.lhs,
+        .expr_extra = exprs.extra,
+        .fn_callee_starts = edges.starts,
+        .fn_callee_counts = edges.counts,
+        .fn_callee_ids = edges.ids,
+        .fn_has_stores_or_contracts = flags,
+        .fn_externals = fns.externals,
+        .ext_io = fns.external.io,
+        .ext_proc = fns.external.process,
     };
 }
 
@@ -347,17 +320,26 @@ pub fn initRequest(state: *State, prog: zx.ir.Program, edges: anytype, check_ref
     const fns, const exprs, const tid = .{ state.functions.view(), prog.expressions, @backingInt(prog.output_type) };
 
     return .{
-        .check_ref_kind = check_ref, .output_type = tid, .output_kind = state.types.items.kinds.items[tid],
+        .check_ref_kind = check_ref,
+        .output_type = tid,
+        .output_kind = state.types.items.kinds.items[tid],
         .has_stores_or_contracts = prog.stores.count() != 0 or prog.contracts.kinds.len != 0,
-        .expr_kinds = std.mem.sliceAsBytes(exprs.kinds), .expr_lhs = exprs.lhs, .expr_extra = exprs.extra, .call_tag = @intFromEnum(ExprKind.Call),
-        .fn_callee_starts = edges.starts, .fn_callee_counts = edges.counts, .fn_callee_ids = edges.ids,
-        .fn_externals = fns.externals, .ext_io = fns.external.io, .ext_proc = fns.external.process,
+        .expr_kinds = std.mem.sliceAsBytes(exprs.kinds),
+        .expr_lhs = exprs.lhs,
+        .expr_extra = exprs.extra,
+        .call_tag = @backingInt(ExprKind.Call),
+        .fn_callee_starts = edges.starts,
+        .fn_callee_counts = edges.counts,
+        .fn_callee_ids = edges.ids,
+        .fn_externals = fns.externals,
+        .ext_io = fns.external.io,
+        .ext_proc = fns.external.process,
     };
 }
 
 fn checkType(temp: std.mem.Allocator, view: zx.ir.TypeTable, tid: zx.ir.TypeId, mode: enum(u8) { disallowed_value, map_key, comparable_dep }) State.Error!bool {
     const res = init_rule.executeCanonical(temp, .{ .CheckType = .{
-        .mode = @intFromEnum(mode),
+        .mode = @backingInt(mode),
         .type_id = @backingInt(tid),
         .kinds = view.kinds,
         .first = view.first,

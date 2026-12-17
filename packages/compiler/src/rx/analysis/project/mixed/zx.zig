@@ -894,10 +894,18 @@ pub const Callees = struct {
                         }
 
                         if (try specializeOne(state, .{
-                            .owner = state.graph.modules.items(.path)[owner], .row = call_row, .root_fn_id = @backingInt(bound_ids[call_row]),
-                            .next_fn_id = @intCast(state.functions.count()), .fn_count = ext_flags.len, .fn_is_external = ext_flags,
-                            .fn_callee_starts = edges.starts, .fn_callee_counts = edges.counts, .fn_callee_ids = edges.ids,
-                            .fn_store_starts = fs.starts, .fn_store_counts = fs.counts, .fn_store_paths = fs.paths,
+                            .owner = state.graph.modules.items(.path)[owner],
+                            .row = call_row,
+                            .root_fn_id = @backingInt(bound_ids[call_row]),
+                            .next_fn_id = @intCast(state.functions.count()),
+                            .fn_count = ext_flags.len,
+                            .fn_is_external = ext_flags,
+                            .fn_callee_starts = edges.starts,
+                            .fn_callee_counts = edges.counts,
+                            .fn_callee_ids = edges.ids,
+                            .fn_store_starts = fs.starts,
+                            .fn_store_counts = fs.counts,
+                            .fn_store_paths = fs.paths,
                         })) |cloned| out_ids[call_row] = @fromBackingInt(cloned);
                     }
 
@@ -960,62 +968,65 @@ pub const Callees = struct {
             request.reply = reply;
         }
     }
+
+    const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
+    const SimpleFnRequest = @FieldType(op_rule.ValueInput, "BuildSimpleFnIr");
+
+    fn linkSimpleFn(
+        temp: std.mem.Allocator,
+        state: *State,
+        file_name: []const u8,
+        input_type: zx.ir.TypeId,
+        output_type: zx.ir.TypeId,
+        store_mode: zx.ir.StoreMode,
+        stores: zx.ir.StoreTable,
+        simple_req: SimpleFnRequest,
+    ) State.Error!u32 {
+        const ir_res = (op_rule.executeCanonical(temp, .{ .BuildSimpleFnIr = simple_req }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
+            else => unreachable,
+        }).BuildSimpleFnIr;
+
+        var loaded: frontend.project.artifact.source_link.Loaded = undefined;
+
+        try @import("effect_hooks.zig").linkSyntheticProgramPub(
+            temp,
+            state,
+            file_name,
+            input_type,
+            output_type,
+            store_mode,
+            stores,
+            &.{},
+            &.{},
+            ir_res,
+            .{ .value = loaded.destination() },
+        );
+
+        return loaded.function.?;
+    }
     fn compileDispatch(state: *State, dispatch: Loading.DispatchTarget) State.Error!u32 {
         const alloc = state.allocator;
+        const temp = state.scratch.allocator();
         const void_type = frontend.types.scalarId(.void);
+        const void_id = @backingInt(void_type);
 
         if (dispatch.provider_type) |ptype| {
             const type_key = @backingInt(ptype);
 
             if (state.provider_identity_fns.get(type_key)) |cached| return cached;
 
-            var exprs: zx.ir.ExpressionStorage = .{};
-            const span: @FieldType(zx.ir.Expression, "span") = .{ .start = 0, .end = 0 };
+            const fn_name = try std.fmt.allocPrint(alloc, "__zx_provider_id_{d}", .{state.functions.count()});
 
-            const ref_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{
-                .type_id = ptype,
-                .span = span,
-                .value = .{ .reference = @fromBackingInt(@intCast(0)) },
-            }));
-
-            const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{
-                .name = "in",
-                .type_id = ptype,
-                .span = span,
-                .ownership = .copy,
-            }});
-
-            const fn_id: u32 = @intCast(state.functions.count());
-            const fn_name = try std.fmt.allocPrint(alloc, "__zx_provider_id_{d}", .{fn_id});
-            const body = try zx.ir.ControlBody.fromValues(alloc, &.{.{ .result = ref_expr }});
-
-            const dummy_prog: zx.ir.Program = .{
-                .file_name = fn_name,
-                .types = state.types.items.view(),
-                .input_type = ptype,
-                .output_type = ptype,
-                .symbols = symbols,
-                .expressions = exprs.view(),
-                .body = body,
-                .functions = state.functions.view(),
-                .native_modules = state.native_modules.view(),
-            };
-
-            var reporter: zx.Reporter = .{};
-
-            const ownership = frontend.analyzeOwnership(alloc, dummy_prog, &reporter) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => return error.InvalidSourceGraph,
-            };
-
-            try state.functions.append(alloc, .{
-                .file_name = fn_name,
-                .input_type = ptype,
-                .output_type = ptype,
-                .output_ownership = ownership,
-                .symbols = symbols,
-                .expressions = exprs.view(),
-                .body = body,
+            const fn_id = try linkSimpleFn(temp, state, fn_name, ptype, ptype, .transaction, .{}, .{
+                .kind = .ProviderIdentity,
+                .void_type = void_id,
+                .input_type = type_key,
+                .slice_type = 0,
+                .reducer_fn_id = 0,
+                .reducer_input_type = 0,
+                .has_payload = false,
             });
 
             try state.provider_identity_fns.put(alloc, type_key, fn_id);
@@ -1023,51 +1034,42 @@ pub const Callees = struct {
             return fn_id;
         }
 
+        const noop: SimpleFnRequest = .{
+            .kind = .UnitNoop,
+            .void_type = void_id,
+            .input_type = void_id,
+            .slice_type = 0,
+            .reducer_fn_id = 0,
+            .reducer_input_type = 0,
+            .has_payload = false,
+        };
+
         if (dispatch.tx_op != .none) {
             const has_store = dispatch.slice_identity.len > 0;
             const handle: []const u8 = if (dispatch.tx_op == .begin) "__zx_tx_begin" else "__zx_tx_commit";
-            const fn_id = state.functions.count();
-            const fn_name = try std.fmt.allocPrint(alloc, "{s}_{d}", .{ handle, fn_id });
-            var exprs: zx.ir.ExpressionStorage = .{};
-
-            const unit_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{
-                .type_id = void_type,
-                .span = .{ .start = 0, .end = 0 },
-                .value = .unit,
-            }));
+            const fn_name = try std.fmt.allocPrint(alloc, "{s}_{d}", .{ handle, state.functions.count() });
 
             const store_table: zx.ir.StoreTable = if (has_store) .{
-                .paths = try alloc.dupe([]const u8, &.{dispatch.slice_identity}),
-                .handles = try alloc.dupe([]const u8, &.{handle}),
-                .types = try alloc.dupe(u32, &.{@backingInt(dispatch.slice_type)}),
-                .readable = try alloc.dupe(bool, &.{false}),
-                .writable = try alloc.dupe(bool, &.{true}),
+                .paths = &.{dispatch.slice_identity},
+                .handles = &.{handle},
+                .types = &.{@backingInt(dispatch.slice_type)},
+                .readable = &.{false},
+                .writable = &.{true},
             } else .{};
 
-            const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{
-                .name = "in",
-                .type_id = void_type,
-                .span = .{ .start = 0, .end = 0 },
-                .ownership = .copy,
-            }});
-
-            try state.functions.append(alloc, .{
-                .file_name = fn_name,
-                .input_type = void_type,
-                .output_type = void_type,
-                .output_ownership = .copy,
-                .store_mode = if (has_store) .transaction else .orchestration,
-                .symbols = symbols,
-                .expressions = exprs.view(),
-                .body = try zx.ir.ControlBody.fromValues(alloc, &.{.{ .result = unit_expr }}),
-                .stores = store_table,
-            });
-
-            return @intCast(fn_id);
+            return linkSimpleFn(
+                temp,
+                state,
+                fn_name,
+                void_type,
+                void_type,
+                if (has_store) .transaction else .orchestration,
+                store_table,
+                noop,
+            );
         }
 
         if (dispatch.emit_event) |ev_name| {
-            const temp = state.scratch.allocator();
             const key = try std.fmt.allocPrint(temp, "event::{s}", .{ev_name});
 
             if (state.listener_dispatchers.get(key)) |disp| {
@@ -1076,20 +1078,8 @@ pub const Callees = struct {
 
             if (state.context_default_fns.get("__zx_emit_noop")) |cached| return cached;
 
-            var exprs: zx.ir.ExpressionStorage = .{};
-            const unit_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = void_type, .span = .{ .start = 0, .end = 0 }, .value = .unit }));
-            const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{ .name = "in", .type_id = void_type, .span = .{ .start = 0, .end = 0 }, .ownership = .copy }});
-            const fn_id: u32 = @intCast(state.functions.count());
-
-            try state.functions.append(alloc, .{
-                .file_name = try std.fmt.allocPrint(alloc, "__zx_emit_noop_{d}", .{fn_id}),
-                .input_type = void_type,
-                .output_type = void_type,
-                .output_ownership = .copy,
-                .symbols = symbols,
-                .expressions = exprs.view(),
-                .body = try zx.ir.ControlBody.fromValues(alloc, &.{.{ .result = unit_expr }}),
-            });
+            const fn_name = try std.fmt.allocPrint(alloc, "__zx_emit_noop_{d}", .{state.functions.count()});
+            const fn_id = try linkSimpleFn(temp, state, fn_name, void_type, void_type, .transaction, .{}, noop);
 
             try state.context_default_fns.put(alloc, "__zx_emit_noop", fn_id);
 
@@ -1106,49 +1096,27 @@ pub const Callees = struct {
         try state.functions.append(alloc, red_fn);
 
         const wrapper_in_type = reducer.payload_type orelse void_type;
-        const span: @FieldType(zx.ir.Expression, "span") = .{ .start = 0, .end = 0 };
-        var exprs: zx.ir.ExpressionStorage = .{};
-        const sg_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = dispatch.slice_type, .span = span, .value = .{ .store_get = 0 } }));
-
-        const arg_expr: zx.ir.ExprId = if (reducer.payload_type != null) blk: {
-            const var_0: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = wrapper_in_type, .span = span, .value = .{ .reference = @fromBackingInt(@intCast(0)) } }));
-
-            break :blk @fromBackingInt(try exprs.append(alloc, .{ .type_id = red.input_type, .span = span, .value = .{ .tuple = &.{ sg_expr, var_0 } } }));
-        } else if (@backingInt(red.input_type) != @backingInt(dispatch.slice_type))
-            @fromBackingInt(try exprs.append(alloc, .{ .type_id = red.input_type, .span = span, .value = .{ .tuple = &.{sg_expr} } }))
-
-        else
-            sg_expr;
-
-        const call_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = dispatch.slice_type, .span = span, .value = .{ .call = .{ .function = @fromBackingInt(@as(u32, @intCast(red_id))), .argument = arg_expr } } }));
-        const unit_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = void_type, .span = span, .value = .unit }));
-        const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{ .name = "in", .type_id = wrapper_in_type, .span = span, .ownership = .copy }});
 
         const store_table: zx.ir.StoreTable = .{
-            .paths = try alloc.dupe([]const u8, &.{dispatch.slice_identity}),
-            .handles = try alloc.dupe([]const u8, &.{"__zx_apply_dispatch"}),
-            .types = try alloc.dupe(u32, &.{@backingInt(dispatch.slice_type)}),
-            .readable = try alloc.dupe(bool, &.{true}),
-            .writable = try alloc.dupe(bool, &.{true}),
+            .paths = &.{dispatch.slice_identity},
+            .handles = &.{"__zx_apply_dispatch"},
+            .types = &.{@backingInt(dispatch.slice_type)},
+            .readable = &.{true},
+            .writable = &.{true},
         };
 
         const fn_name = try std.fmt.allocPrint(alloc, "{s}::{s}", .{ red.file_name, reducer.name });
-        const fn_id = state.functions.count();
 
-        try state.functions.append(alloc, .{
-            .file_name = fn_name,
-            .input_type = wrapper_in_type,
-            .output_type = void_type,
-            .output_ownership = .copy,
-            .store_mode = .transaction,
-            .symbols = symbols,
-            .expressions = exprs.view(),
-            .body = try zx.ir.ControlBody.fromValues(alloc, &.{ .{ .store_set = .{ .slot = 0, .value = call_expr } }, .{ .result = unit_expr } }),
-            .stores = store_table,
+        const inner_id = try linkSimpleFn(temp, state, fn_name, wrapper_in_type, void_type, .transaction, store_table, .{
+            .kind = .ReducerDispatch,
+            .void_type = void_id,
+            .input_type = @backingInt(wrapper_in_type),
+            .slice_type = @backingInt(dispatch.slice_type),
+            .reducer_fn_id = @intCast(red_id),
+            .reducer_input_type = @backingInt(red.input_type),
+            .has_payload = reducer.payload_type != null,
         });
 
-        const inner_id: u32 = @intCast(fn_id);
-        const temp = state.scratch.allocator();
         const act_key = try std.fmt.allocPrint(temp, "action::{s}::{s}", .{ dispatch.slice_identity, reducer.name });
 
         if (state.listener_dispatchers.get(act_key)) |disp| {
@@ -1169,7 +1137,6 @@ pub const Callees = struct {
     ) State.Error!u32 {
         const void_type = frontend.types.scalarId(.void);
         const union_stores = try @import("effect_hooks.zig").buildUnionStoresPub(alloc, inner_stores, disp.stores);
-        const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
         var slots_flat: std.ArrayList(u32) = .empty;
 
         try slots_flat.appendSlice(temp, union_stores.inner_slots);
