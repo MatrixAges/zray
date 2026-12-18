@@ -117,8 +117,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
             var constant = imported.constant_exports[@intCast(row.index)];
 
             constant.name = try allocator.dupe(u8, row.name);
-
-            if (constant.value == .string) constant.value.string = try allocator.dupe(u8, constant.value.string);
+            constant.value = try constant.value.clone(allocator);
 
             constant_list.appendAssumeCapacity(constant);
         }

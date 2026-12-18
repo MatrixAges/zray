@@ -102,6 +102,7 @@ pub const Constant = struct {
                 .string => .String,
                 .boolean => .Boolean,
                 .enumeration => .EnumValue,
+                .list => .List,
             },
             .integer = switch (constant.value) {
                 .integer, .negative_integer => |magnitude| magnitude,
@@ -112,6 +113,7 @@ pub const Constant = struct {
             .text = if (constant.value == .string) constant.value.string else "",
             .boolean = constant.value == .boolean and constant.value.boolean,
             .enumeration = if (constant.value == .enumeration) constant.value.enumeration else 0,
+            .items = &.{},
         };
     }
 };

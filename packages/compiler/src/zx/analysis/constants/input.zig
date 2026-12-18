@@ -2,15 +2,42 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 
-pub fn view(literal: anytype) ir.ConstantValue {
-    return switch (literal.kind) {
-        .Integer => if (literal.negative) .{ .negative_integer = literal.integer } else .{ .integer = literal.integer },
-        .Float => .{ .float = literal.floating },
-        .String => .{ .string = literal.text },
-        .Boolean => .{ .boolean = literal.boolean },
-        .EnumValue => .{ .enumeration = literal.enumeration },
+fn viewScalar(allocator: ?std.mem.Allocator, item: anytype, comptime dupe_text: bool) std.mem.Allocator.Error!ir.ConstantValue {
+    const kind = item.kind;
+
+    return switch (kind) {
+        .Integer => if (item.negative) .{ .negative_integer = item.integer } else .{ .integer = item.integer },
+        .Float => .{ .float = item.floating },
+        .String => .{ .string = if (dupe_text) try allocator.?.dupe(u8, item.text) else item.text },
+        .Boolean => .{ .boolean = item.boolean },
+        .EnumValue => .{ .enumeration = item.enumeration },
         else => unreachable,
     };
+}
+
+pub fn view(literal: anytype) ir.ConstantValue {
+    return viewScalar(null, literal, false) catch unreachable;
+}
+
+pub fn viewAlloc(allocator: std.mem.Allocator, literal: anytype, comptime dupe_text: bool) std.mem.Allocator.Error!ir.ConstantValue {
+    if (literal.kind != .List) return viewScalar(allocator, literal, dupe_text);
+    if (literal.items.len == 0) return .{ .list = &.{} };
+
+    const items = try allocator.alloc(ir.ConstantValue, literal.items.len);
+    var initialized: usize = 0;
+
+    errdefer {
+        if (dupe_text) for (items[0..initialized]) |item| item.deinit(allocator);
+
+        allocator.free(items);
+    }
+
+    for (literal.items, items) |item, *slot| {
+        slot.* = try viewScalar(allocator, item, dupe_text);
+        initialized += 1;
+    }
+
+    return .{ .list = items };
 }
 
 const fields = .{ .names = "name", .types = "type_id", .values = "value" };

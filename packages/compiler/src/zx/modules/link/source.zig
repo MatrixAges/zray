@@ -201,10 +201,7 @@ fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTabl
             slot.* = .{
                 .name = try allocator.dupe(u8, row.name),
                 .type_id = @fromBackingInt(row.value.type_id),
-                .value = switch (constant_input.view(row.value)) {
-                    .string => |text| .{ .string = try allocator.dupe(u8, text) },
-                    else => |value| value,
-                },
+                .value = try constant_input.viewAlloc(allocator, row.value, true),
             };
         }
 

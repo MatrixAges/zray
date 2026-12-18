@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import readU32 from "core/column_view/u32"
-import { scalar_boolean, scalar_string } from "core/constant/const"
+import borrowScalarList from "core/constant/borrow_list"
+import { scalar_boolean, scalar_list, scalar_string } from "core/constant/const"
 import payloadWord from "core/constant/payload_word"
 import readRowId from "core/named_rows/id"
 import readRowName from "core/named_rows/name"
@@ -12,6 +13,7 @@ import hashMembers from "./hash_members"
 import hashType from "./hash_type"
 
 import type { Table as TypeTable } from "core/type_table/model"
+import type { ReadColumn } from "memory"
 import type {
     Layout as InitializerLayout,
     Side
@@ -94,7 +96,6 @@ export default function (in: Input): Output {
                 row
             })
             const kind = memory.readScalarKind(side.constants.values, row)
-            const payload = memory.borrowScalarPayload(side.constants.values, row)
 
             state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
             state.parts = state.parts.push(raw).value
@@ -105,23 +106,41 @@ export default function (in: Input): Output {
                     depth: 0
                 })
             ).value
-            state.parts = state.parts.push([kind]).value
 
-            if (kind == scalar_string) {
-                const sraw = readBorrowedRowText(payload, 0, false).orEmpty.bytes
-                state.parts = state.parts.push(bytes.encodeU64Le(sraw.length)).value
-                state.parts = state.parts.push(sraw).value
-            } else if (kind == scalar_boolean) {
-                state.parts = state.parts.push([payload[0]]).value
+            if (kind == scalar_list) {
+                const items = borrowScalarList({
+                    source: side.constants.values,
+                    row
+                })
+                const list_head = state.parts
+                    .push([kind]).value
+                    .push(
+                        bytes.encodeU64Le(
+                            items.count
+                        )
+                    ).value
+
+                state.parts = loop({
+                    index: 0,
+                    parts: list_head
+                }, {
+                    while: item_state => item_state.index < items.count,
+                    next: item_state => {
+                        item_state.parts = hashScalarValue(
+                            item_state.parts,
+                            items,
+                            item_state.index
+                        )
+                        item_state.index += 1
+                    },
+                    return: item_state => item_state.parts
+                })
             } else {
-                state.parts = state.parts.push(
-                    bytes.encodeU64Le(
-                        payloadWord({
-                            payload,
-                            kind
-                        })
-                    )
-                ).value
+                state.parts = hashScalarValue(
+                    state.parts,
+                    side.constants.values,
+                    row
+                )
             }
 
             state.row += 1
@@ -190,5 +209,32 @@ export default function (in: Input): Output {
             functions,
             fid: fn_id
         })
+    ).value
+}
+
+function hashScalarValue(parts: u8[][], values: ReadColumn, row: u64): u8[][] {
+    const kind = memory.readScalarKind(values, row)
+    const payload = memory.borrowScalarPayload(values, row)
+    const with_kind = parts.push([kind]).value
+
+    if (kind == scalar_string) {
+        const sraw = readBorrowedRowText(payload, 0, false).orEmpty.bytes
+
+        return with_kind
+            .push(bytes.encodeU64Le(sraw.length)).value
+            .push(sraw).value
+    }
+
+    if (kind == scalar_boolean) {
+        return with_kind.push([payload[0]]).value
+    }
+
+    return with_kind.push(
+        bytes.encodeU64Le(
+            payloadWord({
+                payload,
+                kind
+            })
+        )
     ).value
 }

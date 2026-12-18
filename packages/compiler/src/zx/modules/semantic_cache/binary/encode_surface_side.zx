@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import integer from "std:integer"
 
 import encodeExprKind from "./encode_expr_kind"
 import writeOptStrings from "./write_opt_strings"
@@ -33,6 +34,64 @@ export default function (in: Input): Output {
     const c_texts = in.constants.map(c => c.value.text).value
     const c_bools = in.constants.map(c => (c.value.boolean ? one : zero)).value
     const c_enums = in.constants.map(c => c.value.enumeration).value
+
+    const c_item_counts = in.constants.map(
+        c => integer.narrow(c.value.items.length)
+    ).value
+
+    const empty_u8: u8[] = []
+    const empty_u32: u32[] = []
+    const empty_u64: u64[] = []
+    const empty_str: string[] = []
+
+    const flat_items = loop({
+        row: 0,
+        kinds: empty_u8,
+        neg: empty_u8,
+        ints: empty_u64,
+        floats: empty_u64,
+        bools: empty_u8,
+        enums: empty_u32,
+        texts: empty_str
+    }, {
+        while: outer => outer.row < in.constants.length,
+        next: outer => {
+            const items = in.constants[outer.row].value.items
+            const inner = loop({
+                idx: 0,
+                kinds: outer.kinds,
+                neg: outer.neg,
+                ints: outer.ints,
+                floats: outer.floats,
+                bools: outer.bools,
+                enums: outer.enums,
+                texts: outer.texts
+            }, {
+                while: s => s.idx < items.length,
+                next: s => {
+                    const item = items[s.idx]
+
+                    s.kinds = s.kinds.push(encodeExprKind(item.kind)).value
+                    s.neg = s.neg.push(item.negative ? one : zero).value
+                    s.ints = s.ints.push(item.integer).value
+                    s.floats = s.floats.push(item.floating.bits).value
+                    s.bools = s.bools.push(item.boolean ? one : zero).value
+                    s.enums = s.enums.push(item.enumeration).value
+                    s.texts = s.texts.push(item.text).value
+                    s.idx += 1
+                }
+            })
+
+            outer.kinds = inner.kinds
+            outer.neg = inner.neg
+            outer.ints = inner.ints
+            outer.floats = inner.floats
+            outer.bools = inner.bools
+            outer.enums = inner.enums
+            outer.texts = inner.texts
+            outer.row += 1
+        }
+    })
 
     const c1 = writeStrings({
         into: {
@@ -89,6 +148,40 @@ export default function (in: Input): Output {
         values: c_texts
     })
 
+    const c3_items = writeStrings({
+        into: {
+            meta: c3.meta,
+            strings: c3.strings,
+            cols: c3.cols
+                .push(bytes.encodeU32sLe(c_item_counts)).value
+                .push(
+                    flat_items.kinds
+                ).value
+                .push(
+                    flat_items.neg
+                ).value
+                .push(
+                    bytes.encodeU64sLe(
+                        flat_items.ints
+                    )
+                ).value
+                .push(
+                    bytes.encodeU64sLe(
+                        flat_items.floats
+                    )
+                ).value
+                .push(
+                    flat_items.bools
+                ).value
+                .push(
+                    bytes.encodeU32sLe(
+                        flat_items.enums
+                    )
+                ).value
+        },
+        values: flat_items.texts
+    })
+
     const m_intrinsics: u8[] = in.members.map(
         m => m.intrinsic.isNull ? zero : one
     ).value
@@ -97,9 +190,9 @@ export default function (in: Input): Output {
 
     const c4 = writeStrings({
         into: {
-            meta: c3.meta,
-            strings: c3.strings,
-            cols: c3.cols.push(m_intrinsics).value.push(m_intr_vals).value
+            meta: c3_items.meta,
+            strings: c3_items.strings,
+            cols: c3_items.cols.push(m_intrinsics).value.push(m_intr_vals).value
         },
         values: in.members.map(m => m.name).value
     })

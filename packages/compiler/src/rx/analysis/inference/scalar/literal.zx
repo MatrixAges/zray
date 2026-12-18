@@ -1,4 +1,10 @@
-import { ascii_dot, ascii_lower_e, ascii_upper_e } from "core/ascii/const"
+import {
+    ascii_dot,
+    ascii_lower_e,
+    ascii_lower_x,
+    ascii_upper_e
+} from "core/ascii/const"
+import { ascii_digit_first } from "core/const"
 import { scalar_f64, scalar_i64, scalar_u64 } from "core/type_table/const"
 
 import domain from "./domain"
@@ -15,7 +21,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const floating = in.text.some(
+    const is_hex = match {
+        in.text.length < 2 => false,
+        in.text[0] != ascii_digit_first => false,
+        _ => in.text[1] == ascii_lower_x || in.text[1] == 88
+    }
+
+    const floating = !is_hex && in.text.some(
         byte =>
             byte == ascii_dot || byte == ascii_lower_e || byte == ascii_upper_e
     )

@@ -1,6 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import type { Literal } from "core/constant/model"
+import type { Literal, ScalarLiteral } from "core/constant/model"
 
 export type Input = {
     left: Literal,
@@ -13,6 +13,38 @@ export default function (in: Input): Output {
     const left = in.left
     const right = in.right
 
+    if (left.kind != right.kind) {
+        return false
+    }
+
+    if (left.kind != ExpressionKind.List) {
+        return scalarEqual(
+            left.omit("type_id", "items"),
+            right.omit("type_id", "items")
+        )
+    }
+
+    if (left.items.length != right.items.length) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        same: true
+    }, {
+        while: state => state.same && state.index < left.items.length,
+        next: state => {
+            state.same = scalarEqual(
+                left.items[state.index],
+                right.items[state.index]
+            )
+            state.index += 1
+        },
+        return: state => state.same
+    })
+}
+
+function scalarEqual(left: ScalarLiteral, right: ScalarLiteral): bool {
     if (left.kind != right.kind) {
         return false
     }

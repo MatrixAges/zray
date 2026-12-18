@@ -1,0 +1,71 @@
+import {
+    scalar_boolean,
+    scalar_enumeration,
+    scalar_float,
+    scalar_integer,
+    scalar_negative_integer,
+    scalar_string
+} from "core/constant/const"
+import payloadWord from "core/constant/payload_word"
+import memory from "memory"
+import { readBorrowedRowText } from "memory/columns"
+
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Table } from "core/type_table/model"
+import type { ReadColumn } from "memory"
+import type { Literal } from "../../literals"
+
+export type Input = {
+    source: ReadColumn,
+    row: u64,
+    type_id: u32,
+    types: Table.Pick("first", "names")
+}
+
+export type Output = Literal
+
+export default function (in: Input): Output {
+    const { source, row, type_id, types } = in
+
+    const kind = memory.readScalarKind(source, row)
+    const payload = memory.borrowScalarPayload(source, row)
+
+    const word = match kind {
+        scalar_float => 0,
+        scalar_string => 0,
+        _ => payloadWord({
+            payload,
+            kind
+        })
+    }
+
+    const text = match kind {
+        scalar_string =>
+            readBorrowedRowText(payload, 0, false).orEmpty.bytes,
+        scalar_enumeration => types
+            .names[types.first[type_id] + word].bytes,
+        _ => []
+    }
+
+    return {
+        kind: match kind {
+            scalar_integer => ExpressionsKind.Integer,
+            scalar_negative_integer => ExpressionsKind.Integer,
+            scalar_float => ExpressionsKind.Float,
+            scalar_string => ExpressionsKind.String,
+            scalar_boolean => ExpressionsKind.Boolean,
+            _ => ExpressionsKind.EnumLiteral
+        },
+        integer: word,
+        float: match kind {
+            scalar_float => memory.readScalarFloat(source, row).bits,
+            _ => 0
+        },
+        text,
+        boolean: word.isNotZero,
+        negative: kind == scalar_negative_integer,
+        cast: false,
+        valid: true
+    }
+}

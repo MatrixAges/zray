@@ -18,18 +18,43 @@ pub const Owned = struct {
 
         return types;
     }
-    pub fn takeConstants(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]ir.Constant {
-        const constants = allocator.alloc(ir.Constant, rows.len) catch |err| {
-            for (rows) |row| {
-                allocator.free(row.name);
+    fn freePublishedLiteral(allocator: std.mem.Allocator, row: anytype) void {
+        allocator.free(row.name);
 
-                if (row.value.kind == .String) allocator.free(row.value.text);
-            }
+        const kind = row.value.kind;
+
+        switch (kind) {
+            .String => allocator.free(row.value.text),
+            .List => for (row.value.items) |item| {
+                if (item.kind == .String) allocator.free(item.text);
+            },
+            else => {},
+        }
+    }
+    pub fn takeConstants(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]ir.Constant {
+        var initialized: usize = 0;
+
+        const constants = allocator.alloc(ir.Constant, rows.len) catch |err| {
+            for (rows) |row| freePublishedLiteral(allocator, row);
 
             return err;
         };
 
-        for (constants, rows) |*slot, row| slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.value.type_id), .value = constant_value.view(row.value) };
+        errdefer {
+            for (constants[0..initialized]) |row| {
+                allocator.free(row.name);
+                row.value.deinit(allocator);
+            }
+
+            allocator.free(constants);
+
+            for (rows[initialized..]) |row| freePublishedLiteral(allocator, row);
+        }
+
+        for (constants, rows) |*slot, row| {
+            slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.value.type_id), .value = try constant_value.viewAlloc(allocator, row.value, false) };
+            initialized += 1;
+        }
 
         return constants;
     }

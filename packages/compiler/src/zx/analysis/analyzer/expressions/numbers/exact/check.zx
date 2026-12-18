@@ -1,3 +1,6 @@
+import { ascii_lower_x } from "core/ascii/const"
+import { ascii_digit_first, decimal_radix, hexadecimal_radix } from "core/const"
+
 import accumulate from "./accumulate"
 import bits from "./bits"
 
@@ -9,25 +12,35 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
+    const is_hex = match {
+        in.bytes.length < 2 => false,
+        in.bytes[0] != ascii_digit_first => false,
+        _ => in.bytes[1] == ascii_lower_x || in.bytes[1] == 88
+    }
+
+    const radix = is_hex ? hexadecimal_radix : decimal_radix
     const limbs: u64[] = []
 
     const result = loop({
         bytes: in.bytes,
         limbs,
-        index: 0,
+        index: is_hex ? 2 : 0,
+        hex: is_hex,
+        radix,
         invalid: false
     }, {
         while: current => !current.invalid && current.index < current.bytes.length,
         next: current => {
             const byte = current.bytes[current.index]
+            const decoded = decodeDigit(byte, current.hex)
 
-            if (byte < '0' || byte > '9') {
+            if (decoded >= current.radix) {
                 current.invalid = true
             } else {
-                const digit_u64: u64 = byte
                 const next = accumulate({
                     limbs: current.limbs,
-                    digit: digit_u64 - 48
+                    digit: decoded,
+                    radix: current.radix
                 })
 
                 current.limbs = next.limbs
@@ -51,5 +64,21 @@ export default function (in: Input): Output {
             in.precision =>
             "integer literal cannot be represented exactly by its floating-point type",
         _ => ""
+    }
+}
+
+function decodeDigit(byte: u8, hex: bool): u64 {
+    if (byte >= '0' && byte <= '9') {
+        return byte - '0'
+    }
+
+    if (!hex) {
+        return hexadecimal_radix
+    }
+
+    return match byte {
+        'a'..'f' => byte - 'a' + 10,
+        'A'..'F' => byte - 'A' + 10,
+        _ => hexadecimal_radix
     }
 }

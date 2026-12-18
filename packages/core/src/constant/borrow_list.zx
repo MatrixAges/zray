@@ -1,0 +1,22 @@
+import memory from "memory"
+
+import type { ReadColumn } from "memory"
+
+export type Input = {
+    source: ReadColumn,
+    row: u64
+}
+
+export type Output = ReadColumn
+
+export default function (in: Input): Output {
+    const bytes = memory.borrowScalarListBytes(in.source, in.row)
+    const stride = memory.scalarStride()
+
+    return {
+        bytes,
+        count: stride.isZero ? 0 : bytes.length / stride,
+        offset: 0,
+        stride
+    }
+}

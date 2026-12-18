@@ -1,13 +1,15 @@
 import {
     ascii_dot,
     ascii_lower_e,
+    ascii_lower_x,
     ascii_minus,
     ascii_plus,
     ascii_upper_e
 } from "core/ascii/const"
-import { ascii_underscore } from "core/const"
+import { ascii_digit_first, ascii_underscore } from "core/const"
 
 import isDigit from "./is_digit"
+import isHexDigit from "./is_hex_digit"
 import { Phase } from "./number_state"
 
 import type { State } from "./number_state"
@@ -29,6 +31,57 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.state.phase == Phase.HexPrefix) {
+        if (isHexDigit(in.byte)) {
+            return {
+                ...in.state,
+                end: in.state.end + 1,
+                phase: Phase.HexDigits,
+                last_byte: in.byte
+            }
+        }
+
+        if (in.byte == ascii_underscore) {
+            return {
+                ...in.state,
+                end: in.state.end + 1,
+                phase: Phase.HexDigits,
+                last_byte: in.byte,
+                separators_valid: false
+            }
+        }
+
+        return {
+            ...in.state,
+            phase: Phase.Done
+        }
+    }
+
+    if (in.state.phase == Phase.HexDigits) {
+        if (isHexDigit(in.byte)) {
+            return {
+                ...in.state,
+                end: in.state.end + 1,
+                last_byte: in.byte
+            }
+        }
+
+        if (in.byte == ascii_underscore) {
+            return {
+                ...in.state,
+                end: in.state.end + 1,
+                last_byte: in.byte,
+                separators_valid:
+                    in.state.separators_valid && in.state.last_byte != ascii_underscore
+            }
+        }
+
+        return {
+            ...in.state,
+            phase: Phase.Done
+        }
+    }
+
     if (in.state.phase == Phase.FractionStart) {
         if (isDigit(in.byte)) {
             return {
@@ -44,6 +97,22 @@ export default function (in: Input): Output {
         return {
             ...in.state,
             phase: Phase.Done
+        }
+    }
+
+    const is_zero_prefix =
+        in.state.phase == Phase.Integer &&
+        in.state.end == 1 &&
+        in.state.last_byte == ascii_digit_first
+
+    const is_hex_marker = in.byte == ascii_lower_x || in.byte == 88
+
+    if (is_zero_prefix && is_hex_marker) {
+        return {
+            ...in.state,
+            end: in.state.end + 1,
+            phase: Phase.HexPrefix,
+            last_byte: in.byte
         }
     }
 

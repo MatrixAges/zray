@@ -1,18 +1,13 @@
 import readU32 from "core/column_view/u32"
-import {
-    scalar_boolean,
-    scalar_enumeration,
-    scalar_float,
-    scalar_integer,
-    scalar_negative_integer,
-    scalar_string
-} from "core/constant/const"
-import payloadWord from "core/constant/payload_word"
+import borrowScalarList from "core/constant/borrow_list"
+import { scalar_list } from "core/constant/const"
 import memory from "memory"
-import { readBorrowedRowText } from "memory/columns"
 
 import { ExpressionsKind } from "@/printer/model"
 
+import readScalar from "./read_scalar"
+
+import type { Literal } from "../../literals"
 import type { Cursor as Input, Item as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -24,48 +19,66 @@ export default function (in: Input): Output {
         row
     })
 
+    const name = memory.readTextColumn(rows.names, row, false).orEmpty.bytes
     const kind = memory.readScalarKind(rows.values, row)
-    const payload = memory.borrowScalarPayload(rows.values, row)
 
-    const word = match kind {
-        scalar_float => 0,
-        scalar_string => 0,
-        _ => payloadWord({
-            payload,
-            kind
+    if (kind == scalar_list) {
+        const elem_type = types.first[type_id]
+
+        const list_col = borrowScalarList({
+            source: rows.values,
+            row
         })
-    }
 
-    const text = match kind {
-        scalar_string =>
-            readBorrowedRowText(payload, 0, false).orEmpty.bytes,
-        scalar_enumeration => types
-            .names[types.first[type_id] + word].bytes,
-        _ => []
+        const empty_literal: Literal = {
+            kind: ExpressionsKind.Integer,
+            integer: 0,
+            float: 0,
+            text: [],
+            boolean: false,
+            negative: false,
+            cast: false,
+            valid: false
+        }
+
+        const decoded: Literal[] = []
+
+        const items = loop({
+            index: 0,
+            decoded
+        }, {
+            while: state => state.index < list_col.count,
+            next: state => {
+                state.decoded = state.decoded.push(readScalar({
+                    source: list_col,
+                    row: state.index,
+                    type_id: elem_type,
+                    types
+                })).value
+                state.index += 1
+            },
+            return: state => state.decoded
+        })
+
+        return {
+            name,
+            type_id,
+            elem_type,
+            literal: empty_literal,
+            items
+        }
     }
 
     return {
-        name: memory.readTextColumn(rows.names, row, false).orEmpty.bytes,
+        name,
         type_id,
-        literal: {
-            kind: match kind {
-                scalar_integer => ExpressionsKind.Integer,
-                scalar_negative_integer => ExpressionsKind.Integer,
-                scalar_float => ExpressionsKind.Float,
-                scalar_string => ExpressionsKind.String,
-                scalar_boolean => ExpressionsKind.Boolean,
-                _ => ExpressionsKind.EnumLiteral
-            },
-            integer: word,
-            float: match kind {
-                scalar_float => memory.readScalarFloat(rows.values, row).bits,
-                _ => 0
-            },
-            text,
-            boolean: word.isNotZero,
-            negative: kind == scalar_negative_integer,
-            cast: false,
-            valid: true
-        }
+        elem_type: 0,
+        literal: readScalar({
+            source: rows.values,
+            row,
+            type_id,
+            types
+        }),
+        items: null
     }
 }

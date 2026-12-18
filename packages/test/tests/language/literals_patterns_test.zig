@@ -684,3 +684,574 @@ test "negative diagnostics for C2 literals, coercion, and range patterns" {
     try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match { 1..5 => 1, _ => 0 } }\n", "type_mismatch", "match subject");
     try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output { const x = 1..5\n\n return x }\n", null, "");
 }
+
+fn expectProjectCompileError(
+    allocator: std.mem.Allocator,
+    sources: []const compiler.project.Source,
+    expected_tag: ?[]const u8,
+) !void {
+    var result = try compiler.analyzeProject(allocator, sources, .{ .entry = "main.zx" });
+
+    defer result.deinit();
+
+    switch (result.value) {
+        .ir => {
+            std.debug.print("expected project compile error, but compiled cleanly\n", .{});
+
+            return error.TestExpectedCompileError;
+        },
+        .diagnostic => |issue| {
+            if (expected_tag) |tag| {
+                if (!std.mem.eql(u8, @tagName(issue.code), tag)) {
+                    std.debug.print("diagnostic code mismatch: expected '{s}', got '{s}' ({s})\n", .{
+                        tag,
+                        @tagName(issue.code),
+                        issue.message,
+                    });
+
+                    return error.TestUnexpectedDiagnosticCode;
+                }
+            }
+        },
+    }
+}
+
+test "hexadecimal literals: widths, signs, floats, methods, and RX props" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export const hex_const: u32 = 0xdead_beef
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = {
+        \\    zero: u64,
+        \\    upper: u8,
+        \\    mixed: u8,
+        \\    dead_beef: u32,
+        \\    max_u64: u64,
+        \\    one_e_plus: u64,
+        \\    one_e: u64,
+        \\    long_zero: u64,
+        \\    min_i32: i32,
+        \\    min_i64: i64,
+        \\    flt32: f32,
+        \\    flt64: f64,
+        \\    is_zero: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const flt32: f32 = 0x10
+        \\    const flt64: f64 = 0x100_0000
+        \\
+        \\    return {
+        \\        zero: 0x0,
+        \\        upper: 0xFF,
+        \\        mixed: 0Xff,
+        \\        dead_beef: hex_const,
+        \\        max_u64: 0xFFFF_FFFF_FFFF_FFFF,
+        \\        one_e_plus: 0x1e + 1,
+        \\        one_e: 0x1e,
+        \\        long_zero: 0x0000_0000_0000_0000_0001,
+        \\        min_i32: -0x8000_0000,
+        \\        min_i64: -0x8000_0000_0000_0000,
+        \\        flt32,
+        \\        flt64,
+        \\        is_zero: 0xff.isZero
+        \\    }
+        \\}
+    ;
+
+    const code = try compileSingle(allocator, source);
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "hex literals runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), {});
+        \\    try std.testing.expectEqual(@as(u64, 0), out.zero);
+        \\    try std.testing.expectEqual(@as(u8, 255), out.upper);
+        \\    try std.testing.expectEqual(@as(u8, 255), out.mixed);
+        \\    try std.testing.expectEqual(@as(u32, 0xdead_beef), out.dead_beef);
+        \\    try std.testing.expectEqual(@as(u64, 0xFFFF_FFFF_FFFF_FFFF), out.max_u64);
+        \\    try std.testing.expectEqual(@as(u64, 31), out.one_e_plus);
+        \\    try std.testing.expectEqual(@as(u64, 30), out.one_e);
+        \\    try std.testing.expectEqual(@as(u64, 1), out.long_zero);
+        \\    try std.testing.expectEqual(@as(i32, -0x8000_0000), out.min_i32);
+        \\    try std.testing.expectEqual(@as(i64, -0x8000_0000_0000_0000), out.min_i64);
+        \\    try std.testing.expectEqual(@as(f32, 16.0), out.flt32);
+        \\    try std.testing.expectEqual(@as(f64, 16777216.0), out.flt64);
+        \\    try std.testing.expect(!out.is_zero);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+
+    const check_zx =
+        \\export type Input = { value: u32 }
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.value ^ 0x0000_ffff
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u32} out={u32} />
+        \\
+        \\    <Call fn="check" in={{ value: 0xdead_beef }} />
+        \\
+        \\    <Return value={$ctx.check + $in} />
+        \\</Module>
+    ;
+
+    const rx_code = try compileRx(allocator, main_rx, &.{
+        .{ .path = "check.zx", .source = check_zx },
+    });
+
+    defer allocator.free(rx_code);
+
+    const rx_runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "rx hex literal prop runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    try std.testing.expectEqual(@as(u32, (0xdead_beef ^ 0x0000_ffff) + 1), try gen.executeIn(arena.allocator(), 1));
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, rx_code, rx_runner);
+}
+
+test "negative diagnostics for hexadecimal literals" {
+    const allocator = std.testing.allocator;
+
+    for ([_][]const u8{ "0x", "0X", "0xG", "0x.5" }) |tok| {
+        const src = try std.fmt.allocPrint(allocator, "export type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output {{ return {s} }}\n", .{tok});
+
+        defer allocator.free(src);
+
+        try expectCompileError(allocator, src, "lexical", "hexadecimal");
+    }
+
+    for ([_][]const u8{ "0x_1", "0x_", "0x0__0", "0x0_", "0_x1" }) |tok| {
+        const src = try std.fmt.allocPrint(allocator, "export type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output {{ return {s} }}\n", .{tok});
+
+        defer allocator.free(src);
+
+        try expectCompileError(allocator, src, "lexical", "digit separators");
+    }
+
+    for ([_][]const u8{ "0x1G", "0x1.5", "00x1", "10x1" }) |tok| {
+        const src = try std.fmt.allocPrint(allocator, "export type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output {{ return {s} }}\n", .{tok});
+
+        defer allocator.free(src);
+
+        try expectCompileError(allocator, src, "syntax", "");
+    }
+
+    try expectCompileError(allocator, "export type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return 0x1_0000_0000_0000_0000 }\n", "type_mismatch", "outside the supported range");
+    try expectCompileError(allocator, "export type Input = void\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return 0x100 }\n", "type_mismatch", "does not fit");
+    try expectCompileError(allocator, "export type Input = void\n\nexport type Output = f64\n\nexport default function (in: Input): Output { return 0x1_0000_0000_0000_0001 }\n", "type_mismatch", "exactly");
+}
+
+test "top-level constant arrays: scalar tables, enums, empty, hex, folded, conditional, alias, barrel, RX, and .rodata" {
+    const allocator = std.testing.allocator;
+
+    const data_zx =
+        \\export enum Color {
+        \\    Red,
+        \\    Green,
+        \\    Blue
+        \\}
+        \\
+        \\export const base_scale: u32 = 4
+        \\
+        \\export const flag_pick: bool = true
+        \\
+        \\export const u8_lut: u8[] = [0x00, 0x11, 0x22, 0xff]
+        \\
+        \\export const u16_lut: u16[] = [0x0100, 0xffff]
+        \\
+        \\export const u32_lut: u32[] = [1 + 2, base_scale * 4]
+        \\
+        \\export const u64_lut: u64[] = [0x10, 0xFFFF_FFFF_FFFF_FFFF]
+        \\
+        \\export const i32_lut: i32[] = [-0x8000_0000, -1, 42]
+        \\
+        \\export const i64_lut: i64[] = [-0x8000_0000_0000_0000, 0x7fff_ffff_ffff_ffff]
+        \\
+        \\export const f32_lut: f32[] = [0x10, 1.5]
+        \\
+        \\export const f64_lut: f64[] = [0x100_0000, -2.25]
+        \\
+        \\export const bool_lut: bool[] = [true, false, true]
+        \\
+        \\export const str_lut: string[] = ["alpha", "beta"]
+        \\
+        \\export const color_lut: Color[] = [Color.Red, Color.Green, Color.Blue]
+        \\
+        \\export const empty_u8: u8[] = []
+        \\
+        \\export const empty_str: string[] = []
+        \\
+        \\export const cond_lut: u8[] = flag_pick ? [1, 2] : [3, 4]
+        \\
+        \\export const match_lut: u8[] = match base_scale {
+        \\    4 => [10, 20],
+        \\    _ => [30, 40],
+        \\}
+        \\
+        \\export const alias_u8: u8[] = u8_lut
+    ;
+
+    const index_zx =
+        \\export {
+        \\    Color,
+        \\    u8_lut,
+        \\    u16_lut,
+        \\    u32_lut,
+        \\    u64_lut,
+        \\    i32_lut,
+        \\    i64_lut,
+        \\    f32_lut,
+        \\    f64_lut,
+        \\    bool_lut,
+        \\    str_lut,
+        \\    color_lut,
+        \\    empty_u8,
+        \\    empty_str,
+        \\    cond_lut,
+        \\    match_lut,
+        \\    alias_u8
+        \\} from "./data"
+    ;
+
+    const main_zx =
+        \\import {
+        \\    Color,
+        \\    u8_lut,
+        \\    u16_lut,
+        \\    u32_lut,
+        \\    u64_lut,
+        \\    i32_lut,
+        \\    i64_lut,
+        \\    f32_lut,
+        \\    f64_lut,
+        \\    bool_lut,
+        \\    str_lut,
+        \\    color_lut,
+        \\    empty_u8,
+        \\    empty_str,
+        \\    cond_lut,
+        \\    match_lut,
+        \\    alias_u8
+        \\} from "./tables"
+        \\
+        \\export type Input = u8
+        \\
+        \\export type Output = {
+        \\    b: u8,
+        \\    alias_b: u8,
+        \\    v16: u16,
+        \\    v32: u32,
+        \\    v64: u64,
+        \\    vi32: i32,
+        \\    vi64: i64,
+        \\    vf32: f32,
+        \\    vf64: f64,
+        \\    vb: bool,
+        \\    vs: string,
+        \\    vc: bool,
+        \\    empty_len: u64,
+        \\    cond_v: u8,
+        \\    match_v: u8
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const idx: u64 = in & 3
+        \\
+        \\    return {
+        \\        b: u8_lut[idx],
+        \\        alias_b: alias_u8[idx],
+        \\        v16: u16_lut[1],
+        \\        v32: u32_lut[1],
+        \\        v64: u64_lut[1],
+        \\        vi32: i32_lut[0],
+        \\        vi64: i64_lut[0],
+        \\        vf32: f32_lut[0],
+        \\        vf64: f64_lut[1],
+        \\        vb: bool_lut[1],
+        \\        vs: str_lut[0],
+        \\        vc: color_lut[2] == Color.Blue,
+        \\        empty_len: empty_u8.length + empty_str.length,
+        \\        cond_v: cond_lut[1],
+        \\        match_v: match_lut[0]
+        \\    }
+        \\}
+    ;
+
+    const code = try compileProject(allocator, &.{
+        .{ .path = "tables/data.zx", .source = data_zx },
+        .{ .path = "tables/index.zx", .source = index_zx },
+        .{ .path = "main.zx", .source = main_zx },
+    });
+
+    defer allocator.free(code);
+
+    // .rodata static slice emission with zero runtime allocation
+    try std.testing.expect(std.mem.indexOf(u8, code, "[_]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "comptime") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "ArrayList") == null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "fromText") == null);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "constant arrays runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), 2);
+        \\    try std.testing.expectEqual(@as(u8, 0x22), out.b);
+        \\    try std.testing.expectEqual(@as(u8, 0x22), out.alias_b);
+        \\    try std.testing.expectEqual(@as(u16, 0xffff), out.v16);
+        \\    try std.testing.expectEqual(@as(u32, 16), out.v32);
+        \\    try std.testing.expectEqual(@as(u64, 0xFFFF_FFFF_FFFF_FFFF), out.v64);
+        \\    try std.testing.expectEqual(@as(i32, -0x8000_0000), out.vi32);
+        \\    try std.testing.expectEqual(@as(i64, -0x8000_0000_0000_0000), out.vi64);
+        \\    try std.testing.expectEqual(@as(f32, 16.0), out.vf32);
+        \\    try std.testing.expectEqual(@as(f64, -2.25), out.vf64);
+        \\    try std.testing.expect(!out.vb);
+        \\    try std.testing.expectEqualStrings("alpha", out.vs);
+        \\    try std.testing.expect(out.vc);
+        \\    try std.testing.expectEqual(@as(u64, 0), out.empty_len);
+        \\    try std.testing.expectEqual(@as(u8, 2), out.cond_v);
+        \\    try std.testing.expectEqual(@as(u8, 10), out.match_v);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+
+    // RX consuming ZX helper backed by imported constant array
+    const lookup_zx =
+        \\import { u8_lut } from "./tables"
+        \\
+        \\export type Input = { idx: u8, bias: u32 }
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    return u8_lut[in.idx & 3] + in.bias
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u8} out={u32} />
+        \\
+        \\    <Call fn="lookup" in={{ idx: $in, bias: 0x0100 }} />
+        \\
+        \\    <Return value={$ctx.lookup} />
+        \\</Module>
+    ;
+
+    const rx_code = try compileRx(allocator, main_rx, &.{
+        .{ .path = "tables/data.zx", .source = data_zx },
+        .{ .path = "tables/index.zx", .source = index_zx },
+        .{ .path = "lookup.zx", .source = lookup_zx },
+    });
+
+    defer allocator.free(rx_code);
+
+    const rx_runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "rx with imported constant array runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    try std.testing.expectEqual(@as(u32, 0x0100 + 0xff), try gen.executeIn(arena.allocator(), 3));
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, rx_code, rx_runner);
+}
+
+test "top-level constant arrays: library publish and decode roundtrip" {
+    const allocator = std.testing.allocator;
+
+    const consts_zx =
+        \\export enum Color {
+        \\    Red,
+        \\    Green,
+        \\    Blue
+        \\}
+        \\
+        \\export const u8_lut: u8[] = [0x01, 0x02, 0x04, 0x08]
+        \\
+        \\export const str_lut: string[] = ["zero", "one"]
+        \\
+        \\export const color_lut: Color[] = [Color.Red, Color.Blue]
+        \\
+        \\export const empty_lut: u8[] = []
+        \\
+        \\export const alias_lut: u8[] = u8_lut
+    ;
+
+    const consumer_zx =
+        \\import { Color, u8_lut, str_lut, color_lut, empty_lut, alias_lut } from "sample/consts"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = { sum: u8, text: string, is_blue: bool, empty_len: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const idx = in & 3
+        \\
+        \\    return {
+        \\        sum: u8_lut[idx] + alias_lut[idx],
+        \\        text: str_lut[in & 1],
+        \\        is_blue: color_lut[1] == Color.Blue,
+        \\        empty_len: empty_lut.length
+        \\    }
+        \\}
+    ;
+
+    var result = block: {
+        var analyzed = try compiler.project.analyze(
+            allocator,
+            &.{.{ .path = "consts.zx", .source = consts_zx }},
+            .{ .entry = "consts.zx", .root_dir = "/lib" },
+        );
+
+        defer analyzed.deinit();
+
+        try std.testing.expect(analyzed.value == .ir);
+
+        var linked = try compiler.library.link(allocator, &.{.{ .name = "consts", .analysis = &analyzed }});
+
+        defer linked.deinit();
+
+        const bytes = try compiler.library.codec.encode(allocator, &linked);
+
+        defer allocator.free(bytes);
+
+        var decoded = try compiler.library.codec.decode(allocator, bytes);
+
+        defer decoded.deinit();
+        @memset(bytes, 0);
+
+        try std.testing.expectEqual(@as(usize, 1), decoded.exports.len);
+        try std.testing.expectEqual(@as(usize, 5), decoded.exports[0].constants.len);
+
+        const pkg = compiler.project.Package{
+            .specifier = "sample/consts",
+            .compiled = .{ .instance = "sample@1", .artifact = "sample.zxlib", .name = "consts" },
+        };
+
+        const dep = compiler.project.compiled.Library{
+            .instance = "sample@1",
+            .artifact = "sample.zxlib",
+            .program = decoded.program,
+            .exports = decoded.exports,
+            .nominal_types = decoded.nominal_types,
+        };
+
+        break :block try compiler.project.analyze(
+            allocator,
+            &.{.{ .path = "main.zx", .source = consumer_zx }},
+            .{
+                .entry = "main.zx",
+                .root_dir = "/consumer",
+                .packages = &.{pkg},
+                .compiled_libraries = &.{dep},
+            },
+        );
+    };
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .ir);
+    try std.testing.expect(try compiler.validateIr(allocator, result.value.ir) == null);
+
+    var bundle = try compiler.zig.emitModules(allocator, &result);
+
+    defer bundle.deinit();
+
+    try std.testing.expect(bundle.entry.source.len > 0);
+}
+
+test "negative diagnostics for top-level constant arrays" {
+    const allocator = std.testing.allocator;
+
+    // Nested arrays (non-empty and empty)
+    try expectCompileError(allocator, "export const bad: u8[][] = [[1]]\n", null, "");
+    try expectCompileError(allocator, "export const bad: u8[][] = []\n", null, "");
+    // Struct arrays (empty and non-empty)
+    try expectCompileError(allocator, "export type Pair = { a: u64 }\n\nexport const bad: Pair[] = []\n", null, "");
+    try expectCompileError(allocator, "export type Pair = { a: u64 }\n\nexport const bad: Pair[] = [{ a: 1 }]\n", null, "");
+    // Optional and void element arrays
+    try expectCompileError(allocator, "export const bad: u8?[] = []\n", null, "");
+    try expectCompileError(allocator, "export const bad: void[] = []\n", "type_mismatch", "");
+    // Non-finite float item
+    try expectCompileError(allocator, "export const bad: f64[] = [1.0 / 0.0]\n", null, "");
+
+    // Non-closed expression in array
+    try expectProjectCompileError(allocator, &.{
+        .{ .path = "helper.zx", .source = "export type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return 1 }\n" },
+        .{ .path = "main.zx", .source = "import helper from \"./helper\"\n\nexport const bad: u64[] = [helper()]\n" },
+    }, null);
+
+    // Array arithmetic
+    try expectCompileError(allocator, "export const bad: u64[] = [1] + [2]\n", null, "");
+    // Out-of-range item
+    try expectCompileError(allocator, "export const bad: u8[] = [0x100]\n", "type_mismatch", "");
+
+    // Immutability / ownership conflict: direct element assignment fails in frontend, and in-place append fails in codegen/uniqueness
+    try expectCompileError(
+        allocator,
+        "export const table: u8[] = [1, 2]\n\nexport type Input = void\n\nexport type Output = u8\n\nexport default function (in: Input): Output {\n    table[0] = 9\n\n    return table[0]\n}\n",
+        "syntax",
+        "",
+    );
+
+    {
+        const append_src =
+            \\export const table: u8[] = [1, 2]
+            \\
+            \\export type Input = void
+            \\
+            \\export type Output = u8[]
+            \\
+            \\export default function (in: Input): Output {
+            \\    return table.appendAssumeCapacity(3)
+            \\}
+        ;
+        var append_res = try compiler.analyzeProject(
+            allocator,
+            &.{.{ .path = "main.zx", .source = append_src }},
+            .{ .entry = "main.zx" },
+        );
+
+        defer append_res.deinit();
+
+        try std.testing.expect(append_res.value == .ir);
+
+        if (compiler.zig.emit(allocator, append_res.value.ir)) |emitted_code| {
+            defer allocator.free(emitted_code);
+
+            try std.testing.expect(std.mem.indexOf(u8, emitted_code, "@compileError") != null);
+            try std.testing.expect(std.mem.indexOf(u8, emitted_code, "ownership-conflict") != null);
+        } else |_| {}
+    }
+}

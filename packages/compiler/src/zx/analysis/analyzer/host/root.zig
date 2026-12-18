@@ -294,9 +294,10 @@ fn copyGenConstants(allocator: std.mem.Allocator, scope: anytype) std.mem.Alloca
     if (scope.names.len == 0) return &.{};
 
     const rows = try allocator.alloc(ir.Constant, scope.names.len);
+    const input = @import("../../constants/input.zig");
 
     for (scope.names, scope.values, rows) |name, row, *slot| {
-        slot.* = .{ .name = try allocator.dupe(u8, name), .type_id = @fromBackingInt(row.type_id), .value = if (row.kind == .String) .{ .string = try allocator.dupe(u8, row.text) } else @import("../../constants/input.zig").view(row) };
+        slot.* = .{ .name = try allocator.dupe(u8, name), .type_id = @fromBackingInt(row.type_id), .value = try input.viewAlloc(allocator, row, true) };
     }
 
     return rows;
@@ -313,12 +314,13 @@ pub const Published = struct {
         if (output.rows.len == 0) return &.{};
 
         const result = try allocator.alloc(zx.ir.Constant, output.rows.len);
+        const input = @import("../../constants/input.zig");
 
         for (output.rows, result) |row, *slot| {
             slot.* = .{
                 .name = row.name,
                 .type_id = @fromBackingInt(row.type_id),
-                .value = @import("../../constants/input.zig").view(row),
+                .value = try input.viewAlloc(allocator, row, false),
             };
         }
 

@@ -75,6 +75,9 @@ pub const Scalar = rows.Scalar;
 pub const readScalarKind = rows.readScalarKind;
 pub const borrowScalarPayload = rows.borrowScalarPayload;
 pub const readScalarFloat = rows.readScalarFloat;
+pub const borrowScalarList = rows.borrowScalarList;
+pub const borrowScalarListBytes = rows.borrowScalarListBytes;
+pub const scalarStride = rows.scalarStride;
 
 pub inline fn borrowU8Range(source: []const u8, first: u64, count: u64) error{IndexOutOfBounds}![]const u8 {
     return borrowRange(u8, source, first, count);

@@ -248,8 +248,7 @@ fn releaseExport(allocator: std.mem.Allocator, row: model.Export) void {
 
     for (row.constants) |value| {
         allocator.free(value.name);
-
-        if (value.value == .string) allocator.free(value.value.string);
+        value.value.deinit(allocator);
     }
 
     allocator.free(row.types);

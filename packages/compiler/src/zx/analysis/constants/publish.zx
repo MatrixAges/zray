@@ -2,6 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { code_unsupported, message_non_finite } from "./const"
 
+import type { Literal, ScalarLiteral } from "core/constant/model"
 import type { Result, Step } from "./model"
 
 export type Input = Step
@@ -12,20 +13,26 @@ export default function (in: Input): Output {
     const index: u64 = in.input.root
     const value = in.cursor.values[index]
 
-    if (in.cursor.diagnostic.message.isNotEmpty) {
+    if (in.cursor.diagnostic.message.isNotEmpty || value.isNull) {
         return {
             value: null,
             diagnostic: in.cursor.diagnostic
         }
     }
 
-    const condition = match {
-        value.isNull => false,
-        value.kind != ExpressionKind.Float => false,
-        _ => !value.floating.isFinite
+    const empty_items: ScalarLiteral[] = []
+
+    const items = match {
+        value.list_index.isNotNull => in.cursor.lists[value.list_index],
+        _ => empty_items
     }
 
-    if (condition) {
+    const published: Literal = {
+        ...value.omit("list_index"),
+        items
+    }
+
+    if (hasNonFinite(published)) {
         return {
             value: null,
             diagnostic: {
@@ -38,7 +45,31 @@ export default function (in: Input): Output {
     }
 
     return {
-        value,
+        value: published,
         diagnostic: in.cursor.diagnostic
     }
+}
+
+function hasNonFinite(value: Literal): bool {
+    if (value.kind == ExpressionKind.Float) {
+        return !value.floating.isFinite
+    }
+
+    if (value.kind != ExpressionKind.List) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        bad: false
+    }, {
+        while: state => !state.bad && state.index < value.items.length,
+        next: state => {
+            const item = value.items[state.index]
+
+            state.bad = item.kind == ExpressionKind.Float && !item.floating.isFinite
+            state.index += 1
+        },
+        return: state => state.bad
+    })
 }

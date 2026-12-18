@@ -1,15 +1,23 @@
 import integers from "std:integer"
+import { type_id_void } from "core/const"
+import borrowScalarList from "core/constant/borrow_list"
 import {
     scalar_integer,
     scalar_negative_integer,
     scalar_float,
-    scalar_enumeration
+    scalar_enumeration,
+    scalar_list
 } from "core/constant/const"
+import payloadWord from "core/constant/payload_word"
+import valueKind from "core/constant/value_kind"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 import memory from "memory"
 
-import { payloadWord, valueKind } from "../../../../core/constant"
-import literal from "./literal"
+import scalar from "./scalar"
 
+import type { Tables } from "core/type_table/model"
+import type { ReadColumn } from "memory"
 import type { Group } from "./model"
 
 export type Input = Group & {
@@ -20,29 +28,105 @@ export type Input = Group & {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { row, type_id, types } = in
+    const { row: row_index, type_id, types } = in
     const { values } = in.constants
 
-    const kind = memory.readScalarKind(values, row)
+    const kind = memory.readScalarKind(values, row_index)
+
+    if (kind != scalar_list) {
+        return validScalarRow({
+            values,
+            row_index,
+            type_id,
+            types
+        })
+    }
+
+    const type_row = row({
+        tables: types,
+        id: type_id
+    })
+
+    if (type_row.kind != Kind.List) {
+        return false
+    }
+
+    const elem_type = type_row.first
+    const total = types.base.kinds.length + types.delta.kinds.length
+
+    if (elem_type >= total) {
+        return false
+    }
+
+    const elem_row = row({
+        tables: types,
+        id: elem_type
+    })
+
+    const valid_elem =
+        (elem_row.kind == Kind.Scalar && elem_type != type_id_void) ||
+        elem_row.kind == Kind.Enumeration
+
+    if (!valid_elem) {
+        return false
+    }
+
+    const items = borrowScalarList({
+        source: values,
+        row: row_index
+    })
+
+    return loop({
+        index: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < items.count,
+        next: state => {
+            state.valid = validScalarRow({
+                values: items,
+                row_index: state.index,
+                type_id: elem_type,
+                types
+            })
+            state.index += 1
+        },
+        return: state => state.valid
+    })
+}
+
+function validScalarRow(spec: {
+    values: ReadColumn,
+    row_index: u64,
+    type_id: u32,
+    types: Tables
+}): bool {
+    const { values, row_index, type_id, types } = spec
+
+    const kind = memory.readScalarKind(values, row_index)
+
+    if (kind == scalar_list) {
+        return false
+    }
+
     const integer = kind == scalar_integer || kind == scalar_negative_integer
     const enumerated = kind == scalar_enumeration
 
     const word = match {
         integer || enumerated => payloadWord({
-            payload: memory.borrowScalarPayload(values, row),
+            payload: memory.borrowScalarPayload(values, row_index),
             kind
         }),
         _ => 0
     }
 
-    return literal({
+    return scalar({
         types,
         type_id,
         kind: valueKind(kind),
         integer: integer ? word : 0,
         negative: kind == scalar_negative_integer,
         floating: match {
-            kind == scalar_float => memory.readScalarFloat(values, row),
+            kind == scalar_float => memory.readScalarFloat(values, row_index),
             _ => 0.0,
         },
         enumeration: match {

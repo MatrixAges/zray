@@ -1,5 +1,15 @@
 import type { ExpressionKind } from "../expression_table"
 
+export type ScalarLiteral = {
+    kind: ExpressionKind,
+    integer: u64,
+    negative: bool,
+    floating: f64,
+    text: string,
+    boolean: bool,
+    enumeration: u32
+}
+
 export type Literal = {
     type_id: u32,
     kind: ExpressionKind,
@@ -8,7 +18,8 @@ export type Literal = {
     floating: f64,
     text: string,
     boolean: bool,
-    enumeration: u32
+    enumeration: u32,
+    items: ScalarLiteral[]
 }
 
 export type Values = {

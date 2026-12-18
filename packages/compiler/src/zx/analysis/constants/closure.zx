@@ -41,6 +41,7 @@ export default function (in: Input): Output {
         root,
         index: root + 1,
         required: expressions.kinds.map(kind => false).value,
+        scalar_only: expressions.kinds.map(kind => false).value,
         diagnostic: empty
     }, {
         while: current => current.index.isNotZero && current.diagnostic.message.isEmpty,
@@ -50,8 +51,7 @@ export default function (in: Input): Output {
 
             if (index == current.root || current.required[index]) {
                 const kind = current.expressions.kinds[index]
-                const payload =
-                    index
+                const payload = index
                 const atom =
                     (
                         match kind {
@@ -68,6 +68,7 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.Unary || kind == ExpressionKind.Binary
                 const branch =
                     kind == ExpressionKind.Conditional || kind == ExpressionKind.Match
+                const list = kind == ExpressionKind.List && !current.scalar_only[index]
                 const coalesce =
                     kind == ExpressionKind.Binary &&
                     decodeBinaryOperator(current.expressions.rhs[payload]) ==
@@ -77,6 +78,7 @@ export default function (in: Input): Output {
                     - !atom
                     - and !operation
                     - and !branch
+                    - and !list
                     - or coalesce
                 )
 
@@ -90,26 +92,57 @@ export default function (in: Input): Output {
                 }
 
                 if (kind == ExpressionKind.Unary) {
-                    current
-                        .required[current.expressions.lhs[payload]] = true
+                    const child: u64 = current.expressions.lhs[payload]
+                    current.required[child] = true
+                    current.scalar_only[child] = true
                 }
 
                 if (kind == ExpressionKind.Binary) {
                     const lhs: u64 = current.expressions.lhs[payload]
-                    current
-                        .required[current.expressions.extra[lhs]] = true
-                    current
-                        .required[current.expressions.extra[lhs + 1]] = true
+                    const left: u64 = current.expressions.extra[lhs]
+                    const right: u64 = current.expressions.extra[lhs + 1]
+                    current.required[left] = true
+                    current.scalar_only[left] = true
+                    current.required[right] = true
+                    current.scalar_only[right] = true
                 }
 
                 if (kind == ExpressionKind.Conditional) {
                     const lhs: u64 = current.expressions.lhs[payload]
-                    current
-                        .required[current.expressions.rhs[payload]] = true
-                    current
-                        .required[current.expressions.extra[lhs]] = true
-                    current
-                        .required[current.expressions.extra[lhs + 1]] = true
+                    const cond: u64 = current.expressions.rhs[payload]
+                    const yes: u64 = current.expressions.extra[lhs]
+                    const no: u64 = current.expressions.extra[lhs + 1]
+                    const scalar = current.scalar_only[index]
+                    current.required[cond] = true
+                    current.scalar_only[cond] = true
+                    current.required[yes] = true
+                    current.scalar_only[yes] = current.scalar_only[yes] || scalar
+                    current.required[no] = true
+                    current.scalar_only[no] = current.scalar_only[no] || scalar
+                }
+
+                if (list) {
+                    const lhs: u64 = current.expressions.lhs[payload]
+                    const count: u64 = current.expressions.rhs[payload]
+                    const items = loop({
+                        required: current.required,
+                        scalar_only: current.scalar_only,
+                        extra: current.expressions.extra,
+                        lhs,
+                        count,
+                        index: 0
+                    }, {
+                        while: item => item.index < item.count,
+                        next: item => {
+                            const child: u64 = item.extra[item.lhs + item.index]
+                            item.required[child] = true
+                            item.scalar_only[child] = true
+                            item.index += 1
+                        }
+                    })
+
+                    current.required = items.required
+                    current.scalar_only = items.scalar_only
                 }
 
                 if (kind == ExpressionKind.Match) {
@@ -118,35 +151,44 @@ export default function (in: Input): Output {
                         decodeOptional(
                             current.expressions.extra[lhs]
                         )
+                    const scalar = current.scalar_only[index]
 
                     if (subject.isNotNull) {
                         current.required[subject] = true
+                        current.scalar_only[subject] = true
                     }
 
-                    current
-                        .required[current.expressions.extra[lhs + 1]] = true
+                    const fallback: u64 = current.expressions.extra[lhs + 1]
+                    current.required[fallback] = true
+                    current.scalar_only[fallback] =
+                        current.scalar_only[fallback] || scalar
                     const expressions = current.expressions
                     const first = lhs + 2
                     const count: u64 = expressions.rhs[payload]
                     const arms = loop({
                         required: current.required,
+                        scalar_only: current.scalar_only,
                         extra: expressions.extra,
                         first,
                         count,
+                        scalar,
                         index: 0
                     }, {
                         while: arm => arm.index < arm.count,
                         next: arm => {
-                            arm
-                                .required[arm.extra[arm.first + arm.index]] = true
-                            arm
-                                .required[arm.extra[arm.first + arm.count + arm.index]] =
-                                true
+                            const pattern: u64 = arm.extra[arm.first + arm.index]
+                            const body: u64 = arm
+                                .extra[arm.first + arm.count + arm.index]
+                            arm.required[pattern] = true
+                            arm.scalar_only[pattern] = true
+                            arm.required[body] = true
+                            arm.scalar_only[body] = arm.scalar_only[body] || arm.scalar
                             arm.index += 1
                         }
                     })
 
                     current.required = arms.required
+                    current.scalar_only = arms.scalar_only
                 }
             }
         },

@@ -1,3 +1,4 @@
+import type { ScalarLiteral, Literal } from "core/constant/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Diagnostic } from "../../frontend/lexer"
 import type { Value } from "./scalar"
@@ -15,6 +16,7 @@ export type Frame = {
 export type Cursor = {
     frames: Frame[],
     values: Value?[],
+    lists: ScalarLiteral[][],
     diagnostic: Diagnostic
 }
 
@@ -27,6 +29,7 @@ export type Action = {
     frame: Frame,
     child?: u32,
     value?: Value,
+    list?: ScalarLiteral[],
     message: string
 }
 
@@ -37,6 +40,6 @@ export type Next = {
 }
 
 export type Result = {
-    value?: Value,
+    value?: Literal,
     diagnostic: Diagnostic
 }

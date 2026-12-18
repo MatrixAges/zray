@@ -39,6 +39,11 @@ export default function (in: Input): Output {
                     arm: 0
                 }).value
             } else if (action.value.isNotNull) {
+                if (action.list.isNotNull) {
+                    current.cursor.lists =
+                        current.cursor.lists.push(action.list).value
+                }
+
                 current.cursor.values[frame.id] = action.value
                 current.cursor.frames = current.cursor.frames.pop().value
             } else {

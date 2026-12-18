@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
-import { scalar_string } from "core/constant/const"
+import borrowScalarList from "core/constant/borrow_list"
+import { scalar_list, scalar_string } from "core/constant/const"
 import memory from "memory"
 import { readBorrowedRowText } from "memory/columns"
 
@@ -20,6 +21,61 @@ export default function (in: Input): Output {
     const kind = memory.readScalarKind(previous, left)
 
     if (kind != memory.readScalarKind(current, right)) {
+        return false
+    }
+
+    if (kind != scalar_list) {
+        return scalarEqual({
+            previous,
+            left,
+            current,
+            right
+        })
+    }
+
+    const left_items = borrowScalarList({
+        source: previous,
+        row: left
+    })
+
+    const right_items = borrowScalarList({
+        source: current,
+        row: right
+    })
+
+    if (left_items.count != right_items.count) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        same: true
+    }, {
+        while: state => state.same && state.index < left_items.count,
+        next: state => {
+            state.same = scalarEqual({
+                previous: left_items,
+                left: state.index,
+                current: right_items,
+                right: state.index
+            })
+            state.index += 1
+        },
+        return: state => state.same
+    })
+}
+
+function scalarEqual(spec: {
+    previous: ReadColumn,
+    left: u64,
+    current: ReadColumn,
+    right: u64
+}): bool {
+    const { previous, left, current, right } = spec
+
+    const kind = memory.readScalarKind(previous, left)
+
+    if (kind == scalar_list || kind != memory.readScalarKind(current, right)) {
         return false
     }
 

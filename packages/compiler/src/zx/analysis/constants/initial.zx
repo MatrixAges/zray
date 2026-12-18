@@ -1,3 +1,4 @@
+import type { ScalarLiteral } from "core/constant/model"
 import type { Cursor, Request } from "./model"
 import type { Value } from "./scalar"
 
@@ -9,12 +10,15 @@ export default function (in: Input): Output {
     const empty_value: Value? = null
     const values: Value?[] = in.expressions.kinds.map(kind => empty_value).value
 
+    const empty_lists: ScalarLiteral[][] = []
+
     return {
         frames: [{
             id: in.root,
             arm: 0
         }],
         values,
+        lists: empty_lists,
         diagnostic: {
             code: "",
             start: 0,

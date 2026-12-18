@@ -83,6 +83,8 @@ pub const Result = struct {
     }
 
     fn hasPointer(comptime T: type) bool {
+        if (comptime T == ir.ConstantValue) return true;
+
         return switch (@typeInfo(T)) {
             .pointer => true,
             .optional => |opt| hasPointer(opt.child),
@@ -100,6 +102,8 @@ pub const Result = struct {
         @setEvalBranchQuota(100_000);
 
         const T = @TypeOf(value);
+
+        if (comptime T == ir.ConstantValue) return value.clone(allocator);
 
         return switch (@typeInfo(T)) {
             .pointer => |ptr| switch (ptr.size) {
@@ -368,7 +372,7 @@ const Link = struct {
 
         const constants = try allocator.alloc(ir.Constant, result.constants.len);
 
-        for (result.constants, constants) |row, *slot| slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.value.type_id), .value = frontend.viewConstant(row.value) };
+        for (result.constants, constants) |row, *slot| slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.value.type_id), .value = try viewConstantAlloc(allocator, row.value) };
 
         return .{
             .name = result.name,
@@ -378,6 +382,16 @@ const Link = struct {
             .constants = constants,
             .members = try frontend.project.FunctionImport.takePublished(allocator, result.members),
         };
+    }
+    fn viewConstantAlloc(allocator: std.mem.Allocator, literal: anytype) std.mem.Allocator.Error!ir.ConstantValue {
+        if (literal.kind != .List) return frontend.viewConstant(literal);
+        if (literal.items.len == 0) return .{ .list = &.{} };
+
+        const items = try allocator.alloc(ir.ConstantValue, literal.items.len);
+
+        for (literal.items, items) |item, *slot| slot.* = frontend.viewConstant(item);
+
+        return .{ .list = items };
     }
 };
 

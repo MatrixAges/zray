@@ -79,6 +79,14 @@ export default function (in: Input): Output {
         }
     }
 
+    if (published.value.kind == ExpressionKind.List) {
+        return {
+            state: in.state,
+            value: in.value,
+            folded: false
+        }
+    }
+
     const materialized = materialize({
         state: in.state,
         value: published.value,

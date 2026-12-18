@@ -1,0 +1,93 @@
+import { AstPayloadOwnership } from "ast_rows"
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+import { requireAllocation } from "memory"
+
+import { empty as emptyExpressions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+
+import emitStaticList from "../../static_list/emit"
+import emitValue from "./value"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Literal } from "../../literals"
+
+export type Input = {
+    writer: AstWriter,
+    frame: Lowering,
+    type_id: u32,
+    elem_type: u32,
+    items: Literal[]
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { writer, frame, type_id, elem_type, items } = in
+
+    const values: u32[] = []
+
+    const collected = loop({
+        index: 0,
+        values
+    }, {
+        while: state => state.index < items.length,
+        next: state => {
+            const v = emitValue([writer, items[state.index]])
+
+            requireAllocation(v.valid)
+
+            const published = publishAstRows([
+                writer,
+                {
+                    expression: v.expression
+                }
+            ])
+
+            state.values = state.values.push(v.root).value
+            state.index += 1
+        },
+        return: state => state.values
+    })
+
+    const element = host.materializeType(frame, elem_type, StoredType.Type)
+    const target = host.materializeType(frame, type_id, StoredType.AbiType)
+
+    const output = emitStaticList({
+        values: collected,
+        element,
+        target,
+        base: astExpressionCount(writer)
+    })
+
+    requireAllocation(output.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...output.nodes.omit(
+                        "array_element_type",
+                        "array_values",
+                        "address_of"
+                    )
+                },
+                forms: {
+                    ...emptyForms({}),
+                    ...output.nodes.pick(
+                        "array_element_type",
+                        "array_values",
+                        "address_of"
+                    )
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    return output.root
+}

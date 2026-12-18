@@ -1,20 +1,24 @@
 import integers from "std:integer"
 import readU32 from "core/column_view/u32"
+import borrowScalarList from "core/constant/borrow_list"
 import {
     scalar_boolean,
     scalar_enumeration,
     scalar_float,
     scalar_integer,
+    scalar_list,
     scalar_string,
     scalar_negative_integer
 } from "core/constant/const"
+import payloadWord from "core/constant/payload_word"
+import valueKind from "core/constant/value_kind"
+import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 import { readBorrowedRowText } from "memory/columns"
 
-import { payloadWord, valueKind } from "../../../core/constant"
-
-import type { Literal, Values } from "core/constant/model"
+import type { Literal, ScalarLiteral, Values } from "core/constant/model"
 import type { Rows } from "core/constant/rows"
+import type { ReadColumn } from "memory"
 
 export type Input = Rows
 
@@ -41,49 +45,7 @@ export default function (in: Input): Output {
                 row
             })
             const name = (memory.readTextColumn(in.names, row, false).orEmpty)
-            const source = in.values
-            const tag = memory.readScalarKind(source, row)
-            const integer = tag == scalar_integer || tag == scalar_negative_integer
-            const enumerated = tag == scalar_enumeration
-            const logical = tag == scalar_boolean
-            const word = match {
-                integer || enumerated || logical => payloadWord({
-                    payload: memory.borrowScalarPayload(source, row),
-                    kind: tag
-                }),
-                _ => 0
-            }
-            const boolean = logical && word.isNotZero
-
-            const literal: Literal = {
-                type_id,
-                kind: valueKind(tag),
-                integer: integer ? word : 0,
-                negative: tag == scalar_negative_integer,
-                floating: match {
-                    tag == scalar_float => memory.readScalarFloat(source, row),
-                    _ => 0.0,
-                },
-                text: match {
-                    tag == scalar_string =>
-                        (
-                            readBorrowedRowText(
-                                memory.borrowScalarPayload(
-                                    source,
-                                    row
-                                ),
-                                0,
-                                false
-                            ).orEmpty
-                        ),
-                    _ => ""
-                },
-                boolean,
-                enumeration: match {
-                    enumerated => integers.narrow(word),
-                    _ => 0,
-                }
-            }
+            const literal = decodeLiteral(in.values, row, type_id)
 
             current.names = current.names.push(name).value
             current.values = current.values.push(literal).value
@@ -94,4 +56,100 @@ export default function (in: Input): Output {
             values: current.values
         })
     })
+}
+
+function decodeLiteral(source: ReadColumn, row: u64, type_id: u32): Literal {
+    const tag = memory.readScalarKind(source, row)
+    const empty_items: ScalarLiteral[] = []
+
+    if (tag == scalar_list) {
+        const item_col = borrowScalarList({
+            source,
+            row
+        })
+
+        const items = loop({
+            index: 0,
+            list: empty_items
+        }, {
+            while: s => s.index < item_col.count,
+            next: s => {
+                s.list = s.list.push(decodeScalar(item_col, s.index)).value
+                s.index += 1
+            },
+            return: s => s.list
+        })
+
+        return {
+            type_id,
+            kind: ExpressionKind.List,
+            integer: 0,
+            negative: false,
+            floating: 0.0,
+            text: "",
+            boolean: false,
+            enumeration: 0,
+            items
+        }
+    }
+
+    const scalar = decodeScalar(source, row)
+
+    return {
+        type_id,
+        kind: scalar.kind,
+        integer: scalar.integer,
+        negative: scalar.negative,
+        floating: scalar.floating,
+        text: scalar.text,
+        boolean: scalar.boolean,
+        enumeration: scalar.enumeration,
+        items: empty_items
+    }
+}
+
+function decodeScalar(source: ReadColumn, row: u64): ScalarLiteral {
+    const tag = memory.readScalarKind(source, row)
+    const integer = tag == scalar_integer || tag == scalar_negative_integer
+    const enumerated = tag == scalar_enumeration
+    const logical = tag == scalar_boolean
+
+    const word = match {
+        integer || enumerated || logical => payloadWord({
+            payload: memory.borrowScalarPayload(source, row),
+            kind: tag
+        }),
+        _ => 0
+    }
+
+    const boolean = logical && word.isNotZero
+
+    return {
+        kind: valueKind(tag),
+        integer: integer ? word : 0,
+        negative: tag == scalar_negative_integer,
+        floating: match {
+            tag == scalar_float => memory.readScalarFloat(source, row),
+            _ => 0.0,
+        },
+        text: match {
+            tag == scalar_string =>
+                (
+                    readBorrowedRowText(
+                        memory.borrowScalarPayload(
+                            source,
+                            row
+                        ),
+                        0,
+                        false
+                    ).orEmpty
+                ),
+            _ => ""
+        },
+        boolean,
+        enumeration: match {
+            enumerated => integers.narrow(word),
+            _ => 0,
+        }
+    }
 }

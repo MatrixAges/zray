@@ -1,22 +1,27 @@
 import integers from "std:integer"
 import strings from "std:string"
 import readU32 from "core/column_view/u32"
+import borrowScalarList from "core/constant/borrow_list"
 import {
     scalar_integer,
     scalar_negative_integer,
     scalar_float,
     scalar_string,
     scalar_boolean,
-    scalar_enumeration
+    scalar_enumeration,
+    scalar_list
 } from "core/constant/const"
+import payloadWord from "core/constant/payload_word"
+import valueKind from "core/constant/value_kind"
+import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 import { readBorrowedRowText } from "memory/columns"
 
-import { payloadWord, valueKind } from "../../../../core/constant"
 import { id as remap } from "../remapping"
 
-import type { Literal } from "core/constant/model"
+import type { Literal, ScalarLiteral } from "core/constant/model"
 import type { Rows } from "core/constant/rows"
+import type { ReadColumn } from "memory"
 import type { Mapping } from "../remapping"
 
 export type Row = {
@@ -45,68 +50,146 @@ export default function (in: Input): Output {
         while: state => state.row < source.count,
         next: state => {
             const row = state.row
-            const values = source.values
-            const kind = memory.readScalarKind(values, row)
-            const integer = kind == scalar_integer || kind == scalar_negative_integer
-            const enumerated = kind == scalar_enumeration
-            const logical = kind == scalar_boolean
-            const word = match {
-                integer || enumerated || logical => payloadWord({
-                    payload: memory.borrowScalarPayload(values, row),
-                    kind
-                }),
-                _ => 0
-            }
             const name = (memory.readTextColumn(source.names, row, false).orEmpty)
-            const text = match {
-                kind == scalar_string =>
-                    (
-                        readBorrowedRowText(
-                            memory.borrowScalarPayload(
-                                values,
-                                row
-                            ),
-                            0,
-                            false
-                        ).orEmpty
-                    ),
-                _ => ""
-            }
+            const type_id = remap({
+                id: match {
+                    override.isNotNull => override[row],
+                    _ => readU32({
+                        ...source.types,
+                        row
+                    })
+                },
+                mapping: types
+            })
 
             state.rows = state.rows.push({
                 name: own_text ? strings.copy(name) : name,
-                value: {
-                    type_id: remap({
-                        id: match {
-                            override.isNotNull => override[row],
-                            _ => readU32({
-                                ...source.types,
-                                row
-                            })
-                        },
-                        mapping: types
-                    }),
-                    kind: valueKind(kind),
-                    integer: integer ? word : 0,
-                    negative: kind == scalar_negative_integer,
-                    floating: match {
-                        kind == scalar_float => memory.readScalarFloat(values, row),
-                        _ => 0.0
-                    },
-                    text: match {
-                        own_text && kind == scalar_string => strings.copy(text),
-                        _ => text
-                    },
-                    boolean: logical && word.isNotZero,
-                    enumeration: match {
-                        enumerated => integers.narrow(word),
-                        _ => 0
-                    }
-                }
+                value: decodeLiteral({
+                    values: source.values,
+                    row,
+                    type_id,
+                    own_text
+                })
             }).value
 
             state.row += 1
         },
         return: state => state.rows
     })
+}
+
+function decodeLiteral(spec: {
+    values: ReadColumn,
+    row: u64,
+    type_id: u32,
+    own_text: bool
+}): Literal {
+    const { values, row, type_id, own_text } = spec
+
+    const kind = memory.readScalarKind(values, row)
+    const empty_items: ScalarLiteral[] = []
+
+    if (kind == scalar_list) {
+        const item_col = borrowScalarList({
+            source: values,
+            row
+        })
+
+        const items = loop({
+            index: 0,
+            list: empty_items
+        }, {
+            while: state => state.index < item_col.count,
+            next: state => {
+                state.list = state.list.push(
+                    decodeScalar(
+                        item_col,
+                        state.index,
+                        own_text
+                    )
+                ).value
+                state.index += 1
+            },
+            return: state => state.list
+        })
+
+        return {
+            type_id,
+            kind: ExpressionKind.List,
+            integer: 0,
+            negative: false,
+            floating: 0.0,
+            text: "",
+            boolean: false,
+            enumeration: 0,
+            items
+        }
+    }
+
+    const scalar = decodeScalar(values, row, own_text)
+
+    return {
+        type_id,
+        kind: scalar.kind,
+        integer: scalar.integer,
+        negative: scalar.negative,
+        floating: scalar.floating,
+        text: scalar.text,
+        boolean: scalar.boolean,
+        enumeration: scalar.enumeration,
+        items: empty_items
+    }
+}
+
+function decodeScalar(
+    values: ReadColumn,
+    row: u64,
+    own_text: bool
+): ScalarLiteral {
+    const kind = memory.readScalarKind(values, row)
+    const integer = kind == scalar_integer || kind == scalar_negative_integer
+    const enumerated = kind == scalar_enumeration
+    const logical = kind == scalar_boolean
+
+    const word = match {
+        integer || enumerated || logical => payloadWord({
+            payload: memory.borrowScalarPayload(values, row),
+            kind
+        }),
+        _ => 0
+    }
+
+    const text = match {
+        kind == scalar_string =>
+            (
+                readBorrowedRowText(
+                    memory.borrowScalarPayload(
+                        values,
+                        row
+                    ),
+                    0,
+                    false
+                ).orEmpty
+            ),
+        _ => ""
+    }
+
+    return {
+        kind: valueKind(kind),
+        integer: integer ? word : 0,
+        negative: kind == scalar_negative_integer,
+        floating: match {
+            kind == scalar_float => memory.readScalarFloat(values, row),
+            _ => 0.0
+        },
+        text: match {
+            own_text && kind == scalar_string => strings.copy(text),
+            _ => text
+        },
+        boolean: logical && word.isNotZero,
+        enumeration: match {
+            enumerated => integers.narrow(word),
+            _ => 0
+        }
+    }
 }

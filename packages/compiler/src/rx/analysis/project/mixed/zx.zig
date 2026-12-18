@@ -261,7 +261,7 @@ fn registerGenModule(state: *State, analyzed: Analyzed, program: zx.ir.Program, 
         slot.* = .{
             .name = try allocator.dupe(u8, c.name),
             .type_id = c.type_id,
-            .value = if (c.value == .string) .{ .string = try allocator.dupe(u8, c.value.string) } else c.value,
+            .value = try c.value.clone(allocator),
         };
     }
 

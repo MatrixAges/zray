@@ -1,19 +1,38 @@
 import { ascii_underscore } from "core/const"
 
-import { invalid_digit_separator, missing_exponent_digit } from "../const"
+import {
+    invalid_digit_separator,
+    missing_exponent_digit,
+    missing_hex_digit
+} from "../const"
 import isDigit from "./is_digit"
+import { Phase } from "./number_state"
 
-import type { State, Result } from "./number_state"
+import type { Result, State } from "./number_state"
 
 export type Input = State
 
 export type Output = Result
 
 export default function (in: Input): Output {
+    if (in.phase == Phase.HexPrefix) {
+        return {
+            end: in.end,
+            diagnostic: missing_hex_digit
+        }
+    }
+
     if (!in.separators_valid || in.last_byte == ascii_underscore) {
         return {
             end: in.end,
             diagnostic: invalid_digit_separator
+        }
+    }
+
+    if (in.phase == Phase.HexDigits) {
+        return {
+            end: in.end,
+            diagnostic: ""
         }
     }
 

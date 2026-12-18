@@ -1,3 +1,6 @@
+import { ascii_lower_x } from "core/ascii/const"
+import { ascii_digit_first } from "core/const"
+
 export type Input = u8[]
 
 export type Output = {
@@ -6,23 +9,33 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const is_hex = match {
+        in.length < 2 => false,
+        in[0] != ascii_digit_first => false,
+        _ => in[1] == ascii_lower_x || in[1] == 88
+    }
+
     const result = loop({
         source: in,
+        hex: is_hex,
         floating: false,
         separators: false,
-        index: 0
+        index: is_hex ? 2 : 0
     }, {
         while: current => current.index < current.source.length,
         next: current => {
             const byte = current.source[current.index]
 
-            current.floating =
-                (
-                    - current.floating
-                    - or byte == '.'
-                    - or byte == 'e'
-                    - or byte == 'E'
-                )
+            if (!current.hex) {
+                current.floating =
+                    (
+                        - current.floating
+                        - or byte == '.'
+                        - or byte == 'e'
+                        - or byte == 'E'
+                    )
+            }
+
             current.separators = current.separators || byte == '_'
             current.index += 1
         }

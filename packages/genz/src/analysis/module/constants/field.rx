@@ -6,64 +6,90 @@
 
     <Call fn="read" in={$in} />
 
-    <Call
-        fn="value"
-        in={[
-            $in.source.writer,
-            $ctx.read.literal
-        ]}
-    />
+    <If on={$ctx.read.items.isNotNull}>
+        <Call
+            fn="emit_list"
+            in={{
+                writer: $in.source.writer,
+                frame: $in.source.frame,
+                type_id: $ctx.read.type_id,
+                elem_type: $ctx.read.elem_type,
+                items: $ctx.read.items
+            }}
+        />
 
-    <Call fn="operations.requireAllocation" in={$ctx.value.valid} />
+        <Call
+            fn="append"
+            in={[
+                $in,
+                $ctx.read.name,
+                $ctx.emit_list
+            ]}
+        />
 
-    <Call
-        fn="operations.publishLiteral"
-        in={[
-            $in.source.writer,
-            {
-                expression: $ctx.value.expression
-            }
-        ]}
-    />
+        <Return value={$ctx.append} />
 
-    <Call
-        fn="operations.materializeType"
-        in={[
-            $in.source.frame,
-            $ctx.read.type_id,
-            Operations.StoredType.Type
-        ]}
-    />
+        <Else>
+            <Call
+                fn="value"
+                in={[
+                    $in.source.writer,
+                    $ctx.read.literal
+                ]}
+            />
 
-    <Call
-        fn="cast"
-        in={[
-            $in.source.writer,
-            $ctx.materializeType,
-            $ctx.value.root
-        ]}
-    />
+            <Call fn="operations.requireAllocation" in={$ctx.value.valid} />
 
-    <Call fn="operations.requireAllocation" in={$ctx.cast.valid} />
+            <Call
+                fn="operations.publishLiteral"
+                in={[
+                    $in.source.writer,
+                    {
+                        expression: $ctx.value.expression
+                    }
+                ]}
+            />
 
-    <Call
-        fn="operations.publishCast"
-        in={[
-            $in.source.writer,
-            {
-                expression: $ctx.cast.expression
-            }
-        ]}
-    />
+            <Call
+                fn="operations.materializeType"
+                in={[
+                    $in.source.frame,
+                    $ctx.read.type_id,
+                    Operations.StoredType.Type
+                ]}
+            />
 
-    <Call
-        fn="append"
-        in={[
-            $in,
-            $ctx.read.name,
-            $ctx.cast.root
-        ]}
-    />
+            <Call
+                fn="cast"
+                in={[
+                    $in.source.writer,
+                    $ctx.materializeType,
+                    $ctx.value.root
+                ]}
+            />
 
-    <Return value={$ctx.append} />
+            <Call fn="operations.requireAllocation" in={$ctx.cast.valid} />
+
+            <Call
+                fn="operations.publishCast"
+                in={[
+                    $in.source.writer,
+                    {
+                        expression: $ctx.cast.expression
+                    }
+                ]}
+            />
+
+            <Call
+                fn="append"
+                in={[
+                    $in,
+                    $ctx.read.name,
+                    $ctx.cast.root
+                ]}
+            />
+
+            <Return value={$ctx.append} />
+        </Else>
+    </If>
 </Module>

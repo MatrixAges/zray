@@ -161,3 +161,100 @@ test "modules: unreferenced.scanZxExports collects non-Input/Output exports, ski
     try std.testing.expectEqualStrings("UnusedMode", found[3].name);
     try std.testing.expectEqual(project.unreferenced.ExportKind.enumeration, found[3].kind);
 }
+
+test "modules: semantic cache roundtrip preserves top-level constant arrays" {
+    const allocator = std.testing.allocator;
+
+    const sources = [_]project.Source{
+        .{
+            .path = "consts.zx",
+            .source =
+                \\export enum Color { Red, Green, Blue }
+                \\export const bytes_table: u8[] = [0x00, 0x7f, 0xff]
+                \\export const alias_table: u8[] = bytes_table
+                \\export const empty_u8: u8[] = []
+                \\export const names_table: string[] = ["alpha", "beta"]
+                \\export const colors_table: Color[] = [Color.Red, Color.Blue]
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+                \\import { Color, bytes_table, alias_table, empty_u8, names_table, colors_table } from "./consts"
+                \\export type Input = u64
+                \\export type Output = { b: u8, a: u8, empty_len: u64, name: string, same_color: bool }
+                \\export default function (in: Input): Output {
+                \\    return {
+                \\        b: bytes_table[in & 1],
+                \\        a: alias_table[2],
+                \\        empty_len: empty_u8.length,
+                \\        name: names_table[1],
+                \\        same_color: colors_table[0] == Color.Red
+                \\    }
+                \\}
+            ,
+        },
+    };
+
+    const options = project.Options{ .entry = "main.zx", .root_dir = "/project" };
+    // 1. Incremental SemanticCache roundtrip
+    var cache = project.SemanticCache.init(allocator);
+
+    defer cache.deinit();
+
+    {
+        var first = try project.analyzeIncremental(allocator, &sources, options, &cache);
+
+        defer first.deinit();
+
+        try std.testing.expect(first.value == .ir);
+        try std.testing.expect(try frontend.validateIr(allocator, first.value.ir) == null);
+    }
+
+    {
+        var second = try project.analyzeIncremental(allocator, &sources, options, &cache);
+
+        defer second.deinit();
+
+        try std.testing.expect(second.value == .ir);
+        try std.testing.expect(cache.reused > 0);
+        try std.testing.expect(try frontend.validateIr(allocator, second.value.ir) == null);
+    }
+
+    // 2. Binary semantic cache codec encode/decode + relink roundtrip
+    var decoded: [2]project.SemanticCache.codec.Decoded = undefined;
+    var count: usize = 0;
+
+    defer for (decoded[0..count]) |*item| item.result.deinit();
+
+    const context = try project.SemanticCache.contextDigest(allocator, .{});
+    const identity = @as([32]u8, @splat(0x42));
+
+    {
+        var analysis = try project.analyze(allocator, &sources, options);
+
+        defer analysis.deinit();
+
+        try std.testing.expect(analysis.value == .ir);
+
+        for (&decoded, 0..) |*slot, index| {
+            var artifact = try project.artifact.extract(allocator, &analysis, index);
+
+            defer artifact.deinit();
+
+            const bytes = try project.SemanticCache.codec.encode(allocator, artifact.value, context, identity);
+
+            defer allocator.free(bytes);
+
+            slot.* = try project.SemanticCache.codec.decode(allocator, bytes, identity);
+            count += 1;
+        }
+    }
+
+    var modules: [2]project.artifact.Module = .{ decoded[0].result.value, decoded[1].result.value };
+    var linked = try project.artifact.linker.link(allocator, &modules, "/project/main.zx");
+
+    defer linked.deinit();
+
+    try std.testing.expect(try frontend.validateIr(allocator, linked.program) == null);
+}

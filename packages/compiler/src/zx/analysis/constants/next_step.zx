@@ -1,6 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { atom, conditional, matching, operation } from "./next"
+import { atom, conditional, list, matching, operation } from "./next"
 
 import type { Action, Next } from "./model"
 
@@ -23,6 +23,10 @@ export default function (in: Input): Output {
         return matching(in)
     }
 
+    if (kind == ExpressionKind.List) {
+        return list(in)
+    }
+
     return {
         frame: in.frame,
         child: null,
@@ -30,6 +34,7 @@ export default function (in: Input): Output {
             input: in.input,
             id: in.frame.id
         }),
+        list: null,
         message: ""
     }
 }

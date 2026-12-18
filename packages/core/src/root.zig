@@ -83,7 +83,7 @@ pub const Reporter = source.Reporter;
 pub const HostError = source.HostError;
 pub const Error = source.Error;
 pub const Span = source.Span;
-pub const ir_version: u32 = 43;
+pub const ir_version: u32 = 44;
 
 pub const native_lookup = struct {
     pub const marker = "$zray";

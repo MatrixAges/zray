@@ -1,7 +1,7 @@
 import strings from "std:string"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import type { Values } from "core/constant/model"
+import type { ScalarLiteral, Values } from "core/constant/model"
 
 export type Input = [Values?, u64]
 
@@ -14,7 +14,8 @@ export type Row = {
     floating: f64,
     text: string,
     boolean: bool,
-    enumeration: u32
+    enumeration: u32,
+    items: ScalarLiteral[]
 }
 
 export type Output = {
@@ -26,6 +27,7 @@ export default function (in: Input): Output {
     const [scope, first] = in
 
     const empty: Row[] = []
+    const empty_items: ScalarLiteral[] = []
 
     if (scope.isNull) {
         return {
@@ -51,6 +53,7 @@ export default function (in: Input): Output {
                 ExpressionKind.String => true,
                 ExpressionKind.Boolean => true,
                 ExpressionKind.EnumValue => true,
+                ExpressionKind.List => true,
                 _ => false
             }
 
@@ -58,6 +61,10 @@ export default function (in: Input): Output {
                 const name = strings.copy(scope.names[index])
                 const text =
                     value.kind == ExpressionKind.String ? strings.copy(value.text) : ""
+                const items = match value.kind {
+                    ExpressionKind.List => copyItems(value.items),
+                    _ => empty_items
+                }
 
                 state.rows = state.rows.push({
                     name,
@@ -68,7 +75,8 @@ export default function (in: Input): Output {
                     floating: value.floating,
                     text,
                     boolean: value.boolean,
-                    enumeration: value.enumeration
+                    enumeration: value.enumeration,
+                    items
                 }).value
                 state.row += 1
             } else {
@@ -79,5 +87,26 @@ export default function (in: Input): Output {
             valid: state.valid,
             rows: state.rows
         })
+    })
+}
+
+function copyItems(items: ScalarLiteral[]): ScalarLiteral[] {
+    const empty: ScalarLiteral[] = []
+
+    return loop({
+        index: 0,
+        out: empty
+    }, {
+        while: state => state.index < items.length,
+        next: state => {
+            const item = items[state.index]
+
+            state.out = state.out.push({
+                ...item,
+                text: item.kind == ExpressionKind.String ? strings.copy(item.text) : ""
+            }).value
+            state.index += 1
+        },
+        return: state => state.out
     })
 }

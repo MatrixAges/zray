@@ -1,27 +1,31 @@
 import bytes from "std:bytes"
 import readU32 from "core/column_view/u32"
+import borrowScalarList from "core/constant/borrow_list"
 import {
     scalar_boolean,
     scalar_enumeration,
     scalar_float,
+    scalar_list,
     scalar_negative_integer,
     scalar_string
 } from "core/constant/const"
+import payloadWord from "core/constant/payload_word"
 import text from "core/ir/fingerprint/text"
 import memory from "memory"
 import { readBorrowedRowText } from "memory/columns"
 
-import payloadWord from "../../../../core/constant/payload_word"
 import {
     expression_integer,
     expression_negative_integer,
     expression_float,
     expression_string,
-    expression_boolean
+    expression_boolean,
+    expression_list
 } from "../body/const"
 import typeKey from "../types_bundle/type_key"
 import { constant_enumeration } from "./const"
 
+import type { ReadColumn } from "memory"
 import type { Constants as Input } from "./model"
 
 export type Output = u8[][]
@@ -57,45 +61,80 @@ export default function (in: Input): Output {
             })
 
             const kind = memory.readScalarKind(values, row)
-            const payload = memory.borrowScalarPayload(values, row)
             const head = state.parts.push(text(name)).value.push(key).value
 
-            const tag = match kind {
-                scalar_negative_integer => expression_negative_integer,
-                scalar_enumeration => constant_enumeration,
-                scalar_float => expression_float,
-                scalar_boolean => expression_boolean,
-                scalar_string => expression_string,
-                _ => expression_integer
-            }
+            if (kind == scalar_list) {
+                const items = borrowScalarList({
+                    source: values,
+                    row
+                })
+                const list_head = head.push(
+                    bytes.encodeU64sLe([
+                        expression_list,
+                        items.count
+                    ])
+                ).value
 
-            if (kind == scalar_boolean) {
-                state.parts =
-                    head.push(bytes.encodeU64Le(tag)).value.push([
-                        payload[0]
-                    ]).value
-            } else if (kind == scalar_string) {
-                const value = (readBorrowedRowText(payload, 0, false).orEmpty)
-
-                state.parts =
-                    head.push(bytes.encodeU64Le(tag)).value.push(text(value)).value
+                state.parts = loop({
+                    index: 0,
+                    parts: list_head
+                }, {
+                    while: item_state => item_state.index < items.count,
+                    next: item_state => {
+                        item_state.parts = appendScalarParts(
+                            item_state.parts,
+                            items,
+                            item_state.index
+                        )
+                        item_state.index += 1
+                    },
+                    return: item_state => item_state.parts
+                })
             } else {
-                const word = match kind {
-                    scalar_float => memory.readScalarFloat(values, row).bits,
-                    _ => payloadWord({
-                        payload,
-                        kind
-                    })
-                }
-
-                state.parts = head.push(bytes.encodeU64sLe([
-                    tag,
-                    word
-                ])).value
+                state.parts = appendScalarParts(head, values, row)
             }
 
             state.row += 1
         },
         return: state => state.parts
     })
+}
+
+function appendScalarParts(parts: u8[][], values: ReadColumn, row: u64): u8[][] {
+    const kind = memory.readScalarKind(values, row)
+    const payload = memory.borrowScalarPayload(values, row)
+
+    const tag = match kind {
+        scalar_negative_integer => expression_negative_integer,
+        scalar_enumeration => constant_enumeration,
+        scalar_float => expression_float,
+        scalar_boolean => expression_boolean,
+        scalar_string => expression_string,
+        _ => expression_integer
+    }
+
+    if (kind == scalar_boolean) {
+        return parts.push(bytes.encodeU64Le(tag)).value.push([
+            payload[0]
+        ]).value
+    }
+
+    if (kind == scalar_string) {
+        const value = (readBorrowedRowText(payload, 0, false).orEmpty)
+
+        return parts.push(bytes.encodeU64Le(tag)).value.push(text(value)).value
+    }
+
+    const word = match kind {
+        scalar_float => memory.readScalarFloat(values, row).bits,
+        _ => payloadWord({
+            payload,
+            kind
+        })
+    }
+
+    return parts.push(bytes.encodeU64sLe([
+        tag,
+        word
+    ])).value
 }

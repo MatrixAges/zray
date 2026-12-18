@@ -1,6 +1,7 @@
 export type Input = {
     limbs: u64[],
-    digit: u64
+    digit: u64,
+    radix: u64
 }
 
 export type Output = {
@@ -12,11 +13,12 @@ export default function (in: Input): Output {
     const result = loop({
         limbs: in.limbs,
         carry: in.digit,
+        radix: in.radix,
         index: 0
     }, {
         while: current => current.index < current.limbs.length,
         next: current => {
-            const value = current.limbs[current.index] * 10 + current.carry
+            const value = current.limbs[current.index] * current.radix + current.carry
 
             current.limbs[current.index] = value % 4294967296
             current.carry = value / 4294967296

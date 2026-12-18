@@ -286,3 +286,17 @@ test "style: E5 handles RX attributes and preserves multiline XML opening tags" 
 
     try expectFormatted(rx_source, "module.rx", expected_rx);
 }
+
+test "style: formatter preserves hexadecimal prefixes, digit casing, and separators" {
+    const source =
+        "export const mask: u32 = 0xdead_BEEF\n\n" ++
+        "export const byte_val: u8 = 0Xff\n\n" ++
+        "export const table: u8[] = [0x00, 0x7F, 0Xab]\n\n" ++
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return in + mask + byte_val + table[0] + 0x1e + 0x0\n" ++
+        "}\n";
+
+    try expectFormatted(source, "hex.zx", source);
+}

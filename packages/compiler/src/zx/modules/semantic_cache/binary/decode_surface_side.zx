@@ -12,6 +12,7 @@ import readU32s from "./read_u32s"
 import readU64s from "./read_u64s"
 import readU8s from "./read_u8s"
 
+import type { ScalarLiteral } from "core/constant/model"
 import type {
     Published as Member,
     ConstantsOutput as OwnedConstants,
@@ -42,7 +43,15 @@ export default function (in: Input): Output {
     const c_enums = readU32s(c_bools.stream)
     const c_names = readStrs(c_enums.stream)
     const c_texts = readStrs(c_names.stream)
-    const m_has_intr = readBools(c_texts.stream)
+    const c_item_counts = readU32s(c_texts.stream)
+    const ci_kinds = readU8s(c_item_counts.stream)
+    const ci_neg = readBools(ci_kinds.stream)
+    const ci_ints = readU64s(ci_neg.stream)
+    const ci_floats = readU64s(ci_ints.stream)
+    const ci_bools = readBools(ci_floats.stream)
+    const ci_enums = readU32s(ci_bools.stream)
+    const ci_texts = readStrs(ci_enums.stream)
+    const m_has_intr = readBools(ci_texts.stream)
     const m_intr_vals = readU8s(m_has_intr.stream)
     const m_names = readStrs(m_intr_vals.stream)
     const m_ns = readOptStrs(m_names.stream)
@@ -51,6 +60,7 @@ export default function (in: Input): Output {
     const m_out_t = readOptU32s(m_in_t.stream)
     const t_len = t_names.values.length
     const c_len = c_names.values.length
+    const ci_len = ci_kinds.values.length
     const m_len = m_names.values.length
 
     const ok_type_len = m_out_t.stream.valid && t_ids.values.length == t_len
@@ -63,8 +73,18 @@ export default function (in: Input): Output {
         c_floats.values.length,
         c_bools.values.length,
         c_enums.values.length,
-        c_texts.values.length
+        c_texts.values.length,
+        c_item_counts.values.length
     ].every(n => n == c_len)
+
+    const ok_const_item_len = [
+        ci_neg.values.length,
+        ci_ints.values.length,
+        ci_floats.values.length,
+        ci_bools.values.length,
+        ci_enums.values.length,
+        ci_texts.values.length
+    ].every(n => n == ci_len)
 
     const ok_member_len = [
         m_has_intr.values.length,
@@ -75,11 +95,17 @@ export default function (in: Input): Output {
         m_out_t.values.length
     ].every(n => n == m_len)
 
-    const ok_lens = ok_type_len && ok_const_len && ok_member_len
+    const ok_lens = (
+        - ok_type_len
+        - and ok_const_len
+        - and ok_const_item_len
+        - and ok_member_len
+    )
 
     const empty_t: OwnedTypes = []
     const empty_c: OwnedConstants = []
     const empty_m: Member[] = []
+    const empty_items: ScalarLiteral[] = []
 
     const types_res = loop({
         index: 0,
@@ -100,24 +126,75 @@ export default function (in: Input): Output {
 
     const consts_res = loop({
         index: 0,
+        item_pos: 0,
         ok: ok_lens,
         items: empty_c
     }, {
         while: state => state.ok && state.index < c_len,
         next: state => {
             const k = decodeExprKind(c_kinds.values[state.index])
+            const item_count: u64 = c_item_counts.values[state.index]
+            const valid_scalar = k.isNotNull && isScalarKind(k)
+            const valid_list = k.isNotNull && k == ExpressionKind.List
 
-            const valid_scalar = match {
-                k == ExpressionKind.Integer => true,
-                k == ExpressionKind.Float => true,
-                k == ExpressionKind.String => true,
-                k == ExpressionKind.Boolean => true,
-                k == ExpressionKind.EnumValue => true,
-                _ => false
-            }
-
-            if (!valid_scalar || k.isNull) {
+            if (k.isNull) {
                 state.ok = false
+            } else if (!valid_scalar && !valid_list) {
+                state.ok = false
+            } else if (valid_scalar && item_count.isNotZero) {
+                state.ok = false
+            } else if (valid_list && item_count > ci_len - state.item_pos) {
+                state.ok = false
+            } else if (valid_list) {
+                const decoded_items = loop({
+                    idx: 0,
+                    ok: true,
+                    list: empty_items
+                }, {
+                    while: s => s.ok && s.idx < item_count,
+                    next: s => {
+                        const pos = state.item_pos + s.idx
+                        const ik = decodeExprKind(ci_kinds.values[pos])
+
+                        if (ik.isNull || !isScalarKind(ik)) {
+                            s.ok = false
+                        } else {
+                            s.list = s.list.push({
+                                kind: ik,
+                                integer: ci_ints.values[pos],
+                                negative: ci_neg.values[pos],
+                                floating: memory.floatFromBits(ci_floats.values[pos]),
+                                text: ci_texts.values[pos],
+                                boolean: ci_bools.values[pos],
+                                enumeration: ci_enums.values[pos]
+                            }).value
+                            s.idx += 1
+                        }
+                    }
+                })
+
+                if (!decoded_items.ok) {
+                    state.ok = false
+                } else {
+                    const row: ConstantRow = {
+                        name: c_names.values[state.index],
+                        value: {
+                            type_id: c_types.values[state.index],
+                            kind: k,
+                            integer: c_ints.values[state.index],
+                            negative: c_neg.values[state.index],
+                            floating: memory.floatFromBits(c_floats.values[state.index]),
+                            text: c_texts.values[state.index],
+                            boolean: c_bools.values[state.index],
+                            enumeration: c_enums.values[state.index],
+                            items: decoded_items.list
+                        }
+                    }
+
+                    state.items = state.items.push(row).value
+                    state.item_pos += item_count
+                    state.index += 1
+                }
             } else {
                 const row: ConstantRow = {
                     name: c_names.values[state.index],
@@ -129,7 +206,8 @@ export default function (in: Input): Output {
                         floating: memory.floatFromBits(c_floats.values[state.index]),
                         text: c_texts.values[state.index],
                         boolean: c_bools.values[state.index],
-                        enumeration: c_enums.values[state.index]
+                        enumeration: c_enums.values[state.index],
+                        items: empty_items
                     }
                 }
 
@@ -141,7 +219,7 @@ export default function (in: Input): Output {
 
     const members_res = loop({
         index: 0,
-        ok: consts_res.ok,
+        ok: consts_res.ok && consts_res.item_pos == ci_len,
         items: empty_m
     }, {
         while: state => state.ok && state.index < m_len,
@@ -176,5 +254,16 @@ export default function (in: Input): Output {
         types: types_res,
         constants: consts_res.items,
         members: members_res.items
+    }
+}
+
+function isScalarKind(kind: ExpressionKind): bool {
+    return match kind {
+        ExpressionKind.Integer => true,
+        ExpressionKind.Float => true,
+        ExpressionKind.String => true,
+        ExpressionKind.Boolean => true,
+        ExpressionKind.EnumValue => true,
+        _ => false
     }
 }

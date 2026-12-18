@@ -1,12 +1,16 @@
 import appendBoolean from "core/expression_table/append/boolean"
 import appendFloat from "core/expression_table/append/float"
 import appendInteger from "core/expression_table/append/integer"
-import { ValueKind } from "core/expression_table/append/model"
+import { SequenceKind, ValueKind } from "core/expression_table/append/model"
+import appendSequence from "core/expression_table/append/sequence"
 import appendString from "core/expression_table/append/string"
 import appendEnum from "core/expression_table/append/value"
 import { ExpressionKind } from "core/expression_table/kinds"
+import row from "core/type_table/row"
 
-import type { Literal } from "core/constant/model"
+import type { Literal, ScalarLiteral } from "core/constant/model"
+import type { Result as AppendResult } from "core/expression_table/append/model"
+import type { Expressions } from "core/expression_table/model"
 import type { Span } from "../../frontend/lexer"
 import type { Prepared } from "../analyzer"
 import type { Result } from "../analyzer/expressions"
@@ -20,16 +24,91 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const metadata = {
-        type_id: in.value.type_id,
-        span_start: in.span.start,
-        span_end: in.span.end
-    }
-
-    const table = in.state.local.expressions
     const value = in.value
 
-    const appended = match value.kind {
+    if (value.kind == ExpressionKind.List) {
+        const type_row = row({
+            tables: {
+                base: in.state.types.context.base,
+                delta: in.state.types.delta
+            },
+            id: value.type_id
+        })
+
+        const elem_type = type_row.first
+        const empty_ids: u32[] = []
+
+        const built = loop({
+            index: 0,
+            table: in.state.local.expressions,
+            ids: empty_ids
+        }, {
+            while: state => state.index < value.items.length,
+            next: state => {
+                const appended = appendScalar({
+                    table: state.table,
+                    type_id: elem_type,
+                    span: in.span,
+                    value: value.items[state.index]
+                })
+
+                state.table = appended.table
+                state.ids = state.ids.push(appended.id).value
+                state.index += 1
+            }
+        })
+
+        const list_appended = appendSequence({
+            table: built.table,
+            metadata: {
+                type_id: value.type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            kind: SequenceKind.List,
+            values: built.ids
+        })
+
+        return {
+            state: {
+                ...in.state,
+                local.expressions: list_appended.table
+            },
+            value: list_appended.id
+        }
+    }
+
+    const appended = appendScalar({
+        table: in.state.local.expressions,
+        type_id: value.type_id,
+        span: in.span,
+        value: value.omit("type_id", "items")
+    })
+
+    return {
+        state: {
+            ...in.state,
+            local.expressions: appended.table
+        },
+        value: appended.id
+    }
+}
+
+function appendScalar(spec: {
+    table: Expressions,
+    type_id: u32,
+    span: Span,
+    value: ScalarLiteral
+}): AppendResult {
+    const { table, type_id, span, value } = spec
+
+    const metadata = {
+        type_id,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    return match value.kind {
         ExpressionKind.Integer => appendInteger({
             table,
             metadata,
@@ -57,13 +136,5 @@ export default function (in: Input): Output {
             value: value.enumeration,
             kind: ValueKind.EnumValue
         })
-    }
-
-    return {
-        state: {
-            ...in.state,
-            local.expressions: appended.table
-        },
-        value: appended.id
     }
 }

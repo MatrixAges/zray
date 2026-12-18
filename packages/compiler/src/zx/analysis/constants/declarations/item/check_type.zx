@@ -1,0 +1,62 @@
+import { type_id_void } from "core/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { code_unsupported, message_closed_scalar } from "../../const"
+
+import type { Types } from "@/zx/analysis/analyzer/types/state/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+
+export type Input = {
+    types: Types,
+    id: u32,
+    span: Span
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const empty: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const tables = {
+        base: in.types.context.base,
+        delta: in.types.delta
+    }
+
+    const type_row = row({
+        tables,
+        id: in.id
+    })
+
+    if (type_row.kind != Kind.List) {
+        return empty
+    }
+
+    const elem_id = type_row.first
+
+    const elem_row = row({
+        tables,
+        id: elem_id
+    })
+
+    const valid_elem =
+        (elem_row.kind == Kind.Scalar && elem_id != type_id_void) ||
+        elem_row.kind == Kind.Enumeration
+
+    if (valid_elem) {
+        return empty
+    }
+
+    return {
+        code: code_unsupported,
+        message: message_closed_scalar,
+        start: in.span.start,
+        end: in.span.end
+    }
+}

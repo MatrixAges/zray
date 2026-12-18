@@ -25,6 +25,44 @@ pub const Scalar = union(enum) {
     string: []const u8,
     boolean: bool,
     enumeration: u32,
+    list: []const Scalar,
+    pub fn clone(self: Scalar, allocator: std.mem.Allocator) std.mem.Allocator.Error!Scalar {
+        return switch (self) {
+            .string => |text| .{ .string = try allocator.dupe(u8, text) },
+            .list => |items| blk: {
+                if (items.len == 0) break :blk .{ .list = &.{} };
+
+                const copy = try allocator.alloc(Scalar, items.len);
+                var initialized: usize = 0;
+
+                errdefer {
+                    for (copy[0..initialized]) |item| item.deinit(allocator);
+
+                    allocator.free(copy);
+                }
+
+                for (items, copy) |item, *slot| {
+                    slot.* = try item.clone(allocator);
+                    initialized += 1;
+                }
+
+                break :blk .{ .list = copy };
+            },
+            else => self,
+        };
+    }
+
+    pub fn deinit(self: Scalar, allocator: std.mem.Allocator) void {
+        switch (self) {
+            .string => |text| allocator.free(text),
+            .list => |items| {
+                for (items) |item| item.deinit(allocator);
+
+                allocator.free(items);
+            },
+            else => {},
+        }
+    }
 };
 
 pub const IndirectTextColumn = references.Column;
@@ -377,6 +415,29 @@ pub inline fn readScalarKind(source: anytype, index: u64) error{IndexOutOfBounds
 pub inline fn readScalarFloat(source: anytype, index: u64) error{ IndexOutOfBounds, UnexpectedScalarKind }!f64 {
     return switch (try readColumn(Scalar, source, index)) {
         .float => |value| value,
+        else => error.UnexpectedScalarKind,
+    };
+}
+
+pub inline fn borrowScalarListBytes(source: anytype, index: u64) error{ IndexOutOfBounds, UnexpectedScalarKind }![]const u8 {
+    return switch (try readColumn(Scalar, source, index)) {
+        .list => |items| std.mem.sliceAsBytes(items),
+        else => error.UnexpectedScalarKind,
+    };
+}
+
+pub inline fn scalarStride() u64 {
+    return @sizeOf(Scalar);
+}
+
+pub inline fn borrowScalarList(source: anytype, index: u64) error{ IndexOutOfBounds, UnexpectedScalarKind }!ReadColumn {
+    return switch (try readColumn(Scalar, source, index)) {
+        .list => |items| .{
+            .bytes = std.mem.sliceAsBytes(items),
+            .count = items.len,
+            .offset = 0,
+            .stride = @sizeOf(Scalar),
+        },
         else => error.UnexpectedScalarKind,
     };
 }

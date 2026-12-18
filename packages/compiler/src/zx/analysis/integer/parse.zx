@@ -1,3 +1,6 @@
+import { ascii_lower_x } from "core/ascii/const"
+import { ascii_digit_first, ascii_underscore } from "core/const"
+
 import digit from "./digit"
 
 export type Input = u8[]
@@ -5,6 +8,16 @@ export type Input = u8[]
 export type Output = u64?
 
 export default function (in: Input): Output {
+    const is_hex = match {
+        in.length < 2 => false,
+        in[0] != ascii_digit_first => false,
+        _ => in[1] == ascii_lower_x || in[1] == 88
+    }
+
+    if (is_hex) {
+        return parseHex(in)
+    }
+
     const state = loop({
         source: in,
         offset: 0,
@@ -61,4 +74,43 @@ export default function (in: Input): Output {
     })
 
     return state.valid && state.seen ? state.value : null
+}
+
+function parseHex(source: u8[]): u64? {
+    const state = loop({
+        source,
+        offset: 2,
+        value: 0,
+        valid: true,
+        seen: false
+    }, {
+        while: current => current.valid && current.offset < current.source.length,
+        next: current => {
+            const byte = current.source[current.offset]
+
+            if (byte != ascii_underscore) {
+                const decoded = hexDigit(byte)
+
+                current.valid = decoded < 16 && current.value <= 1152921504606846975
+
+                if (current.valid) {
+                    current.value = current.value * 16 + decoded
+                    current.seen = true
+                }
+            }
+
+            current.offset += 1
+        }
+    })
+
+    return state.valid && state.seen ? state.value : null
+}
+
+function hexDigit(byte: u8): u64 {
+    return match byte {
+        '0'..'9' => byte - '0',
+        'a'..'f' => byte - 'a' + 10,
+        'A'..'F' => byte - 'A' + 10,
+        _ => 16
+    }
 }

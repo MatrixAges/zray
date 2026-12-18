@@ -1,0 +1,110 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { message_closed_scalar } from "../const"
+
+import type { ScalarLiteral } from "core/constant/model"
+import type { Action, Next } from "../model"
+
+export type Input = Next
+
+export type Output = Action
+
+export default function (in: Input): Output {
+    const expressions = in.input.expressions
+    const payload: u64 = in.frame.id
+    const lhs: u64 = expressions.lhs[payload]
+    const count: u64 = expressions.rhs[payload]
+
+    if (in.frame.arm < count) {
+        const child_id = expressions.extra[lhs + in.frame.arm]
+        const child_value = in.cursor.values[child_id]
+
+        if (child_value.isNull) {
+            return {
+                frame: in.frame,
+                child: child_id,
+                value: null,
+                list: null,
+                message: ""
+            }
+        }
+
+        if (child_value.kind == ExpressionKind.List) {
+            return {
+                frame: in.frame,
+                child: null,
+                value: null,
+                list: null,
+                message: message_closed_scalar
+            }
+        }
+
+        return {
+            frame: {
+                ...in.frame,
+                arm: in.frame.arm + 1
+            },
+            child: null,
+            value: null,
+            list: null,
+            message: ""
+        }
+    }
+
+    const empty: ScalarLiteral[] = []
+
+    const built = loop({
+        index: 0,
+        items: empty,
+        message: ""
+    }, {
+        while: state => state.message.isEmpty && state.index < count,
+        next: state => {
+            const elem_id = expressions.extra[lhs + state.index]
+            const elem = in.cursor.values[elem_id]
+
+            if (elem.isNull || elem.kind == ExpressionKind.List) {
+                state.message = message_closed_scalar
+            } else {
+                state.items = state.items.push({
+                    kind: elem.kind,
+                    integer: elem.integer,
+                    negative: elem.negative,
+                    floating: elem.floating,
+                    text: elem.text,
+                    boolean: elem.boolean,
+                    enumeration: elem.enumeration
+                }).value
+                state.index += 1
+            }
+        }
+    })
+
+    if (built.message.isNotEmpty) {
+        return {
+            frame: in.frame,
+            child: null,
+            value: null,
+            list: null,
+            message: built.message
+        }
+    }
+
+    return {
+        frame: in.frame,
+        child: null,
+        value: {
+            type_id: expressions.types[payload],
+            kind: ExpressionKind.List,
+            integer: 0,
+            negative: false,
+            floating: 0.0,
+            text: "",
+            boolean: false,
+            enumeration: 0,
+            list_index: in.cursor.lists.length
+        },
+        list: built.items,
+        message: ""
+    }
+}
