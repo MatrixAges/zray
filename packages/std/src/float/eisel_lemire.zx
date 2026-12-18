@@ -2,7 +2,7 @@ import floats from "std:float"
 import integer from "std:integer"
 
 import eiselLemireSlow from "./eisel_lemire_slow"
-import powerWords2 from "./power_words_2"
+import { power_of_five_128 } from "./tables.const"
 
 export type Input = [u64, u64, u64]
 
@@ -23,7 +23,7 @@ export default function eiselLemire(in: Input): Output {
 
     const lz: u64 = mantissa_in.leadingZeros
     const shifted_in = mantissa_in << lz
-    const p1 = integer.mulWide64(shifted_in, powerWords2((q - 262) * 2))
+    const p1 = integer.mulWide64(shifted_in, power_of_five_128[q * 2])
 
     if ((p1.hi & 511) == 511) {
         return eiselLemireSlow([mantissa_in, q, sign_bit])

@@ -1255,3 +1255,89 @@ test "negative diagnostics for top-level constant arrays" {
         } else |_| {}
     }
 }
+
+test "bounds check elimination for LessConst scaled index on export const table" {
+    const allocator = std.testing.allocator;
+
+    const lut_zx =
+        \\export const pairs: u64[] = [0x10, 0x11, 0x20, 0x21, 0x30, 0x31, 0x40, 0x41]
+    ;
+
+    const main_zx =
+        \\import { pairs } from "./lut.const"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const q = in -% 10
+        \\
+        \\    if (q >= 4) {
+        \\        return 0
+        \\    }
+        \\
+        \\    const table = pairs
+        \\    const idx = q * 2
+        \\
+        \\    return table[idx] + table[idx + 1] + table[2 * q] + table[1 + idx]
+        \\}
+    ;
+
+    const code = try compileProject(allocator, &.{
+        .{ .path = "lut.const.zx", .source = lut_zx },
+        .{ .path = "main.zx", .source = main_zx },
+    });
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "zxc_standard.index") == null);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "bounds check elimination for LessConst scaled index runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(alloc, 9));
+        \\    try std.testing.expectEqual(@as(u64, 66), try gen.executeIn(alloc, 10));
+        \\    try std.testing.expectEqual(@as(u64, 258), try gen.executeIn(alloc, 13));
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(alloc, 14));
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+
+    const unsafe_main_zx =
+        \\import { pairs } from "./lut.const"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const q = in -% 10
+        \\
+        \\    if (q >= 5) {
+        \\        return 0
+        \\    }
+        \\
+        \\    const table = pairs
+        \\    const idx = q * 2
+        \\
+        \\    return table[idx] + table[idx + 1] + table[2 * q] + table[1 + idx]
+        \\}
+    ;
+
+    const unsafe_code = try compileProject(allocator, &.{
+        .{ .path = "lut.const.zx", .source = lut_zx },
+        .{ .path = "main.zx", .source = unsafe_main_zx },
+    });
+
+    defer allocator.free(unsafe_code);
+
+    try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "IndexOutOfBounds") != null);
+}

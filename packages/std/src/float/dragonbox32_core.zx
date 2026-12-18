@@ -1,6 +1,6 @@
 import integer from "std:integer"
 
-import dbox32Cache from "./dbox32_cache"
+import { dbox32_cache } from "./tables.const"
 
 import type { Core32Input, CoreDecimal32, Fallthrough64 } from "./model"
 
@@ -19,7 +19,7 @@ export default function dragonbox32Core(in: Input): Output {
     const two_fc_32: u32 = exp_nz ? (in.two_fc | 16777216) : in.two_fc
     const minus_k_b = ((bin_exp_b * 315653 + 514048) >> 20) - 106
     const k_b = 1024 - minus_k_b
-    const cache = dbox32Cache(k_b - 481)
+    const cache = lookupCache(k_b)
     const beta = bin_exp_b + ((k_b * 1741647 + 90624) >> 19) - 3749
     const deltai = cache >> (63 - beta)
     const z_res = umul96Upper64((two_fc_32 | 1) << beta, cache)
@@ -73,7 +73,7 @@ function shorterInterval(bin_exp_b: u64): CoreDecimal32 {
     const minus_k_b = ((bin_exp_b * 631305 + 768481) >> 21) - 105
     const k_b = 1024 - minus_k_b
     const beta = bin_exp_b + ((k_b * 1741647 + 90624) >> 19) - 3749
-    const cache = dbox32Cache(k_b - 481)
+    const cache = lookupCache(k_b)
     const shift = 40 - beta
     const xi_raw = (cache - (cache >> 25)) >> shift
     const zi_raw = (cache + (cache >> 24)) >> shift
@@ -148,4 +148,15 @@ function umul96Lower64(x: u32, y: u64): u64 {
     const x64: u64 = x
 
     return x64 *% y
+}
+
+function lookupCache(k_b: u64): u64 {
+    const table = dbox32_cache
+    const idx = k_b -% 481
+
+    if (idx >= table.length) {
+        return 0
+    }
+
+    return table[idx]
 }

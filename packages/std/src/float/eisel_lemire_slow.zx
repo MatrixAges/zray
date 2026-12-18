@@ -1,7 +1,7 @@
 import floats from "std:float"
 import integer from "std:integer"
 
-import powerOfFive from "./power_of_five"
+import { power_of_five_128 } from "./tables.const"
 
 import type { Wide128 } from "./model"
 
@@ -20,10 +20,14 @@ export default function eiselLemireSlow(in: Input): Output {
 
     const lz: u64 = mantissa_in.leadingZeros
     const shifted_in = mantissa_in << lz
+    const table = power_of_five_128
     const idx = q * 2
-    const p1 = integer.mulWide64(shifted_in, powerOfFive(idx))
+    const p1 = integer.mulWide64(shifted_in, table[idx])
 
-    const adjusted = refineProduct(shifted_in, idx, p1)
+    const adjusted: Wide128? = match (p1.hi & 511) == 511 {
+        true => refineProduct(shifted_in, table[idx + 1], p1),
+        _ => p1
+    }
 
     if (adjusted.isNull) {
         return null
@@ -62,12 +66,8 @@ export default function eiselLemireSlow(in: Input): Output {
     return floats.fromBits(final_mantissa | (real_exp << 52) | sign_bit)
 }
 
-function refineProduct(shifted_in: u64, idx: u64, p1: Wide128): Wide128? {
-    if ((p1.hi & 511) != 511) {
-        return p1
-    }
-
-    const p2 = integer.mulWide64(shifted_in, powerOfFive(idx + 1))
+function refineProduct(shifted_in: u64, lo_word: u64, p1: Wide128): Wide128? {
+    const p2 = integer.mulWide64(shifted_in, lo_word)
     const sum_low = p1.lo +% p2.hi
     const carry: u64 = sum_low < p1.lo ? 1 : 0
     const hi = p1.hi +% carry

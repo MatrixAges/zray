@@ -1,0 +1,9 @@
+# Wave 512：`std:float/codec` 查表合并精简与 `genz` 第一性原理边界证明（`CT-3` 完成）
+
+**结论**：对照 [plan-512.md](../plans/plan-512.md) 从第一性原理扩展 `genz` 静态上界证明并彻底合并 `packages/std/src/float/` 查表——将 `fast_float` 与 `Dragonbox64` 复用同一份 128 位 `5^k` 查表并收入单一紧凑十六进制 `tables.const.zx`，物理删除 13 个分段查表/区间分派文件且生成代码零运行期越界检查，`CT-3`（及整个 `CT-1..3`）正式收官。
+
+- **Stage0 / Stage1**：复用 `.zig-cache/verification-tmp/w500-stage3/bin/zxc-bootstrap`（`12.20 MB`）；临时 `w512-stage1` `12.51 MB`（`<= 13.00 MB`），空闲隔离 `STAGE1_SMOKE=PASS`（`wall=11.47s <= 12.00s`，`max_rss=322MB <= 400MB`）。
+- **Verify**：`packages/cli`、`test-literals-patterns`、`test-standard-float`（`6,213` Dragonbox + `5,033` `fast_float` Oracle + 零分配 + E2E，生成代码 `OOB=0`）、`test-standard-json`（`448` Oracle + E2E）、`packages/compiler` 单测、`format:zray:check`、`zxc lint`（0 报错/0 警告）、`test:rules`（`55/55`）与 `REPO_RULES=PASS` 全绿。
+- **孤立浮点基准**：`parse_canada_floats` 实测 `2.508 GB/s` vs `zsimd` `2.225 GB/s`（`112.71%` `PASS`）；`format_canada_floats` 实测 `2.252 GB/s` vs `zsimd` `2.141 GB/s`（`105.18%` `PASS`）。
+- **`genz` 第一性原理 BCE**：在 `packages/genz/src/analysis/bounds/` 拆分 [fact_upper.zx](../../../packages/genz/src/analysis/bounds/fact_upper.zx) 与 [replay_bound.zx](../../../packages/genz/src/analysis/bounds/replay_bound.zx) 并更新 [check.zx](../../../packages/genz/src/analysis/bounds/check.zx) / [upper_bound.zx](../../../packages/genz/src/analysis/bounds/upper_bound.zx)，支持消费 `LessConst` 与溢出保护可交换 `Multiply`/`Add`。
+- **`std:float` 查表合并**：新建 [tables.const.zx](../../../packages/std/src/float/tables.const.zx)（366 行 `<= 83` 列，包含 `1,338` 词 `power_of_five_128`、`78` 词 `dbox32_cache` 与 `23` 项 `decimal_powers`），更新 6 处调用方并删除 13 份旧查表/分派源码，同步新增 [literals_patterns_test.zig](../../../packages/test/tests/language/literals_patterns_test.zig) 正反 BCE 回归测试并更新 `plan-512.md`、`todos_self_hosted.md`（`[x] CT-3`）与 `HANDOFF.md`。

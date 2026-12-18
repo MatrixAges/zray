@@ -1,0 +1,64 @@
+import { max_u64 } from "core/const"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+export type Input = {
+    ops: BinaryOperator[],
+    amounts: u64[],
+    base: u64,
+    valid: bool
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    if (!in.valid) {
+        return null
+    }
+
+    const replay = loop({
+        pos: in.ops.length,
+        valid: true,
+        acc: in.base
+    }, {
+        while: s => s.valid && s.pos.isPositive,
+        next: s => {
+            s.pos -= 1
+            const amount = in.amounts[s.pos]
+            const op = in.ops[s.pos]
+
+            if (op == BinaryOperator.ShiftLeft) {
+                if (s.acc <= (max_u64 >> amount)) {
+                    s.acc = s.acc << amount
+                } else {
+                    s.valid = false
+                }
+            } else if (op == BinaryOperator.ShiftRight) {
+                s.acc = s.acc >> amount
+            } else if (op == BinaryOperator.Divide) {
+                if (amount.isPositive) {
+                    s.acc = s.acc / amount
+                } else {
+                    s.valid = false
+                }
+            } else if (op == BinaryOperator.Multiply) {
+                if (amount.isZero) {
+                    s.acc = 0
+                } else if (s.acc <= max_u64 / amount) {
+                    s.acc = s.acc * amount
+                } else {
+                    s.valid = false
+                }
+            } else if (op == BinaryOperator.Add) {
+                if (s.acc <= max_u64 - amount) {
+                    s.acc = s.acc + amount
+                } else {
+                    s.valid = false
+                }
+            } else {
+                s.valid = false
+            }
+        }
+    })
+
+    return replay.valid ? replay.acc : null
+}

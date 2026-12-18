@@ -1,0 +1,45 @@
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+
+import type { Fact, PathKey } from "./model"
+
+export type Input = {
+    facts: Fact[],
+    key: PathKey
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    if (!in.key.valid) {
+        return null
+    }
+
+    const zero: u64 = 0
+
+    const result = loop({
+        index: zero,
+        found: false,
+        bound: zero
+    }, {
+        while: s => s.index < in.facts.length,
+        next: s => {
+            const fact = in.facts[s.index]
+
+            s.index += 1
+
+            const less = fact.kind == FactKind.LessConst && fact.len.isPositive
+
+            if (less && sameKey({ a: fact.idx, b: in.key })) {
+                const candidate = fact.len - 1
+
+                if (!s.found || candidate < s.bound) {
+                    s.found = true
+                    s.bound = candidate
+                }
+            }
+        }
+    })
+
+    return result.found ? result.bound : null
+}

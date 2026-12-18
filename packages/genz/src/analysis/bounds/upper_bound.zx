@@ -7,17 +7,20 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
+import factUpper from "./fact_upper"
 import literal from "./literal"
+import replayBound from "./replay_bound"
 import sameKey from "./same_key"
 import source from "./source"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Alias } from "./model"
+import type { Alias, Fact } from "./model"
 
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
+    facts: Fact[],
     root: u32
 }
 
@@ -70,7 +73,12 @@ export default function (in: Input): Output {
 
                     s.root = in.expressions.extra[first]
                 } else {
-                    s.bound = replayBound(parent)
+                    s.bound = replayBound({
+                        ops: parent.ops,
+                        amounts: parent.amounts,
+                        base: parent.base,
+                        valid: parent.valid
+                    })
                     s.returning = true
                 }
             } else {
@@ -95,8 +103,10 @@ export default function (in: Input): Output {
                     const maximum = branch.parent.base
 
                     s.bound = replayBound({
-                        ...branch.parent,
-                        base: chosen <= maximum ? chosen : maximum
+                        ops: branch.parent.ops,
+                        amounts: branch.parent.amounts,
+                        base: chosen <= maximum ? chosen : maximum,
+                        valid: branch.parent.valid
                     })
                 }
             }
@@ -165,33 +175,32 @@ function resolveUpperBound(input: Input, root: u32, depth: u64): Walk {
         next: s => {
             s.steps += 1
 
-            const id = source({
-                expressions,
-                aliases,
-                id: s.id
-            }).value
+            const resolved = source({ expressions, aliases, id: s.id })
 
+            const id = resolved.value
             const type_id = expressions.types[id]
 
             if (!isUnsigned(type_id)) {
                 s.done = true
                 s.valid = false
             } else if (expressions.kinds[id] == ExpressionKind.Integer) {
-                const value = literal({
-                    expressions,
-                    id
-                })
+                const value = literal({ expressions, id })
 
                 s.done = true
                 s.valid = value.isNotNull
                 s.base = value.orZero
             } else {
-                const maximum: u64 = match type_id {
+                const type_max: u64 = match type_id {
                     type_id_u8 => 255,
                     type_id_u16 => 65535,
                     type_id_u32 => max_u32,
                     _ => max_u64
                 }
+
+                const known = factUpper({ facts: input.facts, key: resolved.key })
+
+                const maximum: u64 =
+                    known.isNotNull && known < type_max ? known : type_max
 
                 if (expressions.kinds[id] == ExpressionKind.Unary) {
                     const uop = decodeUnaryOperator(expressions.rhs[id])
@@ -246,55 +255,72 @@ function resolveUpperBound(input: Input, root: u32, depth: u64): Walk {
                         s.valid = true
                         s.base = maximum
                     } else {
-                        const constant = literal({
-                            expressions,
-                            id: right
-                        })
+                        const right_lit = literal({ expressions, id: right })
+                        const left_lit = literal({ expressions, id: left })
 
                         if (op == BinaryOperator.BitAnd) {
-                            const mask = literal({
-                                expressions,
-                                id: left
-                            })
-
                             const left_bound: u64 = match {
-                                mask.isNotNull && mask < maximum => mask,
+                                left_lit.isNotNull && left_lit < maximum =>
+                                    left_lit,
                                 _ => maximum
                             }
 
                             const right_bound: u64 = match {
-                                constant.isNotNull && constant < maximum =>
-                                    constant,
+                                right_lit.isNotNull && right_lit < maximum =>
+                                    right_lit,
                                 _ => maximum
                             }
 
-                            const chosen =
-                                left_bound < right_bound ? left_bound : right_bound
-
                             s.done = true
                             s.valid = true
-                            s.base = chosen
-                        } else if (constant.isNull) {
+                            s.base =
+                                left_bound < right_bound ? left_bound : right_bound
+                        } else if (op == BinaryOperator.Remainder) {
+                            s.done = true
+                            s.valid = true
+
+                            if (right_lit.isNotNull && right_lit.isPositive) {
+                                const rem_max = right_lit - 1
+
+                                s.base = rem_max < maximum ? rem_max : maximum
+                            } else {
+                                s.base = maximum
+                            }
+                        } else if (known.isNotNull) {
                             s.done = true
                             s.valid = true
                             s.base = maximum
                         } else if (
-                            op == BinaryOperator.Remainder && constant.isPositive
+                            op == BinaryOperator.Multiply ||
+                                op == BinaryOperator.Add
                         ) {
+                            if (right_lit.isNotNull) {
+                                s.ops = s.ops.push(op).value
+                                s.amounts = s.amounts.push(right_lit).value
+                                s.id = left
+                            } else if (left_lit.isNotNull) {
+                                s.ops = s.ops.push(op).value
+                                s.amounts = s.amounts.push(left_lit).value
+                                s.id = right
+                            } else {
+                                s.done = true
+                                s.valid = true
+                                s.base = maximum
+                            }
+                        } else if (right_lit.isNull) {
                             s.done = true
                             s.valid = true
-                            s.base =
-                                constant <= maximum ? constant - 1 : maximum
+                            s.base = maximum
                         } else {
                             const width = bitWidth(expressions.types[left])
 
                             const shift =
                                 (op == BinaryOperator.ShiftRight ||
                                     op == BinaryOperator.ShiftLeft) &&
-                                constant < width
+                                right_lit < width
                             const divide =
                                 op == BinaryOperator.Divide &&
-                                constant.isPositive
+                                right_lit.isPositive
 
                             if (!shift && !divide) {
                                 s.done = true
@@ -302,7 +328,7 @@ function resolveUpperBound(input: Input, root: u32, depth: u64): Walk {
                                 s.base = maximum
                             } else {
                                 s.ops = s.ops.push(op).value
-                                s.amounts = s.amounts.push(constant).value
+                                s.amounts = s.amounts.push(right_lit).value
                                 s.id = left
                             }
                         }
@@ -311,40 +337,6 @@ function resolveUpperBound(input: Input, root: u32, depth: u64): Walk {
             }
         }
     })
-}
-
-function replayBound(path: Walk): u64? {
-    if (!path.valid) {
-        return null
-    }
-
-    const replay = loop({
-        pos: path.ops.length,
-        valid: true,
-        acc: path.base
-    }, {
-        while: s => s.valid && s.pos.isPositive,
-        next: s => {
-            s.pos -= 1
-            const amount = path.amounts[s.pos]
-
-            const op = path.ops[s.pos]
-
-            if (op == BinaryOperator.ShiftLeft) {
-                if (s.acc <= (max_u64 >> amount)) {
-                    s.acc = s.acc << amount
-                } else {
-                    s.valid = false
-                }
-            } else if (op == BinaryOperator.ShiftRight) {
-                s.acc = s.acc >> amount
-            } else {
-                s.acc = s.acc / amount
-            }
-        }
-    })
-
-    return replay.valid ? replay.acc : null
 }
 
 function bitWidth(type_id: u32): u64 {
