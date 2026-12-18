@@ -1,6 +1,6 @@
 import encoding from "std:encoding"
+import os from "std:os"
 
-import { Platform } from "../model"
 import toBytes from "./to_bytes"
 
 import type { FileUrl } from "../model"
@@ -11,7 +11,7 @@ export type Output = string
 
 export default function (in: Input): Output {
     const bytes = toBytes(in)
-    const windows = in.platform == Platform.Windows
+    const windows = os.platform() == "win32"
 
     if (in.url.opaque_path.isNotNull) {
         if (!valid(in.url.opaque_path, windows)) {

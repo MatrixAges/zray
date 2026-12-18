@@ -1,9 +1,8 @@
 import encoding from "std:encoding"
-import posix from "std:path/posix"
-import win32 from "std:path/win32"
+import os from "std:os"
+import path from "std:path"
 
 import { parse as parseHost } from "../host"
-import { Platform } from "../model"
 import { parse } from "../parser"
 import { encode, Set } from "../percent"
 import { isWindowsDrive } from "../scheme"
@@ -22,14 +21,13 @@ export default function (in: Input): Output {
         throw error.InvalidFilePath
     }
 
-    const windows = in.platform == Platform.Windows
-    const path = windows ? stripDevice(original) : original
-    const paths: string[] = [path]
+    const windows = os.platform() == "win32"
+    const target_path = windows ? stripDevice(original) : original
+    const paths: string[] = [target_path]
 
     const resolved = match {
-        windows && unc(path) => path,
-        windows => win32.resolve({cwd: in.cwd, paths}),
-        _ => posix.resolve({cwd: in.cwd, paths})
+        windows && unc(target_path) => target_path,
+        _ => path.resolve({ cwd: in.cwd, paths })
     }
 
     if (windows && unc(resolved)) {

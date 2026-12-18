@@ -1,11 +1,11 @@
 ---
 name: swarm-orchestrator
-description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生 Swarm 编排：由 Orchestrator 自主调度 2–3 个（上限 3 个）使用 hydrogen high 的子执行者协作推进任务。
+description: 当 AGENTS.md 中 CODEX_DELEGATION=off 且用户显式调用 /swarm 时启用 Antigravity 原生 Swarm 编排（常规关闭 Codex 委托时默认按 AGENTS.md 使用内置 invoke_subagent）：由 Orchestrator 自主调度 2–3 个（上限 3 个）使用 hydrogen high 的子执行者协作推进任务。
 ---
 
 # Swarm 编排指南（`CODEX_DELEGATION=off`）
 
-> **生效前提**：仅当 [AGENTS.md](../../AGENTS.md) 中 `CODEX_DELEGATION=off` 时加载并生效。当 `CODEX_DELEGATION=on` 时，**禁止**读取本文件或调用 `swarm` 工具。
+> **生效前提**：仅当 [AGENTS.md](../../AGENTS.md) 中 `CODEX_DELEGATION=off` 且用户明确开启 `/swarm` 时加载并生效；常规关闭 Codex 委托时默认按 [AGENTS.md](../../AGENTS.md) 使用内置 `invoke_subagent` 并发子代理。当 `CODEX_DELEGATION=on` 时，**禁止**读取本文件或调用 `swarm` 工具。
 
 ## 1. 强制启动与核心配置
 

@@ -1525,11 +1525,18 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(toolchain_concurrency_step);
 
     const standard_step = b.step("test-standard-resources", "Validate standard library errors and allocation cleanup");
+    const zxc_std_resources = b.dependency("zxc_std", .{ .target = target, .optimize = optimize });
+
+    const path_internal = b.createModule(.{
+        .root_source_file = zxc_std_resources.path("src/path/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 
     const standard_resources_mod = consolidate.addDirectoryTestModule(
         b,
         "tests/standard/resources",
-        &.{ "allocation", "bytes", "crypto", "json", "math", "path_resolve", "string", "time", "zlib/compress", "zlib/decompress" },
+        &.{ "allocation", "bytes", "crypto", "json", "math", "string", "time", "zlib/compress", "zlib/decompress" },
         target,
         optimize,
         &.{
@@ -1539,6 +1546,23 @@ pub fn build(b: *std.Build) void {
         },
     );
 
+    const path_resources_tests = b.addTest(.{
+        .name = "standard-path-resources",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/standard/resources/path_resolve_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "path_internal", .module = path_internal },
+                .{ .name = "allocation_testing", .module = allocation_testing },
+            },
+        }),
+    });
+
+    const path_resources_step = b.step("test-standard-path", "Validate dual-platform internal std:path algorithms and OOM cleanup");
+
+    path_resources_step.dependOn(&b.addRunArtifact(path_resources_tests).step);
+    standard_step.dependOn(path_resources_step);
     standard_step.dependOn(consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod));
 
     const url_zx = @import("build/url_zx_impl.zig").create(b, compiler, target, optimize);

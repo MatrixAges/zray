@@ -210,16 +210,16 @@ pub const url = struct {
         return copyBytes(allocator, .{ .op = "url_origin", .url_val = value }, "text");
     }
 
-    pub fn pathToFileUrl(allocator: Allocator, path: Text, windows: bool, cwd: Text) !Text {
-        return copyBytes(allocator, .{ .op = "url_path_to_file_url", .text = path, .flag = windows, .opt_text = cwd }, "text");
+    pub fn pathToFileUrl(allocator: Allocator, path: Text, cwd: Text) !Text {
+        return copyBytes(allocator, .{ .op = "url_path_to_file_url", .text = path, .opt_text = cwd }, "text");
     }
 
-    pub fn fileUrlToPath(allocator: Allocator, value: Url, windows: bool) !Text {
-        return copyBytes(allocator, .{ .op = "url_file_url_to_path", .url_val = value, .flag = windows }, "text");
+    pub fn fileUrlToPath(allocator: Allocator, value: Url) !Text {
+        return copyBytes(allocator, .{ .op = "url_file_url_to_path", .url_val = value }, "text");
     }
 
-    pub fn fileUrlToBytes(allocator: Allocator, value: Url, windows: bool) !Text {
-        return copyBytes(allocator, .{ .op = "url_file_url_to_bytes", .url_val = value, .flag = windows }, "bytes");
+    pub fn fileUrlToBytes(allocator: Allocator, value: Url) !Text {
+        return copyBytes(allocator, .{ .op = "url_file_url_to_bytes", .url_val = value }, "bytes");
     }
 };
 

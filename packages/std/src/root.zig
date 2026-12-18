@@ -2,8 +2,6 @@ pub const Sha256 = @import("sha256_backend").Sha256;
 pub const encoding = @import("encoding.zig");
 pub const zlib = @import("zlib/root.zig");
 pub const crypto = @import("crypto/root.zig");
-pub const path_posix = @import("path/root.zig").Module(false, @import("zxc_abi").native.@"std:path/posix");
-pub const path_win32 = @import("path/root.zig").Module(true, @import("zxc_abi").native.@"std:path/win32");
 pub const path = @import("path/root.zig").Module(@import("builtin").os.tag == .windows, @import("zxc_abi").native.@"std:path");
 pub const resolvePathParts = @import("std").fs.path.resolve;
 pub const resolveOwnedPathParts = @import("path/root.zig").resolveOwnedParts;

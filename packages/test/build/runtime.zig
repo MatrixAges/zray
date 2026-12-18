@@ -155,6 +155,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     for (suites) |suite| {
         if (suite.kind == .immutable_list or suite.kind == .rx_parallel_floating or suite.kind == .rx_floating or suite.kind == .floating_reduce or suite.kind == .predicate_trace or suite.kind == .reduce_trace or suite.kind == .filter_trace or suite.kind == .map_trace or suite.kind == .predicate_arguments or suite.kind == .predicate_order) continue;
 
+        if (suite.platform) |required_platform| {
+            const is_windows = target.result.os.tag == .windows;
+
+            if ((required_platform == .windows) != is_windows) continue;
+        }
+
         if (suite.kind == .application_json) {
             const run = application_json.add(b, cli, optimize, suite);
 

@@ -1,11 +1,11 @@
 import url from "std:url"
 
-import type { Url, Resolve, Platform } from "std:url"
+import type { Url, Resolve } from "std:url"
 
-export type Input = { url: Url, windows: bool }
+export type Input = { url: Url }
 
 export type Output = string
 
 export default function (in: Input): Output {
-  return url.fileURLToPath({ url: in.url, platform: in.windows ? Platform.Windows : Platform.Posix })
+  return url.fileURLToPath(in)
 }

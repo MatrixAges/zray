@@ -12,6 +12,11 @@ const source = realpathSync(source_path)
 const zig = realpathSync(zig_path)
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'zxc-url-native-')))
 const emitter = fileURLToPath(new URL('../../../../src/emit_control_tests.ts', import.meta.url))
+const skipped = new Set(
+    process.platform === 'win32'
+        ? ['path_to_file_url', 'file_url_to_path', 'file_url_to_bytes']
+        : ['path_to_file_url_win32', 'file_url_to_path_win32', 'file_url_to_bytes_win32']
+)
 let total = 0
 
 function run(command: string, argv: Array<string>): void {
@@ -28,7 +33,7 @@ try {
     copyFileSync(new URL('../../../support/collections.zig', import.meta.url), join(root, 'support.zig'))
 
     for (const directory of readdirSync(source, { withFileTypes: true }).filter(
-        entry => entry.isDirectory() && existsSync(join(source, entry.name, 'cases.jsonl'))
+        entry => entry.isDirectory() && !skipped.has(entry.name) && existsSync(join(source, entry.name, 'cases.jsonl'))
     )) {
         const path = join(source, directory.name, 'cases')
 
@@ -51,7 +56,7 @@ try {
         console.log(`${directory.name}: ${count} native library cases passed`)
     }
 
-    assert.equal(total, 6193)
+    assert.equal(total, process.platform === 'win32' ? 5502 : 5435)
     console.log(`${total} URL cases passed through standalone Zig library consumers (${optimize})`)
 } finally {
     rmSync(root, { recursive: true, force: true })

@@ -1,5 +1,4 @@
 import url from "std:url"
-import { Platform } from "std:url"
 
 import { parse as parseHost } from "./host"
 import idna from "./host/idna"
@@ -54,17 +53,13 @@ export default function (in: Input): Output {
         base: in.opt_text
     }
 
-    const platform = in.flag ? Platform.Windows : Platform.Posix
-
     const file_path: FilePath = {
         path: in.text,
-        cwd: in.opt_text.orEmpty,
-        platform
+        cwd: in.opt_text.orEmpty
     }
 
     const file_url: FileUrl = {
-        url: in.url_val,
-        platform
+        url: in.url_val
     }
 
     return match in.op {

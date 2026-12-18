@@ -13,6 +13,11 @@ const compiler = realpathSync(compiler_path)
 const source = realpathSync(source_path)
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'zxc-url-library-')))
 const extension = process.platform === 'win32' ? '.exe' : ''
+const skipped = new Set(
+    process.platform === 'win32'
+        ? ['path_to_file_url', 'file_url_to_path', 'file_url_to_bytes']
+        : ['path_to_file_url_win32', 'file_url_to_path_win32', 'file_url_to_bytes_win32']
+)
 let total = 0
 
 function run(args: { command: string; argv: Array<string>; expected_error?: string }): string {
@@ -46,7 +51,7 @@ try {
     )
 
     for (const directory of readdirSync(source, { withFileTypes: true }).filter(
-        entry => entry.isDirectory() && existsSync(join(source, entry.name, 'cases.jsonl'))
+        entry => entry.isDirectory() && !skipped.has(entry.name) && existsSync(join(source, entry.name, 'cases.jsonl'))
     )) {
         const path = join(source, directory.name, 'cases')
         const output = join(root, `consume-${directory.name}${extension}`)
@@ -83,7 +88,7 @@ try {
         console.log(`${directory.name}: ${rows.length} published library cases passed`)
     }
 
-    assert.equal(total, 6193)
+    assert.equal(total, process.platform === 'win32' ? 5502 : 5435)
     console.log(`${total} URL cases passed through published native dependencies and ZX consumers (${optimize})`)
 } finally {
     rmSync(root, { recursive: true, force: true })

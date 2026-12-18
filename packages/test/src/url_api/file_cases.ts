@@ -30,39 +30,36 @@ export default function writeFiles(): void {
 
     assert.equal(data.cases.length, 1449)
 
-    for (const [source, operation] of [
-        ['from_path', 'pathToFileURL'],
-        ['to_path', 'fileURLToPath'],
-        ['to_bytes', 'fileURLToBytes']
-    ]) {
-        const rows: Array<Case> = []
+    for (const [source, operation, base_dir] of [
+        ['from_path', 'pathToFileURL', 'path_to_file_url'],
+        ['to_path', 'fileURLToPath', 'file_url_to_path'],
+        ['to_bytes', 'fileURLToBytes', 'file_url_to_bytes']
+    ] as const) {
+        for (const windows of [false, true]) {
+            const rows: Array<Case> = []
 
-        for (const [index, row] of data.cases.entries()) {
-            if (row.operation !== source) continue
+            for (const [index, row] of data.cases.entries()) {
+                if (row.operation !== source || row.windows !== windows) continue
 
-            const parsed = source === 'from_path' ? null : new URL(row.input)
-            const input: Json = parsed
-                ? { url: toRecord(parsed), windows: row.windows }
-                : { path: row.input, cwd: row.cwd!, windows: row.windows }
-            const value = row.expected
-                ? source === 'to_bytes'
-                    ? row.expected
-                    : Buffer.from(row.expected).toString('utf8')
-                : undefined
-            const error = fileError(row, parsed)
+                const parsed = source === 'from_path' ? null : new URL(row.input)
+                const input: Json = parsed ? { url: toRecord(parsed) } : { path: row.input, cwd: row.cwd! }
+                const value = row.expected
+                    ? source === 'to_bytes'
+                        ? row.expected
+                        : Buffer.from(row.expected).toString('utf8')
+                    : undefined
+                const error = fileError(row, parsed)
 
-            rows.push({ name: `reference-${index}`, input, value, error })
+                rows.push({ name: `reference-${index}`, input, value, error })
+            }
+
+            writeSuite({
+                operation,
+                directory: windows ? `${base_dir}_win32` : base_dir,
+                input: source === 'from_path' ? '{ path: string, cwd: string }' : '{ url: Url }',
+                output: source === 'to_bytes' ? 'u8[]' : 'string',
+                rows
+            })
         }
-
-        const fields = source === 'from_path' ? 'path: in.path, cwd: in.cwd' : 'url: in.url'
-
-        writeSuite({
-            operation,
-            input:
-                source === 'from_path' ? '{ path: string, cwd: string, windows: bool }' : '{ url: Url, windows: bool }',
-            output: source === 'to_bytes' ? 'u8[]' : 'string',
-            body: `return url.${operation}({ ${fields}, platform: in.windows ? Platform.Windows : Platform.Posix })`,
-            rows
-        })
     }
 }

@@ -158,18 +158,33 @@ pub fn ChecksumWriter(comptime Hasher: type) type {
             return count;
         }
         fn rebase(w: *Writer, preserve: usize, capacity: usize) Writer.Error!void {
-            _ = preserve;
-
             const self: *Self = @fieldParentPtr("writer", w);
 
             self.sync();
 
-            self.ensureUnusedCapacity(capacity) catch |e| {
-                self.err = e;
+            const preserve_total = std.math.add(usize, preserve, capacity) catch {
+                self.err = error.OutOfMemory;
 
                 return error.WriteFailed;
             };
+
+            const end_total = std.math.add(usize, self.writer.end, capacity) catch {
+                self.err = error.OutOfMemory;
+
+                return error.WriteFailed;
+            };
+
+            const needed = @max(preserve_total, end_total);
+
+            if (self.writer.buffer.len < needed) {
+                self.ensureTotalCapacityPrecise(std.ArrayList(u8).growCapacity(needed)) catch |e| {
+                    self.err = e;
+
+                    return error.WriteFailed;
+                };
+            }
         }
+
         fn noopFlush(_: *Writer) Writer.Error!void {}
     };
 }

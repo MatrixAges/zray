@@ -10,8 +10,6 @@ pub const native = struct {
     pub const @"std:fs" = io.native.@"std:fs";
     pub const @"std:http" = main.native.@"std:http";
     pub const @"std:path" = main.native.@"std:path";
-    pub const @"std:path/posix" = main.native.@"std:path/posix";
-    pub const @"std:path/win32" = execution.native.@"std:path/win32";
     pub const @"std:zlib" = main.native.@"std:zlib";
 };
 

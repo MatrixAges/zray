@@ -1,7 +1,7 @@
 import encoding from "std:encoding"
+import os from "std:os"
 
 import { toUnicode } from "../host/idna"
-import { Platform } from "../model"
 import { decodeBytes } from "../percent"
 import { path } from "../serialize"
 
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         throw error.InvalidFileUrl
     }
 
-    if (in.platform == Platform.Posix) {
+    if (os.platform() != "win32") {
         if (host.isNotEmpty) {
             throw error.InvalidFileUrlHost
         }
