@@ -1,0 +1,13 @@
+import appendBytes from "./append_bytes"
+
+import type { Fill4xInput, Fill4xOutput } from "../model"
+
+export type Input = Fill4xInput
+
+export type Output = Fill4xOutput
+
+export default function fillBytes4x(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in.count)
+
+    return appendBytes({ state: in.state, out, count: in.count })
+}

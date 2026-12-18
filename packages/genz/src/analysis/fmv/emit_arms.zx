@@ -1,0 +1,327 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
+import { fresh } from "@/ast"
+import {
+    address,
+    identifier,
+    initialize,
+    result,
+    standardField
+} from "@/ast/context"
+import { appendFunction, emptyFunctions } from "@/ast/declarations"
+import { append as appendField, empty as emptyFields } from "@/ast/fields"
+import {
+    astFieldCount,
+    collectSpans as collectAstSpans,
+    origin as readAstOrigin,
+    publish as publishAstRows,
+    retainText
+} from "@/ast/rows"
+import { header as statementHeader } from "@/ast/statements"
+import { publishSpan } from "@/ast/statements/publish"
+import { StatementsKind } from "@/printer/model"
+
+import { Form } from "./model"
+
+import type { AstWriter, FieldRows } from "ast_rows"
+import type { State } from "@/ast/context"
+import type { FunctionColumns } from "@/ast/declarations"
+import type { Plan } from "./model"
+
+export type Input = {
+    writer: AstWriter,
+    input_type: u32,
+    return_type: u32,
+    fmv: Plan
+}
+
+export type Output = {
+    functions: FunctionColumns,
+    arm_names: u8[][],
+    param_names: u8[][]
+}
+
+export default function (in: Input): Output {
+    const { writer, fmv } = in
+
+    const alloc = optField({
+        enabled: fmv.uses_allocator,
+        state: initialize(readAstOrigin(writer)),
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const io = optField({
+        enabled: fmv.uses_io,
+        state: alloc.state,
+        path: ["Io"]
+    })
+
+    const proc = optField({
+        enabled: fmv.uses_process,
+        state: io.state,
+        path: [
+            "process",
+            "Init",
+            "Minimal"
+        ]
+    })
+
+    requireAllocation(proc.state.valid)
+
+    if (proc.state.expressions.tags.isNotEmpty) {
+        const published = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: proc.state.expressions,
+                    forms: proc.state.forms,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
+        ])
+    }
+
+    const empty_fields = emptyFields({})
+
+    const with_alloc: FieldRows = match {
+        alloc.id.isNotNull => appendField({
+            table: empty_fields,
+            name: "allocator".bytes,
+            value: alloc.id,
+            default_value: null,
+            comptime_parameter: false
+        }),
+        _ => empty_fields
+    }
+
+    const with_input: FieldRows = match {
+        fmv.used_input => appendField({
+            table: with_alloc,
+            name: "in".bytes,
+            value: in.input_type,
+            default_value: null,
+            comptime_parameter: false
+        }),
+        _ => with_alloc
+    }
+
+    const with_io: FieldRows = match {
+        io.id.isNotNull => appendField({
+            table: with_input,
+            name: "io".bytes,
+            value: io.id,
+            default_value: null,
+            comptime_parameter: false
+        }),
+        _ => with_input
+    }
+
+    const param_fields: FieldRows = match {
+        proc.id.isNotNull => appendField({
+            table: with_io,
+            name: "process".bytes,
+            value: proc.id,
+            default_value: null,
+            comptime_parameter: false
+        }),
+        _ => with_io
+    }
+
+    const param_names = param_fields.name
+    const param_count = integers.narrow(param_fields.name.length)
+    const arm_names_init: u8[][] = []
+
+    const built = loop({
+        idx: 0,
+        functions: emptyFunctions({}),
+        arm_names: arm_names_init
+    }, {
+        while: s => s.idx < fmv.arms.length,
+        next: s => {
+            const generated = fresh({
+                serial: s.idx,
+                prefix: "_arm_"
+            })
+
+            const arm_name = retainText([
+                writer,
+                generated.name
+            ])
+
+            const param_start = integers.narrow(astFieldCount(writer))
+
+            if (param_fields.name.isNotEmpty) {
+                const published_fields = publishAstRows([
+                    writer,
+                    {
+                        field: {
+                            source: param_fields,
+                            borrow_text: true
+                        }
+                    }
+                ])
+            }
+
+            const ctx_init = initialize(readAstOrigin(writer))
+            const empty_u32: u32[] = []
+
+            const discards = loop({
+                p: 0,
+                state: ctx_init,
+                values: empty_u32
+            }, {
+                while: d => d.p < param_names.length,
+                next: d => {
+                    const id_node = identifier({
+                        state: d.state,
+                        name: param_names[d.p]
+                    })
+
+                    const addr_node = address({
+                        state: id_node.state,
+                        value: id_node.id
+                    })
+
+                    const ctx = addr_node.state
+
+                    const stmt = statementHeader({
+                        ...ctx.statements.pick("tags", "offsets"),
+                        base: ctx.source.statement_base,
+                        kind: StatementsKind.Discard,
+                        offset: d.values.length
+                    })
+
+                    d.state = {
+                        ...ctx,
+                        statements.tags: stmt.tags,
+                        statements.offsets: stmt.offsets,
+                        valid: ctx.valid && stmt.valid
+                    }
+                    d.values = d.values.push(addr_node.id).value
+                    d.p += 1
+                },
+                return: d => d
+            })
+
+            const body_state = match fmv.form {
+                Form.Match => result({
+                    state: discards.state,
+                    value: fmv.expr_results[s.idx]
+                }),
+                _ => discards.state,
+            }
+
+            requireAllocation(body_state.valid)
+
+            if (body_state.expressions.tags.isNotEmpty) {
+                const published_exprs = publishAstRows([
+                    writer,
+                    {
+                        expression: {
+                            source: body_state.expressions,
+                            forms: body_state.forms,
+                            ownership: AstPayloadOwnership.BorrowingText
+                        }
+                    }
+                ])
+            }
+
+            const local_span = match {
+                body_state.statements.tags.isNotEmpty => publishSpan({
+                    writer,
+                    rows: {
+                        ...body_state.statements,
+                        discard: discards.values
+                    },
+                    variables: body_state.variables,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }),
+                _ => 0
+            }
+
+            const arm_span = match fmv.form {
+                Form.Match => local_span,
+                _ => match {
+                    local_span.isNotZero => collectAstSpans([
+                        writer,
+                        [],
+                        [],
+                        [
+                            local_span,
+                            fmv.block_spans[s.idx]
+                        ],
+                        0,
+                        false,
+                        false
+                    ]),
+                    _ => fmv.block_spans[s.idx],
+                },
+            }
+
+            const arm_block = unpackSpan(arm_span)
+
+            const appended = appendFunction({
+                table: s.functions,
+                value: {
+                    base: 0,
+                    name: arm_name,
+                    parameters_start: param_start,
+                    parameters_count: param_count,
+                    return_type: in.return_type,
+                    body_start: arm_block.start,
+                    body_count: arm_block.count,
+                    exported: false,
+                    abi_export: false,
+                    inlined: false,
+                    no_inline: false,
+                    calling_convention: null
+                }
+            })
+
+            requireAllocation(appended.valid)
+
+            s.functions = appended.table
+            s.arm_names = s.arm_names.push(arm_name).value
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    return {
+        functions: built.functions,
+        arm_names: built.arm_names,
+        param_names
+    }
+}
+
+function optField(spec: {
+    enabled: bool,
+    state: State,
+    path: string[]
+}): {
+    state: State,
+    id?: u32
+} {
+    if (!spec.enabled) {
+        return {
+            state: spec.state,
+            id: null
+        }
+    }
+
+    const res = standardField({
+        state: spec.state,
+        path: spec.path
+    })
+
+    return {
+        state: res.state,
+        id: res.id
+    }
+}

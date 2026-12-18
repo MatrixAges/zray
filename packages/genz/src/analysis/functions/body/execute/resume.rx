@@ -85,6 +85,26 @@
             ]}
         />
 
+        <If on={$in.state.fmv.isNotNull}>
+            <Return
+                value={{
+                    state: {
+                        ...$in.state,
+                        stage: Phase.Stage.PublishPrelude,
+                        prelude: $ctx.prelude.span,
+                        fmv: {
+                            ...$in.state.fmv,
+                            uses_allocator: $in.reply.prelude.uses_allocator,
+                            uses_io: $ctx.prelude.uses_io,
+                            uses_process: $in.reply.prelude.uses_process,
+                            used_input: $in.reply.prelude.used_input
+                        }
+                    },
+                    publish: $ctx.prelude
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 state: {

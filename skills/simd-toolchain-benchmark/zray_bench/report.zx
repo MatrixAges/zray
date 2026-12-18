@@ -8,7 +8,8 @@ export type Input = {
     encoding: Timing[],
     bytes: Timing[],
     hash: Timing[],
-    float: Timing[]
+    float: Timing[],
+    prng: Timing[]
 }
 
 export type Output = void
@@ -33,6 +34,10 @@ export default function (in: Input): Output {
     ).value))
 
     process.writeStdoutText(strings.concatAll(in.float.map(
+        row => line(row)
+    ).value))
+
+    process.writeStdoutText(strings.concatAll(in.prng.map(
         row => line(row)
     ).value))
 }

@@ -1,0 +1,22 @@
+import measurePrng from "./measure_prng"
+
+import type { Output as Dataset } from "./load"
+import type { Output as Timing } from "./measure"
+
+export type Input = Dataset
+
+export type Output = Timing[]
+
+export default function (in: Input): Output {
+    if (!in.run_prng) {
+        return []
+    }
+
+    return [
+        measurePrng({
+            label: "zray_prng xoshiro4x_fill_1mb",
+            is_8x: false
+        }),
+        measurePrng({ label: "zray_prng xoshiro8x_fill_1mb", is_8x: true })
+    ]
+}

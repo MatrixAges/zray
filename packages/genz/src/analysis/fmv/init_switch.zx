@@ -1,0 +1,71 @@
+import { Stage } from "../functions/body/execute/phase"
+import lowerMatch from "./lower_match"
+import { Form } from "./model"
+
+import type { Outcome, Resume } from "../functions/body/execute/phase"
+import type { InitSwitch } from "./lower_model"
+
+export type Input = Resume
+
+export type Output = InitSwitch
+
+export default function (in: Input): Output {
+    const fmv = in.state.fmv
+    const statements = in.source.statements
+    const sync = in.reply.stmt_sync
+    const empty_spans: u64[] = []
+
+    const fallback: Outcome = {
+        state: {
+            ...in.state,
+            stage: Stage.Prelude,
+            contract_spans: empty_spans,
+            guards: 0
+        },
+        read_prelude: true
+    }
+
+    const missing = (
+        - fmv.isNull
+        - or statements.isNull
+        - or sync.isNull
+    )
+
+    if (missing) {
+        return {
+            match_outcome: null,
+            cursor: null,
+            fallback
+        }
+    }
+
+    if (fmv.form == Form.Match) {
+        return {
+            match_outcome: lowerMatch(in),
+            cursor: null,
+            fallback
+        }
+    }
+
+    return {
+        match_outcome: null,
+        cursor: {
+            source: in.source,
+            state: {
+                ...in.state,
+                fmv: null
+            },
+            fmv: {
+                ...fmv,
+                expr_results: copy(fmv.expr_results),
+                block_spans: copy(fmv.block_spans)
+            },
+            statements,
+            sync,
+            receipt: in.reply.stmt_receipt,
+            running: true,
+            outcome: null
+        },
+        fallback
+    }
+}

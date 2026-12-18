@@ -1,0 +1,108 @@
+import rand from "std:rand"
+import clock from "std:time"
+
+import elapsedNs from "./elapsed_ns"
+import pickIters from "./pick_iters"
+
+import type { Output as Timing } from "./measure"
+
+export type Input = {
+    label: string,
+    is_8x: bool
+}
+
+export type Output = Timing
+
+export default function measurePrng(in: Input): Output {
+    const size: u64 = 1048576
+    const seed: u64 = 16045690984503098046
+    const buf0: u8[] = Array.withCapacity(size)
+    const samples: u64[] = []
+
+    const result = loop({
+        stage: 0,
+        iters: 16,
+        rng4: rand.init4x(seed),
+        rng8: rand.init8x(seed),
+        buf: buf0,
+        acc: 0,
+        samples
+    }, {
+        while: s => s.stage < 19,
+        next: s => {
+            const start = clock.monotonicNs()
+
+            const batch = loop({
+                iter: 0,
+                rng4: s.rng4,
+                rng8: s.rng8,
+                buf: s.buf,
+                acc: s.acc
+            }, {
+                while: b => b.iter < s.iters,
+                next: b => {
+                    if (in.is_8x) {
+                        const res = rand.appendBytes8x(
+                            {
+                                state: b.rng8,
+                                out: b.buf,
+                                count: size
+                            }
+                        )
+
+                        b.rng8 = res.state
+                        b.acc = b.acc +% edgeXor(res.bytes)
+                        b.buf = res.bytes.assumeCapacitySlice(0)
+                    } else {
+                        const res = rand.appendBytes4x(
+                            {
+                                state: b.rng4,
+                                out: b.buf,
+                                count: size
+                            }
+                        )
+
+                        b.rng4 = res.state
+                        b.acc = b.acc +% edgeXor(res.bytes)
+                        b.buf = res.bytes.assumeCapacitySlice(0)
+                    }
+
+                    b.iter += 1
+                }
+            })
+
+            const end = clock.monotonicNs()
+            const dt = elapsedNs({ start, end })
+
+            s.rng4 = batch.rng4
+            s.rng8 = batch.rng8
+            s.buf = batch.buf
+            s.acc = batch.acc
+
+            if (s.stage.isZero) {
+                s.iters = 8
+            } else if (s.stage == 1 || s.stage == 3) {
+                s.iters = pickIters(dt / s.iters)
+            } else if (s.stage >= 4) {
+                s.samples = s.samples.push(dt / s.iters).value
+            }
+
+            s.stage += 1
+        }
+    })
+
+    return {
+        label: in.label,
+        size,
+        samples: result.samples,
+        iters: result.iters,
+        checksum: result.acc
+    }
+}
+
+function edgeXor(bytes: u8[]): u64 {
+    const lo: u64 = bytes[0]
+    const hi: u64 = bytes[1048575]
+
+    return lo ^ hi
+}

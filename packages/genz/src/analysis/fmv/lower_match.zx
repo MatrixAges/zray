@@ -1,0 +1,71 @@
+import { Stage } from "../functions/body/execute/phase"
+
+import type { Outcome, Resume } from "../functions/body/execute/phase"
+
+export type Input = Resume
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const fmv = in.state.fmv
+    const receipt = in.reply.stmt_receipt
+    const sync = in.reply.stmt_sync
+
+    if (fmv.isNull || sync.isNull) {
+        return {}
+    }
+
+    const got_expr = receipt.isNotNull && receipt.expression.isNotNull
+
+    const expr_results = match {
+        got_expr => copy(fmv.expr_results).push(receipt.expression).value,
+        _ => fmv.expr_results
+    }
+
+    const current_arm = match {
+        got_expr => fmv.current_arm + 1,
+        _ => fmv.current_arm
+    }
+
+    if (current_arm < fmv.arms.length) {
+        const expr = fmv.arms[current_arm].expr
+
+        if (expr.isNotNull) {
+            return {
+                state: {
+                    ...in.state,
+                    fmv: {
+                        ...fmv,
+                        current_arm,
+                        expr_results
+                    }
+                },
+                stmt_work: {
+                    work: {
+                        expression: {
+                            id: expr,
+                            layout: in.source.value
+                        }
+                    },
+                    symbols: sync.symbols
+                }
+            }
+        }
+    }
+
+    return {
+        state: {
+            ...in.state,
+            stage: Stage.Prelude,
+            fmv: {
+                ...fmv,
+                current_arm,
+                expr_results
+            },
+            contract_spans: [],
+            guards: 0
+        },
+        read_prelude: true,
+        effects: fmv.effects
+    }
+}

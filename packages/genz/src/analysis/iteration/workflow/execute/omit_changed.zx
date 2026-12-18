@@ -61,11 +61,15 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.index < end,
         next: state => {
-            state.valid = scalar({
-                kinds: in.types.kinds,
-                first: in.types.first,
-                type_id: children[state.index]
-            })
+            const child = children[state.index]
+
+            state.valid =
+                kind(in.types.kinds[child]) == Kind.Vector ||
+                scalar({
+                    kinds: in.types.kinds,
+                    first: in.types.first,
+                    type_id: child
+                })
 
             state.index += 1
         },

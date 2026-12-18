@@ -1,0 +1,23 @@
+<Module>
+    <Type from="../functions/body/execute/phase" as="Phase" />
+
+    <Args in={Phase.Resume} out={Phase.Outcome} />
+
+    <Call fn="init_switch" in={$in} />
+
+    <If on={$ctx.init_switch.match_outcome.isNotNull}>
+        <Return value={$ctx.init_switch.match_outcome} />
+    </If>
+
+    <If on={$ctx.init_switch.cursor.isNotNull}>
+        <Loop on={$in.running}>
+            <Call module="lower_switch_step" in={$ctx.init_switch.cursor} />
+        </Loop>
+
+        <Return value={$ctx.lower_switch_step.outcome ?? $ctx.init_switch.fallback} />
+
+        <Else>
+            <Return value={$ctx.init_switch.fallback} />
+        </Else>
+    </If>
+</Module>

@@ -1,0 +1,76 @@
+<Module>
+    <Type from="../functions/body/execute/phase" as="Phase" />
+    <Type from="lower_model" as="Lower" />
+
+    <Args in={Lower.SwitchCursor} out={Lower.SwitchCursor} />
+
+    <If on={$in.fmv.current_arm >= $in.fmv.arms.length}>
+        <Return
+            value={{
+                ...$in,
+                running: false,
+                outcome: {
+                    state: {
+                        ...$in.state,
+                        fmv: $in.fmv,
+                        stage: Phase.Stage.Prelude,
+                        contract_spans: [],
+                        guards: 0
+                    },
+                    read_prelude: true,
+                    effects: $in.fmv.effects
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="lower_request"
+        in={{
+            source: $in.source,
+            abi_state: $in.state.abi_state,
+            statements: $in.statements,
+            sync: $in.sync,
+            first: $in.fmv.arms[$in.fmv.current_arm].block_first,
+            count: $in.fmv.arms[$in.fmv.current_arm].block_count,
+            prior: $in.fmv.stmt,
+            receipt: $in.receipt
+        }}
+    />
+
+    <Call module="@/analysis/statements/traversal/execute/run" />
+
+    <Call
+        fn="@/analysis/functions/body/execute/statements/outcome"
+    />
+
+    <If on={$ctx.outcome.done.isNotNull}>
+        <Call
+            fn="finish_switch_arm"
+            in={{
+                cursor: $in,
+                done: $ctx.outcome.done
+            }}
+        />
+
+        <Return value={$ctx.finish_switch_arm} />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            running: false,
+            outcome: {
+                state: {
+                    ...$in.state,
+                    fmv: {
+                        ...$in.fmv,
+                        stmt: $ctx.run
+                    }
+                },
+                stmt_work: $ctx.outcome.work,
+                stmt_binding: $ctx.outcome.binding
+            }
+        }}
+    />
+</Module>

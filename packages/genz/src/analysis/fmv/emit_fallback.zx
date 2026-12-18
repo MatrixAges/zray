@@ -1,0 +1,306 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
+import {
+    call,
+    expressionStatement,
+    importPath,
+    initialize,
+    result,
+    text,
+    unreachable as unreachableValue
+} from "@/ast/context"
+import {
+    empty as emptyExpressions,
+    selection
+} from "@/ast/expressions"
+import {
+    astExpressionCount,
+    collectSpans as collectAstSpans,
+    origin as readAstOrigin,
+    publish as publishAstRows
+} from "@/ast/rows"
+import { arms as astArmCount } from "@/ast/rows/count"
+import { publishSpan } from "@/ast/statements/publish"
+import { ExpressionsKind } from "@/printer/model"
+
+import emitFallbackBlocks from "./emit_fallback_blocks"
+import { Form, simd_tier_count } from "./model"
+import tierName from "./tier_name"
+
+import type { AstWriter } from "ast_rows"
+import type { State } from "@/ast/context"
+import type { Block } from "../functions/body/execute/model"
+import type { Plan } from "./model"
+
+export type Input = {
+    writer: AstWriter,
+    prelude_span: u64,
+    references: u64[],
+    fmv: Plan
+}
+
+export type Output = Block
+
+export default function (in: Input): Output {
+    const { writer, prelude_span, references, fmv } = in
+
+    const refs_span = collectAstSpans([
+        writer,
+        [],
+        [],
+        references,
+        0,
+        false,
+        false
+    ])
+
+    const s0 = initialize(readAstOrigin(writer))
+
+    const simd_fn = importPath({
+        state: s0,
+        module: "zxc_standard",
+        path: [
+            "os",
+            "simdTier"
+        ]
+    })
+
+    const simd_call = call({
+        state: simd_fn.state,
+        callee: simd_fn.id,
+        arguments: [],
+        fallible: false
+    })
+
+    const empty_val: u32?[] = []
+    const empty_cap: u8[]?[] = []
+    const empty_res: u32[] = []
+    const no_fallback: u64? = null
+
+    const built_lits = loop({
+        idx: 0,
+        state: simd_call.state,
+        arm_values: empty_val,
+        arm_captures: empty_cap,
+        arm_results: empty_res,
+        fallback_arm: no_fallback
+    }, {
+        while: s => s.idx < fmv.arms.length,
+        next: s => {
+            const arm = fmv.arms[s.idx]
+
+            if (arm.is_fallback) {
+                s.fallback_arm = s.idx
+            } else {
+                const arm_res: u32 = match fmv.form {
+                    Form.Match => fmv.expr_results[s.idx],
+                    _ => 0,
+                }
+
+                const lits = loop({
+                    k: 0,
+                    state: s.state,
+                    arm_values: s.arm_values,
+                    arm_captures: s.arm_captures,
+                    arm_results: s.arm_results
+                }, {
+                    while: l => l.k < arm.literals.length,
+                    next: l => {
+                        const lit_expr = text({
+                            state: l.state,
+                            kind: ExpressionsKind.EnumLiteral,
+                            value: tierName(arm.literals[l.k]).bytes
+                        })
+
+                        const val_opt: u32? = lit_expr.id
+                        const cap_opt: u8[]? = null
+
+                        l.state = lit_expr.state
+                        l.arm_values = l.arm_values.push(val_opt).value
+                        l.arm_captures = l.arm_captures.push(cap_opt).value
+                        l.arm_results = l.arm_results.push(arm_res).value
+                        l.k += 1
+                    },
+                    return: l => l
+                })
+
+                s.state = lits.state
+                s.arm_values = lits.arm_values
+                s.arm_captures = lits.arm_captures
+                s.arm_results = lits.arm_results
+            }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const with_else = appendFallbackResult({
+        state: built_lits.state,
+        form: fmv.form,
+        expr_results: fmv.expr_results,
+        arm_values: built_lits.arm_values,
+        arm_captures: built_lits.arm_captures,
+        arm_results: built_lits.arm_results,
+        fallback_arm: built_lits.fallback_arm
+    })
+
+    requireAllocation(with_else.state.valid)
+
+    const published_lits = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: with_else.state.expressions,
+                forms: with_else.state.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    const final_results = match fmv.form {
+        Form.Match => with_else.arm_results,
+        _ => emitFallbackBlocks({
+            writer,
+            arms: fmv.arms,
+            block_spans: fmv.block_spans,
+            trailing_unreach:
+                with_else.arm_values.length > built_lits.arm_values.length &&
+                built_lits.fallback_arm.isNull,
+            existing_results: with_else.arm_results
+        }),
+    }
+
+    const sel_base = integers.narrow(astExpressionCount(writer))
+    const arm_base = integers.narrow(astArmCount(writer))
+
+    const sel = selection({
+        table: {
+            tags: [],
+            offsets: [],
+            selection_subject: [],
+            selection_arms_start: [],
+            selection_arms_len: []
+        },
+        base: sel_base,
+        subject: simd_call.id,
+        first: arm_base,
+        count: integers.narrow(with_else.arm_values.length)
+    })
+
+    requireAllocation(sel.valid)
+
+    const published_sel = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...sel.table.pick("tags", "offsets")
+                },
+                ownership: AstPayloadOwnership.BorrowingText,
+                details: {
+                    selection: {
+                        columns: sel.table.omit("tags", "offsets"),
+                        arms: {
+                            value: with_else.arm_values,
+                            capture: with_else.arm_captures,
+                            result: final_results
+                        }
+                    }
+                }
+            }
+        }
+    ])
+
+    const stmt_init = initialize(readAstOrigin(writer))
+
+    const stmt_ctx = match fmv.form {
+        Form.Match => result({
+            state: stmt_init,
+            value: sel.id
+        }),
+        _ => expressionStatement({
+            state: stmt_init,
+            value: sel.id
+        }),
+    }
+
+    requireAllocation(stmt_ctx.valid)
+
+    const outer_span = publishSpan({
+        writer,
+        rows: stmt_ctx.statements,
+        variables: stmt_ctx.variables,
+        ownership: AstPayloadOwnership.BorrowingText
+    })
+
+    const total_span = collectAstSpans([
+        writer,
+        [],
+        [],
+        [
+            prelude_span,
+            refs_span,
+            outer_span
+        ],
+        0,
+        false,
+        false
+    ])
+
+    return unpackSpan(total_span)
+}
+
+function appendFallbackResult(spec: {
+    state: State,
+    form: Form,
+    expr_results: u32[],
+    arm_values: u32?[],
+    arm_captures: u8[]?[],
+    arm_results: u32[],
+    fallback_arm?: u64
+}): {
+    state: State,
+    arm_values: u32?[],
+    arm_captures: u8[]?[],
+    arm_results: u32[]
+} {
+    const no_val: u32? = null
+    const no_cap: u8[]? = null
+
+    if (spec.fallback_arm.isNotNull) {
+        const fb_res: u32 = match spec.form {
+            Form.Match => spec.expr_results[spec.fallback_arm],
+            _ => 0,
+        }
+
+        return {
+            state: spec.state,
+            arm_values: spec.arm_values.push(no_val).value,
+            arm_captures: spec.arm_captures.push(no_cap).value,
+            arm_results: spec.arm_results.push(fb_res).value
+        }
+    }
+
+    if (spec.arm_values.length < simd_tier_count) {
+        const unreach = unreachableValue(spec.state)
+
+        return {
+            state: unreach.state,
+            arm_values: spec.arm_values.push(no_val).value,
+            arm_captures: spec.arm_captures.push(no_cap).value,
+            arm_results: spec.arm_results.push(unreach.id).value
+        }
+    }
+
+    return {
+        state: spec.state,
+        arm_values: spec.arm_values,
+        arm_captures: spec.arm_captures,
+        arm_results: spec.arm_results
+    }
+}

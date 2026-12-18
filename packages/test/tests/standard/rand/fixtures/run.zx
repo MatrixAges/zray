@@ -1,0 +1,329 @@
+import os from "std:os"
+import { CpuArch, SimdTier } from "std:os"
+import rand from "std:rand"
+
+import fmvZx from "./fmv_zx"
+
+import type { CpuFeatures } from "std:os"
+import type { ScalarState, State4x, State8x } from "std:rand"
+
+export type Input = {
+    op: string,
+    seed: u64,
+    count: u64,
+    steps: u64,
+    prefix: u8[],
+    tier_idx: u64
+}
+
+export type Output = {
+    val: u64,
+    lanes4: Vec<u64, 4>,
+    lanes8_lo: Vec<u64, 4>,
+    lanes8_hi: Vec<u64, 4>,
+    bytes: u8[],
+    cpu: CpuFeatures,
+    tier: SimdTier,
+    tier_name: string,
+    fmv_val: u64
+}
+
+export default function (in: Input): Output {
+    const zero_vec: Vec<u64, 4> = Vec.splat(0)
+
+    const base: Output = {
+        val: 0,
+        lanes4: zero_vec,
+        lanes8_lo: zero_vec,
+        lanes8_hi: zero_vec,
+        bytes: [],
+        cpu: emptyCpu(0),
+        tier: SimdTier.Scalar,
+        tier_name: "",
+        fmv_val: 0
+    }
+
+    if (in.op == "scalar_step") {
+        const res = advanceScalar(in.seed, in.steps)
+
+        return { ...base, val: res.value }
+    }
+
+    if (in.op == "scalar_fill") {
+        const st = advanceScalar(in.seed, in.steps).state
+        const res = rand.fillBytesScalar({ state: st, count: in.count })
+
+        return { ...base, bytes: res.bytes }
+    }
+
+    if (in.op == "scalar_append") {
+        const st = advanceScalar(in.seed, in.steps).state
+        const buf0: u8[] = Array.withCapacity(in.prefix.length + in.count)
+        const buf1 = buf0.appendSliceAssumeCapacity(in.prefix)
+        const res = rand.appendBytesScalar({ state: st, out: buf1, count: in.count })
+
+        return { ...base, bytes: res.bytes }
+    }
+
+    if (in.op == "x4_step") {
+        const res = advance4x(in.seed, in.steps)
+
+        return { ...base, lanes4: res.value }
+    }
+
+    if (in.op == "x4_fill") {
+        const st = advance4x(in.seed, in.steps).state
+        const res = rand.fillBytes4x({ state: st, count: in.count })
+
+        return { ...base, bytes: res.bytes }
+    }
+
+    if (in.op == "x4_fill_chain") {
+        const r1 = rand.fillBytes4x({ state: rand.init4x(in.seed), count: in.count })
+        const r2 = rand.fillBytes4x({ state: r1.state, count: in.steps })
+
+        return { ...base, bytes: r2.bytes }
+    }
+
+    if (in.op == "x4_append") {
+        const st = advance4x(in.seed, in.steps).state
+        const buf0: u8[] = Array.withCapacity(in.prefix.length + in.count)
+        const buf1 = buf0.appendSliceAssumeCapacity(in.prefix)
+        const res = rand.appendBytes4x({ state: st, out: buf1, count: in.count })
+
+        return { ...base, bytes: res.bytes }
+    }
+
+    if (in.op == "x4_append_chain") {
+        const buf0: u8[] = Array.withCapacity(in.count + in.steps)
+
+        const r1 = rand.appendBytes4x({
+            state: rand.init4x(in.seed),
+            out: buf0,
+            count: in.count
+        })
+
+        const r2 = rand.appendBytes4x({
+            state: r1.state,
+            out: r1.bytes,
+            count: in.steps
+        })
+
+        return { ...base, bytes: r2.bytes }
+    }
+
+    if (in.op == "x4_reuse") {
+        return { ...base, bytes: reuse4x(in.seed, in.count, in.steps) }
+    }
+
+    if (in.op == "x8_step") {
+        const res = advance8x(in.seed, in.steps)
+
+        return { ...base, lanes8_lo: res.lo, lanes8_hi: res.hi }
+    }
+
+    if (in.op == "x8_fill") {
+        const st = advance8x(in.seed, in.steps).state
+        const res = rand.fillBytes8x({ state: st, count: in.count })
+
+        return { ...base, bytes: res.bytes }
+    }
+
+    if (in.op == "x8_fill_chain") {
+        const r1 = rand.fillBytes8x({ state: rand.init8x(in.seed), count: in.count })
+        const r2 = rand.fillBytes8x({ state: r1.state, count: in.steps })
+
+        return { ...base, bytes: r2.bytes }
+    }
+
+    if (in.op == "x8_append") {
+        const st = advance8x(in.seed, in.steps).state
+        const buf0: u8[] = Array.withCapacity(in.prefix.length + in.count)
+        const buf1 = buf0.appendSliceAssumeCapacity(in.prefix)
+        const res = rand.appendBytes8x({ state: st, out: buf1, count: in.count })
+
+        return { ...base, bytes: res.bytes }
+    }
+
+    if (in.op == "x8_append_chain") {
+        const buf0: u8[] = Array.withCapacity(in.count + in.steps)
+
+        const r1 = rand.appendBytes8x({
+            state: rand.init8x(in.seed),
+            out: buf0,
+            count: in.count
+        })
+
+        const r2 = rand.appendBytes8x({
+            state: r1.state,
+            out: r1.bytes,
+            count: in.steps
+        })
+
+        return { ...base, bytes: r2.bytes }
+    }
+
+    if (in.op == "x8_reuse") {
+        return { ...base, bytes: reuse8x(in.seed, in.count, in.steps) }
+    }
+
+    if (in.op == "os_info") {
+        const cpu = os.cpuFeatures()
+        const tier = os.simdTier()
+
+        return {
+            ...base,
+            cpu,
+            tier,
+            tier_name: os.simdTierName(tier)
+        }
+    }
+
+    if (in.op == "tier_name") {
+        const chosen = match in.tier_idx {
+            0 => SimdTier.Scalar,
+            1 => SimdTier.Neon,
+            2 => SimdTier.NeonAes,
+            3 => SimdTier.Sse42,
+            4 => SimdTier.Avx2,
+            _ => SimdTier.Avx512
+        }
+
+        return { ...base, tier: chosen, tier_name: os.simdTierName(chosen) }
+    }
+
+    if (in.op == "fmv_zx") {
+        return { ...base, fmv_val: fmvZx(in.seed) }
+    }
+
+    throw error.InvalidOperation
+}
+
+function emptyCpu(unused: u64): CpuFeatures {
+    return {
+        arch: CpuArch.Other,
+        tier: SimdTier.Scalar,
+        neon: false,
+        arm_aes: false,
+        arm_pmull: false,
+        arm_crc32: false,
+        arm_sha3: false,
+        arm_dotprod: false,
+        arm_sve: false,
+        ssse3: false,
+        sse4_2: false,
+        pclmulqdq: false,
+        avx: false,
+        avx2: false,
+        bmi1: false,
+        bmi2: false,
+        avx512f: false,
+        avx512bw: false,
+        avx512dq: false,
+        avx512vl: false,
+        avx512vbmi: false
+    }
+}
+
+function advanceScalar(seed: u64, steps: u64): { state: ScalarState, value: u64 } {
+    return loop({
+        idx: 0,
+        state: rand.initScalar(seed),
+        value: 0
+    }, {
+        while: s => s.idx < steps,
+        next: s => {
+            const step = rand.nextScalar(s.state)
+
+            s.state = step.state
+            s.value = step.value
+            s.idx += 1
+        },
+        return: s => ({ state: s.state, value: s.value })
+    })
+}
+
+function advance4x(seed: u64, steps: u64): { state: State4x, value: Vec<u64, 4> } {
+    const zero_vec: Vec<u64, 4> = Vec.splat(0)
+
+    return loop({
+        idx: 0,
+        state: rand.init4x(seed),
+        value: zero_vec
+    }, {
+        while: s => s.idx < steps,
+        next: s => {
+            const step = rand.next4x(s.state)
+
+            s.state = step.state
+            s.value = step.value
+            s.idx += 1
+        },
+        return: s => ({ state: s.state, value: s.value })
+    })
+}
+
+function advance8x(
+    seed: u64,
+    steps: u64
+): { state: State8x, lo: Vec<u64, 4>, hi: Vec<u64, 4> } {
+    const zero_vec: Vec<u64, 4> = Vec.splat(0)
+
+    return loop({
+        idx: 0,
+        state: rand.init8x(seed),
+        lo: zero_vec,
+        hi: zero_vec
+    }, {
+        while: s => s.idx < steps,
+        next: s => {
+            const step = rand.next8x(s.state)
+
+            s.state = step.state
+            s.lo = step.lo
+            s.hi = step.hi
+            s.idx += 1
+        },
+        return: s => ({ state: s.state, lo: s.lo, hi: s.hi })
+    })
+}
+
+function reuse4x(seed: u64, count: u64, steps: u64): u8[] {
+    const buf0: u8[] = Array.withCapacity(count)
+
+    if (steps.isZero) {
+        return buf0
+    }
+
+    return loop({ idx: 0, state: rand.init4x(seed), buf: buf0 }, {
+        while: s => s.idx < steps,
+        next: s => {
+            const res = rand.appendBytes4x({ state: s.state, out: s.buf, count })
+
+            s.state = res.state
+            s.buf = s.idx + 1 < steps ? res.bytes.assumeCapacitySlice(0) : res.bytes
+            s.idx += 1
+        },
+        return: s => s.buf
+    })
+}
+
+function reuse8x(seed: u64, count: u64, steps: u64): u8[] {
+    const buf0: u8[] = Array.withCapacity(count)
+
+    if (steps.isZero) {
+        return buf0
+    }
+
+    return loop({ idx: 0, state: rand.init8x(seed), buf: buf0 }, {
+        while: s => s.idx < steps,
+        next: s => {
+            const res = rand.appendBytes8x({ state: s.state, out: s.buf, count })
+
+            s.state = res.state
+            s.buf = s.idx + 1 < steps ? res.bytes.assumeCapacitySlice(0) : res.bytes
+            s.idx += 1
+        },
+        return: s => s.buf
+    })
+}

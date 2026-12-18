@@ -1,0 +1,11 @@
+<Module>
+    <Type from="./run" as="App" />
+
+    <Args in={u64} out={App.Output} />
+
+    <Call module="./fmv.rx" in={$in} />
+
+    <Call fn="./run" in={{ seed: $in, fmv: $ctx.fmv }} />
+
+    <Return value={$ctx.run} />
+</Module>

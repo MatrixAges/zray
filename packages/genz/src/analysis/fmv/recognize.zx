@@ -1,0 +1,200 @@
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import recognizeArms from "./recognize_arms"
+import simdTierCall from "./simd_tier_call"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Body } from "../functions/body/execute/phase"
+import type { Plan } from "./model"
+
+export type Input = Body
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const ineligible_mode = in.prototype_only || in.adapter.isNotNull || in.thread
+
+    if (ineligible_mode) {
+        return null
+    }
+
+    if (in.store_count.isNotZero || in.contracts.kinds.isNotEmpty) {
+        return null
+    }
+
+    if (in.transaction.tx_op.isNotZero || in.statements.isNull) {
+        return null
+    }
+
+    const count = in.transaction.count
+
+    if (count.isZero || count > 3) {
+        return null
+    }
+
+    const first = in.transaction.first
+    const control = in.transaction.control
+    const expressions = in.placement.expressions
+    const leading_const = control.statement_kinds[first] == StatementKind.Constant
+
+    const tier_binding: {
+        has_tier: bool,
+        tier_sym: u32,
+        tier_type: u32,
+        pos: u64
+    } = match {
+        leading_const => resolveTierBinding(in, first),
+        _ => {
+            has_tier: false,
+            tier_sym: 0,
+            tier_type: 0,
+            pos: first
+        }
+    }
+
+    const unknown_leading = leading_const && !tier_binding.has_tier && count != 2
+
+    if (unknown_leading) {
+        return null
+    }
+
+    const pos = tier_binding.pos
+    const end = first + count
+
+    if (pos >= end) {
+        return null
+    }
+
+    const kind = control.statement_kinds[pos]
+    const payload: u64 = control.statement_payloads[pos]
+
+    if (kind == StatementKind.Switch && pos + 1 == end) {
+        return recognizeArms({
+            body: in,
+            match_id: null,
+            switch_payload: payload,
+            tier_sym: tier_binding.has_tier ? tier_binding.tier_sym : null,
+            tier_type: tier_binding.has_tier ? tier_binding.tier_type : null
+        })
+    }
+
+    const match_expr: {
+        expr?: u32,
+        out_sym?: u32
+    } = match {
+        kind == StatementKind.Result && pos + 1 == end => {
+            expr: control.results[payload],
+            out_sym: null
+        },
+        kind == StatementKind.Constant && pos + 2 == end => resolveOutBinding({
+            control,
+            expressions,
+            pos,
+            payload
+        }),
+        _ => {
+            expr: null,
+            out_sym: null
+        }
+    }
+
+    const match_id = match_expr.expr
+
+    if (match_id.isNull) {
+        return null
+    }
+
+    if (expressions.kinds[match_id] != ExpressionKind.Match) {
+        return null
+    }
+
+    return recognizeArms({
+        body: in,
+        match_id,
+        switch_payload: null,
+        tier_sym: tier_binding.has_tier ? tier_binding.tier_sym : null,
+        tier_type: tier_binding.has_tier ? tier_binding.tier_type : null
+    })
+}
+
+function resolveTierBinding(
+    body: Input,
+    first: u64
+): {
+    has_tier: bool,
+    tier_sym: u32,
+    tier_type: u32,
+    pos: u64
+} {
+    const control = body.transaction.control
+    const payload: u64 = control.statement_payloads[first]
+    const val = control.constant_values[payload]
+
+    const detected = simdTierCall({
+        body,
+        expr_id: val
+    })
+
+    if (detected.isNull) {
+        return {
+            has_tier: false,
+            tier_sym: 0,
+            tier_type: 0,
+            pos: first
+        }
+    }
+
+    return {
+        has_tier: true,
+        tier_sym: control.constant_symbols[payload],
+        tier_type: detected,
+        pos: first + 1
+    }
+}
+
+function resolveOutBinding(spec: {
+    control: Control,
+    expressions: Expressions,
+    pos: u64,
+    payload: u64
+}): {
+    expr?: u32,
+    out_sym?: u32
+} {
+    const { control, expressions, pos, payload } = spec
+
+    if (control.statement_kinds[pos + 1] != StatementKind.Result) {
+        return {
+            expr: null,
+            out_sym: null
+        }
+    }
+
+    const next_payload: u64 = control.statement_payloads[pos + 1]
+    const res = control.results[next_payload]
+
+    if (res.isNull) {
+        return {
+            expr: null,
+            out_sym: null
+        }
+    }
+
+    const out_sym = control.constant_symbols[payload]
+    const row: u64 = res
+
+    if (expressions.kinds[row] != ExpressionKind.Reference ||
+        expressions.lhs[row] != out_sym) {
+            return {
+                expr: null,
+                out_sym: null
+            }
+        }
+
+    return {
+        expr: control.constant_values[payload],
+        out_sym
+    }
+}

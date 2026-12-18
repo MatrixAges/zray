@@ -1,0 +1,33 @@
+import type { Effects } from "@/analysis/statements/emit/set_effects"
+import type {
+    Outcome as StatementOutcome
+} from "@/analysis/statements/traversal/execute"
+
+export enum Form {
+    Match,
+    Switch
+}
+
+export type Arm = {
+    literals: u32[],
+    is_fallback: bool,
+    expr?: u32,
+    block_first: u32,
+    block_count: u32
+}
+
+export type Plan = {
+    form: Form,
+    arms: Arm[],
+    current_arm: u64,
+    expr_results: u32[],
+    block_spans: u64[],
+    stmt?: StatementOutcome,
+    effects: Effects,
+    uses_allocator: bool,
+    uses_io: bool,
+    uses_process: bool,
+    used_input: bool
+}
+
+export const simd_tier_count: u64 = 6

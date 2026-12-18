@@ -24,7 +24,8 @@
                     contract_index: 0,
                     contract_spans: [],
                     guards: 0,
-                    prelude: 0
+                    prelude: 0,
+                    fmv: null
                 },
                 read_prelude: true
             }}
@@ -128,7 +129,8 @@
                     contract_index: 0,
                     contract_spans: [],
                     guards: 0,
-                    prelude: 0
+                    prelude: 0,
+                    fmv: null
                 },
                 prepare: {
                     placement: $ctx.placement,
@@ -141,6 +143,46 @@
                 }
             }}
         />
+    </If>
+
+    <If on={$ctx.placement.sites.isEmpty && $ctx.placement.iterations.isEmpty}>
+        <Call fn="../../../fmv/recognize" in={$in.source} />
+
+        <If on={$ctx.recognize.isNotNull}>
+            <Return
+                value={{
+                    state: {
+                        stage: Phase.Stage.Statements,
+                        value: $in.value,
+                        abi_state: $in.abi_state,
+                        state_active: $in.state_active,
+                        borrow_input: $in.borrow_input,
+                        errors: $ctx.query,
+                        stmt: null,
+                        effects: {
+                            uses_context: false,
+                            uses_parallel: false,
+                            uses_io: false
+                        },
+                        statements: 0,
+                        contract_index: 0,
+                        contract_spans: [],
+                        guards: 0,
+                        prelude: 0,
+                        fmv: $ctx.recognize
+                    },
+                    prepare: {
+                        placement: $ctx.placement,
+                        proven_bounds: $ctx.prove,
+                        allows_allocation: $ctx.prepare.allows_allocation,
+                        names: $ctx.prepare.names,
+                        used_fill: $ctx.prepare.used_fill,
+                        read_fill: $ctx.prepare.read_fill,
+                        borrow_input: $in.borrow_input
+                    }
+                }}
+            />
+        </If>
     </If>
 
     <Return
@@ -162,7 +204,8 @@
                 contract_index: 0,
                 contract_spans: [],
                 guards: 0,
-                prelude: 0
+                prelude: 0,
+                fmv: null
             },
             prepare: {
                 placement: $ctx.placement,

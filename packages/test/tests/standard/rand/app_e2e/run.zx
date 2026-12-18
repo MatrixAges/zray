@@ -1,0 +1,63 @@
+import os from "std:os"
+import { SimdTier } from "std:os"
+import rand from "std:rand"
+
+export type Input = { seed: u64, fmv: u64 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const tier = os.simdTier()
+    const step = rand.next8x(rand.init8x(in.seed))
+    const fmv_ok = in.fmv == (step.lo[0] ^ tierTag(tier))
+    const name_ok = os.simdTierName(tier).isNotEmpty
+    const fill_res = rand.fillBytes8x({ state: rand.init8x(in.seed), count: 137 })
+    const buf0: u8[] = Array.withCapacity(137)
+
+    const app_res = rand.appendBytes8x({
+        state: rand.init8x(in.seed),
+        out: buf0,
+        count: 137
+    })
+
+    const bytes_ok = bytesEqual(fill_res.bytes, app_res.bytes)
+    const next_fill = rand.next8x(fill_res.state)
+    const next_app = rand.next8x(app_res.state)
+
+    const state_ok =
+        next_fill.lo[0] == next_app.lo[0] &&
+        next_fill.hi[3] == next_app.hi[3]
+
+    const checks_ok = fmv_ok && name_ok && bytes_ok
+
+    return checks_ok && state_ok
+}
+
+function tierTag(tier: SimdTier): u64 {
+    return match tier {
+        SimdTier.Scalar => 0,
+        SimdTier.Neon => 1,
+        SimdTier.NeonAes => 2,
+        SimdTier.Sse42 => 3,
+        SimdTier.Avx2 => 4,
+        _ => 5
+    }
+}
+
+function bytesEqual(a: u8[], b: u8[]): bool {
+    if (a.length != b.length) {
+        return false
+    }
+
+    return loop({ idx: 0, ok: true }, {
+        while: s => s.ok && s.idx < a.length,
+        next: s => {
+            if (a[s.idx] != b[s.idx]) {
+                s.ok = false
+            } else {
+                s.idx += 1
+            }
+        },
+        return: s => s.ok
+    })
+}

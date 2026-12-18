@@ -1,0 +1,35 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import simdTierCall from "./simd_tier_call"
+
+import type { Body } from "../functions/body/execute/phase"
+
+export type Input = {
+    body: Body,
+    subject: u32,
+    tier_sym?: u32,
+    tier_type?: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { body, subject, tier_sym, tier_type } = in
+
+    const expressions = body.placement.expressions
+    const row: u64 = subject
+
+    const is_tier_ref =
+        tier_sym.isNotNull &&
+        expressions.kinds[row] == ExpressionKind.Reference &&
+        expressions.lhs[row] == tier_sym
+
+    if (is_tier_ref) {
+        return tier_type
+    }
+
+    return simdTierCall({
+        body,
+        expr_id: subject
+    })
+}

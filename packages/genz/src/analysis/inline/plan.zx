@@ -32,6 +32,7 @@ export default function (in: Input): Output {
         order: graph.order,
         cyclic: graph.cyclic,
         costs: in.pure.map(value => 0).value,
+        simd_tier: in.pure.map(value => false).value,
         available: false,
         step: 0
     }, {
@@ -97,6 +98,8 @@ export default function (in: Input): Output {
                         functions.symbols[index].names.length +
                         1,
                     has_loop: false,
+                    has_match: false,
+                    has_simd_tier: false,
                     calls_opaque: false,
                     position: 0
                 }, {
@@ -108,15 +111,35 @@ export default function (in: Input): Output {
 
                         if (expr_kind == ExpressionKind.Iteration) {
                             items.has_loop = true
+                        } else if (expr_kind == ExpressionKind.Match) {
+                            items.has_match = true
                         } else if (expr_kind == ExpressionKind.Call) {
                             const child: u64 = items.table
                                 .extra[items.table.lhs[items.position]]
 
-                            if (
-                                current.costs[child].isZero &&
-                                    functions.externals[child].isNull
-                            ) {
-                                items.calls_opaque = true
+                            const ext_slot = functions.externals[child]
+
+                            if (ext_slot.isNotNull) {
+                                const ext: u64 = ext_slot
+                                const member = functions.external.members[ext]
+
+                                const is_simd_tier = (
+                                    - member.length == 2
+                                    - and member[0] == "os"
+                                    - and member[1] == "simdTier"
+                                )
+
+                                if (is_simd_tier) {
+                                    items.has_simd_tier = true
+                                }
+                            } else {
+                                if (current.simd_tier[child]) {
+                                    items.has_simd_tier = true
+                                }
+
+                                if (current.costs[child].isZero) {
+                                    items.calls_opaque = true
+                                }
                             }
 
                             items.cost = match {
@@ -126,17 +149,22 @@ export default function (in: Input): Output {
                             }
                         }
 
+                        if (items.has_match && items.has_simd_tier) {
+                            items.cost = items.limit + 1
+                        }
+
                         if (items.has_loop && items.calls_opaque) {
                             items.cost = items.limit + 1
                         }
 
                         items.position += 1
                     },
-                    return: state => state.cost
+                    return: state => state.pick("cost", "has_simd_tier")
                 })
 
-                if (counted <= max_cost) {
-                    current.costs[index] = counted
+                if (counted.cost <= max_cost) {
+                    current.costs[index] = counted.cost
+                    current.simd_tier[index] = counted.has_simd_tier
                     current.available = true
                 }
             }

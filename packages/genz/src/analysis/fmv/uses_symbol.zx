@@ -1,0 +1,218 @@
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import children from "@/analysis/ir/children"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    control: Control,
+    target_symbol: u32,
+    root_expr?: u32,
+    root_block?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const initial_exprs: u32[] = match {
+        in.root_expr.isNotNull => [in.root_expr],
+        _ => empty_u32
+    }
+
+    const initial_blocks: u32[] = match {
+        in.root_block.isNotNull => [in.root_block],
+        _ => empty_u32
+    }
+
+    return loop({
+        exprs: initial_exprs,
+        expr_idx: 0,
+        blocks: initial_blocks,
+        block_idx: 0,
+        found: false
+    }, {
+        while: state =>
+            !state.found &&
+            (state.expr_idx < state.exprs.length ||
+                state.block_idx < state.blocks.length),
+        next: state => {
+            if (state.expr_idx < state.exprs.length) {
+                const expr_id: u64 = state.exprs[state.expr_idx]
+
+                state.expr_idx += 1
+
+                const kind = in.expressions.kinds[expr_id]
+
+                if (kind == ExpressionKind.Reference) {
+                    if (in.expressions.lhs[expr_id] == in.target_symbol) {
+                        state.found = true
+                    }
+                } else if (kind == ExpressionKind.Capture) {
+                    if (in.expressions.lhs[expr_id] == in.target_symbol) {
+                        state.found = true
+                    }
+                } else {
+                    if (kind == ExpressionKind.Task) {
+                        const offset: u64 = in.expressions.lhs[expr_id]
+                        const count: u64 = in.expressions.rhs[expr_id]
+
+                        state.found = loop({
+                            pos: 0,
+                            hit: false
+                        }, {
+                            while: cap => !cap.hit && cap.pos < count,
+                            next: cap => {
+                                if (in.expressions.extra[offset + 1 + cap.pos] ==
+                                    in.target_symbol) {
+                                        cap.hit = true
+                                    }
+
+                                cap.pos += 1
+                            },
+                            return: cap => cap.hit
+                        })
+                    }
+
+                    if (!state.found) {
+                        const kids = children({
+                            table: in.expressions,
+                            id: expr_id
+                        })
+
+                        state.exprs = state.exprs.concat(kids).value
+                    }
+                }
+            } else {
+                const blk_id: u64 = state.blocks[state.block_idx]
+
+                state.block_idx += 1
+
+                const first: u64 = in.control.block_first[blk_id]
+                const count: u64 = in.control.block_count[blk_id]
+
+                const scan = loop({
+                    pos: first,
+                    end: first + count,
+                    exprs: state.exprs,
+                    blocks: state.blocks
+                }, {
+                    while: s => s.pos < s.end,
+                    next: s => {
+                        const kind = in.control.statement_kinds[s.pos]
+                        const payload: u64 = in.control.statement_payloads[s.pos]
+
+                        if (kind == StatementKind.Evaluate) {
+                            s.exprs = s.exprs.push(
+                                in.control.evaluations[payload]
+                            ).value
+                        } else if (kind == StatementKind.Constant) {
+                            s.exprs =
+                                s.exprs.push(
+                                    in.control.constant_values[payload]
+                                ).value
+                        } else if (kind == StatementKind.Parallel) {
+                            const p_first: u64 = in.control.parallel_first[payload]
+                            const p_count: u64 = in.control.parallel_count[payload]
+
+                            s.exprs = appendSlice({
+                                target: s.exprs,
+                                source: in.control.parallel_values,
+                                first: p_first,
+                                count: p_count
+                            })
+                        } else if (kind == StatementKind.Destructure) {
+                            s.exprs =
+                                s.exprs.push(
+                                    in.control.destructure_values[payload]
+                                ).value
+                        } else if (kind == StatementKind.Branch) {
+                            s.exprs =
+                                s.exprs.push(
+                                    in.control.branch_conditions[payload]
+                                ).value
+                            s.blocks =
+                                s.blocks.push(in.control.branch_yes[payload]).value
+                            s.blocks =
+                                s.blocks.push(in.control.branch_no[payload]).value
+                        } else if (kind == StatementKind.Switch) {
+                            s.exprs =
+                                s.exprs.push(
+                                    in.control.selection_subjects[payload]
+                                ).value
+
+                            const c_first: u64 = in.control.selection_first[payload]
+                            const c_count: u64 = in.control.selection_count[payload]
+
+                            const collected = loop({
+                                idx: 0,
+                                exprs: s.exprs,
+                                blocks: s.blocks
+                            }, {
+                                while: c => c.idx < c_count,
+                                next: c => {
+                                    const cv = in.control.case_values[c_first + c.idx]
+
+                                    if (cv.isNotNull) {
+                                        c.exprs = c.exprs.push(cv).value
+                                    }
+
+                                    c.blocks =
+                                        c.blocks.push(
+                                            in.control.case_bodies[c_first + c.idx]
+                                        ).value
+                                    c.idx += 1
+                                },
+                                return: c => c
+                            })
+
+                            s.exprs = collected.exprs
+                            s.blocks = collected.blocks
+                        } else if (kind == StatementKind.StoreSet) {
+                            s.exprs =
+                                s.exprs.push(
+                                    in.control.setter_values[payload]
+                                ).value
+                        } else if (kind == StatementKind.Result) {
+                            const rv = in.control.results[payload]
+
+                            if (rv.isNotNull) {
+                                s.exprs = s.exprs.push(rv).value
+                            }
+                        }
+
+                        s.pos += 1
+                    },
+                    return: s => s
+                })
+
+                state.exprs = scan.exprs
+                state.blocks = scan.blocks
+            }
+        },
+        return: state => state.found
+    })
+}
+
+function appendSlice(spec: {
+    target: u32[],
+    source: u32[],
+    first: u64,
+    count: u64
+}): u32[] {
+    return loop({
+        idx: 0,
+        out: spec.target
+    }, {
+        while: s => s.idx < spec.count,
+        next: s => {
+            s.out = s.out.push(spec.source[spec.first + s.idx]).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

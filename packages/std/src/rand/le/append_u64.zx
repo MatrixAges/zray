@@ -1,0 +1,43 @@
+export type Input = {
+    out: u8[],
+    value: u64
+}
+
+export type Output = u8[]
+
+export default function appendU64Le(in: Input): Output {
+    const v = in.value
+
+    return in.out.appendAssumeCapacity((v & 255).tryU8.orZero)
+        .appendAssumeCapacity(
+            (
+                (v >> 8) & 255
+            ).tryU8.orZero
+        )
+        .appendAssumeCapacity(
+            (
+                (v >> 16) & 255
+            ).tryU8.orZero
+        )
+        .appendAssumeCapacity(
+            (
+                (v >> 24) & 255
+            ).tryU8.orZero
+        )
+        .appendAssumeCapacity(
+            (
+                (v >> 32) & 255
+            ).tryU8.orZero
+        )
+        .appendAssumeCapacity(
+            (
+                (v >> 40) & 255
+            ).tryU8.orZero
+        )
+        .appendAssumeCapacity(
+            (
+                (v >> 48) & 255
+            ).tryU8.orZero
+        )
+        .appendAssumeCapacity(((v >> 56) & 255).tryU8.orZero)
+}

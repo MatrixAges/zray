@@ -1,0 +1,19 @@
+export type Input = {
+    out: u8[],
+    value: u64,
+    count: u64
+}
+
+export type Output = u8[]
+
+export default function appendU64LeTail(in: Input): Output {
+    return loop({ out: in.out, value: in.value, rem: in.count }, {
+        while: s => s.rem.isNotZero,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity((s.value & 255).tryU8.orZero)
+            s.value = s.value >> 8
+            s.rem -= 1
+        },
+        return: s => s.out
+    })
+}

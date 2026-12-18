@@ -1,0 +1,21 @@
+import { next4x } from "../xoshiro4x"
+
+import type { State8x, Step8x } from "../model"
+
+export type Input = State8x
+
+export type Output = Step8x
+
+export default function next8x(in: Input): Output {
+    const lo = next4x(in.lo)
+    const hi = next4x(in.hi)
+
+    return {
+        state: {
+            lo: lo.state,
+            hi: hi.state
+        },
+        lo: lo.value,
+        hi: hi.value
+    }
+}

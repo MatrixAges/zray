@@ -1,0 +1,99 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { simd_tier_count } from "./model"
+import tierName from "./tier_name"
+
+import type { Body } from "../functions/body/execute/phase"
+
+export type Input = {
+    body: Body,
+    expr_id: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { body, expr_id } = in
+
+    const expressions = body.placement.expressions
+    const types = body.placement.types
+    const functions = body.error_source.functions
+    const row: u64 = expr_id
+
+    if (expressions.kinds[row] != ExpressionKind.Call) {
+        return null
+    }
+
+    const call_base: u64 = expressions.lhs[row]
+    const callee: u64 = expressions.extra[call_base]
+    const arg: u64 = expressions.extra[call_base + 1]
+
+    if (expressions.kinds[arg] != ExpressionKind.Unit) {
+        return null
+    }
+
+    const ext_slot = body.placement.externals[callee]
+
+    if (ext_slot.isNull) {
+        return null
+    }
+
+    const ext: u64 = ext_slot
+    const ext_info = functions.external
+    const has_effects = ext_info.io[ext] || ext_info.process[ext]
+
+    const has_runtime =
+        ext_info.fallible[ext] || ext_info.allocators[ext] || has_effects
+
+    if (has_runtime) {
+        return null
+    }
+
+    const member = functions.external.members[ext]
+
+    if (member.length != 2) {
+        return null
+    }
+
+    const os_ns: string = "os"
+    const simd_fn: string = "simdTier"
+
+    if (member[0] != os_ns || member[1] != simd_fn) {
+        return null
+    }
+
+    const type_id: u64 = expressions.types[row]
+
+    if (typeKind(types.kinds[type_id]) != Kind.Enumeration) {
+        return null
+    }
+
+    if (types.second[type_id] != simd_tier_count) {
+        return null
+    }
+
+    const first: u64 = types.first[type_id]
+
+    const names_ok = loop({
+        idx: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.idx < simd_tier_count,
+        next: s => {
+            if (types.names[first + s.idx] != tierName(s.idx)) {
+                s.ok = false
+            }
+
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!names_ok) {
+        return null
+    }
+
+    return expressions.types[row]
+}

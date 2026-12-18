@@ -18,7 +18,8 @@ export type Output = {
     kw_bytes: u64,
     canada_tokens: u8[][],
     canada_tok_bytes: u64,
-    canada_floats: f64[]
+    canada_floats: f64[],
+    run_prng: bool
 }
 
 export default function (in: Input): Output {
@@ -36,6 +37,7 @@ export default function (in: Input): Output {
     const encoding = group == "all" || group == "encoding"
     const hash = group == "all" || group == "hash"
     const float_group = group == "all" || group == "float"
+    const prng = group == "all" || group == "prng"
 
     const valid = (
         - utf
@@ -43,6 +45,7 @@ export default function (in: Input): Output {
         - or encoding
         - or hash
         - or float_group
+        - or prng
     )
 
     if (!valid) {
@@ -83,7 +86,8 @@ export default function (in: Input): Output {
         kw_bytes: kw.total_bytes,
         canada_tokens: canada_data.tokens,
         canada_tok_bytes: canada_data.tok_bytes,
-        canada_floats: canada_data.floats
+        canada_floats: canada_data.floats,
+        run_prng: prng
     }
 }
 

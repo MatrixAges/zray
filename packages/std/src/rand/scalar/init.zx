@@ -1,0 +1,32 @@
+import { splitmix_gamma, splitmix_mul1, splitmix_mul2 } from "../const"
+
+import type { ScalarState } from "../model"
+
+export type Input = u64
+
+export type Output = ScalarState
+
+export default function initScalar(in: Input): Output {
+    const st0 = in +% splitmix_gamma
+    const s0 = mix(st0)
+    const st1 = st0 +% splitmix_gamma
+    const s1 = mix(st1)
+    const st2 = st1 +% splitmix_gamma
+    const s2 = mix(st2)
+    const st3 = st2 +% splitmix_gamma
+    const s3 = mix(st3)
+
+    return {
+        s0,
+        s1,
+        s2,
+        s3
+    }
+}
+
+function mix(state: u64): u64 {
+    const z1 = (state ^ (state >> 30)) *% splitmix_mul1
+    const z2 = (z1 ^ (z1 >> 27)) *% splitmix_mul2
+
+    return z2 ^ (z2 >> 31)
+}

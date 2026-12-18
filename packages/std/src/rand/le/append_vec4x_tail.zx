@@ -1,0 +1,36 @@
+import appendU64Le from "./append_u64"
+import appendU64LeTail from "./append_u64_tail"
+
+export type Input = {
+    out: u8[],
+    value: Vec<u64, 4>,
+    count: u64
+}
+
+export type Output = u8[]
+
+export default function appendVec4xTail(in: Input): Output {
+    const v = in.value
+
+    if (in.count < 8) {
+        return appendU64LeTail({ out: in.out, value: v[0], count: in.count })
+    }
+
+    const out0 = appendU64Le({ out: in.out, value: v[0] })
+    const rem0 = in.count - 8
+
+    if (rem0 < 8) {
+        return appendU64LeTail({ out: out0, value: v[1], count: rem0 })
+    }
+
+    const out1 = appendU64Le({ out: out0, value: v[1] })
+    const rem1 = rem0 - 8
+
+    if (rem1 < 8) {
+        return appendU64LeTail({ out: out1, value: v[2], count: rem1 })
+    }
+
+    const out2 = appendU64Le({ out: out1, value: v[2] })
+
+    return appendU64LeTail({ out: out2, value: v[3], count: rem1 - 8 })
+}

@@ -59,67 +59,23 @@ export type Output = {
 }
 
 export default function measure(in: Input): Output {
-    const warm = loop({ iter: 0, acc: 0 }, {
-        while: b => b.iter < 16,
-        next: b => {
-            b.acc = b.acc +% evalOp(in)
-            b.iter += 1
-        },
-        return: b => b.acc
-    })
-
+    const warm = stepEval(in, 0, 16)
     const t0 = clock.monotonicNs()
-
-    const probe0 = loop({ iter: 0, acc: warm }, {
-        while: b => b.iter < 8,
-        next: b => {
-            b.acc = b.acc +% evalOp(in)
-            b.iter += 1
-        },
-        return: b => b.acc
-    })
-
+    const probe0 = stepEval(in, warm, 8)
     const t1 = clock.monotonicNs()
-    const rough_ns = elapsedNs({ start: t0, end: t1 }) / 8
-    const iters0 = pickIters(rough_ns)
-
-    const settled0 = loop({ iter: 0, acc: probe0 }, {
-        while: b => b.iter < iters0,
-        next: b => {
-            b.acc = b.acc +% evalOp(in)
-            b.iter += 1
-        },
-        return: b => b.acc
-    })
-
+    const iters0 = pickIters(elapsedNs({ start: t0, end: t1 }) / 8)
+    const settled0 = stepEval(in, probe0, iters0)
     const begin = clock.monotonicNs()
-
-    const settled = loop({ iter: 0, acc: settled0 }, {
-        while: b => b.iter < iters0,
-        next: b => {
-            b.acc = b.acc +% evalOp(in)
-            b.iter += 1
-        },
-        return: b => b.acc
-    })
-
+    const settled = stepEval(in, settled0, iters0)
     const finish = clock.monotonicNs()
-    const per_iter = elapsedNs({ start: begin, end: finish }) / iters0
-    const iters = pickIters(per_iter)
+    const iters = pickIters(elapsedNs({ start: begin, end: finish }) / iters0)
     const samples: u64[] = []
 
     const result = loop({ samples, checksum: settled }, {
         while: s => s.samples.length < 15,
         next: s => {
             const start = clock.monotonicNs()
-            const batch = loop({ iter: 0, acc: s.checksum }, {
-                while: b => b.iter < iters,
-                next: b => {
-                    b.acc = b.acc +% evalOp(in)
-                    b.iter += 1
-                },
-                return: b => b.acc
-            })
+            const batch = stepEval(in, s.checksum, iters)
             const end = clock.monotonicNs()
 
             s.checksum = batch
@@ -136,6 +92,17 @@ export default function measure(in: Input): Output {
     }
 }
 
+function stepEval(data: Input, acc: u64, count: u64): u64 {
+    return loop({ iter: 0, acc }, {
+        while: b => b.iter < count,
+        next: b => {
+            b.acc = b.acc +% evalOp(data)
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+}
+
 function evalOp(data: Input): u64 {
     return match (data.op) {
         Op.Ascii => utf.validateAscii(data.raw) ? 1 : 0,
@@ -149,9 +116,7 @@ function evalOp(data: Input): u64 {
         Op.Base64Decode => codec.decodeBase64(data.text).length,
         Op.HexEncode => codec.encodeHex(data.raw).bytes.length,
         Op.HexDecode => codec.decodeHex(data.text).length,
-        Op.CountNewlines => scan.countScalar(
-            { haystack: data.raw, needle: 10 }
-        ),
+        Op.CountNewlines => scan.countScalar({ haystack: data.raw, needle: 10 }),
         Op.BuildLineOffsets => scan.buildLineOffsets({
             haystack: data.raw,
             delimiter: 10

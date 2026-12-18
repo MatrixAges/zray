@@ -1,0 +1,24 @@
+import os from "std:os"
+import { SimdTier } from "std:os"
+
+import kernelAvx2 from "./kernel_avx2"
+import kernelAvx512 from "./kernel_avx512"
+import kernelNeon from "./kernel_neon"
+import kernelNeonAes from "./kernel_neon_aes"
+import kernelScalar from "./kernel_scalar"
+import kernelSse42 from "./kernel_sse42"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return match (os.simdTier()) {
+        SimdTier.Avx512 => kernelAvx512(in),
+        SimdTier.Avx2 => kernelAvx2(in),
+        SimdTier.Sse42 => kernelSse42(in),
+        SimdTier.NeonAes => kernelNeonAes(in),
+        SimdTier.Neon => kernelNeon(in),
+        _ => kernelScalar(in)
+    }
+}

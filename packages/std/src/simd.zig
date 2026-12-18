@@ -739,3 +739,16 @@ pub inline fn interleave3Low8(a: Vec(8, u8), b: Vec(8, u8), c: Vec(8, u8)) @impo
 
     return .{ .lo = v.lo, .hi = v.hi };
 }
+
+pub inline fn u64x4ToBytesLe(v: Vec(4, u64)) Vec(32, u8) {
+    if (comptime llvm and builtin.cpu.arch.endian() == .little) return @bitCast(v);
+
+    const lanes: [4]u64 = v;
+    var out: [32]u8 = undefined;
+
+    inline for (0..4) |i| {
+        std.mem.writeInt(u64, out[i * 8 ..][0..8], lanes[i], .little);
+    }
+
+    return out;
+}

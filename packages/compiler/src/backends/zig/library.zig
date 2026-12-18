@@ -15,6 +15,7 @@ const modules = @import("modules.zig");
 const name_generator = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
+const ensureStandardImport = @import("ref_fn_support.zig").ensureStandardImport;
 pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
 pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule, OwnershipConflict };
 
@@ -194,6 +195,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
         for (entries.modules, entries.batches) |*facade, *entry_batch| {
             facade.file.source = try entry_batch.emitWithScratch(owned, entry_scratch.allocator(), &entry_types, .entry);
+            facade.file.imports = try ensureStandardImport(owned, facade.file.source, facade.file.imports);
 
             entry_scratch.reset(8 << 20);
         }
@@ -467,9 +469,10 @@ pub const InitializerPublication = struct {
         const published = try Identity.create(output, .Store, identity);
         var view = program.*;
         view.file_name = published.module;
+        const source = try modules.emitBacked(output, backing, view, names, .entry, cache);
 
         return .{
-            .file = .{ .name = published.module, .source = try modules.emitBacked(output, backing, view, names, .entry, cache), .imports = &.{} },
+            .file = .{ .name = published.module, .source = source, .imports = try ensureStandardImport(output, source, &.{}) },
             .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = names.types[@backingInt(view.output_type)] },
         };
     }
@@ -547,7 +550,9 @@ pub const InitializerPublication = struct {
             try local.analysis.value.reentry(scratch.allocator(), local.backing, local.program);
 
             const imports = if (local.program.expressions.kinds.len == 0 and local.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, local.backing, local.program.expressions, local.program.contracts, local.names.functions, &.{});
-            file.* = .{ .name = identity.module, .source = try local.emitWithScratch(allocator, emit_scratch.allocator(), &emit_types, .entry), .imports = imports };
+            const source = try local.emitWithScratch(allocator, emit_scratch.allocator(), &emit_types, .entry);
+
+            file.* = .{ .name = identity.module, .source = source, .imports = try ensureStandardImport(allocator, source, imports) };
             entry.* = .{ .identity = identity.identity, .schema_version = row.schema_version, .module_name = identity.module, .type_name = local.names.types[@backingInt(local.program.output_type)] };
 
             emit_scratch.reset(8 << 20);
@@ -668,11 +673,11 @@ pub const Gateway = struct {
         const published = emitted.published orelse return error.OutOfMemory;
         const files = try owned.alloc(File, published.modules.len);
 
-        for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = item.imports };
+        for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = try ensureStandardImport(owned, item.source, item.imports) };
 
         return .{
             .arena = arena.*,
-            .entry = .{ .name = published.entry.name, .source = published.entry.source, .imports = published.entry.imports },
+            .entry = .{ .name = published.entry.name, .source = published.entry.source, .imports = try ensureStandardImport(owned, published.entry.source, published.entry.imports) },
             .modules = files,
             .types = if (bundle) |value| value.types else "",
             .type_names = if (bundle) |value| value.type_names else &.{},

@@ -1,0 +1,107 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
+import { block, empty as emptyExpressions } from "@/ast/expressions"
+import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+
+import type { AstWriter } from "ast_rows"
+import type { Arm } from "./model"
+
+export type Input = {
+    writer: AstWriter,
+    arms: Arm[],
+    block_spans: u64[],
+    trailing_unreach: bool,
+    existing_results: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { writer, arms, block_spans, trailing_unreach, existing_results } = in
+
+    const empty_res: u32[] = []
+
+    const literal_limit =
+        trailing_unreach ? existing_results.length - 1 : existing_results.length
+
+    const blocks = loop({
+        idx: 0,
+        fb_span: 0,
+        has_fb: false,
+        res: empty_res
+    }, {
+        while: s => s.idx < arms.length,
+        next: s => {
+            const arm = arms[s.idx]
+
+            if (arm.is_fallback) {
+                s.fb_span = block_spans[s.idx]
+                s.has_fb = true
+            } else {
+                const blk = unpackSpan(block_spans[s.idx])
+                const base = integers.narrow(astExpressionCount(writer))
+
+                const b = block({
+                    table: emptyExpressions({}),
+                    base,
+                    label: [],
+                    start: blk.start,
+                    count: blk.count
+                })
+
+                requireAllocation(b.valid)
+
+                const published = publishAstRows([
+                    writer,
+                    {
+                        expression: {
+                            source: b.table,
+                            ownership: AstPayloadOwnership.BorrowingText
+                        }
+                    }
+                ])
+
+                s.res = s.res.push(b.id).value
+            }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    if (blocks.has_fb) {
+        const fb_blk = unpackSpan(blocks.fb_span)
+        const base = integers.narrow(astExpressionCount(writer))
+
+        const b = block({
+            table: emptyExpressions({}),
+            base,
+            label: [],
+            start: fb_blk.start,
+            count: fb_blk.count
+        })
+
+        requireAllocation(b.valid)
+
+        const published = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: b.table,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
+        ])
+
+        return blocks.res.push(b.id).value
+    }
+
+    if (trailing_unreach) {
+        return blocks.res.push(existing_results[literal_limit]).value
+    }
+
+    return blocks.res
+}

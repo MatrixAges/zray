@@ -1,0 +1,117 @@
+import simd from "std:simd"
+
+import { appendVec4xTail } from "../le"
+import next8x from "./next"
+
+import type { Append8xInput, Fill8xOutput } from "../model"
+
+export type Input = Append8xInput
+
+export type Output = Fill8xOutput
+
+export default function appendBytes8x(in: Input): Output {
+    const blocks = loop({
+        lo0: in.state.lo.s0,
+        lo1: in.state.lo.s1,
+        lo2: in.state.lo.s2,
+        lo3: in.state.lo.s3,
+        hi0: in.state.hi.s0,
+        hi1: in.state.hi.s1,
+        hi2: in.state.hi.s2,
+        hi3: in.state.hi.s3,
+        out: in.out,
+        rem: in.count
+    }, {
+        while: s => s.rem >= 64,
+        next: s => {
+            const lo_sum = s.lo0 +% s.lo3
+            const res_lo = ((lo_sum << 23) | (lo_sum >> 41)) +% s.lo0
+            const lo_t = s.lo1 << 17
+            const lo2_a = s.lo2 ^ s.lo0
+            const lo3_a = s.lo3 ^ s.lo1
+
+            s.lo1 = s.lo1 ^ lo2_a
+            s.lo0 = s.lo0 ^ lo3_a
+            s.lo2 = lo2_a ^ lo_t
+            s.lo3 = (lo3_a << 45) | (lo3_a >> 19)
+
+            const hi_sum = s.hi0 +% s.hi3
+            const res_hi = ((hi_sum << 23) | (hi_sum >> 41)) +% s.hi0
+            const hi_t = s.hi1 << 17
+            const hi2_a = s.hi2 ^ s.hi0
+            const hi3_a = s.hi3 ^ s.hi1
+
+            s.hi1 = s.hi1 ^ hi2_a
+            s.hi0 = s.hi0 ^ hi3_a
+            s.hi2 = hi2_a ^ hi_t
+            s.hi3 = (hi3_a << 45) | (hi3_a >> 19)
+            s.out = s.out.appendSliceAssumeCapacity(simd.u64x4ToBytesLe(res_lo))
+            s.out = s.out.appendSliceAssumeCapacity(simd.u64x4ToBytesLe(res_hi))
+            s.rem -= 64
+        }
+    })
+
+    if (blocks.rem.isZero) {
+        return {
+            state: {
+                lo: {
+                    s0: blocks.lo0,
+                    s1: blocks.lo1,
+                    s2: blocks.lo2,
+                    s3: blocks.lo3
+                },
+                hi: {
+                    s0: blocks.hi0,
+                    s1: blocks.hi1,
+                    s2: blocks.hi2,
+                    s3: blocks.hi3
+                }
+            },
+            bytes: blocks.out
+        }
+    }
+
+    const step = next8x({
+        lo: {
+            s0: blocks.lo0,
+            s1: blocks.lo1,
+            s2: blocks.lo2,
+            s3: blocks.lo3
+        },
+        hi: {
+            s0: blocks.hi0,
+            s1: blocks.hi1,
+            s2: blocks.hi2,
+            s3: blocks.hi3
+        }
+    })
+
+    if (blocks.rem < 32) {
+        return {
+            state: step.state,
+            bytes: appendVec4xTail({
+                out: blocks.out,
+                value: step.lo,
+                count: blocks.rem
+            })
+        }
+    }
+
+    const with_lo = blocks.out.appendSliceAssumeCapacity(simd.u64x4ToBytesLe(step.lo))
+
+    if (blocks.rem == 32) {
+        return {
+            state: step.state,
+            bytes: with_lo
+        }
+    }
+
+    return {
+        state: step.state,
+        bytes: appendVec4xTail({
+            out: with_lo,
+            value: step.hi,
+            count: blocks.rem - 32
+        })
+    }
+}

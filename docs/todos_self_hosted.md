@@ -78,6 +78,7 @@ flowchart TD
 | **SJ-1..5**  | `SJ`      | ZX 正式 `Vec<T, N>` SIMD/原生位运算/可写缓冲语言能力 + 纯 RX/ZX 高性能 `std:json`（`simdjson` 级）                                                       | **置顶优先**（语言能力 + `stage0` + `std:json`） | **紧随当前在途任务，先于剩余 `SH-0`..`SH-6` / `FS-1`..`FS-5`**                                     | 1–2 轨         | `[x]` |
 | **STD-PA**   | `STD-PA`  | 标准库平台无关统一：移除 `std:path/posix`、`std:path/win32` 与 `std:url` 对外 `Platform` 枚举/入参，底层自动按编译目标平台处理（保留 `std:os` 只读查询） |           **置顶优先**（紧随 `ST-2` 后立即清理） | 无（紧随当前在途 `ST-2` 提交后优先插队，先于 `ST-3..12`）                                          | 1–2 轨         | `[x]` |
 | **ST-1..12** | `ST`      | `std:utf/encoding/bytes/hash/float/rand/csv/compress/regex` + 编译器 `LineMap`/SWAR 关键字/Compaction 词法/Roaring 位图/内建 `memcpy`/`memcmp` 降级      |            三批分期（第一批已过独立纯 Zig 验证） | **紧随 `SJ-5`、先于剩余 `SH-0`..`SH-6`**（第二、三批各先独立纯 Zig 基准验证持平上游 C/C++ 再接入） | **2–3 轨并行** | `[ ]` |
+| **CT-1..3**  | `CT`      | ZX 顶层常量数组、`0x` 十六进制、纯数值数组多列紧凑排版与 `*.const.zx` 行数放行 + `std:float/codec` 浮点查表去重/压缩收口                                 |                           语言/工具能力 + 表瘦身 | 紧随当前在途 `ST-5` 之后（先于剩余 `SH-0`..`SH-6`，不打断在途任务）                                | 1–2 轨         | `[ ]` |
 | **G2-1..5**  | `G2`      | ZX 拉取式与双向生成器 `Cursor<Y, R?, N?>`（Effect-TS 核心能力底座，含 `yield ...` 委托返回值）                                                           |              **置顶优先**（语言能力 + `stage0`） | **紧随当前在途波次，先于剩余 `SH-1`..`SH-6`**                                                      | 1–2 轨         | `[x]` |
 | **SH-0**     | `SH-0`    | `genz` 越界清零                                                                                                                                          |                                         边界收口 | 无                                                                                                 | 1 轨           | `[ ]` |
 | **SH-1**     | `SH-1`    | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                                                                               |                                          ~2,500L | `SH-0`（小包可提前试点）                                                                           | **3 轨并行**   | `[ ]` |
@@ -143,7 +144,7 @@ flowchart TD
     - [x] `ST-2`（`std:bytes` 与编译器 `LineMap` 扫描原语）：在纯 RX/ZX 落地 `ByteSet` 双 `tbl16` 256B 查找、`countScalar`、`buildLineOffsets`、稀有字节对 `indexOf` 与大小写转换，并将编译器行号索引表构建接入 `buildLineOffsets`
     - [x] `ST-3`（`std:hash.rapidhash` 与 SWAR 关键字表）：复用 `SJ-1` 宽乘与小端字读在纯 ZX 实现 `rapidhash` V3 全家桶并在编译器词法前端落地 SWAR `u64` 关键字跳转表
     - [x] `ST-4`（`std:float` + `Dragonbox` 最短格式化）：将纯 ZX SWAR `fast_float` 与 `Dragonbox` 接入 `packages/std/src/float.zig`，并与 `std:json`（`SJ-4`）共享数值解析/格式化表格
-    - [ ] `ST-5`（`std:rand` 向量化 Xoshiro256++ 与运行时 CPU/FMV 分派）：落地纯值双 4 路 `Xoshiro256++` 批量字节生成，并在 `genz`/RX 打通一次启动只读 CPU 特性探测与多版本分派
+    - [x] `ST-5`（`std:rand` 向量化 Xoshiro256++ 与运行时 CPU/FMV 分派）：落地纯值双 4 路 `Xoshiro256++` 批量字节生成，并在 `genz`/RX 打通一次启动只读 CPU 特性探测与多版本分派
     - [ ] `ST-6`（第一批整批回归与不退化验收）：完成 `ST-1..5` 全量单元测试及相对 [run_bench.py](../skills/simd-toolchain-benchmark/scripts/run_bench.py) 基准对比，确保整合进 `zray` 后各算子在已充分优化、无明显继续优化空间的前提下达到同机独立纯 Zig `zsimd` 实测的 **≥ 94%**（允许 **≤ 6% 误差**）且无退化
     - [ ] `ST-7`（Compaction SIMD 词法扫描器）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（借鉴 `Accelerated-Zig-Parser` 64B 并行空白/注释/引号/标识符边界位图与 `@ctz` 向量压缩跳过非 token 区间），再按完整子系统通过 RX/ZX 接入 `compiler` 词法前端
     - [ ] `ST-8`（`std:csv` `simdcsv` 解析器）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（复用 `SJ-2` `pclmulqdq`/`pmull` 引号奇偶掩码与结构逗号索引），再按完整子系统通过 RX/ZX 实现高速 RFC 4180 CSV 读取
@@ -151,6 +152,10 @@ flowchart TD
     - [ ] `ST-10`（`std:compress` `libdeflate` SIMD DEFLATE/Zlib/Gzip）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（SIMD 最长匹配查找与多路并行哈夫曼解码，或先期受控静态基准对比后确定纯 ZX 移植路径），再按完整子系统通过 RX/ZX 接入
     - [ ] `ST-11`（`std:regex` Vectorscan 移位掩码 SIMD NFA/DFA 与防 ReDoS）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（基于 `tbl`/`pshufb` 的向量移位掩码多模式流式匹配），再按完整子系统通过 RX/ZX 接入，排在主体与第二批收口后独立推进
     - [ ] `ST-12`（`genz` 内建 `memcpy`/`memcmp` 尺寸分级向量化降级）：在 `genz` 对定长/可静态界定字节复制与比较按阈值自动展开为单指令向量移动或大块非临时流循环，排在主体与第二批收口后独立推进
+- [ ] **ZX 常量表语言/排版能力补齐与 `std:float/codec` 查表去重压缩（`CT-1..3`；排期：紧随当前在途任务之后、先于剩余 `SH-0`..`SH-6`；与性能及删 Zig 任务分离，自举源码使用新语法前需晋升引导器）**
+    - [ ] `CT-1`（十六进制整数字面量 `0x...` 与顶层常量数组 `export const`）：扩展 ZX 词法/语法、常量求值（解除 `packages/compiler/src/zx/analysis/constants/closure.zx` 仅允许标量的限制）与类型检查，支持 `0x...` 十六进制整数字面量及模块级静态只读标量常量数组 `export const table: T[] = [...]`，在 `packages/genz` 复用静态只读常量区发射路径（零运行时分配/拷贝）并补齐正反例单测
+    - [ ] `CT-2`（纯数值数组多列紧凑排版与 `*.const.zx` 常量表行数放行）：扩展 `packages/lint/src/layout/`（`zxc format` 与 `zxc lint`），在 90 列宽内对纯标量数值字面量数组支持多列紧凑对齐排版（保持普通业务数组 `>= 4` 项纵向排版不变）；同时在 `packages/lint/src/policy/filename.zx` 与 `packages/cli/src/cli/lint/policy/evaluate.zx` 注册 `.const.zx` 合法后缀，在 `packages/cli/src/cli/lint/source/length_diagnostic.zx` 对 `*.const.zx` 文件放行 360 行长度上限，并在 `zxc lint` 校验 `*.const.zx` 仅允许纯常量/类型/导入声明（禁止包含函数实现，防止借命名绕过业务文件行数限制），同步更新 `rules/代码规范.md` 与 `packages/lint`/`packages/cli` 回归测试
+    - [ ] `CT-3`（`std:float/codec` 查表合并/压缩与边界保护收口；前置：`CT-1` + `CT-2` `[x]`）：采用 Dragonbox 压缩查表（约 27 项基础缓存 + 乘法还原）或复用 `power_of_five` 推算 Dragonbox 64 位缓存，删除 `dbox64_words_0..4.zx` 与 `dbox64_cache.zx` 手工 `if` 区间分派；利用 `CT-1`/`CT-2` 将 `power_words_0..4.zx` + `power_of_five.zx` 与 `dbox32_cache.zx` 合并为单一 `*.const.zx` 十六进制顶层 `export const` 常量表，统一消除冗余越界分支（同步可选清理同仓同类函数内大表如 `packages/cli/src/cli/standard/path/windows/uppercase.zx`，自举源码采用前先刷新引导器）；验收 6,213 组 Dragonbox + 5,033 组 `fast_float` + 448 组 `std:json` Oracle 全绿，且空闲隔离基准 `parse_canada_floats` / `format_canada_floats` 保持同机 `zsimd` `>= 94%`（`<= 6%` 误差）
 
 ---
 

@@ -1,0 +1,67 @@
+import simd from "std:simd"
+
+import { appendVec4xTail } from "../le"
+import next4x from "./next"
+
+import type { Append4xInput, Fill4xOutput } from "../model"
+
+export type Input = Append4xInput
+
+export type Output = Fill4xOutput
+
+export default function appendBytes4x(in: Input): Output {
+    const blocks = loop({
+        s0: in.state.s0,
+        s1: in.state.s1,
+        s2: in.state.s2,
+        s3: in.state.s3,
+        out: in.out,
+        rem: in.count
+    }, {
+        while: s => s.rem >= 32,
+        next: s => {
+            const sum = s.s0 +% s.s3
+            const res = ((sum << 23) | (sum >> 41)) +% s.s0
+            const t = s.s1 << 17
+            const s2_a = s.s2 ^ s.s0
+            const s3_a = s.s3 ^ s.s1
+
+            s.s1 = s.s1 ^ s2_a
+            s.s0 = s.s0 ^ s3_a
+            s.s2 = s2_a ^ t
+            s.s3 = (s3_a << 45) | (s3_a >> 19)
+            s.out = s.out.appendSliceAssumeCapacity(simd.u64x4ToBytesLe(res))
+            s.rem -= 32
+        }
+    })
+
+    if (blocks.rem.isZero) {
+        return {
+            state: {
+                s0: blocks.s0,
+                s1: blocks.s1,
+                s2: blocks.s2,
+                s3: blocks.s3
+            },
+            bytes: blocks.out
+        }
+    }
+
+    const step = next4x({
+        s0: blocks.s0,
+        s1: blocks.s1,
+        s2: blocks.s2,
+        s3: blocks.s3
+    })
+
+    return {
+        state: step.state,
+        bytes: appendVec4xTail(
+            {
+                out: blocks.out,
+                value: step.value,
+                count: blocks.rem
+            }
+        )
+    }
+}

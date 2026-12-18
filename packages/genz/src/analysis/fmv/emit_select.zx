@@ -1,0 +1,336 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
+import {
+    address,
+    builtin,
+    call,
+    identifier,
+    importPath,
+    initialize,
+    result,
+    text,
+    unreachable as unreachableValue
+} from "@/ast/context"
+import { appendFunction } from "@/ast/declarations"
+import { empty as emptyExpressions, selection } from "@/ast/expressions"
+import {
+    astExpressionCount,
+    astFieldCount,
+    origin as readAstOrigin,
+    publish as publishAstRows
+} from "@/ast/rows"
+import { arms as astArmCount } from "@/ast/rows/count"
+import { publishSpan } from "@/ast/statements/publish"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import { simd_tier_count } from "./model"
+import tierName from "./tier_name"
+
+import type { AstWriter } from "ast_rows"
+import type { State } from "@/ast/context"
+import type { FunctionColumns } from "@/ast/declarations"
+import type { Arm } from "./model"
+
+export type Input = {
+    writer: AstWriter,
+    functions: FunctionColumns,
+    arms: Arm[],
+    arm_names: u8[][]
+}
+
+export type Output = FunctionColumns
+
+export default function (in: Input): Output {
+    const { writer, arms, arm_names } = in
+
+    const s0 = initialize(readAstOrigin(writer))
+
+    const simd_fn = importPath({
+        state: s0,
+        module: "zxc_standard",
+        path: [
+            "os",
+            "simdTier"
+        ]
+    })
+
+    const simd_call = call({
+        state: simd_fn.state,
+        callee: simd_fn.id,
+        arguments: [],
+        fallible: false
+    })
+
+    const tier_type = builtin({
+        state: simd_call.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [simd_call.id]
+    })
+
+    const arm0_ref = identifier({
+        state: tier_type.state,
+        name: arm_names[0]
+    })
+
+    const arm0_addr = address({
+        state: arm0_ref.state,
+        value: arm0_ref.id
+    })
+
+    const fn_ptr_type = builtin({
+        state: arm0_addr.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [arm0_addr.id]
+    })
+
+    const tier_ref = identifier({
+        state: fn_ptr_type.state,
+        name: "tier".bytes
+    })
+
+    const empty_val: u32?[] = []
+    const empty_cap: u8[]?[] = []
+    const empty_res: u32[] = []
+    const no_fallback: u64? = null
+
+    const built_arms = loop({
+        idx: 0,
+        state: tier_ref.state,
+        arm_values: empty_val,
+        arm_captures: empty_cap,
+        arm_results: empty_res,
+        fallback_arm: no_fallback
+    }, {
+        while: s => s.idx < arms.length,
+        next: s => {
+            const arm = arms[s.idx]
+
+            if (arm.is_fallback) {
+                s.fallback_arm = s.idx
+            } else {
+                const lits = loop({
+                    k: 0,
+                    state: s.state,
+                    arm_values: s.arm_values,
+                    arm_captures: s.arm_captures,
+                    arm_results: s.arm_results
+                }, {
+                    while: l => l.k < arm.literals.length,
+                    next: l => {
+                        const lit_name = tierName(arm.literals[l.k])
+
+                        const lit_expr = text({
+                            state: l.state,
+                            kind: ExpressionsKind.EnumLiteral,
+                            value: lit_name.bytes
+                        })
+
+                        const ref_expr = identifier({
+                            state: lit_expr.state,
+                            name: arm_names[s.idx]
+                        })
+
+                        const addr_expr = address({
+                            state: ref_expr.state,
+                            value: ref_expr.id
+                        })
+
+                        const val_opt: u32? = lit_expr.id
+                        const cap_opt: u8[]? = null
+
+                        l.state = addr_expr.state
+                        l.arm_values = l.arm_values.push(val_opt).value
+                        l.arm_captures = l.arm_captures.push(cap_opt).value
+                        l.arm_results = l.arm_results.push(addr_expr.id).value
+                        l.k += 1
+                    },
+                    return: l => l
+                })
+
+                s.state = lits.state
+                s.arm_values = lits.arm_values
+                s.arm_captures = lits.arm_captures
+                s.arm_results = lits.arm_results
+            }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const with_else = appendFallbackArm({
+        state: built_arms.state,
+        arm_values: built_arms.arm_values,
+        arm_captures: built_arms.arm_captures,
+        arm_results: built_arms.arm_results,
+        fallback_arm: built_arms.fallback_arm,
+        arm_names
+    })
+
+    requireAllocation(with_else.state.valid)
+
+    const published_exprs = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: with_else.state.expressions,
+                forms: with_else.state.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    const select_param_start = integers.narrow(astFieldCount(writer))
+
+    const published_param = publishAstRows([
+        writer,
+        {
+            field: {
+                source: {
+                    name: ["tier".bytes],
+                    value: [tier_type.id],
+                    default_value: [null],
+                    comptime_parameter: [false]
+                },
+                borrow_text: true
+            }
+        }
+    ])
+
+    const sel_base = integers.narrow(astExpressionCount(writer))
+    const arm_base = integers.narrow(astArmCount(writer))
+
+    const sel = selection({
+        table: {
+            tags: [],
+            offsets: [],
+            selection_subject: [],
+            selection_arms_start: [],
+            selection_arms_len: []
+        },
+        base: sel_base,
+        subject: tier_ref.id,
+        first: arm_base,
+        count: integers.narrow(with_else.arm_values.length)
+    })
+
+    requireAllocation(sel.valid)
+
+    const published_sel = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...sel.table.pick("tags", "offsets")
+                },
+                ownership: AstPayloadOwnership.BorrowingText,
+                details: {
+                    selection: {
+                        columns: sel.table.omit("tags", "offsets"),
+                        arms: {
+                            value: with_else.arm_values,
+                            capture: with_else.arm_captures,
+                            result: with_else.arm_results
+                        }
+                    }
+                }
+            }
+        }
+    ])
+
+    const body_ctx = result({
+        state: initialize(readAstOrigin(writer)),
+        value: sel.id
+    })
+
+    requireAllocation(body_ctx.valid)
+
+    const body_span = publishSpan({
+        writer,
+        rows: body_ctx.statements,
+        variables: body_ctx.variables,
+        ownership: AstPayloadOwnership.BorrowingText
+    })
+
+    const body_block = unpackSpan(body_span)
+
+    const appended = appendFunction({
+        table: in.functions,
+        value: {
+            base: 0,
+            name: "_select".bytes,
+            parameters_start: select_param_start,
+            parameters_count: 1,
+            return_type: fn_ptr_type.id,
+            body_start: body_block.start,
+            body_count: body_block.count,
+            exported: false,
+            abi_export: false,
+            inlined: false,
+            no_inline: false,
+            calling_convention: null
+        }
+    })
+
+    requireAllocation(appended.valid)
+
+    return appended.table
+}
+
+function appendFallbackArm(spec: {
+    state: State,
+    arm_values: u32?[],
+    arm_captures: u8[]?[],
+    arm_results: u32[],
+    fallback_arm?: u64,
+    arm_names: u8[][]
+}): {
+    state: State,
+    arm_values: u32?[],
+    arm_captures: u8[]?[],
+    arm_results: u32[]
+} {
+    const no_val: u32? = null
+    const no_cap: u8[]? = null
+
+    if (spec.fallback_arm.isNotNull) {
+        const fb_ref = identifier({
+            state: spec.state,
+            name: spec.arm_names[spec.fallback_arm]
+        })
+
+        const fb_addr = address({
+            state: fb_ref.state,
+            value: fb_ref.id
+        })
+
+        return {
+            state: fb_addr.state,
+            arm_values: spec.arm_values.push(no_val).value,
+            arm_captures: spec.arm_captures.push(no_cap).value,
+            arm_results: spec.arm_results.push(fb_addr.id).value
+        }
+    }
+
+    if (spec.arm_values.length < simd_tier_count) {
+        const unreach = unreachableValue(spec.state)
+
+        return {
+            state: unreach.state,
+            arm_values: spec.arm_values.push(no_val).value,
+            arm_captures: spec.arm_captures.push(no_cap).value,
+            arm_results: spec.arm_results.push(unreach.id).value
+        }
+    }
+
+    return {
+        state: spec.state,
+        arm_values: spec.arm_values,
+        arm_captures: spec.arm_captures,
+        arm_results: spec.arm_results
+    }
+}

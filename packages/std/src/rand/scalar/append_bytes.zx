@@ -1,0 +1,65 @@
+import { appendU64Le, appendU64LeTail } from "../le"
+import nextScalar from "./next"
+
+import type { AppendScalarInput, FillScalarOutput } from "../model"
+
+export type Input = AppendScalarInput
+
+export type Output = FillScalarOutput
+
+export default function appendBytesScalar(in: Input): Output {
+    const blocks = loop({
+        s0: in.state.s0,
+        s1: in.state.s1,
+        s2: in.state.s2,
+        s3: in.state.s3,
+        out: in.out,
+        rem: in.count
+    }, {
+        while: s => s.rem >= 8,
+        next: s => {
+            const sum = s.s0 +% s.s3
+            const value = ((sum << 23) | (sum >> 41)) +% s.s0
+            const t = s.s1 << 17
+            const s2_a = s.s2 ^ s.s0
+            const s3_a = s.s3 ^ s.s1
+
+            s.s1 = s.s1 ^ s2_a
+            s.s0 = s.s0 ^ s3_a
+            s.s2 = s2_a ^ t
+            s.s3 = (s3_a << 45) | (s3_a >> 19)
+            s.out = appendU64Le({ out: s.out, value })
+            s.rem -= 8
+        }
+    })
+
+    if (blocks.rem.isZero) {
+        return {
+            state: {
+                s0: blocks.s0,
+                s1: blocks.s1,
+                s2: blocks.s2,
+                s3: blocks.s3
+            },
+            bytes: blocks.out
+        }
+    }
+
+    const step = nextScalar({
+        s0: blocks.s0,
+        s1: blocks.s1,
+        s2: blocks.s2,
+        s3: blocks.s3
+    })
+
+    return {
+        state: step.state,
+        bytes: appendU64LeTail(
+            {
+                out: blocks.out,
+                value: step.value,
+                count: blocks.rem
+            }
+        )
+    }
+}

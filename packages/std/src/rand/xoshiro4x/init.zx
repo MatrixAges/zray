@@ -1,0 +1,42 @@
+import { splitmix_gamma } from "../const"
+import { initScalar } from "../scalar"
+
+import type { State4x } from "../model"
+
+export type Input = u64
+
+export type Output = State4x
+
+export default function init4x(in: Input): Output {
+    const l0 = initScalar(in)
+    const l1 = initScalar(in +% splitmix_gamma)
+    const l2 = initScalar(in +% (splitmix_gamma *% 2))
+    const l3 = initScalar(in +% (splitmix_gamma *% 3))
+
+    return {
+        s0: [
+            l0.s0,
+            l1.s0,
+            l2.s0,
+            l3.s0
+        ],
+        s1: [
+            l0.s1,
+            l1.s1,
+            l2.s1,
+            l3.s1
+        ],
+        s2: [
+            l0.s2,
+            l1.s2,
+            l2.s2,
+            l3.s2
+        ],
+        s3: [
+            l0.s3,
+            l1.s3,
+            l2.s3,
+            l3.s3
+        ]
+    }
+}

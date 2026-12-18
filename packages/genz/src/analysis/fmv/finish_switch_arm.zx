@@ -1,0 +1,34 @@
+import type { Done } from "../functions/body/execute/statements/outcome"
+import type { SwitchCursor } from "./lower_model"
+
+export type Input = {
+    cursor: SwitchCursor,
+    done: Done
+}
+
+export type Output = SwitchCursor
+
+export default function (in: Input): Output {
+    const { cursor, done } = in
+
+    const fmv = cursor.fmv
+
+    const effects = {
+        uses_context: fmv.effects.uses_context || done.effects.uses_context,
+        uses_parallel: fmv.effects.uses_parallel || done.effects.uses_parallel,
+        uses_io: fmv.effects.uses_io || done.effects.uses_io
+    }
+
+    return {
+        ...cursor,
+        receipt: null,
+        running: true,
+        fmv: {
+            ...fmv,
+            current_arm: fmv.current_arm + 1,
+            block_spans: copy(fmv.block_spans).push(done.span).value,
+            stmt: null,
+            effects
+        }
+    }
+}

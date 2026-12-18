@@ -1,0 +1,26 @@
+import type { Receipt } from "@/analysis/expressions/evaluate"
+import type {
+    Body,
+    Outcome,
+    State,
+    StatementsSource,
+    StatementsSync
+} from "../functions/body/execute/phase"
+import type { Plan } from "./model"
+
+export type SwitchCursor = {
+    source: Body,
+    state: State,
+    fmv: Plan,
+    statements: StatementsSource,
+    sync: StatementsSync,
+    receipt?: Receipt,
+    running: bool,
+    outcome?: Outcome
+}
+
+export type InitSwitch = {
+    match_outcome?: Outcome,
+    cursor?: SwitchCursor,
+    fallback: Outcome
+}

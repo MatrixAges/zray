@@ -1,0 +1,298 @@
+import terminates from "core/control_table/terminates"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Form, simd_tier_count } from "./model"
+import matchSubjectType from "./recognize_subject"
+import usesSymbol from "./uses_symbol"
+
+import type { Body } from "../functions/body/execute/phase"
+import type { Arm, Plan } from "./model"
+
+export type Input = {
+    body: Body,
+    match_id?: u32,
+    switch_payload?: u64,
+    tier_sym?: u32,
+    tier_type?: u32
+}
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    if (in.match_id.isNotNull) {
+        return recognizeMatch({
+            body: in.body,
+            match_id: in.match_id,
+            tier_sym: in.tier_sym,
+            tier_type: in.tier_type
+        })
+    }
+
+    if (in.switch_payload.isNotNull) {
+        return recognizeSwitch({
+            body: in.body,
+            switch_payload: in.switch_payload,
+            tier_sym: in.tier_sym,
+            tier_type: in.tier_type
+        })
+    }
+
+    return null
+}
+
+function recognizeMatch(spec: {
+    body: Body,
+    match_id: u32,
+    tier_sym?: u32,
+    tier_type?: u32
+}): Output {
+    const { body, match_id, tier_sym, tier_type } = spec
+
+    const expressions = body.placement.expressions
+    const control = body.transaction.control
+    const row: u64 = match_id
+    const offset: u64 = expressions.lhs[row]
+    const arm_count: u64 = expressions.rhs[row]
+
+    if (arm_count.isZero) {
+        return null
+    }
+
+    const subject = decodeOptional(expressions.extra[offset])
+
+    if (subject.isNull) {
+        return null
+    }
+
+    const resolved_type = matchSubjectType({
+        body,
+        subject,
+        tier_sym,
+        tier_type
+    })
+
+    if (resolved_type.isNull) {
+        return null
+    }
+
+    const fallback = expressions.extra[offset + 1]
+
+    if (tier_sym.isNotNull &&
+        usesSymbol({
+            expressions,
+            control,
+            target_symbol: tier_sym,
+            root_expr: fallback,
+            root_block: null
+        })) {
+            return null
+        }
+
+    const empty_arms: Arm[] = []
+
+    const seen_init: bool[] = [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+    ]
+
+    const scanned = loop({
+        idx: 0,
+        arms: empty_arms,
+        seen: seen_init,
+        valid: true
+    }, {
+        while: s => s.valid && s.idx < arm_count,
+        next: s => {
+            const cond = expressions.extra[offset + 2 + s.idx]
+            const res = expressions.extra[offset + 2 + arm_count + s.idx]
+
+            if (expressions.kinds[cond] != ExpressionKind.EnumValue ||
+                expressions.types[cond] != resolved_type) {
+                    s.valid = false
+                } else {
+                    const variant = expressions.lhs[cond]
+
+                    if (variant >= simd_tier_count || s.seen[variant]) {
+                        s.valid = false
+                    } else if (tier_sym.isNotNull &&
+                        usesSymbol({
+                            expressions,
+                            control,
+                            target_symbol: tier_sym,
+                            root_expr: res,
+                            root_block: null
+                        })) {
+                            s.valid = false
+                        } else {
+                            s.seen = s.seen.with(variant, true)
+                            s.arms = s.arms.push({
+                                literals: [variant],
+                                is_fallback: false,
+                                expr: res,
+                                block_first: 0,
+                                block_count: 0
+                            }).value
+                        }
+                }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    if (!scanned.valid) {
+        return null
+    }
+
+    const arms = scanned.arms.push({
+        literals: [],
+        is_fallback: true,
+        expr: fallback,
+        block_first: 0,
+        block_count: 0
+    }).value
+
+    return makePlan(Form.Match, arms)
+}
+
+function recognizeSwitch(spec: {
+    body: Body,
+    switch_payload: u64,
+    tier_sym?: u32,
+    tier_type?: u32
+}): Output {
+    const { body, switch_payload, tier_sym, tier_type } = spec
+
+    const expressions = body.placement.expressions
+    const control = body.transaction.control
+    const subject = control.selection_subjects[switch_payload]
+
+    const resolved_type = matchSubjectType({
+        body,
+        subject,
+        tier_sym,
+        tier_type
+    })
+
+    if (resolved_type.isNull) {
+        return null
+    }
+
+    const first_case: u64 = control.selection_first[switch_payload]
+    const case_count: u64 = control.selection_count[switch_payload]
+    const exhaustive = control.selection_exhaustive[switch_payload]
+
+    if (case_count.isZero) {
+        return null
+    }
+
+    const block_returns = terminates(control)
+    const empty_arms: Arm[] = []
+
+    const seen_init: bool[] = [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+    ]
+
+    const scanned = loop({
+        idx: 0,
+        arms: empty_arms,
+        seen: seen_init,
+        literal_count: 0,
+        has_fallback: false,
+        valid: true
+    }, {
+        while: s => s.valid && s.idx < case_count,
+        next: s => {
+            const val = control.case_values[first_case + s.idx]
+            const blk = control.case_bodies[first_case + s.idx]
+
+            if (!block_returns[blk]) {
+                s.valid = false
+            } else if (tier_sym.isNotNull &&
+                usesSymbol({
+                    expressions,
+                    control,
+                    target_symbol: tier_sym,
+                    root_expr: null,
+                    root_block: blk
+                })) {
+                    s.valid = false
+                } else if (val.isNull) {
+                    if (s.has_fallback) {
+                        s.valid = false
+                    } else {
+                        s.has_fallback = true
+                        s.arms = s.arms.push({
+                            literals: [],
+                            is_fallback: true,
+                            expr: null,
+                            block_first: control.block_first[blk],
+                            block_count: control.block_count[blk]
+                        }).value
+                    }
+                } else if (expressions.kinds[val] != ExpressionKind.EnumValue ||
+                    expressions.types[val] != resolved_type) {
+                        s.valid = false
+                    } else {
+                        const variant = expressions.lhs[val]
+
+                        if (variant >= simd_tier_count || s.seen[variant]) {
+                            s.valid = false
+                        } else {
+                            s.seen = s.seen.with(variant, true)
+                            s.literal_count += 1
+                            s.arms = s.arms.push({
+                                literals: [variant],
+                                is_fallback: false,
+                                expr: null,
+                                block_first: control.block_first[blk],
+                                block_count: control.block_count[blk]
+                            }).value
+                        }
+                    }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    if (!scanned.valid || scanned.literal_count.isZero) {
+        return null
+    }
+
+    if (!scanned.has_fallback && !exhaustive) {
+        return null
+    }
+
+    return makePlan(Form.Switch, scanned.arms)
+}
+
+function makePlan(form: Form, arms: Arm[]): Plan {
+    return {
+        form,
+        arms,
+        current_arm: 0,
+        expr_results: [],
+        block_spans: [],
+        stmt: null,
+        effects: {
+            uses_context: false,
+            uses_parallel: false,
+            uses_io: false
+        },
+        uses_allocator: false,
+        uses_io: false,
+        uses_process: false,
+        used_input: false
+    }
+}

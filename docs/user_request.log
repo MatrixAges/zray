@@ -308,3 +308,6 @@ packages/cli/src/package/command/const.zx 中硬编码 cli_build_usage 等静态
 开发与调优迭代期间不要每轮全量构建和全量测试，只针对改动模块跑最小构建、相关单测或单项基准验证，等全部达标准备提交验收时再统一做一次完整构建与全套测试
 std:path/posix、std:path/win32 这类带平台差异的导入绝对不允许，zray 代码不应区分平台，所有平台差异必须统一为单一标准模块并由底层自动解决（开发者无需关注平台）；同步移除 std:url 对外暴露的 Platform（Posix/Windows）枚举及入参并改由底层按目标平台自动处理，保留 std:os 只读系统信息查询
 启动诊断时要设置超时时间，避免卡住了你不知道
+为消除常量表塞进函数与机械切片的妥协写法，两种优化均安排至待办清单后续执行：（1）补齐 ZX 语言与工具能力——支持顶层 export const 常量数组、0x 十六进制整数字面量及纯数值数组多列紧凑排版；（2）对 std:float/codec 查表去重或采用 Dragonbox 压缩表并统一边界保护，删除机械切分的 *_words_0..4.zx 与外层 if 转发
+sub agent模型从hydrogen换成helium high；orchestrator的执行者model也换成helium high
+从 zxc lint 层面放行常量表文件的 360 行上限限制，统一通过 *.const.zx 文件命名来区分（同时约束 *.const.zx 仅含纯常量/类型声明、禁止夹带函数实现防绕过）

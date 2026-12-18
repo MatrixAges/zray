@@ -1,0 +1,45 @@
+<Module>
+    <Type from="tier" as="Os" />
+
+    <Args in={u64} out={u64} />
+
+    <Call fn="./tier" in={{}} />
+
+    <Switch on={$ctx.tier}>
+        <Case value={Os.SimdTier.Avx512}>
+            <Call fn="./kernel_avx512" in={$in} />
+
+            <Return value={$ctx.kernel_avx512} />
+        </Case>
+
+        <Case value={Os.SimdTier.Avx2}>
+            <Call fn="./kernel_avx2" in={$in} />
+
+            <Return value={$ctx.kernel_avx2} />
+        </Case>
+
+        <Case value={Os.SimdTier.Sse42}>
+            <Call fn="./kernel_sse42" in={$in} />
+
+            <Return value={$ctx.kernel_sse42} />
+        </Case>
+
+        <Case value={Os.SimdTier.NeonAes}>
+            <Call fn="./kernel_neon_aes" in={$in} />
+
+            <Return value={$ctx.kernel_neon_aes} />
+        </Case>
+
+        <Case value={Os.SimdTier.Neon}>
+            <Call fn="./kernel_neon" in={$in} />
+
+            <Return value={$ctx.kernel_neon} />
+        </Case>
+
+        <Default>
+            <Call fn="./kernel_scalar" in={$in} />
+
+            <Return value={$ctx.kernel_scalar} />
+        </Default>
+    </Switch>
+</Module>

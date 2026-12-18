@@ -6,9 +6,12 @@ import type {
 } from "@/analysis/statements/traversal/execute"
 import type { Output as Placement } from "@/analysis/uniqueness/order"
 import type { Storage as LocalsStorage } from "@/analysis/value/locals"
+import type { Plan as FmvPlan } from "../../../fmv/model"
 import type { Published, Request as Prelude } from "../../prelude/model"
 import type { Output as ValueMode } from "../../value_mode/model"
 import type { Input as Body, Output } from "./model"
+
+export type { Input as Body, StatementsSource } from "./model"
 
 export enum Stage {
     Prepare,
@@ -70,7 +73,8 @@ export type State = {
     contract_index: u64,
     contract_spans: u64[],
     guards: u64,
-    prelude: u64
+    prelude: u64,
+    fmv?: FmvPlan
 }
 
 export type Reply = {

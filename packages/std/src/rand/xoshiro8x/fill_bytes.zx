@@ -1,0 +1,13 @@
+import appendBytes from "./append_bytes"
+
+import type { Fill8xInput, Fill8xOutput } from "../model"
+
+export type Input = Fill8xInput
+
+export type Output = Fill8xOutput
+
+export default function fillBytes8x(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in.count)
+
+    return appendBytes({ state: in.state, out, count: in.count })
+}

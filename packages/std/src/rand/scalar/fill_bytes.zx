@@ -1,0 +1,13 @@
+import appendBytes from "./append_bytes"
+
+import type { FillScalarInput, FillScalarOutput } from "../model"
+
+export type Input = FillScalarInput
+
+export type Output = FillScalarOutput
+
+export default function fillBytesScalar(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in.count)
+
+    return appendBytes({ state: in.state, out, count: in.count })
+}

@@ -1,0 +1,15 @@
+import { splitmix_gamma } from "../const"
+import { init4x } from "../xoshiro4x"
+
+import type { State8x } from "../model"
+
+export type Input = u64
+
+export type Output = State8x
+
+export default function init8x(in: Input): Output {
+    return {
+        lo: init4x(in),
+        hi: init4x(in +% (splitmix_gamma *% 4))
+    }
+}

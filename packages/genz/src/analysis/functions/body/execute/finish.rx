@@ -64,6 +64,78 @@
         <Return value={$ctx.function_result} />
     </If>
 
+    <If on={$in.state.fmv.isNotNull}>
+        <Call
+            module="signature"
+            in={{
+                source: {
+                    ...$in.source.pick(
+                        "frame",
+                        "writer",
+                        "name",
+                        "input_id",
+                        "output_id",
+                        "store_count",
+                        "exported",
+                        "io",
+                        "process",
+                        "value",
+                        "public_value",
+                        "thread"
+                    ),
+                    inlined: false,
+                    borrow_input: $in.state.borrow_input,
+                    tasks: $in.source.placement.tasks || $in.source.parallel,
+                    abi_state: $in.state.abi_state,
+                    state_active: null
+                },
+                errors: $in.state.errors
+            }}
+        />
+
+        <If on={$in.reply.references.isEmpty}>
+            <Call
+                fn="../../../fmv/emit"
+                in={{
+                    writer: $in.source.writer,
+                    signature: $ctx.signature,
+                    prelude_span: $in.state.prelude,
+                    fmv: $in.state.fmv
+                }}
+            />
+
+            <Call
+                fn="function_result"
+                in={[
+                    $ctx.signature,
+                    $ctx.emit
+                ]}
+            />
+
+            <Return value={$ctx.function_result} />
+        </If>
+
+        <Call
+            fn="../../../fmv/emit_fallback"
+            in={{
+                writer: $in.source.writer,
+                prelude_span: $in.state.prelude,
+                references: $in.reply.references,
+                fmv: $in.state.fmv
+            }}
+        />
+
+        <Call
+            fn="function_result"
+            in={[
+                $ctx.signature,
+                $ctx.emit_fallback
+            ]}
+        />
+
+        <Return value={$ctx.function_result} />
+    </If>
+
     <Call module="sections" in={$in} />
 
     <Call

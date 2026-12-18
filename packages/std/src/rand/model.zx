@@ -1,0 +1,82 @@
+export type ScalarState = {
+    s0: u64,
+    s1: u64,
+    s2: u64,
+    s3: u64
+}
+
+export type ScalarStep = {
+    state: ScalarState,
+    value: u64
+}
+
+export type State4x = {
+    s0: Vec<u64, 4>,
+    s1: Vec<u64, 4>,
+    s2: Vec<u64, 4>,
+    s3: Vec<u64, 4>
+}
+
+export type Step4x = {
+    state: State4x,
+    value: Vec<u64, 4>
+}
+
+export type State8x = {
+    lo: State4x,
+    hi: State4x
+}
+
+export type Step8x = {
+    state: State8x,
+    lo: Vec<u64, 4>,
+    hi: Vec<u64, 4>
+}
+
+export type AppendScalarInput = {
+    state: ScalarState,
+    out: u8[],
+    count: u64
+}
+
+export type FillScalarInput = {
+    state: ScalarState,
+    count: u64
+}
+
+export type FillScalarOutput = {
+    state: ScalarState,
+    bytes: u8[]
+}
+
+export type Append4xInput = {
+    state: State4x,
+    out: u8[],
+    count: u64
+}
+
+export type Fill4xInput = {
+    state: State4x,
+    count: u64
+}
+
+export type Fill4xOutput = {
+    state: State4x,
+    bytes: u8[]
+}
+
+export type Append8xInput = {
+    state: State8x,
+    out: u8[],
+    count: u64
+}
+
+export type Fill8xInput = {
+    state: State8x,
+    count: u64
+}
+
+export type Fill8xOutput = {
+    state: State8x,
+    bytes: u8[]
+}

@@ -215,7 +215,15 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
     for (published, output) |item, *slot| {
         const variants = if (item.variants.len == 0) &.{} else try owned.dupe([]const u8, item.variants);
 
-        slot.* = .{ .name = item.name, .source = item.source, .imports = if (item.imports.len == 0) &.{} else try owned.dupe([]const u8, item.imports), .variants = variants, .inline_names = if (item.inline_names.len == 0) &.{} else variants };
+        const imports = if (item.imports.len == 0) &.{} else blk: {
+            const list = try owned.alloc([]const u8, item.imports.len);
+
+            for (item.imports, list) |imp, *dst| dst.* = try owned.dupe(u8, imp);
+
+            break :blk list;
+        };
+
+        slot.* = .{ .name = item.name, .source = item.source, .imports = imports, .variants = variants, .inline_names = if (item.inline_names.len == 0) &.{} else variants };
     }
 
     return output;

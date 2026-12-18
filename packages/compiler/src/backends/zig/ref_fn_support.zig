@@ -33,15 +33,33 @@ pub fn appendMissingFns(owned: std.mem.Allocator, backing: std.mem.Allocator, ba
 
         const src = try batch.emit(owned, .{ .function = @fromBackingInt(@intCast(id)) });
 
-        const imps: []const []const u8 = if (batch.program.functions.readExternal(id)) |ext| blk: {
+        const raw_imps: []const []const u8 = if (batch.program.functions.readExternal(id)) |ext| blk: {
             const arr = try owned.alloc([]const u8, 1);
             arr[0] = batch.program.native_modules.import_names[@backingInt(ext.module)];
 
             break :blk arr;
         } else try references.imports(owned, backing, batch.program.functions.expressions[id], batch.program.functions.contracts[id], batch.names.functions, &.{});
 
+        const imps = try ensureStandardImport(owned, src, raw_imps);
+
         try out.append(owned, .{ .name = fn_name, .source = src, .imports = imps });
     }
+}
+
+pub fn ensureStandardImport(owned: std.mem.Allocator, src: []const u8, imps: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    if (std.mem.indexOf(u8, src, "@import(\"zxc_standard\")") == null) return imps;
+
+    for (imps) |imp| {
+        if (std.mem.eql(u8, imp, "zxc_standard")) return imps;
+    }
+
+    const updated = try owned.alloc([]const u8, imps.len + 1);
+
+    @memcpy(updated[0..imps.len], imps);
+
+    updated[imps.len] = "zxc_standard";
+
+    return updated;
 }
 
 fn hasFile(files: []const modules.File, name: []const u8) bool {

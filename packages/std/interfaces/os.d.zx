@@ -1,3 +1,45 @@
+export enum CpuArch {
+    Aarch64,
+    X86_64,
+    Other
+}
+
+export enum SimdTier {
+    Scalar,
+    Neon,
+    NeonAes,
+    Sse42,
+    Avx2,
+    Avx512
+}
+
+export type CpuFeatures = {
+    arch: CpuArch,
+    tier: SimdTier,
+    neon: bool,
+    arm_aes: bool,
+    arm_pmull: bool,
+    arm_crc32: bool,
+    arm_sha3: bool,
+    arm_dotprod: bool,
+    arm_sve: bool,
+    ssse3: bool,
+    sse4_2: bool,
+    pclmulqdq: bool,
+    avx: bool,
+    avx2: bool,
+    bmi1: bool,
+    bmi2: bool,
+    avx512f: bool,
+    avx512bw: bool,
+    avx512dq: bool,
+    avx512vl: bool,
+    avx512vbmi: bool
+}
+
 export declare function arch(): string concurrent
 export declare function platform(): string concurrent
 export declare function endianness(): string concurrent
+export declare function cpuFeatures(): CpuFeatures concurrent
+export declare function simdTier(): SimdTier concurrent
+export declare function simdTierName(tier: SimdTier): string concurrent

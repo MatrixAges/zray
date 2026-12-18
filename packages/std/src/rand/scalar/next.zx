@@ -1,0 +1,27 @@
+import type { ScalarState, ScalarStep } from "../model"
+
+export type Input = ScalarState
+
+export type Output = ScalarStep
+
+export default function nextScalar(in: Input): Output {
+    const sum = in.s0 +% in.s3
+    const value = ((sum << 23) | (sum >> 41)) +% in.s0
+    const t = in.s1 << 17
+    const s2_a = in.s2 ^ in.s0
+    const s3_a = in.s3 ^ in.s1
+    const s1 = in.s1 ^ s2_a
+    const s0 = in.s0 ^ s3_a
+    const s2 = s2_a ^ t
+    const s3 = (s3_a << 45) | (s3_a >> 19)
+
+    return {
+        state: {
+            s0,
+            s1,
+            s2,
+            s3
+        },
+        value
+    }
+}

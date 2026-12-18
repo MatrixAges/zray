@@ -4,6 +4,12 @@
     <Args in={Phase.Resume} out={Phase.Outcome} />
 
     <If on={$in.source.statements.isNotNull && $in.reply.stmt_sync.isNotNull}>
+        <If on={$in.state.fmv.isNotNull}>
+            <Call module="@/analysis/fmv/lower" in={$in} />
+
+            <Return value={$ctx.lower} />
+        </If>
+
         <Call
             fn="request"
             in={{
