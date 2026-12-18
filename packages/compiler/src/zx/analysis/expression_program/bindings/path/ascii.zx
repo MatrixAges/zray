@@ -9,11 +9,7 @@ import {
     ascii_upper_last
 } from "core/const"
 
-import {
-    isKeyword as keyword,
-    keywordTransition as transition,
-    keywordValue as value
-} from "@/zx/frontend/lexer"
+import { isKeyword as keyword, matchKeywordSpan } from "@/zx/frontend/lexer"
 
 export type Input = u8[]
 
@@ -21,45 +17,50 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const bytes = in
+    const zero: u64 = 0
 
     const result = loop({
         bytes,
-        index: 0,
-        start: true,
-        keyword: 0,
+        index: zero,
+        seg_start: zero,
         valid: true
     }, {
         while: current => current.valid && current.index < current.bytes.length,
         next: current => {
             const byte = current.bytes[current.index]
+            const at_start = current.index == current.seg_start
 
             if (byte == ascii_dot) {
-                current.valid = !current.start && !keyword(
-                    value(
-                        current.keyword
-                    )
+                current.valid = !at_start && !keyword(
+                    matchKeywordSpan({
+                        source: current.bytes,
+                        start: current.seg_start,
+                        end: current.index
+                    })
                 )
-                current.start = true
-                current.keyword = 0
+                current.seg_start = current.index + 1
             } else {
                 const upper = byte >= ascii_upper_first && byte <= ascii_upper_last
                 const lower = byte >= ascii_lower_first && byte <= ascii_lower_last
                 const letter = upper || lower
                 const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
 
-                const position = current.start ? byte == ascii_dollar : digit
+                const position = at_start ? byte == ascii_dollar : digit
 
                 current.valid = letter || byte == ascii_underscore || position
-                current.keyword = transition({
-                    state: current.keyword,
-                    byte
-                })
-                current.start = false
             }
 
             current.index += 1
         }
     })
 
-    return result.valid && !result.start && !keyword(value(result.keyword))
+    const has_segment = result.index > result.seg_start
+
+    return result.valid && has_segment && !keyword(
+        matchKeywordSpan({
+            source: result.bytes,
+            start: result.seg_start,
+            end: result.index
+        })
+    )
 }

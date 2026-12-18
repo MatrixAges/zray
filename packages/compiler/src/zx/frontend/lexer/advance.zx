@@ -10,7 +10,6 @@ import { isDigit } from "./number"
 import number from "./scan_number"
 import string from "./string"
 import template from "./template/advance"
-import keywordTransition from "./transition_keyword"
 
 import type { AdvanceInput, LexerState } from "./model"
 
@@ -35,14 +34,30 @@ export default function (in: Input): Output {
         )
 
         if (condition) {
-            const next_keyword = keywordTransition({
-                state: in.state.keyword_state,
-                byte: in.byte
-            })
+            const byte64: u64 = in.byte
+            const len = in.state.keyword_hi >> 24
+
+            if (len < 8) {
+                return {
+                    ...in.state,
+                    keyword_lo: in.state.keyword_lo | (byte64 << (len << 3)),
+                    keyword_hi: (len + 1) << 24
+                }
+            }
+
+            if (len < 11) {
+                const tail = in.state.keyword_hi & 16777215
+                const shift = (len - 8) << 3
+
+                return {
+                    ...in.state,
+                    keyword_hi: ((len + 1) << 24) | tail | (byte64 << shift)
+                }
+            }
 
             return {
                 ...in.state,
-                keyword_state: next_keyword
+                keyword_hi: 201326592
             }
         }
 

@@ -21,7 +21,6 @@ import { isDigit, Phase } from "./number"
 import operatorLength from "./operator_length"
 import punctuationSymbol from "./punctuation_symbol"
 import openTemplate from "./template/open_template"
-import keywordTransition from "./transition_keyword"
 
 import type { AdvanceInput, LexerState } from "./model"
 
@@ -72,12 +71,12 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
+        const byte64: u64 = in.byte
+
         return {
             ...in.state,
-            keyword_state: keywordTransition({
-                state: 0,
-                byte: in.byte
-            }),
+            keyword_lo: byte64,
+            keyword_hi: 16777216,
             dollar: in.byte == ascii_dollar,
             mode: Mode.Identifier,
             start: offset

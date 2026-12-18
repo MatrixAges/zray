@@ -141,7 +141,7 @@ flowchart TD
 - [ ] **高性能 SIMD 工具链与标准库全链路整合（[方案](zx_simd_toolchain_plan.md) · [基准套件](../skills/simd-toolchain-benchmark/SKILL.md)；置顶顺延排期：紧随 `SJ-5` 之后、先于剩余 `SH-0`..`SH-6` 依次推进三批；第一批已过独立纯 Zig 验证可直接接入，第二、三批各先独立纯 Zig 验证与基准持平上游 C/C++ 后再按完整子系统并入 RX/ZX；纯 RX/ZX 整合在已充分优化且无明显优化空间的前提下，统一允许相对同机纯 Zig 实现存在 ≤ 6% 性能误差即 ≥ 94% 达标）**
     - [x] `ST-1`（`std:utf` / `std:encoding` SIMD UTF 与 Base64/Hex）：基于 `SJ-2`/`SJ-3` 在纯 RX/ZX 落地 64B SIMD `validateAscii`/lookup4 `validateUtf8`/UTF-8↔16/32 转码与 Base64/Hex 编解码，消除 `core/utf8.zig` 非 ASCII 退化并补强 ARM64 NEON `ld4`/`tbl4` 路径
     - [x] `ST-2`（`std:bytes` 与编译器 `LineMap` 扫描原语）：在纯 RX/ZX 落地 `ByteSet` 双 `tbl16` 256B 查找、`countScalar`、`buildLineOffsets`、稀有字节对 `indexOf` 与大小写转换，并将编译器行号索引表构建接入 `buildLineOffsets`
-    - [ ] `ST-3`（`std:hash.rapidhash` 与 SWAR 关键字表）：复用 `SJ-1` 宽乘与小端字读在纯 ZX 实现 `rapidhash` V3 全家桶并在编译器词法前端落地 SWAR `u64` 关键字跳转表
+    - [x] `ST-3`（`std:hash.rapidhash` 与 SWAR 关键字表）：复用 `SJ-1` 宽乘与小端字读在纯 ZX 实现 `rapidhash` V3 全家桶并在编译器词法前端落地 SWAR `u64` 关键字跳转表
     - [ ] `ST-4`（`std:float` + `Dragonbox` 最短格式化）：将纯 ZX SWAR `fast_float` 与 `Dragonbox` 接入 `packages/std/src/float.zig`，并与 `std:json`（`SJ-4`）共享数值解析/格式化表格
     - [ ] `ST-5`（`std:rand` 向量化 Xoshiro256++ 与运行时 CPU/FMV 分派）：落地纯值双 4 路 `Xoshiro256++` 批量字节生成，并在 `genz`/RX 打通一次启动只读 CPU 特性探测与多版本分派
     - [ ] `ST-6`（第一批整批回归与不退化验收）：完成 `ST-1..5` 全量单元测试及相对 [run_bench.py](../skills/simd-toolchain-benchmark/scripts/run_bench.py) 基准对比，确保整合进 `zray` 后各算子在已充分优化、无明显继续优化空间的前提下达到同机独立纯 Zig `zsimd` 实测的 **≥ 94%**（允许 **≤ 6% 误差**）且无退化

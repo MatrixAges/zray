@@ -1,0 +1,69 @@
+import bytes from "std:bytes"
+
+import { Keyword } from "./keyword_model"
+import matchKeywordWord from "./match_keyword_word"
+
+export type Input = {
+    source: u8[],
+    start: u64,
+    end: u64
+}
+
+export type Output = Keyword
+
+export default function (in: Input): Output {
+    if (in.end <= in.start) {
+        return Keyword.Dead
+    }
+
+    const len = in.end - in.start
+
+    if (len > 11) {
+        return Keyword.Dead
+    }
+
+    if (len <= 8) {
+        const word = match {
+            in.start + 8 <= in.source.length =>
+                bytes.readU64LeOrZero(in.source, in.start) &
+                (18446744073709551615 >> ((8 - len) << 3)),
+            _ => packShort(in.source, in.start, len)
+        }
+
+        return matchKeywordWord({
+            word,
+            tail: 0,
+            len
+        })
+    }
+
+    const lo = bytes.readU64LeOrZero(in.source, in.start)
+    const b8: u64 = in.source[in.start + 8]
+    const b9: u64 = len >= 10 ? in.source[in.start + 9] : 0
+    const b10: u64 = len == 11 ? in.source[in.start + 10] : 0
+    const tail = b8 | (b9 << 8) | (b10 << 16)
+
+    return matchKeywordWord({
+        word: lo,
+        tail,
+        len
+    })
+}
+
+function packShort(source: u8[], start: u64, len: u64): u64 {
+    const empty: u64 = 0
+
+    const packed = loop({
+        index: empty,
+        word: empty
+    }, {
+        while: current => current.index < len,
+        next: current => {
+            const byte64: u64 = source[start + current.index]
+            current.word = current.word | (byte64 << (current.index << 3))
+            current.index += 1
+        }
+    })
+
+    return packed.word
+}

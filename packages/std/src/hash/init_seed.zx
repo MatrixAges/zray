@@ -1,0 +1,13 @@
+import integer from "std:integer"
+
+import { secret1, secret2 } from "./const"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function initSeed(in: Input): Output {
+    const r = integer.mulWide64(in ^ secret2, secret1)
+
+    return in ^ r.lo ^ r.hi
+}

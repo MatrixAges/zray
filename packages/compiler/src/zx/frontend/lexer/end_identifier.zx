@@ -1,7 +1,7 @@
 import { kind_identifier, kind_keyword } from "./const"
 import emit from "./emit"
 import isKeyword from "./is_keyword"
-import keywordValue from "./keyword_value"
+import matchKeywordPacked from "./match_keyword_packed"
 import { Mode } from "./model"
 
 import type { LexerState } from "./model"
@@ -11,8 +11,13 @@ export type Input = LexerState
 export type Output = LexerState
 
 export default function (in: Input): Output {
+    const word = matchKeywordPacked({
+        lo: in.keyword_lo,
+        hi: in.keyword_hi
+    })
+
     const kind = match {
-        isKeyword(keywordValue(in.keyword_state)) => kind_keyword,
+        isKeyword(word) => kind_keyword,
         _ => kind_identifier
     }
 

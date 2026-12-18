@@ -25,7 +25,7 @@ pub fn readU16Native(source: []const u8, offset: u64) error{IndexOutOfBounds}!u1
     return readScalar(u16, source, offset, @import("builtin").target.cpu.arch.endian());
 }
 
-pub fn readU32LeOrZero(source: []const u8, offset: u64) u32 {
+pub inline fn readU32LeOrZero(source: []const u8, offset: u64) u32 {
     return readScalarOrZero(u32, source, offset, .little);
 }
 
@@ -37,7 +37,7 @@ pub fn readU32Native(source: []const u8, offset: u64) error{IndexOutOfBounds}!u3
     return readScalar(u32, source, offset, @import("builtin").target.cpu.arch.endian());
 }
 
-pub fn readU64LeOrZero(source: []const u8, offset: u64) u64 {
+pub inline fn readU64LeOrZero(source: []const u8, offset: u64) u64 {
     return readScalarOrZero(u64, source, offset, .little);
 }
 
@@ -49,7 +49,7 @@ pub fn readU64Native(source: []const u8, offset: u64) error{IndexOutOfBounds}!u6
     return readScalar(u64, source, offset, @import("builtin").target.cpu.arch.endian());
 }
 
-fn readScalarOrZero(comptime T: type, source: []const u8, offset: u64, comptime endian: std.builtin.Endian) T {
+inline fn readScalarOrZero(comptime T: type, source: []const u8, offset: u64, comptime endian: std.builtin.Endian) T {
     const width = @sizeOf(T);
 
     if (offset > source.len or source.len - offset < width) return 0;

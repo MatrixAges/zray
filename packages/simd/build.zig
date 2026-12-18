@@ -21,6 +21,7 @@ pub fn build(b: *std.Build) void {
         "tests/scanner_test.zig",
         "tests/bitset_test.zig",
         "tests/blake3_test.zig",
+        "tests/hash_test.zig",
     }) |path| {
         const unit = b.addTest(.{
             .root_module = b.createModule(.{

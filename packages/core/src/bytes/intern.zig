@@ -1,4 +1,5 @@
 const std = @import("std");
+const simd = @import("simd");
 const table = @import("intern/table.zig");
 pub const StringId = u32;
 
@@ -30,10 +31,10 @@ pub const StringInterner = struct {
         return table.probe(self.controls, self.buckets, self.entries.items, self.pool.items, text, hash);
     }
     pub fn find(self: *const Self, text: []const u8) ?StringId {
-        return self.probe(text, std.hash.Wyhash.hash(0, text)).id;
+        return self.probe(text, simd.rapidhashNano(text)).id;
     }
     pub fn intern(self: *Self, allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error!StringId {
-        const hash = std.hash.Wyhash.hash(0, text);
+        const hash = simd.rapidhashNano(text);
         var hit = self.probe(text, hash);
 
         if (hit.id) |id| return id;

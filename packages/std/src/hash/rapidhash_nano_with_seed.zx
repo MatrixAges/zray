@@ -1,0 +1,78 @@
+import {
+    secret0,
+    secret1,
+    secret2
+} from "./const"
+import finishLong from "./finish_long"
+import hashShort from "./hash_short"
+import initSeed from "./init_seed"
+import mixBlock from "./mix_block"
+
+import type { SeededInput } from "./model"
+
+export type Input = SeededInput
+
+export type Output = u64
+
+export default function rapidhashNanoWithSeed(in: Input): Output {
+    const key = in.key
+    const len = key.length
+    const seed_init = initSeed(in.seed)
+
+    if (len <= 16) {
+        return hashShort({
+            key,
+            seed: seed_init
+        })
+    }
+
+    const start: u64 = 0
+
+    if (len <= 48) {
+        return finishLong({
+            key,
+            pos: start,
+            seed: seed_init
+        })
+    }
+
+    const state = loop({
+        pos: start,
+        seed: seed_init,
+        see1: seed_init,
+        see2: seed_init
+    }, {
+        while: s => len - s.pos > 48,
+        next: s => {
+            const pos = s.pos
+
+            s.seed = mixBlock({
+                key,
+                offset: pos,
+                seed: s.seed,
+                secret: secret0
+            })
+            s.see1 = mixBlock({
+                key,
+                offset: pos + 16,
+                seed: s.see1,
+                secret: secret1
+            })
+            s.see2 = mixBlock({
+                key,
+                offset: pos + 32,
+                seed: s.see2,
+                secret: secret2
+            })
+            s.pos = pos + 48
+        }
+    })
+
+    const mixed = state.seed ^ state.see1 ^ state.see2
+
+    return finishLong({
+        key,
+        pos: state.pos,
+        seed: mixed
+    })
+}

@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub fn mulWide64(a: u64, b: u64) @import("zxc_abi").native.@"std:integer".Wide64 {
+pub inline fn mulWide64(a: u64, b: u64) @import("zxc_abi").native.@"std:integer".Wide64 {
     const product: u128 = @as(u128, a) * @as(u128, b);
 
     return .{

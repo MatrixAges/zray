@@ -1,0 +1,16 @@
+import integer from "std:integer"
+
+import { secret1, secret7 } from "./const"
+
+import type { FinalInput } from "./model"
+
+export type Input = FinalInput
+
+export type Output = u64
+
+export default function finalize(in: Input): Output {
+    const r = integer.mulWide64(in.a ^ secret1, in.b ^ in.seed)
+    const m = integer.mulWide64(r.lo ^ secret7, r.hi ^ secret1 ^ in.rem)
+
+    return m.lo ^ m.hi
+}

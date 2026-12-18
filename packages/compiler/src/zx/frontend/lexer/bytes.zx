@@ -5,11 +5,19 @@ import {
     ascii_dollar,
     ascii_line_feed
 } from "core/ascii/const"
+import { ascii_underscore } from "core/const"
 
 import advance from "./advance"
+import isKeyword from "./is_keyword"
+import isLetter from "./is_letter"
+import matchKeywordSpan from "./match_keyword"
+import { Mode } from "./model"
+import { isDigit } from "./number"
 import skip from "./skip"
+import { Kind, Symbol } from "./token_model"
 
 import type { LexerState } from "./model"
+import type { Token } from "./token_model"
 
 export type Input = {
     source: u8[],
@@ -46,6 +54,44 @@ export default function (in: Input): Output {
             if (jumped.isNotNull) {
                 current.offset = jumped.offset
                 current.line_break = jumped.line_break
+            } else if (
+                current.mode == Mode.Idle && isIdentStart(source[current.offset])
+            ) {
+                const offset = current.offset
+                const first = source[offset]
+
+                const pos = loop(offset + 1, {
+                    while: p => p < length && isIdentContinue(source[p]),
+                    next: p => {
+                        p += 1
+                    }
+                })
+
+                const word = matchKeywordSpan({
+                    source,
+                    start: offset,
+                    end: pos
+                })
+
+                const kind = isKeyword(word) ? Kind.Keyword : Kind.Identifier
+
+                const tok: Token = {
+                    kind,
+                    word,
+                    symbol: Symbol.None,
+                    span: {
+                        start: offset,
+                        end: pos
+                    },
+                    line_break: current.tokens.isNotEmpty && current.line_break,
+                    dollar: first == ascii_dollar
+                }
+
+                current.tokens = current.tokens.push(tok).value
+                current.offset = pos
+                current.symbol = Symbol.None
+                current.line_break = false
+                current.dollar = false
             } else {
                 const offset = current.offset
                 const has_next = offset + 1 < length
@@ -60,7 +106,8 @@ export default function (in: Input): Output {
                     state: current
                 })
 
-                current.keyword_state = stepped.keyword_state
+                current.keyword_lo = stepped.keyword_lo
+                current.keyword_hi = stepped.keyword_hi
                 current.symbol = stepped.symbol
                 current.line_break = stepped.line_break
                 current.dollar = stepped.dollar
@@ -78,4 +125,12 @@ export default function (in: Input): Output {
             }
         }
     })
+}
+
+function isIdentStart(byte: u8): bool {
+    return isLetter(byte) || byte == ascii_underscore || byte == ascii_dollar
+}
+
+function isIdentContinue(byte: u8): bool {
+    return isLetter(byte) || isDigit(byte) || byte == ascii_underscore
 }

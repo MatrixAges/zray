@@ -1,0 +1,99 @@
+import bytes from "std:bytes"
+
+import { secret1, secret2 } from "./const"
+import finalize from "./finalize"
+import mixBlock from "./mix_block"
+
+import type { TailInput } from "./model"
+
+export type Input = TailInput
+
+export type Output = u64
+
+export default function finishLong(in: Input): Output {
+    const key = in.key
+    const len = key.length
+    const rem = len - in.pos
+    const pos = in.pos
+
+    const seed = match {
+        rem <= 16 => in.seed,
+        _ => tailMix(key, pos, in.seed)
+    }
+
+    const a = bytes.readU64LeOrZero(key, len - 16) ^ rem
+    const b = bytes.readU64LeOrZero(key, len - 8)
+
+    return finalize({
+        a,
+        b,
+        seed,
+        rem
+    })
+}
+
+function tailMix(key: u8[], pos: u64, seed_in: u64): u64 {
+    const rem = key.length - pos
+
+    const s1 = mixBlock({
+        key,
+        offset: pos,
+        seed: seed_in,
+        secret: secret2
+    })
+
+    if (rem <= 32) {
+        return s1
+    }
+
+    const s2 = mixBlock({
+        key,
+        offset: pos + 16,
+        seed: s1,
+        secret: secret2
+    })
+
+    if (rem <= 48) {
+        return s2
+    }
+
+    const s3 = mixBlock({
+        key,
+        offset: pos + 32,
+        seed: s2,
+        secret: secret1
+    })
+
+    if (rem <= 64) {
+        return s3
+    }
+
+    const s4 = mixBlock({
+        key,
+        offset: pos + 48,
+        seed: s3,
+        secret: secret1
+    })
+
+    if (rem <= 80) {
+        return s4
+    }
+
+    const s5 = mixBlock({
+        key,
+        offset: pos + 64,
+        seed: s4,
+        secret: secret2
+    })
+
+    if (rem <= 96) {
+        return s5
+    }
+
+    return mixBlock({
+        key,
+        offset: pos + 80,
+        seed: s5,
+        secret: secret1
+    })
+}

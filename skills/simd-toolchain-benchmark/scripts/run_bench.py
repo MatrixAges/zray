@@ -30,15 +30,15 @@ ROW_RE = re.compile(
 )
 
 ZRAY_RE = re.compile(
-    r"^zray_(utf|b64|hex|bytes) (\S+) bytes=(\d+) med_ns=(\d+) "
+    r"^zray_(utf|b64|hex|bytes|hash|kw) (\S+) bytes=(\d+) med_ns=(\d+) "
     r"best_ns=\d+ iters=\d+ checksum=\d+$"
 )
 
 GROUPS = {
     "utf": {"zsimd_utf", "stdlib_utf", "simdutf"},
     "encoding": {"zsimd_b64", "stdlib_b64", "zsimd_hex", "base64"},
-    "bytes": {"zsimd_bytes", "stdlib_mem", "stringzilla", "zsimd_kw"},
-    "hash": {"zsimd_hash", "stdlib_wyhash", "rapidhash"},
+    "bytes": {"zsimd_bytes", "stdlib_mem", "stringzilla"},
+    "hash": {"zsimd_hash", "stdlib_wyhash", "rapidhash", "zsimd_kw"},
     "float": {"zsimd_float", "zsimd_dbox", "stdlib_float", "stdlib_fmt", "fast_float", "dragonbox"},
     "prng": {"zsimd_prng", "stdlib_prng"},
 }
@@ -56,6 +56,8 @@ ZRAY_ROWS = {
         "count_newlines_gsoc", "build_line_offsets_gsoc", "find_substr_gsoc_miss",
         "find_substr_twitter_all", "find_byteset_twitter", "to_lower_ascii_twitter",
     ),
+    "zsimd_hash": ("short_8B", "short_16B", "short_32B", "bulk_64kb", "bulk_1mb"),
+    "zsimd_kw": ("swar_keywords_4k",),
 }
 
 UPSTREAM_REPOS = [
@@ -352,7 +354,7 @@ def main() -> int:
         print(f"{label:<26} {v_cpp:>13} {v_zig:>15} {v_std:>12} {ratio:>11}")
 
     failures: list[str] = []
-    supported = {"utf", "encoding", "bytes"}
+    supported = {"utf", "encoding", "bytes", "hash"}
     selected = groups & supported
     if args.zray_bin and selected:
         targets = ["all"] if selected == supported else sorted(selected)

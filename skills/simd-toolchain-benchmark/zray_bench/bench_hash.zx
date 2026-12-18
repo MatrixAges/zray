@@ -1,0 +1,80 @@
+import scan from "std:bytes/scan"
+
+import measure from "./measure"
+import { Op } from "./measure"
+
+import type { Output as Dataset } from "./load"
+import type { Output as Timing } from "./measure"
+
+export type Input = Dataset
+
+export type Output = Timing[]
+
+export default function (in: Input): Output {
+    if (in.hash_buf.isEmpty) {
+        return []
+    }
+
+    const short_buf = in.hash_buf.slice(0, 65536)
+    const empty_wide: u16[] = []
+    const set = scan.byteSet([])
+
+    const kw_row = measure({
+        label: "zray_kw swar_keywords_4k",
+        op: Op.SwarKeywords,
+        raw: in.kw_buf,
+        wide: empty_wide,
+        needle: in.kw_lens,
+        set,
+        text: ""
+    })
+
+    return [
+        measure({
+            label: "zray_hash short_8B",
+            op: Op.HashShort8,
+            raw: short_buf,
+            wide: empty_wide,
+            needle: [],
+            set,
+            text: ""
+        }),
+        measure({
+            label: "zray_hash short_16B",
+            op: Op.HashShort16,
+            raw: short_buf,
+            wide: empty_wide,
+            needle: [],
+            set,
+            text: ""
+        }),
+        measure({
+            label: "zray_hash short_32B",
+            op: Op.HashShort32,
+            raw: short_buf,
+            wide: empty_wide,
+            needle: [],
+            set,
+            text: ""
+        }),
+        measure({
+            label: "zray_hash bulk_64kb",
+            op: Op.HashBulk,
+            raw: short_buf,
+            wide: empty_wide,
+            needle: [],
+            set,
+            text: ""
+        }),
+        measure({
+            label: "zray_hash bulk_1mb",
+            op: Op.HashBulk,
+            raw: in.hash_buf,
+            wide: empty_wide,
+            needle: [],
+            set,
+            text: ""
+        }),
+        { ...kw_row, size: in.kw_bytes }
+    ]
+}

@@ -10,7 +10,11 @@ export type Output = {
     gsoc: string,
     can: string,
     cjk: string,
-    bin: u8[]
+    bin: u8[],
+    hash_buf: u8[],
+    kw_buf: u8[],
+    kw_lens: u8[],
+    kw_bytes: u64
 }
 
 export default function (in: Input): Output {
@@ -26,8 +30,14 @@ export default function (in: Input): Output {
     const utf = group == "all" || group == "utf"
     const scan = group == "all" || group == "bytes"
     const encoding = group == "all" || group == "encoding"
+    const hash = group == "all" || group == "hash"
 
-    const valid = utf || scan || encoding
+    const valid = (
+        - utf
+        - or scan
+        - or encoding
+        - or hash
+    )
 
     if (!valid) {
         throw error.InvalidGroup
@@ -42,13 +52,19 @@ export default function (in: Input): Output {
     const tw = utf || scan ? fs.readText(twitter) : ""
     const gsoc = scan ? fs.readText(gsoc_file) : ""
     const can = utf ? fs.readText(canada) : ""
+    const empty_kw = { buf: empty, lens: empty, total_bytes: 0 }
+    const kw = hash ? makeKeywords(4096) : empty_kw
 
     return {
         tw,
         gsoc,
         can,
         cjk: utf ? makeCjk(1048576) : "",
-        bin: encoding ? splitMix64(1234605616436508552) : empty
+        bin: encoding ? splitMix64(1234605616436508552) : empty,
+        hash_buf: hash ? splitMix64(12379813738877118345) : empty,
+        kw_buf: kw.buf,
+        kw_lens: kw.lens,
+        kw_bytes: kw.total_bytes
     }
 }
 
@@ -59,6 +75,87 @@ function makeCjk(size: u64): string {
     const count = (size + chunk.bytes.length - 1) / chunk.bytes.length
 
     return strings.concatAll(bytes.repeat(count, 0).map(item => chunk).value)
+}
+
+function makeKeywords(count: u64): { buf: u8[], lens: u8[], total_bytes: u64 } {
+    const samples: string[] = [
+        "const",
+        "fn",
+        "return",
+        "struct",
+        "switch",
+        "if",
+        "else",
+        "comptime",
+        "myIdent1",
+        "fooBar",
+        "varName",
+        "import",
+        "export",
+        "inline",
+        "while",
+        "continue"
+    ]
+
+    const sample_lens: u8[] = [
+        5,
+        2,
+        6,
+        6,
+        6,
+        2,
+        4,
+        8,
+        8,
+        6,
+        7,
+        6,
+        6,
+        6,
+        5,
+        8
+    ]
+
+    const sample_words = samples.map(item => packWord8(item.bytes)).value
+    const words: u64[] = Array.withCapacity(count * 2)
+    const lens: u8[] = Array.withCapacity(count)
+
+    const built = loop({
+        idx: 0,
+        words,
+        lens,
+        total: 0
+    }, {
+        while: s => s.idx < count,
+        next: s => {
+            const pick = (s.idx * 7 + 3) & 15
+            const len = sample_lens[pick]
+
+            s.words = s.words.push(sample_words[pick]).value.push(0).value
+            s.lens = s.lens.push(len).value
+            s.total += len
+            s.idx += 1
+        }
+    })
+
+    return {
+        buf: bytes.encodeU64sLe(built.words),
+        lens: built.lens,
+        total_bytes: built.total
+    }
+}
+
+function packWord8(raw: u8[]): u64 {
+    return loop({ i: 0, acc: 0 }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const byte: u64 = raw[s.i]
+
+            s.acc = s.acc | (byte << (s.i * 8))
+            s.i += 1
+        },
+        return: s => s.acc
+    })
 }
 
 function splitMix64(seed: u64): u8[] {

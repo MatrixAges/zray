@@ -1,0 +1,20 @@
+import hash from "std:hash"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const h0 = hash.rapidhash(raw)
+    const h1 = hash.rapidhash(raw)
+    const s0 = hash.rapidhashWithSeed({ key: raw, seed: 0 })
+    const m0 = hash.rapidhashMicro(raw)
+    const m1 = hash.rapidhashMicro(raw)
+    const n0 = hash.rapidhashNano(raw)
+    const n1 = hash.rapidhashNano(raw)
+    const short_ok = raw.length > 48 || (h0 == m0 && h0 == n0)
+    const variants_ok = m0 == m1 && n0 == n1 && short_ok
+
+    return h0 == h1 && h0 == s0 && variants_ok
+}

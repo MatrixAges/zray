@@ -1,0 +1,16 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+
+import type { MixBlockInput } from "./model"
+
+export type Input = MixBlockInput
+
+export type Output = u64
+
+export default function mixBlock(in: Input): Output {
+    const a = bytes.readU64LeOrZero(in.key, in.offset) ^ in.secret
+    const b = bytes.readU64LeOrZero(in.key, in.offset + 8) ^ in.seed
+    const r = integer.mulWide64(a, b)
+
+    return r.lo ^ r.hi
+}

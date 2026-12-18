@@ -1,10 +1,12 @@
 import scan from "std:bytes/scan"
 import codec from "std:encoding/codec"
+import hash from "std:hash"
 import clock from "std:time"
 import utf from "std:utf"
 
 import elapsedNs from "./elapsed_ns"
 import pickIters from "./pick_iters"
+import matchKeywordFast8 from "./swar_keywords"
 
 import type { ByteSet } from "std:bytes/scan"
 
@@ -25,7 +27,12 @@ export enum Op {
     FindSubstrMiss,
     FindSubstrAll,
     FindBytesetAll,
-    ToLowerAscii
+    ToLowerAscii,
+    HashShort8,
+    HashShort16,
+    HashShort32,
+    HashBulk,
+    SwarKeywords
 }
 
 export type Input = {
@@ -151,7 +158,12 @@ function evalOp(data: Input): u64 {
         }).orZero,
         Op.FindSubstrAll => countSubstrings(data),
         Op.FindBytesetAll => countByteset(data),
-        _ => scan.toLowerAscii(data.raw).length
+        Op.ToLowerAscii => scan.toLowerAscii(data.raw).length,
+        Op.HashShort8 => hashShort(data.raw, 8),
+        Op.HashShort16 => hashShort(data.raw, 16),
+        Op.HashShort32 => hashShort(data.raw, 32),
+        Op.HashBulk => hash.rapidhash(data.raw),
+        _ => evalKeywords(data.raw, data.needle)
     }
 }
 
@@ -194,5 +206,40 @@ function countByteset(data: Input): u64 {
             }
         },
         return: st => st.count
+    })
+}
+
+function hashShort(raw: u8[], stride: u64): u64 {
+    const count = 65536 / stride
+
+    return loop({ idx: 0, acc: 0 }, {
+        while: s => s.idx < count,
+        next: s => {
+            const offset = s.idx * stride
+
+            s.acc = s.acc ^ hash.rapidhash(raw.slice(offset, offset + stride))
+            s.idx += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function evalKeywords(buf: u8[], lens: u8[]): u64 {
+    return loop({ idx: 0, acc: 0 }, {
+        while: s => s.idx < lens.length,
+        next: s => {
+            const hit = matchKeywordFast8({
+                buf,
+                offset: s.idx * 16,
+                len: lens[s.idx]
+            })
+
+            if (hit.isPositive) {
+                s.acc +%= hit - 1
+            }
+
+            s.idx += 1
+        },
+        return: s => s.acc
     })
 }

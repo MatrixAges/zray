@@ -1,0 +1,37 @@
+import hash from "std:hash"
+
+export type Input = {
+    op: string,
+    bytes: u8[],
+    seed: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.op == "rapidhash") {
+        return hash.rapidhash(in.bytes)
+    }
+
+    if (in.op == "rapidhash_seed") {
+        return hash.rapidhashWithSeed({ key: in.bytes, seed: in.seed })
+    }
+
+    if (in.op == "micro") {
+        return hash.rapidhashMicro(in.bytes)
+    }
+
+    if (in.op == "micro_seed") {
+        return hash.rapidhashMicroWithSeed({ key: in.bytes, seed: in.seed })
+    }
+
+    if (in.op == "nano") {
+        return hash.rapidhashNano(in.bytes)
+    }
+
+    if (in.op == "nano_seed") {
+        return hash.rapidhashNanoWithSeed({ key: in.bytes, seed: in.seed })
+    }
+
+    throw error.InvalidOperation
+}

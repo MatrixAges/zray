@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+
+import finalize from "./finalize"
+
+import type { SeededInput } from "./model"
+
+export type Input = SeededInput
+
+export type Output = u64
+
+export default function hashShort(in: Input): Output {
+    const key = in.key
+    const len = key.length
+
+    if (len >= 4) {
+        const seed_len = in.seed ^ len
+
+        if (len >= 8) {
+            return finalize({
+                a: bytes.readU64LeOrZero(key, 0),
+                b: bytes.readU64LeOrZero(key, len - 8),
+                seed: seed_len,
+                rem: len
+            })
+        }
+
+        const a: u64 = bytes.readU32LeOrZero(key, 0)
+        const b: u64 = bytes.readU32LeOrZero(key, len - 4)
+
+        return finalize({
+            a,
+            b,
+            seed: seed_len,
+            rem: len
+        })
+    }
+
+    if (len.isNotZero) {
+        const b0: u64 = key[0]
+        const b1: u64 = key[len - 1]
+        const bm: u64 = key[len >> 1]
+
+        return finalize({
+            a: (b0 << 45) | b1,
+            b: bm,
+            seed: in.seed,
+            rem: len
+        })
+    }
+
+    return finalize({
+        a: 0,
+        b: 0,
+        seed: in.seed,
+        rem: 0
+    })
+}
