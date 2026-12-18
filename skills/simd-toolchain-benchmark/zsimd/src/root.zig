@@ -8,3 +8,4 @@ pub const float_parse = @import("float_parse.zig");
 pub const dragonbox = @import("dragonbox.zig");
 pub const prng = @import("prng.zig");
 pub const cpu = @import("cpu.zig");
+pub const lexer = @import("lexer.zig");

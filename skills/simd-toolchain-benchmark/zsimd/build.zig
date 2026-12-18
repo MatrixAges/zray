@@ -5,10 +5,12 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const oracle_dir = b.option([]const u8, "oracle-dir", "Path to C++ batch1 oracle directory") orelse "";
     const examples_dir = b.option([]const u8, "examples-dir", "Path to jsonexamples corpus directory") orelse "";
+    const zx_corpus_dir = b.option([]const u8, "zx-corpus-dir", "Path to repository ZX source directory for lexer differential tests") orelse "";
     const opts = b.addOptions();
 
     opts.addOption([]const u8, "oracle_dir", oracle_dir);
     opts.addOption([]const u8, "examples_dir", examples_dir);
+    opts.addOption([]const u8, "zx_corpus_dir", zx_corpus_dir);
 
     const bench_config_mod = opts.createModule();
 
@@ -27,6 +29,7 @@ pub fn build(b: *std.Build) void {
         "tests/hash_keywords_test.zig",
         "tests/float_dragonbox_test.zig",
         "tests/prng_cpu_test.zig",
+        "tests/lexer_test.zig",
     }) |test_path| {
         const unit = b.addTest(.{
             .root_module = b.createModule(.{

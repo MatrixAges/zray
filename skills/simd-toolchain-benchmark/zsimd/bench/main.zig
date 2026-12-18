@@ -118,6 +118,144 @@ fn printRow(cat: []const u8, name: []const u8, bytes: usize, r: BenchResult, not
     });
 }
 
+fn checksumLexResult(res: zsimd.lexer.Result) u64 {
+    var h: u64 = 14695981039346656037;
+
+    const mix = struct {
+        inline fn step(acc: *u64, v: u64) void {
+            acc.* ^= v;
+            acc.* *%= 1099511628211;
+        }
+    }.step;
+
+    mix(&h, res.tokens.len);
+    mix(&h, res.comments.len);
+    mix(&h, @intFromEnum(res.diagnostic.kind));
+    mix(&h, res.diagnostic.start);
+    mix(&h, res.diagnostic.end);
+
+    for (res.tokens) |tok| {
+        mix(&h, @intFromEnum(tok.kind));
+        mix(&h, @intFromEnum(tok.word));
+        mix(&h, @intFromEnum(tok.symbol));
+        mix(&h, tok.span.start);
+        mix(&h, tok.span.end);
+        mix(&h, @intFromBool(tok.line_break));
+        mix(&h, @intFromBool(tok.dollar));
+    }
+
+    for (res.comments) |c| {
+        mix(&h, c.start);
+        mix(&h, c.end);
+    }
+
+    return h;
+}
+
+fn buildZxBenchBuffer(gpa: std.mem.Allocator, io: std.Io, zx_corpus_dir: []const u8) ![]u8 {
+    const target_bytes: usize = 1024 * 1024;
+    var out: std.ArrayList(u8) = .empty;
+
+    errdefer out.deinit(gpa);
+
+    if (zx_corpus_dir.len > 0) {
+        var dir = try std.Io.Dir.cwd().openDir(io, zx_corpus_dir, .{ .iterate = true });
+
+        defer dir.close(io);
+
+        var walker = try dir.walk(gpa);
+
+        defer walker.deinit();
+
+        while (try walker.next(io)) |entry| {
+            if (entry.kind != .file) continue;
+            if (!std.mem.endsWith(u8, entry.basename, ".zx")) continue;
+
+            const content = try entry.dir.readFileAlloc(io, entry.basename, gpa, .limited(16 * 1024 * 1024));
+
+            defer gpa.free(content);
+
+            if (out.items.len > 0) try out.append(gpa, '\n');
+            try out.appendSlice(gpa, content);
+            if (out.items.len >= target_bytes) break;
+        }
+
+        if (out.items.len == 0) return error.NoZxCorpusFilesFound;
+
+        if (out.items.len < target_bytes) {
+            const seed_len = out.items.len;
+
+            while (out.items.len < target_bytes) {
+                try out.append(gpa, '\n');
+                try out.ensureUnusedCapacity(gpa, seed_len);
+
+                out.appendSliceAssumeCapacity(out.items[0..seed_len]);
+            }
+        }
+    } else {
+        const zx_snippet =
+            \\import { Input, Output, State } from "./pipeline/state"
+            \\import fs from "std:fs"
+            \\
+            \\export enum Opcode {
+            \\    Load,
+            \\    Store,
+            \\    Branch,
+            \\    Call,
+            \\    Return
+            \\}
+            \\
+            \\export type HexRow = {
+            \\    code: u64,
+            \\    mask: u64,
+            \\    label: string,
+            \\    active: bool
+            \\}
+            \\
+            \\const hex_table: HexRow[] = [
+            \\    { code: 0xdead_beef, mask: 0Xff_00, label: "alpha\n\t\"\\中文🌱", active: true },
+            \\    { code: 0x1234_abcd, mask: 0x0f_f0, label: "beta\r\n", active: false },
+            \\    { code: 0xface_b00c, mask: 0xaa_55, label: "gamma", active: true }
+            \\]
+            \\
+            \\// Evaluate state transition with arithmetic, range, and template formatting
+            \\export default function ($in: Input, allocator: Allocator): Output {
+            \\    let acc: u64 = 0x10_00 +% (1_000 -| 42) *% 3
+            \\    let ratio = 1.25e+2 + 2.5E-1
+            \\    const sep = '\x7f'
+            \\    const quote = '\''
+            \\    /* multi-line block comment
+            \\       tracking line_break across spans */
+            \\    if ($in.count == 0 || $in.mode != Opcode.Return && $in.depth <= 16) {
+            \\        for (idx in 0..8) {
+            \\            acc = (acc << 1) ^ (hex_table[idx % 3].code >> 2) ?? 0
+            \\        }
+            \\    } else {
+            \\        match $in.kind {
+            \\            Opcode.Load => acc = acc + 1,
+            \\            Opcode.Store => acc = acc - 1,
+            \\            _ => acc = ~acc
+            \\        }
+            \\    }
+            \\    const summary = `row ${ `id=${ acc + "}\"" /* nested */ }` } ratio=${ ratio } sep=${ sep }`
+            \\    const next_state = $in.items -> transform(...$in.flags)
+            \\    return {
+            \\        ok: next_state.valid && quote == '\'',
+            \\        total: acc,
+            \\        summary: summary
+            \\    }
+            \\}
+            \\
+        ;
+
+        while (out.items.len < target_bytes) {
+            try out.appendSlice(gpa, zx_snippet);
+        }
+    }
+
+    return out.toOwnedSlice(gpa);
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
@@ -128,6 +266,7 @@ pub fn main(init: std.process.Init) !void {
     else
         default_examples_dir;
 
+    var zx_corpus_dir: []const u8 = bench_config.zx_corpus_dir;
     var args_it = try init.minimal.args.iterateAllocator(gpa);
 
     defer args_it.deinit();
@@ -137,6 +276,8 @@ pub fn main(init: std.process.Init) !void {
     while (args_it.next()) |arg| {
         if (std.mem.eql(u8, arg, "--examples-dir")) {
             if (args_it.next()) |val| examples_dir = val;
+        } else if (std.mem.eql(u8, arg, "--zx-corpus")) {
+            if (args_it.next()) |val| zx_corpus_dir = val;
         }
     }
 
@@ -732,5 +873,108 @@ pub fn main(init: std.process.Init) !void {
                 return dst[0] ^ dst[dst.len - 1];
             }
         }.f), "");
+    }
+
+    std.debug.print("\n--- Pure Zig SIMD: Compaction Lexer ---\n", .{});
+
+    {
+        const zx_src = try buildZxBenchBuffer(gpa, io, zx_corpus_dir);
+
+        defer gpa.free(zx_src);
+
+        var tokens: std.ArrayList(zsimd.lexer.Token) = try .initCapacity(gpa, zx_src.len / 4 + 16);
+
+        defer tokens.deinit(gpa);
+
+        var comments: std.ArrayList(zsimd.lexer.Span) = try .initCapacity(gpa, 16);
+
+        defer comments.deinit(gpa);
+
+        const parityCheck = struct {
+            fn run(
+                alloc: std.mem.Allocator,
+                src: []const u8,
+                toks: *std.ArrayList(zsimd.lexer.Token),
+                cmts: *std.ArrayList(zsimd.lexer.Span),
+                comptime use_simd: bool,
+            ) !struct { diag: zsimd.lexer.Diagnostic, tokens_len: usize, comments_len: usize, checksum: u64 } {
+                toks.clearRetainingCapacity();
+                cmts.clearRetainingCapacity();
+
+                const diag = if (use_simd)
+                    try zsimd.lexer.lexSimdInto(alloc, src, toks, cmts)
+                else
+                    try zsimd.lexer.lexScalarInto(alloc, src, toks, cmts);
+
+                return .{
+                    .diag = diag,
+                    .tokens_len = toks.items.len,
+                    .comments_len = cmts.items.len,
+                    .checksum = checksumLexResult(.{
+                        .tokens = toks.items,
+                        .comments = cmts.items,
+                        .diagnostic = diag,
+                    }),
+                };
+            }
+        }.run;
+
+        const simd_check = try parityCheck(gpa, zx_src, &tokens, &comments, true);
+        const scalar_check = try parityCheck(gpa, zx_src, &tokens, &comments, false);
+
+        if (simd_check.diag.kind != .none or
+            scalar_check.diag.kind != .none or
+            simd_check.tokens_len != scalar_check.tokens_len or
+            simd_check.comments_len != scalar_check.comments_len or
+            simd_check.checksum != scalar_check.checksum)
+        {
+            return error.LexerParityMismatch;
+        }
+
+        const lex_note = try std.fmt.allocPrint(gpa, "tok={d}", .{simd_check.tokens_len});
+
+        defer gpa.free(lex_note);
+
+        const LexCtx = struct {
+            gpa: std.mem.Allocator,
+            src: []const u8,
+            tokens: *std.ArrayList(zsimd.lexer.Token),
+            comments: *std.ArrayList(zsimd.lexer.Span),
+        };
+
+        const lex_ctx = LexCtx{
+            .gpa = gpa,
+            .src = zx_src,
+            .tokens = &tokens,
+            .comments = &comments,
+        };
+
+        const lexStep = struct {
+            fn run(comptime use_simd: bool, c: LexCtx) !u64 {
+                c.tokens.clearRetainingCapacity();
+                c.comments.clearRetainingCapacity();
+
+                const diag = if (use_simd)
+                    try zsimd.lexer.lexSimdInto(c.gpa, blackBoxSlice(c.src), c.tokens, c.comments)
+                else
+                    try zsimd.lexer.lexScalarInto(c.gpa, blackBoxSlice(c.src), c.tokens, c.comments);
+
+                if (diag.kind != .none) return error.UnexpectedLexerDiagnostic;
+
+                return @as(u64, c.tokens.items.len) ^ (@as(u64, c.comments.items.len) << 32) ^ c.tokens.items[c.tokens.items.len - 1].span.start;
+            }
+        }.run;
+
+        printRow("zsimd_lex", "compaction_zx_1mb", zx_src.len, try runBench(io, zx_src.len, lex_ctx, struct {
+            fn f(c: LexCtx) !u64 {
+                return lexStep(true, c);
+            }
+        }.f), lex_note);
+
+        printRow("scalar_lex", "compaction_zx_1mb", zx_src.len, try runBench(io, zx_src.len, lex_ctx, struct {
+            fn f(c: LexCtx) !u64 {
+                return lexStep(false, c);
+            }
+        }.f), lex_note);
     }
 }
