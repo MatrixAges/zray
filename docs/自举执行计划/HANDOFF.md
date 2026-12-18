@@ -8,11 +8,11 @@
 
 ## Latest Completed Wave
 
-- [wave-515.md](waves/wave-515.md)：对照 [plan-515.md](plans/plan-515.md) 完成 `ST-7`——以纯 ZX 64 字节 `@ctz` Compaction SIMD 词法扫描器与 64B `lookup4` UTF-8 校验替换编译器旧字节词法主循环（删除 `lexer/{bytes,skip,publish}.zx` 与 `utf8/{step,model}.zx`），隔离实测 `1.661 GB/s` 达同机原生 `zsimd_lex` 的 **102.67%**（标量 **2.19x**），`w515-stage1` 冒烟（`wall=11.43s`, `max_rss=323MB`, `bin=12.51MB`）、全套差异与编译器测试及审计全部通过并勾选 `[x] ST-7`。
+- [wave-516.md](waves/wave-516.md)：对照 [plan-516.md](plans/plan-516.md) 完成 `ST-8a`——在 `zsimd` 落地两阶段 64 字节 `simdcsv`（`pclmulqdq`/`pmull`/6 步 XOR 引号奇偶掩码 + 结构 delimiter/LF/CR 压缩索引 + 零拷贝 RFC 4180 解析）与独立字节标量基线，通过 Debug/`ReleaseFast` 600 份模糊与边界对拍、`x86_64`/`AVX2+PCLMULQDQ` 交叉编译及隔离实测（索引 `3.722–13.507 GB/s` / 3.14–8.16x，解析 `1.227–4.710 GB/s` / 2.41–5.43x）；`todos_self_hosted.md` 暂保持 `[ ] ST-8` 待 `ST-8b` 接入 `std:csv` 后勾选。
 
 ## Next Queue
 
-1. **推进 `ST-8`（`std:csv` `simdcsv` 解析器）**：
-    - 先阅读 `docs/todos_self_hosted.md` 与 `docs/zx_simd_toolchain_plan.md` 中 `ST-8` 设计口径并在 `docs/自举执行计划/plans/` 新建独立计划；先在 `zsimd` 验证 `pclmulqdq`/`pmull` 引号奇偶掩码与结构逗号索引原型及独立纯 Zig 基准，再以 RX/ZX 接入 `std:csv` 实现高速 RFC 4180 读取并按 ≥94% 口径隔离验收。
+1. **推进 `ST-8b`（纯 RX/ZX 实现 `std:csv` 并接入全链路验收）**：
+    - 复用 `ST-8a` 验证通过的 64 字节 `simdcsv` 算法在 `packages/std/src/csv/` 落地纯 RX/ZX `std:csv`（Stage 1 引号奇偶与结构索引 + Stage 2 RFC 4180 零拷贝字段读取），补齐 `packages/test` 差异测试与隔离性能对标（相对同机 `zsimd` `≥ 94%`），完成后勾选 `[x] ST-8`。
 2. **依次推进 `ST-9..12`**（Roaring 三容器压缩位图、`std:compress` `libdeflate`、`std:regex` Vectorscan、`genz` `memcpy`/`memcmp` 分级向量化）。
 3. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

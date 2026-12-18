@@ -9,3 +9,4 @@ pub const dragonbox = @import("dragonbox.zig");
 pub const prng = @import("prng.zig");
 pub const cpu = @import("cpu.zig");
 pub const lexer = @import("lexer.zig");
+pub const csv = @import("csv.zig");

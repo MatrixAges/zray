@@ -221,3 +221,41 @@ pub inline fn reverseBits64(x: u64, comptime force_scalar: bool) u64 {
 
     return @bitReverse(x);
 }
+
+pub inline fn prefixXor64(bitmask: u64, comptime use_hw_clmul: bool, comptime force_scalar: bool) u64 {
+    if (comptime !force_scalar and builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .x86_64 and use_hw_clmul and builtin.cpu.has(.x86, .pclmul)) {
+        const ones: @Vector(2, u64) = .{ 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF };
+        const q: @Vector(2, u64) = .{ bitmask, 0 };
+
+        const prod: @Vector(2, u64) = asm (
+            \\pclmulqdq $0, %[ones], %[q]
+            : [q] "=x" (-> @Vector(2, u64)),
+            : [ones] "x" (ones),
+              [_] "0" (q),
+        );
+
+        return prod[0];
+    } else if (comptime !force_scalar and builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .aarch64 and use_hw_clmul and builtin.cpu.has(.aarch64, .aes)) {
+        const ones: @Vector(1, u64) = .{0xFFFFFFFFFFFFFFFF};
+        const q: @Vector(1, u64) = .{bitmask};
+
+        const prod: @Vector(2, u64) = asm (
+            \\pmull %[ret].1q, %[q].1d, %[ones].1d
+            : [ret] "=w" (-> @Vector(2, u64)),
+            : [q] "w" (q),
+              [ones] "w" (ones),
+        );
+
+        return prod[0];
+    } else {
+        var m = bitmask;
+        m ^= m << 1;
+        m ^= m << 2;
+        m ^= m << 4;
+        m ^= m << 8;
+        m ^= m << 16;
+        m ^= m << 32;
+
+        return m;
+    }
+}

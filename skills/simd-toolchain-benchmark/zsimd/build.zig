@@ -30,6 +30,7 @@ pub fn build(b: *std.Build) void {
         "tests/float_dragonbox_test.zig",
         "tests/prng_cpu_test.zig",
         "tests/lexer_test.zig",
+        "tests/csv_test.zig",
     }) |test_path| {
         const unit = b.addTest(.{
             .root_module = b.createModule(.{

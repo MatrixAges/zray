@@ -256,6 +256,173 @@ fn buildZxBenchBuffer(gpa: std.mem.Allocator, io: std.Io, zx_corpus_dir: []const
     return out.toOwnedSlice(gpa);
 }
 
+fn csvInitValue(comptime T: type, _: std.mem.Allocator) T {
+    if (@hasDecl(T, "empty")) return T.empty;
+
+    return .{};
+}
+
+fn csvClearValue(val: anytype) void {
+    val.clearRetainingCapacity();
+}
+
+fn csvDeinitValue(allocator: std.mem.Allocator, val: anytype) void {
+    val.deinit(allocator);
+}
+
+fn checksumCsvDoc(src: []const u8, doc: anytype) u64 {
+    var h: u64 = 14695981039346656037;
+    const rows = doc.rowCount();
+
+    h ^= rows;
+    h *%= 1099511628211;
+
+    for (0..rows) |r| {
+        const fields = doc.rowFields(r);
+
+        h ^= fields.len;
+        h *%= 1099511628211;
+
+        for (fields) |ref| {
+            const bytes = doc.fieldBytes(src, ref);
+
+            h ^= bytes.len;
+            h *%= 1099511628211;
+
+            for (bytes) |b| {
+                h ^= b;
+                h *%= 1099511628211;
+            }
+        }
+    }
+
+    return h;
+}
+
+fn buildCsvNumeric1Mb(gpa: std.mem.Allocator) ![]u8 {
+    const target_bytes: usize = 1024 * 1024;
+    var out: std.ArrayList(u8) = try .initCapacity(gpa, target_bytes + 256);
+
+    errdefer out.deinit(gpa);
+
+    try out.appendSlice(gpa, "id,ts,lat,lon,val,code\n");
+
+    const codes = [_][]const u8{ "US_CA_01", "US_NY_02", "DE_BE_03", "JP_TY_04", "SG_SG_05" };
+    var state: u64 = 0x1234_5678_9abc_def0;
+    var row_id: usize = 1;
+    var line_buf: [192]u8 = undefined;
+
+    while (out.items.len < target_bytes) : (row_id += 1) {
+        const r1 = splitmix64(&state);
+        const r2 = splitmix64(&state);
+        const sec = r1 % 60;
+        const min = (r1 >> 8) % 60;
+        const hour = (r1 >> 16) % 24;
+        const day = 1 + ((r1 >> 24) % 28);
+        const lat_int: i64 = @as(i64, @intCast(r2 % 180)) - 90;
+        const lat_frac = (r2 >> 12) % 1_000_000;
+        const lon_int: i64 = @as(i64, @intCast((r2 >> 20) % 360)) - 180;
+        const lon_frac = (r2 >> 32) % 1_000_000;
+        const val_int = (r1 >> 32) % 10_000;
+        const val_frac = (r1 >> 48) % 1000;
+        const code = codes[row_id % codes.len];
+
+        const line = try std.fmt.bufPrint(
+            &line_buf,
+            "{d},2026-12-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z,{d}.{d:0>6},{d}.{d:0>6},{d}.{d:0>3},{s}\n",
+            .{ row_id, day, hour, min, sec, lat_int, lat_frac, lon_int, lon_frac, val_int, val_frac, code },
+        );
+
+        try out.appendSlice(gpa, line);
+    }
+
+    return out.toOwnedSlice(gpa);
+}
+
+fn buildCsvQuoted1Mb(gpa: std.mem.Allocator) ![]u8 {
+    const target_bytes: usize = 1024 * 1024;
+    var out: std.ArrayList(u8) = try .initCapacity(gpa, target_bytes + 256);
+
+    errdefer out.deinit(gpa);
+
+    try out.appendSlice(gpa, "id,\"City, ST\",\"Note \"\"A\"\"\r\n\",score\r\n");
+
+    const cities = [_][]const u8{
+        "San José, CA",
+        "New York, NY",
+        "東京, JP",
+        "Zürich, CH",
+        "München, DE",
+    };
+
+    const notes = [_][]const u8{
+        "Note \"\"A\"\"\r\ncheck ok",
+        "Quoted, \"\"beta\"\" entry\r\nline2",
+        "中文备注 \"\"C\"\", verified",
+        "Rocket 🚀 \"\"D\"\"\r\nfast",
+    };
+
+    var state: u64 = 0xfedc_ba98_7654_3210;
+    var row_id: usize = 1;
+    var line_buf: [256]u8 = undefined;
+
+    while (out.items.len < target_bytes) : (row_id += 1) {
+        const r = splitmix64(&state);
+        const city = cities[row_id % cities.len];
+        const note = notes[(r >> 8) % notes.len];
+        const score_int = r % 100;
+        const score_frac = (r >> 16) % 100;
+
+        const line = try std.fmt.bufPrint(
+            &line_buf,
+            "{d},\"{s}\",\"{s}\",{d}.{d:0>2}\r\n",
+            .{ row_id, city, note, score_int, score_frac },
+        );
+
+        try out.appendSlice(gpa, line);
+    }
+
+    return out.toOwnedSlice(gpa);
+}
+
+fn buildCsvWide1Mb(gpa: std.mem.Allocator) ![]u8 {
+    const target_bytes: usize = 1024 * 1024;
+    var out: std.ArrayList(u8) = try .initCapacity(gpa, target_bytes + 256);
+
+    errdefer out.deinit(gpa);
+
+    try out.appendSlice(gpa, "c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15\n");
+
+    const tags = [_][]const u8{ "\"ok,1\"", "\"tag\"\"x\"\"\"", "\"fast\"", "plain" };
+    var state: u64 = 0x0f1e_2d3c_4b5a_6978;
+    var row_id: usize = 1;
+    var line_buf: [256]u8 = undefined;
+
+    while (out.items.len < target_bytes) : (row_id += 1) {
+        const r = splitmix64(&state);
+        const f0 = r % 1000;
+        const f1 = (r >> 10) % 1000;
+        const f2 = if ((r & 3) == 0) "1" else "0";
+        const f3 = if (((r >> 2) & 3) == 0) "true" else "false";
+        const f4 = (r >> 20) % 500;
+        const f5 = (r >> 30) % 500;
+        const f6 = tags[(r >> 4) % tags.len];
+        const f7 = (r >> 40) % 99;
+        const f8 = (r >> 48) % 99;
+        const f9 = if (((r >> 6) & 1) == 0) "Y" else "N";
+
+        const line = try std.fmt.bufPrint(
+            &line_buf,
+            "{d},{d},{d},{s},{s},,{d},{d},{s},,{d},{d},{s},,,{d}\n",
+            .{ row_id, f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, row_id & 255 },
+        );
+
+        try out.appendSlice(gpa, line);
+    }
+
+    return out.toOwnedSlice(gpa);
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
@@ -267,6 +434,7 @@ pub fn main(init: std.process.Init) !void {
         default_examples_dir;
 
     var zx_corpus_dir: []const u8 = bench_config.zx_corpus_dir;
+    var only_csv = false;
     var args_it = try init.minimal.args.iterateAllocator(gpa);
 
     defer args_it.deinit();
@@ -278,6 +446,8 @@ pub fn main(init: std.process.Init) !void {
             if (args_it.next()) |val| examples_dir = val;
         } else if (std.mem.eql(u8, arg, "--zx-corpus")) {
             if (args_it.next()) |val| zx_corpus_dir = val;
+        } else if (std.mem.eql(u8, arg, "--only-csv")) {
+            only_csv = true;
         }
     }
 
@@ -290,6 +460,7 @@ pub fn main(init: std.process.Init) !void {
         feat.pclmulqdq,
     });
 
+    if (!only_csv) {
     const tw_path = try std.fmt.allocPrint(gpa, "{s}/twitter.json", .{examples_dir});
 
     defer gpa.free(tw_path);
@@ -730,7 +901,6 @@ pub fn main(init: std.process.Init) !void {
     }
 
     std.debug.print("\n--- Pure Zig SIMD: fast_float & Dragonbox ---\n", .{});
-
     {
         var toks: std.ArrayList([]const u8) = .empty;
 
@@ -976,5 +1146,193 @@ pub fn main(init: std.process.Init) !void {
                 return lexStep(false, c);
             }
         }.f), lex_note);
+    }
+    }
+
+    std.debug.print("\n--- Pure Zig SIMD: RFC 4180 CSV (simdcsv) ---\n", .{});
+
+    {
+        const csv = zsimd.csv;
+        const ScratchType = std.ArrayList(u32);
+        const DocType = csv.CsvDocument;
+        const csv_numeric = try buildCsvNumeric1Mb(gpa);
+
+        defer gpa.free(csv_numeric);
+
+        const csv_quoted = try buildCsvQuoted1Mb(gpa);
+
+        defer gpa.free(csv_quoted);
+
+        const csv_wide = try buildCsvWide1Mb(gpa);
+
+        defer gpa.free(csv_wide);
+
+        const Corpus = struct {
+            name: []const u8,
+            data: []const u8,
+        };
+
+        const corpora = [_]Corpus{
+            .{ .name = "csv_numeric_1mb", .data = csv_numeric },
+            .{ .name = "csv_quoted_1mb", .data = csv_quoted },
+            .{ .name = "csv_wide_1mb", .data = csv_wide },
+        };
+
+        var simd_idx: std.ArrayList(u32) = try .initCapacity(gpa, 256 * 1024);
+
+        defer simd_idx.deinit(gpa);
+
+        var scalar_idx: std.ArrayList(u32) = try .initCapacity(gpa, 256 * 1024);
+
+        defer scalar_idx.deinit(gpa);
+
+        var scratch = csvInitValue(ScratchType, gpa);
+
+        defer csvDeinitValue(gpa, &scratch);
+
+        var simd_doc = csvInitValue(DocType, gpa);
+
+        defer csvDeinitValue(gpa, &simd_doc);
+
+        var scalar_doc = csvInitValue(DocType, gpa);
+
+        defer csvDeinitValue(gpa, &scalar_doc);
+
+        const IdxCtx = struct {
+            gpa: std.mem.Allocator,
+            src: []const u8,
+            idx: *std.ArrayList(u32),
+        };
+
+        const ParseCtx = struct {
+            gpa: std.mem.Allocator,
+            src: []const u8,
+            scratch: *ScratchType,
+            doc: *DocType,
+        };
+
+        for (corpora) |corpus| {
+            const opts: csv.Options = .{};
+
+            simd_idx.clearRetainingCapacity();
+
+            scalar_idx.clearRetainingCapacity();
+
+            const simd_sum = try csv.indexCsvInto(gpa, corpus.data, opts, &simd_idx);
+            const scalar_sum = try csv.indexCsvScalarInto(gpa, corpus.data, opts, &scalar_idx);
+
+            if (simd_sum.count != scalar_sum.count or
+                simd_sum.row_count != scalar_sum.row_count or
+                simd_sum.has_quotes != scalar_sum.has_quotes or
+                !std.mem.eql(u32, simd_idx.items, scalar_idx.items))
+            {
+                return error.CsvIndexParityMismatch;
+            }
+
+            csvClearValue(&scratch);
+            csvClearValue(&simd_doc);
+            csvClearValue(&scalar_doc);
+
+            try csv.parseCsvInto(gpa, corpus.data, opts, &scratch, &simd_doc);
+            try csv.parseCsvScalarInto(gpa, corpus.data, opts, &scalar_doc);
+
+            if (simd_doc.rowCount() != scalar_doc.rowCount()) {
+                return error.CsvRowCountMismatch;
+            }
+
+            for (0..simd_doc.rowCount()) |r| {
+                const z_fields = simd_doc.rowFields(r);
+                const s_fields = scalar_doc.rowFields(r);
+
+                if (z_fields.len != s_fields.len) return error.CsvFieldCountMismatch;
+
+                for (z_fields, s_fields) |z_ref, s_ref| {
+                    if (!std.mem.eql(u8, simd_doc.fieldBytes(corpus.data, z_ref), scalar_doc.fieldBytes(corpus.data, s_ref))) {
+                        return error.CsvFieldBytesMismatch;
+                    }
+                }
+            }
+
+            if (checksumCsvDoc(corpus.data, simd_doc) != checksumCsvDoc(corpus.data, scalar_doc)) {
+                return error.CsvChecksumMismatch;
+            }
+
+            const note = try std.fmt.allocPrint(gpa, "rows={d}", .{simd_doc.rowCount()});
+
+            defer gpa.free(note);
+
+            const simd_idx_ctx = IdxCtx{ .gpa = gpa, .src = corpus.data, .idx = &simd_idx };
+            const scalar_idx_ctx = IdxCtx{ .gpa = gpa, .src = corpus.data, .idx = &scalar_idx };
+
+            const simd_idx_res = try runBench(io, corpus.data.len, simd_idx_ctx, struct {
+                fn f(c: IdxCtx) !u64 {
+                    c.idx.clearRetainingCapacity();
+
+                    const sum = try zsimd.csv.indexCsvInto(c.gpa, blackBoxSlice(c.src), .{}, c.idx);
+                    const tail: u64 = if (c.idx.items.len > 0) c.idx.items[c.idx.items.len - 1] else 0;
+
+                    return @as(u64, sum.count) ^ (@as(u64, sum.row_count) << 32) ^ tail;
+                }
+            }.f);
+
+            printRow("zsimd_csv_idx", corpus.name, corpus.data.len, simd_idx_res, note);
+
+            const scalar_idx_res = try runBench(io, corpus.data.len, scalar_idx_ctx, struct {
+                fn f(c: IdxCtx) !u64 {
+                    c.idx.clearRetainingCapacity();
+
+                    const sum = try zsimd.csv.indexCsvScalarInto(c.gpa, blackBoxSlice(c.src), .{}, c.idx);
+                    const tail: u64 = if (c.idx.items.len > 0) c.idx.items[c.idx.items.len - 1] else 0;
+
+                    return @as(u64, sum.count) ^ (@as(u64, sum.row_count) << 32) ^ tail;
+                }
+            }.f);
+
+            printRow("scalar_csv_idx", corpus.name, corpus.data.len, scalar_idx_res, note);
+
+            const simd_parse_ctx = ParseCtx{ .gpa = gpa, .src = corpus.data, .scratch = &scratch, .doc = &simd_doc };
+            const scalar_parse_ctx = ParseCtx{ .gpa = gpa, .src = corpus.data, .scratch = &scratch, .doc = &scalar_doc };
+
+            const simd_parse_res = try runBench(io, corpus.data.len, simd_parse_ctx, struct {
+                fn f(c: ParseCtx) !u64 {
+                    csvClearValue(c.scratch);
+                    csvClearValue(c.doc);
+
+                    const src = blackBoxSlice(c.src);
+
+                    try zsimd.csv.parseCsvInto(c.gpa, src, .{}, c.scratch, c.doc);
+
+                    const rows = c.doc.rowCount();
+                    const first_cols: u64 = if (rows > 0) c.doc.rowFields(0).len else 0;
+
+                    return @as(u64, rows) ^ (first_cols << 32);
+                }
+            }.f);
+
+            printRow("zsimd_csv_parse", corpus.name, corpus.data.len, simd_parse_res, note);
+
+            const scalar_parse_res = try runBench(io, corpus.data.len, scalar_parse_ctx, struct {
+                fn f(c: ParseCtx) !u64 {
+                    csvClearValue(c.doc);
+
+                    const src = blackBoxSlice(c.src);
+
+                    try zsimd.csv.parseCsvScalarInto(c.gpa, src, .{}, c.doc);
+
+                    const rows = c.doc.rowCount();
+                    const first_cols: u64 = if (rows > 0) c.doc.rowFields(0).len else 0;
+
+                    return @as(u64, rows) ^ (first_cols << 32);
+                }
+            }.f);
+
+            printRow("scalar_csv_parse", corpus.name, corpus.data.len, scalar_parse_res, note);
+
+            std.debug.print("SUMMARY {s}: idx={d:.2}x  parse={d:.2}x\n", .{
+                corpus.name,
+                if (scalar_idx_res.median_gbps > 0) simd_idx_res.median_gbps / scalar_idx_res.median_gbps else 0,
+                if (scalar_parse_res.median_gbps > 0) simd_parse_res.median_gbps / scalar_parse_res.median_gbps else 0,
+            });
+        }
     }
 }
