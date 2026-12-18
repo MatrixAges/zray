@@ -30,7 +30,7 @@ ROW_RE = re.compile(
 )
 
 ZRAY_RE = re.compile(
-    r"^zray_(utf|b64|hex|bytes|hash|kw) (\S+) bytes=(\d+) med_ns=(\d+) "
+    r"^zray_(utf|b64|hex|bytes|hash|kw|float|dbox) (\S+) bytes=(\d+) med_ns=(\d+) "
     r"best_ns=\d+ iters=\d+ checksum=\d+$"
 )
 
@@ -58,6 +58,8 @@ ZRAY_ROWS = {
     ),
     "zsimd_hash": ("short_8B", "short_16B", "short_32B", "bulk_64kb", "bulk_1mb"),
     "zsimd_kw": ("swar_keywords_4k",),
+    "zsimd_float": ("parse_canada_floats",),
+    "zsimd_dbox": ("format_canada_floats",),
 }
 
 UPSTREAM_REPOS = [
@@ -354,7 +356,7 @@ def main() -> int:
         print(f"{label:<26} {v_cpp:>13} {v_zig:>15} {v_std:>12} {ratio:>11}")
 
     failures: list[str] = []
-    supported = {"utf", "encoding", "bytes", "hash"}
+    supported = {"utf", "encoding", "bytes", "hash", "float"}
     selected = groups & supported
     if args.zray_bin and selected:
         targets = ["all"] if selected == supported else sorted(selected)

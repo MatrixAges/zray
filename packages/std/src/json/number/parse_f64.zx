@@ -1,8 +1,8 @@
 import bytes from "std:bytes"
 import floats from "std:float"
+import floatCodec from "std:float/codec"
 
 import convertDecimal from "./convert_decimal"
-import decimalPower from "./decimal_power"
 import scanExponent from "./scan_number"
 
 import type { Input, Output as Exponent } from "./scan_number"
@@ -143,7 +143,7 @@ export default function parseF64(in: Input): Output {
 
     if (exact) {
         const d = n.toF64
-        const power = decimalPower(q < 342 ? 342 -% q : q -% 342)
+        const power = floatCodec.decimalPower(q < 342 ? 342 -% q : q -% 342)
         const scaled = q < 342 ? d / power : d * power
         const value = negative ? -scaled : scaled
 

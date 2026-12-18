@@ -47,6 +47,49 @@
     />
 
     <Call
+        fn="omit_changed"
+        in={{
+            same_storage: $ctx.storage == $in[1].value,
+            state_scope: $in[0].initial_plan.state_scope,
+            deep: $in[0].initial_plan.deep,
+            types: $in[0].conversion.state.types,
+            referenced: $in[0].conversion.state.referenced,
+            element_storage: $in[0].conversion.state.element_storage,
+            type_id: $in[0].type_id
+        }}
+    />
+
+    <If on={$ctx.omit_changed}>
+        <Call
+            module="evaluate"
+            in={{
+                body: $in[0],
+                initial: $in[1],
+                parameters: {
+                    ...$in[2],
+                    changed_name: null
+                },
+                source: {
+                    ...$in[0].pick(
+                        "frame",
+                        "writer",
+                        "type_id",
+                        "initial_plan"
+                    ),
+                    schedule: $ctx.plan,
+                    renewals: $ctx.renewals,
+                    name: $in[1].name,
+                    seed_name: $in[2].seed_name,
+                    changed_name: null,
+                    initial_state: $ctx.storage
+                }
+            }}
+        />
+
+        <Return value={$ctx.evaluate} />
+    </If>
+
+    <Call
         module="evaluate"
         in={{
             body: $in[0],

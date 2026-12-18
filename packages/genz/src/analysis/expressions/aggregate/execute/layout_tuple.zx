@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const value = requireRow(evaluated.root)
 
     const result = match {
-        tuple.vector || tuple.unboxed => value,
+        tuple.vector || tuple.unboxed || !tuple.selected => value,
         _ => convertStateValue(
             tuple.writer,
             tuple.type_id,

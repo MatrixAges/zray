@@ -1,0 +1,98 @@
+import encoding from "std:encoding"
+import floats from "std:float"
+import floatCodec from "std:float/codec"
+
+export type Input = {
+    op: string,
+    bytes: u8[],
+    bits64: u64,
+    bits32: u32
+}
+
+export type Output = {
+    ok: bool,
+    bits64: u64,
+    bits32: u32,
+    text: string
+}
+
+export default function (in: Input): Output {
+    const base: Output = {
+        ok: false,
+        bits64: 0,
+        bits32: 0,
+        text: ""
+    }
+
+    if (in.op == "parse64") {
+        const parsed = floatCodec.parseF64(in.bytes)
+
+        if (parsed.isNull) {
+            return base
+        }
+
+        return {
+            ...base,
+            ok: true,
+            bits64: parsed.bits
+        }
+    }
+
+    if (in.op == "parse32") {
+        const parsed = floatCodec.parseF32(in.bytes)
+
+        if (parsed.isNull) {
+            return base
+        }
+
+        return {
+            ...base,
+            ok: true,
+            bits32: parsed.bits
+        }
+    }
+
+    if (in.op == "format64") {
+        return {
+            ...base,
+            ok: true,
+            text: floatCodec.formatF64(floats.fromBits(in.bits64))
+        }
+    }
+
+    if (in.op == "format32") {
+        return {
+            ...base,
+            ok: true,
+            text: floatCodec.formatF32(floats.fromBits32(in.bits32))
+        }
+    }
+
+    if (in.op == "append64") {
+        const value = floats.fromBits(in.bits64)
+        const buf0: u8[] = Array.withCapacity(128)
+        const buf1 = buf0.appendSliceAssumeCapacity("prefix:".bytes)
+        const buf2 = floatCodec.appendF64({ out: buf1, value })
+
+        return {
+            ...base,
+            ok: true,
+            text: encoding.decodeUtf8(buf2)
+        }
+    }
+
+    if (in.op == "append32") {
+        const value = floats.fromBits32(in.bits32)
+        const buf0: u8[] = Array.withCapacity(128)
+        const buf1 = buf0.appendSliceAssumeCapacity("prefix:".bytes)
+        const buf2 = floatCodec.appendF32({ out: buf1, value })
+
+        return {
+            ...base,
+            ok: true,
+            text: encoding.decodeUtf8(buf2)
+        }
+    }
+
+    throw error.InvalidOperation
+}

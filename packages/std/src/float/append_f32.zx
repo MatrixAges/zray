@@ -1,0 +1,48 @@
+import appendExponent from "./append_exponent"
+import dragonbox32Core from "./dragonbox32_core"
+import writeDigits from "./write_digits"
+
+import type { AppendF32Input } from "./model"
+
+export type Input = AppendF32Input
+
+export type Output = u8[]
+
+export default function appendF32(in: Input): Output {
+    const bits = in.value.bits
+    const exp_bits: u64 = (bits >> 23) & 255
+    const sig_bits: u32 = bits & 8388607
+    const is_neg = (bits >> 31).isNotZero
+
+    if (exp_bits == 255) {
+        if (sig_bits.isZero) {
+            const prefix = is_neg ? in.out.appendAssumeCapacity('-') : in.out
+
+            return prefix.appendSliceAssumeCapacity("Infinity")
+        }
+
+        return in.out.appendSliceAssumeCapacity("NaN")
+    }
+
+    const out_signed = is_neg ? in.out.appendAssumeCapacity('-') : in.out
+
+    if (exp_bits.isZero && sig_bits.isZero) {
+        return out_signed.appendSliceAssumeCapacity("0E0")
+    }
+
+    const dec = dragonbox32Core({
+        two_fc: sig_bits << 1,
+        exp_bits,
+        even_sig: (sig_bits & 1).isZero
+    })
+
+    const sig_u64: u64 = dec.significand
+
+    const printed = writeDigits({
+        out: out_signed,
+        s32: sig_u64,
+        exp_biased: dec.exp_biased
+    })
+
+    return appendExponent(printed)
+}

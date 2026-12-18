@@ -1,4 +1,6 @@
-import { decimalPower, eiselLemire, parseTapeNumber, scanDigits } from "../number"
+import floatCodec from "std:float/codec"
+
+import { parseTapeNumber, scanDigits } from "../number"
 
 export type Input = {
     raw: u8[],
@@ -69,7 +71,7 @@ export default function readNumber(in: Input): Output {
 
         if (n > 9007199254740991) {
             const sign: u64 = negative ? 9223372036854775808 : 0
-            const converted = eiselLemire(n, 342 - places, sign)
+            const converted = floatCodec.eiselLemire(n, 342 - places, sign)
 
             if (!converted.isNull) {
                 return { tag: 'd', bits: converted.bits }
@@ -78,7 +80,7 @@ export default function readNumber(in: Input): Output {
             return fallback(raw, start, limit)
         }
 
-        const scaled = n.toF64 / decimalPower(places)
+        const scaled = n.toF64 / floatCodec.decimalPower(places)
         const value = negative ? -scaled : scaled
 
         return { tag: 'd', bits: value.bits }

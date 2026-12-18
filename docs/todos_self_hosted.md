@@ -142,7 +142,7 @@ flowchart TD
     - [x] `ST-1`（`std:utf` / `std:encoding` SIMD UTF 与 Base64/Hex）：基于 `SJ-2`/`SJ-3` 在纯 RX/ZX 落地 64B SIMD `validateAscii`/lookup4 `validateUtf8`/UTF-8↔16/32 转码与 Base64/Hex 编解码，消除 `core/utf8.zig` 非 ASCII 退化并补强 ARM64 NEON `ld4`/`tbl4` 路径
     - [x] `ST-2`（`std:bytes` 与编译器 `LineMap` 扫描原语）：在纯 RX/ZX 落地 `ByteSet` 双 `tbl16` 256B 查找、`countScalar`、`buildLineOffsets`、稀有字节对 `indexOf` 与大小写转换，并将编译器行号索引表构建接入 `buildLineOffsets`
     - [x] `ST-3`（`std:hash.rapidhash` 与 SWAR 关键字表）：复用 `SJ-1` 宽乘与小端字读在纯 ZX 实现 `rapidhash` V3 全家桶并在编译器词法前端落地 SWAR `u64` 关键字跳转表
-    - [ ] `ST-4`（`std:float` + `Dragonbox` 最短格式化）：将纯 ZX SWAR `fast_float` 与 `Dragonbox` 接入 `packages/std/src/float.zig`，并与 `std:json`（`SJ-4`）共享数值解析/格式化表格
+    - [x] `ST-4`（`std:float` + `Dragonbox` 最短格式化）：将纯 ZX SWAR `fast_float` 与 `Dragonbox` 接入 `packages/std/src/float.zig`，并与 `std:json`（`SJ-4`）共享数值解析/格式化表格
     - [ ] `ST-5`（`std:rand` 向量化 Xoshiro256++ 与运行时 CPU/FMV 分派）：落地纯值双 4 路 `Xoshiro256++` 批量字节生成，并在 `genz`/RX 打通一次启动只读 CPU 特性探测与多版本分派
     - [ ] `ST-6`（第一批整批回归与不退化验收）：完成 `ST-1..5` 全量单元测试及相对 [run_bench.py](../skills/simd-toolchain-benchmark/scripts/run_bench.py) 基准对比，确保整合进 `zray` 后各算子在已充分优化、无明显继续优化空间的前提下达到同机独立纯 Zig `zsimd` 实测的 **≥ 94%**（允许 **≤ 6% 误差**）且无退化
     - [ ] `ST-7`（Compaction SIMD 词法扫描器）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（借鉴 `Accelerated-Zig-Parser` 64B 并行空白/注释/引号/标识符边界位图与 `@ctz` 向量压缩跳过非 token 区间），再按完整子系统通过 RX/ZX 接入 `compiler` 词法前端

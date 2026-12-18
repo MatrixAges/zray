@@ -1,4 +1,6 @@
-import { decimalPower, eiselLemire, parseF64, scanDigits } from "../number"
+import floatCodec from "std:float/codec"
+
+import { parseF64, scanDigits } from "../number"
 
 export type Input = { raw: u8[], start: u64, limit: u64 }
 
@@ -58,13 +60,13 @@ export default function readNumber(in: Input): Output {
         const places = digits.pos -% digits.fraction
 
         if (n <= 9007199254740991) {
-            const scaled = n.toF64 / decimalPower(places)
+            const scaled = n.toF64 / floatCodec.decimalPower(places)
 
             return negative ? -scaled : scaled
         }
 
         const sign: u64 = negative ? 9223372036854775808 : 0
-        const exact = eiselLemire(n, 342 -% places, sign)
+        const exact = floatCodec.eiselLemire(n, 342 -% places, sign)
 
         if (!exact.isNull) {
             return exact

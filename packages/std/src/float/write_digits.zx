@@ -1,0 +1,156 @@
+import appendTailPairs from "./append_tail_pairs"
+import { digits100 } from "./const"
+
+import type { WriteDigitsInput, WriteDigitsOutput } from "./model"
+
+export type Input = WriteDigitsInput
+
+export type Output = WriteDigitsOutput
+
+export default function writeDigits(in: Input): Output {
+    const s32 = in.s32
+    const digits = digits100.bytes
+
+    if (s32 >= 100000000) {
+        const prod = (s32 * 1441151882) >> 25
+        const head = prod >> 32
+
+        const first =
+            in.out.appendAssumeCapacity(digits[head * 2 + 1]).appendAssumeCapacity('.')
+
+        const out = appendFixedPairs(first, prod & 4294967295, 4)
+
+        return { out, exp_biased: in.exp_biased + 8 }
+    }
+
+    if (s32 >= 1000000) {
+        const prod = (s32 * 281474978) >> 16
+        const head = prod >> 32
+        const next_exp = in.exp_biased + 6 + (head >= 10 ? 1 : 0)
+
+        return emitGroup({
+            out: in.out,
+            prod,
+            limit: 4294,
+            start_step: 1,
+            exp_biased: next_exp
+        })
+    }
+
+    if (s32 >= 10000) {
+        const prod = s32 * 429497
+        const head = prod >> 32
+        const next_exp = in.exp_biased + 4 + (head >= 10 ? 1 : 0)
+
+        return emitGroup({
+            out: in.out,
+            prod,
+            limit: 429496,
+            start_step: 2,
+            exp_biased: next_exp
+        })
+    }
+
+    if (s32 >= 100) {
+        const prod = s32 * 42949673
+        const head = prod >> 32
+        const next_exp = in.exp_biased + 2 + (head >= 10 ? 1 : 0)
+
+        return emitGroup({
+            out: in.out,
+            prod,
+            limit: 42949672,
+            start_step: 3,
+            exp_biased: next_exp
+        })
+    }
+
+    const next_exp = in.exp_biased + (s32 >= 10 ? 1 : 0)
+
+    return {
+        out: appendHeadOnly(in.out, s32),
+        exp_biased: next_exp
+    }
+}
+
+function appendFixedPairs(out: u8[], rem: u64, count: u64): u8[] {
+    const digits = digits100.bytes
+
+    return loop({
+        out,
+        rem,
+        step: 0
+    }, {
+        while: s => s.step < count,
+        next: s => {
+            const prod = s.rem * 100
+            const idx = (prod >> 32) * 2
+
+            s.out =
+                s.out.appendAssumeCapacity(digits[idx]).appendAssumeCapacity(
+                    digits[idx + 1]
+                )
+            s.rem = prod & 4294967295
+            s.step += 1
+        },
+        return: s => s.out
+    })
+}
+
+function appendHeadOnly(out: u8[], head: u64): u8[] {
+    const digits = digits100.bytes
+    const idx = head * 2
+
+    if (head < 10) {
+        return out.appendAssumeCapacity(digits[idx + 1])
+    }
+
+    const first = out.appendAssumeCapacity(digits[idx])
+    const second = digits[idx + 1]
+
+    if (second > '0') {
+        return first.appendAssumeCapacity('.').appendAssumeCapacity(second)
+    }
+
+    return first
+}
+
+function emitGroup(args: {
+    out: u8[],
+    prod: u64,
+    limit: u64,
+    start_step: u64,
+    exp_biased: u64
+}): WriteDigitsOutput {
+    const digits = digits100.bytes
+    const head = args.prod >> 32
+    const rem = args.prod & 4294967295
+
+    if (rem <= args.limit) {
+        return {
+            out: appendHeadOnly(args.out, head),
+            exp_biased: args.exp_biased
+        }
+    }
+
+    const idx = head * 2
+
+    const with_head = match {
+        head < 10 =>
+            args.out.appendAssumeCapacity(digits[idx + 1]).appendAssumeCapacity('.'),
+        _ =>
+            args.out.appendAssumeCapacity(digits[idx]).appendAssumeCapacity(
+                '.'
+            ).appendAssumeCapacity(
+                digits[idx + 1]
+            )
+    }
+
+    const out = appendTailPairs({
+        out: with_head,
+        prod: rem * 100,
+        start_step: args.start_step
+    })
+
+    return { out, exp_biased: args.exp_biased }
+}

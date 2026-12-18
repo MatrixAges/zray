@@ -1,29 +1,41 @@
 const std = @import("std");
 
-pub fn bits(value: f64) u64 {
+pub inline fn bits(value: f64) u64 {
     return @bitCast(value);
 }
 
-pub fn fromBits(value: u64) f64 {
+pub inline fn fromBits(value: u64) f64 {
     return @bitCast(value);
 }
 
-pub fn narrow(value: f64) f32 {
+pub inline fn bits32(value: f32) u32 {
+    return @bitCast(value);
+}
+
+pub inline fn fromBits32(value: u32) f32 {
+    return @bitCast(value);
+}
+
+pub inline fn narrow(value: f64) f32 {
     return @floatCast(value);
 }
 
-pub fn widen(value: f32) f64 {
+pub inline fn widen(value: f32) f64 {
     return value;
 }
 
-pub fn isFinite(value: f64) bool {
+pub inline fn isFinite(value: f64) bool {
     return std.math.isFinite(value);
 }
 
-pub fn parse32(bytes: []const u8) ?f32 {
+pub noinline fn parse32(bytes: []const u8) ?f32 {
+    @branchHint(.cold);
+
     return std.fmt.parseFloat(f32, bytes) catch null;
 }
 
-pub fn parse64(bytes: []const u8) ?f64 {
+pub noinline fn parse64(bytes: []const u8) ?f64 {
+    @branchHint(.cold);
+
     return std.fmt.parseFloat(f64, bytes) catch null;
 }

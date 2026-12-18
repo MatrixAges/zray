@@ -1,0 +1,53 @@
+import floats from "std:float"
+
+import decimalPower from "./decimal_power"
+import scanDecimal from "./scan_decimal"
+
+export type Input = u8[]
+
+export type Output = f32?
+
+export default function parseF32(in: Input): Output {
+    const d = scanDecimal(in)
+
+    if (!d.valid) {
+        return null
+    }
+
+    if (d.mantissa.isZero) {
+        return d.negative ? floats.fromBits32(2147483648) : floats.fromBits32(0)
+    }
+
+    if (!d.truncated) {
+        const exact_sig = d.mantissa <= 16777215
+        const in_fast_range = exact_sig && d.exponent >= -10 && d.exponent <= 10
+
+        if (in_fast_range) {
+            const sig_f32 = d.mantissa.toF64.toF32
+
+            if (d.exponent >= 0) {
+                const idx: u64 = d.exponent.tryU16.orZero
+                const val = sig_f32 * decimalPower(idx).toF32
+
+                return d.negative ? -val : val
+            }
+
+            const neg_idx: u64 = (-d.exponent).tryU16.orZero
+            const val = sig_f32 / decimalPower(neg_idx).toF32
+
+            return d.negative ? -val : val
+        }
+    }
+
+    const fallback = floats.parse32(in)
+
+    if (fallback.isNull) {
+        return null
+    }
+
+    if (!fallback.isFinite || fallback.isZero) {
+        return null
+    }
+
+    return fallback
+}

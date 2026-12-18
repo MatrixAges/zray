@@ -27,14 +27,15 @@ export default function (in: Input): Output {
                 const row: u64 = state.walk_id
                 const node_kind = expressions.kinds[row]
 
-                if (node_kind == ExpressionKind.Field) {
+                if (
+                    node_kind == ExpressionKind.Field ||
+                        node_kind == ExpressionKind.TupleField
+                ) {
                     const owner = expressions.lhs[row]
                     const owner_type: u64 = expressions.types[owner]
 
                     state.grown[owner_type] = true
                     state.walk_id = owner
-                } else if (node_kind == ExpressionKind.TupleField) {
-                    state.walk_id = expressions.lhs[row]
                 } else if (node_kind == ExpressionKind.Scope) {
                     state.walk_id = expressions
                         .extra[

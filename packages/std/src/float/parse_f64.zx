@@ -1,0 +1,61 @@
+import floats from "std:float"
+
+import decimalPower from "./decimal_power"
+import eiselLemire from "./eisel_lemire"
+import scanDecimal from "./scan_decimal"
+
+export type Input = u8[]
+
+export type Output = f64?
+
+export default function parseF64(in: Input): Output {
+    const d = scanDecimal(in)
+
+    if (!d.valid) {
+        return null
+    }
+
+    if (d.mantissa.isZero) {
+        return d.negative ? floats.fromBits(9223372036854775808) : 0.0
+    }
+
+    if (!d.truncated) {
+        if (d.mantissa <= 9007199254740991) {
+            if (d.exponent >= 0 && d.exponent <= 22) {
+                const idx: u64 = d.exponent.tryU16.orZero
+                const val = d.mantissa.toF64 * decimalPower(idx)
+
+                return d.negative ? -val : val
+            }
+
+            if (d.exponent.isNegative && d.exponent >= -22) {
+                const idx: u64 = (-d.exponent).tryU16.orZero
+                const val = d.mantissa.toF64 / decimalPower(idx)
+
+                return d.negative ? -val : val
+            }
+        }
+
+        if (d.exponent >= -342 && d.exponent <= 308) {
+            const q: u64 = (d.exponent + 342).tryU16.orZero
+            const sign_bit: u64 = d.negative ? 9223372036854775808 : 0
+            const fast = eiselLemire([d.mantissa, q, sign_bit])
+
+            if (fast.isNotNull) {
+                return fast
+            }
+        }
+    }
+
+    const fallback = floats.parse64(in)
+
+    if (fallback.isNull) {
+        return null
+    }
+
+    if (!fallback.isFinite || fallback.isZero) {
+        return null
+    }
+
+    return fallback
+}

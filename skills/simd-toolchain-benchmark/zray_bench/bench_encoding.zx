@@ -19,6 +19,8 @@ export default function (in: Input): Output {
     const hex_str = codec.encodeHex(in)
     const raw: u8[] = []
     const wide: u16[] = []
+    const empty_tokens: u8[][] = []
+    const vals: f64[] = []
 
     const set = scan.byteSet([])
 
@@ -30,7 +32,9 @@ export default function (in: Input): Output {
             wide,
             needle: [],
             set,
-            text: ""
+            text: "",
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_b64 decode_1mb",
@@ -39,7 +43,9 @@ export default function (in: Input): Output {
             wide,
             needle: [],
             set,
-            text: b64
+            text: b64,
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_hex hex_encode_1mb",
@@ -48,7 +54,9 @@ export default function (in: Input): Output {
             wide,
             needle: [],
             set,
-            text: ""
+            text: "",
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_hex hex_decode_2mb",
@@ -57,7 +65,9 @@ export default function (in: Input): Output {
             wide,
             needle: [],
             set,
-            text: hex_str
+            text: hex_str,
+            tokens: empty_tokens,
+            vals
         })
     ]
 }

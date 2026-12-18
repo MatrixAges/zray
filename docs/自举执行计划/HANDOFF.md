@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-507.md](waves/wave-507.md)：对照 [plan-507.md](plans/plan-507.md) 完成 `ST-3`——落地纯 ZX 源码标准库 `std:hash`（`rapidhash`/`Micro`/`Nano` 含带种子版本，复用 `mulWide64`/`readU*LeOrZero`）、切换 `StringInterner` 至 `simd.rapidhashNano` 并重构 ZX 词法前端为 `readU64LeOrZero` SWAR 关键字跳转表与按词扫描（清理 27 份旧逐字节转移文件）；空闲隔离实测 `ST-3` 6/6 达同机 `zsimd` **98.06%–178.34%**（`bulk_1mb 80.381 GB/s`，`bulk_64kb 81.411 GB/s`，`swar_keywords_4k 5.462 GB/s`），`test-standard-hash` 含 270 组 Oracle + RX 应用端到端、`test-standard-{bytes-scan,utf,json}` (47/47)、`packages/compiler` 单测、`packages/simd`、`test-arena`、`w507-stage1` `12.42 MB`、`STAGE1_SMOKE=PASS wall=11.25s max_rss=318MB` 与全部静态规则全绿，`todos_self_hosted.md` 已勾选 `[x] ST-3`。
+- [wave-508.md](waves/wave-508.md)：对照 [plan-508.md](plans/plan-508.md) 完成 `ST-4`——落地纯 ZX 源码库 `std:float/codec`（SWAR `fast_float` + `Dragonbox` 最短无错格式化）、删除 `std:json/number` 9 份重复表格统一共享，并从第一性原理修复 `genz` 边界检查保留、纯只读切片 ABI、非分配标量结构体循环 `state_changed_` 省略与元组 `.cap` 传递；空闲隔离实测 `parse_canada_floats` 达 `2.484 GB/s`（**110.94%** vs `zsimd 2.239`）、`format_canada_floats` 达 `2.242 GB/s`（**100.43%** vs `zsimd 2.232`），`test-standard-float`（6,213 Dragonbox + 5,033 `fast_float` Oracle）、`test-standard-json`（448 组）、`test-writable-buffers`、`packages/compiler` 单测、`w508-stage1` `12.43 MB`、`STAGE1_SMOKE=PASS wall=11.29s max_rss=319MB` 与全部静态规则全绿，`todos_self_hosted.md` 已勾选 `[x] ST-4`。
 
 ## Next Queue
 
-1. **立即推进 `ST-4`（新建 `plan-508.md`，[方案](../../zx_simd_toolchain_plan.md) · [基准套件](../../../skills/simd-toolchain-benchmark/SKILL.md)）**：
-    - 将纯 ZX SWAR `fast_float` 与 `Dragonbox` 最短无错浮点格式化接入 `std:float`（`packages/std/src/float/` 替代 `packages/std/src/float.zig` 标量实现，并与 `std:json` `SJ-4` 共享数值解析/格式化表格），补充全套 Oracle 测试并在空闲隔离下达到同机 `zsimd` `>= 94%`；随后依次完成 `ST-5..6`、`ST-7..10` 与 `ST-11..12`。
+1. **立即推进 `ST-5`（新建 `plan-509.md`，[方案](../../zx_simd_toolchain_plan.md) · [基准套件](../../../skills/simd-toolchain-benchmark/SKILL.md)）**：
+    - 落地纯值双 4 路 `Xoshiro256++` 批量字节生成到 `std:rand`，并在 `genz`/RX 打通一次启动只读 CPU 特性探测与多版本分派（FMV），在空闲隔离下达到同机 `zsimd` `>= 94%`；随后完成 `ST-6`、第二批 `ST-7..10` 与第三批 `ST-11..12`。
 2. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

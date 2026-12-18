@@ -1,0 +1,296 @@
+import bytes from "std:bytes"
+
+import type { ScannedDecimal } from "./model"
+
+export type Input = u8[]
+
+export type Output = ScannedDecimal
+
+export default function scanDecimal(in: Input): Output {
+    const len = in.length
+
+    const invalid: ScannedDecimal = {
+        valid: false,
+        negative: false,
+        mantissa: 0,
+        exponent: 0,
+        truncated: false
+    }
+
+    if (len.isZero) {
+        return invalid
+    }
+
+    const negative = in[0] == '-'
+    const start: u64 = negative ? 1 : 0
+
+    if (start >= len) {
+        return invalid
+    }
+
+    const zero_u64: u64 = 0
+    const zero_i64: i64 = 0
+
+    const int_fast = loop({
+        pos: start,
+        mantissa: zero_u64,
+        digits: zero_u64,
+        truncated: false
+    }, {
+        while: s =>
+            s.pos <= len && len - s.pos >= 8 &&
+            isEightDigits(bytes.readU64LeOrZero(in, s.pos)),
+        next: s => {
+            if (s.digits <= 11) {
+                const chunk = parseEightDigits(bytes.readU64LeOrZero(in, s.pos))
+
+                s.mantissa = s.mantissa * 100000000 + chunk
+
+                if (s.mantissa.isNotZero) {
+                    s.digits += 8
+                }
+            } else {
+                s.truncated = true
+                s.digits = 19
+            }
+
+            s.pos += 8
+        },
+        return: s => s
+    })
+
+    const int_tail = loop(int_fast, {
+        while: s => s.pos < len && isDigit(in[s.pos]),
+        next: s => {
+            if (s.digits < 19) {
+                const d: u64 = in[s.pos] -% 48
+
+                s.mantissa = s.mantissa * 10 + d
+
+                if (s.mantissa.isNotZero) {
+                    s.digits += 1
+                }
+            } else {
+                s.truncated = true
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    const int_digits = int_tail.pos - start
+
+    if (int_tail.pos >= len) {
+        if (int_digits.isZero) {
+            return invalid
+        }
+
+        return {
+            valid: true,
+            negative,
+            mantissa: int_tail.mantissa,
+            exponent: 0,
+            truncated: int_tail.truncated
+        }
+    }
+
+    if (in[int_tail.pos] == '.') {
+        const frac_start = int_tail.pos + 1
+
+        const frac_fast = loop({
+            pos: frac_start,
+            mantissa: int_tail.mantissa,
+            digits: int_tail.digits,
+            exponent: zero_i64,
+            truncated: int_tail.truncated
+        }, {
+            while: s =>
+                s.pos <= len && len - s.pos >= 8 &&
+                isEightDigits(bytes.readU64LeOrZero(in, s.pos)),
+            next: s => {
+                if (s.digits <= 11) {
+                    const chunk = parseEightDigits(bytes.readU64LeOrZero(in, s.pos))
+
+                    s.mantissa = s.mantissa * 100000000 + chunk
+
+                    if (s.mantissa.isNotZero) {
+                        s.digits += 8
+                    }
+
+                    s.exponent -= 8
+                } else {
+                    s.truncated = true
+                    s.digits = 19
+                }
+
+                s.pos += 8
+            },
+            return: s => s
+        })
+
+        const can_frac_4 = frac_fast.mantissa.isNotZero && frac_fast.digits <= 15
+        const has_frac_4 = can_frac_4 && frac_fast.pos <= len && len - frac_fast.pos >= 4
+        const frac_word4: u32 = has_frac_4 ? bytes.readU32LeOrZero(in, frac_fast.pos) : 0
+        const frac_chunk4 = tryFourDigits(frac_word4)
+
+        const frac_mid = match {
+            frac_chunk4.isNotNull => {
+                pos: frac_fast.pos + 4,
+                mantissa: frac_fast.mantissa * 10000 + frac_chunk4,
+                digits: frac_fast.digits + 4,
+                exponent: frac_fast.exponent - 4,
+                truncated: frac_fast.truncated
+            },
+            _ => frac_fast
+        }
+
+        const frac_scan = loop(frac_mid, {
+            while: s => s.pos < len && isDigit(in[s.pos]),
+            next: s => {
+                if (s.digits < 19) {
+                    const d: u64 = in[s.pos] -% 48
+
+                    s.mantissa = s.mantissa * 10 + d
+
+                    if (s.mantissa.isNotZero) {
+                        s.digits += 1
+                    }
+
+                    s.exponent -= 1
+                } else {
+                    s.truncated = true
+                }
+
+                s.pos += 1
+            },
+            return: s => s
+        })
+
+        if (int_digits.isZero && frac_scan.pos == frac_start) {
+            return invalid
+        }
+
+        if (frac_scan.pos >= len) {
+            return {
+                valid: true,
+                negative,
+                mantissa: frac_scan.mantissa,
+                exponent: frac_scan.exponent,
+                truncated: frac_scan.truncated
+            }
+        }
+
+        if (in[frac_scan.pos] != 'e' && in[frac_scan.pos] != 'E') {
+            return invalid
+        }
+
+        const exp_val = scanExponent(in, frac_scan.pos + 1)
+
+        if (exp_val.isNull) {
+            return invalid
+        }
+
+        return {
+            valid: true,
+            negative,
+            mantissa: frac_scan.mantissa,
+            exponent: exp_val + frac_scan.exponent,
+            truncated: frac_scan.truncated
+        }
+    }
+
+    if (int_digits.isZero) {
+        return invalid
+    }
+
+    if (in[int_tail.pos] != 'e' && in[int_tail.pos] != 'E') {
+        return invalid
+    }
+
+    const exp_val = scanExponent(in, int_tail.pos + 1)
+
+    if (exp_val.isNull) {
+        return invalid
+    }
+
+    return {
+        valid: true,
+        negative,
+        mantissa: int_tail.mantissa,
+        exponent: exp_val,
+        truncated: int_tail.truncated
+    }
+}
+
+function scanExponent(raw: u8[], exp_start: u64): i64? {
+    const len = raw.length
+
+    if (exp_start >= len) {
+        return null
+    }
+
+    const exp_neg = raw[exp_start] == '-'
+    const exp_pos = (exp_neg || raw[exp_start] == '+') ? exp_start + 1 : exp_start
+
+    if (exp_pos >= len || !isDigit(raw[exp_pos])) {
+        return null
+    }
+
+    const zero_i64: i64 = 0
+
+    const exp_scan = loop({
+        pos: exp_pos,
+        val: zero_i64
+    }, {
+        while: s => s.pos < len && isDigit(raw[s.pos]),
+        next: s => {
+            if (s.val < 100000) {
+                const d: i64 = raw[s.pos] -% 48
+
+                s.val = s.val * 10 + d
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (exp_scan.pos != len) {
+        return null
+    }
+
+    return exp_neg ? -exp_scan.val : exp_scan.val
+}
+
+function isDigit(c: u8): bool {
+    return (c -% 48) <= 9
+}
+
+function isEightDigits(word: u64): bool {
+    const high = word +% 5063812098665367110
+    const low = word -% 3472328296227680304
+
+    return ((high | low) & 9259542123273814144).isZero
+}
+
+function parseEightDigits(word: u64): u64 {
+    const v = ((word & 1085102592571150095) *% 2561) >> 8
+    const v2 = ((v & 71777214294589695) *% 6553601) >> 16
+
+    return ((v2 & 281470681808895) *% 42949672960001) >> 32
+}
+
+function tryFourDigits(word: u32): u64? {
+    const high = word +% 1179010630
+    const low = word -% 808464432
+
+    if (((high | low) & 2155905152).isNotZero) {
+        return null
+    }
+
+    const v = ((word & 252645135) *% 2561) >> 8
+    const out: u64 = ((v & 16711935) *% 6553601) >> 16
+
+    return out
+}

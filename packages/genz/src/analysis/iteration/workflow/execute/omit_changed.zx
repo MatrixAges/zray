@@ -1,0 +1,74 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+import scalar from "core/type_table/scalar"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    same_storage: bool,
+    state_scope: bool,
+    deep: bool,
+    types: Table,
+    referenced: bool[],
+    element_storage: bool[],
+    type_id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.deep) {
+        return false
+    }
+
+    if (in.same_storage && !in.state_scope) {
+        return true
+    }
+
+    if (!in.state_scope) {
+        return false
+    }
+
+    const id: u64 = in.type_id
+
+    if (id < in.referenced.length && in.referenced[id]) {
+        return false
+    }
+
+    if (id >= in.element_storage.length || !in.element_storage[id]) {
+        return false
+    }
+
+    const target = kind(in.types.kinds[id])
+
+    if (target != Kind.Object && target != Kind.Tuple) {
+        return false
+    }
+
+    const children =
+        target == Kind.Object ? in.types.field_types : in.types.children
+
+    const first: u64 = in.types.first[id]
+    const end = first + in.types.second[id]
+
+    if (end > children.length) {
+        return false
+    }
+
+    return loop({
+        index: first,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < end,
+        next: state => {
+            state.valid = scalar({
+                kinds: in.types.kinds,
+                first: in.types.first,
+                type_id: children[state.index]
+            })
+
+            state.index += 1
+        },
+        return: state => state.valid
+    })
+}

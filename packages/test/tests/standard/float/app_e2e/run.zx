@@ -1,0 +1,48 @@
+import floatCodec from "std:float/codec"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const ok64 = roundTrip64(in.bytes)
+    const ok32 = roundTrip32("-123.45679".bytes)
+    const in32 = floatCodec.parseF32(in.bytes)
+    const extra32 = in32.isNull || roundTrip32(in.bytes)
+
+    return ok64 && ok32 && extra32
+}
+
+function roundTrip64(bytes: u8[]): bool {
+    const parsed = floatCodec.parseF64(bytes)
+
+    if (parsed.isNull) {
+        return false
+    }
+
+    const formatted = floatCodec.formatF64(parsed)
+    const reparsed = floatCodec.parseF64(formatted.bytes)
+
+    if (reparsed.isNull) {
+        return false
+    }
+
+    return parsed.bits == reparsed.bits
+}
+
+function roundTrip32(bytes: u8[]): bool {
+    const parsed = floatCodec.parseF32(bytes)
+
+    if (parsed.isNull) {
+        return false
+    }
+
+    const formatted = floatCodec.formatF32(parsed)
+    const reparsed = floatCodec.parseF32(formatted.bytes)
+
+    if (reparsed.isNull) {
+        return false
+    }
+
+    return parsed.bits == reparsed.bits
+}

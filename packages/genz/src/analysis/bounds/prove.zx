@@ -227,12 +227,14 @@ export default function (in: Input): Output {
                         facts: s.facts,
                         frame: top
                     })
-                } else if (s.facts.length > top.a) {
-                    s.facts = s.facts.pop().value
-                    s.frames = s.frames.push(top).value
-                } else if (s.aliases.length > top.b) {
-                    s.aliases = s.aliases.pop().value
-                    s.frames = s.frames.push(top).value
+                } else if (top.kind == FrameKind.RestoreCheckpoint) {
+                    if (s.facts.length > top.a) {
+                        s.facts = s.facts.pop().value
+                        s.frames = s.frames.push(top).value
+                    } else if (s.aliases.length > top.b) {
+                        s.aliases = s.aliases.pop().value
+                        s.frames = s.frames.push(top).value
+                    }
                 }
             }
         },

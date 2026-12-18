@@ -1,0 +1,49 @@
+# Plan 508 (`ST-4`): Pure ZX `std:float/codec` (`fast_float` + `Dragonbox`) & Shared `std:json` Tables
+
+- **Target Todo**: `ST-4` in [docs/todos_self_hosted.md](../../todos_self_hosted.md)
+- **Pinned `STAGE0`**: `/Users/xwd/Documents/MatrixAges/zxc/.zig-cache/verification-tmp/w500-stage3/bin/zxc-bootstrap` (`12.20 MB`)
+- **Design Constraint**: Zero `memory.write*` / `mutable_opaque` / `zig:*` escape hatches; pure ZX `fast_float` & `Dragonbox` with shared Eisel-Lemire/decimal-power tables across `std:float/codec` and `std:json` (deleting duplicated `std:json/number` tables); bit-exact parity across all 6,213 `dragonbox_oracle.txt` rows and 5,033 `fast_float_oracle.txt` rows; isolated same-machine `>= 94.0%` throughput parity (`<= 6%` tolerance) on `parse_canada_floats` and `format_canada_floats`.
+
+## Parallel Tracks (`invoke_subagent`, `TypeName="self"`, `Workspace="inherit"`, NO `zig build` in subagents)
+
+### Track A (`--owns packages/std/src/float --owns packages/std/interfaces/float.d.zx --owns packages/std/src/float.zig --owns packages/std/modules.json`)
+
+- [x] Add `bits32(f32): u32` and `fromBits32(u32): f32` to `packages/std/interfaces/float.d.zx` and `packages/std/src/float.zig` (marking fast float intrinsics `pub inline fn`).
+- [x] Register `"std:float/codec"` (`kind: "source"`, `root: "src/float"`, `entry: "src/float/index.zx"`) in `packages/std/modules.json`.
+- [x] Implement pure ZX `packages/std/src/float/` (`model.zx`, `decimal_power.zx`, `power_words_0..4.zx`, `power_of_five.zx`, `eisel_lemire.zx`, `eisel_lemire_slow.zx`, `scan_decimal.zx`, `parse_f64.zx`, `parse_f32.zx`, `dbox64_words_0..4.zx`, `dbox64_cache.zx`, `dbox32_cache.zx`, `dragonbox64_core.zx`, `dragonbox32_core.zx`, `to_decimal64.zx`, `to_decimal32.zx`, `write_digits.zx`, `append_f64.zx`, `append_f32.zx`, `format_f64.zx`, `format_f32.zx`, `index.zx`).
+
+### Track B (`--owns packages/std/src/json`)
+
+- [x] Delete the 9 duplicated Eisel-Lemire/table files in `packages/std/src/json/number/` (`decimal_power.zx`, `eisel_lemire.zx`, `eisel_lemire_slow.zx`, `tables.zx`, `power_words_0..4.zx`).
+- [x] Update `packages/std/src/json/number/{convert_decimal.zx,parse_f64.zx,parse_tape.zx,index.zx}` and `packages/std/src/json/{tape/read_number.zx,value/read_number.zx}` to share `decimalPower` and `eiselLemire` directly from `"std:float/codec"`.
+
+### Track C (`--owns packages/test/build/standard_float.zig --owns packages/test/tests/standard/float --owns packages/test/build.zig --owns skills/simd-toolchain-benchmark`)
+
+- [x] Create `packages/test/build/standard_float.zig`, wire `test-standard-float` in `packages/test/build.zig`, and add `packages/test/tests/standard/float/` (`compile.zig`, `fixtures/program.zx`, `execution_test.zig`, `app_e2e/{main.rx,run.zx}`) testing edge cases, round-trips, zero-alloc parsing, OOM-safe formatting, embedded golden vectors, 6,213 Dragonbox oracle rows, and 5,033 `fast_float` oracle rows.
+- [x] Extend `skills/simd-toolchain-benchmark/zray_bench/` (`bench_float.zx`, `load.zx`, `measure.zx`, `main.rx`, `report.zx`) and `scripts/run_bench.py` (`ZRAY_RE`, `ZRAY_ROWS`, `supported`) for isolated `parse_canada_floats` and `format_canada_floats` parity benchmarking.
+
+## Serial `genz` First-Principles Fix, Build, Verification & Closeout (Main Agent)
+
+- [x] Fix `packages/genz` global `Kind.Tuple` boxing bug (`native_tuples.zx` / `select.rx` / `value_tuple.zx` / `layout_tuple.zx` / `tuple.zx` / `grown_table.zx`) so multi-parameter private ZX helpers preserve `val_*` `.cap` even when sharing a tuple shape with external native calls, and add regression test in `packages/test/tests/expressions/sj3_stage1_pilot/compiler_test.zig`.
+- [x] Kill all 3 subagents upon completion; build `packages/cli` (`ReleaseSafe`, `STAGE0=w500-stage3`, `ZXC_RESIDENT_GENERATOR=0`) and verify format/lint.
+- [x] Run `packages/compiler` tests and `packages/test` `test-standard-float test-standard-json test-writable-buffers` (`-Doptimize=ReleaseSafe`).
+- [x] Optimize `parse_canada_floats` Round 1 (`0.526 GB/s` -> `1.608 GB/s`, `73.88%` vs `zsimd 2.177 GB/s`; `format_canada_floats = 2.257 GB/s`, `102.89%`):
+    - [x] Track 1 (`float.zig`, `decimal_power.zx`, `power_words_0..4.zx`, `eisel_lemire.zx`): mark `parse32`/`parse64` `noinline` + `@branchHint(.cold)` in `float.zig`; guard `values.length` in `decimal_power.zx` and `power_words_0..4.zx` so table lookups and `eiselLemire`/`parseF64` are infallible (`error{}`); call `powerWords2((q - 262) * 2)` directly in `eisel_lemire.zx`.
+    - [x] Track 2 (`model.zx`, `scan_decimal.zx`, `measure.zx`): remove `DigitScan`/`scanDigits`, flatten integer & single-load 8/4-digit SWAR + scalar tail loops in `scanDecimal`, and add `s.idx < data.ends.length` guard in `measure.zx:parseCanadaFloats`.
+- [x] Optimize `parse_canada_floats` Round 2 (`state_changed_` eliminated in `scanDecimal`/`parseF64`; `parse_canada_floats = 1.495 GB/s`, `66.56%` vs `zsimd 2.246 GB/s`; `format_canada_floats = 2.211 GB/s`, `103.60%` — regressed due to 4-digit SWAR + `frac_exp` saturation + register spills):
+    - [x] Track 1 (`packages/genz` `body.rx`, `guard.zx`, `compiler_test.zig`): eliminate redundant `state_changed_` + `if (...) state else operand` struct selection on flat unchanged-initial `GuardState`/`GuardConstruct` loops (restoring LLVM SROA across chained `loop` expressions), plus regression test.
+    - [x] Track 2 (`scan_decimal.zx`, `eisel_lemire.zx`): replace nested 8/4-digit `done` loop peeling in `scan_decimal.zx` with a compact 8-digit SWAR loop + single non-looping 4-digit check + scalar tail, and construct `[mantissa_in, q, sign_bit]` inside cold `eiselLemireSlow` branches in `eisel_lemire.zx`.
+- [x] Optimize `parse_canada_floats` Round 3 (`1.495 GB/s` -> `1.682 GB/s`, `75.28%` vs `zsimd 2.235 GB/s`; `format_canada_floats = 2.256 GB/s`, `103.33%`):
+    - [x] Track 1 (`scan_decimal.zx`, `parse_f64.zx`): remove 4-digit SWAR and `frac_exp` saturation, guard `int_fast` behind `has_int_8`, move `scanExponent` into cold helper, use signed `exponent: i64` inline in dot path, and nest both Clinger paths under a single `d.mantissa <= 9007199254740991` check in `parse_f64.zx`.
+    - [x] Track 2 (`packages/test/tests/expressions/sj3_stage1_pilot/compiler_test.zig`): assert `pub fn executeState(` has zero `state_changed_` (targeting the `state_active == true` path used by `scanDecimal`/`callValue`).
+- [x] Optimize `parse_canada_floats` Round 4 (`1.636 GB/s`, `73.07%` vs `zsimd 2.239 GB/s`; `format_canada_floats = 2.210 GB/s`, `100.50%` — `scanDecimal` `IndexOutOfBounds = 0`, `parseF64` uses register `[]const u8` ABI, and `parseF64` + `eiselLemire` inlined into 8-insn outer loop, exposing `executeIn` `state_changed_` stack spills):
+    - [x] Track 1 (`packages/genz/src/analysis/bounds/prove.zx`, `packages/genz/src/analysis/facts/collect.rx`, `packages/genz/src/analysis/value/summary.zx`): guarded `RestoreCheckpoint` in `prove.zx` so empty `BlockStmt` frames (`top.a == top.b`) do not truncate `s.facts`/`s.aliases`; threaded `grows` into `value/summary.zx` so pure non-growing flat-list-to-scalar functions keep regular `[]const T` slice ABI instead of 24B `zx.Slice(T)` `callValue`.
+    - [x] Track 2 (`packages/test/tests/expressions/sj3_stage1_pilot/compiler_test.zig`): added regression tests for early-exit branch length alias bounds elimination and read-only flat-slice-to-scalar slice ABI.
+    - [x] Track 3 (`skills/simd-toolchain-benchmark/zray_bench/{load,measure,bench_float,bench_bytes,bench_encoding,bench_hash,bench_utf}.zx`): pre-sliced `canada_tokens: u8[][]` during load and iterate `tokens[s.idx]` in `parseCanadaFloats` (matching `zsimd`).
+- [x] Optimize `parse_canada_floats` Round 5 (`1.636 GB/s` -> `1.973 GB/s`, `88.29%` vs `zsimd 2.235 GB/s`; `format_canada_floats = 2.212 GB/s`, `103.78%`; `scanDecimal` `state_changed_ = 0` & `IndexOutOfBounds = 0` in both `executeIn` and `executeState`):
+    - [x] Track 1 (`packages/genz/src/analysis/iteration/workflow/execute/omit_changed.zx`, `packages/genz/src/analysis/iteration/workflow/execute/body.rx`): add `omit_changed.zx` and branch on `$ctx.omit_changed` in `body.rx` so `state_scope && !deep` loops over non-referenced, `element_storage` scalar products (`Kind.Object`/`Kind.Tuple` with all-scalar fields) omit redundant `state_changed_` trackers in `executeIn`, restoring LLVM SROA across chained loops.
+    - [x] Track 2 (`packages/test/tests/expressions/sj3_stage1_pilot/compiler_test.zig`): strengthen scalar-struct loop regression test to assert `state_changed_` is absent across the entire generated source (both `executeIn` and `executeState`).
+- [x] Optimize `parse_canada_floats` Round 6 (`scan_decimal.zx` cleanup + 4-digit fractional SWAR tail -> `2.484 GB/s`, `110.94%` vs `zsimd 2.239 GB/s`; `format_canada_floats = 2.242 GB/s`, `100.43%` vs `zsimd 2.232 GB/s`):
+    - [x] Remove obsolete `has_int_8`/`match` wrapper, switch `pos + 8 <= len` to `s.pos <= len && len - s.pos >= 8` (matching `bytes/reader.zig:55`), switch `-'0'` to wrapping `-% 48`, and add non-looping 4-digit SWAR tail `tryFourDigits` via `bytes.readU32LeOrZero` after `frac_fast`.
+- [x] Build `/tmp/zray_toolchain_bench` (`ReleaseFast`) and run isolated `run_bench.py --bench-only --only-group float --zray-bin /tmp/zray_toolchain_bench --pause 8.0 --assert-no-regression`; verify both float rows achieve `>= 94.0%` without regression (`parse_canada_floats 110.94%`, `format_canada_floats 100.43%`).
+- [x] Build `w508-stage1` (`12.43 MB <= 13.00 MB`), run `smoke_stage1.py` (`STAGE1_SMOKE=PASS`, `wall=11.29s`, `max_rss=319MB`), cross-compile `x86_64_v3`, run `format:zray:check`, `zxc lint` (27/27), `test:rules` (`53/53`), `check_repo_rules.py` (`REPO_RULES=PASS`), `audit_wave.py --diagnosis-gate --check-serve`, `git diff --check`, update docs, commit, and push to `origin/master`.

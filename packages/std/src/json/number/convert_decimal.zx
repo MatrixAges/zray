@@ -1,6 +1,5 @@
 import floats from "std:float"
-
-import eiselLemire from "./eisel_lemire"
+import floatCodec from "std:float/codec"
 
 export type Input = {
     raw: u8[],
@@ -24,7 +23,7 @@ export default function (in: Input): Output {
     }
 
     const bits: u64 = in.negative ? 9223372036854775808 : 0
-    const result = eiselLemire(in.magnitude, in.power, bits)
+    const result = floatCodec.eiselLemire(in.magnitude, in.power, bits)
 
     if (result.isNull) {
         return fallback(in.raw, in.start, in.next)

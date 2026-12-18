@@ -15,7 +15,12 @@ export default function (in: Input): Output {
     const [request, completion] = in
     const { writer, changed_name } = request
 
-    if (completion == Completion.Prepared || completion == Completion.State) {
+    const skip =
+        completion == Completion.Prepared ||
+        completion == Completion.State ||
+        changed_name.isEmpty
+
+    if (skip) {
         return null
     }
 

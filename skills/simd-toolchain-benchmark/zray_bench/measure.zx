@@ -1,5 +1,6 @@
 import scan from "std:bytes/scan"
 import codec from "std:encoding/codec"
+import floatCodec from "std:float/codec"
 import hash from "std:hash"
 import clock from "std:time"
 import utf from "std:utf"
@@ -32,7 +33,9 @@ export enum Op {
     HashShort16,
     HashShort32,
     HashBulk,
-    SwarKeywords
+    SwarKeywords,
+    ParseCanadaFloats,
+    FormatCanadaFloats
 }
 
 export type Input = {
@@ -42,7 +45,9 @@ export type Input = {
     wide: u16[],
     needle: u8[],
     set: ByteSet,
-    text: string
+    text: string,
+    tokens: u8[][],
+    vals: f64[]
 }
 
 export type Output = {
@@ -163,6 +168,8 @@ function evalOp(data: Input): u64 {
         Op.HashShort16 => hashShort(data.raw, 16),
         Op.HashShort32 => hashShort(data.raw, 32),
         Op.HashBulk => hash.rapidhash(data.raw),
+        Op.ParseCanadaFloats => parseCanadaFloats(data.tokens),
+        Op.FormatCanadaFloats => formatCanadaFloats(data.vals),
         _ => evalKeywords(data.raw, data.needle)
     }
 }
@@ -221,6 +228,35 @@ function hashShort(raw: u8[], stride: u64): u64 {
             s.idx += 1
         },
         return: s => s.acc
+    })
+}
+
+function parseCanadaFloats(tokens: u8[][]): u64 {
+    return loop({ idx: 0, acc: 0 }, {
+        while: s => s.idx < tokens.length,
+        next: s => {
+            const parsed = floatCodec.parseF64(tokens[s.idx]).orZero
+
+            s.acc = s.acc ^ parsed.bits
+            s.idx += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function formatCanadaFloats(vals: f64[]): u64 {
+    const buf: u8[] = Array.withCapacity(64)
+
+    return loop({ idx: 0, total: 0, buf }, {
+        while: s => s.idx < vals.length,
+        next: s => {
+            const next_buf = floatCodec.appendF64({ out: s.buf, value: vals[s.idx] })
+
+            s.total += next_buf.length
+            s.buf = next_buf.assumeCapacitySlice(0)
+            s.idx += 1
+        },
+        return: s => s.total
     })
 }
 

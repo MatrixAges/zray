@@ -1,0 +1,80 @@
+import floats from "std:float"
+import integer from "std:integer"
+
+import powerOfFive from "./power_of_five"
+
+import type { Wide128 } from "./model"
+
+export type Input = [u64, u64, u64]
+
+export type Output = f64?
+
+export default function eiselLemireSlow(in: Input): Output {
+    const mantissa_in = in[0]
+    const q = in[1]
+    const sign_bit = in[2]
+
+    if (mantissa_in.isZero || q > 650) {
+        return null
+    }
+
+    const lz: u64 = mantissa_in.leadingZeros
+    const shifted_in = mantissa_in << lz
+    const idx = q * 2
+    const p1 = integer.mulWide64(shifted_in, powerOfFive(idx))
+
+    const adjusted = refineProduct(shifted_in, idx, p1)
+
+    if (adjusted.isNull) {
+        return null
+    }
+
+    const upper = adjusted.hi
+    const lower = adjusted.lo
+    const upperbit = upper >> 63
+    const shift = upperbit + 9
+    const mantissa_raw = upper >> shift
+    const biased_base = ((217706 * q + 58980) >> 16) + 78
+    const biased = biased_base - lz - (1 ^ upperbit)
+
+    if (biased <= 128) {
+        return null
+    }
+
+    const tie_range = (
+        - lower <= 1
+        - and q >= 338
+        - and q <= 365
+        - and (mantissa_raw & 3) == 1
+    )
+
+    const tie_exact = tie_range && (mantissa_raw << shift) == upper
+    const mantissa = tie_exact ? (mantissa_raw & 18446744073709551614) : mantissa_raw
+    const rounded = (mantissa + (mantissa & 1)) >> 1
+    const carry_up = rounded >= 9007199254740992
+    const final_mantissa = (carry_up ? 4503599627370496 : rounded) & 4503599627370495
+    const real_exp = (carry_up ? biased + 1 : biased) - 128
+
+    if (real_exp > 2046) {
+        return null
+    }
+
+    return floats.fromBits(final_mantissa | (real_exp << 52) | sign_bit)
+}
+
+function refineProduct(shifted_in: u64, idx: u64, p1: Wide128): Wide128? {
+    if ((p1.hi & 511) != 511) {
+        return p1
+    }
+
+    const p2 = integer.mulWide64(shifted_in, powerOfFive(idx + 1))
+    const sum_low = p1.lo +% p2.hi
+    const carry: u64 = sum_low < p1.lo ? 1 : 0
+    const hi = p1.hi +% carry
+
+    if (sum_low == 18446744073709551615 && (hi & 511) == 511) {
+        return null
+    }
+
+    return { hi, lo: sum_low }
+}

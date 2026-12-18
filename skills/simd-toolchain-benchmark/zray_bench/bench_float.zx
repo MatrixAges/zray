@@ -1,0 +1,52 @@
+import scan from "std:bytes/scan"
+
+import measure from "./measure"
+import { Op } from "./measure"
+
+import type { Output as Dataset } from "./load"
+import type { Output as Timing } from "./measure"
+
+export type Input = Dataset
+
+export type Output = Timing[]
+
+export default function (in: Input): Output {
+    if (in.canada_floats.isEmpty) {
+        return []
+    }
+
+    const empty_raw: u8[] = []
+    const empty_wide: u16[] = []
+    const empty_tokens: u8[][] = []
+    const empty_f64: f64[] = []
+    const set = scan.byteSet([])
+
+    const parse_row = measure({
+        label: "zray_float parse_canada_floats",
+        op: Op.ParseCanadaFloats,
+        raw: in.can.bytes,
+        wide: empty_wide,
+        needle: empty_raw,
+        set,
+        text: "",
+        tokens: in.canada_tokens,
+        vals: empty_f64
+    })
+
+    const format_row = measure({
+        label: "zray_dbox format_canada_floats",
+        op: Op.FormatCanadaFloats,
+        raw: empty_raw,
+        wide: empty_wide,
+        needle: empty_raw,
+        set,
+        text: "",
+        tokens: empty_tokens,
+        vals: in.canada_floats
+    })
+
+    return [
+        { ...parse_row, size: in.canada_tok_bytes },
+        { ...format_row, size: in.canada_tok_bytes }
+    ]
+}

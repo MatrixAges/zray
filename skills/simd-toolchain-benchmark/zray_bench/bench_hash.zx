@@ -17,6 +17,8 @@ export default function (in: Input): Output {
 
     const short_buf = in.hash_buf.slice(0, 65536)
     const empty_wide: u16[] = []
+    const empty_tokens: u8[][] = []
+    const vals: f64[] = []
     const set = scan.byteSet([])
 
     const kw_row = measure({
@@ -26,7 +28,9 @@ export default function (in: Input): Output {
         wide: empty_wide,
         needle: in.kw_lens,
         set,
-        text: ""
+        text: "",
+        tokens: empty_tokens,
+        vals
     })
 
     return [
@@ -37,7 +41,9 @@ export default function (in: Input): Output {
             wide: empty_wide,
             needle: [],
             set,
-            text: ""
+            text: "",
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_hash short_16B",
@@ -46,7 +52,9 @@ export default function (in: Input): Output {
             wide: empty_wide,
             needle: [],
             set,
-            text: ""
+            text: "",
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_hash short_32B",
@@ -55,7 +63,9 @@ export default function (in: Input): Output {
             wide: empty_wide,
             needle: [],
             set,
-            text: ""
+            text: "",
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_hash bulk_64kb",
@@ -64,7 +74,9 @@ export default function (in: Input): Output {
             wide: empty_wide,
             needle: [],
             set,
-            text: ""
+            text: "",
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_hash bulk_1mb",
@@ -73,7 +85,9 @@ export default function (in: Input): Output {
             wide: empty_wide,
             needle: [],
             set,
-            text: ""
+            text: "",
+            tokens: empty_tokens,
+            vals
         }),
         { ...kw_row, size: in.kw_bytes }
     ]

@@ -1,0 +1,31 @@
+import dragonbox32Core from "./dragonbox32_core"
+
+import type { Decimal32 } from "./model"
+
+export type Input = f32
+
+export type Output = Decimal32
+
+export default function toDecimal32(in: Input): Output {
+    const bits = in.bits
+    const exp_bits: u64 = (bits >> 23) & 255
+    const sig_bits: u32 = bits & 8388607
+    const is_zero = exp_bits.isZero && sig_bits.isZero
+
+    if (exp_bits == 255 || is_zero) {
+        return { significand: 0, exponent: 0 }
+    }
+
+    const core = dragonbox32Core({
+        two_fc: sig_bits << 1,
+        exp_bits,
+        even_sig: (sig_bits & 1).isZero
+    })
+
+    const exp_i32: i32 = core.exp_biased.tryU16.orZero
+
+    return {
+        significand: core.significand,
+        exponent: exp_i32 - 512
+    }
+}

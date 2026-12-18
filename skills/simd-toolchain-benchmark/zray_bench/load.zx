@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import floatCodec from "std:float/codec"
 import fs from "std:fs"
 import process from "std:process"
 import strings from "std:string"
@@ -14,7 +15,10 @@ export type Output = {
     hash_buf: u8[],
     kw_buf: u8[],
     kw_lens: u8[],
-    kw_bytes: u64
+    kw_bytes: u64,
+    canada_tokens: u8[][],
+    canada_tok_bytes: u64,
+    canada_floats: f64[]
 }
 
 export default function (in: Input): Output {
@@ -31,12 +35,14 @@ export default function (in: Input): Output {
     const scan = group == "all" || group == "bytes"
     const encoding = group == "all" || group == "encoding"
     const hash = group == "all" || group == "hash"
+    const float_group = group == "all" || group == "float"
 
     const valid = (
         - utf
         - or scan
         - or encoding
         - or hash
+        - or float_group
     )
 
     if (!valid) {
@@ -44,6 +50,8 @@ export default function (in: Input): Output {
     }
 
     const empty: u8[] = []
+    const empty_tokens: u8[][] = []
+    const empty_floats: f64[] = []
 
     const twitter = { path: `${dir}/twitter.json`, max_bytes: 33554432 }
     const gsoc_file = { path: `${dir}/gsoc-2018.json`, max_bytes: 33554432 }
@@ -51,9 +59,17 @@ export default function (in: Input): Output {
 
     const tw = utf || scan ? fs.readText(twitter) : ""
     const gsoc = scan ? fs.readText(gsoc_file) : ""
-    const can = utf ? fs.readText(canada) : ""
+    const can = utf || float_group ? fs.readText(canada) : ""
     const empty_kw = { buf: empty, lens: empty, total_bytes: 0 }
     const kw = hash ? makeKeywords(4096) : empty_kw
+
+    const empty_canada = {
+        tokens: empty_tokens,
+        tok_bytes: 0,
+        floats: empty_floats
+    }
+
+    const canada_data = float_group ? extractCanadaFloats(can.bytes) : empty_canada
 
     return {
         tw,
@@ -64,7 +80,90 @@ export default function (in: Input): Output {
         hash_buf: hash ? splitMix64(12379813738877118345) : empty,
         kw_buf: kw.buf,
         kw_lens: kw.lens,
-        kw_bytes: kw.total_bytes
+        kw_bytes: kw.total_bytes,
+        canada_tokens: canada_data.tokens,
+        canada_tok_bytes: canada_data.tok_bytes,
+        canada_floats: canada_data.floats
+    }
+}
+
+function isFloatStart(ch: u8): bool {
+    if (ch == '-') {
+        return true
+    }
+
+    return ch >= '0' && ch <= '9'
+}
+
+function isFloatBody(ch: u8): bool {
+    if (ch >= '0' && ch <= '9') {
+        return true
+    }
+
+    return match ch {
+        '-' => true,
+        '+' => true,
+        '.' => true,
+        'e' => true,
+        'E' => true,
+        _ => false
+    }
+}
+
+function scanFloatEnd(raw: u8[], start: u64): u64 {
+    return loop(start, {
+        while: pos => pos < raw.length && isFloatBody(raw[pos]),
+        next: pos => {
+            pos += 1
+        }
+    })
+}
+
+function extractCanadaFloats(raw: u8[]): {
+    tokens: u8[][],
+    tok_bytes: u64,
+    floats: f64[]
+} {
+    const tokens: u8[][] = Array.withCapacity(131072)
+    const vals: f64[] = Array.withCapacity(131072)
+
+    const built = loop({
+        pos: 0,
+        tok_bytes: 0,
+        bad: false,
+        tokens,
+        vals
+    }, {
+        while: s => !s.bad && s.pos < raw.length,
+        next: s => {
+            if (isFloatStart(raw[s.pos])) {
+                const start = s.pos
+                const end = scanFloatEnd(raw, start)
+                const tok = raw.slice(start, end)
+                const parsed = floatCodec.parseF64(tok)
+
+                if (parsed.isNull) {
+                    s.bad = true
+                } else {
+                    s.tokens = s.tokens.push(tok).value
+                    s.vals = s.vals.push(parsed).value
+                    s.tok_bytes += end - start
+                    s.pos = end
+                }
+            } else {
+                s.pos += 1
+            }
+        }
+    })
+
+    if (built.bad) {
+        throw error.InvalidFloat
+    }
+
+    return {
+        tokens: built.tokens,
+        tok_bytes: built.tok_bytes,
+        floats: built.vals
     }
 }
 

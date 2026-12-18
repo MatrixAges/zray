@@ -1,0 +1,149 @@
+import integer from "std:integer"
+
+import dbox64Cache from "./dbox64_cache"
+
+import type { Core64Input, CoreDecimal, Fallthrough64, Wide128 } from "./model"
+
+export type Input = Core64Input
+
+export type Output = CoreDecimal
+
+export default function dragonbox64Core(in: Input): Output {
+    const exp_nz = in.exp_bits.isNotZero
+    const bin_exp_b: u64 = exp_nz ? in.exp_bits + 973 : 974
+
+    if (exp_nz && in.two_fc.isZero) {
+        return shorterInterval(bin_exp_b)
+    }
+
+    const two_fc = exp_nz ? (in.two_fc | 9007199254740992) : in.two_fc
+    const minus_k_b = ((bin_exp_b * 315653 + 514048) >> 20) - 107
+    const k_b = 1024 - minus_k_b
+    const cache = dbox64Cache(k_b - 220)
+    const beta = bin_exp_b + ((k_b * 1741647 + 90624) >> 19) - 3749
+    const deltai = cache.hi >> (63 - beta)
+    const z_res = umul192Upper128((two_fc | 1) << beta, cache)
+    const sig0 = z_res.hi / 1000
+    const r0 = z_res.hi - 1000 * sig0
+    const z_is_int = z_res.lo.isZero
+
+    const step = resolveFirst64({
+        sig0,
+        r0,
+        deltai,
+        z_is_int,
+        even_sig: in.even_sig,
+        two_fc,
+        beta,
+        cache
+    })
+
+    if (step.done) {
+        return { significand: step.sig, exp_biased: minus_k_b + 3 }
+    }
+
+    const sig_ten = step.sig * 10
+    const dist0 = step.r + 50 - (deltai / 2)
+    const approx_y_parity = ((dist0 ^ 50) & 1).isNotZero
+    const prod = dist0 * 656
+    const divisible = (prod & 65535) < 656
+    const sig_next = sig_ten + (prod >> 16)
+
+    if (divisible) {
+        const y_res = umul192Lower128(two_fc, cache)
+        const y_parity = ((y_res.hi >> (64 - beta)) & 1).isNotZero
+        const y_is_int = ((y_res.hi << beta) | (y_res.lo >> (64 - beta))).isZero
+
+        const round_down =
+            y_parity != approx_y_parity || ((sig_next & 1).isNotZero && y_is_int)
+
+        if (round_down) {
+            return { significand: sig_next - 1, exp_biased: minus_k_b + 2 }
+        }
+    }
+
+    return { significand: sig_next, exp_biased: minus_k_b + 2 }
+}
+
+function shorterInterval(bin_exp_b: u64): CoreDecimal {
+    const minus_k_b = ((bin_exp_b * 631305 + 768481) >> 21) - 105
+    const k_b = 1024 - minus_k_b
+    const beta = bin_exp_b + ((k_b * 1741647 + 90624) >> 19) - 3749
+    const cache = dbox64Cache(k_b - 220)
+    const shift = 11 - beta
+    const xi_raw = (cache.hi - (cache.hi >> 54)) >> shift
+    const zi_raw = (cache.hi + (cache.hi >> 53)) >> shift
+    const right_int = bin_exp_b >= 2048 && bin_exp_b <= 2051
+    const left_int = bin_exp_b >= 2050 && bin_exp_b <= 2104
+    const zi = right_int ? zi_raw : zi_raw - 1
+    const xi = left_int ? xi_raw : xi_raw + 1
+    const sig0 = integer.mulWide64(zi, 1844674407370955162).hi
+
+    if (sig0 * 10 >= xi) {
+        return { significand: sig0, exp_biased: minus_k_b + 1 }
+    }
+
+    const sig1 = ((cache.hi >> (10 - beta)) + 1) / 2
+    const tie_band = bin_exp_b >= 1971 && bin_exp_b <= 1994
+
+    if ((sig1 & 1).isNotZero && tie_band) {
+        return { significand: sig1 - 1, exp_biased: minus_k_b }
+    }
+
+    if (sig1 < xi) {
+        return { significand: sig1 + 1, exp_biased: minus_k_b }
+    }
+
+    return { significand: sig1, exp_biased: minus_k_b }
+}
+
+function resolveFirst64(args: {
+    sig0: u64,
+    r0: u64,
+    deltai: u64,
+    z_is_int: bool,
+    even_sig: bool,
+    two_fc: u64,
+    beta: u64,
+    cache: Wide128
+}): Fallthrough64 {
+    if (args.r0 < args.deltai) {
+        const exact_zero = args.r0.isZero && args.z_is_int && !args.even_sig
+
+        if (exact_zero) {
+            return { done: false, sig: args.sig0 - 1, r: 1000 }
+        }
+
+        return { done: true, sig: args.sig0, r: args.r0 }
+    }
+
+    if (args.r0 > args.deltai) {
+        return { done: false, sig: args.sig0, r: args.r0 }
+    }
+
+    const x_res = umul192Lower128(args.two_fc - 1, args.cache)
+    const x_parity = ((x_res.hi >> (64 - args.beta)) & 1).isNotZero
+    const x_is_int = ((x_res.hi << args.beta) | (x_res.lo >> (64 - args.beta))).isZero
+    const keep_first = x_parity || (x_is_int && args.even_sig)
+
+    if (keep_first) {
+        return { done: true, sig: args.sig0, r: args.r0 }
+    }
+
+    return { done: false, sig: args.sig0, r: args.r0 }
+}
+
+function umul192Upper128(u: u64, cache: Wide128): Wide128 {
+    const high = integer.mulWide64(u, cache.hi)
+    const low = integer.mulWide64(u, cache.lo)
+    const lo = high.lo +% low.hi
+    const carry: u64 = lo < high.lo ? 1 : 0
+
+    return { hi: high.hi +% carry, lo }
+}
+
+function umul192Lower128(two_f: u64, cache: Wide128): Wide128 {
+    const hl = integer.mulWide64(two_f, cache.lo)
+
+    return { hi: (two_f *% cache.hi) +% hl.hi, lo: hl.lo }
+}

@@ -1,9 +1,11 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+import scalar from "core/type_table/scalar"
 
 import { Property, read as query } from "../state/queries"
 import purity from "./pure"
 
+import type { Table } from "core/type_table/model"
 import type { Program, Values } from "../model"
 import type { Query } from "../state/queries"
 
@@ -11,6 +13,7 @@ export type Input = {
     program: Program,
     queries: Query[],
     local: bool[],
+    grows: bool[]
 }
 
 export type Output = Values
@@ -18,9 +21,15 @@ export type Output = Values
 export default function (in: Input): Output {
     const initial_values: bool[] = []
 
+    const pure = purity({
+        program: in.program
+    })
+
     const values = loop({
         program: in.program,
         queries: in.queries,
+        grows: in.grows,
+        pure,
         values: initial_values,
         index: 0
     }, {
@@ -46,7 +55,25 @@ export default function (in: Input): Output {
                 value: current.queries[input],
                 property: Property.InlineRows
             })
-            const represented = output_state || input_state || inline_rows
+            const types = current.program.types
+            const input_idx: u64 = input
+            const flat_list_input = isFlatListInput(
+                types,
+                current.queries,
+                input_idx
+            )
+            const non_growing =
+                index < current.grows.length && !current.grows[index]
+            const is_pure =
+                index < current.pure.length && current.pure[index]
+            const readonly_fn = non_growing && is_pure
+            const readonly_slice_scalar =
+                flat_list_input &&
+                readonly_fn &&
+                isScalarOutput(types, output, output_state)
+            const input_represented = input_state || inline_rows
+            const represented =
+                output_state || (input_represented && !readonly_slice_scalar)
             const native = functions.externals[index].isNotNull
             const state = object || represented
 
@@ -59,10 +86,52 @@ export default function (in: Input): Output {
     })
 
     return {
-        pure: purity({
-            program: in.program
-        }),
+        pure,
         local: in.local,
         values
     }
+}
+
+function isFlatListInput(
+    types: Table,
+    queries: Query[],
+    input_idx: u64
+): bool {
+    if (kind(types.kinds[input_idx]) != Kind.List) {
+        return false
+    }
+
+    const elem_idx: u64 = types.first[input_idx]
+
+    if (elem_idx >= queries.length) {
+        return false
+    }
+
+    const elem_represented = query({
+        value: queries[elem_idx],
+        property: Property.Represented
+    })
+
+    const elem_inline = query({
+        value: queries[elem_idx],
+        property: Property.InlineRows
+    })
+
+    return !elem_represented && !elem_inline
+}
+
+function isScalarOutput(
+    types: Table,
+    output: u32,
+    output_state: bool
+): bool {
+    if (output_state) {
+        return false
+    }
+
+    return scalar({
+        kinds: types.kinds,
+        first: types.first,
+        type_id: output
+    })
 }

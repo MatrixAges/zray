@@ -1,0 +1,36 @@
+import { digits100 } from "./const"
+
+import type { AppendExponentInput } from "./model"
+
+export type Input = AppendExponentInput
+
+export type Output = u8[]
+
+export default function appendExponent(in: Input): Output {
+    const negative = in.exp_biased < 512
+    const with_e = in.out.appendAssumeCapacity('E')
+    const out = negative ? with_e.appendAssumeCapacity('-') : with_e
+    const abs_exp = negative ? 512 - in.exp_biased : in.exp_biased - 512
+    const digits = digits100.bytes
+
+    if (abs_exp >= 100) {
+        const d1 = (abs_exp * 6554) >> 16
+        const d2 = abs_exp - 10 * d1
+        const idx = d1 * 2
+
+        const with_pair =
+            out.appendAssumeCapacity(digits[idx]).appendAssumeCapacity(digits[idx + 1])
+
+        return with_pair.appendAssumeCapacity((48 | d2).tryU8.orZero)
+    }
+
+    if (abs_exp >= 10) {
+        const idx = abs_exp * 2
+
+        return out.appendAssumeCapacity(digits[idx]).appendAssumeCapacity(
+            digits[idx + 1]
+        )
+    }
+
+    return out.appendAssumeCapacity((48 | abs_exp).tryU8.orZero)
+}

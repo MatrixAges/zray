@@ -18,6 +18,8 @@ export default function (in: Input): Output {
     const gsoc = in.gsoc.bytes
     const tw = in.tw.bytes
     const wide: u16[] = []
+    const empty_tokens: u8[][] = []
+    const vals: f64[] = []
     const bset = scan.byteSet("{}[]:,".bytes)
 
     const miss_needle: u8[] = [
@@ -51,7 +53,9 @@ export default function (in: Input): Output {
             wide,
             text: "",
             needle: [],
-            set: bset
+            set: bset,
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_bytes build_line_offsets_gsoc",
@@ -60,7 +64,9 @@ export default function (in: Input): Output {
             wide,
             text: "",
             needle: [],
-            set: bset
+            set: bset,
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_bytes find_substr_gsoc_miss",
@@ -69,7 +75,9 @@ export default function (in: Input): Output {
             wide,
             text: "",
             needle: miss_needle,
-            set: bset
+            set: bset,
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_bytes find_substr_twitter_all",
@@ -78,7 +86,9 @@ export default function (in: Input): Output {
             wide,
             text: "",
             needle: tw_needle,
-            set: bset
+            set: bset,
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_bytes find_byteset_twitter",
@@ -87,7 +97,9 @@ export default function (in: Input): Output {
             wide,
             text: "",
             needle: [],
-            set: bset
+            set: bset,
+            tokens: empty_tokens,
+            vals
         }),
         measure({
             label: "zray_bytes to_lower_ascii_twitter",
@@ -96,7 +108,9 @@ export default function (in: Input): Output {
             wide,
             text: "",
             needle: [],
-            set: bset
+            set: bset,
+            tokens: empty_tokens,
+            vals
         })
     ]
 }

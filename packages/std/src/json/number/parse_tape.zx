@@ -1,5 +1,6 @@
+import floatCodec from "std:float/codec"
+
 import convertDecimal from "./convert_decimal"
-import decimalPower from "./decimal_power"
 import scanDigits from "./scan_digits"
 import scanExponent from "./scan_number"
 
@@ -117,7 +118,7 @@ export default function parseTapeNumber(in: Input): Output {
 
     if (exact) {
         const d = n.toF64
-        const power = decimalPower(q < 342 ? 342 -% q : q -% 342)
+        const power = floatCodec.decimalPower(q < 342 ? 342 -% q : q -% 342)
         const scaled = q < 342 ? d / power : d * power
         const value = negative ? -scaled : scaled
 

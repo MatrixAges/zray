@@ -251,3 +251,141 @@ test "a strict unsigned lower bound proves the preceding byte is in range" {
     try testing.expect(std.mem.indexOf(u8, result.source, "@compileError") == null);
     try testing.expect(std.mem.indexOf(u8, result.source, "IndexOutOfBounds") == null);
 }
+
+test "multi-parameter helper preserves buffer capacity even when sharing tuple shape with native call" {
+    const result = try compileVerified(
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u8[] = Array.withCapacity(4)
+        \\    const next = appendTwo(buf, 65, 66)
+        \\
+        \\    if (in.length >= 2) {
+        \\        return bytes.slice(in, 0, 2)
+        \\    }
+        \\
+        \\    return next
+        \\}
+        \\
+        \\function appendTwo(out: u8[], a: u64, b: u64): u8[] {
+        \\    const first = out.appendAssumeCapacity((a & 255).tryU8.orZero)
+        \\
+        \\    return first.appendAssumeCapacity((b & 255).tryU8.orZero)
+        \\}
+    );
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
+    try testing.expect(std.mem.indexOf(u8, result.source, "@compileError") == null);
+    try testing.expect(std.mem.indexOf(u8, result.source, "fromSlice((in).@\"0\", 0)") == null);
+}
+
+test "chained scalar-struct loops returning identity omit state_changed tracker" {
+    const result = try compileVerified(
+        \\export type Input = { limit: u64, seed: u64 }
+        \\
+        \\export type Output = { pos: u64, acc: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const first = loop({
+        \\        pos: 0,
+        \\        acc: in.seed
+        \\    }, {
+        \\        while: s => s.pos < in.limit,
+        \\        next: s => {
+        \\            s.acc = s.acc +% s.pos
+        \\            s.pos = s.pos +% 1
+        \\        },
+        \\        return: s => s
+        \\    })
+        \\
+        \\    return loop({
+        \\        pos: first.pos,
+        \\        acc: first.acc
+        \\    }, {
+        \\        while: s => s.pos < in.limit +% 4,
+        \\        next: s => {
+        \\            s.acc = s.acc *% 2 +% 1
+        \\            s.pos = s.pos +% 1
+        \\        },
+        \\        return: s => s
+        \\    })
+        \\}
+    );
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
+    try testing.expect(std.mem.indexOf(u8, result.source, "@compileError") == null);
+    try testing.expect(std.mem.indexOf(u8, result.source, "state_changed_") == null);
+}
+
+test "early-exit branch preserves length alias for bounds elimination" {
+    const result = try compileVerified(
+        \\export type Input = { raw: u8[], i: u64 }
+        \\
+        \\export type Output = u8?
+        \\
+        \\export default function (in: Input): Output {
+        \\    const raw = in.raw
+        \\    const i = in.i
+        \\    const len = raw.length
+        \\
+        \\    if (i >= len) {
+        \\        return null
+        \\    }
+        \\
+        \\    return raw[i]
+        \\}
+    );
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
+    try testing.expect(std.mem.indexOf(u8, result.source, "@compileError") == null);
+    try testing.expect(std.mem.indexOf(u8, result.source, "IndexOutOfBounds") == null);
+}
+
+test "readonly flat-slice to scalar helper uses slice ABI instead of value wrapper" {
+    const result = try compileVerified(
+        \\export type Input = { vals: u8[], count: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u8[] = Array.withCapacity(8)
+        \\    const grown = buf.push(65).value
+        \\
+        \\    if (in.count.isZero) {
+        \\        return grown.length
+        \\    }
+        \\
+        \\    return sumBytes(in.vals) +% sumBytes(grown)
+        \\}
+        \\
+        \\function sumBytes(raw: u8[]): u64 {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < raw.length,
+        \\        next: s => {
+        \\            const b: u64 = raw[s.i]
+        \\
+        \\            s.acc +%= b
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    );
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
+    try testing.expect(std.mem.indexOf(u8, result.source, "@compileError") == null);
+    try testing.expect(std.mem.indexOf(u8, result.source, "_value(") == null);
+    try testing.expect(std.mem.indexOf(u8, result.source, "in: []const u8) error{ }!u64") != null);
+}

@@ -1,0 +1,47 @@
+import { digits100 } from "./const"
+
+import type { TailPairsInput } from "./model"
+
+export type Input = TailPairsInput
+
+export type Output = u8[]
+
+export default function appendTailPairs(in: Input): Output {
+    const digits = digits100.bytes
+
+    return loop({
+        out: in.out,
+        prod: in.prod,
+        step: in.start_step,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const idx = (s.prod >> 32) * 2
+            const d0 = digits[idx]
+            const d1 = digits[idx + 1]
+            const rem = s.prod & 4294967295
+            const limit = thresholdForStep(s.step)
+
+            if (s.step >= 3 || rem <= limit) {
+                const first = s.out.appendAssumeCapacity(d0)
+
+                s.out = d1 > '0' ? first.appendAssumeCapacity(d1) : first
+                s.done = true
+            } else {
+                s.out = s.out.appendAssumeCapacity(d0).appendAssumeCapacity(d1)
+                s.prod = rem * 100
+                s.step += 1
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function thresholdForStep(step: u64): u64 {
+    return match step {
+        0 => 4294,
+        1 => 429496,
+        _ => 42949672
+    }
+}
