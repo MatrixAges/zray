@@ -1,0 +1,123 @@
+import codec from "std:encoding/codec"
+import utf from "std:utf"
+import { Bom } from "std:utf"
+
+export type Input = {
+    op: string,
+    bytes: u8[],
+    text: string,
+    units: u16[],
+    points: u32[]
+}
+
+export type Output = {
+    bom: Bom,
+    size: u64,
+    ascii: bool,
+    valid: bool,
+    count: u64,
+    length: u64,
+    units: u16[],
+    points: u32[],
+    bytes: u8[],
+    text: string
+}
+
+export default function (in: Input): Output {
+    const base: Output = {
+        bom: Bom.None,
+        size: 0,
+        ascii: false,
+        valid: false,
+        count: 0,
+        length: 0,
+        units: in.units,
+        points: in.points,
+        bytes: in.bytes,
+        text: in.text
+    }
+
+    if (in.op == "inspect") {
+        const bom = utf.detectBom(in.bytes)
+
+        return {
+            ...base,
+            bom,
+            size: utf.bomLength(bom),
+            ascii: utf.validateAscii(in.bytes),
+            valid: utf.validateUtf8(in.bytes)
+        }
+    }
+
+    if (in.op == "convert") {
+        return {
+            ...base,
+            count: utf.countUtf8(in.bytes),
+            length: utf.countUtf16FromUtf8(in.bytes),
+            units: utf.utf8ToUtf16Le(in.bytes),
+            points: utf.utf8ToUtf32(in.bytes)
+        }
+    }
+
+    if (in.op == "utf16") {
+        return {
+            ...base,
+            bytes: utf.utf16LeToUtf8(in.units),
+            text: utf.utf16LeToString(in.units)
+        }
+    }
+
+    if (in.op == "utf32") {
+        return {
+            ...base,
+            bytes: utf.utf32ToUtf8(in.points),
+            text: utf.utf32ToString(in.points)
+        }
+    }
+
+    if (in.op == "decode") {
+        return { ...base, text: utf.decode(in.bytes) }
+    }
+
+    if (in.op == "to32") {
+        return { ...base, points: utf.utf8ToUtf32(in.bytes) }
+    }
+
+    if (in.op == "base64") {
+        return {
+            ...base,
+            size: codec.base64EncodeLen(in.bytes.length),
+            text: codec.encodeBase64(in.bytes)
+        }
+    }
+
+    if (in.op == "unbase64") {
+        return {
+            ...base,
+            bytes: codec.decodeBase64(in.text),
+            size: codec.base64DecodeMaxLen(in.text.length)
+        }
+    }
+
+    if (in.op == "url") {
+        return { ...base, text: codec.encodeBase64Url(in.bytes) }
+    }
+
+    if (in.op == "unurl") {
+        return { ...base, bytes: codec.decodeBase64Url(in.text) }
+    }
+
+    if (in.op == "hex") {
+        return { ...base, text: codec.encodeHex(in.bytes) }
+    }
+
+    if (in.op == "upper") {
+        return { ...base, text: codec.encodeHexUpper(in.bytes) }
+    }
+
+    if (in.op == "unhex") {
+        return { ...base, bytes: codec.decodeHex(in.text) }
+    }
+
+    throw error.InvalidOperation
+}

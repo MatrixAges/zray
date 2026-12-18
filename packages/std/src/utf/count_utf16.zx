@@ -1,0 +1,90 @@
+import simd from "std:simd"
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function countUtf16FromUtf8(in: Input): Output {
+    const one: Vec<u8, 16> = Vec.splat(1)
+    const zero: Vec<u8, 16> = Vec.splat(0)
+    const lead: Vec<u8, 16> = Vec.splat(240)
+
+    const blocks = loop({
+        pos: 0,
+        count: in.length
+    }, {
+        while: s => in.length - s.pos >= 16,
+        next: s => {
+            const remaining = in.length - s.pos
+            const end = s.pos + (remaining < 3840 ? remaining : 3840)
+
+            const batch = loop({
+                pos: s.pos,
+                c0: zero,
+                c1: zero,
+                c2: zero,
+                c3: zero,
+                f0: zero,
+                f1: zero
+            }, {
+                while: b => end - b.pos >= 64,
+                next: b => {
+                    const a = simd.loadVec16(in, b.pos)
+                    const c = simd.loadVec16(in, b.pos + 16)
+                    const d = simd.loadVec16(in, b.pos + 32)
+                    const e = simd.loadVec16(in, b.pos + 48)
+
+                    b.c0 +%= simd.signedLteq16(a, 191).select(one, zero)
+                    b.c1 +%= simd.signedLteq16(c, 191).select(one, zero)
+                    b.c2 +%= simd.signedLteq16(d, 191).select(one, zero)
+                    b.c3 +%= simd.signedLteq16(e, 191).select(one, zero)
+
+                    b.f0 +%=
+                        a.gteq(lead).select(one, zero) +% c.gteq(lead).select(one, zero)
+                    b.f1 +%=
+                        d.gteq(lead).select(one, zero) +% e.gteq(lead).select(one, zero)
+
+                    b.pos += 64
+                }
+            })
+
+            const tail = loop(batch, {
+                while: t => end - t.pos >= 16,
+                next: t => {
+                    const v = simd.loadVec16(in, t.pos)
+
+                    t.c0 +%= simd.signedLteq16(v, 191).select(one, zero)
+                    t.f0 +%= v.gteq(lead).select(one, zero)
+                    t.pos += 16
+                }
+            })
+
+            const sum = simd.widenU8ToU16Vec16(tail.c0) +
+                simd.widenU8ToU16Vec16(tail.c1) +
+                simd.widenU8ToU16Vec16(tail.c2) +
+                simd.widenU8ToU16Vec16(tail.c3)
+            const pairs =
+                simd.widenU8ToU16Vec16(tail.f0) + simd.widenU8ToU16Vec16(tail.f1)
+
+            s.count -= sum.reduceAdd
+            s.count += pairs.reduceAdd
+            s.pos = tail.pos
+        }
+    })
+
+    return loop(blocks, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const byte = in[s.pos]
+
+            if ((byte & 192) == 128) {
+                s.count -= 1
+            } else if (byte >= 240) {
+                s.count += 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s.count
+    })
+}

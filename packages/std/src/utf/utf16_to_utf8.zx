@@ -1,0 +1,73 @@
+import simd from "std:simd"
+
+import appendPoint from "./append_point"
+
+export type Input = u16[]
+
+export type Output = u8[]
+
+export default function utf16LeToUtf8(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in.length * 3)
+    const base: Vec<u16, 8> = Vec.splat(55296)
+
+    return loop({
+        pos: 0,
+        out
+    }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const start = s.pos
+
+            if (in.length - start >= 8) {
+                const v = simd.loadVec8U16(in, start)
+
+                if (v.reduceMax < 128) {
+                    s.out = s.out.appendSliceAssumeCapacity(simd.truncateU16ToU8Vec8(v))
+                    s.pos += 8
+                } else if (v.reduceMin >= 2048 && (v -% base).reduceMin >= 2048) {
+                    const lead: Vec<u16, 8> = Vec.splat(224)
+                    const tag: Vec<u16, 8> = Vec.splat(128)
+                    const mask: Vec<u16, 8> = Vec.splat(63)
+
+                    const a = simd.truncateU16ToU8Vec8(lead | (v >> 12))
+                    const b = simd.truncateU16ToU8Vec8(tag | ((v >> 6) & mask))
+                    const c = simd.truncateU16ToU8Vec8(tag | (v & mask))
+                    const packed = simd.interleave3Low8(a, b, c)
+
+                    s.out = s.out.appendSliceAssumeCapacity(packed.lo)
+                    s.out = s.out.appendSliceAssumeCapacity(packed.hi)
+                    s.pos += 8
+                }
+            }
+
+            if (s.pos == start) {
+                const first: u64 = in[start]
+
+                if (first >= 55296 && first <= 57343) {
+                    const point = surrogatePair(in, start, first)
+
+                    s.out = appendPoint({ out: s.out, point })
+                    s.pos += 2
+                } else {
+                    s.out = appendPoint({ out: s.out, point: first })
+                    s.pos += 1
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function surrogatePair(units: u16[], pos: u64, high: u64): u64 {
+    if (high >= 56320 || pos + 1 >= units.length) {
+        throw error.InvalidUtf16
+    }
+
+    const low: u64 = units[pos + 1]
+
+    if (low < 56320 || low > 57343) {
+        throw error.InvalidUtf16
+    }
+
+    return 65536 + ((high - 55296) << 10) + (low - 56320)
+}

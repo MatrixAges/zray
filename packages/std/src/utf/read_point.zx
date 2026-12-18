@@ -1,0 +1,73 @@
+export type Input = {
+    bytes: u8[],
+    pos: u64
+}
+
+export type Output = {
+    point: u32,
+    next: u64
+}
+
+export default function readPoint(in: Input): Output {
+    const bytes = in.bytes
+    const pos = in.pos
+    const a: u32 = bytes[pos]
+
+    if (a < 128) {
+        return { point: a, next: pos + 1 }
+    }
+
+    const left = bytes.length - pos
+
+    const invalid_lead = a < 194 || a > 244 || left < 2
+
+    if (invalid_lead) {
+        throw error.InvalidUtf8
+    }
+
+    const b = continuation(bytes[pos + 1])
+
+    if (a < 224) {
+        return { point: ((a & 31) << 6) | b, next: pos + 2 }
+    }
+
+    if (left < 3) {
+        throw error.InvalidUtf8
+    }
+
+    const c = continuation(bytes[pos + 2])
+    const low = (b << 6) | c
+
+    if (a < 240) {
+        const point = ((a & 15) << 12) | low
+
+        const invalid_bmp = point < 2048 || (point >= 55296 && point <= 57343)
+
+        if (invalid_bmp) {
+            throw error.InvalidUtf8
+        }
+
+        return { point, next: pos + 3 }
+    }
+
+    if (left < 4) {
+        throw error.InvalidUtf8
+    }
+
+    const d = continuation(bytes[pos + 3])
+    const scalar = ((a & 7) << 18) | (low << 6) | d
+
+    if (scalar < 65536 || scalar > 1114111) {
+        throw error.InvalidUtf8
+    }
+
+    return { point: scalar, next: pos + 4 }
+}
+
+function continuation(byte: u8): u32 {
+    if ((byte & 192) != 128) {
+        throw error.InvalidUtf8
+    }
+
+    return byte & 63
+}

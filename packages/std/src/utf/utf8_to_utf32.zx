@@ -1,0 +1,51 @@
+import simd from "std:simd"
+
+import readPoint from "./read_point"
+
+export type Input = u8[]
+
+export type Output = u32[]
+
+export default function utf8ToUtf32(in: Input): Output {
+    const out: u32[] = Array.withCapacity(in.length)
+
+    return loop({
+        pos: 0,
+        out
+    }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const start = s.pos
+
+            if (in.length - start >= 32) {
+                const v0 = simd.loadVec16(in, start)
+                const v1 = simd.loadVec16(in, start + 16)
+
+                if ((v0 | v1).reduceMax < 128) {
+                    const first =
+                        s.out.appendSliceAssumeCapacity(simd.widenU8ToU32Vec16(v0))
+
+                    s.out = first.appendSliceAssumeCapacity(simd.widenU8ToU32Vec16(v1))
+                    s.pos += 32
+                }
+            }
+
+            if (s.pos == start && in.length - start >= 16) {
+                const v = simd.loadVec16(in, start)
+
+                if (v.reduceMax < 128) {
+                    s.out = s.out.appendSliceAssumeCapacity(simd.widenU8ToU32Vec16(v))
+                    s.pos += 16
+                }
+            }
+
+            if (s.pos == start) {
+                const decoded = readPoint({ bytes: in, pos: start })
+
+                s.out = s.out.appendAssumeCapacity(decoded.point)
+                s.pos = decoded.next
+            }
+        },
+        return: s => s.out
+    })
+}

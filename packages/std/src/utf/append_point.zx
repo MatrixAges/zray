@@ -1,0 +1,42 @@
+import integer from "std:integer"
+
+export type Input = {
+    out: u8[],
+    point: u64
+}
+
+export type Output = u8[]
+
+export default function appendPoint(in: Input): Output {
+    const point = in.point
+    const out = in.out
+
+    if (point < 128) {
+        return out.appendAssumeCapacity(integer.narrowByte(point))
+    }
+
+    const last = continuation(point)
+
+    if (point < 2048) {
+        const a = out.appendAssumeCapacity(integer.narrowByte(192 | (point >> 6)))
+
+        return a.appendAssumeCapacity(last)
+    }
+
+    const middle = continuation(point >> 6)
+
+    if (point < 65536) {
+        const b = out.appendAssumeCapacity(integer.narrowByte(224 | (point >> 12)))
+
+        return b.appendAssumeCapacity(middle).appendAssumeCapacity(last)
+    }
+
+    const c = out.appendAssumeCapacity(integer.narrowByte(240 | (point >> 18)))
+    const d = c.appendAssumeCapacity(continuation(point >> 12))
+
+    return d.appendAssumeCapacity(middle).appendAssumeCapacity(last)
+}
+
+function continuation(value: u64): u8 {
+    return integer.narrowByte(128 | (value & 63))
+}

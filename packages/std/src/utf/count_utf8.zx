@@ -1,0 +1,112 @@
+import simd from "std:simd"
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function countUtf8(in: Input): Output {
+    const one: Vec<u8, 16> = Vec.splat(1)
+    const zero: Vec<u8, 16> = Vec.splat(0)
+
+    const blocks = loop({
+        pos: 0,
+        count: in.length
+    }, {
+        while: s => in.length - s.pos >= 15360,
+        next: s => {
+            const batch = loop({
+                pos: s.pos,
+                left: 240,
+                acc0: zero,
+                acc1: zero,
+                acc2: zero,
+                acc3: zero
+            }, {
+                while: b => b.left.isPositive && in.length - b.pos >= 64,
+                next: b => {
+                    const a = simd.loadVec16(in, b.pos)
+                    const c = simd.loadVec16(in, b.pos + 16)
+                    const d = simd.loadVec16(in, b.pos + 32)
+                    const e = simd.loadVec16(in, b.pos + 48)
+
+                    b.acc0 +%= simd.signedLteq16(a, 191).select(one, zero)
+                    b.acc1 +%= simd.signedLteq16(c, 191).select(one, zero)
+                    b.acc2 +%= simd.signedLteq16(d, 191).select(one, zero)
+                    b.acc3 +%= simd.signedLteq16(e, 191).select(one, zero)
+                    b.pos += 64
+                    b.left -= 1
+                }
+            })
+
+            const sum = simd.widenU8ToU16Vec16(batch.acc0) +
+                simd.widenU8ToU16Vec16(batch.acc1) +
+                simd.widenU8ToU16Vec16(batch.acc2) +
+                simd.widenU8ToU16Vec16(batch.acc3)
+
+            s.count -= sum.reduceAdd
+            s.pos = batch.pos
+        }
+    })
+
+    const rem64 = loop({
+        pos: blocks.pos,
+        acc0: zero,
+        acc1: zero,
+        acc2: zero,
+        acc3: zero
+    }, {
+        while: b => in.length - b.pos >= 64,
+        next: b => {
+            const a = simd.loadVec16(in, b.pos)
+            const c = simd.loadVec16(in, b.pos + 16)
+            const d = simd.loadVec16(in, b.pos + 32)
+            const e = simd.loadVec16(in, b.pos + 48)
+
+            b.acc0 +%= simd.signedLteq16(a, 191).select(one, zero)
+            b.acc1 +%= simd.signedLteq16(c, 191).select(one, zero)
+            b.acc2 +%= simd.signedLteq16(d, 191).select(one, zero)
+            b.acc3 +%= simd.signedLteq16(e, 191).select(one, zero)
+            b.pos += 64
+        }
+    })
+
+    const rem64_sum = simd.widenU8ToU16Vec16(rem64.acc0) +
+        simd.widenU8ToU16Vec16(rem64.acc1) +
+        simd.widenU8ToU16Vec16(rem64.acc2) +
+        simd.widenU8ToU16Vec16(rem64.acc3)
+
+    const after_rem64_count = blocks.count - rem64_sum.reduceAdd
+
+    const rem16 = loop({
+        pos: rem64.pos,
+        acc: zero
+    }, {
+        while: t => in.length - t.pos >= 16,
+        next: t => {
+            const v = simd.loadVec16(in, t.pos)
+
+            t.acc +%= simd.signedLteq16(v, 191).select(one, zero)
+            t.pos += 16
+        }
+    })
+
+    const after_rem16_count =
+        after_rem64_count - simd.widenU8ToU16Vec16(rem16.acc).reduceAdd
+
+    return loop({
+        pos: rem16.pos,
+        count: after_rem16_count
+    }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const byte = in[s.pos]
+
+            if ((byte & 192) == 128) {
+                s.count -= 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s.count
+    })
+}

@@ -1,0 +1,150 @@
+import simd from "std:simd"
+
+import base64DecodeMaxLen from "./base64_decode_max_len"
+import tables from "./base64_tables"
+import decodeScalar from "./scalar_table"
+
+import type { Block, Output as Tables } from "./base64_tables"
+
+export type Input = { raw: u8[], url: bool }
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const raw = in.raw
+    const len = raw.length
+
+    if (len.isZero) {
+        return []
+    }
+
+    const maximum = base64DecodeMaxLen(len)
+
+    const pad: u64 = match {
+        raw[len - 1] != 61 => 0,
+        raw[len - 2] == 61 => 2,
+        _ => 1
+    }
+
+    const body = pad.isZero ? len : len - 4
+    const out: u8[] = Array.withCapacity(maximum - pad)
+    const lut = tables(in.url)
+    const zero: Block = Vec.splat(0)
+
+    const blocks = loop({ pos: 0, out, errors: zero }, {
+        while: s => s.pos + 64 <= body,
+        next: s => {
+            const v = simd.loadDeinterleave4(raw, s.pos)
+            const a = sextets(lut, v.a)
+            const b = sextets(lut, v.b)
+            const c = sextets(lut, v.c)
+            const d = sextets(lut, v.d)
+
+            const decoded = simd.interleave3(
+                (a << 2) | (b >> 4),
+                (b << 4) | (c >> 2),
+                (c << 6) | d
+            )
+
+            const first = s.out.appendSliceAssumeCapacity(decoded.a)
+            const second = first.appendSliceAssumeCapacity(decoded.b)
+
+            s.errors = s.errors | ((a | b) | (c | d))
+            s.out = second.appendSliceAssumeCapacity(decoded.c)
+            s.pos += 64
+        },
+        return: s => s
+    })
+
+    const tail = loop({
+        pos: blocks.pos,
+        out: blocks.out,
+        invalid: blocks.errors.reduceOr >= 128
+    }, {
+        while: s => s.pos < body && !s.invalid,
+        next: s => {
+            const a = decodeScalar({ byte: raw[s.pos], url: in.url })
+            const b = decodeScalar({ byte: raw[s.pos + 1], url: in.url })
+            const c = decodeScalar({ byte: raw[s.pos + 2], url: in.url })
+            const d = decodeScalar({ byte: raw[s.pos + 3], url: in.url })
+
+            s.invalid = ((a | b) | (c | d)) == 255
+
+            const first = s.out.appendAssumeCapacity((a << 2) | (b >> 4))
+            const second = first.appendAssumeCapacity((b << 4) | (c >> 2))
+
+            s.out = second.appendAssumeCapacity((c << 6) | d)
+            s.pos += 4
+        },
+        return: s => s
+    })
+
+    if (tail.invalid) {
+        const misplaced = loop({ pos: 0 }, {
+            while: s => s.pos < body && raw[s.pos] != 61,
+            next: s => {
+                s.pos += 1
+            },
+            return: s => s.pos < body
+        })
+
+        if (misplaced) {
+            throw error.InvalidPadding
+        }
+
+        throw error.InvalidCharacter
+    }
+
+    if (pad.isZero) {
+        return tail.out
+    }
+
+    const x = raw[body]
+    const y = raw[body + 1]
+
+    const bad_pad_head = x == 61 || y == 61
+    const missing_pad = pad == 1 && raw[body + 2] == 61
+
+    if (bad_pad_head || missing_pad) {
+        throw error.InvalidPadding
+    }
+
+    const a = decodeScalar({ byte: x, url: in.url })
+    const b = decodeScalar({ byte: y, url: in.url })
+
+    const c: u8 = match {
+        pad == 1 => decodeScalar({ byte: raw[body + 2], url: in.url }),
+        _ => 0
+    }
+
+    if ((a | b | c) == 255) {
+        throw error.InvalidCharacter
+    }
+
+    const bad_two_pad = pad == 2 && (b & 15).isNotZero
+
+    if ((c & 3).isNotZero || bad_two_pad) {
+        throw error.InvalidPadding
+    }
+
+    const first = tail.out.appendAssumeCapacity((a << 2) | (b >> 4))
+
+    return pad == 2 ? first : first.appendAssumeCapacity((b << 4) | (c >> 2))
+}
+
+function sextets(lut: Tables, v: Block): Block {
+    const zero: Block = Vec.splat(0)
+    const high: Block = Vec.splat(128)
+
+    return simd.tableLookup128(
+        zero,
+        zero,
+        lut.row2,
+        lut.row3,
+        lut.row4,
+        lut.row5,
+        lut.row6,
+        lut.row7,
+        v
+    ) ^ high
+}

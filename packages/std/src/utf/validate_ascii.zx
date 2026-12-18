@@ -1,0 +1,45 @@
+import simd from "std:simd"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function validateAscii(in: Input): Output {
+    const blocks = loop({
+        pos: 0,
+        ascii: true
+    }, {
+        while: s => s.ascii && in.length - s.pos >= 128,
+        next: s => {
+            const a0 = simd.loadVec16(in, s.pos)
+            const b0 = simd.loadVec16(in, s.pos + 16)
+            const c0 = simd.loadVec16(in, s.pos + 32)
+            const d0 = simd.loadVec16(in, s.pos + 48)
+            const a1 = simd.loadVec16(in, s.pos + 64)
+            const b1 = simd.loadVec16(in, s.pos + 80)
+            const c1 = simd.loadVec16(in, s.pos + 96)
+            const d1 = simd.loadVec16(in, s.pos + 112)
+            const hi = (a0 | b0) | (c0 | d0)
+            const lo = (a1 | b1) | (c1 | d1)
+
+            if ((hi | lo).reduceMax >= 128) {
+                s.ascii = false
+            } else {
+                s.pos += 128
+            }
+        },
+        return: s => s
+    })
+
+    return loop(blocks, {
+        while: s => s.ascii && s.pos < in.length,
+        next: s => {
+            if (simd.loadVec16Padded(in, s.pos).reduceMax >= 128) {
+                s.ascii = false
+            } else {
+                s.pos += 16
+            }
+        },
+        return: s => s.ascii
+    })
+}

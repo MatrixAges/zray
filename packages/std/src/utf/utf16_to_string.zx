@@ -1,0 +1,11 @@
+import encoding from "std:encoding"
+
+import utf16LeToUtf8 from "./utf16_to_utf8"
+
+export type Input = u16[]
+
+export type Output = string
+
+export default function utf16LeToString(in: Input): Output {
+    return encoding.trustValidatedUtf8Slice(utf16LeToUtf8(in))
+}

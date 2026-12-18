@@ -1,0 +1,16 @@
+import { Bom } from "./model"
+
+export type Input = Bom
+
+export type Output = u64
+
+export default function bomLength(in: Input): Output {
+    return match in {
+        Bom.None => 0,
+        Bom.Utf8 => 3,
+        Bom.Utf16Le => 2,
+        Bom.Utf16Be => 2,
+        Bom.Utf32Le => 4,
+        _ => 4
+    }
+}

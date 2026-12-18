@@ -1,0 +1,97 @@
+import utf from "std:utf"
+
+import measure from "./measure"
+import { Op } from "./measure"
+
+import type { Output as Dataset } from "./load"
+import type { Output as Timing } from "./measure"
+
+export type Input = Dataset
+
+export type Output = Timing[]
+
+export default function (in: Input): Output {
+    if (in.cjk.isEmpty) {
+        return []
+    }
+
+    const can = in.can.bytes
+    const tw = in.tw.bytes
+    const cjk = in.cjk.bytes
+    const w16 = utf.utf8ToUtf16Le(cjk)
+    const empty_raw: u8[] = []
+    const empty_wide: u16[] = []
+
+    return [
+        measure({
+            label: "zray_utf validate_ascii_canada",
+            op: Op.Ascii,
+            raw: can,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf validate_utf8_canada",
+            op: Op.Validate,
+            raw: can,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf validate_utf8_twitter",
+            op: Op.Validate,
+            raw: tw,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf validate_utf8_cjk_1mb",
+            op: Op.Validate,
+            raw: cjk,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf count_utf8_twitter",
+            op: Op.Count8,
+            raw: tw,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf count_utf16_twitter",
+            op: Op.Count16,
+            raw: tw,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf utf8_to_utf16_canada",
+            op: Op.To16,
+            raw: can,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf utf8_to_utf16_cjk",
+            op: Op.To16,
+            raw: cjk,
+            wide: empty_wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf utf16_to_utf8_cjk",
+            op: Op.From16,
+            raw: empty_raw,
+            wide: w16,
+            text: ""
+        }),
+        measure({
+            label: "zray_utf utf8_to_utf32_canada",
+            op: Op.To32,
+            raw: can,
+            wide: empty_wide,
+            text: ""
+        })
+    ]
+}

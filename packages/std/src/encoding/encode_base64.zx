@@ -1,0 +1,16 @@
+import encoding from "std:encoding"
+
+import encode from "./base64_encode"
+
+export type Input = u8[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const alphabet: u8[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+    const bytes = encode({ raw: in, alphabet })
+
+    return encoding.trustValidatedUtf8Slice(bytes)
+}

@@ -1,0 +1,14 @@
+<Module>
+    <Args in={void} out={void} />
+
+    <Call fn="./load" in={$in} />
+
+    <Call fn="./bench_utf" />
+
+    <Call fn="./bench_encoding" in={$ctx.load.bin} />
+
+    <Call
+        fn="./report"
+        in={{ utf: $ctx.bench_utf, encoding: $ctx.bench_encoding }}
+    />
+</Module>

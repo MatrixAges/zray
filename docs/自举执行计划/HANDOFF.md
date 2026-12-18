@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-503.md](waves/wave-503.md)：对照 [plan-503.md](plans/plan-503.md) 完成 `SJ-5` 终验收与全线收口——`genz` 外部叶包装 `inline`、Stage1 `slash.isZero` 快速分支、Tape `top_frame` / 内联字面量、OnDemand `next_field` 冷热分离 / `read_null` 内联与 `fast.equal <= 32B` 落地，**14/14** 基准全过同机 `zsimdjson` ≥ 94%（`94.5% - 120.3%`）；`w503-stage1` `12.37 MB`、`STAGE1_SMOKE=PASS wall=11.75s max_rss=318MB`、448 份一致性与 9 套件全绿、`compiler` 单测、`x86_64_v3`、`test:rules`、`REPO_RULES=PASS`、`AUDIT=PASS`，`todos_self_hosted.md` 已勾选 `[x] SJ` / `SJ-5`。
+- [wave-504.md](waves/wave-504.md)：对照 [plan-504.md](plans/plan-504.md) 完成 `ST-1`——扩展 `std:simd`（NEON `ld3.16b`/`ld3.8b`/`ld4`/`tbl4`/`zip`/`uzp` 及 x86_64 回退），升级 `core/utf8.zig`、`bytes/fast.zig`、`encoding.zig`，并落地纯 RX/ZX SIMD `std:utf`（18 文件）与 `std:encoding/codec`（15 文件）；**14/14** 空闲隔离基准达同机 `zsimd` **96.51%–208.02%**，`w504-stage1` `12.39 MB`、`STAGE1_SMOKE=PASS wall=11.81s max_rss=318MB`、`test-standard-utf`/`test-standard-json`/`compiler` 单测/`x86_64_v3`/全部静态与仓规全绿，`todos_self_hosted.md` 已勾选 `[x] ST-1`。
 
 ## Next Queue
 
-1. **立即启动 `ST-1`（新建 `plan-504.md`，[方案](../../zx_simd_toolchain_plan.md) · [基准套件](../../../skills/simd-toolchain-benchmark/SKILL.md)）**：
-    - 在纯 RX/ZX 落地 `std:utf` / `std:encoding` SIMD UTF 与 Base64/Hex（64B SIMD `validateAscii`、lookup4 `validateUtf8`、UTF-8↔16/32 转码与 Base64/Hex 编解码，消除 `core/utf8.zig` 非 ASCII 退化并补强 ARM64 NEON `ld4`/`tbl4` 路径），然后依次推进第一批 `ST-2..6`、第二批 `ST-7..10` 与第三批 `ST-11..12`（均按 ≥ 94% 单独隔离对齐）。
+1. **立即启动 `ST-2`（新建 `plan-505.md`，[方案](../../zx_simd_toolchain_plan.md) · [基准套件](../../../skills/simd-toolchain-benchmark/SKILL.md)）**：
+    - 在纯 RX/ZX 落地 `std:bytes` 与编译器 `LineMap` 扫描原语（`ByteSet` 双 `tbl16` 256B 查找、`countScalar`、`buildLineOffsets`、稀有字节对 `indexOf` 与大小写转换），将编译器行号索引表接入 `buildLineOffsets` 并按 ≥ 94% 单独隔离对齐；随后依次完成 `ST-3..6`、第二批 `ST-7..10` 与第三批 `ST-11..12`。
 2. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

@@ -1,0 +1,29 @@
+import process from "std:process"
+import strings from "std:string"
+
+import type { Output as Timing } from "./measure"
+
+export type Input = {
+    utf: Timing[],
+    encoding: Timing[]
+}
+
+export type Output = void
+
+export default function (in: Input): Output {
+    process.writeStdoutText(strings.concatAll(in.utf.map(
+        row => line(row)
+    ).value))
+
+    process.writeStdoutText(strings.concatAll(
+        in.encoding.map(
+            row => line(row)
+        ).value
+    ))
+}
+
+function line(row: Timing): string {
+    const samples = copy(row.samples).sort().value
+
+    return `${row.label} bytes=${row.size} med_ns=${samples[7]} best_ns=${samples[0]} iters=${row.iters} checksum=${row.checksum}\n`
+}

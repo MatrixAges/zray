@@ -1,0 +1,178 @@
+import integer from "std:integer"
+import simd from "std:simd"
+
+import readPoint from "./read_point"
+
+export type Input = u8[]
+
+export type Output = u16[]
+
+export default function utf8ToUtf16Le(in: Input): Output {
+    const out: u16[] = Array.withCapacity(in.length)
+
+    const lead_tag16: Vec<u8, 16> = Vec.splat(224)
+    const cont_tag16: Vec<u8, 16> = Vec.splat(128)
+    const surr_base16: Vec<u16, 16> = Vec.splat(55296)
+    const lead_tag8: Vec<u8, 8> = Vec.splat(224)
+    const cont_tag8: Vec<u8, 8> = Vec.splat(128)
+    const surr_base8: Vec<u16, 8> = Vec.splat(55296)
+
+    return loop({
+        pos: 0,
+        out
+    }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const start = s.pos
+            const left = in.length - start
+            const b0 = in[start]
+
+            if (b0 < 128) {
+                if (left >= 32 && in[start + 4] < 128) {
+                    const v0 = simd.loadVec16(in, start)
+                    const v1 = simd.loadVec16(in, start + 16)
+
+                    if ((v0 | v1).reduceMax < 128) {
+                        const first =
+                            s.out.appendSliceAssumeCapacity(
+                                simd.widenU8ToU16Vec16(
+                                    v0
+                                )
+                            )
+
+                        s.out =
+                            first.appendSliceAssumeCapacity(
+                                simd.widenU8ToU16Vec16(
+                                    v1
+                                )
+                            )
+                        s.pos += 32
+                    } else if (v0.reduceMax < 128) {
+                        s.out =
+                            s.out.appendSliceAssumeCapacity(
+                                simd.widenU8ToU16Vec16(
+                                    v0
+                                )
+                            )
+                        s.pos += 16
+                    } else {
+                        const lo = simd.low8(v0)
+
+                        if (lo.reduceMax < 128) {
+                            s.out =
+                                s.out.appendSliceAssumeCapacity(
+                                    simd.widenU8ToU16Vec8(
+                                        lo
+                                    )
+                                )
+                            s.pos += 8
+                        }
+                    }
+                } else if (left >= 16 && in[start + 4] < 128) {
+                    const v = simd.loadVec16(in, start)
+
+                    if (v.reduceMax < 128) {
+                        s.out = s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec16(
+                            v
+                        ))
+                        s.pos += 16
+                    } else {
+                        const lo = simd.low8(v)
+
+                        if (lo.reduceMax < 128) {
+                            s.out =
+                                s.out.appendSliceAssumeCapacity(
+                                    simd.widenU8ToU16Vec8(
+                                        lo
+                                    )
+                                )
+                            s.pos += 8
+                        }
+                    }
+                }
+
+                if (s.pos == start) {
+                    const unit: u16 = b0
+
+                    s.out = s.out.appendAssumeCapacity(unit)
+                    s.pos += 1
+                }
+            } else {
+                const is_lead3 = (b0 & 240) == 224
+
+                if (is_lead3 && left >= 48) {
+                    const end48 = (in[start + 45] & 240) == 224
+
+                    if (end48) {
+                        const d = simd.loadDeinterleave3(in, start)
+                        const a_low = d.a ^ lead_tag16
+                        const b_low = d.b ^ cont_tag16
+                        const c_low = d.c ^ cont_tag16
+                        const cont_max = (b_low | c_low).reduceMax
+                        const is_three = a_low.reduceMax < 16 && cont_max < 64
+
+                        if (is_three) {
+                            const w0 = simd.widenU8ToU16Vec16(a_low) << 12
+                            const w1 = simd.widenU8ToU16Vec16(b_low) << 6
+                            const w2 = simd.widenU8ToU16Vec16(c_low)
+                            const units = w0 | w1 | w2
+                            const above_two_byte = units.reduceMin >= 2048
+                            const no_surr = (units -% surr_base16).reduceMin >= 2048
+
+                            if (above_two_byte && no_surr) {
+                                s.out = s.out.appendSliceAssumeCapacity(units)
+                                s.pos += 48
+                            }
+                        }
+                    }
+                }
+
+                if (s.pos == start && is_lead3) {
+                    const can24 = left >= 24 && (in[start + 21] & 240) == 224
+
+                    if (can24) {
+                        const d = simd.loadDeinterleave3Low8(in, start)
+                        const a_low = d.a ^ lead_tag8
+                        const b_low = d.b ^ cont_tag8
+                        const c_low = d.c ^ cont_tag8
+                        const cont_max = (b_low | c_low).reduceMax
+                        const is_three = a_low.reduceMax < 16 && cont_max < 64
+
+                        if (is_three) {
+                            const w0 = simd.widenU8ToU16Vec8(a_low) << 12
+                            const w1 = simd.widenU8ToU16Vec8(b_low) << 6
+                            const w2 = simd.widenU8ToU16Vec8(c_low)
+                            const units = w0 | w1 | w2
+                            const above_two_byte = units.reduceMin >= 2048
+                            const no_surr = (units -% surr_base8).reduceMin >= 2048
+
+                            if (above_two_byte && no_surr) {
+                                s.out = s.out.appendSliceAssumeCapacity(units)
+                                s.pos += 24
+                            }
+                        }
+                    }
+                }
+
+                if (s.pos == start) {
+                    const decoded = readPoint({ bytes: in, pos: start })
+                    const point: u64 = decoded.point
+
+                    if (point < 65536) {
+                        s.out = s.out.appendAssumeCapacity(integer.narrowShort(point))
+                    } else {
+                        const adj = point - 65536
+                        const high = integer.narrowShort(55296 + (adj >> 10))
+                        const low = integer.narrowShort(56320 + (adj & 1023))
+                        const first = s.out.appendAssumeCapacity(high)
+
+                        s.out = first.appendAssumeCapacity(low)
+                    }
+
+                    s.pos = decoded.next
+                }
+            }
+        },
+        return: s => s.out
+    })
+}

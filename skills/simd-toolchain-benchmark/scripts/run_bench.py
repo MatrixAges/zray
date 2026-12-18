@@ -15,6 +15,7 @@ import argparse
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -27,6 +28,31 @@ ROW_RE = re.compile(
     r"med=\s*(?P<med>[0-9.]+)\s+GB/s\s+best=\s*(?P<best>[0-9.]+)\s+GB/s\s+"
     r"\(\s*(?P<us>[0-9.]+)\s+us\)(?:\s+(?P<note>.*))?$"
 )
+
+ZRAY_RE = re.compile(
+    r"^zray_(utf|b64|hex) (\S+) bytes=(\d+) med_ns=(\d+) "
+    r"best_ns=\d+ iters=\d+ checksum=\d+$"
+)
+
+GROUPS = {
+    "utf": {"zsimd_utf", "stdlib_utf", "simdutf"},
+    "encoding": {"zsimd_b64", "stdlib_b64", "zsimd_hex", "base64"},
+    "bytes": {"zsimd_bytes", "stdlib_mem", "stringzilla", "zsimd_kw"},
+    "hash": {"zsimd_hash", "stdlib_wyhash", "rapidhash"},
+    "float": {"zsimd_float", "zsimd_dbox", "stdlib_float", "stdlib_fmt", "fast_float", "dragonbox"},
+    "prng": {"zsimd_prng", "stdlib_prng"},
+}
+
+ST1_ROWS = {
+    "zsimd_utf": (
+        "validate_ascii_canada", "validate_utf8_canada", "validate_utf8_twitter",
+        "validate_utf8_cjk_1mb", "count_utf8_twitter", "count_utf16_twitter",
+        "utf8_to_utf16_canada", "utf8_to_utf16_cjk", "utf16_to_utf8_cjk",
+        "utf8_to_utf32_canada",
+    ),
+    "zsimd_b64": ("encode_1mb", "decode_1mb"),
+    "zsimd_hex": ("hex_encode_1mb", "hex_decode_2mb"),
+}
 
 UPSTREAM_REPOS = [
     ("simdutf", "https://github.com/simdutf/simdutf.git"),
@@ -154,6 +180,56 @@ def parse_rows(text: str) -> dict[tuple[str, str], dict[str, object]]:
     return out
 
 
+def show_rows(text: str, categories: set[str] | None) -> None:
+    if categories is None:
+        print(text.strip())
+        return
+
+    for line in text.splitlines():
+        match = ROW_RE.match(line.strip())
+        if match and match["cat"] in categories:
+            print(line)
+
+
+def compare_zray(text: str, zig_rows: dict, categories: set[str]) -> list[str]:
+    rows = {}
+    for line in text.splitlines():
+        match = ZRAY_RE.fullmatch(line.strip())
+        if match:
+            cat, name, size, med_ns = match.groups()
+            rows[("zsimd_" + cat, name)] = (int(size), int(med_ns))
+
+    print("\n=== zray RX/ZX vs Pure Zig zsimd (ST-1 Isolated Comparison) ===")
+    print(f"{'Benchmark':<26} {'zsimd (GB/s)':>13} {'zray (GB/s)':>12} {'zray/zsimd':>12} {'Parity':>8}")
+    print("-" * 75)
+    failures = []
+    expected = [(cat, name) for cat, names in ST1_ROWS.items() if cat in categories for name in names]
+    for key in expected + [k for k in rows if k[0] in categories and k not in expected]:
+        cat, name = key
+        label = "base64_" + name if cat == "zsimd_b64" else name
+        zig = zig_rows.get(key)
+        size, ns = rows.get(key, (0, 0))
+        baseline = zig["med"] if zig else 0
+        speed = size / ns if ns else 0
+        ratio = "—"
+        if not baseline or not ns:
+            reason = "missing or invalid " + ("zsimd" if not baseline else "zray") + " row"
+        elif size != zig["bytes"]:
+            reason = f"byte count mismatch ({size} vs {zig['bytes']})"
+        else:
+            ratio = f"{speed / baseline:.2%}"
+            reason = "" if speed >= 0.94 * baseline else f"{ratio} below 94.0%"
+
+        if reason:
+            failures.append(f"{label}: {reason}")
+        status = "FAIL" if reason else "PASS"
+        zig_str = f"{baseline:.3f}" if baseline else "—"
+        zray_str = f"{speed:.3f}" if ns else "—"
+        print(f"{label:<26} {zig_str:>13} {zray_str:>12} {ratio:>12} {status:>8}")
+
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Batch 1 compiler/stdlib SIMD conformance & benchmark runner")
     parser.add_argument("--scratch-dir", default=str(REPO_ROOT / "tmp" / "simd-toolchain-lab"))
@@ -165,7 +241,25 @@ def main() -> int:
     parser.add_argument("--skip-cpp", action="store_true")
     parser.add_argument("--skip-tests", action="store_true")
     parser.add_argument("--assert-no-regression", action="store_true")
+    parser.add_argument("--zray-bin", type=Path, help="Prebuilt zray_bench executable")
+    parser.add_argument("--only-group", help="Comma-separated groups: " + ",".join(GROUPS))
+    parser.add_argument("--bench-only", action="store_true", help="Skip C++ and unit tests")
+    parser.add_argument("--pause", type=float, default=0.0,
+                        help="Seconds between Zig and zray runs (3.0 recommended with --zray-bin)")
     args = parser.parse_args()
+
+    if args.bench_only:
+        args.skip_cpp = args.skip_tests = True
+    if not 0 <= args.pause < float("inf"):
+        parser.error("--pause must be a finite non-negative number")
+
+    groups = set(GROUPS)
+    categories = None
+    if args.only_group is not None:
+        groups = {item.strip() for item in args.only_group.split(",")}
+        if not groups <= GROUPS.keys():
+            parser.error("--only-group must select from " + ",".join(GROUPS))
+        categories = set().union(*(GROUPS[group] for group in groups))
 
     scratch = Path(args.scratch_dir).resolve()
     examples_dir = Path(args.examples_dir).resolve()
@@ -184,7 +278,7 @@ def main() -> int:
             run_cmd([str(cpp_bin), "--oracle", str(oracle_dir)])
         print("Running C++ upstream benchmarks...")
         proc = run_cmd([str(cpp_bin), "--bench", str(examples_dir)])
-        print(proc.stdout.strip())
+        show_rows(proc.stdout, categories)
         cpp_rows = parse_rows(proc.stdout)
 
     if not args.skip_tests:
@@ -213,7 +307,7 @@ def main() -> int:
     bench_bin = zig_out / "bin" / "zsimd_bench"
     zig_proc = run_cmd([str(bench_bin), "--examples-dir", str(examples_dir)])
     zig_output = zig_proc.stderr + "\n" + zig_proc.stdout
-    print(zig_output.strip())
+    show_rows(zig_output, categories)
     zig_rows = parse_rows(zig_output)
 
     pairs = [
@@ -243,6 +337,8 @@ def main() -> int:
     print(f"{'Benchmark':<26} {'C++ Upstream':>13} {'Pure Zig zsimd':>15} {'Zig Stdlib':>12} {'Zig/Stdlib':>11}")
     print("-" * 82)
     for label, k_cpp, k_zig, k_std in pairs:
+        if categories is not None and k_zig[0] not in categories:
+            continue
         v_cpp = f"{cpp_rows[k_cpp]['med']:.3f}" if k_cpp and k_cpp in cpp_rows else "—"
         v_zig = f"{zig_rows[k_zig]['med']:.3f}" if k_zig in zig_rows else "—"
         v_std = f"{zig_rows[k_std]['med']:.3f}" if k_std and k_std in zig_rows else "—"
@@ -251,9 +347,19 @@ def main() -> int:
             ratio = f"{zig_rows[k_zig]['med'] / zig_rows[k_std]['med']:.2f}x"
         print(f"{label:<26} {v_cpp:>13} {v_zig:>15} {v_std:>12} {ratio:>11}")
 
+    failures: list[str] = []
+    selected = groups & {"utf", "encoding"}
+    if args.zray_bin and selected:
+        target = "all" if len(selected) == 2 else next(iter(selected))
+        if args.pause:
+            time.sleep(args.pause)
+        proc = run_cmd([str(args.zray_bin.resolve()), str(examples_dir), target])
+        failures = compare_zray(proc.stdout, zig_rows, categories or set(ST1_ROWS))
+
     if args.assert_no_regression:
-        failures: list[str] = []
         for k, floor in NON_REGRESSION_FLOORS_GBPS.items():
+            if categories is not None and k[0] not in categories:
+                continue
             if k not in zig_rows:
                 failures.append(f"Missing benchmark row: {k}")
             elif float(zig_rows[k]["med"]) < floor:

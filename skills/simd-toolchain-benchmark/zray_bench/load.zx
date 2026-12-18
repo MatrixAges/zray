@@ -1,0 +1,77 @@
+import bytes from "std:bytes"
+import fs from "std:fs"
+import process from "std:process"
+import strings from "std:string"
+
+export type Input = void
+
+export type Output = {
+    tw: string,
+    can: string,
+    cjk: string,
+    bin: u8[]
+}
+
+export default function (in: Input): Output {
+    const argv = process.argv()
+
+    if (argv.length < 2) {
+        throw error.MissingInputPath
+    }
+
+    const dir = argv[1]
+    const group = argv.length > 2 ? argv[2] : "all"
+
+    const valid = group == "all" || group == "utf" || group == "encoding"
+
+    if (!valid) {
+        throw error.InvalidGroup
+    }
+
+    const empty: u8[] = []
+    const bin = group == "utf" ? empty : splitMix64(1234605616436508552)
+
+    if (group == "encoding") {
+        return {
+            tw: "",
+            can: "",
+            cjk: "",
+            bin
+        }
+    }
+
+    const tw = fs.readText({ path: `${dir}/twitter.json`, max_bytes: 33554432 })
+    const can = fs.readText({ path: `${dir}/canada.json`, max_bytes: 33554432 })
+
+    const chunk =
+        "编译原理与数据流优化_Compiler_🚀_1234567890_αβγδ_日本語テスト\n"
+
+    const count = (1048576 + chunk.bytes.length - 1) / chunk.bytes.length
+    const cjk = strings.concatAll(bytes.repeat(count, 0).map(item => chunk).value)
+
+    return {
+        tw,
+        can,
+        cjk,
+        bin
+    }
+}
+
+function splitMix64(seed: u64): u8[] {
+    const words: u64[] = Array.withCapacity(131072)
+
+    const values = loop({ words, state: seed }, {
+        while: s => s.words.length < 131072,
+        next: s => {
+            const state = s.state +% 11400714819323198485
+            const a = (state ^ (state >> 30)) *% 13787848793156543929
+            const b = (a ^ (a >> 27)) *% 10723151780598845931
+
+            s.state = state
+            s.words = s.words.push(b ^ (b >> 31)).value
+        },
+        return: s => s.words
+    })
+
+    return bytes.encodeU64sLe(values)
+}

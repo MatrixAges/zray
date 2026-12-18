@@ -1553,6 +1553,7 @@ pub fn build(b: *std.Build) void {
     standard_step.dependOn(@import("build/url_primitives.zig").add(b, url_zx, target, optimize));
     standard_step.dependOn(@import("build/standard_fs.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/standard_json.zig").add(b, compiler, cli_dependency, target, optimize));
+    standard_step.dependOn(@import("build/standard_utf.zig").add(b, compiler, cli_dependency, target, optimize));
     standard_step.dependOn(@import("build/standard_cli.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/standard_url_querystring.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/child_input.zig").add(b, compiler, target, optimize));

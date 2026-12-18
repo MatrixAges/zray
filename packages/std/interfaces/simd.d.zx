@@ -1,3 +1,27 @@
+export type Vec16x3 = {
+    a: Vec<u8, 16>,
+    b: Vec<u8, 16>,
+    c: Vec<u8, 16>
+}
+
+export type Vec8x3 = {
+    a: Vec<u8, 8>,
+    b: Vec<u8, 8>,
+    c: Vec<u8, 8>
+}
+
+export type Vec16x4 = {
+    a: Vec<u8, 16>,
+    b: Vec<u8, 16>,
+    c: Vec<u8, 16>,
+    d: Vec<u8, 16>
+}
+
+export type Vec24 = {
+    lo: Vec<u8, 16>,
+    hi: Vec<u8, 8>
+}
+
 export declare function loadVec16(source: u8[], offset: u64): Vec<u8, 16> concurrent
 
 export declare function loadVec16Padded(source: u8[], offset: u64): Vec<u8, 16> concurrent
@@ -52,3 +76,75 @@ export declare function prefixXor64(mask: u64): u64 concurrent
 export declare function bytePopCount64(mask: u64): u64 concurrent
 
 export declare function low8(v: Vec<u8, 16>): Vec<u8, 8> concurrent
+
+export declare function loadVec8U16(source: u16[], offset: u64): Vec<u16, 8> concurrent
+
+export declare function loadVec4U32(source: u32[], offset: u64): Vec<u32, 4> concurrent
+
+export declare function signedLteq16(v: Vec<u8, 16>, limit: u8): Vec<bool, 16> concurrent
+
+export declare function widenU8ToU16Vec16(v: Vec<u8, 16>): Vec<u16, 16> concurrent
+
+export declare function widenU8ToU16Vec8(v: Vec<u8, 8>): Vec<u16, 8> concurrent
+
+export declare function widenU8ToU32Vec16(v: Vec<u8, 16>): Vec<u32, 16> concurrent
+
+export declare function truncateU16ToU8Vec8(v: Vec<u16, 8>): Vec<u8, 8> concurrent
+
+export declare function truncateU32ToU8Vec4(v: Vec<u32, 4>): Vec<u8, 4> concurrent
+
+export declare function zipLo16(a: Vec<u8, 16>, b: Vec<u8, 16>): Vec<u8, 16> concurrent
+
+export declare function zipHi16(a: Vec<u8, 16>, b: Vec<u8, 16>): Vec<u8, 16> concurrent
+
+export declare function unzipEven16(a: Vec<u8, 16>, b: Vec<u8, 16>): Vec<u8, 16> concurrent
+
+export declare function unzipOdd16(a: Vec<u8, 16>, b: Vec<u8, 16>): Vec<u8, 16> concurrent
+
+export declare function tableLookup64(
+    t0: Vec<u8, 16>,
+    t1: Vec<u8, 16>,
+    t2: Vec<u8, 16>,
+    t3: Vec<u8, 16>,
+    idx: Vec<u8, 16>
+): Vec<u8, 16> concurrent
+
+export declare function tableLookup128(
+    lo0: Vec<u8, 16>,
+    lo1: Vec<u8, 16>,
+    lo2: Vec<u8, 16>,
+    lo3: Vec<u8, 16>,
+    hi0: Vec<u8, 16>,
+    hi1: Vec<u8, 16>,
+    hi2: Vec<u8, 16>,
+    hi3: Vec<u8, 16>,
+    idx: Vec<u8, 16>
+): Vec<u8, 16> concurrent
+
+export declare function loadDeinterleave3(source: u8[], offset: u64): Vec16x3 concurrent
+
+export declare function loadDeinterleave3Low8(
+    source: u8[],
+    offset: u64
+): Vec8x3 concurrent
+
+export declare function loadDeinterleave4(source: u8[], offset: u64): Vec16x4 concurrent
+
+export declare function interleave3(
+    a: Vec<u8, 16>,
+    b: Vec<u8, 16>,
+    c: Vec<u8, 16>
+): Vec16x3 concurrent
+
+export declare function interleave4(
+    a: Vec<u8, 16>,
+    b: Vec<u8, 16>,
+    c: Vec<u8, 16>,
+    d: Vec<u8, 16>
+): Vec16x4 concurrent
+
+export declare function interleave3Low8(
+    a: Vec<u8, 8>,
+    b: Vec<u8, 8>,
+    c: Vec<u8, 8>
+): Vec24 concurrent

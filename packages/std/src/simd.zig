@@ -292,3 +292,450 @@ pub inline fn low8(v: Vec16) Vec(8, u8) {
 
     return v[0..8].*;
 }
+
+pub const Lanes3 = struct { a: Vec16, b: Vec16, c: Vec16 };
+pub const Lanes3Low8 = struct { a: Vec(8, u8), b: Vec(8, u8), c: Vec(8, u8) };
+pub const Lanes4 = struct { a: Vec16, b: Vec16, c: Vec16, d: Vec16 };
+pub const Bytes24 = struct { lo: Vec16, hi: Vec(8, u8) };
+
+pub inline fn loadVec8U16(source: []const u16, offset: u64) Vec(8, u16) {
+    if (offset > source.len or source.len - offset < 8) return @splat(0);
+
+    return source[@intCast(offset)..][0..8].*;
+}
+
+pub inline fn loadVec4U32(source: []const u32, offset: u64) Vec(4, u32) {
+    if (offset > source.len or source.len - offset < 4) return @splat(0);
+
+    return source[@intCast(offset)..][0..4].*;
+}
+
+pub inline fn signedLteq16(v: Vec16, limit: u8) Vec(16, bool) {
+    const bound: i8 = @bitCast(limit);
+
+    if (comptime llvm) {
+        const signed: @Vector(16, i8) = @bitCast(v);
+
+        return signed <= @as(@Vector(16, i8), @splat(bound));
+    }
+
+    var result: [16]bool = undefined;
+
+    for (v, 0..) |byte, i| result[i] = @as(i8, @bitCast(byte)) <= bound;
+
+    return result;
+}
+
+pub inline fn widenU8ToU16Vec16(v: Vec16) Vec(16, u16) {
+    if (comptime llvm) return @intCast(v);
+
+    var result: [16]u16 = undefined;
+
+    for (v, 0..) |byte, i| result[i] = byte;
+
+    return result;
+}
+
+pub inline fn widenU8ToU16Vec8(v: Vec(8, u8)) Vec(8, u16) {
+    if (comptime llvm) return @intCast(v);
+
+    var result: [8]u16 = undefined;
+
+    for (v, 0..) |byte, i| result[i] = byte;
+
+    return result;
+}
+
+pub inline fn widenU8ToU32Vec16(v: Vec16) Vec(16, u32) {
+    if (comptime llvm) return @intCast(v);
+
+    var result: [16]u32 = undefined;
+
+    for (v, 0..) |byte, i| result[i] = byte;
+
+    return result;
+}
+
+pub inline fn truncateU16ToU8Vec8(v: Vec(8, u16)) Vec(8, u8) {
+    if (comptime llvm) return @truncate(v);
+
+    var result: [8]u8 = undefined;
+
+    for (v, 0..) |word, i| result[i] = @truncate(word);
+
+    return result;
+}
+
+pub inline fn truncateU32ToU8Vec4(v: Vec(4, u32)) Vec(4, u8) {
+    if (comptime llvm) return @truncate(v);
+
+    var result: [4]u8 = undefined;
+
+    for (v, 0..) |word, i| result[i] = @truncate(word);
+
+    return result;
+}
+
+inline fn permute(a: Vec16, b: Vec16, comptime mask: [16]i32) Vec16 {
+    if (comptime llvm) return @shuffle(u8, a, b, mask);
+
+    var result: [16]u8 = undefined;
+
+    inline for (mask, 0..) |k, i| result[i] = if (k < 0) b[@intCast(~k)] else a[@intCast(k)];
+
+    return result;
+}
+
+pub inline fn zipLo16(a: Vec16, b: Vec16) Vec16 {
+    return permute(a, b, .{ 0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8 });
+}
+
+pub inline fn zipHi16(a: Vec16, b: Vec16) Vec16 {
+    return permute(a, b, .{ 8, -9, 9, -10, 10, -11, 11, -12, 12, -13, 13, -14, 14, -15, 15, -16 });
+}
+
+pub inline fn unzipEven16(a: Vec16, b: Vec16) Vec16 {
+    return permute(a, b, .{ 0, 2, 4, 6, 8, 10, 12, 14, -1, -3, -5, -7, -9, -11, -13, -15 });
+}
+
+pub inline fn unzipOdd16(a: Vec16, b: Vec16) Vec16 {
+    return permute(a, b, .{ 1, 3, 5, 7, 9, 11, 13, 15, -2, -4, -6, -8, -10, -12, -14, -16 });
+}
+
+pub inline fn tableLookup64Raw(t0: Vec16, t1: Vec16, t2: Vec16, t3: Vec16, idx: Vec16) Vec16 {
+    if (comptime neon) {
+        return asm ("tbl %[ret].16b, { v16.16b, v17.16b, v18.16b, v19.16b }, %[idx].16b"
+            : [ret] "=w" (-> Vec16),
+            : [t0] "{v16}" (t0),
+              [t1] "{v17}" (t1),
+              [t2] "{v18}" (t2),
+              [t3] "{v19}" (t3),
+              [idx] "w" (idx),
+        );
+    }
+
+    if (comptime llvm) {
+        const r0 = tableLookup16(t0, idx);
+        const r1 = tableLookup16(t1, idx -% @as(Vec16, @splat(16)));
+        const r2 = tableLookup16(t2, idx -% @as(Vec16, @splat(32)));
+        const r3 = tableLookup16(t3, idx -% @as(Vec16, @splat(48)));
+
+        return (r0 | r1) | (r2 | r3);
+    }
+
+    const table = t0 ++ t1 ++ t2 ++ t3;
+    var result: Vec16 = undefined;
+
+    for (idx, 0..) |k, i| result[i] = if (k < 64) table[k] else 0;
+
+    return result;
+}
+
+pub inline fn tableLookup128Raw(
+    lo0: Vec16, lo1: Vec16, lo2: Vec16, lo3: Vec16,
+    hi0: Vec16, hi1: Vec16, hi2: Vec16, hi3: Vec16,
+    idx: Vec16,
+) Vec16 {
+    if (comptime neon) {
+        const lo = asm ("tbl %[ret].16b, { v20.16b, v21.16b, v22.16b, v23.16b }, %[idx].16b"
+            : [ret] "=w" (-> Vec16),
+            : [t0] "{v20}" (lo0),
+              [t1] "{v21}" (lo1),
+              [t2] "{v22}" (lo2),
+              [t3] "{v23}" (lo3),
+              [idx] "w" (idx),
+        );
+
+        const hi = asm ("tbl %[ret].16b, { v24.16b, v25.16b, v26.16b, v27.16b }, %[idx].16b"
+            : [ret] "=w" (-> Vec16),
+            : [t0] "{v24}" (hi0),
+              [t1] "{v25}" (hi1),
+              [t2] "{v26}" (hi2),
+              [t3] "{v27}" (hi3),
+              [idx] "w" (idx -% @as(Vec16, @splat(64))),
+        );
+
+        return lo | hi;
+    }
+
+    if (comptime llvm) {
+        return tableLookup64Raw(lo0, lo1, lo2, lo3, idx) |
+            tableLookup64Raw(hi0, hi1, hi2, hi3, idx -% @as(Vec16, @splat(64)));
+    }
+
+    const table = lo0 ++ lo1 ++ lo2 ++ lo3 ++ hi0 ++ hi1 ++ hi2 ++ hi3;
+
+    var result: Vec16 = undefined;
+
+    for (idx, 0..) |k, i| result[i] = if (k < 128) table[k] else 0;
+
+    return result;
+}
+
+pub inline fn tableLookup64(t0: Vec16, t1: Vec16, t2: Vec16, t3: Vec16, idx: Vec16) Vec16 {
+    return tableLookup64Raw(t0, t1, t2, t3, idx);
+}
+
+pub inline fn tableLookup128(
+    lo0: Vec16, lo1: Vec16, lo2: Vec16, lo3: Vec16,
+    hi0: Vec16, hi1: Vec16, hi2: Vec16, hi3: Vec16,
+    idx: Vec16,
+) Vec16 {
+    return tableLookup128Raw(lo0, lo1, lo2, lo3, hi0, hi1, hi2, hi3, idx);
+}
+
+// A two-input shuffle addresses its second vector with complemented indices.
+// Split the absolute 0..47 positions into two successive shuffles.
+inline fn permute3(a: Vec16, b: Vec16, c: Vec16, comptime mask: [16]u8) Vec16 {
+    comptime var ab: [16]i32 = undefined;
+    comptime var abc: [16]i32 = undefined;
+
+    inline for (mask, 0..) |k, i| {
+        const pos: i32 = k;
+
+        ab[i] = if (pos < 16) pos else if (pos < 32) ~(pos - 16) else 0;
+        abc[i] = if (pos < 32) i else ~(pos - 32);
+    }
+
+    return permute(permute(a, b, ab), c, abc);
+}
+
+fn everyThird(comptime lane: usize) [16]u8 {
+    var mask: [16]u8 = undefined;
+
+    for (0..16) |i| mask[i] = @intCast(3 * i + lane);
+
+    return mask;
+}
+
+pub inline fn loadDeinterleave3Raw(ptr: [*]const u8) Lanes3 {
+    if (comptime neon) {
+        var a: Vec16 = undefined;
+        var b: Vec16 = undefined;
+        var c: Vec16 = undefined;
+
+        asm ("ld3 { v0.16b, v1.16b, v2.16b }, [%[ptr]]"
+            : [a] "={v0}" (a),
+              [b] "={v1}" (b),
+              [c] "={v2}" (c),
+            : [ptr] "r" (ptr),
+            : .{ .memory = true }
+        );
+
+        return .{ .a = a, .b = b, .c = c };
+    }
+
+    const x: Vec16 = ptr[0..16].*;
+    const y: Vec16 = ptr[16..32].*;
+    const z: Vec16 = ptr[32..48].*;
+
+    return .{
+        .a = permute3(x, y, z, everyThird(0)),
+        .b = permute3(x, y, z, everyThird(1)),
+        .c = permute3(x, y, z, everyThird(2)),
+    };
+}
+
+pub inline fn loadDeinterleave3Low8Raw(ptr: [*]const u8) Lanes3Low8 {
+    if (comptime neon) {
+        var a: Vec16 = undefined;
+        var b: Vec16 = undefined;
+        var c: Vec16 = undefined;
+
+        asm ("ld3 { v0.8b, v1.8b, v2.8b }, [%[ptr]]"
+            : [a] "={v0}" (a),
+              [b] "={v1}" (b),
+              [c] "={v2}" (c),
+            : [ptr] "r" (ptr),
+            : .{ .memory = true }
+        );
+
+        return .{ .a = low8(a), .b = low8(b), .c = low8(c) };
+    }
+
+    var a: [8]u8 = undefined;
+    var b: [8]u8 = undefined;
+    var c: [8]u8 = undefined;
+
+    inline for (0..8) |i| {
+        a[i] = ptr[i * 3];
+        b[i] = ptr[i * 3 + 1];
+        c[i] = ptr[i * 3 + 2];
+    }
+
+    return .{ .a = a, .b = b, .c = c };
+}
+
+pub inline fn loadDeinterleave4Raw(ptr: [*]const u8) Lanes4 {
+    if (comptime neon) {
+        var a: Vec16 = undefined;
+        var b: Vec16 = undefined;
+        var c: Vec16 = undefined;
+        var d: Vec16 = undefined;
+
+        asm ("ld4 { v0.16b, v1.16b, v2.16b, v3.16b }, [%[ptr]]"
+            : [a] "={v0}" (a),
+              [b] "={v1}" (b),
+              [c] "={v2}" (c),
+              [d] "={v3}" (d),
+            : [ptr] "r" (ptr),
+            : .{ .memory = true }
+        );
+
+        return .{ .a = a, .b = b, .c = c, .d = d };
+    }
+
+    const ac0 = unzipEven16(ptr[0..16].*, ptr[16..32].*);
+    const ac1 = unzipEven16(ptr[32..48].*, ptr[48..64].*);
+    const bd0 = unzipOdd16(ptr[0..16].*, ptr[16..32].*);
+    const bd1 = unzipOdd16(ptr[32..48].*, ptr[48..64].*);
+
+    return .{
+        .a = unzipEven16(ac0, ac1),
+        .b = unzipEven16(bd0, bd1),
+        .c = unzipOdd16(ac0, ac1),
+        .d = unzipOdd16(bd0, bd1),
+    };
+}
+
+fn tripleMask(comptime start: usize) [16]u8 {
+    var mask: [16]u8 = undefined;
+
+    for (0..16) |i| {
+        const pos = start + i;
+
+        mask[i] = @intCast((pos % 3) * 16 + pos / 3);
+    }
+
+    return mask;
+}
+
+pub inline fn interleave3Raw(a: Vec16, b: Vec16, c: Vec16) Lanes3 {
+    if (comptime neon) {
+        const m0: Vec16 = comptime tripleMask(0);
+        const m1: Vec16 = comptime tripleMask(16);
+        const m2: Vec16 = comptime tripleMask(32);
+        var r0: Vec16 = undefined;
+        var r1: Vec16 = undefined;
+        var r2: Vec16 = undefined;
+
+        asm (
+            \\tbl %[r0].16b, { v4.16b, v5.16b, v6.16b }, %[m0].16b
+            \\tbl %[r1].16b, { v4.16b, v5.16b, v6.16b }, %[m1].16b
+            \\tbl %[r2].16b, { v4.16b, v5.16b, v6.16b }, %[m2].16b
+            : [r0] "=&w" (r0),
+              [r1] "=&w" (r1),
+              [r2] "=&w" (r2),
+            : [a] "{v4}" (a),
+              [b] "{v5}" (b),
+              [c] "{v6}" (c),
+              [m0] "w" (m0),
+              [m1] "w" (m1),
+              [m2] "w" (m2),
+        );
+
+        return .{ .a = r0, .b = r1, .c = r2 };
+    }
+
+    return .{
+        .a = permute3(a, b, c, tripleMask(0)),
+        .b = permute3(a, b, c, tripleMask(16)),
+        .c = permute3(a, b, c, tripleMask(32)),
+    };
+}
+
+pub inline fn interleave4Raw(a: Vec16, b: Vec16, c: Vec16, d: Vec16) Lanes4 {
+    if (comptime llvm) {
+        const ab0: Vec(8, u16) = @bitCast(zipLo16(a, b));
+        const ab1: Vec(8, u16) = @bitCast(zipHi16(a, b));
+        const cd0: Vec(8, u16) = @bitCast(zipLo16(c, d));
+        const cd1: Vec(8, u16) = @bitCast(zipHi16(c, d));
+        const lo_mask = [8]i32{ 0, -1, 1, -2, 2, -3, 3, -4 };
+        const hi_mask = [8]i32{ 4, -5, 5, -6, 6, -7, 7, -8 };
+
+        return .{
+            .a = @bitCast(@shuffle(u16, ab0, cd0, lo_mask)),
+            .b = @bitCast(@shuffle(u16, ab0, cd0, hi_mask)),
+            .c = @bitCast(@shuffle(u16, ab1, cd1, lo_mask)),
+            .d = @bitCast(@shuffle(u16, ab1, cd1, hi_mask)),
+        };
+    }
+
+    const ac0 = zipLo16(a, c);
+    const ac1 = zipHi16(a, c);
+    const bd0 = zipLo16(b, d);
+    const bd1 = zipHi16(b, d);
+
+    return .{
+        .a = zipLo16(ac0, bd0),
+        .b = zipHi16(ac0, bd0),
+        .c = zipLo16(ac1, bd1),
+        .d = zipHi16(ac1, bd1),
+    };
+}
+
+pub inline fn interleave3Low8Raw(a: Vec(8, u8), b: Vec(8, u8), c: Vec(8, u8)) Bytes24 {
+    if (comptime llvm) {
+        const ab = @shuffle(u8, a, b, [16]i32{ 0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8 });
+        const padded: Vec16 = @as([8]u8, c) ++ @as([8]u8, @splat(0));
+
+        return .{
+            .lo = @shuffle(u8, ab, padded, [16]i32{ 0, 1, -1, 2, 3, -2, 4, 5, -3, 6, 7, -4, 8, 9, -5, 10 }),
+            .hi = @shuffle(u8, ab, padded, [8]i32{ 11, -6, 12, 13, -7, 14, 15, -8 }),
+        };
+    }
+
+    var bytes: [24]u8 = undefined;
+
+    for (0..8) |i| bytes[3 * i ..][0..3].* = .{ a[i], b[i], c[i] };
+
+    return .{ .lo = bytes[0..16].*, .hi = bytes[16..24].* };
+}
+
+pub inline fn loadDeinterleave3(source: []const u8, offset: u64) @import("zxc_abi").native.@"std:simd".Vec16x3 {
+    if (offset > source.len or source.len - offset < 48) {
+        return .{ .a = @splat(0), .b = @splat(0), .c = @splat(0) };
+    }
+
+    const v = loadDeinterleave3Raw(source[@intCast(offset)..].ptr);
+
+    return .{ .a = v.a, .b = v.b, .c = v.c };
+}
+
+pub inline fn loadDeinterleave3Low8(source: []const u8, offset: u64) @import("zxc_abi").native.@"std:simd".Vec8x3 {
+    if (offset > source.len or source.len - offset < 24) {
+        return .{ .a = @splat(0), .b = @splat(0), .c = @splat(0) };
+    }
+
+    const v = loadDeinterleave3Low8Raw(source[@intCast(offset)..].ptr);
+
+    return .{ .a = v.a, .b = v.b, .c = v.c };
+}
+
+pub inline fn loadDeinterleave4(source: []const u8, offset: u64) @import("zxc_abi").native.@"std:simd".Vec16x4 {
+    if (offset > source.len or source.len - offset < 64) {
+        return .{ .a = @splat(0), .b = @splat(0), .c = @splat(0), .d = @splat(0) };
+    }
+
+    const v = loadDeinterleave4Raw(source[@intCast(offset)..].ptr);
+
+    return .{ .a = v.a, .b = v.b, .c = v.c, .d = v.d };
+}
+
+pub inline fn interleave3(a: Vec16, b: Vec16, c: Vec16) @import("zxc_abi").native.@"std:simd".Vec16x3 {
+    const v = interleave3Raw(a, b, c);
+
+    return .{ .a = v.a, .b = v.b, .c = v.c };
+}
+
+pub inline fn interleave4(a: Vec16, b: Vec16, c: Vec16, d: Vec16) @import("zxc_abi").native.@"std:simd".Vec16x4 {
+    const v = interleave4Raw(a, b, c, d);
+
+    return .{ .a = v.a, .b = v.b, .c = v.c, .d = v.d };
+}
+
+pub inline fn interleave3Low8(a: Vec(8, u8), b: Vec(8, u8), c: Vec(8, u8)) @import("zxc_abi").native.@"std:simd".Vec24 {
+    const v = interleave3Low8Raw(a, b, c);
+
+    return .{ .lo = v.lo, .hi = v.hi };
+}

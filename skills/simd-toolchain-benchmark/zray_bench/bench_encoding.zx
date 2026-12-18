@@ -1,0 +1,52 @@
+import codec from "std:encoding/codec"
+
+import measure from "./measure"
+import { Op } from "./measure"
+
+import type { Output as Timing } from "./measure"
+
+export type Input = u8[]
+
+export type Output = Timing[]
+
+export default function (in: Input): Output {
+    if (in.isEmpty) {
+        return []
+    }
+
+    const b64 = codec.encodeBase64(in)
+    const hex_str = codec.encodeHex(in)
+    const raw: u8[] = []
+    const wide: u16[] = []
+
+    return [
+        measure({
+            label: "zray_b64 encode_1mb",
+            op: Op.Base64Encode,
+            raw: in,
+            wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_b64 decode_1mb",
+            op: Op.Base64Decode,
+            raw,
+            wide,
+            text: b64
+        }),
+        measure({
+            label: "zray_hex hex_encode_1mb",
+            op: Op.HexEncode,
+            raw: in,
+            wide,
+            text: ""
+        }),
+        measure({
+            label: "zray_hex hex_decode_2mb",
+            op: Op.HexDecode,
+            raw,
+            wide,
+            text: hex_str
+        })
+    ]
+}

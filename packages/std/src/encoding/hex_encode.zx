@@ -1,0 +1,39 @@
+import simd from "std:simd"
+
+export type Input = { raw: u8[], alphabet: u8[] }
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const raw = in.raw
+    const alphabet = in.alphabet
+    const out: u8[] = Array.withCapacity(raw.length * 2)
+    const lut = simd.loadVec16(alphabet, 0)
+    const mask: Vec<u8, 16> = Vec.splat(15)
+
+    const blocks = loop({ pos: 0, out }, {
+        while: s => s.pos + 16 <= raw.length,
+        next: s => {
+            const v = simd.loadVec16(raw, s.pos)
+            const hi = simd.tableLookup16(lut, v >> 4)
+            const lo = simd.tableLookup16(lut, v & mask)
+            const first = s.out.appendSliceAssumeCapacity(simd.zipLo16(hi, lo))
+
+            s.out = first.appendSliceAssumeCapacity(simd.zipHi16(hi, lo))
+            s.pos += 16
+        },
+        return: s => s
+    })
+
+    return loop(blocks, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            const byte = raw[s.pos]
+            const first = s.out.appendAssumeCapacity(alphabet[byte >> 4])
+
+            s.out = first.appendAssumeCapacity(alphabet[byte & 15])
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

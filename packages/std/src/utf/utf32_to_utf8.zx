@@ -1,0 +1,48 @@
+import simd from "std:simd"
+
+import appendPoint from "./append_point"
+
+export type Input = u32[]
+
+export type Output = u8[]
+
+export default function utf32ToUtf8(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in.length * 4)
+
+    return loop({
+        pos: 0,
+        out
+    }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const start = s.pos
+
+            if (in.length - start >= 4) {
+                const v = simd.loadVec4U32(in, start)
+
+                if (v.reduceMax < 128) {
+                    s.out = s.out.appendSliceAssumeCapacity(simd.truncateU32ToU8Vec4(v))
+                    s.pos += 4
+                }
+            }
+
+            if (s.pos == start) {
+                const point = validPoint(in[start])
+
+                s.out = appendPoint({ out: s.out, point })
+                s.pos += 1
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function validPoint(point: u32): u64 {
+    const invalid = point > 1114111 || (point >= 55296 && point <= 57343)
+
+    if (invalid) {
+        throw error.InvalidUtf32
+    }
+
+    return point
+}

@@ -1,0 +1,90 @@
+import codec from "std:encoding/codec"
+import clock from "std:time"
+import utf from "std:utf"
+
+import elapsedNs from "./elapsed_ns"
+import pickIters from "./pick_iters"
+
+export enum Op {
+    Ascii,
+    Validate,
+    Count8,
+    Count16,
+    To16,
+    From16,
+    To32,
+    Base64Encode,
+    Base64Decode,
+    HexEncode,
+    HexDecode
+}
+
+export type Input = {
+    label: string,
+    op: Op,
+    raw: u8[],
+    wide: u16[],
+    text: string
+}
+
+export type Output = {
+    label: string,
+    size: u64,
+    samples: u64[],
+    iters: u64,
+    checksum: u64
+}
+
+export default function measure(in: Input): Output {
+    const warm = runBatch(in, 8, 0)
+    const begin = clock.monotonicNs()
+    const probe = runBatch(in, 1, warm)
+    const finish = clock.monotonicNs()
+    const iters = pickIters(elapsedNs({ start: begin, end: finish }))
+    const samples: u64[] = []
+
+    const result = loop({ samples, checksum: probe }, {
+        while: s => s.samples.length < 15,
+        next: s => {
+            const start = clock.monotonicNs()
+            const batch = runBatch(in, iters, s.checksum)
+            const end = clock.monotonicNs()
+
+            s.checksum = batch
+            s.samples = s.samples.push(elapsedNs({ start, end }) / iters).value
+        }
+    })
+
+    return {
+        label: in.label,
+        size: in.raw.length + in.wide.length * 2 + in.text.bytes.length,
+        samples: result.samples,
+        iters,
+        checksum: result.checksum
+    }
+}
+
+function runBatch(data: Input, iters: u64, checksum: u64): u64 {
+    return loop({ iter: 0, acc: checksum }, {
+        while: b => b.iter < iters,
+        next: b => {
+            const value: u64 = match (data.op) {
+                Op.Ascii => utf.validateAscii(data.raw) ? 1 : 0,
+                Op.Validate => utf.validateUtf8(data.raw) ? 1 : 0,
+                Op.Count8 => utf.countUtf8(data.raw),
+                Op.Count16 => utf.countUtf16FromUtf8(data.raw),
+                Op.To16 => utf.utf8ToUtf16Le(data.raw).length,
+                Op.From16 => utf.utf16LeToUtf8(data.wide).length,
+                Op.To32 => utf.utf8ToUtf32(data.raw).length,
+                Op.Base64Encode => codec.encodeBase64(data.raw).bytes.length,
+                Op.Base64Decode => codec.decodeBase64(data.text).length,
+                Op.HexEncode => codec.encodeHex(data.raw).bytes.length,
+                _ => codec.decodeHex(data.text).length
+            }
+
+            b.acc = b.acc +% value
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+}

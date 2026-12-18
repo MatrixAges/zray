@@ -1,0 +1,26 @@
+<Module>
+    <Args in={string} out={bool} />
+
+    <Call fn="run.fromText" in={$in} />
+
+    <Call fn="run.detectBom" />
+    <Call fn="run.bomLength" />
+
+    <If on={$ctx.bomLength.isZero}>
+        <Call fn="run.validateAscii" in={$ctx.fromText} />
+
+        <If on={$ctx.validateAscii}>
+            <Return value={true} />
+        </If>
+    </If>
+
+    <Call fn="run.encodeBase64Url" in={$ctx.fromText} />
+
+    <Call fn="run.decodeBase64Url" />
+    <Call fn="run.utf8ToUtf16Le" />
+    <Call fn="run.utf16LeToUtf8" />
+    <Call fn="run.utf8ToUtf32" />
+    <Call fn="run.utf32ToString" />
+
+    <Return value={$ctx.utf32ToString == $in} />
+</Module>

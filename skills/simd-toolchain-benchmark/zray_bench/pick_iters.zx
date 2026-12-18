@@ -1,0 +1,13 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function pickIters(in: Input): Output {
+    const count = 25000000 / (in < 500 ? 500 : in)
+
+    if (count < 5) {
+        return 5
+    }
+
+    return count > 4000 ? 4000 : count
+}

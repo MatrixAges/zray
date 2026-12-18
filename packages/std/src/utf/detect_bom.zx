@@ -1,0 +1,44 @@
+import { Bom } from "./model"
+
+export type Input = u8[]
+
+export type Output = Bom
+
+export default function detectBom(in: Input): Output {
+    if (in.length < 2) {
+        return Bom.None
+    }
+
+    const a = in[0]
+    const b = in[1]
+
+    if (a == 255 && b == 254) {
+        const utf32_le = in.length >= 4 && in[2].isZero && in[3].isZero
+
+        if (utf32_le) {
+            return Bom.Utf32Le
+        }
+
+        return Bom.Utf16Le
+    }
+
+    if (a == 254 && b == 255) {
+        return Bom.Utf16Be
+    }
+
+    if (a == 239 && b == 187) {
+        if (in.length >= 3 && in[2] == 191) {
+            return Bom.Utf8
+        }
+    }
+
+    if (a.isZero && b.isZero) {
+        const utf32_be = in.length >= 4 && in[2] == 254 && in[3] == 255
+
+        if (utf32_be) {
+            return Bom.Utf32Be
+        }
+    }
+
+    return Bom.None
+}
