@@ -83,5 +83,8 @@ function exempt(base: u8[]): bool {
     const model = bytes.equals(base, "index.zx") || bytes.equals(base, "model.zx")
     const types = bytes.equals(base, "const.zx") || bytes.equals(base, "types.zx")
 
-    return model || types
+    const const_file = base.length >= 9 &&
+        bytes.startsWithText(base, base.length - 9, ".const.zx")
+
+    return model || types || const_file
 }

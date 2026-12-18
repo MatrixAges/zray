@@ -1,0 +1,37 @@
+import type { TableInfo, TableLayout } from "./model"
+
+export type Input = {
+    table: TableInfo,
+    avail: u64
+}
+
+export type Output = TableLayout
+
+export default function (in: Input): Output {
+    if (in.table.unpadded_width <= in.avail) {
+        return {
+            columns: in.table.count,
+            pad_width: 0
+        }
+    }
+
+    const cell = in.table.max_width + 2
+
+    const raw_cols = in.avail + 1 >= cell ? (in.avail + 1) / cell : 1
+
+    const snapped = match {
+        raw_cols >= 16 => 16,
+        raw_cols >= 8 => 8,
+        raw_cols >= 4 => 4,
+        _ => raw_cols
+    }
+
+    const columns = snapped.isZero ? 1 : snapped
+
+    const pad_width = columns > 1 ? in.table.max_width : 0
+
+    return {
+        columns,
+        pad_width
+    }
+}

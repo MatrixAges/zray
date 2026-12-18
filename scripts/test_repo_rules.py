@@ -813,6 +813,112 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             res_rx = self._run_zxc(["lint", str(bad_rx)], root)
             self.assertNotEqual(res_rx.returncode, 0, 'zxc lint must reject <Call fn="memory.*"> in RX')
 
+    def test_const_zx_suffix_length_exemption_and_no_functions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            big_const = root / "big_table.const.zx"
+            big_src = (
+                "export enum Kind {\n    Alpha,\n    Beta\n}\n\n"
+                "export type Entry = { id: u64 }\n\n"
+                + "".join(f"export const v{i}: u64 = {i}\n\n" for i in range(196))
+                + "export const last: u64 = 1\n"
+            )
+            self.assertEqual(len(big_src.splitlines()), 400)
+            big_const.write_text(big_src, encoding="utf-8")
+            res_big = self._run_zxc(["lint", str(big_const)], root)
+            self.assertEqual(res_big.returncode, 0, f"400-line .const.zx must pass lint: {res_big.stderr}")
+            self.assertEqual(res_big.stderr, "")
+
+            main_zx = root / "main.zx"
+            main_zx.write_text(
+                'import { v0 } from "./big_table.const"\n\n'
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                "    return in + v0\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res_check = self._run_zxc(["check", str(main_zx)], root)
+            self.assertEqual(res_check.returncode, 0, f"zxc check importing ./big_table.const failed: {res_check.stderr}")
+
+            bad_name = root / "BadName.const.zx"
+            bad_name.write_text("export const v: u64 = 1\n", encoding="utf-8")
+            res_bad_name = self._run_zxc(["lint", str(bad_name)], root)
+            self.assertNotEqual(res_bad_name.returncode, 0, "BadName.const.zx must fail filename lint")
+            self.assertIn("error[filename]", res_bad_name.stderr)
+
+            empty_stem = root / ".const.zx"
+            empty_stem.write_text("export const v: u64 = 1\n", encoding="utf-8")
+            res_empty_stem = self._run_zxc(["lint", str(empty_stem)], root)
+            self.assertNotEqual(res_empty_stem.returncode, 0, ".const.zx with empty stem must fail filename lint")
+            self.assertIn("error[filename]", res_empty_stem.stderr)
+
+            with_fn = root / "with_fn.const.zx"
+            with_fn.write_text(
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                "    return in\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res_fn = self._run_zxc(["lint", str(with_fn)], root)
+            self.assertNotEqual(res_fn.returncode, 0, "default function in .const.zx must fail const-file lint")
+            self.assertIn("error[const-file]", res_fn.stderr)
+
+            with_priv = root / "with_priv.const.zx"
+            with_priv.write_text(
+                "export const v: u64 = 1\n\n"
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                "    return helper(in) + v\n"
+                "}\n\n"
+                "function helper(in: Input): Output {\n"
+                "    return in\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res_priv = self._run_zxc(["lint", str(with_priv)], root)
+            self.assertNotEqual(res_priv.returncode, 0, "private function in .const.zx must fail const-file lint")
+            self.assertIn("error[const-file]", res_priv.stderr)
+
+    def test_compact_numeric_array_format_and_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sample = root / "sample.zx"
+            hex_items = ",\n    ".join(f"0x{i + 1:016x}" for i in range(10))
+            u8_vals = [0, 10, 255, 1, 42, 99, 7, 128, 3, 16, 200, 5, 64, 9, 111, 254, 8, 17, 199, 2, 33, 88, 4, 150]
+            u8_items = ",\n        ".join(str(v) for v in u8_vals)
+            initial = (
+                f"export const table: u64[] = [\n    {hex_items}\n]\n\n"
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                f"    const bytes = [\n        {u8_items}\n    ]\n\n"
+                '    const labels = ["a", "b", "c", "d"]\n\n'
+                "    return in + table[0] + bytes[0] + labels.length\n"
+                "}\n"
+            )
+            initial_lines = len(initial.splitlines())
+            sample.write_text(initial, encoding="utf-8")
+
+            res_fmt = self._run_zxc(["format", "--write", str(sample)], root)
+            self.assertEqual(res_fmt.returncode, 0, f"zxc format --write failed: {res_fmt.stderr}")
+
+            formatted = sample.read_text(encoding="utf-8")
+            formatted_lines = formatted.splitlines()
+            self.assertTrue(all(len(line) <= 90 for line in formatted_lines), f"line > 90 cols:\n{formatted}")
+            self.assertIn('    const labels = [\n        "a",\n        "b",\n        "c",\n        "d"\n    ]', formatted)
+            self.assertLess(len(formatted_lines), initial_lines, f"numeric arrays should compact:\n{formatted}")
+
+            res_check = self._run_zxc(["format", "--check", str(sample)], root)
+            self.assertEqual(res_check.returncode, 0, f"zxc format --check failed: {res_check.stderr}")
+
+            res_lint = self._run_zxc(["lint", str(sample)], root)
+            self.assertEqual(res_lint.returncode, 0, f"zxc lint failed after formatting: {res_lint.stderr}")
+
 
 @unittest.skipUnless(ZXC_BIN.is_file(), "zxc binary not built")
 class CheckZxcLintDelegationTests(unittest.TestCase):

@@ -25,6 +25,18 @@ export type Input = {
     suffix: u64
 }
 
+export type TableInfo = {
+    active: bool,
+    count: u64,
+    max_width: u64,
+    unpadded_width: u64
+}
+
+export type TableLayout = {
+    columns: u64,
+    pad_width: u64
+}
+
 export type Graph = {
     input: Input,
     partners: u64?[],
@@ -38,7 +50,8 @@ export type Graph = {
     flat_width_suffix: u64[],
     flat_next: u64[],
     selections: bool[],
-    forced_wraps: bool[]
+    forced_wraps: bool[],
+    tables: TableInfo[]
 }
 
 export type Plan = {
@@ -49,7 +62,9 @@ export type Plan = {
 export type Break = {
     index: u64,
     level: u64,
-    count: u64
+    count: u64,
+    newline: bool,
+    replace: bool
 }
 
 export type Edit = {

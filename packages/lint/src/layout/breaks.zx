@@ -5,6 +5,8 @@ import { condition_bullet, open_list, pipeline, print_width } from "./const"
 import operatorPriority from "./operator"
 import segmentWidth from "./segment_width"
 import shouldWrap from "./should_wrap"
+import tableLayout from "./table_layout"
+import tableStep from "./table_step"
 
 import type { Break, Plan } from "./model"
 
@@ -17,6 +19,7 @@ export default function (in: Input): Output {
     const levels: u64[] = []
     const continuations: u64?[] = []
     const continuation: u64? = null
+    const table_open: u64? = null
 
     return loop({
         plan: in,
@@ -28,6 +31,10 @@ export default function (in: Input): Output {
         previous_priority: no_operator,
         pending: false,
         column: in.graph.input.level * indent_width + in.graph.input.prefix,
+        table_open,
+        table_columns: 0,
+        table_pad_width: 0,
+        table_item: 0,
         index: 0
     }, {
         while: current => current.index < current.plan.graph.input.tokens.length,
@@ -39,191 +46,272 @@ export default function (in: Input): Output {
             const partner = graph.partners[current.index]
             const closing = partner.isNotNull && partner < current.index
             const layout = !graph.input.indent_only
-            const after_open =
-                (
-                    - layout
-                    - and parent.isNotNull
-                    - and parent + 1 == current.index
-                    - and current.plan.wraps[parent]
-                )
-            const previous_separator =
-                current.index.isNotZero &&
-                (
-                    graph.input.tokens[current.index - 1].text == comma ||
-                        graph.input.tokens[current.index - 1].separator
-                )
-            const after_comma =
-                (
-                    - layout
-                    - and previous_separator
-                    - and parent.isNotNull
-                    - and current.plan.wraps[parent]
-                )
-            const before_close =
-                layout && closing && current.plan.wraps[partner]
             const width = graph.input.width.isZero ? print_width : graph.input.width
+
             const limit = width > graph.input.suffix ? width - graph.input.suffix : 0
-            const joined_assign = token.text == assign && graph.gaps[current.index].isZero
-            const previous_operator =
-                current.previous_priority != no_operator && !token.boundary &&
-                !joined_assign
-            const operator_line = layout && previous_operator && !token.newline
-            const flat_overflow = match {
-                operator_line =>
-                    current.column + graph.flat_width_suffix[current.index] >
-                    limit,
-                _ => false
-            }
-            const budget = limit > current.column ? limit - current.column : 0
-            const overflow = match {
-                !operator_line => false,
-                flat_overflow => true,
-                _ => segmentWidth({
+
+            const open_idx = current.table_open
+
+            if (open_idx.isNotNull) {
+                const is_partner = partner.isNotNull && partner == open_idx
+                const table_close = closing && is_partner
+
+                if (table_close) {
+                    const open_level = current.levels[open_idx]
+
+                    current.level = open_level
+                    current.continuation = current.continuations[open_idx]
+                    current.levels = current.levels.push(open_level).value
+                    current.continuations =
+                        current.continuations.push(current.continuation).value
+                    current.breaks = current.breaks.push({
+                        index: current.index,
+                        level: open_level,
+                        count: open_level * indent_width,
+                        newline: true,
+                        replace: true
+                    }).value
+                    current.column = open_level * indent_width + token.text.length
+                    current.pending = false
+                    current.previous_priority = no_operator
+                    current.table_open = null
+                    current.index += 1
+                } else {
+                    const elem_level = current.levels[open_idx] + 1
+
+                    current.level = elem_level
+                    current.continuation = null
+                    current.levels = current.levels.push(elem_level).value
+                    current.continuations = current.continuations.push(null).value
+
+                    const step = tableStep({
+                        tokens: graph.input.tokens,
+                        index: current.index,
+                        level: elem_level,
+                        columns: current.table_columns,
+                        pad_width: current.table_pad_width,
+                        item: current.table_item,
+                        column: current.column
+                    })
+
+                    const next_break = step.break_item
+
+                    if (next_break.isNotNull) {
+                        current.breaks = current.breaks.push(next_break).value
+                    }
+
+                    current.table_item = step.next_item
+                    current.column = step.next_column
+                    current.pending = false
+                    current.previous_priority = no_operator
+                    current.index += 1
+                }
+            } else {
+                const after_open =
+                    (
+                        - layout
+                        - and parent.isNotNull
+                        - and parent + 1 == current.index
+                        - and current.plan.wraps[parent]
+                    )
+                const previous_separator =
+                    current.index.isNotZero &&
+                    (
+                        graph.input.tokens[current.index - 1].text == comma ||
+                            graph.input.tokens[current.index - 1].separator
+                    )
+                const after_comma =
+                    (
+                        - layout
+                        - and previous_separator
+                        - and parent.isNotNull
+                        - and current.plan.wraps[parent]
+                    )
+                const before_close =
+                    layout && closing && current.plan.wraps[partner]
+                const joined_assign =
+                    token.text == assign && graph.gaps[current.index].isZero
+                const previous_operator =
+                    current.previous_priority != no_operator && !token.boundary &&
+                    !joined_assign
+                const operator_line = layout && previous_operator && !token.newline
+                const flat_overflow = match {
+                    operator_line =>
+                        current.column + graph.flat_width_suffix[current.index] >
+                        limit,
+                    _ => false
+                }
+                const budget = limit > current.column ? limit - current.column : 0
+                const overflow = match {
+                    !operator_line => false,
+                    flat_overflow => true,
+                    _ => segmentWidth({
+                        graph,
+                        index: current.index,
+                        priority: current.previous_priority,
+                        budget
+                    }) > budget
+                }
+                const chain = token.text == access_dot
+                const pipe = layout && token.text == pipeline
+                const next = current.index + 1
+                const following = current.index + 2
+                const member = match {
+                    next < graph.input.tokens.length =>
+                        graph.input.tokens[next].text.length,
+                    _ => 0
+                }
+                const bracket =
+                    following < graph.input.tokens.length &&
+                    (
+                        graph.input.tokens[following].text == open_call ||
+                            graph.input.tokens[following].text == open_list
+                    )
+                const index_end = bracket ? graph.partners[following] : null
+                const indexed =
+                    layout && index_end.isNotNull &&
+                    graph.input.tokens[following].block
+
+                const index_width = match {
+                    indexed =>
+                        graph.widths[index_end] - graph.widths[following] +
+                        graph.input.tokens[index_end].text.length,
+                    _ => 0
+                }
+
+                const head =
+                    token.text.length + member + (bracket ? 1 : 0) + index_width
+                const member_line = layout && chain && !token.newline
+                const chain_overflow = match {
+                    member_line => current.column + head > limit,
+                    _ => false
+                }
+                const needed =
+                    (
+                        - current.pending
+                        - or after_open
+                        - or after_comma
+                        - or before_close
+                        - or overflow
+                        - or chain_overflow
+                        - or pipe
+                        - or bullet
+                    )
+                const inline_comment = token.comment && !token.newline && !after_open
+                const line = token.newline || (needed && !inline_comment)
+                const selection =
+                    parent.isNotNull &&
+                    (token.text == keyword_case || token.text == keyword_default)
+
+                if (current.index.isZero || line) {
+                    const parent_level = match {
+                        parent.isNotNull => current.levels[parent] + 1,
+                        _ => graph.input.level
+                    }
+                    const selected =
+                        parent.isNotNull && graph.selections[parent] && !selection
+
+                    const selected_base = parent_level + (selected ? 1 : 0)
+
+                    const base = match {
+                        closing => current.levels[partner],
+                        _ => selected_base
+                    }
+
+                    const condition = (
+                        - previous_operator
+                        - or chain
+                        - or pipe
+                        - and !closing
+                        - and !selection
+                        - and !bullet
+                    )
+
+                    if (condition) {
+                        const resumed = current.continuation ?? current.level + 1
+
+                        current.continuation = resumed
+                        current.level = base > resumed ? base : resumed
+                    } else {
+                        current.continuation = match {
+                            closing => current.continuations[partner],
+                            _ => null
+                        }
+                        current.level = base
+                    }
+
+                    if (line) {
+                        current.column = current.level * indent_width
+                    }
+                }
+
+                current.levels = current.levels.push(current.level).value
+                current.continuations =
+                    current.continuations.push(current.continuation).value
+
+                const wrap = shouldWrap({
                     graph,
                     index: current.index,
-                    priority: current.previous_priority,
-                    budget
-                }) > budget
-            }
-            const chain = token.text == access_dot
-            const pipe = layout && token.text == pipeline
-            const next = current.index + 1
-            const following = current.index + 2
-            const member = match {
-                next < graph.input.tokens.length =>
-                    graph.input.tokens[next].text.length,
-                _ => 0
-            }
-            const bracket =
-                following < graph.input.tokens.length &&
-                (
-                    graph.input.tokens[following].text == open_call ||
-                        graph.input.tokens[following].text == open_list
-                )
-            const index_end = bracket ? graph.partners[following] : null
-            const indexed =
-                layout && index_end.isNotNull && graph.input.tokens[following].block
+                    column: current.column,
+                    limit,
+                    layout
+                })
 
-            const index_width = match {
-                indexed =>
-                    graph.widths[index_end] - graph.widths[following] +
-                    graph.input.tokens[index_end].text.length,
-                _ => 0
-            }
-
-            const head =
-                token.text.length + member + (bracket ? 1 : 0) + index_width
-            const member_line = layout && chain && !token.newline
-            const chain_overflow = match {
-                member_line => current.column + head > limit,
-                _ => false
-            }
-            const needed =
-                (
-                    - current.pending
-                    - or after_open
-                    - or after_comma
-                    - or before_close
-                    - or overflow
-                    - or chain_overflow
-                    - or pipe
-                    - or bullet
-                )
-            const inline_comment = token.comment && !token.newline && !after_open
-            const line = token.newline || (needed && !inline_comment)
-            const selection =
-                parent.isNotNull &&
-                (token.text == keyword_case || token.text == keyword_default)
-
-            if (current.index.isZero || line) {
-                const parent_level = match {
-                    parent.isNotNull => current.levels[parent] + 1,
-                    _ => graph.input.level
-                }
-                const selected =
-                    parent.isNotNull && graph.selections[parent] && !selection
-
-                const selected_base = parent_level + (selected ? 1 : 0)
-
-                const base = match {
-                    closing => current.levels[partner],
-                    _ => selected_base
+                if (wrap) {
+                    current.plan.wraps[current.index] = true
                 }
 
-                const condition = (
-                    - previous_operator
-                    - or chain
-                    - or pipe
-                    - and !closing
-                    - and !selection
-                    - and !bullet
+                const valid_index = current.index.isZero && graph.input.prefix.isZero
+
+                const condition_4 = (
+                    - line
+                    - or (valid_index)
                 )
 
-                if (condition) {
-                    const resumed = current.continuation ?? current.level + 1
+                if (condition_4) {
+                    current.breaks = current.breaks.push({
+                        index: current.index,
+                        level: current.level,
+                        count: current.level * indent_width,
+                        newline: true,
+                        replace: false
+                    }).value
+                }
 
-                    current.continuation = resumed
-                    current.level = base > resumed ? base : resumed
-                } else {
-                    current.continuation = match {
-                        closing => current.continuations[partner],
-                        _ => null
+                current.column += token.text.length + (line ? 0 : token.gap)
+                current.pending = needed && inline_comment
+
+                const angle =
+                    token.text == less || token.text == greater ||
+                    token.text == shift_right
+                const paired_angle = partner.isNotNull && angle
+                const reset_priority = bullet || paired_angle
+
+                if (!token.comment) {
+                    current.previous_priority = match {
+                        reset_priority => no_operator,
+                        _ => operatorPriority(token.text)
                     }
-                    current.level = base
                 }
 
-                if (line) {
-                    current.column = current.level * indent_width
+                if (layout && graph.tables[current.index].active) {
+                    const elem_indent = (current.level + 1) * indent_width
+
+                    const avail = limit > elem_indent ? limit - elem_indent : 0
+
+                    const tl = tableLayout({
+                        table: graph.tables[current.index],
+                        avail
+                    })
+
+                    current.table_open = current.index
+                    current.table_columns = tl.columns
+                    current.table_pad_width = tl.pad_width
+                    current.table_item = 0
                 }
+
+                current.index += 1
             }
-
-            current.levels = current.levels.push(current.level).value
-            current.continuations =
-                current.continuations.push(current.continuation).value
-
-            const wrap = shouldWrap({
-                graph,
-                index: current.index,
-                column: current.column,
-                limit,
-                layout
-            })
-
-            if (wrap) {
-                current.plan.wraps[current.index] = true
-            }
-
-            const valid_index = current.index.isZero && graph.input.prefix.isZero
-
-            const condition_4 = (
-                - line
-                - or (valid_index)
-            )
-
-            if (condition_4) {
-                current.breaks = current.breaks.push({
-                    index: current.index,
-                    level: current.level,
-                    count: current.level * indent_width
-                }).value
-            }
-
-            current.column += token.text.length + (line ? 0 : token.gap)
-            current.pending = needed && inline_comment
-
-            const angle =
-                token.text == less || token.text == greater || token.text == shift_right
-            const paired_angle = partner.isNotNull && angle
-            const reset_priority = bullet || paired_angle
-
-            if (!token.comment) {
-                current.previous_priority = match {
-                    reset_priority => no_operator,
-                    _ => operatorPriority(token.text)
-                }
-            }
-
-            current.index += 1
         },
         return: state => state.breaks
     })

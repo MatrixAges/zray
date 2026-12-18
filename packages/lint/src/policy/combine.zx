@@ -3,19 +3,25 @@ import type { Finding } from "./model"
 export type Input = {
     filename: Finding[],
     findings: Finding[],
-    boundary?: Finding[]
+    boundary?: Finding[],
+    extra?: Finding[]
 }
 
 export type Output = Finding[]
 
 export default function (in: Input): Output {
-    const { filename, findings, boundary } = in
+    const { filename, findings, boundary, extra } = in
 
     const first = filename.isEmpty ? findings : filename.concat(findings).value
 
-    if (boundary.isNull) {
-        return first
+    const with_boundary = match {
+        boundary.isNotNull => first.concat(boundary).value,
+        _ => first
     }
 
-    return first.concat(boundary).value
+    if (extra.isNull) {
+        return with_boundary
+    }
+
+    return with_boundary.concat(extra).value
 }

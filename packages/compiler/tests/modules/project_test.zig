@@ -258,3 +258,20 @@ test "modules: semantic cache roundtrip preserves top-level constant arrays" {
 
     try std.testing.expect(try frontend.validateIr(allocator, linked.program) == null);
 }
+
+test "modules: .const.zx imports resolve without the .zx extension and reject explicit .zx" {
+    try valid(&.{
+        .{ .path = "lut.const.zx", .source = "export const table: u64[] = [0x1, 0x2, 0x3, 0x4]\n" },
+        .{ .path = "main.zx", .source = "import { table } from \"./lut.const\"\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n    return table[in & 3]\n}\n" },
+    }, "main.zx");
+
+    var rejected = try project.analyze(std.testing.allocator, &.{
+        .{ .path = "lut.const.zx", .source = "export const table: u64[] = [0x1, 0x2, 0x3, 0x4]\n" },
+        .{ .path = "main.zx", .source = "import { table } from \"./lut.const.zx\"\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n    return table[in & 3]\n}\n" },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer rejected.deinit();
+
+    try std.testing.expect(rejected.value == .diagnostic);
+    try std.testing.expectEqualStrings("module", @tagName(rejected.value.diagnostic.code));
+}

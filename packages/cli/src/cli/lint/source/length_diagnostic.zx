@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import strings from "std:string"
 import { ascii_line_feed } from "core/ascii/const"
 
 import { default_maximum_lines } from "../const"
@@ -12,6 +13,10 @@ export type Input = {
 export type Output = string?
 
 export default function (in: Input): Output {
+    if (strings.endsWith(in.path, ".const.zx")) {
+        return null
+    }
+
     const { source } = in
 
     const maximum = in.maximum ?? default_maximum_lines

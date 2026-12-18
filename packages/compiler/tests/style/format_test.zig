@@ -159,10 +159,11 @@ test "style: E5 wraps 4+ items, overlong 2-3 items, nested multiline, comments, 
         "export default function (in: Input): Output {\n" ++
         "    const obj = { a: 1, b: 2, c: 3, d: 4 }\n" ++
         "    const arr = [1, 2, 3, 4]\n" ++
+        "    const biz = [in.first, in.second, in.third, in.fourth]\n" ++
         "    const picked = in.pick(\"first\", \"second\", \"third\", \"fourth\")\n" ++
         "    const nested = { a: 1, b: [1, 2, 3, 4] }\n" ++
         "    const nested_arr = [1, { a: 1, b: 2, c: 3, d: 4 }]\n\n" ++
-        "    return obj.a + arr[0] + picked.first + nested.a + nested_arr[0]\n" ++
+        "    return obj.a + arr[0] + biz[0] + picked.first + nested.a + nested_arr[0]\n" ++
         "}\n";
 
     const expected_four_plus =
@@ -171,11 +172,12 @@ test "style: E5 wraps 4+ items, overlong 2-3 items, nested multiline, comments, 
         "export type Output = u64\n\n" ++
         "export default function (in: Input): Output {\n" ++
         "    const obj = {\n        a: 1,\n        b: 2,\n        c: 3,\n        d: 4\n    }\n\n" ++
-        "    const arr = [\n        1,\n        2,\n        3,\n        4\n    ]\n\n" ++
+        "    const arr = [\n        1, 2, 3, 4\n    ]\n\n" ++
+        "    const biz = [\n        in.first,\n        in.second,\n        in.third,\n        in.fourth\n    ]\n\n" ++
         "    const picked = in.pick(\n        \"first\",\n        \"second\",\n        \"third\",\n        \"fourth\"\n    )\n\n" ++
-        "    const nested = {\n        a: 1,\n        b: [\n            1,\n            2,\n            3,\n            4\n        ]\n    }\n\n" ++
+        "    const nested = {\n        a: 1,\n        b: [\n            1, 2, 3, 4\n        ]\n    }\n\n" ++
         "    const nested_arr = [\n        1,\n        {\n            a: 1,\n            b: 2,\n            c: 3,\n            d: 4\n        }\n    ]\n\n" ++
-        "    return obj.a + arr[0] + picked.first + nested.a + nested_arr[0]\n" ++
+        "    return obj.a + arr[0] + biz[0] + picked.first + nested.a + nested_arr[0]\n" ++
         "}\n";
 
     try expectFormatted(four_plus, "four_plus.zx", expected_four_plus);
@@ -299,4 +301,202 @@ test "style: formatter preserves hexadecimal prefixes, digit casing, and separat
         "}\n";
 
     try expectFormatted(source, "hex.zx", source);
+}
+
+test "style: CT-2 formats pure numeric arrays into compact aligned multi-column rows within 90 cols" {
+    const simd_vertical =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const simd = [\n" ++
+        "        32,\n        0,\n        0,\n        0,\n" ++
+        "        0,\n        0,\n        0,\n        0,\n" ++
+        "        0,\n        1,\n        1,\n        0,\n" ++
+        "        0,\n        1,\n        0,\n        0\n" ++
+        "    ]\n\n" ++
+        "    return in + simd[0]\n" ++
+        "}\n";
+
+    const expected_simd =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const simd = [\n" ++
+        "        32, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0\n" ++
+        "    ]\n\n" ++
+        "    return in + simd[0]\n" ++
+        "}\n";
+
+    try expectFormatted(simd_vertical, "simd.zx", expected_simd);
+
+    const grid_vertical =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const table = [\n" ++
+        "        0,\n        10,\n        255,\n        1,\n" ++
+        "        42,\n        99,\n        7,\n        128,\n" ++
+        "        3,\n        16,\n        200,\n        5,\n" ++
+        "        64,\n        9,\n        111,\n        254,\n" ++
+        "        8,\n        17,\n        199,\n        2,\n" ++
+        "        33,\n        88,\n        4,\n        150\n" ++
+        "    ]\n\n" ++
+        "    return in + table[0]\n" ++
+        "}\n";
+
+    const grid_single_line =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const table = [0, 10, 255, 1, 42, 99, 7, 128, 3, 16, 200, 5, 64, 9, 111, 254, 8, 17, 199, 2, 33, 88, 4, 150]\n\n" ++
+        "    return in + table[0]\n" ++
+        "}\n";
+
+    const expected_grid =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const table = [\n" ++
+        "          0,  10, 255,   1,  42,  99,   7, 128,   3,  16, 200,   5,  64,   9, 111, 254,\n" ++
+        "          8,  17, 199,   2,  33,  88,   4, 150\n" ++
+        "    ]\n\n" ++
+        "    return in + table[0]\n" ++
+        "}\n";
+
+    try expectFormatted(grid_vertical, "grid_vertical.zx", expected_grid);
+    try expectFormatted(grid_single_line, "grid_single.zx", expected_grid);
+
+    const grid_crlf =
+        "export type Input = u64\r\n\r\n" ++
+        "export type Output = u64\r\n\r\n" ++
+        "export default function (in: Input): Output {\r\n" ++
+        "    const table = [0, 10, 255, 1, 42, 99, 7, 128, 3, 16, 200, 5, 64, 9, 111, 254, 8, 17, 199, 2, 33, 88, 4, 150]\r\n\r\n" ++
+        "    return in + table[0]\r\n" ++
+        "}\r\n";
+
+    const expected_grid_crlf =
+        "export type Input = u64\r\n\r\n" ++
+        "export type Output = u64\r\n\r\n" ++
+        "export default function (in: Input): Output {\r\n" ++
+        "    const table = [\r\n" ++
+        "          0,  10, 255,   1,  42,  99,   7, 128,   3,  16, 200,   5,  64,   9, 111, 254,\r\n" ++
+        "          8,  17, 199,   2,  33,  88,   4, 150\r\n" ++
+        "    ]\r\n\r\n" ++
+        "    return in + table[0]\r\n" ++
+        "}\r\n";
+
+    try expectFormatted(grid_crlf, "grid_crlf.zx", expected_grid_crlf);
+
+    const hex64_input =
+        "export const table: u64[] = [0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004, 0x0000000000000005, 0x0000000000000006, 0x0000000000000007, 0x0000000000000008, 0x0000000000000009, 0x000000000000000a]\n\n" ++
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return in + table[0]\n" ++
+        "}\n";
+
+    const expected_hex64 =
+        "export const table: u64[] = [\n" ++
+        "    0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004,\n" ++
+        "    0x0000000000000005, 0x0000000000000006, 0x0000000000000007, 0x0000000000000008,\n" ++
+        "    0x0000000000000009, 0x000000000000000a\n" ++
+        "]\n\n" ++
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return in + table[0]\n" ++
+        "}\n";
+
+    try expectFormatted(hex64_input, "hex64.zx", expected_hex64);
+
+    const signed_float_input =
+        "export const signed_floats: f64[] = [-100.0, 0.0, 12.5, -1.25, 3.25, 1000.5, -42.75, 7.0, -0.125, 99.5, -8.0, 15.25, -300.25, 1.5, -19.75, 64.0]\n\n" ++
+        "export type Input = i64\n\n" ++
+        "export type Output = i64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const signed_ints = [\n" ++
+        "        -100,\n        0,\n        -1,\n        1000,\n        -42,\n        7\n" ++
+        "    ]\n\n" ++
+        "    return in + signed_ints[0] + (signed_floats[0] < 0.0 ? 1 : 0)\n" ++
+        "}\n";
+
+    const expected_signed_float =
+        "export const signed_floats: f64[] = [\n" ++
+        "     -100.0,     0.0,    12.5,   -1.25,    3.25,  1000.5,  -42.75,     7.0,\n" ++
+        "     -0.125,    99.5,    -8.0,   15.25, -300.25,     1.5,  -19.75,    64.0\n" ++
+        "]\n\n" ++
+        "export type Input = i64\n\n" ++
+        "export type Output = i64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const signed_ints = [\n" ++
+        "        -100, 0, -1, 1000, -42, 7\n" ++
+        "    ]\n\n" ++
+        "    return in + signed_ints[0] + (signed_floats[0] < 0.0 ? 1 : 0)\n" ++
+        "}\n";
+
+    try expectFormatted(signed_float_input, "signed_float.zx", expected_signed_float);
+
+    for ([_][]const u8{ expected_simd, expected_grid, expected_hex64, expected_signed_float }) |formatted| {
+        var lines = std.mem.splitScalar(u8, formatted, '\n');
+
+        while (lines.next()) |line| {
+            try std.testing.expect(line.len <= 90);
+        }
+    }
+
+    const preserve_edge_cases =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const empty: u64[] = []\n" ++
+        "    const single = [1]\n" ++
+        "    const triple = [0x00, 0x7f, 0xab]\n" ++
+        "    const commented = [\n" ++
+        "        1, // keep\n" ++
+        "        2,\n" ++
+        "        3,\n" ++
+        "        4\n" ++
+        "    ]\n" ++
+        "    const labels = [\"a\", \"b\", \"c\", \"d\"]\n" ++
+        "    const flags = [true, false, true, false]\n" ++
+        "    const mixed = [in, 2, 3, 4]\n\n" ++
+        "    return in + empty.length + single[0] + triple[0] + commented[0] + labels.length + (flags[0] ? 1 : 0) + mixed[0]\n" ++
+        "}\n";
+
+    const expected_edge_cases =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const empty: u64[] = []\n" ++
+        "    const single = [1]\n" ++
+        "    const triple = [0x00, 0x7f, 0xab]\n\n" ++
+        "    const commented = [\n" ++
+        "        1, // keep\n" ++
+        "        2,\n" ++
+        "        3,\n" ++
+        "        4\n" ++
+        "    ]\n\n" ++
+        "    const labels = [\n" ++
+        "        \"a\",\n" ++
+        "        \"b\",\n" ++
+        "        \"c\",\n" ++
+        "        \"d\"\n" ++
+        "    ]\n\n" ++
+        "    const flags = [\n" ++
+        "        true,\n" ++
+        "        false,\n" ++
+        "        true,\n" ++
+        "        false\n" ++
+        "    ]\n\n" ++
+        "    const mixed = [\n" ++
+        "        in,\n" ++
+        "        2,\n" ++
+        "        3,\n" ++
+        "        4\n" ++
+        "    ]\n\n" ++
+        "    return in + empty.length + single[0] + triple[0] + commented[0] + labels.length +\n" ++
+        "        (flags[0] ? 1 : 0) + mixed[0]\n" ++
+        "}\n";
+
+    try expectFormatted(preserve_edge_cases, "edge_cases.zx", expected_edge_cases);
 }

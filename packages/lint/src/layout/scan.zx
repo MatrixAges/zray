@@ -16,9 +16,10 @@ import { no_operator } from "./const"
 import forcedWrap from "./forced_wrap"
 import gapWidth from "./gap"
 import genericAngleOpen from "./generic_angle"
+import numericTable from "./numeric_table"
 import operatorPriority from "./operator"
 
-import type { Graph, Input } from "./model"
+import type { Graph, Input, TableInfo } from "./model"
 
 export type Output = Graph
 
@@ -36,6 +37,7 @@ export default function (in: Input): Output {
     const has_pending: bool[] = []
     const direct_comments: bool[] = []
     const forced_wraps: bool[] = []
+    const tables: TableInfo[] = []
 
     const result = loop({
         input: in,
@@ -56,6 +58,7 @@ export default function (in: Input): Output {
         has_pending,
         direct_comments,
         forced_wraps,
+        tables,
         selection_depth: 0
     }, {
         while: current => current.index < current.input.tokens.length,
@@ -165,6 +168,12 @@ export default function (in: Input): Output {
             current.direct_comments = current.direct_comments.push(false).value
             current.forced_wraps =
                 current.forced_wraps.push(token.multiline && !token.block).value
+            current.tables = current.tables.push({
+                active: false,
+                count: 0,
+                max_width: 0,
+                unpadded_width: 0
+            }).value
             current.width += token.text.length + gap
             current.prefix += token.text.length + gap
 
@@ -216,6 +225,24 @@ export default function (in: Input): Output {
                     if (forced) {
                         current.vertical_count += 1
                     }
+
+                    const open_tok = current.input.tokens[first]
+                    const no_comment = !current.direct_comments[first]
+                    const many_items = current.item_counts[first] >= 4
+                    const maybe_table = (
+                        - !open_tok.block
+                        - and open_tok.text == open_list
+                        - and no_comment
+                        - and many_items
+                    )
+
+                    if (maybe_table) {
+                        current.tables[first] = numericTable({
+                            tokens: current.input.tokens,
+                            open: first,
+                            close: current.index
+                        })
+                    }
                 }
 
                 current.stack = popped[0]
@@ -242,6 +269,7 @@ export default function (in: Input): Output {
         flat_width_suffix: [],
         flat_next: [],
         selections: result.selections,
-        forced_wraps: result.forced_wraps
+        forced_wraps: result.forced_wraps,
+        tables: result.tables
     }
 }

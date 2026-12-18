@@ -1,0 +1,136 @@
+import { comma, subtract } from "./const"
+
+import type { TableInfo, Token } from "./model"
+
+export type Input = {
+    tokens: Token[],
+    open: u64,
+    close: u64
+}
+
+export type Output = TableInfo
+
+export default function (in: Input): Output {
+    const empty: TableInfo = {
+        active: false,
+        count: 0,
+        max_width: 0,
+        unpadded_width: 0
+    }
+
+    if (in.open + 1 >= in.close) {
+        return empty
+    }
+
+    const state = loop({
+        index: in.open + 1,
+        expect_item: true,
+        valid: true,
+        count: 0,
+        max_width: 0,
+        unpadded_width: 0
+    }, {
+        while: cur => cur.valid && cur.index < in.close,
+        next: cur => {
+            const tok = in.tokens[cur.index]
+
+            if (tok.comment) {
+                cur.valid = false
+            } else if (!cur.expect_item) {
+                if (tok.text == comma) {
+                    cur.expect_item = true
+                    cur.index += 1
+                } else {
+                    cur.valid = false
+                }
+            } else {
+                const item = nextItem({
+                    tokens: in.tokens,
+                    index: cur.index,
+                    close: in.close
+                })
+
+                if (item.valid) {
+                    const sep = cur.count.isPositive ? 2 : 0
+
+                    cur.unpadded_width += sep + item.width
+
+                    if (item.width > cur.max_width) {
+                        cur.max_width = item.width
+                    }
+
+                    cur.count += 1
+                    cur.expect_item = false
+                    cur.index += item.advance
+                } else {
+                    cur.valid = false
+                }
+            }
+        }
+    })
+
+    const active = state.valid && !state.expect_item && state.count >= 4
+
+    if (!active) {
+        return empty
+    }
+
+    return {
+        active: true,
+        count: state.count,
+        max_width: state.max_width,
+        unpadded_width: state.unpadded_width
+    }
+}
+
+function nextItem(spec: {
+    tokens: Token[],
+    index: u64,
+    close: u64
+}): {
+    valid: bool,
+    width: u64,
+    advance: u64
+} {
+    const tok = spec.tokens[spec.index]
+
+    if (tok.text == subtract && spec.index + 1 < spec.close) {
+        const next_tok = spec.tokens[spec.index + 1]
+        const next_num = isNumericLiteral(next_tok.text)
+
+        const same_span = !next_tok.comment && next_tok.start == tok.end
+        const valid_neg = same_span && next_num
+
+        if (valid_neg) {
+            return {
+                valid: true,
+                width: 1 + next_tok.text.length,
+                advance: 2
+            }
+        }
+    }
+
+    if (isNumericLiteral(tok.text)) {
+        return {
+            valid: true,
+            width: tok.text.length,
+            advance: 1
+        }
+    }
+
+    return {
+        valid: false,
+        width: 0,
+        advance: 0
+    }
+}
+
+function isNumericLiteral(text: string): bool {
+    if (text.isEmpty) {
+        return false
+    }
+
+    const first = text[0]
+
+    return first >= '0' && first <= '9'
+}

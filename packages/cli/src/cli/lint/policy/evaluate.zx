@@ -3,6 +3,7 @@ import strings from "std:string"
 import { parent } from "@/standard/path"
 
 import {
+    const_function,
     explicit_message,
     filename,
     memory_escape,
@@ -109,7 +110,7 @@ function messageFor(item: Finding, paths: Paths): string? {
 
     return match {
         kind == filename =>
-            "source filename must use snake_case with a valid suffix (.zx, .d.zx, .state.zx, .listener.zx, .rx, .gateway.rx, .entry.rx)",
+            "source filename must use snake_case with a valid suffix (.zx, .const.zx, .d.zx, .state.zx, .listener.zx, .rx, .gateway.rx, .entry.rx)",
         kind == rx_boundary => `forbidden RX <Call fn="memory.*"> escape '${text}'`,
         kind == rx_deep =>
             "prefer package-root @/ import instead of >=3-level relative path",
@@ -122,6 +123,8 @@ function messageFor(item: Finding, paths: Paths): string? {
             `pure forwarding wrapper delegates directly to '${text}'; import or call the target directly instead`,
         kind == memory_escape && !paths.atomic_allowed =>
             `forbidden low-level memory/atomic escape '${text}.${extra}'`,
+        kind == const_function =>
+            "*.const.zx files may only contain imports, types, enums, and constants; move functions to a .zx module",
         _ => null
     }
 }
@@ -135,6 +138,7 @@ function render(path: string, item: Finding, message: string): string {
 
     const label = match {
         kind == rx_deep || kind == zx_deep => "warning[deep-relative-import]",
+        kind == const_function => "error[const-file]",
         kind == micro_wrapper => "error[micro-wrapper]",
         kind == rx_self || kind == rx_explicit => "error[barrel]",
         kind == zx_syntax || kind == zx_import => "error[barrel]",

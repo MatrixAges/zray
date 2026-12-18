@@ -1,0 +1,86 @@
+import { comma, indent_width, subtract } from "./const"
+
+import type { Break, Token } from "./model"
+
+export type Input = {
+    tokens: Token[],
+    index: u64,
+    level: u64,
+    columns: u64,
+    pad_width: u64,
+    item: u64,
+    column: u64
+}
+
+export type Output = {
+    break_item?: Break,
+    next_item: u64,
+    next_column: u64
+}
+
+export default function (in: Input): Output {
+    const tok = in.tokens[in.index]
+
+    if (tok.text == comma) {
+        return {
+            break_item: {
+                index: in.index,
+                level: in.level,
+                count: 0,
+                newline: false,
+                replace: true
+            },
+            next_item: in.item,
+            next_column: in.column + 1
+        }
+    }
+
+    if (in.index.isPositive && in.tokens[in.index - 1].text == subtract) {
+        return {
+            break_item: null,
+            next_item: in.item,
+            next_column: in.column + tok.text.length
+        }
+    }
+
+    const has_next = in.index + 1 < in.tokens.length
+
+    const neg_item = tok.text == subtract && has_next
+
+    const item_width =
+        neg_item ? 1 + in.tokens[in.index + 1].text.length : tok.text.length
+
+    const pad = in.pad_width > item_width ? in.pad_width - item_width : 0
+
+    const col = in.item % in.columns
+
+    if (col.isZero) {
+        const count = in.level * indent_width + pad
+
+        return {
+            break_item: {
+                index: in.index,
+                level: in.level,
+                count,
+                newline: true,
+                replace: true
+            },
+            next_item: in.item + 1,
+            next_column: count + tok.text.length
+        }
+    }
+
+    const count = 1 + pad
+
+    return {
+        break_item: {
+            index: in.index,
+            level: in.level,
+            count,
+            newline: false,
+            replace: true
+        },
+        next_item: in.item + 1,
+        next_column: in.column + count + tok.text.length
+    }
+}

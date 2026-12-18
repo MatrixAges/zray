@@ -11,6 +11,7 @@ export type Output = {
     declaration: bool,
     regular: bool,
     is_index: bool,
+    is_const: bool,
     items: Finding[]
 }
 
@@ -25,6 +26,7 @@ export default function (in: Input): Output {
     const declaration = ends(base, ".d.zx")
     const state_file = ends(base, ".state.zx")
     const listener = ends(base, ".listener.zx")
+    const const_file = ends(base, ".const.zx")
     const special = declaration || state_file || listener
     const regular = zx && !special
 
@@ -35,6 +37,7 @@ export default function (in: Input): Output {
         declaration => 5,
         state_file => 9,
         listener => 12,
+        const_file => 9,
         ends(base, ".gateway.rx") => 11,
         ends(base, ".entry.rx") => 9,
         _ => 3
@@ -66,6 +69,7 @@ export default function (in: Input): Output {
         declaration,
         regular,
         is_index: bytes.equals(base, "index.zx"),
+        is_const: const_file,
         items
     }
 }

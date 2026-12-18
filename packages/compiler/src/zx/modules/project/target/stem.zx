@@ -40,6 +40,7 @@ export default function (in: Input): Output {
 
     const state_suffix = ".state"
     const listener_suffix = ".listener"
+    const const_suffix = ".const"
 
     const is_state_stem = !rx &&
         basename.length > state_suffix.length &&
@@ -59,6 +60,17 @@ export default function (in: Input): Output {
 
     const is_listener_stem = !rx && !is_state_stem && has_lst_suffix
 
+    const has_const_suffix =
+        basename.length > const_suffix.length &&
+        bytes.startsWithText(
+            basename.bytes,
+            basename.length - const_suffix.length,
+            const_suffix
+        )
+
+    const not_special_stem = !rx && !is_state_stem && !is_listener_stem
+    const is_const_stem = not_special_stem && has_const_suffix
+
     const check_name = match {
         is_state_stem => encoding.sliceBytes(
             basename,
@@ -69,6 +81,11 @@ export default function (in: Input): Output {
             basename,
             0,
             basename.length - listener_suffix.length
+        ),
+        is_const_stem => encoding.sliceBytes(
+            basename,
+            0,
+            basename.length - const_suffix.length
         ),
         _ => basename
     }

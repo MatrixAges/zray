@@ -2,12 +2,22 @@ import { check as lineCheck, scan as lineScan } from "../indentation/line"
 
 import type { Break, Edit, Token } from "./model"
 
-export type Input = [u8[], Token[], Break[]]
+export type Input = [
+    u8[],
+    Token[],
+    Break[],
+    u8[]
+]
 
 export type Output = Edit[]
 
 export default function (in: Input): Output {
-    const [source, tokens, breaks] = in
+    const [
+        source,
+        tokens,
+        breaks,
+        newline
+    ] = in
 
     const edits: Edit[] = []
 
@@ -21,7 +31,33 @@ export default function (in: Input): Output {
             const token = tokens[planned.index]
             const offset = token.start
 
-            if (planned.index.isZero || token.newline) {
+            if (planned.replace && planned.index.isPositive) {
+                const start = tokens[planned.index - 1].end
+
+                const valid_gap = whitespaceGap({
+                    source,
+                    start,
+                    end: offset
+                })
+
+                const same_gap = matchesGap({
+                    source,
+                    start,
+                    end: offset,
+                    need_newline: planned.newline,
+                    count: planned.count,
+                    newline
+                })
+
+                if (valid_gap && !same_gap) {
+                    state.edits = state.edits.push({
+                        start,
+                        end: offset,
+                        newline: planned.newline,
+                        count: planned.count
+                    }).value
+                }
+            } else if (planned.index.isZero || token.newline) {
                 const scanned = lineScan({
                     source: source,
                     offset,
@@ -74,5 +110,72 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => state.edits
+    })
+}
+
+function whitespaceGap(spec: {
+    source: u8[],
+    start: u64,
+    end: u64
+}): bool {
+    return loop({
+        offset: spec.start,
+        valid: true
+    }, {
+        while: gap => gap.valid && gap.offset < spec.end,
+        next: gap => {
+            const byte = spec.source[gap.offset]
+
+            const is_space = byte == ' ' || byte == 9
+            const is_eol = byte == 10 || byte == 13
+
+            gap.valid = is_space || is_eol
+            gap.offset += 1
+        },
+        return: gap => gap.valid
+    })
+}
+
+function matchesGap(spec: {
+    source: u8[],
+    start: u64,
+    end: u64,
+    need_newline: bool,
+    count: u64,
+    newline: u8[]
+}): bool {
+    const nl_len = spec.need_newline ? spec.newline.length : 0
+
+    if (spec.end < spec.start || spec.end - spec.start != nl_len + spec.count) {
+        return false
+    }
+
+    const nl_ok = loop({
+        index: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.index < nl_len,
+        next: state => {
+            state.ok =
+                spec.source[spec.start + state.index] == spec.newline[state.index]
+            state.index += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!nl_ok) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.index < spec.count,
+        next: state => {
+            state.ok = spec.source[spec.start + nl_len + state.index] == ' '
+            state.index += 1
+        },
+        return: state => state.ok
     })
 }

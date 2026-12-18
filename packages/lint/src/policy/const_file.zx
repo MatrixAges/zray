@@ -1,0 +1,49 @@
+import finding from "./finding"
+
+import type { Span } from "@/source"
+import type { Finding, Parsed } from "./model"
+
+export type Input = Parsed & {
+    is_const: bool
+}
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const empty: Finding[] = []
+
+    if (!in.is_const) {
+        return empty
+    }
+
+    const { source, header } = in
+
+    const fallback: Span = { start: header.function_start, end: header.function_start }
+
+    const has_default = header.body.isNotNull || header.has_store || header.generator
+
+    const initial = match {
+        has_default => empty.push(finding({
+            source,
+            kind: 12,
+            span: header.function_name ?? fallback,
+            text: "default",
+            extra: ""
+        })).value,
+        _ => empty
+    }
+
+    const private_items = header.private_functions.map(fn_item => finding({
+        source,
+        kind: 12,
+        span: fn_item.span,
+        text: "private",
+        extra: ""
+    })).value
+
+    return match {
+        initial.isEmpty => private_items,
+        private_items.isEmpty => initial,
+        _ => initial.concat(private_items).value
+    }
+}
