@@ -1,8 +1,8 @@
-import type { Position } from "./model"
+import type { Cursor, Position } from "./model"
 
 export type Input = Position
 
-export type Output = void
+export type Output = { cursor: Cursor, byte: u8 }
 
 export default function (in: Input): Output {
     const pos = in.cursor.pos
@@ -19,4 +19,6 @@ export default function (in: Input): Output {
     if (separator || closing) {
         throw error.UnexpectedToken
     }
+
+    return { cursor: in.cursor, byte: c }
 }

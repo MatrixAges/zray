@@ -1,0 +1,39 @@
+import decodeLongEntry from "./decode_long_entry"
+import { source_bit } from "./model"
+import writeEscaped from "./write_escaped"
+
+export type Input = {
+    raw: u8[],
+    slashes: u32[],
+    start: u64,
+    limit: u64,
+    strings: u8[]
+}
+
+export type Output = {
+    strings: u8[],
+    word: u64
+}
+
+export default function decodeSlowEntry(in: Input): Output {
+    const entry = decodeLongEntry({
+        raw: in.raw,
+        slashes: in.slashes,
+        start: in.start,
+        limit: in.limit
+    })
+
+    if ((entry & source_bit).isNotZero) {
+        return { strings: in.strings, word: entry }
+    }
+
+    return writeEscaped({
+        span: {
+            raw: in.raw,
+            start: in.start,
+            limit: in.limit
+        },
+        slash: entry,
+        strings: in.strings
+    })
+}

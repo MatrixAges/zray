@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 import isWhitespace from "./is_whitespace"
 
 export type Input = {
@@ -12,6 +14,25 @@ export type Output = void
 export default function checkKeyword(in: Input): Output {
     const word = in.word.bytes
     const length = in.next_off -% in.start
+    const raw = in.raw
+    const start = in.start
+
+    if (length == word.length && in.next_off <= raw.length) {
+        if (word.length == 4) {
+            if (bytes.readU32LeOrZero(raw, start) == bytes.readU32LeOrZero(word, 0)) {
+                return
+            }
+        }
+
+        if (word.length == 5 && raw[start] == word[0]) {
+            if (
+                bytes.readU32LeOrZero(raw, start + 1) == bytes.readU32LeOrZero(word, 1)
+            ) {
+                return
+            }
+        }
+    }
+
     const count = length < word.length ? length : word.length
 
     const matched = loop(0, {

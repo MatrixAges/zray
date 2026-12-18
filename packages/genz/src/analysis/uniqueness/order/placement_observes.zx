@@ -10,7 +10,6 @@ import {
 } from "core/expression_table/kinds"
 
 import { Definition, Role } from "./model"
-import callEligible from "./placement_call"
 import storageFree from "./placement_storage_free"
 
 import type { Input as Placement } from "./placement_model"
@@ -58,19 +57,23 @@ export default function (in: Input): Output {
         table.types[row]
     ])
 
+    if (table.kinds[row] == ExpressionKind.Call) {
+        const callee: u64 = table.extra[lhs]
+
+        const external_or_impure = source.externals[callee].isNotNull ||
+            (!source.pure[callee] && !source.local[callee])
+
+        return match {
+            external_or_impure => Use.Escape,
+            storage_free => Use.Read,
+            _ => Use.Borrow
+        }
+    }
+
     return match table.kinds[row] {
         ExpressionKind.Length => Use.Read,
         ExpressionKind.Index => match {
             table.lhs[row] != child => Use.Read,
-            storage_free => Use.Read,
-            _ => Use.Borrow
-        },
-        ExpressionKind.Call => match {
-            !callEligible([
-                source.externals,
-                source.pure,
-                table.extra[table.lhs[row]]
-            ]) => Use.Escape,
             storage_free => Use.Read,
             _ => Use.Borrow
         },

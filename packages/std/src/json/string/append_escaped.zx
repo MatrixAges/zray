@@ -1,0 +1,321 @@
+import simd from "std:simd"
+
+import parseEscape from "./unicode"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    limit: u64,
+    slash: u64,
+    out: u8[]
+}
+
+export type Output = {
+    out: u8[],
+    next: u64
+}
+
+export default function appendEscaped(in: Input): Output {
+    const raw = in.raw
+    const limit = in.limit
+    const bs: Vec<u8, 16> = Vec.splat(92)
+    const qt: Vec<u8, 16> = Vec.splat(34)
+
+    const result = loop({
+        pos: in.slash,
+        out: in.out.appendSliceAssumeCapacity(raw.slice(in.start, in.slash)),
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            if (s.pos + 32 <= limit && s.pos + 32 <= raw.length) {
+                const a = simd.loadVec16(raw, s.pos)
+                const b = simd.loadVec16(raw, s.pos + 16)
+                const ha = a.eq(bs) | a.eq(qt)
+                const hb = b.eq(bs) | b.eq(qt)
+
+                const base_out = s.out.length
+
+                s.out = s.out.appendSliceAssumeCapacity(a)
+                s.out = s.out.appendSliceAssumeCapacity(b)
+
+                if (!(ha | hb).reduceOr) {
+                    s.pos += 32
+                } else {
+                    const mask = simd.boolMaskBulk64(
+                        ha,
+                        hb,
+                        ha,
+                        hb
+                    )
+                    const idx: u64 = mask.trailingZeros
+                    const hit_pos = s.pos + idx
+
+                    s.out = s.out.assumeCapacitySlice(base_out + idx)
+
+                    if (hit_pos < raw.length && raw[hit_pos] == 34) {
+                        s.pos = hit_pos
+                        s.done = true
+                    } else {
+                        const esc = hit_pos + 1
+
+                        checkEscapePos(esc, limit, raw.length)
+
+                        if (raw[esc] == 'u') {
+                            const scalar = parseEscape({
+                                raw,
+                                start: esc + 1,
+                                limit
+                            })
+
+                            s.out = s.out.appendAssumeCapacity(scalar.b0)
+
+                            if (scalar.count >= 2) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b1)
+                            }
+
+                            if (scalar.count >= 3) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b2)
+                            }
+
+                            if (scalar.count == 4) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b3)
+                            }
+
+                            s.pos = scalar.next
+                        } else {
+                            s.out = s.out.appendAssumeCapacity(unescape(raw[esc]))
+
+                            const next1 = esc + 1
+
+                            const in_bounds = next1 + 1 < limit && next1 + 1 < raw.length
+                            const has_next_escape = in_bounds &&
+                                raw[next1] == 92 && raw[next1 + 1] != 'u'
+
+                            if (has_next_escape) {
+                                s.out =
+                                    s.out.appendAssumeCapacity(
+                                        unescape(
+                                            raw[next1 + 1]
+                                        )
+                                    )
+                                s.pos = next1 + 2
+                            } else {
+                                s.pos = next1
+                            }
+                        }
+                    }
+                }
+            } else if (s.pos + 16 <= limit && s.pos + 16 <= raw.length) {
+                const chunk = simd.loadVec16(raw, s.pos)
+                const hit16 = chunk.eq(bs) | chunk.eq(qt)
+                const base_out = s.out.length
+
+                s.out = s.out.appendSliceAssumeCapacity(chunk)
+
+                if (!hit16.reduceOr) {
+                    s.pos += 16
+                } else {
+                    const idx: u64 = simd.boolMask16(hit16).trailingZeros
+                    const hit_pos = s.pos + idx
+
+                    s.out = s.out.assumeCapacitySlice(base_out + idx)
+
+                    if (hit_pos < raw.length && raw[hit_pos] == 34) {
+                        s.pos = hit_pos
+                        s.done = true
+                    } else {
+                        const esc = hit_pos + 1
+
+                        checkEscapePos(esc, limit, raw.length)
+
+                        if (raw[esc] == 'u') {
+                            const scalar = parseEscape({
+                                raw,
+                                start: esc + 1,
+                                limit
+                            })
+
+                            s.out = s.out.appendAssumeCapacity(scalar.b0)
+
+                            if (scalar.count >= 2) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b1)
+                            }
+
+                            if (scalar.count >= 3) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b2)
+                            }
+
+                            if (scalar.count == 4) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b3)
+                            }
+
+                            s.pos = scalar.next
+                        } else {
+                            s.out = s.out.appendAssumeCapacity(unescape(raw[esc]))
+                            s.pos = esc + 1
+                        }
+                    }
+                }
+            } else {
+                if (s.pos >= limit || s.pos >= raw.length) {
+                    checkEscapePos(s.pos, limit, raw.length)
+                } else {
+                    const byte = raw[s.pos]
+
+                    if (byte == 34) {
+                        s.done = true
+                    } else if (byte == 92) {
+                        const esc = s.pos + 1
+
+                        checkEscapePos(esc, limit, raw.length)
+
+                        if (raw[esc] == 'u') {
+                            const scalar = parseEscape({
+                                raw,
+                                start: esc + 1,
+                                limit
+                            })
+
+                            s.out = s.out.appendAssumeCapacity(scalar.b0)
+
+                            if (scalar.count >= 2) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b1)
+                            }
+
+                            if (scalar.count >= 3) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b2)
+                            }
+
+                            if (scalar.count == 4) {
+                                s.out = s.out.appendAssumeCapacity(scalar.b3)
+                            }
+
+                            s.pos = scalar.next
+                        } else {
+                            s.out = s.out.appendAssumeCapacity(unescape(raw[esc]))
+                            s.pos = esc + 1
+                        }
+                    } else {
+                        s.out = s.out.appendAssumeCapacity(byte)
+                        s.pos += 1
+                    }
+                }
+            }
+        }
+    })
+
+    return { out: result.out, next: result.pos + 1 }
+}
+
+function checkEscapePos(pos: u64, limit: u64, raw_len: u64): void {
+    if (pos >= raw_len) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (pos >= limit) {
+        throw error.InvalidJson
+    }
+}
+
+function unescape(byte: u8): u8 {
+    const table: u8[] = [
+        34,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        47,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        92,
+        0,
+        0,
+        0,
+        0,
+        0,
+        8,
+        0,
+        0,
+        0,
+        12,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10,
+        0,
+        0,
+        0,
+        13,
+        0,
+        9
+    ]
+
+    const idx: u64 = byte -% 34
+
+    if (idx >= table.length) {
+        throw error.InvalidJson
+    }
+
+    const mapped = table[idx]
+
+    if (mapped.isZero) {
+        throw error.InvalidJson
+    }
+
+    return mapped
+}

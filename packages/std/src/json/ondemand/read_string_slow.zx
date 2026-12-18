@@ -1,0 +1,31 @@
+import encoding from "std:encoding"
+
+import { decodeString, findBackslashOrQuote } from "../string"
+
+import type { Cursor, Position, StringStep } from "./model"
+
+export type Input = Position
+
+export type Output = StringStep
+
+export default function (in: Input): Output {
+    const doc = in.doc
+    const raw = doc.raw
+    const pos = in.cursor.pos
+    const start: u64 = doc.indexes[pos]
+    const next = pos + 1
+    const limit: u64 = next < doc.count ? doc.indexes[next] : raw.length
+    const cursor: Cursor = { pos: next, depth: in.cursor.depth - 1 }
+    const first = start + 1
+
+    const hit = findBackslashOrQuote({ raw, start: first, limit })
+
+    if (hit.found && !hit.has_backslash) {
+        return {
+            value: encoding.trustValidatedUtf8Slice(raw.slice(first, hit.pos)),
+            cursor
+        }
+    }
+
+    return { value: decodeString({ raw, start, limit }).value, cursor }
+}

@@ -1,0 +1,28 @@
+import type { Environment } from "./model"
+import type { Work } from "./verify_arm_scope"
+
+export type Input = {
+    matching: Environment,
+    id: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { matching, id } = in
+
+    const row: u64 = id
+    const count: u64 = matching.expressions.rhs[row]
+
+    return {
+        matching,
+        frame: {
+            id,
+            members: matching.state_members,
+            count,
+            index: 0
+        },
+        parents: [],
+        running: true
+    }
+}

@@ -3,6 +3,27 @@
 
     <Args in={Call.TargetInput} out={Call.TargetOutput} />
 
+    <If on={$in.target.unchecked_load16}>
+        <Call
+            fn="load16"
+            in={{
+                writer: $in.writer,
+                shared: $in.target.shared,
+                value: $in.value
+            }}
+        />
+
+        <Call
+            fn="@/ast/statements/published"
+            in={[
+                $ctx.load16,
+                0
+            ]}
+        />
+
+        <Return value={$ctx.published} />
+    </If>
+
     <Call fn="../../functions/requests/reference/resolve" in={$in.target.reference} />
     <Call fn="../../statements/rows.readAstOrigin" in={$in.writer} />
 

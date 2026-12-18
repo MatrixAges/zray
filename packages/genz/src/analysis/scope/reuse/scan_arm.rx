@@ -1,0 +1,74 @@
+<Module>
+    <Type from="branches" as="Branches" />
+
+    <Args in={Branches.Scan} out={Branches.Scan} />
+
+    <Call
+        fn="arm"
+        in={$in.pick(
+            "matching",
+            "id",
+            "count",
+            "index"
+        )}
+    />
+
+    <If on={$ctx.arm.valid && $ctx.arm.scope.isNotNull}>
+        <Call
+            fn="verify_start"
+            in={{
+                matching: $in.matching,
+                id: $ctx.arm.id
+            }}
+        />
+
+        <Loop on={$in.running}>
+            <Call module="verify_step" />
+        </Loop>
+
+        <Call
+            fn="append_arm"
+            in={{
+                scan: $in,
+                arm: {
+                    ...$ctx.arm,
+                    previous: $ctx.verify_step.previous
+                }
+            }}
+        />
+
+        <Return value={$ctx.append_arm} />
+    </If>
+
+    <If on={$ctx.arm.valid && $ctx.arm.previous.isNull}>
+        <Call
+            module="../../object_update/match/candidate"
+            in={{
+                ...$in.matching,
+                id: $ctx.arm.id,
+                evaluated: false
+            }}
+        />
+
+        <Call
+            fn="append_arm"
+            in={{
+                scan: $in,
+                arm: $ctx.arm,
+                change: $ctx.candidate
+            }}
+        />
+
+        <Return value={$ctx.append_arm} />
+    </If>
+
+    <Call
+        fn="append_arm"
+        in={{
+            scan: $in,
+            arm: $ctx.arm
+        }}
+    />
+
+    <Return value={$ctx.append_arm} />
+</Module>

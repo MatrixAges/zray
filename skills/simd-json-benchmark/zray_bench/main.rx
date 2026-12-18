@@ -2,17 +2,17 @@
     <Args in={void} out={void} />
 
     <Call fn="./load" in={$in} />
-
-    <Call fn="./bench_parse" />
-
+    <Call fn="./bench_stage1" in={$ctx.load.text} />
     <Call fn="./bench_tape" in={$ctx.load.text} />
     <Call fn="./bench_serialize" in={$ctx.load.text} />
-    <Call fn="./bench_cursor" in={$ctx.load.text} />
+    <Call fn="./bench_cursor" in={{ path: $ctx.load.path, text: $ctx.load.text }} />
+    <Call fn="./bench_parse" in={$ctx.load} />
 
     <Call
         fn="./report"
         in={{
             parsed: $ctx.bench_parse,
+            scan: $ctx.bench_stage1,
             tape: $ctx.bench_tape,
             serialize: $ctx.bench_serialize,
             cursor: $ctx.bench_cursor

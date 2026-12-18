@@ -19,10 +19,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const pending = in.started && in.cursor.depth > depth
-
     const pos = match {
-        pending => skipValue({ doc, cursor: in.cursor, parent_depth: depth }).pos,
+        in.started && in.cursor.depth > depth => skipValue(in.omit("started")).pos,
         _ => in.cursor.pos
     }
 
@@ -46,14 +44,10 @@ export default function (in: Input): Output {
         throw error.UnexpectedToken
     }
 
-    const start = in.started ? pos + 1 : pos
-
-    const value_cursor: Cursor = {
-        pos: start,
-        depth: depth + 1
-    }
-
-    validateValue({ doc, cursor: value_cursor })
+    const value_cursor = validateValue({
+        doc,
+        cursor: { pos: in.started ? pos + 1 : pos, depth: depth + 1 }
+    }).cursor
 
     return {
         found: true,

@@ -125,7 +125,7 @@ export default function (in: Input): Output {
         no: saturated.id
     })
 
-    return operations({
+    const arithmetic = operations({
         state: special.state,
         op,
         left,
@@ -142,5 +142,36 @@ export default function (in: Input): Output {
             { name: "bit_or", operator: Op.BitOr },
             { name: "bit_xor", operator: Op.BitXor }
         ]
+    })
+
+    if (in.native) {
+        return arithmetic
+    }
+
+    const xor = binary({
+        state: arithmetic.state,
+        operator: Op.NotEqual,
+        left,
+        right
+    })
+
+    const logical = operations({
+        state: xor.state,
+        op,
+        left,
+        right,
+        fallback: xor.id,
+        operations: [
+            { name: "bit_and", operator: Op.LogicalAnd },
+            { name: "bit_or", operator: Op.LogicalOr }
+        ]
+    })
+
+    return choose({
+        state: logical.state,
+        op: in.info,
+        name: "bool",
+        yes: logical.id,
+        no: arithmetic.id
     })
 }

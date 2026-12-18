@@ -2,6 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { lookup } from "../../expressions/cache"
 import staticList from "../../static_list/candidate"
+import heapSource from "./heap_source"
 import projected from "./projected_operand"
 
 import type { FreshSource as Input } from "./workflow"
@@ -43,13 +44,22 @@ export default function (in: Input): Output {
                     })
                     state.searching = false
                 } else {
-                    const member = projected([
-                        in,
-                        kind,
-                        payload
+                    const source = heapSource([
+                        table,
+                        state.id
                     ])
 
+                    const member = match {
+                        source.previous.isNotNull => source.previous,
+                        _ => projected([
+                            in,
+                            kind,
+                            payload
+                        ])
+                    }
+
                     if (member.isNull) {
+                        state.fresh = source.allocated
                         state.searching = false
                     } else {
                         state.id = member

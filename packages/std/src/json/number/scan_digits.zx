@@ -1,0 +1,130 @@
+import bytes from "std:bytes"
+
+import eightDigits from "./eight_digits"
+import nonDigits from "./non_digits"
+import scanDigitsSlow from "./scan_digits_slow"
+
+export type Input = {
+    raw: u8[],
+    second: u64,
+    limit: u64,
+    digit: u64
+}
+
+export type Output = {
+    pos: u64,
+    value: u64,
+    fraction: u64
+}
+
+export default function scanDigits(in: Input): Output {
+    const raw = in.raw
+    const limit = in.limit
+    const second = in.second
+
+    if (limit > raw.length || second > limit) {
+        throw error.InvalidJson
+    }
+
+    const byte2 = second < limit ? raw[second] : 0
+    const b2 = byte2 -% 48
+    const third = second + 1
+    const byte3 = b2 <= 9 && third < limit ? raw[third] : 0
+    const b3 = byte3 -% 48
+
+    const end = b3 > 9 ? third : third + 1
+    const pos = b2 > 9 ? second : end
+    const two = b2 > 9 ? in.digit : in.digit *% 10 +% b2
+    const value = b3 > 9 ? two : two *% 10 +% b3
+
+    if (pos >= limit) {
+        return { pos, value, fraction: 0 }
+    }
+
+    const ch = match {
+        b2 > 9 => byte2,
+        b3 > 9 => byte3,
+        _ => raw[pos]
+    }
+
+    if (ch != 46) {
+        if (ch -% 48 > 9) {
+            return { pos, value, fraction: 0 }
+        }
+
+        return scanDigitsSlow({
+            raw,
+            limit,
+            initial: { pos, value, fraction: 0 }
+        })
+    }
+
+    const frac = pos + 1
+
+    if (frac >= limit) {
+        throw error.InvalidJson
+    }
+
+    if (frac + 16 > raw.length) {
+        return scanDigitsSlow({
+            raw,
+            limit,
+            initial: { pos: frac, value, fraction: frac }
+        })
+    }
+
+    const w0 = bytes.readU64LeOrZero(raw, frac)
+    const first = fractionBlock(w0, limit - frac, { pos: frac, value, fraction: frac })
+
+    if (first.pos == frac) {
+        throw error.InvalidJson
+    }
+
+    if (first.pos < frac + 8) {
+        return first
+    }
+
+    const w1 = bytes.readU64LeOrZero(raw, first.pos)
+    const initial = fractionBlock(w1, limit - first.pos, first)
+
+    if (initial.pos < frac + 16) {
+        return initial
+    }
+
+    return scanDigitsSlow({ raw, limit, initial })
+}
+
+function fractionBlock(word: u64, remaining: u64, initial: Output): Output {
+    const pow10_table: u64[] = [
+        1,
+        10,
+        100,
+        1000,
+        10000,
+        100000,
+        1000000,
+        10000000
+    ]
+
+    const mask = nonDigits(word)
+
+    if (mask.isZero && remaining >= 8) {
+        return {
+            pos: initial.pos + 8,
+            value: initial.value *% 100000000 +% eightDigits(word),
+            fraction: initial.fraction
+        }
+    }
+
+    const digits: u64 = mask.trailingZeros >> 3
+    const count = digits < remaining ? digits : remaining
+
+    if (count.isPositive && count < pow10_table.length) {
+        const suffix = eightDigits(word << (64 -% (count << 3)))
+        const value = initial.value *% pow10_table[count] +% suffix
+
+        return { pos: initial.pos + count, value, fraction: initial.fraction }
+    }
+
+    return initial
+}

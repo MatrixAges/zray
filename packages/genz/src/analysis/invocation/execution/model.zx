@@ -32,6 +32,8 @@ import type { Input as RegularPolicy, Output as RegularPlan } from "../regular/m
 export { CallArgument, LowerTerm } from "lowering_host"
 
 export type Target = {
+    unchecked_load16: bool,
+    shared: bool,
     reference: Reference,
     scratch?: bool,
     io: bool,
@@ -100,6 +102,8 @@ export type Request = Input.Pick(
     "writer",
     "operand"
 ) & {
+    unchecked_load16: bool,
+    shared: bool,
     source: Source,
     reference: Reference,
     tuple_expressions: SequenceColumns,
@@ -136,11 +140,14 @@ export type Local = {
 }
 
 export type Dispatch = Request.Omit(
+    "unchecked_load16",
     "operand",
     "reference",
     "store",
     "tuple_expressions"
 ) & {
+    proven_bound: bool,
+    native_names: string[],
     environment: Environment,
     store: StoreSource.Omit("mapping"),
     expressions: CallColumns,

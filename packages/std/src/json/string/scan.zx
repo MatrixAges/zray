@@ -18,43 +18,61 @@ export default function findBackslashOrQuote(in: Input): Output {
 
     const hit = loop({
         pos: in.start,
-        found: false
+        found: false,
+        slash: false
     }, {
         while: s => !s.found && s.pos < in.limit,
         next: s => {
-            const full = s.pos +% 32 <= in.raw.length
-            const a = match {
-                full => simd.loadVec16(in.raw, s.pos),
-                _ => simd.loadVec16Padded(in.raw, s.pos)
-            }
-            const b = match {
-                full => simd.loadVec16(in.raw, s.pos +% 16),
-                _ => simd.loadVec16Padded(in.raw, s.pos +% 16)
-            }
+            if (s.pos + 32 <= in.raw.length) {
+                const a = simd.loadVec16(in.raw, s.pos)
+                const b = simd.loadVec16(in.raw, s.pos + 16)
+                const pair = simd.boolMaskBulk64(
+                    a.eq(bs),
+                    b.eq(bs),
+                    a.eq(qt),
+                    b.eq(qt)
+                )
 
-            const pair = simd.boolMaskBulk64(
-                a.eq(bs),
-                b.eq(bs),
-                a.eq(qt),
-                b.eq(qt)
-            )
-            const bits = (pair & 4294967295) | (pair >> 32)
+                const bs_bits = pair & 4294967295
+                const qt_bits = pair >> 32
+                const quote_first = ((bs_bits -% 1) & qt_bits).isNotZero
 
-            if (bits.isNotZero) {
-                const offset: u64 = bits.trailingZeros
-                s.pos +%= offset
-                s.found = true
+                if (quote_first) {
+                    s.pos += qt_bits.trailingZeros
+                    s.found = true
+                } else if (bs_bits.isNotZero) {
+                    s.pos += bs_bits.trailingZeros
+                    s.found = true
+                    s.slash = true
+                } else {
+                    s.pos += 32
+                }
+            } else if (s.pos + 16 <= in.raw.length) {
+                const a = simd.loadVec16(in.raw, s.pos)
+                const mask = simd.boolMask16(a.eq(bs) | a.eq(qt))
+
+                if (mask.isNotZero) {
+                    s.pos += mask.trailingZeros
+                    s.found = true
+                    s.slash = in.raw[s.pos] == 92
+                } else {
+                    s.pos += 16
+                }
             } else {
-                s.pos +%= 32
+                const byte = in.raw[s.pos]
+
+                s.slash = byte == 92
+                s.found = s.slash || byte == 34
+                s.pos += s.found ? 0 : 1
             }
         }
     })
 
-    const pos = hit.pos < in.limit ? hit.pos : in.limit
+    const found = hit.pos < in.limit
 
     return {
-        pos,
-        has_backslash: pos < in.limit && in.raw[pos] == 92,
-        found: pos < in.limit
+        pos: found ? hit.pos : in.limit,
+        has_backslash: found && hit.slash,
+        found
     }
 }

@@ -1,0 +1,87 @@
+export type Input = {
+    indexes: u32[],
+    bits: u64,
+    start: u32
+}
+
+export type Output = u32[]
+
+export default function appendIndexes(in: Input): Output {
+    const indexes = in.indexes
+    const bits = in.bits
+    const start = in.start
+
+    if (bits.isZero) {
+        return indexes
+    }
+
+    const added: u64 = bits.onesCount
+    const target_len = indexes.length +% added
+
+    const msb: u64 = 9223372036854775808
+    const rev0 = bits.bitReverse
+    const l0: u32 = rev0.leadingZeros
+    const i0 = indexes.appendAssumeCapacity(start +% l0)
+
+    const r1 = rev0 ^ (msb >> (l0 & 63))
+    const l1: u32 = r1.leadingZeros
+    const i1 = i0.appendAssumeCapacity(start +% l1)
+
+    const r2 = r1 ^ (msb >> (l1 & 63))
+    const l2: u32 = r2.leadingZeros
+    const i2 = i1.appendAssumeCapacity(start +% l2)
+
+    const r3 = r2 ^ (msb >> (l2 & 63))
+    const l3: u32 = r3.leadingZeros
+    const i3 = i2.appendAssumeCapacity(start +% l3)
+
+    if (added <= 4) {
+        return i3.assumeCapacitySlice(target_len)
+    }
+
+    const r4 = r3 ^ (msb >> (l3 & 63))
+    const l4: u32 = r4.leadingZeros
+    const i4 = i3.appendAssumeCapacity(start +% l4)
+
+    const r5 = r4 ^ (msb >> (l4 & 63))
+    const l5: u32 = r5.leadingZeros
+    const i5 = i4.appendAssumeCapacity(start +% l5)
+
+    const r6 = r5 ^ (msb >> (l5 & 63))
+    const l6: u32 = r6.leadingZeros
+    const i6 = i5.appendAssumeCapacity(start +% l6)
+
+    const r7 = r6 ^ (msb >> (l6 & 63))
+    const l7: u32 = r7.leadingZeros
+    const i7 = i6.appendAssumeCapacity(start +% l7)
+
+    if (added <= 8) {
+        return i7.assumeCapacitySlice(target_len)
+    }
+
+    return loop({
+        bits: r7 ^ (msb >> (l7 & 63)),
+        indexes: i7
+    }, {
+        while: w => w.indexes.length < target_len,
+        next: w => {
+            const l8: u32 = w.bits.leadingZeros
+            const i8 = w.indexes.appendAssumeCapacity(start +% l8)
+
+            const r9 = w.bits ^ (msb >> (l8 & 63))
+            const l9: u32 = r9.leadingZeros
+            const i9 = i8.appendAssumeCapacity(start +% l9)
+
+            const r10 = r9 ^ (msb >> (l9 & 63))
+            const l10: u32 = r10.leadingZeros
+            const i10 = i9.appendAssumeCapacity(start +% l10)
+
+            const r11 = r10 ^ (msb >> (l10 & 63))
+            const l11: u32 = r11.leadingZeros
+
+            w.indexes = i10.appendAssumeCapacity(start +% l11)
+            w.bits = r11 ^ (msb >> (l11 & 63))
+        },
+        return: w => w.indexes.assumeCapacitySlice(target_len)
+    })
+}

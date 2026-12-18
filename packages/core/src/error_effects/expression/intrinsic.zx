@@ -24,6 +24,7 @@ import {
     bit_table_full,
     bit_walk_depth_exceeded
 } from "../const"
+import mayAllocateAggregate from "./may_allocate_aggregate"
 import taskErrors from "./task_errors"
 
 import type { Expressions } from "../../expression_table"
@@ -142,6 +143,20 @@ export default function (in: Input): Output {
         }
 
         if (operation == CollectionKind.Slice && expressions.rhs[in.index] == 2) {
+            const bounds = in.proven_bounds
+
+            const proven =
+                bounds.isNotNull &&
+                in.index < bounds.length &&
+                bounds[in.index]
+
+            if (expressions.types[in.index] != type_id_string && proven) {
+                return {
+                    bits: in.bits,
+                    names: in.names
+                }
+            }
+
             const slice_mask = match {
                 expressions.types[in.index] == type_id_string =>
                     bit_index_out_of_bounds + bit_invalid_utf8_boundary,
@@ -180,13 +195,92 @@ export default function (in: Input): Output {
         }
     }
 
-    if (kind == ExpressionKind.Iteration) {
-        const target = row({
+    if (kind == ExpressionKind.List) {
+        const count = expressions.rhs[in.index]
+
+        if (count.isZero) {
+            return {
+                bits: in.bits,
+                names: in.names
+            }
+        }
+
+        const list = row({
             tables: in.tables,
             id: expressions.types[in.index]
         })
 
-        const allocates = target.kind == Kind.Object || target.kind == Kind.Tuple
+        const supported = list.kind == Kind.List && match row({
+            tables: in.tables,
+            id: list.first
+        }).kind {
+            Kind.Scalar => true,
+            Kind.Enumeration => true,
+            Kind.ErrorSet => true,
+            _ => false
+        }
+
+        const valid = loop({
+            index: 0,
+            valid: supported
+        }, {
+            while: state => state.valid && state.index < count,
+            next: state => {
+                const item = expressions.extra[first + state.index]
+
+                state.valid = match expressions.kinds[item] {
+                    ExpressionKind.Integer => true,
+                    ExpressionKind.NegativeInteger => true,
+                    ExpressionKind.Float => true,
+                    ExpressionKind.String => true,
+                    ExpressionKind.Boolean => true,
+                    ExpressionKind.Unit => true,
+                    ExpressionKind.EnumValue => true,
+                    ExpressionKind.ErrorValue => true,
+                    _ => false
+                }
+                state.index += 1
+            },
+            return: state => state.valid
+        })
+
+        return {
+            bits: valid ? in.bits : integers.orBits(in.bits, bit_out_of_memory),
+            names: in.names
+        }
+    }
+
+    const is_iteration = kind == ExpressionKind.Iteration
+
+    const aggregate = match kind {
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Capture => true,
+        _ => is_iteration
+    }
+
+    if (aggregate) {
+        const type_id = expressions.types[in.index]
+
+        if (is_iteration) {
+            const target = row({
+                tables: in.tables,
+                id: type_id
+            })
+
+            if (target.kind != Kind.Object && target.kind != Kind.Tuple) {
+                return {
+                    bits: in.bits,
+                    names: in.names
+                }
+            }
+        }
+
+        const allocates = mayAllocateAggregate({
+            tables: in.tables,
+            type_id,
+            is_iteration
+        })
 
         return {
             bits: match {
@@ -228,17 +322,7 @@ export default function (in: Input): Output {
             expressions.rhs[in.index].isPositive => bit_out_of_memory,
             _ => 0
         },
-        ExpressionKind.Capture => bit_out_of_memory,
-        ExpressionKind.List => bit_out_of_memory,
-        ExpressionKind.Tuple => match row({
-            tables: in.tables,
-            id: expressions.types[in.index]
-        }).kind {
-            Kind.Vector => 0,
-            _ => bit_out_of_memory
-        },
         ExpressionKind.Template => bit_out_of_memory,
-        ExpressionKind.Object => bit_out_of_memory,
         ExpressionKind.StoreGet => bit_out_of_memory,
         _ => 0
     }

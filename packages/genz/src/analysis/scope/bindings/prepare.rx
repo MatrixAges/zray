@@ -3,6 +3,12 @@
 
     <Args in={Step.Prepare} out={Step.PreparedValue} />
 
+    <If on={$in.source.in_place_state.isNotNull}>
+        <Call fn="unit_result" in={$in.source} />
+
+        <Return value={$ctx.unit_result} />
+    </If>
+
     <Call
         fn="../result"
         in={{

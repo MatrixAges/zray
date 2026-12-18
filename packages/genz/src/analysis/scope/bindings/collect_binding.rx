@@ -46,6 +46,18 @@
         />
 
         <If on={$ctx.select_reuse.isNotNull}>
+            <If on={$ctx.select_reuse.branches.isNotEmpty}>
+                <Call
+                    module="collect_branch"
+                    in={{
+                        cursor: $in,
+                        change: $ctx.select_reuse
+                    }}
+                />
+
+                <Return value={$ctx.collect_branch} />
+            </If>
+
             <If on={$in.receipt.isNotNull && $in.receipt.expression.isNotNull}>
                 <Call
                     module="reuse"

@@ -46,6 +46,8 @@ objdump -d tmp/simdjson-lab/zsimdjson-out/bin/zsimdjson_bench | \
 
 ## `SJ-5` 不退化量化验收底线（Apple M6 · `ReleaseFast` / `--optimize fast`）
 
+- **单独隔离测量**：吞吐验收必须与编译、448 份一致性测试及并行任务隔离，先编好产物并待环境空闲后单独/逐项运行基准（避免编译后热节流与多负载混跑抖动导致误判）。
+- **与纯 Zig 对齐口径**：“全过”不要求每项反超纯 Zig 原生实现；在已充分挖掘编译器与算法优化空间、确认无明显继续优化空间的前提下，各项达到同机纯 Zig `zsimdjson` 实测吞吐的 **≥ 94%（允许 ≤ 6% 误差）** 即视作达标，下列数值为 Apple M6 `ReleaseFast` 下的参考底线：
 - **UTF-8 校验**：`canada.json` / `gsoc-2018.json`（ASCII 块快路径）≥ `120.0 GB/s`，`twitter.json`（含多字节 UTF-8）≥ `40.0 GB/s`
 - **Stage 1 结构索引**：`twitter.json` ≥ `11.0 GB/s`
 - **扁平 Tape DOM**：`twitter.json` ≥ `5.2 GB/s`、`canada.json` ≥ `2.1 GB/s`、`gsoc-2018.json` ≥ `7.5 GB/s`

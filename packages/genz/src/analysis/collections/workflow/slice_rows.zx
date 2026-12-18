@@ -2,13 +2,19 @@ import { unused_expression } from "./const"
 
 import type { CollectionRows } from "./row_shape"
 
-export type Input = CollectionRows.Omit("first", "second", "third")
+export type Input = CollectionRows.Omit(
+    "first",
+    "second",
+    "third",
+    "vec_lanes"
+)
 
 export type Output = CollectionRows
 
 export default function (in: Input): Output {
     return {
         ...in,
+        vec_lanes: 0,
         first: unused_expression,
         second: unused_expression,
         third: unused_expression

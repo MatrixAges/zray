@@ -1,0 +1,45 @@
+export type Input = {
+    slashes: u32[],
+    first: u64,
+    end: u64
+}
+
+export type Output = bool
+
+export default function hasNoSlash(in: Input): Output {
+    if (in.first >= in.end) {
+        return true
+    }
+
+    const slashes = in.slashes
+    const b0 = in.first >> 6
+    const b1 = (in.end - 1) >> 6
+    const w0 = b0 >> 5
+    const w1 = b1 >> 5
+
+    if (w1 >= slashes.length) {
+        return false
+    }
+
+    const all: u64 = 4294967295
+    const lo = b0 & 31
+    const hi = b1 & 31
+
+    if (w0 == w1) {
+        const mask = (all >> (31 - (hi - lo))) << lo
+        const bits: u64 = slashes[w1]
+
+        return (bits & mask).isZero
+    }
+
+    if (w1 == w0 + 1 && w0 < slashes.length) {
+        const m0 = all << lo
+        const m1 = all >> (31 - hi)
+        const bits0: u64 = slashes[w0]
+        const bits1: u64 = slashes[w1]
+
+        return ((bits0 & m0) | (bits1 & m1)).isZero
+    }
+
+    return false
+}

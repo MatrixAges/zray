@@ -1,0 +1,57 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import literal from "./literal"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    id: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { expressions, id } = in
+
+    const kind = expressions.kinds[id]
+    const lhs: u64 = expressions.lhs[id]
+    const rhs = expressions.rhs[id]
+
+    if (kind == ExpressionKind.List) {
+        const count: u64 = rhs
+
+        return count
+    }
+
+    if (kind == ExpressionKind.String) {
+        return expressions.strings[lhs].bytes.length
+    }
+
+    if (
+        kind == ExpressionKind.Unary &&
+            decodeUnaryOperator(rhs) == UnaryOperator.StringBytes
+    ) {
+        if (expressions.kinds[lhs] == ExpressionKind.String) {
+            return expressions.strings[expressions.lhs[lhs]].bytes.length
+        }
+    }
+
+    if (
+        kind == ExpressionKind.Binary &&
+            decodeBinaryOperator(rhs) == BinaryOperator.ArrayFilled
+    ) {
+        return literal({
+            expressions,
+            id: expressions.extra[lhs]
+        })
+    }
+
+    return null
+}

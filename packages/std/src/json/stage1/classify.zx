@@ -1,0 +1,60 @@
+import simd from "std:simd"
+
+import type { Block } from "./check_utf8"
+
+export type Input = Block
+
+export type Output = {
+    space: Vec<bool, 16>,
+    op: Vec<bool, 16>
+}
+
+export default function classify(in: Input): Output {
+    const v = in
+
+    const ws_table: Block = [
+        32,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        9,
+        10,
+        0,
+        0,
+        13,
+        0,
+        0
+    ]
+
+    const op_table: Block = [
+        16,
+        0,
+        44,
+        58,
+        0,
+        91,
+        93,
+        123,
+        125,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+    ]
+
+    const low: Block = Vec.splat(15)
+    const three: Block = Vec.splat(3)
+
+    return {
+        space: simd.tableLookup16(ws_table, v & low).eq(v),
+        op: simd.tableLookup16(op_table, (v +% three) >> 4).eq(v)
+    }
+}

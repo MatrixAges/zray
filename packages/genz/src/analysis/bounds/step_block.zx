@@ -147,6 +147,16 @@ export default function (in: Input): Output {
         const start: u64 = control.selection_first[payload]
         const count: u64 = control.selection_count[payload]
 
+        const checkpoint: Frame = {
+            kind: FrameKind.RestoreCheckpoint,
+            a: fact_len,
+            b: alias_len,
+            c: 0,
+            flag: false,
+            remap_from: 0,
+            remap_to: 0
+        }
+
         const cases = loop({
             control,
             start,
@@ -163,7 +173,7 @@ export default function (in: Input): Output {
                 const val = s.control.case_values[item]
 
                 if (b_first < b_end) {
-                    s.frames = s.frames.push({
+                    s.frames = s.frames.push(checkpoint).value.push({
                         kind: FrameKind.BlockStmt,
                         a: b_first,
                         b: b_end,

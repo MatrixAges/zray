@@ -7,6 +7,13 @@ import capacity from "./capacity"
 import type { Written as Input, Written as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.source.direct) {
+        return {
+            ...in,
+            root: in.source.target
+        }
+    }
+
     const ptr = field({
         state: in.context,
         target: in.root,

@@ -26,7 +26,7 @@
             value={{
                 bindings: $ctx.prepare_bindings,
                 locals: $ctx.locals,
-                in_place_loop_state: false
+                in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
             }}
         />
     </If>
@@ -62,7 +62,7 @@
                         "alias_sources"
                     ),
                     borrow_aliases: $ctx.alias_borrowed.pick("updates", "restore"),
-                    in_place_loop_state: $ctx.prepare_aliases.in_place_loop_state
+                    in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
                 }}
             />
         </If>
@@ -72,7 +72,7 @@
                 bindings: $ctx.prepare_bindings,
                 names: null,
                 borrow_aliases: $ctx.alias_borrowed.pick("updates", "restore"),
-                in_place_loop_state: false
+                in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
             }}
         />
     </If>
@@ -83,7 +83,7 @@
                 bindings: $ctx.prepare_bindings,
                 names: $ctx.prepare_aliases.pick("updates", "restore", "alias_sources"),
                 borrow_aliases: null,
-                in_place_loop_state: $ctx.prepare_aliases.in_place_loop_state
+                in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
             }}
         />
     </If>
@@ -93,7 +93,7 @@
             bindings: $ctx.prepare_bindings,
             names: null,
             borrow_aliases: null,
-            in_place_loop_state: false
+            in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
         }}
     />
 </Module>

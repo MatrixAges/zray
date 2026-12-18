@@ -1,0 +1,194 @@
+<Module>
+    <Type from="branch_step" as="Step" />
+    <Type from="collect" as="Collect" />
+
+    <Args in={Step.Input} out={Collect.Cursor} />
+
+    <Call fn="branch_step" in={$in} />
+
+    <If on={$ctx.branch_step.subject.isNotNull}>
+        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+            <Call
+                fn="../../aggregate/execute/publish_operand"
+                in={{
+                    ...$in.cursor.source.pick("frame", "writer"),
+                    value: $in.cursor.receipt.expression
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in.cursor,
+                    receipt: null,
+                    branch: {
+                        ...$ctx.branch_step.branch,
+                        subject: {
+                            id: $ctx.branch_step.subject,
+                            ...$ctx.publish_operand.pick("root", "span")
+                        }
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                ...$in.cursor,
+                work: {
+                    expression: {
+                        id: $ctx.branch_step.subject,
+                        layout: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.branch_step.branch.yes.isNotNull}>
+        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+            <Call
+                module="branch_condition"
+                in={{
+                    ...$in.cursor.source.pick("frame", "writer", "types"),
+                    expressions: $in.cursor.source.expressions.pick("kinds", "types"),
+                    step: $ctx.branch_step,
+                    value: $in.cursor.receipt.expression
+                }}
+            />
+
+            <Call
+                fn="publish_branch"
+                in={{
+                    writer: $in.cursor.source.writer,
+                    condition: $ctx.branch_condition,
+                    yes: $ctx.branch_step.branch.yes,
+                    no: $ctx.branch_step.branch.tail
+                }}
+            />
+
+            <Call
+                fn="advance_branch"
+                in={{
+                    cursor: $in.cursor,
+                    branch: $ctx.branch_step.branch,
+                    span: $ctx.publish_branch,
+                    previous: $in.change.previous
+                }}
+            />
+
+            <Return value={$ctx.advance_branch} />
+        </If>
+    </If>
+
+    <If on={$in.cursor.nested_span.isNotNull}>
+        <Call
+            fn="arm_span"
+            in={{
+                cursor: {
+                    ...$in.cursor,
+                    nested_span: null
+                },
+                step: $ctx.branch_step,
+                span: $in.cursor.nested_span
+            }}
+        />
+
+        <Return value={$ctx.arm_span} />
+    </If>
+
+    <If on={$ctx.branch_step.nested.isNotNull}>
+        <Call
+            fn="enter_branch"
+            in={{
+                cursor: $in.cursor,
+                parent: $ctx.branch_step.branch,
+                id: $ctx.branch_step.nested
+            }}
+        />
+
+        <Return value={$ctx.enter_branch} />
+    </If>
+
+    <If on={$ctx.branch_step.scope.isNotNull}>
+        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+            <Call
+                fn="discard_scope"
+                in={{
+                    writer: $in.cursor.source.writer,
+                    value: $in.cursor.receipt.expression
+                }}
+            />
+
+            <Call
+                fn="arm_span"
+                in={{
+                    cursor: $in.cursor,
+                    step: $ctx.branch_step,
+                    span: $ctx.discard_scope
+                }}
+            />
+
+            <Return value={$ctx.arm_span} />
+        </If>
+
+        <Return
+            value={{
+                ...$in.cursor,
+                forward_loop_state: $in.change.previous,
+                work: {
+                    expression: {
+                        id: $ctx.branch_step.scope,
+                        layout: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.branch_step.write}>
+        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+            <Call
+                module="reuse"
+                in={{
+                    ...$in.cursor.source.pick("frame", "writer", "types"),
+                    change: $ctx.branch_step.change,
+                    value: $in.cursor.receipt.expression
+                }}
+            />
+
+            <Call
+                fn="arm_span"
+                in={{
+                    cursor: $in.cursor,
+                    step: $ctx.branch_step,
+                    span: $ctx.reuse
+                }}
+            />
+
+            <Return value={$ctx.arm_span} />
+        </If>
+
+        <Return
+            value={{
+                ...$in.cursor,
+                work: {
+                    expression: {
+                        id: $ctx.branch_step.change.value,
+                        layout: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="arm_span"
+        in={{
+            cursor: $in.cursor,
+            step: $ctx.branch_step,
+            span: 0
+        }}
+    />
+
+    <Return value={$ctx.arm_span} />
+</Module>

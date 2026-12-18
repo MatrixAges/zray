@@ -8,23 +8,35 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
-import type { Expressions } from "core/expression_table/model"
+import callEligible from "./placement_call"
 
-export type Input = {
-    expressions: Expressions,
-    store_count: u64
-}
+import type { Request } from "./placement_model"
+
+export type Input = Request
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const expressions = in.expressions
 
+    const source = in.omit(
+        "control",
+        "first",
+        "count",
+        "store_count"
+    )
+
+    if (expressions.kinds.some(kind => kind == ExpressionKind.ListUpdate)) {
+        return true
+    }
+
     if (in.store_count.isNotZero) {
         return expressions.kinds.some(
             (kind, row) => match kind {
-                ExpressionKind.Call => true,
-                ExpressionKind.ListUpdate => true,
+                ExpressionKind.Call => callEligible([
+                    source,
+                    expressions.extra[expressions.lhs[row]]
+                ]),
                 ExpressionKind.ListOperation => match decodeCollectionKind(
                     expressions.extra[expressions.lhs[row]]
                 ) {
@@ -56,7 +68,8 @@ export default function (in: Input): Output {
         has_candidate: false,
         row: 0
     }, {
-        while: state => !(state.has_iteration && state.has_candidate) &&
+        while: state =>
+            !(state.has_iteration && state.has_candidate) &&
             state.row < state.expressions.kinds.length,
         next: state => {
             const kind = state.expressions.kinds[state.row]
@@ -64,7 +77,12 @@ export default function (in: Input): Output {
             if (kind == ExpressionKind.Iteration) {
                 state.has_iteration = true
             } else if (kind == ExpressionKind.Call) {
-                state.has_candidate = true
+                if (callEligible([
+                    source,
+                    expressions.extra[expressions.lhs[state.row]]
+                ])) {
+                    state.has_candidate = true
+                }
             } else if (kind == ExpressionKind.Transform) {
                 const transform_kind = decodeTransformKind(
                     state.expressions

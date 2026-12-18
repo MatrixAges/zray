@@ -13,6 +13,7 @@ fn check(allocator: std.mem.Allocator) !void {
     try testing.expectEqualStrings(input, output.text);
     try testing.expect(input.ptr == output.text.ptr);
     try testing.expectEqualSlices(u8, "[水🌊]", output.bytes);
+    try testing.expectEqualSlices(u8, "0123456789abcdef", output.vec_bytes);
     try testing.expectEqual(input.len, output.filled.len);
 
     for (input, output.filled) |byte, value| {

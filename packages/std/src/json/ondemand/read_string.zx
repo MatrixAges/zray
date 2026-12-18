@@ -1,7 +1,7 @@
 import encoding from "std:encoding"
 
-import { decodeString } from "../string"
-import token from "./cursor"
+import { hasNoSlash } from "../stage1"
+import readStringSlow from "./read_string_slow"
 
 import type { Cursor, Position, StringStep } from "./model"
 
@@ -10,37 +10,56 @@ export type Input = Position
 export type Output = StringStep
 
 export default function (in: Input): Output {
-    const span = token(in)
+    const doc = in.doc
+    const pos = in.cursor.pos
 
-    if (span.raw[span.start] != 34) {
+    const count = doc.count
+
+    if (count > doc.indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const indexes = doc.indexes.slice(0, count)
+
+    if (pos >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const raw = doc.raw
+    const start: u64 = indexes[pos]
+
+    if (raw[start] != 34) {
         throw error.IncorrectType
     }
 
-    const raw = span.raw
-    const start = span.start + 1
-    const cursor: Cursor = { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+    const next = pos + 1
+    const limit: u64 = next < indexes.length ? indexes[next] : raw.length
 
-    if (span.limit > start && span.limit - start <= 16) {
-        const end = span.limit - 1
+    const last = limit -| 1
 
-        const pos = loop(start, {
-            while: i => i < end && ordinary(raw[i]),
-            next: i => {
-                i += 1
-            }
-        })
+    if (last >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
 
-        if (pos == end && raw[end] == 34) {
+    const cursor: Cursor = { pos: next, depth: in.cursor.depth - 1 }
+    const first = start + 1
+
+    if (first <= last && raw[last] == 34) {
+        const slash_start = count + 3
+
+        const slashes: u32[] = match {
+            slash_start <= doc.indexes.length =>
+                doc.indexes.slice(slash_start, doc.indexes.length),
+            _ => []
+        }
+
+        if (hasNoSlash({ slashes, first, end: last })) {
             return {
-                value: encoding.trustValidatedUtf8Slice(raw.slice(start, end)),
+                value: encoding.trustValidatedUtf8Slice(raw.slice(first, last)),
                 cursor
             }
         }
     }
 
-    return { value: decodeString(span).value, cursor }
-}
-
-function ordinary(byte: u8): bool {
-    return byte >= 32 && byte != 92 && byte != 34
+    return readStringSlow(in)
 }

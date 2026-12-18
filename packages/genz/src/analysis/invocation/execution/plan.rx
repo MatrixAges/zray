@@ -84,6 +84,7 @@
                     input_type: $ctx.policy.policy.input,
                     output_type: $ctx.policy.policy.output,
                     target: {
+                        ...$in.pick("unchecked_load16", "shared"),
                         reference: $in.reference,
                         scratch: $in.scratch,
                         io: $ctx.select.regular.io,
@@ -151,6 +152,8 @@
             input_type: $ctx.policy.policy.input,
             output_type: $ctx.policy.policy.output,
             target: {
+                unchecked_load16: false,
+                shared: $in.shared,
                 reference: {
                     ...$in.reference,
                     variant: $ctx.build.variant

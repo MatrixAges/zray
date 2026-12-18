@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { Action, ByteSource, Token } from "../model"
 
 import type { Step, Frame } from "../model"
@@ -39,31 +37,18 @@ export default function (in: Input): Output {
         _ => visible
     }
 
-    const name = tree.function_name[row]
-
-    const is_call =
-        bytes.equals(name, "call") ||
-        bytes.equals(name, "callValue")
-
-    const is_exported = tree.function_exported[row] && !tree.function_abi_export[row]
-    const regular_call = is_exported && tree.function_calling_convention[row].isNull
-    const is_large = in.ast[0].statements.tags.length >= 120
-
     const unprefixed =
         !tree.function_abi_export[row] &&
         tree.function_calling_convention[row].isNull
 
     const noinline_helper = unprefixed && tree.function_no_inline[row]
 
-    const large_entry = regular_call && is_call && is_large
-    const module_entry = large_entry || noinline_helper
-
     const inlined = match {
         tree.function_inlined[row] => exported.push({
             ...frame,
             token: Token.InlinePrefix
         }).value,
-        module_entry => exported.push({
+        noinline_helper => exported.push({
             ...frame,
             token: Token.NoinlinePrefix
         }).value,

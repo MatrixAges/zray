@@ -1,7 +1,8 @@
 import floats from "std:float"
 import integer from "std:integer"
 
-import powerOfFive from "./tables"
+import eiselLemireSlow from "./eisel_lemire_slow"
+import powerWords2 from "./power_words_2"
 
 export type Input = [u64, u64, u64]
 
@@ -10,51 +11,36 @@ export type Output = f64?
 export default function (in: Input): Output {
     const [n, q, sign] = in
 
-    const zeros: u64 = n.leadingZeros
-    const normalized = n << zeros
-    const index = q *% 2
-    const first = integer.mulWide64(normalized, powerOfFive(index))
-    const refine = (first.hi & 511) == 511
-    const extra = refine ? refinement(normalized, index) : 0
-    const lower = first.lo +% extra
-    const upper = lower < first.lo ? first.hi +% 1 : first.hi
-    const top = upper >> 63
-    const shift = top +% 9
-    const m = upper >> shift
+    const inside = q >= 262 && q < 393
 
-    const biased = ((q *% 217706 +% 5170788) >> 16) -% zeros -% (1 -% top)
+    if (n.isNotZero && inside) {
+        const zeros: u64 = n.leadingZeros
+        const normalized = n << zeros
+        const word = powerWords2(q *% 2 - 524)
+        const first = integer.mulWide64(normalized, word)
 
-    if (biased <= 128) {
-        const distance = 129 -% biased
-
-        if (distance >= 64) {
-            return floats.fromBits(sign)
+        if ((first.hi & 511) == 511) {
+            return eiselLemireSlow([n, q, sign])
         }
 
-        const sub = m >> distance
+        const top = first.hi >> 63
+        const shift = top +% 9
+        const m = first.hi >> shift
+        const biased = ((q *% 217706 +% 5170788) >> 16) -% zeros -% (1 -% top)
+        const near = first.lo <= 1 && q >= 338 && q <= 365
 
-        return floats.fromBits(sign | ((sub +% (sub & 1)) >> 1))
+        if (biased > 128 && !near) {
+            const rounded = (m +% (m & 1)) >> 1
+            const exponent = biased -% 128
+            const magnitude = ((exponent -% 1) << 52) +% rounded
+
+            if (magnitude >= 9218868437227405312) {
+                return null
+            }
+
+            return floats.fromBits(sign | magnitude)
+        }
     }
 
-    const near = lower <= 1 && q >= 338 && q <= 365
-
-    const tie = near && (m & 3) == 1 && (m << shift) == upper
-
-    if (tie) {
-        return null
-    }
-
-    const rounded = (m +% (m & 1)) >> 1
-    const exponent = biased -% 128
-    const magnitude = ((exponent -% 1) << 52) +% rounded
-
-    if (magnitude >= 9218868437227405312) {
-        return null
-    }
-
-    return floats.fromBits(sign | magnitude)
-}
-
-function refinement(normalized: u64, index: u64): u64 {
-    return integer.mulWide64(normalized, powerOfFive(index +% 1)).hi
+    return eiselLemireSlow([n, q, sign])
 }

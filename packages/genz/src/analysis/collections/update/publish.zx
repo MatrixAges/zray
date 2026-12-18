@@ -1,6 +1,8 @@
 import type { Written as Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    const fallback = in.source.selected && !in.source.direct
+
     return {
         expressions: in.context.expressions,
         forms: in.context.forms,
@@ -9,7 +11,7 @@ export default function (in: Input): Output {
         fields: in.fields,
         root: in.root,
         serial: in.context.serial,
-        uses_allocator: in.source.deferred || !in.source.in_place || in.source.selected,
+        uses_allocator: in.source.deferred || !in.source.in_place || fallback,
         valid: in.context.valid
     }
 }

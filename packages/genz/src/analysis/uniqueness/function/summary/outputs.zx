@@ -54,78 +54,81 @@ export default function (in: Input): Output {
             const node_first = outer_scope.slot_first[node_root]
             const node_end = outer_scope.slot_first[node_root + 1]
 
-            const row_initial = {
-                known: state.known,
-                reads: state.reads,
-                levels: state.levels,
-                slot: 0
-            }
+            if (node_first < node_end) {
+                const row_initial = {
+                    known: state.known,
+                    reads: state.reads,
+                    levels: state.levels,
+                    slot: 0
+                }
 
-            const row_scope = {
-                context: outer_scope.context,
-                carried: outer_scope.carried,
-                count: outer_scope.count,
-                node,
-                node_first,
-                node_end,
-                sym_base: outer_scope.sym_base
-            }
+                const row_scope = {
+                    context: outer_scope.context,
+                    carried: outer_scope.carried,
+                    count: outer_scope.count,
+                    node,
+                    node_first,
+                    node_end,
+                    sym_base: outer_scope.sym_base
+                }
 
-            const row = loop(row_initial, {
-                while: current => current.slot < row_scope.count,
-                next: current => {
-                    if (current.levels[current.slot] != Knowledge.None) {
-                        const slot_u32 = integers.narrow(current.slot)
-                        const node_idx = row_scope.node_first + slot_u32
-                        const node_dest: u64? = match {
-                            node_idx < row_scope.node_end =>
-                                (node_idx - row_scope.sym_base),
-                            _ => null
-                        }
-                        const cached = match {
-                            node_dest.isNull => Knowledge.Unknown,
-                            _ => current.known[node_dest]
-                        }
+                const row = loop(row_initial, {
+                    while: current => current.slot < row_scope.count,
+                    next: current => {
+                        if (current.levels[current.slot] != Knowledge.None) {
+                            const slot_u32 = integers.narrow(current.slot)
+                            const node_idx = row_scope.node_first + slot_u32
+                            const node_dest: u64? = match {
+                                node_idx < row_scope.node_end =>
+                                    (node_idx - row_scope.sym_base),
+                                _ => null
+                            }
+                            const cached = match {
+                                node_dest.isNull => Knowledge.Unknown,
+                                _ => current.known[node_dest]
+                            }
 
-                        const result: VisitOutput = match {
-                            cached != Knowledge.Unknown => {
-                                known: current.known,
-                                reads: current.reads,
-                                value: cached
-                            },
-                            _ => visit({
-                                environment: {
-                                    context: row_scope.context,
-                                    carried: row_scope.carried
+                            const result: VisitOutput = match {
+                                cached != Knowledge.Unknown => {
+                                    known: current.known,
+                                    reads: current.reads,
+                                    value: cached
                                 },
-                                known: current.known,
-                                reads: current.reads,
-                                request: {
-                                    node: row_scope.node,
-                                    slot: slot_u32,
-                                    raw: false
-                                },
-                                destination: node_dest
+                                _ => visit({
+                                    environment: {
+                                        context: row_scope.context,
+                                        carried: row_scope.carried
+                                    },
+                                    known: current.known,
+                                    reads: current.reads,
+                                    request: {
+                                        node: row_scope.node,
+                                        slot: slot_u32,
+                                        raw: false
+                                    },
+                                    destination: node_dest
+                                })
+                            }
+
+                            const previous = current.levels[current.slot]
+
+                            current.known = result.known
+                            current.reads = result.reads
+                            current.levels[current.slot] = meet({
+                                left: previous,
+                                right: result.value
                             })
                         }
 
-                        const previous = current.levels[current.slot]
-
-                        current.known = result.known
-                        current.reads = result.reads
-                        current.levels[current.slot] = meet({
-                            left: previous,
-                            right: result.value
-                        })
+                        current.slot += 1
                     }
+                })
 
-                    current.slot += 1
-                }
-            })
+                state.known = row.known
+                state.reads = row.reads
+                state.levels = row.levels
+            }
 
-            state.known = row.known
-            state.reads = row.reads
-            state.levels = row.levels
             state.index += 1
         },
         return: state => state.pick("known", "reads", "levels")

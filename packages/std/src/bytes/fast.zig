@@ -11,7 +11,7 @@ pub fn isValidUtf8(bytes: []const u8) bool {
     var index: usize = 0;
 
     if (comptime has_working_vector_reduce) {
-        const width = if (builtin.cpu.arch == .x86_64 and builtin.cpu.has(.x86, .avx2)) 32 else 16;
+        const width = comptime if (builtin.cpu.arch == .x86_64 and builtin.cpu.has(.x86, .avx2)) 32 else 16;
 
         while (bytes.len - index >= width) : (index += width) {
             const chunk: @Vector(width, u8) = bytes[index..][0..width].*;
@@ -43,10 +43,36 @@ pub fn equal(left: []const u8, right: []const u8) bool {
     if (left.len != right.len) return false;
     if (left.ptr == right.ptr) return true;
 
-    var index: usize = 0;
+    if (left.len >= 16) {
+        @branchHint(.cold);
 
+        return @call(.never_inline, equalLong, .{ left, right });
+    }
+
+    if (left.len >= 8) {
+        return word(u64, left, 0) == word(u64, right, 0) and
+            word(u64, left, left.len - 8) == word(u64, right, right.len - 8);
+    }
+
+    if (left.len >= 4) {
+        return word(u32, left, 0) == word(u32, right, 0) and
+            word(u32, left, left.len - 4) == word(u32, right, right.len - 4);
+    }
+
+    if (left.len >= 2) {
+        return word(u16, left, 0) == word(u16, right, 0) and
+            left[left.len - 1] == right[right.len - 1];
+    }
+
+    if (left.len == 1) return left[0] == right[0];
+
+    return true;
+}
+
+fn equalLong(left: []const u8, right: []const u8) bool {
     if (comptime has_working_vector_reduce) {
         const Chunk = @Vector(16, u8);
+        var index: usize = 0;
 
         while (left.len - index >= 16) : (index += 16) {
             const a: Chunk = left[index..][0..16].*;
@@ -54,10 +80,17 @@ pub fn equal(left: []const u8, right: []const u8) bool {
 
             if (@reduce(.Or, a != b)) return false;
         }
-    }
 
-    while (index < left.len) : (index += 1) {
-        if (left[index] != right[index]) return false;
+        if (index < left.len) {
+            const a: Chunk = left[left.len - 16 ..][0..16].*;
+            const b: Chunk = right[right.len - 16 ..][0..16].*;
+
+            return !@reduce(.Or, a != b);
+        }
+    } else {
+        for (left, right) |a, b| {
+            if (a != b) return false;
+        }
     }
 
     return true;

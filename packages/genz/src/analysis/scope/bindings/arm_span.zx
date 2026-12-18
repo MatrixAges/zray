@@ -1,0 +1,40 @@
+import advanceBranch from "./advance_branch"
+
+import type { Output as Step } from "./branch_step"
+import type { Cursor } from "./collect"
+
+export type Input = {
+    cursor: Cursor,
+    step: Step,
+    span: u64
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { cursor, step, span } = in
+
+    if (step.condition.isNull) {
+        return advanceBranch({
+            cursor,
+            branch: step.branch,
+            span,
+            previous: step.change.previous
+        })
+    }
+
+    return {
+        ...cursor,
+        receipt: null,
+        branch: {
+            ...step.branch,
+            yes: span
+        },
+        work: {
+            expression: {
+                id: step.condition,
+                layout: false
+            }
+        }
+    }
+}

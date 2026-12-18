@@ -114,11 +114,18 @@ export default function (in: Input): Output {
             a: initial
         }
 
+        const captures: Frame = {
+            ...zero,
+            kind: FrameKind.Captures,
+            a: id
+        }
+
         if (postcondition) {
             return [
                 checkpoint,
                 body_frame,
                 cond_frame,
+                captures,
                 init_frame
             ]
         }
@@ -135,6 +142,7 @@ export default function (in: Input): Output {
                 remap_to: param
             },
             cond_frame,
+            captures,
             init_frame
         ]
     }

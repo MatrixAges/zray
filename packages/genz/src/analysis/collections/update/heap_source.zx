@@ -1,0 +1,58 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import type { Expressions } from "./workflow"
+
+export type Input = [Expressions, u32]
+
+export type Output = {
+    allocated: bool,
+    previous?: u32
+}
+
+export default function (in: Input): Output {
+    const [table, id] = in
+
+    const row: u64 = id
+    const kind = table.kinds[row]
+    const rhs = table.rhs[row]
+
+    if (kind == ExpressionKind.ListUpdate) {
+        return {
+            allocated: false,
+            previous: rhs
+        }
+    }
+
+    if (kind == ExpressionKind.ListOperation) {
+        const base: u64 = table.lhs[row]
+        const op = decodeCollectionKind(table.extra[base])
+
+        if (
+            op == CollectionKind.AppendAssumeCapacity ||
+                op == CollectionKind.AppendSliceAssumeCapacity
+        ) {
+            return {
+                allocated: false,
+                previous: table.extra[base + 1]
+            }
+        }
+    }
+
+    return {
+        allocated: match kind {
+            ExpressionKind.Unary =>
+                decodeUnaryOperator(rhs) == UnaryOperator.ArrayWithCapacity,
+            ExpressionKind.Binary =>
+                decodeBinaryOperator(rhs) == BinaryOperator.ArrayFilled,
+            _ => false
+        }
+    }
+}

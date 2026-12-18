@@ -1,9 +1,9 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+import scalarType from "core/type_table/scalar"
 
 import body from "../calls/body"
-import { primitive } from "../types"
 import {
     minimum_record_fields,
     maximum_routing_fields,
@@ -36,15 +36,19 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (kind(in.types.kinds[input]) != Kind.Object) {
+    const input_kind = kind(in.types.kinds[input])
+
+    if (input_kind != Kind.Object && input_kind != Kind.Tuple) {
         return false
     }
 
-    const wide = in.types.second[input] >= minimum_record_fields
+    const wide = input_kind == Kind.Object &&
+        in.types.second[input] >= minimum_record_fields
 
-    const scalar = primitive({
-        types: in.types,
-        id: in.output_type
+    const scalar = scalarType({
+        kinds: in.types.kinds,
+        first: in.types.first,
+        type_id: in.output_type
     })
 
     if (scalar) {
@@ -115,7 +119,7 @@ export default function (in: Input): Output {
     return bounded && body({
         expressions: in.expressions,
         contracts: in.contracts,
-        allowed: scalar ? in.local : in.pure,
+        allowed: in.local,
         limit: owner
     })
 }

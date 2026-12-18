@@ -1,0 +1,39 @@
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+
+import type { Fact, PathKey } from "./model"
+
+export type Input = {
+    facts: Fact[],
+    key: PathKey,
+    length: bool,
+    amount: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { facts, key, length, amount } = in
+
+    return loop({
+        pos: facts.length,
+        found: false
+    }, {
+        while: s => !s.found && s.pos.isPositive,
+        next: s => {
+            s.pos -= 1
+            const fact = facts[s.pos]
+            const array = fact.kind == FactKind.NonEmpty ||
+                fact.kind == FactKind.StaticLength
+            const positive =
+                fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
+            const matches = length ? array : positive
+
+            s.found = matches && fact.len >= amount && sameKey({
+                a: fact.arr,
+                b: key
+            })
+        },
+        return: s => s.found
+    })
+}

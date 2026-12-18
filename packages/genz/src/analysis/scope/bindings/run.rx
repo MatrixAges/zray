@@ -22,6 +22,7 @@
                 in={{
                     ...$in.Collect.cursor,
                     reused: null,
+                    forward_loop_state: null,
                     work: null,
                     receipt: $in.Collect.receipt
                 }}
@@ -75,7 +76,7 @@
                     }}
                 />
 
-                <If on={!$ctx.changed.pause}>
+                <If on={!$ctx.changed.pause && !$ctx.prepare_scope.in_place_loop_state}>
                     <Call
                         module="lower_bindings"
                         in={{
@@ -90,6 +91,10 @@
             </If>
 
             <Call module="prepare_scope" in={$in.Start.source} />
+
+            <If on={$ctx.prepare_scope.in_place_loop_state}>
+                <Return value={Scope.Outcome.Prepared($ctx.prepare_scope)} />
+            </If>
 
             <If
                 on={$ctx.prepare_scope.locals.isNull &&

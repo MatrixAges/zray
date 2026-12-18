@@ -1,0 +1,115 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import offset from "./offset"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    start: u32,
+    end: u32,
+    base: PathKey,
+    amount: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, start, end } = in
+
+    if (!isUnsigned(expressions.types[start])) {
+        return false
+    }
+
+    const begin = source({
+        expressions,
+        aliases,
+        id: start
+    })
+
+    const value = literal({
+        expressions,
+        id: begin.value
+    })
+
+    if (value.isNotNull) {
+        const limit = literal({
+            expressions,
+            id: end
+        })
+
+        return value.isZero || (limit.isNotNull && value <= limit)
+    }
+
+    const add = offset({
+        expressions,
+        id: begin.value,
+        subtract: false
+    })
+
+    const key = match {
+        add.isNotNull => resolveKey({
+            expressions,
+            aliases,
+            id: add.base
+        }),
+        _ => begin.key
+    }
+
+    const amount: u64 = add.isNotNull ? add.amount : 0
+
+    if (amount <= in.amount && sameKey({
+        a: key,
+        b: in.base
+    })) {
+        return true
+    }
+
+    const length = expressions.kinds[end] == ExpressionKind.Length
+
+    const bound = match {
+        length => resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[end]
+        }),
+        _ => in.base
+    }
+
+    return loop({
+        pos: facts.length,
+        found: false
+    }, {
+        while: s => !s.found && s.pos.isPositive,
+        next: s => {
+            s.pos -= 1
+            const fact = facts[s.pos]
+
+            const matches = match {
+                length => fact.kind == FactKind.LessEqLen ||
+                    fact.kind == FactKind.UpperBound,
+                _ => fact.kind == FactKind.LessVar
+            }
+
+            if (matches && amount <= fact.len) {
+                s.found = sameKey({
+                    a: fact.idx,
+                    b: key
+                }) && sameKey({
+                    a: fact.arr,
+                    b: bound
+                })
+            }
+        },
+        return: s => s.found
+    })
+}

@@ -4,6 +4,7 @@ import clock from "std:time"
 import elapsedNs from "./elapsed_ns"
 import pickIters from "./pick_iters"
 
+import type { JsonValue } from "std:json"
 import type { Output as Timing } from "./bench_tape"
 
 export type Input = string
@@ -17,7 +18,7 @@ export default function (in: Input): Output {
     const parsed = json.parse(in)
     const samples: u64[] = []
 
-    const stringify_warmup = json.stringify(parsed)
+    const stringify_warmup = runStringifyBatch(parsed, 10, 0)
     const stringify_start = clock.monotonicNs()
     const stringify_probe = json.stringify(parsed)
     const stringify_end = clock.monotonicNs()
@@ -27,31 +28,23 @@ export default function (in: Input): Output {
     const stringify = loop({
         samples,
         iters: stringify_iters,
-        checksum: stringify_warmup.bytes.length +% stringify_probe.bytes.length
+        checksum: stringify_warmup +% stringify_probe.bytes.length
     }, {
-        while: s => s.samples.length < 5,
+        while: s => s.samples.length < 9,
         next: s => {
             const start = clock.monotonicNs()
 
-            const batch = loop({ iter: 0, acc: s.checksum }, {
-                while: b => b.iter < s.iters,
-                next: b => {
-                    const current = json.stringify(parsed)
-
-                    b.acc = b.acc +% current.bytes.length
-                    b.iter += 1
-                }
-            })
+            const batch = runStringifyBatch(parsed, s.iters, s.checksum)
 
             const end = clock.monotonicNs()
             const per_iter = elapsedNs({ start, end }) / s.iters
 
-            s.checksum = batch.acc
+            s.checksum = batch
             s.samples = s.samples.push(per_iter).value
         }
     })
 
-    const minify_warmup = json.minify(in)
+    const minify_warmup = runMinifyBatch(in, 25, 0)
     const minify_start = clock.monotonicNs()
     const minify_probe = json.minify(in)
     const minify_end = clock.monotonicNs()
@@ -61,29 +54,47 @@ export default function (in: Input): Output {
     const minify = loop({
         samples,
         iters: minify_iters,
-        checksum: minify_warmup.bytes.length +% minify_probe.bytes.length
+        checksum: minify_warmup +% minify_probe.bytes.length
     }, {
-        while: s => s.samples.length < 5,
+        while: s => s.samples.length < 9,
         next: s => {
             const start = clock.monotonicNs()
 
-            const batch = loop({ iter: 0, acc: s.checksum }, {
-                while: b => b.iter < s.iters,
-                next: b => {
-                    const current = json.minify(in)
-
-                    b.acc = b.acc +% current.bytes.length
-                    b.iter += 1
-                }
-            })
+            const batch = runMinifyBatch(in, s.iters, s.checksum)
 
             const end = clock.monotonicNs()
             const per_iter = elapsedNs({ start, end }) / s.iters
 
-            s.checksum = batch.acc
+            s.checksum = batch
             s.samples = s.samples.push(per_iter).value
         }
     })
 
     return { stringify, minify }
+}
+
+function runStringifyBatch(parsed: JsonValue, iters: u64, checksum: u64): u64 {
+    return loop({ iter: 0, acc: checksum }, {
+        while: b => b.iter < iters,
+        next: b => {
+            const current = json.stringify(parsed)
+
+            b.acc = b.acc +% current.bytes.length
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+}
+
+function runMinifyBatch(text: string, iters: u64, checksum: u64): u64 {
+    return loop({ iter: 0, acc: checksum }, {
+        while: b => b.iter < iters,
+        next: b => {
+            const current = json.minify(text)
+
+            b.acc = b.acc +% current.bytes.length
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
 }

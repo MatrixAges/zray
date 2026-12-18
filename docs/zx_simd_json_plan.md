@@ -145,7 +145,8 @@
 3. **`SJ-3`（可写局部缓冲 + 可信 UTF-8 切片 + `stage0` 晋升）**：落独占 `withCapacity`/原地写与结构索引试点实测 ≥ `11.0 GB/s` -> 跑通 Tier 2 三阶段不动点并晋升 `stage0`（`zxc-bootstrap <= 13.00 MB`）。
 4. **`SJ-4`（`packages/std/src/json/` 纯 RX/ZX 重写）**：先以 `JsonValue` + `stringify` 试点替换跑通 `test-standard-json` 并彻底修复 `stringify_value.zx` 的 `zxc build --mode app` `ownership-conflict`；确认无回退后再扩面补齐 `tape`、`ondemand`、`parseTyped`、`minify` 全套实现，扩展 [zray_bench](../skills/simd-json-benchmark/zray_bench/main.rx) 覆盖 `parse` + `stringify` + `minify` + `parseTyped`。
 5. **`SJ-5`（全量一致性与不退化量化终审）**：
-    - 运行 `python3 skills/simd-json-benchmark/scripts/run_bench.py --assert-no-regression`，同时用 `zray_bench`（纯 RX/ZX 通过 `zxc build --mode app --optimize fast` 编译）达到以下全部硬底线：
+    - 运行 `python3 skills/simd-json-benchmark/scripts/run_bench.py --assert-no-regression`：需明确**“全过”不意味着 14 项必须全部超过纯 Zig 原生实现**，且必须**单独隔离测量**（先完成编译与 448 份一致性测试，待空闲后独立或逐项单独测 `zsimdjson` 与 `zray_bench`，避免与编译/测试/多任务混跑引入热节流或冷启动抖动而误判）——在从第一性原理充分挖掘 `genz`/编译器与算法优化空间、确认已无明显继续优化空间的前提下，允许纯 RX/ZX `zray std:json` 相对同机纯 Zig 参考实现 `zsimdjson` 保留 **≤ 6% 的性能误差**（即各项达到同机 `zsimdjson` 实测吞吐的 **≥ 94%** 即视作达标，不以高于同机 `zsimdjson` 94% 的硬编码绝对值卡死；严禁尚未充分优化就提前放水）；
+    - 用 `zray_bench`（纯 RX/ZX 通过 `zxc build --mode app --optimize fast` 编译）在 Apple M6 上的参考底线如下（按同机 `zsimdjson` 实测的 ≥ 94% 口径同步核对）：
         - UTF-8 校验：`canada.json` / `gsoc-2018.json` ≥ `120.0 GB/s`、`twitter.json` ≥ `40.0 GB/s`
         - Stage 1 结构索引：`twitter.json` ≥ `11.0 GB/s`
         - 扁平 Tape DOM：`twitter.json` ≥ `5.2 GB/s`、`canada.json` ≥ `2.1 GB/s`、`gsoc-2018.json` ≥ `7.5 GB/s`

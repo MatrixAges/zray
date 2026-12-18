@@ -7,6 +7,12 @@ export type Input = SkipInput
 export type Output = Cursor
 
 export default function (in: Input): Output {
+    const doc = in.doc
+
+    if (doc.count > doc.indexes.length) {
+        throw error.Incomplete
+    }
+
     const skip_depth_delta: i32[] = [
         0,
         0,
@@ -266,14 +272,17 @@ export default function (in: Input): Output {
         0
     ]
 
-    const doc = in.doc
+    const indexes = doc.indexes.slice(0, doc.count)
+    const raw = doc.raw
     const depth: i64 = in.cursor.depth
     const target: i64 = in.parent_depth
 
     const end = loop({ pos: in.cursor.pos, depth }, {
-        while: s => s.pos < doc.count && s.depth > target,
+        while: s => s.depth > target && s.pos < indexes.length &&
+            indexes[s.pos] < raw.length,
         next: s => {
-            const byte = doc.raw[doc.indexes[s.pos]]
+            const byte: u8 = raw[indexes[s.pos]]
+
             s.depth += skip_depth_delta[byte]
             s.pos += 1
         }

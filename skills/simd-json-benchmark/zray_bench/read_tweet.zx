@@ -1,0 +1,254 @@
+import json from "std:json"
+import { ValueKind } from "std:json"
+
+import type {
+    Cursor,
+    Document,
+    FieldMatcher,
+    Position,
+    UintStep
+} from "std:json"
+
+export type Tweet = {
+    cursor: Cursor,
+    id: u64,
+    user_id: u64,
+    created_at: string,
+    text: string,
+    screen_name: string,
+    reply: u64,
+    retweets: u64,
+    favorites: u64
+}
+
+export type User = { cursor: Cursor, id: u64, screen_name: string }
+
+export type Input = { position: Position, matcher: FieldMatcher }
+
+export type Output = Tweet
+
+export default function (in: Input): Output {
+    const position = in.position
+    const matcher = in.matcher
+
+    if (matcher.names.length.isZero) {
+        return readOrdered(position)
+    }
+
+    const doc = position.doc
+    const root = json.cursorEnterObject(position)
+
+    const result = loop({
+        cursor: root.cursor,
+        done: root.empty,
+        id: 0,
+        user_id: 0,
+        created_at: "",
+        text: "",
+        screen_name: "",
+        reply: 0,
+        retweets: 0,
+        favorites: 0
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const field = json.cursorNextField({
+                doc,
+                cursor: s.cursor,
+                parent_depth: root.parent_depth,
+                started: s.cursor.pos != root.cursor.pos
+            })
+
+            const index: u64 = match {
+                !field.found => 8,
+                _ => json.matchField({ matcher, key: field.key }) ?? 8
+            }
+            const value: Position = { doc, cursor: field.value_cursor }
+
+            if (!field.found) {
+                s.cursor = field.next_cursor
+                s.done = true
+            } else if (index.isZero) {
+                const step = json.cursorReadString(value)
+
+                s.created_at = step.value
+                s.cursor = step.cursor
+            } else if (index == 1) {
+                const step = json.cursorReadUint64(value)
+
+                s.id = step.value
+                s.cursor = step.cursor
+            } else if (index == 2) {
+                const step = json.cursorReadString(value)
+
+                s.text = step.value
+                s.cursor = step.cursor
+            } else if (index == 3 && json.cursorKind(value) != ValueKind.Null) {
+                const step = json.cursorReadUint64(value)
+
+                s.reply = step.value
+                s.cursor = step.cursor
+            } else if (index == 4) {
+                const step = readUser(value)
+
+                s.user_id = step.id
+                s.screen_name = step.screen_name
+                s.cursor = step.cursor
+            } else if (index == 5) {
+                const step = json.cursorReadUint64(value)
+
+                s.retweets = step.value
+                s.cursor = step.cursor
+            } else if (index == 6) {
+                const step = json.cursorReadUint64(value)
+
+                s.favorites = step.value
+                s.cursor = step.cursor
+            } else {
+                s.cursor = json.skipValue({
+                    doc,
+                    cursor: field.value_cursor,
+                    parent_depth: root.parent_depth
+                })
+            }
+        }
+    })
+
+    return {
+        cursor: result.cursor,
+        id: result.id,
+        user_id: result.user_id,
+        created_at: result.created_at,
+        text: result.text,
+        screen_name: result.screen_name,
+        reply: result.reply,
+        retweets: result.retweets,
+        favorites: result.favorites
+    }
+}
+
+function readUser(position: Position): User {
+    const doc = position.doc
+    const root = json.cursorEnterObject(position)
+
+    const result = loop({
+        cursor: root.cursor,
+        done: root.empty,
+        id: 0,
+        screen_name: ""
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const field = json.cursorNextField({
+                doc,
+                cursor: s.cursor,
+                parent_depth: root.parent_depth,
+                started: s.cursor.pos != root.cursor.pos
+            })
+
+            const key = field.key
+            const len = key.bytes.length
+            const value: Position = { doc, cursor: field.value_cursor }
+
+            if (!field.found) {
+                s.cursor = field.next_cursor
+                s.done = true
+            } else if (len == 2 && key == "id") {
+                const step = json.cursorReadUint64(value)
+
+                s.id = step.value
+                s.cursor = step.cursor
+            } else if (len == 11 && key == "screen_name") {
+                const step = json.cursorReadString(value)
+
+                s.screen_name = step.value
+                s.cursor = step.cursor
+            } else {
+                s.cursor = json.skipValue({
+                    doc,
+                    cursor: field.value_cursor,
+                    parent_depth: root.parent_depth
+                })
+            }
+        }
+    })
+
+    return { cursor: result.cursor, id: result.id, screen_name: result.screen_name }
+}
+
+function requiredField(doc: Document, cursor: Cursor, key: string): Position {
+    const field = json.cursorFindField({
+        doc,
+        cursor,
+        parent_depth: cursor.depth,
+        key
+    })
+
+    if (!field.found) {
+        throw error.MissingField
+    }
+
+    return { doc, cursor: field.value_cursor }
+}
+
+function readOrdered(position: Position): Tweet {
+    const doc = position.doc
+    const root = json.cursorEnterObject(position)
+
+    if (root.empty) {
+        throw error.MissingField
+    }
+
+    const created = json.cursorReadString(requiredField(doc, root.cursor, "created_at"))
+    const id = json.cursorReadUint64(requiredField(doc, created.cursor, "id"))
+    const text = json.cursorReadString(requiredField(doc, id.cursor, "text"))
+    const status = requiredField(doc, text.cursor, "in_reply_to_status_id")
+
+    const reply: UintStep = match {
+        json.cursorKind(status) == ValueKind.Null => {
+            value: 0,
+            cursor: json.cursorReadNull(status)
+        },
+        _ => json.cursorReadUint64(status)
+    }
+
+    const user = json.cursorEnterObject(requiredField(doc, reply.cursor, "user"))
+
+    if (user.empty) {
+        throw error.MissingField
+    }
+
+    const uid = json.cursorReadUint64(requiredField(doc, user.cursor, "id"))
+    const name = json.cursorReadString(requiredField(doc, uid.cursor, "screen_name"))
+
+    const after_user = json.skipRest({
+        doc,
+        cursor: name.cursor,
+        parent_depth: root.parent_depth
+    })
+
+    const retweets =
+        json.cursorReadUint64(requiredField(doc, after_user, "retweet_count"))
+
+    const favorites = json.cursorReadUint64(
+        requiredField(doc, retweets.cursor, "favorite_count")
+    )
+
+    const cursor = json.skipRest({
+        doc,
+        cursor: favorites.cursor,
+        parent_depth: root.parent_depth - 1
+    })
+
+    return {
+        cursor,
+        id: id.value,
+        user_id: uid.value,
+        created_at: created.value,
+        text: text.value,
+        screen_name: name.value,
+        reply: reply.value,
+        retweets: retweets.value,
+        favorites: favorites.value
+    }
+}

@@ -48,9 +48,9 @@ export default function (in: Input): Output {
             })
             const represented = output_state || input_state || inline_rows
             const native = functions.externals[index].isNotNull
-            const state = !native && represented
+            const state = object || represented
 
-            const enabled = in.local[index] && (object || state)
+            const enabled = !native && in.local[index] && state
 
             current.values = current.values.push(enabled).value
             current.index += 1

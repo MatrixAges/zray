@@ -11,8 +11,10 @@ import type { Input, Root } from "./model"
 export type Output = Root?
 
 export default function (in: Input): Output {
+    const inactive = in.evaluated && !in.state_active
+
     const disabled = (
-        - !in.state_active
+        - inactive
         - or in.iteration
         - or in.loop_fields
     )

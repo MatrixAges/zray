@@ -1,0 +1,25 @@
+export type Input = { out: u8[], cap: u64, need: u64 }
+
+export type Output = { out: u8[], cap: u64 }
+
+export default function growIfNeeded(in: Input): Output {
+    if (in.cap - in.out.length >= in.need) {
+        return { out: in.out, cap: in.cap }
+    }
+
+    const cap = growCapacity(in.cap, in.out.length + in.need)
+
+    return { cap, out: growBuffer(in.out, cap) }
+}
+
+function growCapacity(current: u64, needed: u64): u64 {
+    const doubled = current *% 2
+
+    return doubled < needed ? needed : doubled
+}
+
+function growBuffer(buf: u8[], cap: u64): u8[] {
+    const next: u8[] = Array.withCapacity(cap)
+
+    return next.appendSliceAssumeCapacity(buf)
+}

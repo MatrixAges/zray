@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    limit: u64,
+    initial: u64
+}
+
+export type Output = { i: u64, n: u64 }
+
+export default function readDigits(in: Input): Output {
+    const raw = in.raw
+    const limit = in.limit
+
+    if (limit > raw.length) {
+        throw error.InvalidJson
+    }
+
+    const pow10: u64[] = [
+        1,
+        10,
+        100,
+        1000,
+        10000,
+        100000,
+        1000000,
+        10000000
+    ]
+
+    return loop({ i: in.start, n: in.initial }, {
+        while: s => s.i < limit && raw[s.i] -% 48 <= 9,
+        next: s => {
+            if (s.i + 8 <= raw.length) {
+                const word = bytes.readU64LeOrZero(raw, s.i)
+                const high = word +% 5063812098665367110
+                const low = word -% 3472328296227680304
+                const bad = (high | low) & 9259542123273814144
+                const digits: u64 = bad.isZero ? 8 : bad.trailingZeros >> 3
+                const left = limit - s.i
+                const count = digits < left ? digits : left
+                const padded = word << ((8 -% count) *% 8)
+
+                const pairs = ((padded & 1085102592571150095) *% 2561) >> 8
+                const groups = ((pairs & 71777214294589695) *% 6553601) >> 16
+                const value = ((groups & 281470681808895) *% 42949672960001) >> 32
+                const scale = count == 8 ? 100000000 : pow10[count]
+
+                s.n = s.n *% scale +% value
+                s.i += count
+            } else {
+                s.n = s.n *% 10 +% (raw[s.i] -% 48)
+                s.i += 1
+            }
+        }
+    })
+}

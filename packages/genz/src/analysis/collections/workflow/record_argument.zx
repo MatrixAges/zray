@@ -4,6 +4,7 @@ import type { ArgumentsCursor as Output } from "./run_model"
 export type Input = {
     cursor: Output,
     value: u32,
+    vec_lanes: u32,
     spans: Sequence
 }
 
@@ -15,6 +16,7 @@ export default function (in: Input): Output {
         ...cursor,
         index: index + 1,
         values: {
+            vec_lanes: in.vec_lanes,
             first: index.isZero ? value : values.first,
             second: index == 1 ? value : values.second,
             third: index == 2 ? value : values.third,

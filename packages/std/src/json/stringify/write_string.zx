@@ -1,0 +1,109 @@
+import simd from "std:simd"
+
+import growIfNeeded from "./grow_if_needed"
+import nextEscape from "./helpers"
+
+import type { Output as Buffer } from "./grow_if_needed"
+import type { Output as Escape } from "./helpers"
+
+export type Input = {
+    out: u8[],
+    cap: u64,
+    bytes: u8[],
+    prefix: u8,
+    closing: u64
+}
+
+export type Output = Buffer
+
+export default function writeString(in: Input): Output {
+    const bytes = in.bytes
+    const plain = isPlainString(bytes)
+
+    const hit: Escape = match {
+        plain => { end: bytes.length, code: 0 },
+        _ => nextEscape({ bytes, start: 0 })
+    }
+
+    const need = bytes.length + (in.prefix.isZero ? 2 : 3) + in.closing
+    const reserve = need + (bytes.length - hit.end) * 5
+    const room = growIfNeeded({ out: in.out, cap: in.cap, need: reserve })
+
+    const start = match {
+        in.prefix.isZero => room.out,
+        _ => room.out.appendAssumeCapacity(in.prefix)
+    }
+
+    const opened = start.appendAssumeCapacity(34)
+
+    if (plain) {
+        const copied = opened.appendSliceAssumeCapacity(bytes)
+
+        return { cap: room.cap, out: copied.appendAssumeCapacity(34) }
+    }
+
+    return { cap: room.cap, out: writeEscapedString(opened, bytes, hit) }
+}
+
+function isPlainString(bytes: u8[]): bool {
+    if (bytes.length < 16) {
+        return loop({ pos: 0, plain: true }, {
+            while: s => s.plain && s.pos < bytes.length,
+            next: s => {
+                const b = bytes[s.pos]
+
+                s.plain = b >= 32 && b != 34 && b != 92
+                s.pos += 1
+            },
+            return: s => s.plain
+        })
+    }
+
+    const space: Vec<u8, 16> = Vec.splat(32)
+    const quote: Vec<u8, 16> = Vec.splat(34)
+    const slash: Vec<u8, 16> = Vec.splat(92)
+
+    return loop({ pos: 0, plain: true }, {
+        while: s => s.plain && s.pos < bytes.length,
+        next: s => {
+            const offset = s.pos + 16 <= bytes.length ? s.pos : bytes.length - 16
+            const c = simd.loadVec16(bytes, offset)
+
+            s.plain = !(c.lt(space) | c.eq(quote) | c.eq(slash)).reduceOr
+            s.pos += 16
+        },
+        return: s => s.plain
+    })
+}
+
+function writeEscapedString(opened: u8[], bytes: u8[], hit: Escape): u8[] {
+    const hex = "0123456789abcdef".bytes
+
+    const result = loop({ start: 0, escape: hit, buf: opened }, {
+        while: w => w.escape.end < bytes.length,
+        next: w => {
+            const end = w.escape.end
+            const span = bytes.slice(w.start, end)
+            const byte = bytes[end]
+
+            w.buf = w.buf.appendSliceAssumeCapacity(span)
+            w.buf = w.buf.appendAssumeCapacity(92)
+
+            if (w.escape.code.isZero) {
+                w.buf = w.buf.appendSliceAssumeCapacity("u00")
+                w.buf = w.buf.appendAssumeCapacity(hex[byte / 16])
+                w.buf = w.buf.appendAssumeCapacity(hex[byte % 16])
+            } else {
+                w.buf = w.buf.appendAssumeCapacity(w.escape.code)
+            }
+
+            w.start = end + 1
+            w.escape = nextEscape({ bytes, start: w.start })
+        }
+    })
+
+    const copied =
+        result.buf.appendSliceAssumeCapacity(bytes.slice(result.start, bytes.length))
+
+    return copied.appendAssumeCapacity(34)
+}

@@ -1,0 +1,42 @@
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+export type Input = {
+    op: string,
+    text: string
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.op == "tape") {
+        return json.parseTape(in.text).tape.length
+    }
+
+    if (in.op == "tape_roundtrip") {
+        const compact = json.stringifyTape(json.parseTape(in.text))
+
+        return json.parseTape(compact).tape.length
+    }
+
+    if (in.op == "minify") {
+        return json.parseTape(json.minify(in.text)).tape.length
+    }
+
+    const value = json.parse(in.text)
+
+    if (in.op == "value_roundtrip") {
+        return size(json.parse(json.stringify(value)))
+    }
+
+    return size(value)
+}
+
+function size(value: JsonValue): u64 {
+    return match value {
+        JsonValue.String(text) => text.bytes.length,
+        JsonValue.Array(items) => items.length,
+        JsonValue.Object(members) => members.length,
+        _ => 1
+    }
+}

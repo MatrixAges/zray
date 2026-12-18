@@ -1,5 +1,4 @@
 import { parseF64 } from "../number"
-import token from "./cursor"
 
 import type { Position, FloatStep } from "./model"
 
@@ -8,12 +7,23 @@ export type Input = Position
 export type Output = FloatStep
 
 export default function (in: Input): Output {
-    const span = token(in)
-    const number = parseF64(span)
-    const value = number.value
+    const doc = in.doc
+    const pos = in.cursor.pos
+
+    if (pos >= doc.count) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const next = pos + 1
+
+    const number = parseF64({
+        raw: doc.raw,
+        start: doc.indexes[pos],
+        limit: next < doc.count ? doc.indexes[next] : doc.raw.length
+    })
 
     return {
-        value,
-        cursor: { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+        value: number.value,
+        cursor: { pos: next, depth: in.cursor.depth - 1 }
     }
 }

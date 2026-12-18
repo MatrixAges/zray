@@ -1,3 +1,5 @@
+import { kind_tuple } from "core/type_table/const"
+
 import { inputLeaf, outputLeaf } from "../types"
 
 import type { Program } from "../model"
@@ -20,37 +22,39 @@ export default function (in: Input): Output {
     const process = ext_slot.isNotNull && functions.external.process[ext]
     const expand_tuple = ext_slot.isNotNull && functions.external.tuples[ext]
 
-    const condition = (
-        - in.borrowed
-        - and (
-            io || process
-        )
-    )
+    const effects = io || process
 
-    if (condition) {
+    if (in.borrowed && effects) {
         return false
     }
 
-    if (functions.stores[in.position].paths.isNotEmpty || !outputLeaf({
+    if (functions.stores[in.position].paths.isNotEmpty) {
+        return false
+    }
+
+    const output = outputLeaf({
         types,
         id: functions.output_types[in.position]
-    })) {
+    })
+
+    if (!output.supported) {
         return false
     }
 
     const input = functions.input_types[in.position]
+    const borrowed = in.borrowed || (!effects && output.value_only)
 
     if (!expand_tuple) {
         return inputLeaf({
             types,
             id: input,
-            borrowed: in.borrowed
+            borrowed
         })
     }
 
     const type_index: u64 = input
 
-    if (types.kinds[type_index] != 4) {
+    if (types.kinds[type_index] != kind_tuple) {
         return false
     }
 
@@ -59,7 +63,7 @@ export default function (in: Input): Output {
 
     return loop({
         types,
-        borrowed: in.borrowed,
+        borrowed,
         position,
         end: position + count,
         valid: true

@@ -25,10 +25,22 @@ export type Output = {
 
 export default function (in: Input): Output {
     const in_count = in.current.held.length
-    const has_results = in.body.results.isNotEmpty
-    const r0: u64 = has_results ? in.body.results[0] : 0
     const first = in.body.prepared.first
-    const out_count: u64 = has_results ? first[r0 + 1] - first[r0] : 0
+
+    const out_count: u64 = loop({
+        index: 0,
+        count: 0
+    }, {
+        while: s => s.count.isZero && s.index < in.body.results.length,
+        next: s => {
+            const r: u64 = in.body.results[s.index]
+
+            s.count = first[r + 1] - first[r]
+            s.index += 1
+        },
+        return: s => s.count
+    })
+
     const prev_len = in.current.out_held.length
     const prev_ok = prev_len >= out_count + 1
 

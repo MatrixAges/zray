@@ -20,7 +20,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const warmup = json.parse(in.text)
+    const warmup = runParseBatch(in.text, 10, 0)
     const probe_start = clock.monotonicNs()
     const parsed_value = json.parse(in.text)
     const probe_end = clock.monotonicNs()
@@ -30,29 +30,19 @@ export default function (in: Input): Output {
 
     const rounds = loop({
         round: 0,
-        checksum: summarize(warmup) + summarize(parsed_value),
+        checksum: warmup + summarize(parsed_value),
         samples: empty_samples
     }, {
-        while: s => s.round < 5,
+        while: s => s.round < 9,
         next: s => {
             const round_start = clock.monotonicNs()
 
-            const batch = loop({
-                iter: 0,
-                acc: s.checksum
-            }, {
-                while: b => b.iter < iters,
-                next: b => {
-                    const current = json.parse(in.text)
-                    b.acc = b.acc + summarize(current)
-                    b.iter += 1
-                }
-            })
+            const batch = runParseBatch(in.text, iters, s.checksum)
 
             const round_end = clock.monotonicNs()
             const per_iter = elapsedNs({ start: round_start, end: round_end }) / iters
 
-            s.checksum = batch.acc
+            s.checksum = batch
             s.samples = s.samples.push(per_iter).value
             s.round += 1
         }
@@ -64,7 +54,7 @@ export default function (in: Input): Output {
         path: in.path,
         bytes: in.text.bytes.length,
         parse_iters: iters,
-        parse_median_ns: sorted[2],
+        parse_median_ns: sorted[4],
         parse_best_ns: sorted[0],
         checksum: rounds.checksum
     }
@@ -79,4 +69,19 @@ function summarize(value: JsonValue): u64 {
         JsonValue.Array(items) => items.length + 6,
         JsonValue.Object(members) => members.length + 7
     }
+}
+
+function runParseBatch(text: string, iters: u64, checksum: u64): u64 {
+    return loop({
+        iter: 0,
+        acc: checksum
+    }, {
+        while: b => b.iter < iters,
+        next: b => {
+            const current = json.parse(text)
+            b.acc = b.acc + summarize(current)
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
 }

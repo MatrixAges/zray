@@ -1,0 +1,312 @@
+import child from "core/expression_table/child"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import insert from "core/integer/index/insert"
+
+import arm from "./arm"
+import available from "./available"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Index } from "core/integer/index/model"
+import type { Change, Environment } from "./model"
+
+export type Frame = {
+    id: u32,
+    members: Index,
+    count: u64,
+    index: u64,
+    incoming?: u32,
+    current?: u32
+}
+
+export type Work = {
+    matching: Environment,
+    frame: Frame,
+    parents: Frame[],
+    previous?: u32,
+    update?: u32,
+    running: bool
+}
+
+export type Input = {
+    work: Work,
+    change?: Change
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, change } = in
+
+    const env = work.matching
+    const table = env.expressions
+    const type_id = table.types[work.frame.id]
+
+    if (work.update.isNotNull && change.isNull) {
+        return {
+            ...work,
+            running: false,
+            previous: null
+        }
+    }
+
+    const initial: Work = {
+        ...work,
+        previous: change.isNotNull ? change.previous : work.previous,
+        update: null
+    }
+
+    return loop(initial, {
+        while: state => state.running && state.update.isNull,
+        next: state => {
+            const frame = state.frame
+            const previous = state.previous
+            const { id, count, index, members } = frame
+            const scope = table.kinds[id] == ExpressionKind.Scope
+            const first: u64 = table.lhs[id]
+
+            const done = index > count || (scope && index == count)
+
+            if (previous.isNotNull) {
+                const updated = accept(env, frame, previous)
+
+                state.previous = null
+
+                if (updated.isNull) {
+                    state.running = false
+                } else {
+                    state.frame = updated
+                }
+            } else if (done) {
+                const next_previous = finish(env, frame)
+
+                state.previous = next_previous
+
+                if (next_previous.isNull || state.parents.isEmpty) {
+                    state.running = false
+                } else {
+                    state.frame = state.parents[state.parents.length - 1]
+                    state.parents = state.parents.slice(0, state.parents.length - 1)
+                }
+            } else if (scope && skip(env, frame)) {
+                state.frame = { ...frame, index: index + 1 }
+            } else {
+                const child_id = match {
+                    scope => table.extra[first + 1 + count + index],
+                    _ => arm({
+                        matching: env,
+                        id,
+                        count,
+                        index
+                    }).id
+                }
+
+                const kind = table.kinds[child_id]
+
+                if (
+                    table.types[child_id] != type_id || !available([env, child_id])
+                ) {
+                    state.running = false
+                } else if (!scope && kind == ExpressionKind.Reference) {
+                    state.previous = table.lhs[child_id]
+                } else if (kind == ExpressionKind.Object) {
+                    state.update = child_id
+                } else if (nested(env, child_id)) {
+                    const nested_count: u64 = match kind {
+                        ExpressionKind.Conditional => 1,
+                        _ => table.rhs[child_id]
+                    }
+
+                    state.parents = copy(state.parents).push(frame).value
+                    state.frame = {
+                        id: child_id,
+                        members,
+                        count: nested_count,
+                        index: 0
+                    }
+                } else {
+                    state.running = false
+                }
+            }
+        }
+    })
+}
+
+function accept(env: Environment, frame: Frame, previous: u32): Frame? {
+    const { current, incoming, index } = frame
+
+    if (env.expressions.kinds[frame.id] != ExpressionKind.Scope) {
+        if (incoming.isNotNull && previous != incoming) {
+            return null
+        }
+
+        return {
+            ...frame,
+            incoming: previous,
+            index: index + 1
+        }
+    }
+
+    if (current.isNotNull && previous != current) {
+        return null
+    }
+
+    const first: u64 = env.expressions.lhs[frame.id]
+    const symbol = decodeOptional(env.expressions.extra[first + 1 + index])
+
+    if (symbol.isNull || readsSymbolAfter(env.expressions, frame, previous)) {
+        return null
+    }
+
+    if (
+        symbol == previous ||
+            env.symbol_types[symbol] != env.expressions.types[frame.id]
+    ) {
+        return null
+    }
+
+    return {
+        ...frame,
+        incoming: incoming ?? previous,
+        current: symbol,
+        members: insert({
+            index: copy(frame.members),
+            key: symbol
+        }).index,
+        index: index + 1
+    }
+}
+
+function finish(env: Environment, frame: Frame): u32? {
+    if (env.expressions.kinds[frame.id] != ExpressionKind.Scope) {
+        return frame.incoming
+    }
+
+    const table = env.expressions
+    const result = table.extra[table.lhs[frame.id]]
+
+    if (table.kinds[result] != ExpressionKind.Reference || !available([env, result])) {
+        return null
+    }
+
+    const symbol = table.lhs[result]
+
+    if (env.symbol_types[symbol] != table.types[frame.id]) {
+        return null
+    }
+
+    if (frame.current.isNull) {
+        return symbol
+    }
+
+    return symbol == frame.current ? frame.incoming : null
+}
+
+function skip(env: Environment, frame: Frame): bool {
+    const table = env.expressions
+    const first: u64 = table.lhs[frame.id]
+    const offset = first + 1 + frame.index
+    const value = table.extra[offset + frame.count]
+
+    return decodeOptional(table.extra[offset]).isNull ||
+        table.types[value] != table.types[frame.id]
+}
+
+function nested(env: Environment, id: u32): bool {
+    const kind = env.expressions.kinds[id]
+    const nonempty = kind == ExpressionKind.Match && env.expressions.rhs[id].isNotZero
+
+    return kind == ExpressionKind.Scope || kind == ExpressionKind.Conditional || nonempty
+}
+
+function readsSymbolAfter(expressions: Expressions, frame: Frame, target: u32): bool {
+    const scope_id = frame.id
+    const index = frame.index
+    const first: u64 = expressions.lhs[scope_id]
+    const count: u64 = expressions.rhs[scope_id]
+    const result = expressions.extra[first]
+
+    if (index + 1 == count && expressions.kinds[result] == ExpressionKind.Reference) {
+        return expressions.lhs[result] == target
+    }
+
+    const roots: u32[] = [result]
+
+    const pending = loop({
+        ids: roots,
+        j: index + 1
+    }, {
+        while: s => s.j < count,
+        next: s => {
+            const id = expressions.extra[first + 1 + count + s.j]
+
+            s.ids = s.ids.push(id).value
+            s.j += 1
+        },
+        return: s => s.ids
+    })
+
+    const seen = expressions.kinds.map(kind => false).value
+    const initial: u64? = null
+
+    return loop({
+        seen,
+        pending,
+        expanding: initial,
+        child_idx: 0,
+        found: false
+    }, {
+        while: state => !state.found &&
+            (state.expanding.isNotNull || state.pending.isNotEmpty),
+        next: state => {
+            const expanding = state.expanding
+
+            if (expanding.isNotNull) {
+                const item = child({
+                    table: expressions,
+                    id: expanding,
+                    index: state.child_idx
+                })
+
+                if (item.isNotNull) {
+                    state.pending = state.pending.push(item).value
+                    state.child_idx += 1
+                } else {
+                    state.expanding = null
+                }
+            } else {
+                const id: u64 = state.pending[state.pending.length - 1]
+                state.pending = state.pending.pop().value
+
+                if (!state.seen[id]) {
+                    state.seen[id] = true
+
+                    const kind = expressions.kinds[id]
+
+                    if (kind == ExpressionKind.Reference) {
+                        state.found = expressions.lhs[id] == target
+                    } else if (kind == ExpressionKind.Task) {
+                        const start: u64 = expressions.lhs[id] + 1
+                        const length: u64 = expressions.rhs[id]
+
+                        state.found = loop({
+                            pos: start,
+                            found: false
+                        }, {
+                            while: s => !s.found && s.pos < start + length,
+                            next: s => {
+                                s.found = expressions.extra[s.pos] == target
+                                s.pos += 1
+                            },
+                            return: s => s.found
+                        })
+                    }
+
+                    state.expanding = id
+                    state.child_idx = 0
+                }
+            }
+        },
+        return: state => state.found
+    })
+}

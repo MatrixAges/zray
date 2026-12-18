@@ -58,6 +58,8 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .types = zx.facade.ref(@FieldType(Placement, "types"), &types),
         .externals = program.functions.externals,
         .pure = self.pure_functions,
+        .local = self.local_functions,
+        .function_errors = self.function_errors,
         .tasks = self.entry_flags.tasks,
         .functions = zx.facade.ref(@FieldType(Placement, "functions"), &functions),
     };

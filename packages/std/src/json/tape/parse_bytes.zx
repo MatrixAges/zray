@@ -1,0 +1,324 @@
+import bytes from "std:bytes"
+
+import { hasNoSlash } from "../stage1"
+import { literal } from "../value"
+import decodeSlowEntry from "./decode_entry"
+import {
+    depth_limit,
+    field_mask,
+    index_mask,
+    offset_mask,
+    source_bit,
+    tag_shift
+} from "./model"
+import readNumber from "./read_number"
+import scanTape from "./scan"
+
+export type Input = u8[]
+
+export type Output = { tape: u64[], strings: u8[] }
+
+export enum Failure {
+    UnexpectedToken,
+    DepthExceeded,
+    InvalidJson,
+    UnexpectedEnd
+}
+
+export default function parseTapeBytes(in: Input): Output {
+    const raw = in
+    const scanned = scanTape(raw)
+    const count = scanned.count
+
+    if (count + 2 >= scanned.indexes.length || count.isZero) {
+        throw error.InvalidJson
+    }
+
+    const indexes = scanned.indexes.slice(0, count + 1)
+    const s0 = count + 3
+    const end_i = scanned.indexes.length
+
+    const slashes: u32[] = match {
+        s0 <= end_i => scanned.indexes.slice(s0, end_i),
+        _ => []
+    }
+
+    const tape: u64[] = Array.withCapacity(count * 2 + 4)
+    const strings: u8[] = []
+    const object_bit: u64 = 9223372036854775808
+    const root_tag: u64 = 'r'
+    const root = root_tag << tag_shift
+
+    const result = loop({
+        tape: tape.appendAssumeCapacity(root),
+        strings,
+        top_idx: 0,
+        top_count: 0,
+        top_object: false,
+        stack: Array.filled(depth_limit, 0),
+        depth: 0,
+        pos: 0,
+        closing: false,
+        skip_sep: false,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            if (!s.closing) {
+                const kp = s.pos
+
+                if (s.top_object) {
+                    if (kp + 2 >= indexes.length) {
+                        fail(Failure.UnexpectedEnd)
+                    } else {
+                        const start: u64 = indexes[kp]
+                        const limit: u64 = indexes[kp + 1]
+
+                        if (start >= limit || limit >= raw.length) {
+                            fail(Failure.InvalidJson)
+                        } else {
+                            if (raw[start] != 34) {
+                                fail(Failure.UnexpectedToken)
+                            }
+
+                            const first = start + 1
+                            const end = limit - 1
+                            const quoted = limit > first && raw[end] == 34
+                            const slen = quoted ? end - first : 0
+                            const fits =
+                                quoted && first <= offset_mask && slen <= field_mask
+
+                            if (fits && hasNoSlash({ slashes, first, end })) {
+                                const word =
+                                    (34 << tag_shift) | source_bit | (first << 24) | slen
+
+                                s.tape = s.tape.appendAssumeCapacity(word)
+                            } else {
+                                const slow = decodeSlowEntry({
+                                    raw,
+                                    slashes,
+                                    start,
+                                    limit,
+                                    strings: s.strings
+                                })
+
+                                s.strings = slow.strings
+                                s.tape = s.tape.appendAssumeCapacity(slow.word)
+                            }
+
+                            if (raw[limit] != ':') {
+                                fail(Failure.UnexpectedToken)
+                            }
+                        }
+                    }
+                }
+
+                const vp = s.top_object ? kp + 2 : kp
+                if (vp + 1 >= indexes.length) {
+                    fail(Failure.UnexpectedEnd)
+                } else {
+                    const start: u64 = indexes[vp]
+                    const limit: u64 = indexes[vp + 1]
+                    const invalid_span = start >= limit || limit > raw.length
+
+                    if (s.top_count == field_mask || invalid_span) {
+                        fail(Failure.InvalidJson)
+                    } else {
+                        const byte = raw[start]
+                        const token: u64 = byte
+                        const tag = token << tag_shift
+
+                        s.top_count += 1
+                        s.pos = vp + 1
+
+                        if (byte == '{' || byte == '[') {
+                            if (s.depth >= s.stack.length) {
+                                fail(Failure.DepthExceeded)
+                            } else {
+                                const object = byte == '{'
+                                const close: u64 = object ? '}' : ']'
+                                const idx = s.tape.length
+
+                                const empty =
+                                    vp + 1 < count && limit < raw.length &&
+                                    raw[limit] == close
+                                if (empty) {
+                                    const end = (close << tag_shift) | idx
+                                    s.tape = s.tape.appendAssumeCapacity(tag | (idx + 2))
+                                    s.tape = s.tape.appendAssumeCapacity(end)
+                                    s.pos += 1
+                                } else {
+                                    s.stack[s.depth] =
+                                        (s.top_object ? object_bit : 0) |
+                                        (s.top_count << 32) | s.top_idx
+
+                                    s.depth += 1
+                                    s.top_idx = idx
+                                    s.top_count = 0
+                                    s.top_object = object
+                                    s.tape = s.tape.appendAssumeCapacity(tag)
+                                }
+                            }
+                        } else {
+                            if (byte == 34) {
+                                const first = start + 1
+                                const end = limit - 1
+                                const valid_end = limit > first && end < raw.length
+                                const quoted = valid_end && raw[end] == 34
+                                const slen = quoted ? end - first : 0
+                                const fits =
+                                    quoted && first <= offset_mask && slen <= field_mask
+
+                                if (fits && hasNoSlash({ slashes, first, end })) {
+                                    const word =
+                                        (34 << tag_shift) | source_bit | (first << 24) |
+                                        slen
+
+                                    s.tape = s.tape.appendAssumeCapacity(word)
+                                } else {
+                                    const slow = decodeSlowEntry({
+                                        raw,
+                                        slashes,
+                                        start,
+                                        limit,
+                                        strings: s.strings
+                                    })
+
+                                    s.strings = slow.strings
+                                    s.tape = s.tape.appendAssumeCapacity(slow.word)
+                                }
+                            } else if (byte == '-' || byte -% 48 <= 9) {
+                                const num = readNumber({
+                                    raw,
+                                    start,
+                                    limit,
+                                    byte
+                                })
+
+                                s.tape = s.tape.appendAssumeCapacity(num.tag << tag_shift)
+                                s.tape = s.tape.appendAssumeCapacity(num.bits)
+                            } else {
+                                const len = limit - start
+                                const offset = byte == 'f' ? start + 1 : start
+                                const bits = bytes.readU32LeOrZero(raw, offset)
+                                const fast = match byte {
+                                    't' => len == 4 && bits == 1702195828,
+                                    'n' => len == 4 && bits == 1819047278,
+                                    'f' => len == 5 && bits == 1702063201,
+                                    _ => false
+                                }
+
+                                if (!fast) {
+                                    const word = match byte {
+                                        't' => "true",
+                                        'f' => "false",
+                                        _ => "null"
+                                    }
+                                    literal({
+                                        raw,
+                                        start,
+                                        next_off: limit,
+                                        word
+                                    })
+                                }
+
+                                s.tape = s.tape.appendAssumeCapacity(tag)
+                            }
+
+                            const has_next = s.depth.isNotZero && vp + 1 < count
+                            const peek = has_next && limit < raw.length
+
+                            if (peek && raw[limit] == ',') {
+                                s.pos = vp + 2
+                                s.skip_sep = true
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (s.skip_sep) {
+                s.skip_sep = false
+            } else {
+                if (s.depth.isNotZero && s.top_count.isNotZero) {
+                    const sep = readSeparator(indexes, s.pos, raw)
+                    const close: u64 = s.top_object ? '}' : ']'
+
+                    if (sep == close) {
+                        const next_depth = s.depth - 1
+                        if (next_depth >= s.stack.length) {
+                            fail(Failure.DepthExceeded)
+                        } else {
+                            const end = (close << tag_shift) | s.top_idx
+
+                            s.tape = s.tape.appendAssumeCapacity(end)
+                            s.tape[s.top_idx] =
+                                s.tape[s.top_idx] | (s.top_count << 32) | s.tape.length
+
+                            const frame = s.stack[next_depth]
+
+                            s.pos += 1
+                            s.depth = next_depth
+                            s.top_object = (frame & object_bit).isNotZero
+                            s.top_count = (frame >> 32) & field_mask
+                            s.top_idx = frame & index_mask
+                            s.closing = next_depth.isNotZero
+
+                            if (s.closing && s.pos + 1 < indexes.length) {
+                                const moff: u64 = indexes[s.pos]
+
+                                if (moff < raw.length && raw[moff] == ',') {
+                                    s.pos += 1
+                                    s.closing = false
+                                }
+                            }
+                        }
+                    } else if (!s.closing && sep == ',') {
+                        s.pos += 1
+                    } else {
+                        fail(Failure.UnexpectedToken)
+                    }
+                }
+
+                if (s.depth.isZero) {
+                    if (s.pos != count) {
+                        fail(Failure.UnexpectedToken)
+                    }
+
+                    s.tape = s.tape.appendAssumeCapacity(root)
+                    s.tape[0] = root | s.tape.length
+                    s.done = true
+                }
+            }
+        }
+    })
+
+    if (result.tape.length > index_mask) {
+        throw error.InvalidJson
+    }
+
+    return { tape: result.tape, strings: result.strings }
+}
+
+function readSeparator(indexes: u32[], pos: u64, raw: u8[]): u8 {
+    if (pos + 1 >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const offset: u64 = indexes[pos]
+
+    if (offset >= raw.length) {
+        throw error.InvalidJson
+    }
+
+    return raw[offset]
+}
+
+function fail(reason: Failure): void {
+    switch (reason) {
+        case Failure.UnexpectedToken: throw error.UnexpectedToken
+        case Failure.DepthExceeded: throw error.DepthLimitExceeded
+        case Failure.UnexpectedEnd: throw error.UnexpectedEndOfInput
+        default: throw error.InvalidJson
+    }
+}

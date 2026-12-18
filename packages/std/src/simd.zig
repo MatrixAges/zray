@@ -251,20 +251,6 @@ pub inline fn prefixXor64(mask: u64) u64 {
         return prod[0];
     }
 
-    if (comptime neon and builtin.cpu.has(.aarch64, .aes)) {
-        const ones: Vec(1, u64) = .{std.math.maxInt(u64)};
-        const input: Vec(1, u64) = .{mask};
-
-        const prod = asm (
-            \\pmull %[ret].1q, %[q].1d, %[ones].1d
-            : [ret] "=w" (-> Vec(2, u64)),
-            : [q] "w" (input),
-              [ones] "w" (ones),
-        );
-
-        return prod[0];
-    }
-
     var m = mask;
     m ^= m << 1;
     m ^= m << 2;
@@ -274,4 +260,35 @@ pub inline fn prefixXor64(mask: u64) u64 {
     m ^= m << 32;
 
     return m;
+}
+
+pub inline fn bytePopCount64(mask: u64) u64 {
+    if (comptime neon) {
+        const v: Vec(8, u8) = @bitCast(mask);
+
+        const c = asm (
+            \\cnt %[ret].8b, %[v].8b
+            : [ret] "=w" (-> Vec(8, u8)),
+            : [v] "w" (v),
+        );
+
+        return @bitCast(c);
+    }
+
+    var x = mask;
+
+    x = x - ((x >> 1) & 0x5555555555555555);
+    x = (x & 0x3333333333333333) + ((x >> 2) & 0x3333333333333333);
+
+    return (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0F;
+}
+
+pub inline fn low8(v: Vec16) Vec(8, u8) {
+    if (comptime llvm) {
+        const halves: [2]Vec(8, u8) = @bitCast(v);
+
+        return halves[0];
+    }
+
+    return v[0..8].*;
 }

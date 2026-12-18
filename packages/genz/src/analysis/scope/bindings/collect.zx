@@ -7,7 +7,24 @@ export type Request = Prepared.Pick("count", "type_id") & {
     selection: Selected
 }
 
+export type Branch = {
+    id: u32,
+    sibling?: u64,
+    index: u64,
+    tail: u64,
+    yes?: u64,
+    subject?: {
+        id: u32,
+        root: u32,
+        span: u64
+    }
+}
+
 export type Cursor = Request & {
+    branch?: Branch,
+    parents: Branch[],
+    nested_span?: u64,
+    forward_loop_state?: u32,
     remaining: u64,
     spans: u64[],
     aliased_used: u32[],
@@ -50,6 +67,7 @@ export default function (in: Input): Output {
         count,
         type_id,
         remaining: count,
+        parents: [],
         spans: initial_spans,
         aliased_used: empty_used,
         running: count.isNotZero,

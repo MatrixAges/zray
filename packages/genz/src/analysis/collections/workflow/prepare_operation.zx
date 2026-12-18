@@ -23,6 +23,7 @@ export type LoopFields = {
 }
 
 export type Input = Operation.Omit(
+    "proven",
     "represented",
     "kind",
     "target",
@@ -40,6 +41,7 @@ export type Input = Operation.Omit(
     "state_active",
     "result_selected"
 ) & {
+    proven_bounds?: bool[],
     rows: Rows,
     flags: u8[],
     loop_fields?: LoopFields
@@ -49,6 +51,8 @@ export type Output = Operation
 
 export default function (in: Input): Output {
     const id: u64 = in.id
+    const bounds = in.proven_bounds
+    const proven = bounds.isNotNull && id < bounds.length && bounds[id]
 
     const base: u64 = in.rows.lhs[id]
     const kind = decodeCollectionKind(in.rows.extra[base])
@@ -84,7 +88,13 @@ export default function (in: Input): Output {
     }
 
     return {
-        ...in.omit("rows", "flags", "loop_fields"),
+        ...in.omit(
+            "rows",
+            "flags",
+            "loop_fields",
+            "proven_bounds"
+        ),
+        proven,
         represented: chosen && represented({
             active: true,
             chosen,

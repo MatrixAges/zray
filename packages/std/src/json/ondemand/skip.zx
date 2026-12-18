@@ -1,5 +1,4 @@
 import skipRest from "./skip_rest"
-import validateValue from "./validate_value"
 
 import type { Cursor, SkipInput } from "./model"
 
@@ -8,15 +7,31 @@ export type Input = SkipInput
 export type Output = Cursor
 
 export default function (in: Input): Output {
+    const doc = in.doc
     const pos = in.cursor.pos
 
-    validateValue({ doc: in.doc, cursor: in.cursor })
+    if (doc.count > doc.indexes.length || pos >= doc.count) {
+        throw error.Incomplete
+    }
 
-    const c = in.doc.raw[in.doc.indexes[pos]]
+    const offset = doc.indexes[pos]
+
+    if (offset >= doc.raw.length) {
+        throw error.Incomplete
+    }
+
+    const c = doc.raw[offset]
+
+    const separator = c == ',' || c == ':'
+    const closing = c == ']' || c == '}'
+
+    if (separator || closing) {
+        throw error.UnexpectedToken
+    }
 
     if (c == '[' || c == '{') {
         return skipRest({
-            doc: in.doc,
+            doc,
             cursor: { pos: pos + 1, depth: in.cursor.depth },
             parent_depth: in.parent_depth
         })

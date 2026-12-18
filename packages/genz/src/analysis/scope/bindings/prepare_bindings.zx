@@ -1,3 +1,5 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
 import type { Active } from "../reuse/model"
 import type { Input as Bindings, Request } from "./model"
 
@@ -28,7 +30,16 @@ export default function (in: Input): Output {
     const empty_sources: u32?[] = []
     const aliased_sources: u32?[] = alias_sources ?? empty_sources
 
+    const table = source.expressions
+
+    const unchanged = source.in_place_state.isNotNull &&
+        table.kinds[source.result] == ExpressionKind.Reference &&
+        table.lhs[source.result] == source.in_place_state
+
+    const in_place = unchanged || (aliases.isNotNull && aliases.in_place_loop_state)
+
     return {
+        in_place_state: in_place ? source.in_place_state : null,
         ...source.omit(
             "matching",
             "iteration_locals",

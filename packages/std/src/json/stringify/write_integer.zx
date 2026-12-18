@@ -1,0 +1,55 @@
+export type Input = {
+    room: u8[],
+    whole: u64,
+    negative: bool
+}
+
+export type Output = u8[]
+
+export default function writeInteger(in: Input): Output {
+    const room = in.room
+    const whole = in.whole
+    const negative = in.negative
+
+    const pairs =
+        "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
+        .bytes
+
+    const signed = match {
+        negative => room.appendAssumeCapacity('-'),
+        _ => room
+    }
+
+    const reversed = loop({ value: whole, packed: 0, count: 0 }, {
+        while: r => r.value >= 100,
+        next: r => {
+            r.packed = (r.packed << 8) | (r.value % 100)
+            r.value = r.value / 100
+            r.count += 1
+        }
+    })
+
+    const first = reversed.value * 2
+    const leading = first < 20 ? signed : signed.appendAssumeCapacity(pairs[first])
+
+    const buf = loop({
+        packed: reversed.packed,
+        count: reversed.count,
+        buf: leading.appendAssumeCapacity(pairs[first + 1])
+    }, {
+        while: w => w.count.isNotZero,
+        next: w => {
+            const offset = (w.packed & 255) * 2
+
+            w.buf = w.buf.appendAssumeCapacity(pairs[offset])
+                .appendAssumeCapacity(
+                    pairs[offset + 1]
+                )
+            w.packed = w.packed >> 8
+            w.count -= 1
+        },
+        return: w => w.buf
+    })
+
+    return buf
+}

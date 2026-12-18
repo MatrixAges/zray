@@ -7,32 +7,70 @@
 
     <If on={$ctx.decodeOptional.isNotNull}>
         <Call
-            module="../../object_update/match/candidate"
+            fn="branches"
             in={{
-                ...$in.source.matching,
-                id: $in.source.bindings[$in.row],
-                evaluated: false
+                ...$in.source.pick("matching", "in_place_state"),
+                id: $in.source.bindings[$in.row]
             }}
         />
 
-        <If on={$ctx.candidate.isNotNull}>
-            <Call
-                fn="add_candidate"
-                in={{
-                    found: $in.found,
-                    row: $in.row,
-                    change: $ctx.candidate
-                }}
-            />
+        <If on={$ctx.branches.isNotNull}>
+            <Loop on={$in.running}>
+                <Call module="scan_arm" in={$ctx.branches} />
+            </Loop>
 
-            <Return
-                value={{
-                    ...$in,
-                    found: $ctx.add_candidate,
-                    row: $in.row + 1,
-                    running: $in.row + 1 < $in.source.symbols.length
-                }}
-            />
+            <If on={$ctx.scan_arm.change.isNotNull}>
+                <Call
+                    fn="add_candidate"
+                    in={{
+                        found: $in.found,
+                        row: $in.row,
+                        change: $ctx.scan_arm.change,
+                        branches: $ctx.scan_arm.arms
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        found: $ctx.add_candidate,
+                        row: $in.row + 1,
+                        running: $in.row + 1 < $in.source.symbols.length
+                    }}
+                />
+            </If>
+
+            <Else>
+                <Call
+                    module="../../object_update/match/candidate"
+                    in={{
+                        ...$in.source.matching,
+                        id: $in.source.bindings[$in.row],
+                        evaluated: false
+                    }}
+                />
+
+                <If on={$ctx.candidate.isNotNull}>
+                    <Call
+                        fn="add_candidate"
+                        in={{
+                            found: $in.found,
+                            row: $in.row,
+                            change: $ctx.candidate,
+                            branches: []
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            ...$in,
+                            found: $ctx.add_candidate,
+                            row: $in.row + 1,
+                            running: $in.row + 1 < $in.source.symbols.length
+                        }}
+                    />
+                </If>
+            </Else>
         </If>
     </If>
 

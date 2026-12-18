@@ -13,8 +13,10 @@ export type Output = bool
 export default function (in: Input): Output {
     const required = in.in_place_state.isNotNull ? 1 : minimum_bindings
 
+    const active = in.state_active || in.in_place_state.isNotNull
+
     const blocked = (
-        - !in.state_active
+        - !active
         - or in.bindings < required
         - or in.iteration
         - or in.loop_fields

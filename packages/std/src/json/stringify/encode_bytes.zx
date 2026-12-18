@@ -1,0 +1,320 @@
+import { JsonValue, max_depth } from "../model"
+import growIfNeeded from "./grow_if_needed"
+import prepareValue from "./prepare_value"
+import writeInteger from "./write_integer"
+import writeString from "./write_string"
+
+import type { JsonMember } from "../model"
+import type { Output as Buffer } from "./grow_if_needed"
+import type { Output as Token } from "./prepare_value"
+
+export type Input = {
+    value: JsonValue,
+    pretty: bool,
+    indent: u64
+}
+
+export type Output = u8[]
+
+export type Frame = {
+    object: bool,
+    idx: u64,
+    items: JsonValue[],
+    fields: JsonMember[]
+}
+
+export default function encodeBytes(in: Input): Output {
+    const indent: u64 = in.indent > 8 ? 8 : in.indent
+
+    return in.pretty ? encodePretty(in.value, indent) : encodeCompact(in.value)
+}
+
+function encodeCompact(value: JsonValue): u8[] {
+    const cap: u64 = 65536
+    const out: u8[] = Array.withCapacity(cap)
+    const empty_items: JsonValue[] = []
+    const empty_fields: JsonMember[] = []
+
+    const frames: Frame[] = Array.filled(max_depth, {
+        object: false,
+        idx: 0,
+        items: empty_items,
+        fields: empty_fields
+    })
+
+    return loop({
+        cur: value,
+        done: false,
+        depth: 0,
+        frames,
+        top_object: false,
+        top_idx: 0,
+        top_items: empty_items,
+        top_fields: empty_fields,
+        cap,
+        out
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const token = prepareValue({ value: s.cur, depth: s.depth })
+            const items = token.items
+            const fields = token.fields
+            const entering = items.length.isNotZero || fields.length.isNotZero
+
+            if (entering) {
+                if (s.depth.isNotZero) {
+                    s.frames[s.depth - 1] = {
+                        object: s.top_object,
+                        idx: s.top_idx,
+                        items: s.top_items,
+                        fields: s.top_fields
+                    }
+                }
+
+                s.top_object = fields.length.isNotZero
+                s.top_items = items
+                s.top_fields = fields
+                s.top_idx = 0
+                s.depth += 1
+            } else {
+                const closing = s.depth
+                const written = writeToken({ out: s.out, cap: s.cap }, token, closing)
+
+                const cursor = {
+                    depth: s.depth,
+                    object: s.top_object,
+                    idx: s.top_idx,
+                    items: s.top_items,
+                    fields: s.top_fields,
+                    out: written.out
+                }
+                const stack = s.frames
+                const closed = loop(cursor, {
+                    while: w => w.depth.isNotZero &&
+                        w.idx == (w.object ? w.fields.length : w.items.length),
+                    next: w => {
+                        const close: u8 = w.object ? '}' : ']'
+
+                        w.out = w.out.appendAssumeCapacity(close)
+                        w.depth -= 1
+
+                        if (w.depth.isNotZero) {
+                            const parent = stack[w.depth - 1]
+
+                            w.object = parent.object
+                            w.idx = parent.idx
+                            w.items = parent.items
+                            w.fields = parent.fields
+                        }
+                    }
+                })
+
+                s.cap = written.cap
+                s.depth = closed.depth
+                s.top_object = closed.object
+                s.top_idx = closed.idx
+                s.top_items = closed.items
+                s.top_fields = closed.fields
+                s.out = closed.out
+                s.done = closed.depth.isZero
+            }
+
+            if (s.depth.isNotZero) {
+                const open: u8 = s.top_object ? '{' : '['
+                const prefix: u8 = entering ? open : ','
+
+                if (s.top_object) {
+                    const field = s.top_fields[s.top_idx]
+                    const key = writeString({
+                        out: s.out,
+                        cap: s.cap,
+                        bytes: field.key.bytes,
+                        prefix,
+                        closing: 1
+                    })
+
+                    s.cap = key.cap
+                    s.out = key.out.appendAssumeCapacity(':')
+                    s.cur = field.value
+                } else {
+                    const room = growIfNeeded({ out: s.out, cap: s.cap, need: 1 })
+
+                    s.cap = room.cap
+                    s.out = room.out.appendAssumeCapacity(prefix)
+                    s.cur = s.top_items[s.top_idx]
+                }
+
+                s.top_idx += 1
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function encodePretty(value: JsonValue, indent: u64): u8[] {
+    const spaces = "        ".bytes.slice(0, indent)
+    const cap: u64 = 65536
+    const out: u8[] = Array.withCapacity(cap)
+    const empty_items: JsonValue[] = []
+    const empty_fields: JsonMember[] = []
+
+    const frames: Frame[] = Array.filled(max_depth, {
+        object: false,
+        idx: 0,
+        items: empty_items,
+        fields: empty_fields
+    })
+
+    return loop({
+        cur: value,
+        done: false,
+        depth: 0,
+        frames,
+        top_object: false,
+        top_idx: 0,
+        top_items: empty_items,
+        top_fields: empty_fields,
+        cap,
+        out
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const token = prepareValue({ value: s.cur, depth: s.depth })
+            const items = token.items
+            const fields = token.fields
+            const entering = items.length.isNotZero || fields.length.isNotZero
+
+            if (entering) {
+                if (s.depth.isNotZero) {
+                    s.frames[s.depth - 1] = {
+                        object: s.top_object,
+                        idx: s.top_idx,
+                        items: s.top_items,
+                        fields: s.top_fields
+                    }
+                }
+
+                s.top_object = fields.length.isNotZero
+                s.top_items = items
+                s.top_fields = fields
+                s.top_idx = 0
+                s.depth += 1
+            } else {
+                const closing = 2 * s.depth + indent * s.depth * (s.depth -% 1) / 2
+                const written = writeToken({ out: s.out, cap: s.cap }, token, closing)
+
+                const cursor = {
+                    depth: s.depth,
+                    object: s.top_object,
+                    idx: s.top_idx,
+                    items: s.top_items,
+                    fields: s.top_fields,
+                    out: written.out
+                }
+                const stack = s.frames
+                const closed = loop(cursor, {
+                    while: w => w.depth.isNotZero &&
+                        w.idx == (w.object ? w.fields.length : w.items.length),
+                    next: w => {
+                        const close: u8 = w.object ? '}' : ']'
+
+                        w.depth -= 1
+                        w.out = newline(w.out, spaces, w.depth)
+                        w.out = w.out.appendAssumeCapacity(close)
+
+                        if (w.depth.isNotZero) {
+                            const parent = stack[w.depth - 1]
+
+                            w.object = parent.object
+                            w.idx = parent.idx
+                            w.items = parent.items
+                            w.fields = parent.fields
+                        }
+                    }
+                })
+
+                s.cap = written.cap
+                s.depth = closed.depth
+                s.top_object = closed.object
+                s.top_idx = closed.idx
+                s.top_items = closed.items
+                s.top_fields = closed.fields
+                s.out = closed.out
+                s.done = closed.depth.isZero
+            }
+
+            if (s.depth.isNotZero) {
+                const open: u8 = s.top_object ? '{' : '['
+                const prefix: u8 = entering ? open : ','
+                const need = 2 + s.depth * indent
+
+                const room = growIfNeeded({ out: s.out, cap: s.cap, need })
+
+                s.cap = room.cap
+                s.out = room.out.appendAssumeCapacity(prefix)
+                s.out = newline(s.out, spaces, s.depth)
+
+                if (s.top_object) {
+                    const field = s.top_fields[s.top_idx]
+                    const key = writeString({
+                        out: s.out,
+                        cap: s.cap,
+                        bytes: field.key.bytes,
+                        prefix: 0,
+                        closing: 2
+                    })
+
+                    s.cap = key.cap
+                    s.out = key.out.appendSliceAssumeCapacity(": ".bytes)
+                    s.cur = field.value
+                } else {
+                    s.cur = s.top_items[s.top_idx]
+                }
+
+                s.top_idx += 1
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function writeToken(buf: Buffer, token: Token, closing: u64): Buffer {
+    if (token.quoted) {
+        return writeString({
+            ...buf,
+            bytes: token.bytes,
+            prefix: 0,
+            closing
+        })
+    }
+
+    const need = closing + (token.magnitude.isNull ? token.bytes.length : 32)
+    const room = growIfNeeded({ ...buf, need })
+    const magnitude = token.magnitude
+
+    if (magnitude.isNull) {
+        return {
+            cap: room.cap,
+            out: room.out.appendSliceAssumeCapacity(token.bytes)
+        }
+    }
+
+    const out = writeInteger({
+        room: room.out,
+        whole: magnitude,
+        negative: token.negative
+    })
+
+    return { cap: room.cap, out }
+}
+
+function newline(buf: u8[], spaces: u8[], depth: u64): u8[] {
+    return loop({ i: 0, out: buf.appendAssumeCapacity(10) }, {
+        while: w => w.i < depth && spaces.length.isNotZero,
+        next: w => {
+            w.out = w.out.appendSliceAssumeCapacity(spaces)
+            w.i += 1
+        },
+        return: w => w.out
+    })
+}

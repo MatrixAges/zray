@@ -1,6 +1,9 @@
-import { call, field, identifier } from "@/ast/context"
+import { bind, evaluate } from "@/ast/body"
+import { builtin, call, field, identifier, text } from "@/ast/context"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import { allocator_name } from "../../construction"
+import { cold_hint } from "../../intrinsics/index"
 import candidate from "./candidate"
 import { duplicate_member } from "./const"
 
@@ -28,5 +31,41 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    return candidate(result)
+    if (!in.source.selected) {
+        return candidate(result)
+    }
+
+    const cold = text({
+        state: result.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: cold_hint.bytes
+    })
+
+    const hint = builtin({
+        state: cold.state,
+        name: ExpressionsBuiltinName.BranchHint,
+        arguments: [cold.id]
+    })
+
+    const hinted = evaluate({
+        state: {
+            context: hint.state,
+            body: {
+                tags: [],
+                offsets: []
+            }
+        },
+        value: hint.id,
+        discard: false
+    })
+
+    const bound = bind({
+        state: hinted,
+        value: result.id
+    })
+
+    return {
+        ...bound.state,
+        id: bound.id
+    }
 }

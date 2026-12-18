@@ -1,0 +1,69 @@
+import { collectSpans } from "@/ast/rows"
+
+import advance from "./advance"
+
+import type { Branch, Cursor } from "./collect"
+
+export type Input = {
+    cursor: Cursor,
+    branch: Branch,
+    span: u64,
+    previous: u32
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const cursor: Cursor = {
+        ...in.cursor,
+        receipt: null,
+        branch: null
+    }
+
+    const sibling = in.branch.sibling
+
+    if (sibling.isNull) {
+        const subject = in.branch.subject
+
+        const span = match {
+            subject.isNull => in.span,
+            _ => collectSpans([
+                cursor.source.writer,
+                [],
+                [],
+                [subject.span],
+                in.span,
+                true,
+                false
+            ])
+        }
+
+        if (cursor.parents.isNotEmpty) {
+            return {
+                ...cursor,
+                branch: cursor.parents[cursor.parents.length - 1],
+                parents: cursor.parents.slice(0, cursor.parents.length - 1),
+                nested_span: span
+            }
+        }
+
+        return {
+            ...advance([
+                cursor,
+                cursor.remaining - 1,
+                span
+            ]),
+            reused: in.previous
+        }
+    }
+
+    return {
+        ...cursor,
+        branch: {
+            id: in.branch.id,
+            index: sibling,
+            subject: in.branch.subject,
+            tail: in.span
+        }
+    }
+}

@@ -1,0 +1,141 @@
+import encoding from "std:encoding"
+import simd from "std:simd"
+
+import { decodeString } from "../string"
+
+export type Input = { raw: u8[], start: u64, limit: u64 }
+
+export type Output = string
+
+export default function readString(in: Input): Output {
+    const raw = in.raw
+    const start = in.start
+    const limit = in.limit
+
+    if (limit > raw.length) {
+        throw error.InvalidJson
+    }
+
+    const first = start + 1
+
+    if (limit > first && raw[limit - 1] == 34) {
+        const end = limit - 1
+
+        if (!hasBackslashFast(raw, first, end)) {
+            return encoding.trustValidatedUtf8Slice(raw.slice(first, end))
+        }
+    }
+
+    const qt: Vec<u8, 16> = Vec.splat(34)
+    const bs: Vec<u8, 16> = Vec.splat(92)
+
+    const scan = loop({ pos: first, pair: 0 }, {
+        while: s => s.pair.isZero && s.pos + 32 <= raw.length,
+        next: s => {
+            const a = simd.loadVec16(raw, s.pos)
+            const b = simd.loadVec16(raw, s.pos + 16)
+            const pair = simd.boolMaskBulk64(
+                a.eq(bs),
+                b.eq(bs),
+                a.eq(qt),
+                b.eq(qt)
+            )
+
+            s.pair = pair
+            s.pos += pair.isZero ? 32 : 0
+        }
+    })
+
+    if (scan.pair.isNotZero) {
+        const bs_bits = scan.pair & 4294967295
+        const qt_bits = scan.pair >> 32
+
+        if (((bs_bits -% 1) & qt_bits).isNotZero) {
+            const end = scan.pos + qt_bits.trailingZeros
+
+            return encoding.trustValidatedUtf8Slice(raw.slice(first, end))
+        }
+
+        return decodeString(in).value
+    }
+
+    const pos = scan.pos
+    const full = pos + 16 <= raw.length
+    const tail = full ? simd.loadVec16(raw, pos) : qt
+    const mask = simd.boolMask16(tail.eq(bs) | tail.eq(qt))
+    const begin = pos + (mask.isZero ? 16 : mask.trailingZeros)
+
+    const hit = loop(begin, {
+        while: i => i < limit && raw[i] != 34 && raw[i] != 92,
+        next: i => {
+            i += 1
+        }
+    })
+
+    if (hit >= limit) {
+        throw error.InvalidJson
+    }
+
+    if (raw[hit] == 92) {
+        return decodeString(in).value
+    }
+
+    return encoding.trustValidatedUtf8Slice(raw.slice(first, hit))
+}
+
+function hasBackslashFast(raw: u8[], first: u64, end: u64): bool {
+    const slash: Vec<u8, 16> = Vec.splat(92)
+    const length = end - first
+
+    if (length <= 16 && first + 16 <= raw.length) {
+        const a = simd.loadVec16(raw, first)
+
+        return a.eq(slash).reduceOr && (length == 16 || tailHasSlash(raw, first, end))
+    }
+
+    if (length <= 32 && first + 32 <= raw.length) {
+        const a = simd.loadVec16(raw, first)
+        const b = simd.loadVec16(raw, end - 16)
+
+        return (a.eq(slash) | b.eq(slash)).reduceOr
+    }
+
+    const blocks = loop({ pos: first, found: false }, {
+        while: s => !s.found && s.pos + 64 <= end,
+        next: s => {
+            const a = simd.loadVec16(raw, s.pos)
+            const b = simd.loadVec16(raw, s.pos + 16)
+            const c = simd.loadVec16(raw, s.pos + 32)
+            const d = simd.loadVec16(raw, s.pos + 48)
+
+            s.found = (a.eq(slash) | b.eq(slash) | c.eq(slash) | d.eq(slash)).reduceOr
+            s.pos += 64
+        }
+    })
+
+    if (blocks.found) {
+        return true
+    }
+
+    const tail = loop({ pos: blocks.pos, found: false }, {
+        while: s => !s.found && s.pos + 16 <= end,
+        next: s => {
+            const a = simd.loadVec16(raw, s.pos)
+
+            s.found = a.eq(slash).reduceOr
+            s.pos += 16
+        }
+    })
+
+    return tail.found || tailHasSlash(raw, tail.pos, end)
+}
+
+function tailHasSlash(raw: u8[], start: u64, end: u64): bool {
+    return loop(start, {
+        while: i => i < end && raw[i] != 92,
+        next: i => {
+            i += 1
+        },
+        return: i => i < end
+    })
+}

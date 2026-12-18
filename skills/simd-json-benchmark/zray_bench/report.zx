@@ -1,12 +1,15 @@
 import process from "std:process"
+import strings from "std:string"
 
 import type { Output as CursorResults } from "./bench_cursor"
 import type { Output as ParseResults } from "./bench_parse"
 import type { Output as SerializeResults } from "./bench_serialize"
+import type { Output as ScanResults } from "./bench_stage1"
 import type { Output as Timing } from "./bench_tape"
 
 export type Input = {
     parsed: ParseResults,
+    scan: ScanResults,
     tape: Timing,
     serialize: SerializeResults,
     cursor: CursorResults
@@ -21,19 +24,26 @@ export default function (in: Input): Output {
         `zray_parse path=${p.path} bytes=${p.bytes} med_ns=${p.parse_median_ns} best_ns=${p.parse_best_ns} iters=${p.parse_iters} checksum=${p.checksum}\n`
 
     process.writeStdoutText(parse_line)
+    process.writeStdoutText(line("zray_utf8", p, in.scan.utf8))
+    process.writeStdoutText(line("zray_stage1", p, in.scan.stage1))
     process.writeStdoutText(line("zray_tape", p, in.tape))
     process.writeStdoutText(line("zray_stringify", p, in.serialize.stringify))
     process.writeStdoutText(line("zray_minify", p, in.serialize.minify))
-    process.writeStdoutText(line("zray_ondemand", p, in.cursor.ondemand))
 
     if (in.cursor.has_statuses) {
-        process.writeStdoutText(line("zray_typed", p, in.cursor.typed))
-        process.writeStdoutText(line("zray_typed_shuffled", p, in.cursor.typed))
+        const shuffled = strings.endsWith(p.path, "twitter_shuffled.json")
+        const tag = shuffled ? "zray_typed_shuffled" : "zray_typed"
+
+        if (!shuffled) {
+            process.writeStdoutText(line("zray_ondemand", p, in.cursor.ondemand))
+        }
+
+        process.writeStdoutText(line(tag, p, in.cursor.typed))
     }
 }
 
 function line(tag: string, p: ParseResults, result: Timing): string {
     const sorted = copy(result.samples).sort().value
 
-    return `${tag} path=${p.path} bytes=${p.bytes} med_ns=${sorted[2]} best_ns=${sorted[0]} iters=${result.iters} checksum=${result.checksum}\n`
+    return `${tag} path=${p.path} bytes=${p.bytes} med_ns=${sorted[result.samples.length / 2]} best_ns=${sorted[0]} iters=${result.iters} checksum=${result.checksum}\n`
 }

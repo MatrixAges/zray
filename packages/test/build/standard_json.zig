@@ -2,6 +2,16 @@ const std = @import("std");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-json", "Validate RFC 8259 std:json parsing, recursive transformation, and stringification");
+    const conformance = b.step("test-standard-json-conformance", "Compare std:json against the simdjson oracle");
+    const options = b.addOptions();
+    const data = b.option([]const u8, "data-dir", "Path to simdjson-data");
+    const oracle = b.option([]const u8, "oracle-file", "Path to the simdjson oracle");
+
+    options.addOption([]const u8, "data_dir", data orelse "../../tmp/simdjson-lab/upstream/simdjson-data");
+    options.addOption([]const u8, "oracle_file", oracle orelse "../../tmp/simdjson-lab/cpp_bench/oracle.txt");
+    options.addOption(bool, "explicit", data != null or oracle != null);
+    step.dependOn(conformance);
+
     const generated_objects = compiler.builder.modules.get("generated_objects");
 
     const tool = b.addExecutable(.{
@@ -19,7 +29,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     const compile = b.addRunArtifact(tool);
 
-    for ([_][]const u8{ "source", "library", "extended" }) |route| {
+    for ([_][]const u8{ "source", "library", "extended", "conformance" }) |route| {
         const source = compile.addOutputFileArg(b.fmt("{s}.zig", .{route}));
         const types = compile.addOutputFileArg(b.fmt("{s}_abi.zig", .{route}));
         const abi = b.createModule(.{ .root_source_file = types, .target = target, .optimize = optimize });
@@ -41,10 +51,14 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             .imports = &.{ .{ .name = "zxc_abi", .module = abi }, .{ .name = "zxc_standard", .module = standard } },
         });
 
+        const corpus = std.mem.eql(u8, route, "conformance");
+
         const tests = b.addTest(.{
             .name = b.fmt("standard-json-{s}", .{route}),
             .root_module = b.createModule(.{
-                .root_source_file = if (std.mem.eql(u8, route, "extended"))
+                .root_source_file = if (corpus)
+                    b.path("tests/standard/json/conformance_test.zig")
+                else if (std.mem.eql(u8, route, "extended"))
                     b.path("tests/standard/json/extended_test.zig")
                 else
                     b.path("tests/standard/json/execution_test.zig"),
@@ -60,7 +74,18 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             .optimize = optimize,
         });
 
-        step.dependOn(&b.addRunArtifact(tests).step);
+        const run_tests = b.addRunArtifact(tests);
+
+        if (corpus) {
+            tests.root_module.addOptions("config", options);
+            run_tests.setCwd(b.path("."));
+
+            run_tests.has_side_effects = true;
+
+            conformance.dependOn(&run_tests.step);
+        } else {
+            step.dependOn(&run_tests.step);
+        }
     }
 
     const app = b.step("test-standard-json-app", "Build and execute std:json through an RX application");

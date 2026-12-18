@@ -144,6 +144,19 @@ test "loads, padded tails, tables, byte permutations, bit masks and checked inde
     try testing.expectEqual(out.mask, out.flags);
     try testing.expectEqual(mask, out.bulk);
     try testing.expectEqual(prefix, out.prefix);
+    try testing.expectEqual(@as(u64, 1) << 48, out.byte_pops);
+
+    for (0..8) |k| {
+        const shift: u6 = @intCast(k * 8);
+        const byte: u8 = @truncate(mask >> shift);
+        const count: u8 = @truncate(out.bulk_pops >> shift);
+
+        try testing.expectEqual(@as(u8, @popCount(byte)), count);
+    }
+
+    const low_half: [8]u8 = out.low_half;
+
+    try testing.expectEqualSlices(u8, data[16..24], &low_half);
 
     const lookup: [16]u8 = out.lookup;
     const fallback: [16]u8 = out.fallback;

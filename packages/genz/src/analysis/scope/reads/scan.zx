@@ -1,30 +1,131 @@
-import walk from "./walk"
+import child from "core/expression_table/child"
+import { ExpressionKind } from "core/expression_table/kinds"
+import empty from "core/integer/index/empty"
+
+import record from "./record"
 
 import type { Work as Input, Last as Output } from "./model"
 
 export default function (in: Input): Output {
+    const { expressions, bindings, result, targets } = in.source
+
+    const last: Output = {
+        index: empty({}),
+        positions: []
+    }
+
+    if (targets.isNotNull && in.unique_targets.isZero) {
+        return last
+    }
+
+    const seen = expressions.kinds.map(kind => false).value
+    const pending: u32[] = [result]
+    const initial: u64? = null
+
     return loop({
-        work: in,
+        last,
+        seen,
+        pending,
+        position: bindings.length,
+        expanding: initial,
+        child_idx: 0,
         running: true
     }, {
         while: state => state.running,
         next: state => {
-            const root = match {
-                state.work.position == in.source.bindings.length => in.source.result,
-                _ => in.source.bindings[state.work.position]
-            }
+            const expanding = state.expanding
 
-            state.work = walk({
-                ...state.work,
-                pending: state.work.pending.push(root).value
-            })
+            if (expanding.isNotNull) {
+                const item = child({
+                    table: expressions,
+                    id: expanding,
+                    index: state.child_idx
+                })
 
-            if (state.work.position.isZero) {
-                state.running = false
+                if (item.isNotNull) {
+                    state.pending = state.pending.push(item).value
+                    state.child_idx += 1
+                } else {
+                    state.expanding = null
+                }
+            } else if (state.pending.isNotEmpty) {
+                const id = state.pending[state.pending.length - 1]
+                state.pending = state.pending.pop().value
+
+                const index: u64 = id
+
+                if (!state.seen[index]) {
+                    state.seen[index] = true
+
+                    const kind = expressions.kinds[index]
+                    const position = state.position
+
+                    if (kind == ExpressionKind.Reference) {
+                        const symbol = expressions.lhs[index]
+
+                        if (targets.isNull || hasTarget(targets, symbol)) {
+                            state.last = record({
+                                last: state.last,
+                                symbol,
+                                position
+                            })
+                        }
+                    } else if (kind == ExpressionKind.Task) {
+                        const first: u64 = expressions.lhs[index] + 1
+                        const count: u64 = expressions.rhs[index]
+
+                        state.last = loop({
+                            last: state.last,
+                            pos: first
+                        }, {
+                            while: s => s.pos < first + count,
+                            next: s => {
+                                const symbol = expressions.extra[s.pos]
+
+                                if (
+                                    targets.isNull || hasTarget(targets, symbol)
+                                ) {
+                                    s.last = record({
+                                        last: s.last,
+                                        symbol,
+                                        position
+                                    })
+                                }
+
+                                s.pos += 1
+                            },
+                            return: s => s.last
+                        })
+                    }
+
+                    if (
+                        targets.isNotNull &&
+                            state.last.positions.length >= in.unique_targets
+                    ) {
+                        state.running = false
+                    } else {
+                        state.expanding = index
+                        state.child_idx = 0
+                    }
+                }
             } else {
-                state.work.position -= 1
+                const complete = targets.isNotNull &&
+                    state.last.positions.length >= in.unique_targets
+
+                if (state.position.isZero || complete) {
+                    state.running = false
+                } else {
+                    state.position -= 1
+                    state.pending = state.pending.push(
+                        bindings[state.position]
+                    ).value
+                }
             }
         },
-        return: state => state.work.last
+        return: state => state.last
     })
+}
+
+function hasTarget(targets: u32[], sym: u32): bool {
+    return targets.some(target => target == sym)
 }

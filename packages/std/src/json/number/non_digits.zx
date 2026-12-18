@@ -1,0 +1,13 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function nonDigits(in: Input): Output {
+    const word = in
+
+    const bias: u64 = 5063812098665367110
+    const zeros: u64 = 3472328296227680304
+    const high_bits: u64 = 9259542123273814144
+
+    return ((word +% bias) | (word -% zeros)) & high_bits
+}

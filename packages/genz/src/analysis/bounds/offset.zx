@@ -1,0 +1,48 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import literal from "./literal"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    id: u32,
+    subtract: bool
+}
+
+export type Output = {
+    base: u32,
+    amount: u64
+}?
+
+export default function (in: Input): Output {
+    const { expressions, id } = in
+
+    const op = in.subtract ? BinaryOperator.Subtract : BinaryOperator.Add
+
+    if (
+        expressions.kinds[id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[id]) != op
+    ) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const base = expressions.extra[first]
+
+    const amount = literal({
+        expressions,
+        id: expressions.extra[first + 1]
+    })
+
+    if (amount.isNull || !isUnsigned(expressions.types[base])) {
+        return null
+    }
+
+    return {
+        base,
+        amount
+    }
+}

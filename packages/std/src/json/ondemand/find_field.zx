@@ -1,6 +1,8 @@
 import bytes from "std:bytes"
 
-import nextField from "./next_field"
+import { hasNoSlash } from "../stage1"
+import matchEscapedKey from "./match_escaped_key"
+import skipRest from "./skip_rest"
 
 import type { Cursor, Document, FieldStep } from "./model"
 
@@ -13,28 +15,259 @@ export type Input = {
 
 export type Output = FieldStep
 
+export type Search = {
+    raw: u8[],
+    indexes: u32[],
+    slashes: u32[],
+    target: u8[]
+}
+
 export default function (in: Input): Output {
     const doc = in.doc
-    const cursor = in.cursor
-    const parent_depth = in.parent_depth
-    const started = cursor.pos.isNotZero && doc.raw[doc.indexes[cursor.pos - 1]] != '{'
 
-    const first = nextField({
-        doc,
-        cursor,
-        parent_depth,
-        started
+    if (doc.count > doc.indexes.length) {
+        throw error.InvalidJson
+    }
+
+    const indexes = doc.indexes.slice(0, doc.count)
+    const cursor = in.cursor
+    const depth = in.parent_depth
+
+    if (cursor.depth < depth) {
+        return {
+            found: false,
+            key: "",
+            value_cursor: cursor,
+            next_cursor: cursor
+        }
+    }
+
+    const started = hasStarted(doc.raw, indexes, cursor.pos)
+
+    const first = match {
+        started && cursor.depth > depth => skipCursor(in, indexes),
+        _ => cursor
+    }
+
+    const slash_start = doc.count + 3
+
+    const slashes: u32[] = match {
+        slash_start <= doc.indexes.length =>
+            doc.indexes.slice(slash_start, doc.indexes.length),
+        _ => []
+    }
+
+    const search: Search = {
+        raw: doc.raw,
+        indexes,
+        slashes,
+        target: in.key.bytes
+    }
+
+    const result = loop({ cursor: first, started, found: false }, {
+        while: s => !s.found && s.cursor.depth == depth,
+        next: s => {
+            const pos = s.cursor.pos
+
+            if (pos >= indexes.length) {
+                failLoop(0)
+            } else {
+                const off: u64 = indexes[pos]
+
+                if (off >= doc.raw.length) {
+                    failLoop(1)
+                } else {
+                    const token = doc.raw[off]
+
+                    if (token == '}') {
+                        s.cursor = { pos: pos + 1, depth: depth - 1 }
+                    } else if (s.started && token != ',') {
+                        failLoop(2)
+                    } else {
+                        const key_pos = s.started ? pos + 1 : pos
+                        const matched = rawKeyEquals(search, key_pos)
+                        const value: Cursor = { pos: key_pos + 2, depth: depth + 1 }
+
+                        if (value.pos >= indexes.length) {
+                            failLoop(1)
+                        } else {
+                            const voff: u64 = indexes[value.pos]
+
+                            if (voff >= doc.raw.length) {
+                                failLoop(1)
+                            } else {
+                                const c = doc.raw[voff]
+                                const separator = c == ',' || c == ':'
+                                const closing = c == ']' || c == '}'
+
+                                if (separator || closing) {
+                                    failLoop(2)
+                                } else {
+                                    s.cursor = match {
+                                        matched => value,
+                                        c == '{' || c == '[' => skipRest({
+                                            doc,
+                                            cursor: {
+                                                pos: value.pos + 1,
+                                                depth: value.depth
+                                            },
+                                            parent_depth: depth
+                                        }),
+                                        _ => { pos: key_pos + 3, depth }
+                                    }
+
+                                    s.found = matched
+                                    s.started = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     })
 
-    return loop(first, {
-        while: s => s.found && !bytes.equals(s.key.bytes, in.key.bytes),
-        next: s => {
-            s = nextField({
-                doc,
-                cursor: s.next_cursor,
-                parent_depth,
-                started: true
-            })
+    return {
+        found: result.found,
+        key: result.found ? in.key : "",
+        value_cursor: result.cursor,
+        next_cursor: result.cursor
+    }
+}
+
+function skipCursor(input: Input, indexes: u32[]): Cursor {
+    const pos = input.cursor.pos
+    const raw = input.doc.raw
+
+    if (pos >= indexes.length) {
+        throw error.Incomplete
+    }
+
+    const off: u64 = indexes[pos]
+
+    if (off >= raw.length) {
+        throw error.Incomplete
+    }
+
+    const c = raw[off]
+    const separator = c == ',' || c == ':'
+    const closing = c == ']' || c == '}'
+
+    if (separator || closing) {
+        throw error.UnexpectedToken
+    }
+
+    if (c == '{' || c == '[') {
+        return skipRest({
+            doc: input.doc,
+            cursor: { pos: pos + 1, depth: input.cursor.depth },
+            parent_depth: input.parent_depth
+        })
+    }
+
+    return { pos: pos + 1, depth: input.parent_depth }
+}
+
+function hasStarted(raw: u8[], indexes: u32[], pos: u64): bool {
+    if (pos.isZero) {
+        return false
+    }
+
+    const prev = pos - 1
+
+    if (prev >= indexes.length) {
+        throw error.Incomplete
+    }
+
+    const prev_off: u64 = indexes[prev]
+
+    if (prev_off >= raw.length) {
+        throw error.Incomplete
+    }
+
+    return raw[prev_off] != '{'
+}
+
+function failLoop(code: u8): void {
+    if (code.isZero) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (code == 1) {
+        throw error.Incomplete
+    }
+
+    throw error.UnexpectedToken
+}
+
+function rawKeyEquals(search: Search, pos: u64): bool {
+    const raw = search.raw
+    const indexes = search.indexes
+    const target = search.target
+    const colon = pos + 1
+
+    if (pos >= indexes.length || colon >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const start: u64 = indexes[pos]
+    const limit: u64 = indexes[colon]
+
+    if (start >= limit) {
+        throw error.Incomplete
+    }
+
+    if (limit >= raw.length) {
+        throw error.Incomplete
+    }
+
+    if (raw[start] != 34) {
+        throw error.IncorrectType
+    }
+
+    if (raw[limit] != ':') {
+        throw error.UnexpectedToken
+    }
+
+    const first = start + 1
+    const last = limit - 1
+
+    const quoted = last >= first && last < raw.length && raw[last] == 34
+
+    if (quoted) {
+        const key_len = last - first
+
+        if (key_len < target.length) {
+            return false
         }
+
+        if (key_len == target.length) {
+            if (key_len.isZero) {
+                return true
+            }
+
+            if (first >= raw.length || raw[first] != target[0]) {
+                return false
+            }
+
+            if (!bytes.equals(raw.slice(first, last), target)) {
+                return false
+            }
+
+            return hasNoSlash({ slashes: search.slashes, first, end: last }) ||
+                bytes.indexOfScalar(target, 0, 92).isNull
+        }
+
+        if (hasNoSlash({ slashes: search.slashes, first, end: last })) {
+            return false
+        }
+    }
+
+    return matchEscapedKey({
+        raw,
+        first,
+        limit,
+        target,
+        quoted
     })
 }

@@ -1,0 +1,50 @@
+import { appendEscaped } from "../string"
+import { field_mask, offset_mask, tag_shift } from "./model"
+
+export type Span = {
+    raw: u8[],
+    start: u64,
+    limit: u64
+}
+
+export type Input = {
+    span: Span,
+    slash: u64,
+    strings: u8[]
+}
+
+export type Output = { strings: u8[], word: u64 }
+
+export default function writeEscaped(in: Input): Output {
+    const span = in.span
+    const strings = in.strings
+    const offset = strings.length
+
+    if (offset > offset_mask) {
+        throw error.InvalidJson
+    }
+
+    const out: u8[] = match {
+        offset.isZero => Array.withCapacity(span.raw.length + 32),
+        _ => strings
+    }
+
+    const decoded = appendEscaped({
+        raw: span.raw,
+        start: span.start + 1,
+        limit: span.limit,
+        slash: in.slash,
+        out
+    })
+
+    const length = decoded.out.length - offset
+
+    if (length > field_mask) {
+        throw error.InvalidJson
+    }
+
+    const tag: u64 = 34 << tag_shift
+    const word = tag | (offset << 24) | length
+
+    return { strings: decoded.out, word }
+}

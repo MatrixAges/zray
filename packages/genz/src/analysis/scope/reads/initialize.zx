@@ -1,16 +1,38 @@
-import empty from "core/integer/index/empty"
-
 import type { Input, Work as Output } from "./model"
 
 export default function (in: Input): Output {
+    const targets = in.targets
+
     return {
         source: in,
-        last: {
-            index: empty({}),
-            positions: []
-        },
-        seen: empty({}),
-        pending: [],
-        position: in.bindings.length
+        unique_targets: targets.isNull ? 0 : distinctCount(targets)
     }
+}
+
+function distinctCount(targets: u32[]): u64 {
+    return loop({
+        index: 0,
+        count: 0
+    }, {
+        while: state => state.index < targets.length,
+        next: state => {
+            const index = state.index
+            const first = loop({
+                j: 0
+            }, {
+                while: s => s.j < index && targets[s.j] != targets[index],
+                next: s => {
+                    s.j += 1
+                },
+                return: s => s.j == index
+            })
+
+            if (first) {
+                state.count += 1
+            }
+
+            state.index += 1
+        },
+        return: state => state.count
+    })
 }

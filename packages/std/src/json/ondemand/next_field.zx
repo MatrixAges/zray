@@ -1,6 +1,9 @@
+import encoding from "std:encoding"
+import simd from "std:simd"
+
+import { hasNoSlash } from "../stage1"
 import readString from "./read_string"
-import skipValue from "./skip"
-import validateValue from "./validate_value"
+import skipRest from "./skip_rest"
 
 import type { Cursor, FieldStep, NextInput } from "./model"
 
@@ -10,6 +13,13 @@ export type Output = FieldStep
 
 export default function (in: Input): Output {
     const doc = in.doc
+
+    if (doc.count > doc.indexes.length) {
+        throw error.InvalidJson
+    }
+
+    const raw = doc.raw
+    const indexes = doc.indexes.slice(0, doc.count)
     const depth = in.parent_depth
 
     if (in.cursor.depth < depth) {
@@ -21,18 +31,22 @@ export default function (in: Input): Output {
         }
     }
 
-    const pending = in.started && in.cursor.depth > depth
-
     const pos = match {
-        pending => skipValue({ doc, cursor: in.cursor, parent_depth: depth }).pos,
+        in.started && in.cursor.depth > depth => skipPos(in, indexes),
         _ => in.cursor.pos
     }
 
-    if (pos >= doc.count) {
+    if (pos >= indexes.length) {
         throw error.UnexpectedEndOfInput
     }
 
-    const c = doc.raw[doc.indexes[pos]]
+    const off: u64 = indexes[pos]
+
+    if (off >= raw.length) {
+        throw error.Incomplete
+    }
+
+    const c = raw[off]
 
     if (c == '}') {
         const end: Cursor = { pos: pos + 1, depth: depth - 1 }
@@ -51,32 +65,133 @@ export default function (in: Input): Output {
 
     const start = in.started ? pos + 1 : pos
 
-    const text = readString({
-        doc,
-        cursor: { pos: start, depth: depth + 1 }
-    })
-
-    const colon = text.cursor.pos
-
-    if (colon >= doc.count) {
+    if (start >= indexes.length) {
         throw error.UnexpectedEndOfInput
     }
 
-    if (doc.raw[doc.indexes[colon]] != ':') {
+    const offset: u64 = indexes[start]
+
+    if (offset >= raw.length) {
+        throw error.Incomplete
+    }
+
+    if (raw[offset] != 34) {
+        throw error.IncorrectType
+    }
+
+    const colon = start + 1
+
+    if (colon >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const colon_off: u64 = indexes[colon]
+    const first = offset + 1
+
+    if (colon_off >= raw.length) {
+        throw error.Incomplete
+    }
+
+    if (colon_off <= offset) {
+        throw error.Incomplete
+    }
+
+    const last = colon_off - 1
+    const quoted = last >= first && last < raw.length && raw[last] == 34
+    const key_len = quoted ? last - first : 0
+    const short_fit = quoted && key_len <= 16 && first + 16 <= raw.length
+    const short_clean = short_fit && checkShortClean(raw, first)
+    const medium_len = key_len > 16 && key_len <= 32
+    const medium_fit = quoted && medium_len && first + 32 <= raw.length
+
+    const slash_start = doc.count + 3
+    const has_slashes = quoted && slash_start <= doc.indexes.length
+
+    const clean = match {
+        short_clean => true,
+        medium_fit && checkMediumClean(raw, first) => true,
+        has_slashes => hasNoSlash({
+            slashes: doc.indexes.slice(slash_start, doc.indexes.length),
+            first,
+            end: last
+        }),
+        _ => false
+    }
+
+    const key = match {
+        clean => encoding.trustValidatedUtf8Slice(raw.slice(first, last)),
+        _ => readString({ doc, cursor: { pos: start, depth: depth + 1 } }).value
+    }
+
+    if (raw[colon_off] != ':') {
         throw error.UnexpectedToken
     }
 
-    const value_cursor: Cursor = {
-        pos: colon + 1,
-        depth: depth + 1
-    }
+    const value_cursor: Cursor = { pos: colon + 1, depth: depth + 1 }
 
-    validateValue({ doc, cursor: value_cursor })
+    if (value_cursor.pos >= indexes.length) {
+        throw error.Incomplete
+    }
 
     return {
         found: true,
-        key: text.value,
+        key,
         value_cursor,
         next_cursor: value_cursor
     }
+}
+
+function skipPos(input: Input, indexes: u32[]): u64 {
+    const pos = input.cursor.pos
+    const raw = input.doc.raw
+
+    if (pos >= indexes.length) {
+        throw error.Incomplete
+    }
+
+    const off: u64 = indexes[pos]
+
+    if (off >= raw.length) {
+        throw error.Incomplete
+    }
+
+    const c = raw[off]
+    const separator = c == ',' || c == ':'
+    const closing = c == ']' || c == '}'
+
+    if (separator || closing) {
+        throw error.UnexpectedToken
+    }
+
+    if (c == '{' || c == '[') {
+        return skipRest({
+            doc: input.doc,
+            cursor: { pos: pos + 1, depth: input.cursor.depth },
+            parent_depth: input.parent_depth
+        }).pos
+    }
+
+    return pos + 1
+}
+
+function checkShortClean(raw: u8[], first: u64): bool {
+    if (first + 16 > raw.length) {
+        return false
+    }
+
+    const slash: Vec<u8, 16> = Vec.splat(92)
+
+    return !simd.loadVec16(raw, first).eq(slash).reduceOr
+}
+
+function checkMediumClean(raw: u8[], first: u64): bool {
+    if (first + 32 > raw.length) {
+        return false
+    }
+
+    const slash: Vec<u8, 16> = Vec.splat(92)
+    const a = simd.loadVec16(raw, first).eq(slash)
+    const b = simd.loadVec16(raw, first + 16).eq(slash)
+
+    return !(a | b).reduceOr
 }

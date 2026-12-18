@@ -1,16 +1,19 @@
 import integers from "std:integer"
+import { type_id_string } from "core/const"
 import terminates from "core/control_table/terminates"
-import { ExpressionKind } from "core/expression_table/kinds"
+import child from "core/error_effects/expression/child"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
-import child from "../../../core/error_effects/expression/child"
+import captures from "./captures"
 import check from "./check"
-import resolveKey from "./key"
-import { FactKind, FrameKind } from "./model"
+import { FrameKind } from "./model"
 import pushFacts from "./push_facts"
 import simpleExpr from "./simple_expr"
 import simpleStmt from "./simple_stmt"
 import stepBlock from "./step_block"
 import stepExpr from "./step_expr"
+import isUnsigned from "./unsigned"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -29,11 +32,16 @@ export default function (in: Input): Output {
         return []
     }
 
-    const has_index = in.expressions.kinds.some(
-        kind => kind == ExpressionKind.Index
+    const has_access = in.expressions.kinds.some(
+        (kind, row) => match kind {
+            ExpressionKind.Index => true,
+            ExpressionKind.ListOperation => isSlice(in.expressions, row),
+            ExpressionKind.Call => isPairIndexCall(in.expressions, row),
+            _ => false
+        }
     )
 
-    if (!has_index) {
+    if (!has_access) {
         return []
     }
 
@@ -129,7 +137,10 @@ export default function (in: Input): Output {
                         id: top.a
                     })
 
-                    if (ex.is_index) {
+                    const access = ex.is_index || isSlice(expressions, top.a) ||
+                        expressions.kinds[top.a] == ExpressionKind.Call
+
+                    if (access) {
                         const ok = check({
                             expressions,
                             aliases: s.aliases,
@@ -140,7 +151,9 @@ export default function (in: Input): Output {
                         if (ok) {
                             s.proven[top.a] = true
                         }
+                    }
 
+                    if (ex.is_index) {
                         s.frames = s.frames.push({
                             ...zero,
                             a: ex.first
@@ -192,39 +205,21 @@ export default function (in: Input): Output {
                             a: cid
                         }).value
                     }
-                } else if (top.kind == FrameKind.RecordAlias) {
-                    const val_id: u64 = top.b
-                    const target = resolveKey({
+                } else if (top.kind == FrameKind.Captures) {
+                    const captured = captures({
                         expressions,
+                        id: top.a,
                         aliases: s.aliases,
-                        id: integers.narrow(val_id)
+                        facts: s.facts
                     })
 
-                    if (target.valid) {
-                        s.aliases = s.aliases.push({
-                            symbol: integers.narrow(top.a),
-                            target
-                        }).value
-                    } else if (expressions.kinds[val_id] == ExpressionKind.List) {
-                        s.facts = s.facts.push({
-                            kind: FactKind.StaticLength,
-                            idx: {
-                                valid: false,
-                                symbol: 0,
-                                field_depth: 0,
-                                field0: 0,
-                                field1: 0
-                            },
-                            arr: {
-                                valid: true,
-                                symbol: integers.narrow(top.a),
-                                field_depth: 0,
-                                field0: 0,
-                                field1: 0
-                            },
-                            len: expressions.rhs[val_id]
-                        }).value
-                    }
+                    s.aliases = captured.aliases
+                    s.facts = captured.facts
+                } else if (top.kind == FrameKind.RecordAlias) {
+                    s.aliases = s.aliases.push({
+                        symbol: integers.narrow(top.a),
+                        value: integers.narrow(top.b)
+                    }).value
                 } else if (top.kind == FrameKind.AddCondFacts) {
                     s.facts = pushFacts({
                         expressions,
@@ -243,4 +238,31 @@ export default function (in: Input): Output {
         },
         return: s => s.proven
     })
+}
+
+function isSlice(expressions: Expressions, row: u64): bool {
+    if (expressions.kinds[row] != ExpressionKind.ListOperation) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[row]
+
+    return expressions.rhs[row] == 2 && expressions.types[row] != type_id_string &&
+        decodeCollectionKind(expressions.extra[first]) == CollectionKind.Slice
+}
+
+function isPairIndexCall(expressions: Expressions, row: u64): bool {
+    const first: u64 = expressions.lhs[row]
+    const operand: u64 = expressions.extra[first + 1]
+
+    if (
+        expressions.kinds[operand] != ExpressionKind.Tuple ||
+            expressions.rhs[operand] != 2
+    ) {
+        return false
+    }
+
+    const items: u64 = expressions.lhs[operand]
+
+    return isUnsigned(expressions.types[expressions.extra[items + 1]])
 }

@@ -3,6 +3,12 @@
 
     <Args in={Update.State} out={Update.Candidate} />
 
+    <If on={$in.source.direct}>
+        <Call fn="reuse" in={$in} />
+
+        <Return value={$ctx.reuse} />
+    </If>
+
     <If on={$in.source.deferred}>
         <Call
             fn="grow"

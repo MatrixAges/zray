@@ -230,6 +230,13 @@ export default function (in: Input): Output {
                 value: Knowledge.All
             }
 
+        case ExpressionKind.ErrorValue:
+            return {
+                ...base,
+                empty: true,
+                value: Knowledge.All
+            }
+
         default:
             const branching = match kind {
                 ExpressionKind.Binary => true,

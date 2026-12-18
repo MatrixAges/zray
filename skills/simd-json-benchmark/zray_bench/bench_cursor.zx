@@ -1,14 +1,16 @@
 import json from "std:json"
 import { ValueKind } from "std:json"
+import strings from "std:string"
 import clock from "std:time"
 
 import elapsedNs from "./elapsed_ns"
 import pickIters from "./pick_iters"
+import readTweet from "./read_tweet"
 
-import type { Cursor, Position } from "std:json"
+import type { FieldMatcher, Position } from "std:json"
 import type { Output as Timing } from "./bench_tape"
 
-export type Input = string
+export type Input = { path: string, text: string }
 
 export type Output = {
     ondemand: Timing,
@@ -16,70 +18,40 @@ export type Output = {
     has_statuses: bool
 }
 
-export type Tweet = {
-    cursor: Cursor,
-    id: u64,
-    user_id: u64,
-    created_at: string,
-    text: string,
-    screen_name: string,
-    reply: u64,
-    retweets: u64,
-    favorites: u64
-}
-
-export type User = { cursor: Cursor, id: u64, screen_name: string }
+export type Totals = { count: u64, text_bytes: u64, ids: u64 }
 
 export default function (in: Input): Output {
     const samples: u64[] = []
 
-    const ondemand_warmup = findStatuses(json.iterate(in))
-    const ondemand_start = clock.monotonicNs()
-    const ondemand_probe = findStatuses(json.iterate(in))
-    const ondemand_end = clock.monotonicNs()
-    const ondemand_ns = elapsedNs({ start: ondemand_start, end: ondemand_end })
-    const ondemand_iters = pickIters(ondemand_ns)
+    const position = findStatuses(json.iterate(in.text))
 
-    const ondemand = loop({
-        samples,
-        iters: ondemand_iters,
-        checksum:
-            ondemand_warmup.cursor.pos +% ondemand_warmup.doc.count +%
-            ondemand_probe.cursor.pos +% ondemand_probe.doc.count
-    }, {
-        while: s => s.samples.length < 5,
-        next: s => {
-            const start = clock.monotonicNs()
+    if (position.cursor.pos.isZero) {
+        const empty: Timing = { samples, iters: 0, checksum: 0 }
 
-            const batch = loop({ iter: 0, acc: s.checksum }, {
-                while: b => b.iter < s.iters,
-                next: b => {
-                    const current = findStatuses(json.iterate(in))
-
-                    b.acc = b.acc +% current.cursor.pos +% current.doc.count
-                    b.iter += 1
-                }
-            })
-
-            const end = clock.monotonicNs()
-            const per_iter = elapsedNs({ start, end }) / s.iters
-
-            s.checksum = batch.acc
-            s.samples = s.samples.push(per_iter).value
-        }
-    })
-
-    if (ondemand_probe.cursor.pos.isZero) {
-        return {
-            ondemand,
-            typed: { samples, iters: 0, checksum: 0 },
-            has_statuses: false
-        }
+        return { ondemand: empty, typed: empty, has_statuses: false }
     }
 
-    const typed_warmup = extract(findStatuses(json.iterate(in)))
+    const names: string[] = [
+        "created_at",
+        "id",
+        "text",
+        "in_reply_to_status_id",
+        "user",
+        "retweet_count",
+        "favorite_count"
+    ]
+
+    const matcher = json.buildFieldMatcher(names)
+    const shuffled_file = strings.endsWith(in.path, "twitter_shuffled.json")
+    const shuffled = totals(position, matcher)
+
+    const typed_warmup = runTypedBatch(in.text, {
+        iters: 10,
+        checksum: shuffled.text_bytes ^ shuffled.ids
+    }, matcher)
+
     const typed_start = clock.monotonicNs()
-    const typed_probe = extract(findStatuses(json.iterate(in)))
+    const typed_probe = extract(findStatuses(json.iterate(in.text)), matcher)
     const typed_end = clock.monotonicNs()
     const typed_ns = elapsedNs({ start: typed_start, end: typed_end })
     const typed_iters = pickIters(typed_ns)
@@ -89,29 +61,90 @@ export default function (in: Input): Output {
         iters: typed_iters,
         checksum: typed_warmup +% typed_probe
     }, {
-        while: s => s.samples.length < 5,
+        while: s => s.samples.length < 9,
         next: s => {
             const start = clock.monotonicNs()
 
-            const batch = loop({ iter: 0, acc: s.checksum }, {
-                while: b => b.iter < s.iters,
-                next: b => {
-                    const current = extract(findStatuses(json.iterate(in)))
-
-                    b.acc = b.acc +% current
-                    b.iter += 1
-                }
-            })
+            const batch = runTypedBatch(in.text, s.omit("samples"), matcher)
 
             const end = clock.monotonicNs()
             const per_iter = elapsedNs({ start, end }) / s.iters
 
-            s.checksum = batch.acc
+            s.checksum = batch
             s.samples = s.samples.push(per_iter).value
         }
     })
 
-    return { ondemand, typed, has_statuses: true }
+    if (typed.checksum != typed_probe *% (12 + 9 * typed_iters)) {
+        throw error.ChecksumMismatch
+    }
+
+    const measured: Timing = { ...typed, checksum: typed_probe }
+
+    if (shuffled_file) {
+        return {
+            ondemand: { samples, iters: 0, checksum: 0 },
+            typed: measured,
+            has_statuses: true
+        }
+    }
+
+    const ordered_matcher = json.buildFieldMatcher([])
+
+    const ordered = totals(position, ordered_matcher)
+
+    const ondemand_warmup = runTypedBatch(in.text, {
+        iters: 10,
+        checksum: ordered.text_bytes ^ ordered.ids
+    }, ordered_matcher)
+
+    const ondemand_start = clock.monotonicNs()
+    const ondemand_probe = extract(findStatuses(json.iterate(in.text)), ordered_matcher)
+    const ondemand_end = clock.monotonicNs()
+    const ondemand_ns = elapsedNs({ start: ondemand_start, end: ondemand_end })
+    const ondemand_iters = pickIters(ondemand_ns)
+
+    const ondemand = loop({
+        samples,
+        iters: ondemand_iters,
+        checksum: ondemand_warmup +% ondemand_probe
+    }, {
+        while: s => s.samples.length < 9,
+        next: s => {
+            const start = clock.monotonicNs()
+
+            const batch = runTypedBatch(in.text, s.omit("samples"), ordered_matcher)
+
+            const end = clock.monotonicNs()
+            const per_iter = elapsedNs({ start, end }) / s.iters
+
+            s.checksum = batch
+            s.samples = s.samples.push(per_iter).value
+        }
+    })
+
+    const different =
+        ordered.count != shuffled.count ||
+        ordered.text_bytes != shuffled.text_bytes ||
+        ordered.ids != shuffled.ids
+
+    if (different) {
+        throw error.ChecksumMismatch
+    }
+
+    const mismatch =
+        ondemand_probe != typed_probe ||
+        ondemand.checksum != ondemand_probe *% (12 + 9 * ondemand_iters)
+
+    if (mismatch) {
+        throw error.ChecksumMismatch
+    }
+
+    return {
+        ondemand: { ...ondemand, checksum: ondemand_probe },
+        typed: measured,
+        has_statuses: true
+    }
 }
 
 function findStatuses(position: Position): Position {
@@ -143,201 +176,65 @@ function findStatuses(position: Position): Position {
     return json.cursorKind(value) == ValueKind.Array ? value : position
 }
 
-function extract(position: Position): u64 {
+function extract(position: Position, matcher: FieldMatcher): u64 {
+    const result = totals(position, matcher)
+
+    return result.text_bytes ^ result.ids
+}
+
+function totals(position: Position, matcher: FieldMatcher): Totals {
     const doc = position.doc
     const array = json.cursorEnterArray(position)
 
-    return loop({
+    if (array.empty) {
+        return { count: 0, text_bytes: 0, ids: 0 }
+    }
+
+    const first = json.cursorNextElement({
+        doc,
         cursor: array.cursor,
-        done: array.empty,
-        checksum: 0
+        parent_depth: array.parent_depth,
+        started: false
+    })
+
+    return loop({
+        item: first,
+        count: 0,
+        text_bytes: 0,
+        ids: 0
     }, {
-        while: s => !s.done,
+        while: s => s.item.found,
         next: s => {
-            const item = json.cursorNextElement({
+            const value: Position = { doc, cursor: s.item.value_cursor }
+            const tweet = readTweet({ position: value, matcher })
+
+            s.count += 1
+            s.text_bytes += tweet.text.bytes.length
+            s.ids = s.ids +% tweet.user_id +% tweet.id
+            s.item = json.cursorNextElement({
                 doc,
-                cursor: s.cursor,
+                cursor: tweet.cursor,
                 parent_depth: array.parent_depth,
-                started: s.cursor.pos != array.cursor.pos
+                started: true
             })
-
-            if (item.found) {
-                const value: Position = { doc, cursor: item.value_cursor }
-                const tweet = readTweet(value)
-                const identity = tweet.id +% tweet.user_id +% tweet.reply
-                const size = tweet.created_at.bytes.length + tweet.text.bytes.length
-                const counts = tweet.retweets +% tweet.favorites
-
-                s.checksum =
-                    s.checksum +% identity +% counts +% size +%
-                    tweet.screen_name.bytes.length
-
-                s.cursor = tweet.cursor
-            }
-
-            s.done = !item.found
         },
-        return: s => s.checksum
+        return: s => s.omit("item")
     })
 }
 
-function readTweet(position: Position): Tweet {
-    const doc = position.doc
-    const root = json.cursorEnterObject(position)
+function runTypedBatch(
+    text: string,
+    batch: { iters: u64, checksum: u64 },
+    matcher: FieldMatcher
+): u64 {
+    return loop({ iter: 0, acc: batch.checksum }, {
+        while: b => b.iter < batch.iters,
+        next: b => {
+            const current = extract(findStatuses(json.iterate(text)), matcher)
 
-    const result = loop({
-        cursor: root.cursor,
-        done: root.empty,
-        id: 0,
-        user_id: 0,
-        created_at: "",
-        text: "",
-        screen_name: "",
-        reply: 0,
-        retweets: 0,
-        favorites: 0
-    }, {
-        while: s => !s.done,
-        next: s => {
-            const field = json.cursorNextField({
-                doc,
-                cursor: s.cursor,
-                parent_depth: root.parent_depth,
-                started: s.cursor.pos != root.cursor.pos
-            })
-
-            s.cursor = field.next_cursor
-
-            if (field.found) {
-                const index = tweetField(field.key)
-                const value: Position = { doc, cursor: field.value_cursor }
-
-                if (index.isZero) {
-                    const read = json.cursorReadString(value)
-
-                    s.created_at = read.value
-                    s.cursor = read.cursor
-                } else if (index == 1) {
-                    const read = json.cursorReadUint64(value)
-
-                    s.id = read.value
-                    s.cursor = read.cursor
-                } else if (index == 2) {
-                    const read = json.cursorReadString(value)
-
-                    s.text = read.value
-                    s.cursor = read.cursor
-                } else if (index == 3 && json.cursorKind(value) != ValueKind.Null) {
-                    const read = json.cursorReadUint64(value)
-
-                    s.reply = read.value
-                    s.cursor = read.cursor
-                } else if (index == 4) {
-                    const user = readUser(value)
-
-                    s.cursor = user.cursor
-                    s.user_id = user.id
-                    s.screen_name = user.screen_name
-                } else if (index == 5) {
-                    const read = json.cursorReadUint64(value)
-
-                    s.retweets = read.value
-                    s.cursor = read.cursor
-                } else if (index == 6) {
-                    const read = json.cursorReadUint64(value)
-
-                    s.favorites = read.value
-                    s.cursor = read.cursor
-                } else {
-                    s.cursor = json.skipValue({
-                        doc,
-                        cursor: field.value_cursor,
-                        parent_depth: root.parent_depth
-                    })
-                }
-            }
-
-            s.done = !field.found
-        }
-    })
-
-    return {
-        cursor: result.cursor,
-        id: result.id,
-        user_id: result.user_id,
-        created_at: result.created_at,
-        text: result.text,
-        screen_name: result.screen_name,
-        reply: result.reply,
-        retweets: result.retweets,
-        favorites: result.favorites
-    }
-}
-
-function readUser(position: Position): User {
-    const doc = position.doc
-    const root = json.cursorEnterObject(position)
-
-    const result = loop({
-        cursor: root.cursor,
-        done: root.empty,
-        id: 0,
-        screen_name: ""
-    }, {
-        while: s => !s.done,
-        next: s => {
-            const field = json.cursorNextField({
-                doc,
-                cursor: s.cursor,
-                parent_depth: root.parent_depth,
-                started: s.cursor.pos != root.cursor.pos
-            })
-
-            s.cursor = field.next_cursor
-
-            if (field.found) {
-                const key = field.key
-                const len = key.bytes.length
-                const value: Position = { doc, cursor: field.value_cursor }
-
-                if (len == 2 && key == "id") {
-                    const read = json.cursorReadUint64(value)
-
-                    s.id = read.value
-                    s.cursor = read.cursor
-                } else if (len == 11 && key == "screen_name") {
-                    const read = json.cursorReadString(value)
-
-                    s.screen_name = read.value
-                    s.cursor = read.cursor
-                } else {
-                    s.cursor = json.skipValue({
-                        doc,
-                        cursor: field.value_cursor,
-                        parent_depth: root.parent_depth
-                    })
-                }
-            }
-
-            s.done = !field.found
-        }
-    })
-
-    return { cursor: result.cursor, id: result.id, screen_name: result.screen_name }
-}
-
-function tweetField(key: string): u64 {
-    return match key.bytes.length {
-        2 => key == "id" ? 1 : 8,
-        4 => match key.bytes[0] {
-            't' => key == "text" ? 2 : 8,
-            'u' => key == "user" ? 4 : 8,
-            _ => 8
+            b.acc = b.acc +% current
+            b.iter += 1
         },
-        10 => key == "created_at" ? 0 : 8,
-        13 => key == "retweet_count" ? 5 : 8,
-        14 => key == "favorite_count" ? 6 : 8,
-        21 => key == "in_reply_to_status_id" ? 3 : 8,
-        _ => 8
-    }
+        return: b => b.acc
+    })
 }

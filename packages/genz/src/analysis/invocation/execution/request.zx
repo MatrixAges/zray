@@ -24,6 +24,8 @@ export default function (in: Input): Output {
             "pointer",
             "scratch"
         ),
+        unchecked_load16: isUncheckedLoad16(source, operation.function),
+        shared: source.shared,
         operand: operation.operand,
         reference: {
             ...source.environment,
@@ -42,4 +44,33 @@ export default function (in: Input): Output {
             mapping: operation.mapping
         }
     }
+}
+
+function isUncheckedLoad16(source: Dispatch, id: u32): bool {
+    if (!source.proven_bound) {
+        return false
+    }
+
+    const { signatures } = source.source
+
+    const ext = signatures.externals[id]
+
+    if (ext.isNull) {
+        return false
+    }
+
+    const module = signatures.external.modules[ext]
+    const member = signatures.external.members[ext]
+
+    if (member.length != 2) {
+        return false
+    }
+
+    const standard: string = "zxc_standard"
+    const namespace: string = "simd"
+    const method: string = "loadVec16"
+
+    return source.native_names[module] == standard &&
+        member[0] == namespace &&
+        member[1] == method
 }

@@ -1,0 +1,36 @@
+<Module>
+    <Type from="verify_arm_scope" as="Verify" />
+
+    <Args in={Verify.Work} out={Verify.Work} />
+
+    <If on={$in.update.isNotNull}>
+        <Call
+            module="../../object_update/match/candidate"
+            in={{
+                ...$in.matching,
+                state_members: $in.frame.members,
+                id: $in.update,
+                evaluated: false
+            }}
+        />
+
+        <Call
+            fn="verify_arm_scope"
+            in={{
+                work: $in,
+                change: $ctx.candidate
+            }}
+        />
+
+        <Return value={$ctx.verify_arm_scope} />
+    </If>
+
+    <Call
+        fn="verify_arm_scope"
+        in={{
+            work: $in
+        }}
+    />
+
+    <Return value={$ctx.verify_arm_scope} />
+</Module>

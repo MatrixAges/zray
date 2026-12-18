@@ -9,7 +9,11 @@ export type PathKey = {
 export enum FactKind {
     UpperBound,
     NonEmpty,
-    StaticLength
+    Positive,
+    StaticLength,
+    LessVar,
+    LessEqLen,
+    LessConst
 }
 
 export type Fact = {
@@ -21,7 +25,8 @@ export type Fact = {
 
 export type Alias = {
     symbol: u32,
-    target: PathKey
+    value: u32,
+    field?: u32
 }
 
 export enum FrameKind {
@@ -29,6 +34,7 @@ export enum FrameKind {
     Expr,
     ChildStep,
     RecordAlias,
+    Captures,
     AddCondFacts,
     RestoreCheckpoint
 }

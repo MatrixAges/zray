@@ -1,25 +1,152 @@
-import { parseTapeNumber } from "../number"
-import token from "./cursor"
+import bytes from "std:bytes"
 
-import type { Position, UintStep } from "./model"
+import readUint64Slow from "./read_uint64_slow"
+
+import type { Cursor, Position, UintStep } from "./model"
 
 export type Input = Position
 
 export type Output = UintStep
 
 export default function (in: Input): Output {
-    const span = token(in)
-    const number = parseTapeNumber(span)
-    const bits = number.bits
+    const doc = in.doc
+    const pos = in.cursor.pos
 
-    const overflow = number.kind.isZero && bits > 9223372036854775807
+    const count = doc.count
 
-    if (number.kind == 2 || overflow) {
-        throw error.IncorrectType
+    if (count > doc.indexes.length) {
+        throw error.UnexpectedEndOfInput
     }
 
-    return {
-        value: bits,
-        cursor: { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
+    const indexes = doc.indexes.slice(0, count)
+
+    if (pos >= indexes.length) {
+        throw error.UnexpectedEndOfInput
     }
+
+    const raw = doc.raw
+    const start: u64 = indexes[pos]
+    const next = pos + 1
+    const limit: u64 = next < indexes.length ? indexes[next] : raw.length
+
+    if (start >= limit || limit > raw.length) {
+        throw error.InvalidJson
+    }
+
+    const first: u64 = raw[start] -% 48
+
+    if (first <= 9 && start + 8 <= raw.length) {
+        const w0 = bytes.readU64LeOrZero(raw, start)
+        const d0 = digitCount(w0)
+        const available = limit - start
+        const cursor: Cursor = { pos: next, depth: in.cursor.depth - 1 }
+
+        const single_word = d0 < 8 || available <= 8 || first.isZero
+
+        if (single_word) {
+            const used = d0 < available ? d0 : available
+            const valid_digits = first.isNotZero || used == 1
+            const end = start + used
+            const complete = end >= limit || isSpace(raw, end)
+
+            if (complete && valid_digits) {
+                return { value: eightDigits(w0 << (64 -% (used << 3))), cursor }
+            }
+        } else if (start + 16 <= raw.length) {
+            const v0 = eightDigits(w0)
+            const w1 = bytes.readU64LeOrZero(raw, start + 8)
+            const d1 = digitCount(w1)
+            const rem = available - 8
+
+            if (d1 < 8 || rem <= 8) {
+                const u1 = d1 < rem ? d1 : rem
+                const end = start + 8 + u1
+
+                if (end >= limit || isSpace(raw, end)) {
+                    const pow10: u64[] = [
+                        1,
+                        10,
+                        100,
+                        1000,
+                        10000,
+                        100000,
+                        1000000,
+                        10000000
+                    ]
+
+                    const value = match {
+                        u1.isZero => v0,
+                        u1 == 8 => v0 *% 100000000 +% eightDigits(w1),
+                        _ => v0 *% pow10[u1] +% eightDigits(w1 << (64 -% (u1 << 3)))
+                    }
+
+                    return { value, cursor }
+                }
+            } else {
+                const v16 = v0 *% 100000000 +% eightDigits(w1)
+                const p16 = start + 16
+                const c0 = digitAt(raw, p16, limit)
+
+                if (c0 > 9) {
+                    if (p16 >= limit || isSpace(raw, p16)) {
+                        return { value: v16, cursor }
+                    }
+                } else {
+                    const v17 = v16 *% 10 +% c0
+                    const p17 = p16 + 1
+                    const c1 = digitAt(raw, p17, limit)
+
+                    if (c1 > 9) {
+                        if (p17 >= limit || isSpace(raw, p17)) {
+                            return { value: v17, cursor }
+                        }
+                    } else {
+                        const v18 = v17 *% 10 +% c1
+                        const p18 = p17 + 1
+                        const c2 = digitAt(raw, p18, limit)
+
+                        if (c2 > 9) {
+                            if (p18 >= limit || isSpace(raw, p18)) {
+                                return { value: v18, cursor }
+                            }
+                        } else {
+                            const v19 = v18 *% 10 +% c2
+                            const p19 = p18 + 1
+
+                            if (p19 >= limit || isSpace(raw, p19)) {
+                                return { value: v19, cursor }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return readUint64Slow(in)
+}
+
+function digitCount(word: u64): u64 {
+    const high = word +% 5063812098665367110
+    const low = word -% 3472328296227680304
+    const non_digits = (high | low) & 9259542123273814144
+
+    return non_digits.trailingZeros >> 3
+}
+
+function digitAt(raw: u8[], pos: u64, limit: u64): u64 {
+    return pos < limit && pos < raw.length ? raw[pos] -% 48 : 255
+}
+
+function isSpace(raw: u8[], pos: u64): bool {
+    const spaces: u64 = 4294977024
+
+    return pos < raw.length && raw[pos] <= 32 && ((spaces >> raw[pos]) & 1).isNotZero
+}
+
+function eightDigits(word: u64): u64 {
+    const pairs = ((word & 1085102592571150095) *% 2561) >> 8
+    const groups = ((pairs & 71777214294589695) *% 6553601) >> 16
+
+    return ((groups & 281470681808895) *% 42949672960001) >> 32
 }

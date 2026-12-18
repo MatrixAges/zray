@@ -1,26 +1,48 @@
+import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
-import decodeU64 from "core/expression_table/decode/u64"
 import {
     BinaryOperator,
     ExpressionKind
 } from "core/expression_table/kinds"
 
 import resolveKey from "./key"
+import literal from "./literal"
+import minimum from "./minimum"
 import { FactKind } from "./model"
+import offset from "./offset"
+import source from "./source"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Input as Minimum } from "./minimum"
 import type { Alias, Fact } from "./model"
 
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
+    facts: Fact[],
     cond: u32,
     negated: bool
 }
 
 export type Output = Fact[]
+
+export type Comparison = {
+    outer: Fact[],
+    local: Fact[],
+    lhs: u32,
+    rhs: u32,
+    op: BinaryOperator,
+    negated: bool
+}
+
+export type LowerBound = {
+    value: u32,
+    length: u32,
+    strict: bool,
+    unequal: bool
+}
 
 export default function (in: Input): Output {
     const empty: Fact[] = []
@@ -49,154 +71,17 @@ export default function (in: Input): Output {
                 if (op == s.join_op) {
                     s.stack = s.stack.push(rhs).value.push(lhs).value
                 } else {
-                    const lr: u64 = lhs
-                    const rr: u64 = rhs
-                    const lk = s.expressions.kinds[lr]
-                    const rk = s.expressions.kinds[rr]
+                    const fact = comparison(s.expressions, s.aliases, {
+                        outer: in.facts,
+                        local: s.facts,
+                        lhs,
+                        rhs,
+                        op,
+                        negated: s.negated
+                    })
 
-                    const direct_upper = match {
-                        s.negated => op == BinaryOperator.GreaterEqual,
-                        _ => op == BinaryOperator.Less
-                    }
-
-                    const swapped_upper = match {
-                        s.negated => op == BinaryOperator.LessEqual,
-                        _ => op == BinaryOperator.Greater
-                    }
-
-                    const gt_zero_right = match {
-                        s.negated =>
-                            op == BinaryOperator.Equal ||
-                            op == BinaryOperator.LessEqual,
-                        _ =>
-                            op == BinaryOperator.Greater ||
-                            op == BinaryOperator.NotEqual
-                    }
-
-                    const gt_zero_left = match {
-                        s.negated =>
-                            op == BinaryOperator.Equal ||
-                            op == BinaryOperator.GreaterEqual,
-                        _ =>
-                            op == BinaryOperator.Less ||
-                            op == BinaryOperator.NotEqual
-                    }
-
-                    const l_unsigned = isUnsigned(s.expressions.types[lr])
-                    const r_unsigned = isUnsigned(s.expressions.types[rr])
-
-                    const r_zero =
-                        rk == ExpressionKind.Integer &&
-                        decodeU64({
-                            lo: s.expressions.lhs[rr],
-                            hi: s.expressions.rhs[rr]
-                        }).isZero
-
-                    const l_zero =
-                        lk == ExpressionKind.Integer &&
-                        decodeU64({
-                            lo: s.expressions.lhs[lr],
-                            hi: s.expressions.rhs[lr]
-                        }).isZero
-
-                    const is_direct = (
-                        - direct_upper
-                        - and rk == ExpressionKind.Length
-                        - and l_unsigned
-                        - and !l_zero
-                    )
-
-                    const is_swapped = (
-                        - swapped_upper
-                        - and lk == ExpressionKind.Length
-                        - and r_unsigned
-                        - and !r_zero
-                    )
-
-                    const is_gt_zero_right = (
-                        - gt_zero_right
-                        - and lk == ExpressionKind.Length
-                        - and r_zero
-                    )
-
-                    const is_gt_zero_left = (
-                        - gt_zero_left
-                        - and rk == ExpressionKind.Length
-                        - and l_zero
-                    )
-
-                    if (is_direct) {
-                        const ik = resolveKey({
-                            expressions: s.expressions,
-                            aliases: s.aliases,
-                            id: lhs
-                        })
-
-                        const ak = resolveKey({
-                            expressions: s.expressions,
-                            aliases: s.aliases,
-                            id: s.expressions.lhs[rr]
-                        })
-
-                        if (ik.valid && ak.valid) {
-                            s.facts = s.facts.push({
-                                kind: FactKind.UpperBound,
-                                idx: ik,
-                                arr: ak,
-                                len: 0
-                            }).value
-                        }
-                    } else if (is_swapped) {
-                        const ik = resolveKey({
-                            expressions: s.expressions,
-                            aliases: s.aliases,
-                            id: rhs
-                        })
-
-                        const ak = resolveKey({
-                            expressions: s.expressions,
-                            aliases: s.aliases,
-                            id: s.expressions.lhs[lr]
-                        })
-
-                        if (ik.valid && ak.valid) {
-                            s.facts = s.facts.push({
-                                kind: FactKind.UpperBound,
-                                idx: ik,
-                                arr: ak,
-                                len: 0
-                            }).value
-                        }
-                    } else if (is_gt_zero_right) {
-                        const ak = resolveKey({
-                            expressions: s.expressions,
-                            aliases: s.aliases,
-                            id: s.expressions.lhs[lr]
-                        })
-
-                        if (ak.valid) {
-                            s.facts = s.facts.push({
-                                kind: FactKind.NonEmpty,
-                                idx: ak,
-                                arr: ak,
-                                len: 0
-                            }).value
-                        }
-                    } else if (is_gt_zero_left) {
-                        const ak = resolveKey({
-                            expressions: s.expressions,
-                            aliases: s.aliases,
-                            id: s.expressions.lhs[rr]
-                        })
-
-                        if (ak.valid) {
-                            s.facts = s.facts.push({
-                                kind: FactKind.NonEmpty,
-                                idx: ak,
-                                arr: ak,
-                                len: 0
-                            }).value
-                        }
+                    if (fact.isNotNull) {
+                        s.facts = s.facts.push(fact).value
                     }
                 }
             } else if (s.expressions.kinds[cur] == ExpressionKind.Scope) {
@@ -216,18 +101,10 @@ export default function (in: Input): Output {
                         const val = expressions.extra[first + 1 + count + pos]
 
                         if (sym.isNotNull) {
-                            const target = resolveKey({
-                                expressions,
-                                aliases: scope.aliases,
-                                id: val
-                            })
-
-                            if (target.valid) {
-                                scope.aliases = scope.aliases.push({
-                                    symbol: sym,
-                                    target
-                                }).value
-                            }
+                            scope.aliases = scope.aliases.push({
+                                symbol: sym,
+                                value: val
+                            }).value
                         }
 
                         scope.pos += 1
@@ -240,4 +117,232 @@ export default function (in: Input): Output {
         },
         return: s => s.facts
     })
+}
+
+function comparison(
+    expressions: Expressions,
+    aliases: Alias[],
+    condition: Comparison
+): Fact? {
+    const { lhs, rhs, op, negated } = condition
+
+    const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
+    const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
+    const unequal = negated ? op == BinaryOperator.Equal : op == BinaryOperator.NotEqual
+
+    if (!direct && !reverse) {
+        if (!unequal) {
+            return null
+        }
+
+        const first = expressions.kinds[lhs] == ExpressionKind.Integer
+
+        return lowerBound(expressions, aliases, {
+            value: first ? lhs : rhs,
+            length: first ? rhs : lhs,
+            strict: true,
+            unequal: true
+        })
+    }
+
+    const swap = reverse != negated
+    const left = swap ? rhs : lhs
+    const right = swap ? lhs : rhs
+    const open = op == BinaryOperator.Less || op == BinaryOperator.Greater
+    const strict = open != negated
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return null
+    }
+
+    const lower = source({
+        expressions,
+        aliases,
+        id: left
+    })
+
+    const upper = source({
+        expressions,
+        aliases,
+        id: right
+    })
+
+    const add = offset({
+        subtract: false,
+        expressions,
+        id: lower.value
+    })
+
+    const idx = match {
+        add.isNotNull => resolveKey({
+            expressions,
+            aliases,
+            id: add.base
+        }),
+        _ => lower.key
+    }
+
+    const amount: u64 = add.isNotNull ? add.amount : 0
+
+    if (strict && amount == max_u64) {
+        return null
+    }
+
+    const gap: u64 = strict ? amount + 1 : amount
+    const end = upper.value
+
+    if (expressions.kinds[lower.value] == ExpressionKind.Integer) {
+        return lowerBound(expressions, aliases, {
+            value: lower.value,
+            length: right,
+            strict,
+            unequal: false
+        })
+    }
+
+    if (!idx.valid) {
+        return null
+    }
+
+    const limit = literal({
+        expressions,
+        id: end
+    })
+
+    if (limit.isNotNull) {
+        const overflow = !strict && limit == max_u64
+
+        if (overflow || amount > limit) {
+            return null
+        }
+
+        const bound: u64 = strict ? limit : limit + 1
+
+        return {
+            kind: FactKind.LessConst,
+            idx,
+            arr: idx,
+            len: bound - amount
+        }
+    }
+
+    const sub = offset({
+        subtract: true,
+        expressions,
+        id: end
+    })
+
+    const bound = match {
+        sub.isNotNull => source({
+            expressions,
+            aliases,
+            id: sub.base
+        }),
+        _ => upper
+    }
+
+    const margin: u64 = sub.isNotNull ? sub.amount : 0
+
+    if (margin > max_u64 - gap) {
+        return null
+    }
+
+    if (expressions.kinds[bound.value] == ExpressionKind.Length) {
+        const arr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[bound.value]
+        })
+
+        if (!arr.valid) {
+            return null
+        }
+
+        if (margin.isPositive) {
+            const request: Minimum = {
+                facts: condition.outer,
+                key: arr,
+                length: true,
+                amount: margin
+            }
+
+            if (!minimum(request) && !minimum({
+                ...request,
+                facts: condition.local
+            })) {
+                return null
+            }
+        }
+
+        return {
+            kind: (gap + margin).isPositive ? FactKind.UpperBound : FactKind.LessEqLen,
+            idx,
+            arr,
+            len: gap + margin
+        }
+    }
+
+    if (!bound.key.valid || margin.isPositive) {
+        return null
+    }
+
+    return {
+        kind: FactKind.LessVar,
+        idx,
+        arr: bound.key,
+        len: gap + margin
+    }
+}
+
+function lowerBound(
+    expressions: Expressions,
+    aliases: Alias[],
+    pair: LowerBound
+): Fact? {
+    const constant = literal({
+        expressions,
+        id: pair.value
+    })
+
+    if (constant.isNull || !isUnsigned(expressions.types[pair.length])) {
+        return null
+    }
+
+    if (pair.unequal && constant.isNotZero) {
+        return null
+    }
+
+    if (pair.strict && constant == max_u64) {
+        return null
+    }
+
+    const bound = source({
+        expressions,
+        aliases,
+        id: pair.length
+    })
+
+    const length = expressions.kinds[bound.value] == ExpressionKind.Length
+
+    const key = match {
+        length => resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[bound.value]
+        }),
+        _ => bound.key
+    }
+
+    const amount: u64 = pair.strict ? constant + 1 : constant
+
+    if (!key.valid || amount.isZero) {
+        return null
+    }
+
+    return {
+        kind: length ? FactKind.NonEmpty : FactKind.Positive,
+        idx: key,
+        arr: key,
+        len: amount
+    }
 }

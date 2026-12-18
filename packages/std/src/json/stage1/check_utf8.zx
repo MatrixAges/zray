@@ -27,7 +27,8 @@ export default function (in: Input): Output {
 
     if (((a | b) | (c | d)).reduceMax < 128) {
         return {
-            ...state,
+            previous: d,
+            incomplete: Vec.splat(0),
             errors: state.errors | state.incomplete
         }
     }

@@ -2,9 +2,11 @@ import { CollectionKind } from "core/expression_table/kinds"
 
 import { assignment, bind, branch, copyValue, evaluate } from "@/ast/body"
 import {
+    address,
     binary,
     builtin,
     field,
+    fixedArray,
     initialize,
     integer,
     primitive,
@@ -83,6 +85,10 @@ export default function (in: Input): Output {
         single => integer({
             state: context,
             value: 1
+        }),
+        in.vec_lanes.isPositive => integer({
+            state: context,
+            value: in.vec_lanes
         }),
         _ => field({
             state: context,
@@ -264,8 +270,59 @@ function write(state: StateBody, ptr: u32, request: Request): StateBody {
 }
 
 function appendSlice(state: StateBody, request: Request, range: Tail): StateBody {
-    const zero = integer({
+    const tail = slice({
         state: state.context,
+        target: range.ptr,
+        start: request.length,
+        end: range.end
+    })
+
+    if (request.vec_lanes.isPositive) {
+        const lanes = integer({
+            state: tail.state,
+            value: request.vec_lanes
+        })
+
+        const array = fixedArray({
+            state: lanes.state,
+            length: lanes.id,
+            element: request.element
+        })
+
+        const cast = builtin({
+            state: array.state,
+            name: F.As,
+            arguments: [
+                array.id,
+                request.first
+            ]
+        })
+
+        const local = bind({
+            state: {
+                context: cast.state,
+                body: state.body
+            },
+            value: cast.id
+        })
+
+        const pointer = address({
+            state: local.state.context,
+            value: local.id
+        })
+
+        return copyValue({
+            state: {
+                context: pointer.state,
+                body: local.state.body
+            },
+            target: tail.id,
+            source: pointer.id
+        })
+    }
+
+    const zero = integer({
+        state: tail.state,
         value: 0
     })
 
@@ -276,16 +333,9 @@ function appendSlice(state: StateBody, request: Request, range: Tail): StateBody
         right: zero.id
     })
 
-    const tail = slice({
-        state: nonempty.state,
-        target: range.ptr,
-        start: request.length,
-        end: range.end
-    })
-
     const copied = copyValue({
         state: {
-            context: tail.state,
+            context: nonempty.state,
             body: {
                 tags: [],
                 offsets: []

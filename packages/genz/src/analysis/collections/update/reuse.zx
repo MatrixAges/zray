@@ -1,11 +1,20 @@
-import { builtin } from "@/ast/context"
+import { builtin, field } from "@/ast/context"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
+import { ptr_field } from "../../types/state"
 import candidate from "./candidate"
 
 import type { Candidate as Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
+    if (in.source.direct) {
+        return candidate(field({
+            state: in.context,
+            target: in.source.target,
+            name: ptr_field.bytes
+        }))
+    }
+
     const value = builtin({
         state: in.context,
         name: ExpressionsBuiltinName.ConstCast,

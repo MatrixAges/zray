@@ -1,0 +1,29 @@
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    id: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { expressions, id } = in
+
+    if (
+        expressions.kinds[id] != ExpressionKind.Integer ||
+            !isUnsigned(expressions.types[id])
+    ) {
+        return null
+    }
+
+    return decodeU64({
+        lo: expressions.lhs[id],
+        hi: expressions.rhs[id]
+    })
+}

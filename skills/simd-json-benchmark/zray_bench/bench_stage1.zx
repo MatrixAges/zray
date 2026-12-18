@@ -1,0 +1,98 @@
+import json from "std:json"
+import clock from "std:time"
+
+import elapsedNs from "./elapsed_ns"
+import pickIters from "./pick_iters"
+
+import type { Output as Timing } from "./bench_tape"
+
+export type Input = string
+
+export type Output = {
+    utf8: Timing,
+    stage1: Timing
+}
+
+export default function (in: Input): Output {
+    const samples: u64[] = []
+
+    const utf8_warmup = runUtf8Batch(in, 500, 0)
+    const utf8_start = clock.monotonicNs()
+    const utf8_probe = json.validateUtf8(in.bytes)
+    const utf8_end = clock.monotonicNs()
+    const utf8_ns = elapsedNs({ start: utf8_start, end: utf8_end })
+    const utf8_iters = pickIters(utf8_ns)
+
+    const utf8 = loop({
+        samples,
+        iters: utf8_iters,
+        checksum: utf8_warmup +% (utf8_probe ? 1 : 0)
+    }, {
+        while: s => s.samples.length < 11,
+        next: s => {
+            const start = clock.monotonicNs()
+
+            const batch = runUtf8Batch(in, s.iters, s.checksum)
+
+            const end = clock.monotonicNs()
+            const per_iter = elapsedNs({ start, end }) / s.iters
+
+            s.checksum = batch
+            s.samples = s.samples.push(per_iter).value
+        }
+    })
+
+    const stage1_warmup = runStage1Batch(in, 50, 0)
+    const stage1_start = clock.monotonicNs()
+    const stage1_probe = json.scanStage1(in.bytes)
+    const stage1_end = clock.monotonicNs()
+    const stage1_ns = elapsedNs({ start: stage1_start, end: stage1_end })
+    const stage1_iters = pickIters(stage1_ns)
+
+    const stage1 = loop({
+        samples,
+        iters: stage1_iters,
+        checksum: stage1_warmup +% stage1_probe.count
+    }, {
+        while: s => s.samples.length < 11,
+        next: s => {
+            const start = clock.monotonicNs()
+
+            const batch = runStage1Batch(in, s.iters, s.checksum)
+
+            const end = clock.monotonicNs()
+            const per_iter = elapsedNs({ start, end }) / s.iters
+
+            s.checksum = batch
+            s.samples = s.samples.push(per_iter).value
+        }
+    })
+
+    return { utf8, stage1 }
+}
+
+function runUtf8Batch(text: string, iters: u64, checksum: u64): u64 {
+    return loop({ iter: 0, acc: checksum }, {
+        while: b => b.iter < iters,
+        next: b => {
+            const current = json.validateUtf8(text.bytes)
+
+            b.acc = b.acc +% (current ? 1 : 0)
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+}
+
+function runStage1Batch(text: string, iters: u64, checksum: u64): u64 {
+    return loop({ iter: 0, acc: checksum }, {
+        while: b => b.iter < iters,
+        next: b => {
+            const current = json.scanStage1(text.bytes)
+
+            b.acc = b.acc +% current.count
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+}

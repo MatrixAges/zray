@@ -1,7 +1,9 @@
 import integer from "std:integer"
 import simd from "std:simd"
 
+import appendIndexes from "./append_indexes"
 import checkUtf8 from "./check_utf8"
+import classify from "./classify"
 
 import type { Block, Checker } from "./check_utf8"
 
@@ -11,6 +13,21 @@ export type Output = {
     indexes: u32[],
     count: u64,
     status: u8
+}
+
+export type Blocks = {
+    pos: u64,
+    utf8: Checker,
+    utf8_pending: bool,
+    outside: u64,
+    escaped: u64,
+    base: u32,
+    pending: u64,
+    boundary: u64,
+    bad_bits: u64,
+    indexes: u32[],
+    slashes: u32[],
+    slash_word: u32
 }
 
 export default function (in: Input): Output {
@@ -23,7 +40,10 @@ export default function (in: Input): Output {
     }
 
     const len = integer.narrow(in.length)
-    const indexes: u32[] = Array.withCapacity(in.length + 68)
+    const slash_words = (in.length >> 11) + 1
+    const indexes: u32[] = Array.withCapacity(in.length + 68 + slash_words)
+    const slashes: u32[] = Array.withCapacity(slash_words)
+    const one: u32 = 1
     const base: u32 = 0
     const zero: Block = Vec.splat(0)
     const all: u64 = 18446744073709551615
@@ -38,116 +58,137 @@ export default function (in: Input): Output {
         incomplete: zero
     }
 
-    const limit = in.length -% 64
-
-    const state = loop({
+    const initial: Blocks = {
         pos: 0,
         base,
         utf8,
+        utf8_pending: false,
         pending: 0,
         escaped: 0,
         outside: all,
         boundary: 1,
-        bad: false,
-        indexes
-    }, {
-        while: s => in.length >= 64 && s.pos <= limit,
-        next: s => {
-            const a = simd.loadVec16(in, s.pos)
-            const b = simd.loadVec16(in, s.pos +% 16)
-            const c = simd.loadVec16(in, s.pos +% 32)
-            const d = simd.loadVec16(in, s.pos +% 48)
+        bad_bits: 0,
+        indexes,
+        slashes,
+        slash_word: 0
+    }
 
-            const slash = simd.boolMaskBulk64(
-                a.eq(backslash),
-                b.eq(backslash),
-                c.eq(backslash),
-                d.eq(backslash)
-            )
-            const quotes = simd.boolMaskBulk64(
-                a.eq(q),
-                b.eq(q),
-                c.eq(q),
-                d.eq(q)
-            )
-            const whitespace = simd.boolMaskBulk64(
-                space(a),
-                space(b),
-                space(c),
-                space(d)
-            )
-            const operators = simd.boolMaskBulk64(
-                op(a),
-                op(b),
-                op(c),
-                op(d)
-            )
-            const controls = simd.boolMaskBulk64(
-                a.lt(ctrl),
-                b.lt(ctrl),
-                c.lt(ctrl),
-                d.lt(ctrl)
-            )
+    if (in.length >= 64) {
+        const limit = in.length - 64
 
-            const possible = slash & ~s.escaped
-            const run = (((possible << 1) | odd) -% possible) ^ odd
-            const escaped = run ^ (slash | s.escaped)
-            const quote = quotes & ~escaped
-            const outside = simd.prefixXor64(quote) ^ s.outside
-            const end = operators | whitespace | quote
-            const starts = (end << 1) | s.boundary
-            const potential = operators | (starts & ~whitespace)
+        const blocks = loop(initial, {
+            while: s => s.pos <= limit,
+            next: s => {
+                const a = simd.loadVec16(in, s.pos)
+                const b = simd.loadVec16(in, s.pos + 16)
+                const c = simd.loadVec16(in, s.pos + 32)
+                const d = simd.loadVec16(in, s.pos + 48)
 
-            const bits = s.pending
-            const start: u32 = s.base -% 64
-            const added: u64 = bits.onesCount
-            const target_len = s.indexes.length +% added
+                const slash = simd.boolMaskBulk64(
+                    a.eq(backslash),
+                    b.eq(backslash),
+                    c.eq(backslash),
+                    d.eq(backslash)
+                )
+                const quotes = simd.boolMaskBulk64(
+                    a.eq(q),
+                    b.eq(q),
+                    c.eq(q),
+                    d.eq(q)
+                )
+                const ca = classify(a)
+                const cb = classify(b)
+                const cc = classify(c)
+                const cd = classify(d)
 
-            s.utf8 = checkUtf8({
-                state: s.utf8,
-                a,
-                b,
-                c,
-                d
-            })
-            s.pending = potential & (outside ^ quote)
-            s.bad = s.bad || (controls & ~outside).isNotZero
-            s.boundary = end >> 63
-            s.outside = 0 -% (outside >> 63)
-            s.escaped = (run & slash) >> 63
-            s.pos +%= 64
-            s.base +%= 64
+                const whitespace = simd.boolMaskBulk64(
+                    ca.space,
+                    cb.space,
+                    cc.space,
+                    cd.space
+                )
+                const operators = simd.boolMaskBulk64(
+                    ca.op,
+                    cb.op,
+                    cc.op,
+                    cd.op
+                )
 
-            s.indexes = loop({
-                bits,
-                indexes: s.indexes
-            }, {
-                while: w => w.bits.isNotZero,
-                next: w => {
-                    const b0 = w.bits
-                    const t0: u32 = b0.trailingZeros
-                    const i0 = w.indexes.appendAssumeCapacity(start +% t0)
+                const possible = slash & ~s.escaped
+                const run: u64 = match {
+                    slash.isZero => 0,
+                    _ => (((possible << 1) | odd) -% possible) ^ odd
+                }
 
-                    const b1 = b0 & (b0 -% 1)
-                    const t1: u32 = b1.trailingZeros
-                    const i1 = i0.appendAssumeCapacity(start +% t1)
+                const escaped = slash.isZero ? s.escaped : run ^ (slash | s.escaped)
+                const next_escaped: u64 = slash.isZero ? 0 : (run & slash) >> 63
 
-                    const b2 = b1 & (b1 -% 1)
-                    const t2: u32 = b2.trailingZeros
-                    const i2 = i1.appendAssumeCapacity(start +% t2)
+                const quote = quotes & ~escaped
+                const outside = simd.prefixXor64(quote) ^ s.outside
+                const end = operators | whitespace | quote
+                const starts = (end << 1) | s.boundary
+                const potential = operators | (starts & ~whitespace)
 
-                    const b3 = b2 & (b2 -% 1)
-                    const t3: u32 = b3.trailingZeros
+                const controls: u64 = match {
+                    outside != all => simd.boolMaskBulk64(
+                        a.lt(ctrl),
+                        b.lt(ctrl),
+                        c.lt(ctrl),
+                        d.lt(ctrl)
+                    ),
+                    _ => 0
+                }
 
-                    w.indexes = i2.appendAssumeCapacity(start +% t3)
-                    w.bits = b3 & (b3 -% 1)
-                },
-                return: w => w.indexes.assumeCapacitySlice(target_len)
-            })
-        },
-        return: s => s
-    })
+                const indexes = appendIndexes({
+                    indexes: s.indexes,
+                    bits: s.pending,
+                    start: s.base -% 64
+                })
 
+                if (((a | b) | (c | d)).reduceMax >= 128 || s.utf8_pending) {
+                    s.utf8 = checkUtf8({
+                        state: s.utf8,
+                        a,
+                        b,
+                        c,
+                        d
+                    })
+                    s.utf8_pending = s.utf8.incomplete.reduceMax.isNotZero
+                }
+
+                s.pending = potential & (outside ^ quote)
+                s.bad_bits = s.bad_bits | (controls & ~outside)
+                s.boundary = end >> 63
+                s.outside = 0 -% (outside >> 63)
+                s.escaped = next_escaped
+
+                const slash_bit: u32 = slash.isNotZero ? one << ((s.base >> 6) & 31) : 0
+                const next_slash_word = s.slash_word | slash_bit
+
+                if ((s.base & 1984) == 1984) {
+                    s.slashes = s.slashes.appendAssumeCapacity(next_slash_word)
+                    s.slash_word = 0
+                } else {
+                    s.slash_word = next_slash_word
+                }
+
+                s.pos += 64
+                s.base +%= 64
+                s.indexes = indexes
+            }
+        })
+
+        return finish(in, blocks, len)
+    }
+
+    return finish(in, initial, len)
+}
+
+function finish(raw: u8[], state: Blocks, len: u32): Output {
+    const odd: u64 = 12297829382473034410
+    const backslash: Block = Vec.splat(92)
+    const q: Block = Vec.splat(34)
+    const ctrl: Block = Vec.splat(32)
     const start: u32 = state.base -% 64
 
     const full = loop({
@@ -156,10 +197,10 @@ export default function (in: Input): Output {
     }, {
         while: w => w.bits.isNotZero,
         next: w => {
-            const bit: u32 = w.bits.trailingZeros
+            const offset: u32 = w.bits.trailingZeros
 
-            w.indexes = w.indexes.appendAssumeCapacity(start +% bit)
-            w.bits &= w.bits -% 1
+            w.indexes = w.indexes.appendAssumeCapacity(start +% offset)
+            w.bits = w.bits & (w.bits -% 1)
         },
         return: w => w.indexes
     })
@@ -167,18 +208,20 @@ export default function (in: Input): Output {
     const result = loop({
         pos: state.pos,
         indexes: full,
+        slashes: state.slashes,
+        slash_word: state.slash_word,
         utf8: state.utf8,
         outside: state.outside,
-        bad: state.bad
+        bad_bits: state.bad_bits
     }, {
-        while: s => s.pos < in.length,
+        while: s => s.pos < raw.length,
         next: s => {
-            const remaining = in.length -% s.pos
+            const remaining = raw.length -% s.pos
             const valid: u64 = (1 << remaining) -% 1
-            const a = simd.loadVec16Padded(in, s.pos)
-            const b = simd.loadVec16Padded(in, s.pos +% 16)
-            const c = simd.loadVec16Padded(in, s.pos +% 32)
-            const d = simd.loadVec16Padded(in, s.pos +% 48)
+            const a = simd.loadVec16Padded(raw, s.pos)
+            const b = simd.loadVec16Padded(raw, s.pos +% 16)
+            const c = simd.loadVec16Padded(raw, s.pos +% 32)
+            const d = simd.loadVec16Padded(raw, s.pos +% 48)
 
             const slash = simd.boolMaskBulk64(
                 a.eq(backslash),
@@ -192,17 +235,22 @@ export default function (in: Input): Output {
                 c.eq(q),
                 d.eq(q)
             )
+            const ca = classify(a)
+            const cb = classify(b)
+            const cc = classify(c)
+            const cd = classify(d)
+
             const whitespace = simd.boolMaskBulk64(
-                space(a),
-                space(b),
-                space(c),
-                space(d)
+                ca.space,
+                cb.space,
+                cc.space,
+                cd.space
             )
             const operators = simd.boolMaskBulk64(
-                op(a),
-                op(b),
-                op(c),
-                op(d)
+                ca.op,
+                cb.op,
+                cc.op,
+                cd.op
             )
             const controls = simd.boolMaskBulk64(
                 a.lt(ctrl),
@@ -212,8 +260,13 @@ export default function (in: Input): Output {
             )
 
             const possible = slash & ~state.escaped
-            const run = (((possible << 1) | odd) -% possible) ^ odd
-            const escaped = run ^ (slash | state.escaped)
+            const escaped = match {
+                slash.isZero => state.escaped,
+                _ => (((possible << 1) | odd) -% possible) ^ odd ^ (
+                    slash | state.escaped
+                )
+            }
+
             const quote = quotes & ~escaped
             const outside = simd.prefixXor64(quote) ^ s.outside
             const end = operators | whitespace | quote
@@ -221,16 +274,27 @@ export default function (in: Input): Output {
             const potential = operators | (starts & ~whitespace)
             const bits = potential & (outside ^ quote) & valid
 
-            s.utf8 = checkUtf8({
-                state: s.utf8,
-                a,
-                b,
-                c,
-                d
-            })
-            s.bad = s.bad || (controls & ~outside & valid).isNotZero
+            if (((a | b) | (c | d)).reduceMax >= 128 || state.utf8_pending) {
+                s.utf8 = checkUtf8({
+                    state: s.utf8,
+                    a,
+                    b,
+                    c,
+                    d
+                })
+            }
+
+            s.bad_bits = s.bad_bits | (controls & ~outside & valid)
             s.outside = 0 -% (outside >> 63)
-            s.pos = in.length
+
+            if ((slash & valid).isNotZero) {
+                const one: u32 = 1
+                const shift: u32 = (state.base >> 6) & 31
+
+                s.slash_word = s.slash_word | (one << shift)
+            }
+
+            s.pos = raw.length
 
             s.indexes = loop({
                 bits,
@@ -238,10 +302,10 @@ export default function (in: Input): Output {
             }, {
                 while: w => w.bits.isNotZero,
                 next: w => {
-                    const bit: u32 = w.bits.trailingZeros
+                    const offset: u32 = w.bits.trailingZeros
 
-                    w.indexes = w.indexes.appendAssumeCapacity(state.base +% bit)
-                    w.bits &= w.bits -% 1
+                    w.indexes = w.indexes.appendAssumeCapacity(state.base +% offset)
+                    w.bits = w.bits & (w.bits -% 1)
                 },
                 return: w => w.indexes
             })
@@ -249,10 +313,11 @@ export default function (in: Input): Output {
         return: s => s
     })
 
+    const slashes_done = result.slashes.appendAssumeCapacity(result.slash_word)
     const count = result.indexes.length
 
     const status: u8 = match {
-        result.bad => 1,
+        result.bad_bits.isNotZero => 1,
         count.isZero && result.outside.isNotZero => 2,
         (result.utf8.errors | result.utf8.incomplete).reduceOr.isNotZero => 3,
         result.outside.isZero => 4,
@@ -261,60 +326,11 @@ export default function (in: Input): Output {
 
     const first = result.indexes.appendAssumeCapacity(len)
     const second = first.appendAssumeCapacity(len)
+    const third = second.appendAssumeCapacity(0)
 
     return {
-        indexes: second.appendAssumeCapacity(0),
+        indexes: third.appendSliceAssumeCapacity(slashes_done),
         count,
         status
     }
-}
-
-function op(v: Block): Vec<bool, 16> {
-    const table: Block = [
-        255,
-        0,
-        44,
-        58,
-        0,
-        91,
-        93,
-        123,
-        125,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-    ]
-
-    const three: Block = Vec.splat(3)
-
-    return simd.tableLookup16(table, (v +% three) >> 4).eq(v)
-}
-
-function space(v: Block): Vec<bool, 16> {
-    const table: Block = [
-        32,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        9,
-        10,
-        0,
-        0,
-        13,
-        0,
-        0
-    ]
-
-    const low: Block = Vec.splat(15)
-
-    return simd.tableLookup16(table, v & low).eq(v)
 }

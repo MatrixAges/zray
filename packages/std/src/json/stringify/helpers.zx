@@ -16,41 +16,27 @@ export default function nextEscape(in: Input): Output {
     const quote: Vec<u8, 16> = Vec.splat(34)
     const slash: Vec<u8, 16> = Vec.splat(92)
 
-    const end = loop({ i: in.start, found: false }, {
+    const scan = loop({ i: in.start, found: false }, {
+        while: s => !s.found && s.i + 16 <= bytes.length,
+        next: s => {
+            const c = simd.loadVec16(bytes, s.i)
+            const mask = simd.boolMask16(c.lt(space) | c.eq(quote) | c.eq(slash))
+            const offset: u64 = mask.trailingZeros
+
+            s.i += mask.isZero ? 16 : offset
+            s.found = mask.isNotZero
+        },
+        return: s => s
+    })
+
+    const end = loop({ i: scan.i, found: scan.found }, {
         while: s => !s.found && s.i < bytes.length,
         next: s => {
-            if (bytes.length - s.i >= 16) {
-                const c = simd.loadVec16(bytes, s.i)
-                const lt_mask = c.lt(space)
-                const qt_mask = c.eq(quote)
-                const bs_mask = c.eq(slash)
+            const b = bytes[s.i]
+            const special = b < 32 || b == 34 || b == 92
 
-                const packed = simd.boolMaskBulk64(
-                    lt_mask,
-                    qt_mask,
-                    bs_mask,
-                    bs_mask
-                )
-                const mask: u64 = (packed | (packed >> 16) | (packed >> 32)) & 65535
-
-                if (mask.isZero) {
-                    s.i += 16
-                } else {
-                    const offset: u64 = mask.trailingZeros
-                    s.i += offset
-                    s.found = true
-                }
-            } else {
-                const b = bytes[s.i]
-
-                const special = b < 32 || b == 34 || b == 92
-
-                if (special) {
-                    s.found = true
-                } else {
-                    s.i += 1
-                }
-            }
+            s.i += special ? 0 : 1
+            s.found = special
         },
         return: s => s.i
     })

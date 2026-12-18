@@ -1,0 +1,21 @@
+import type { Branch, Cursor } from "./collect"
+
+export type Input = {
+    cursor: Cursor,
+    parent: Branch,
+    id: u32
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    return {
+        ...in.cursor,
+        parents: copy(in.cursor.parents).push(in.parent).value,
+        branch: {
+            id: in.id,
+            index: in.parent.index - 1,
+            tail: 0
+        }
+    }
+}

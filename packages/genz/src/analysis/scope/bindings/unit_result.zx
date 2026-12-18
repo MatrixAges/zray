@@ -1,0 +1,37 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { initialize, unit } from "@/ast/context"
+import { origin, publish } from "@/ast/rows"
+
+import type { Input as Scope } from "./model"
+import type { PreparedValue } from "./step_model"
+
+export type Input = Scope
+
+export type Output = PreparedValue
+
+export default function (in: Input): Output {
+    const row: u64 = in.result
+    const node = unit(initialize(origin(in.writer)))
+
+    requireAllocation(node.state.valid)
+
+    const published = publish([
+        in.writer,
+        {
+            expression: {
+                source: node.state.expressions,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    ])
+
+    return {
+        value: {
+            value: node.id,
+            type_id: in.expressions.types[row],
+            count: in.selection.symbols.length
+        }
+    }
+}

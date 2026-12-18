@@ -1,0 +1,36 @@
+export type Input = {
+    raw: u8[],
+    pos: u64,
+    limit: u64
+}
+
+export type Output = void
+
+export default function afterQuote(in: Input): Output {
+    const raw = in.raw
+    const pos = in.pos
+    const limit = in.limit
+
+    if (pos >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (pos >= limit || raw[pos] != 34) {
+        throw error.InvalidJson
+    }
+
+    const next = pos +% 1
+
+    const spaces: u64 = 4294977024
+
+    const end = loop(next, {
+        while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).isNotZero,
+        next: i => {
+            i +%= 1
+        }
+    })
+
+    if (end != limit) {
+        throw error.InvalidJson
+    }
+}

@@ -1,0 +1,87 @@
+import { Kind, row } from "../../type_table"
+
+import type { Tables } from "../../type_table"
+
+export type Input = {
+    tables: Tables,
+    type_id: u32,
+    is_iteration: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const limit: u64 = 64
+    const stack: u32[] = [in.type_id]
+
+    return loop({
+        stack,
+        visits: 0,
+        allocates: false
+    }, {
+        while: state =>
+            !state.allocates && state.stack.isNotEmpty && state.visits < limit,
+        next: state => {
+            const target = row({
+                tables: in.tables,
+                id: state.stack[state.stack.length - 1]
+            })
+
+            state.stack = state.stack.pop().value
+            state.visits += 1
+
+            const kind = target.kind
+
+            if (kind == Kind.Object || kind == Kind.Tuple) {
+                const count: u64 = target.second
+
+                if (count + state.stack.length + state.visits > limit) {
+                    state.allocates = true
+                } else {
+                    const table = target.delta ? in.tables.delta : in.tables.base
+                    const first: u64 = target.first
+
+                    const members = match kind {
+                        Kind.Object => table.field_types,
+                        _ => table.children
+                    }
+
+                    state.stack = loop({
+                        stack: state.stack,
+                        index: 0
+                    }, {
+                        while: child => child.index < count,
+                        next: child => {
+                            const id = members[first + child.index]
+
+                            child.stack = child.stack.push(id).value
+                            child.index += 1
+                        },
+                        return: child => child.stack
+                    })
+                }
+            } else if (kind == Kind.List || kind == Kind.Optional) {
+                if (kind == Kind.List) {
+                    state.allocates = in.is_iteration || row({
+                        tables: in.tables,
+                        id: target.first
+                    }).kind == Kind.List
+                }
+
+                if (!state.allocates) {
+                    state.stack = state.stack.push(target.first).value
+                }
+            } else {
+                state.allocates = match kind {
+                    Kind.Scalar => false,
+                    Kind.Enumeration => false,
+                    Kind.ErrorSet => false,
+                    Kind.Vector => false,
+                    Kind.NativeReference => false,
+                    _ => true
+                }
+            }
+        },
+        return: state => state.allocates || state.stack.isNotEmpty
+    })
+}

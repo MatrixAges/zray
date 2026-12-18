@@ -10,6 +10,8 @@ export default function (in: Input): Output {
             names: in,
             min_len: 0,
             max_len: 0,
+            single: [],
+            first_bytes: [],
             buckets: []
         }
     }
@@ -68,7 +70,16 @@ export default function (in: Input): Output {
         return: s => s.sorted
     })
 
-    const result = loop({ start: 0, length: bounds.min, buckets }, {
+    const single: u64[] = Array.withCapacity(size)
+    const first_bytes: u8[] = Array.withCapacity(size)
+
+    const result = loop({
+        start: 0,
+        length: bounds.min,
+        buckets,
+        single,
+        first_bytes
+    }, {
         while: s => s.length <= bounds.max,
         next: s => {
             const end = loop(s.start, {
@@ -81,6 +92,15 @@ export default function (in: Input): Output {
             const entries = indices.slice(s.start, end)
             const disc = discriminator(in, entries, s.length)
 
+            const tag = match {
+                entries.isSingle => entries[0],
+                entries.length.isZero => in.length,
+                _ => in.length + 1
+            }
+            const byte: u8 = tag < in.length && s.length.isNotZero ? in[tag].bytes[0] : 0
+
+            s.single = s.single.appendAssumeCapacity(tag)
+            s.first_bytes = s.first_bytes.appendAssumeCapacity(byte)
             s.buckets = s.buckets.appendAssumeCapacity({
                 length: s.length,
                 disc,
@@ -96,6 +116,8 @@ export default function (in: Input): Output {
         names: in,
         min_len: bounds.min,
         max_len: bounds.max,
+        single: result.single,
+        first_bytes: result.first_bytes,
         buckets: result.buckets
     }
 }

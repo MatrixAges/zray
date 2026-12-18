@@ -27,22 +27,41 @@ export default function validateUtf8(in: Input): Output {
     const len = in.length
 
     if (len >= 64) {
-        const limit = len -% 64
+        const limit = len - 64
 
         return loop({
             pos: 0,
-            checker: initial
+            checker: initial,
+            pending: false
         }, {
             while: s => s.pos <= limit,
             next: s => {
-                s.checker = checkUtf8({
-                    state: s.checker,
-                    a: simd.loadVec16(in, s.pos),
-                    b: simd.loadVec16(in, s.pos +% 16),
-                    c: simd.loadVec16(in, s.pos +% 32),
-                    d: simd.loadVec16(in, s.pos +% 48)
-                })
-                s.pos +%= 64
+                const a = simd.loadVec16(in, s.pos)
+                const b = simd.loadVec16(in, s.pos + 16)
+                const c = simd.loadVec16(in, s.pos + 32)
+                const d = simd.loadVec16(in, s.pos + 48)
+
+                if (((a | b) | (c | d)).reduceMax < 128) {
+                    if (s.pending) {
+                        s.checker = {
+                            errors: s.checker.errors | s.checker.incomplete,
+                            previous: d,
+                            incomplete: zero
+                        }
+                        s.pending = false
+                    }
+                } else {
+                    s.checker = checkUtf8({
+                        state: s.checker,
+                        a,
+                        b,
+                        c,
+                        d
+                    })
+                    s.pending = s.checker.incomplete.reduceMax.isNotZero
+                }
+
+                s.pos += 64
             },
             return: s => finish(s.checker, in, s.pos)
         })
@@ -53,12 +72,21 @@ export default function validateUtf8(in: Input): Output {
 
 function finish(state: Checker, text: u8[], pos: u64): bool {
     if (pos < text.length) {
+        const a = simd.loadVec16Padded(text, pos)
+        const b = simd.loadVec16Padded(text, pos +% 16)
+        const c = simd.loadVec16Padded(text, pos +% 32)
+        const d = simd.loadVec16Padded(text, pos +% 48)
+
+        if (((a | b) | (c | d)).reduceMax < 128) {
+            return (state.errors | state.incomplete).reduceOr.isZero
+        }
+
         const tail = checkUtf8({
             state,
-            a: simd.loadVec16Padded(text, pos),
-            b: simd.loadVec16Padded(text, pos +% 16),
-            c: simd.loadVec16Padded(text, pos +% 32),
-            d: simd.loadVec16Padded(text, pos +% 48)
+            a,
+            b,
+            c,
+            d
         })
 
         return (tail.errors | tail.incomplete).reduceOr.isZero

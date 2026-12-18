@@ -1,0 +1,61 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Branch, Cursor } from "./collect"
+import type { Change } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    change: Change
+}
+
+export type Output = {
+    branch: Branch,
+    change: Change,
+    condition?: u32,
+    subject?: u32,
+    scope?: u32,
+    nested?: u32,
+    write: bool
+}
+
+export default function (in: Input): Output {
+    const { change, cursor } = in
+
+    const branch: Branch = match {
+        cursor.branch.isNotNull => cursor.branch,
+        _ => {
+            id: cursor.selection.values[cursor.remaining - 1],
+            index: change.branches.length - 1,
+            tail: 0
+        }
+    }
+
+    const table = cursor.source.expressions
+    const id = branch.id
+
+    const subject: u32? = match {
+        table.kinds[id] == ExpressionKind.Match && branch.subject.isNull =>
+            decodeOptional(table.extra[table.lhs[id]]),
+        _ => null
+    }
+
+    const arm = change.branches[branch.index]
+
+    return {
+        branch: {
+            ...branch,
+            sibling: arm.sibling
+        },
+        subject,
+        scope: arm.scope,
+        nested: arm.nested,
+        change: {
+            ...change,
+            field: arm.field ?? change.field,
+            value: arm.value ?? change.value
+        },
+        condition: arm.condition,
+        write: arm.value.isNotNull
+    }
+}

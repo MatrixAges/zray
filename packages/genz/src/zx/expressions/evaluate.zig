@@ -173,7 +173,7 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
     }
 
     if (op.child) |child| {
-        const eligible = guard.step_scope == .Ordinary and guard.fields == null and guard.param_kind == .State and self.iteration_value == null and self.loop_fields == null and child.id == guard.body_id and self.program.expressions.kinds[@intCast(child.id)] == .Scope;
+        const eligible = guard.step_scope == .Ordinary and guard.fields == null and guard.param_kind != .Deep and self.iteration_value == null and self.loop_fields == null and child.id == guard.body_id and self.program.expressions.kinds[@intCast(child.id)] == .Scope;
         const prev_sym = self.loop_state_symbol;
         const prev_ip = self.loop_state_in_place;
         const prev_sa = self.string_appends;
@@ -213,7 +213,7 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
     return .{ .reply = reply, .string_append_used = if (guard.string_appends) |*s| s.used else false };
 }
 
-fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype, sort_worker: ?*Lower, active: ?*Iteration, guard: anytype, incoming_loop: ?u32, loop_guard: ?*Iteration.LoopGuard) Lower.Error!entry.ValueOutput {
+fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype, sort_worker: ?*Lower, active: ?*Iteration, guard: anytype, loop_guard: ?*Iteration.LoopGuard) Lower.Error!entry.ValueOutput {
     const Req = zx.facade.DerefOne(entry.Input);
     const Resume = zx.facade.DerefOptionalField(Req, "resume");
     const Receipt = zx.facade.DerefField(Resume, "receipt");
@@ -235,12 +235,11 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
         receipts[slot] = empty_receipt;
 
         if (outcome.work) |work| {
-            const fwd = outcome.forward_loop_state orelse false;
+            const prev_loop_sym = self.loop_state_symbol;
 
-            if (fwd) self.loop_state_symbol = incoming_loop;
+            if (outcome.forward_loop_state) |sym| self.loop_state_symbol = sym;
 
-            defer if (fwd) { self.loop_state_symbol = null; };
-
+            defer self.loop_state_symbol = prev_loop_sym;
             receipts[slot] = try @import("requests.zig").resolve(self, allocator, work, Receipt);
         } else if (outcome.action) |act| switch (act) {
             .Continue => action_reply = .Continue,
@@ -619,7 +618,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
         defer if (is_loop) loop_guard.deinit();
 
-        const output = try runResume(entry, self, allocator, &input, &state_view, &stack_view, &regular_cache, if (mode.transform) |t| t.worker else null, active, &scope_guard, incoming_loop, if (is_loop) &loop_guard else null);
+        const output = try runResume(entry, self, allocator, &input, &state_view, &stack_view, &regular_cache, if (mode.transform) |t| t.worker else null, active, &scope_guard, if (is_loop) &loop_guard else null);
 
         self.uses_context = self.uses_context or output.uses_context;
         self.uses_io = self.uses_io or output.uses_io;

@@ -1,0 +1,30 @@
+import integers from "std:integer"
+
+import { publishBasic } from "@/ast/statements/publish"
+
+import { word_radix } from "../../node_headers/block"
+import branch from "../../statements/basic/branch"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    condition: u32,
+    yes: u64,
+    no: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return publishBasic([
+        in.writer,
+        branch({
+            condition: in.condition,
+            yes_start: integers.narrow(in.yes / word_radix),
+            yes_count: integers.narrow(in.yes % word_radix),
+            no_start: integers.narrow(in.no / word_radix),
+            no_count: integers.narrow(in.no % word_radix)
+        })
+    ])
+}

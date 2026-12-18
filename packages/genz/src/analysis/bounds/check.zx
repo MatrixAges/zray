@@ -1,14 +1,21 @@
+import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeU64 from "core/expression_table/decode/u64"
 import {
     BinaryOperator,
     ExpressionKind
 } from "core/expression_table/kinds"
 
 import resolveKey from "./key"
+import literal from "./literal"
+import minimum from "./minimum"
 import { FactKind } from "./model"
+import offset from "./offset"
 import sameKey from "./same_key"
+import sliceOrder from "./slice_order"
+import source from "./source"
+import staticLength from "./static_length"
 import isUnsigned from "./unsigned"
+import staticUpperBound from "./upper_bound"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Alias, Fact, PathKey } from "./model"
@@ -20,119 +27,282 @@ export type Input = {
     id: u64
 }
 
+export type Access = {
+    target: PathKey,
+    needed: u64
+}
+
 export type Output = bool
 
 export default function (in: Input): Output {
     const { expressions, aliases, facts, id } = in
 
-    const target_id = expressions.lhs[id]
-    const idx_id = expressions.rhs[id]
-    const target: u64 = target_id
-    const idx: u64 = idx_id
+    const slice = expressions.kinds[id] == ExpressionKind.ListOperation
+    const vector = expressions.kinds[id] == ExpressionKind.Call
+    const first: u64 = expressions.lhs[id]
+    const indirect = vector || slice
+    const operand = indirect ? expressions.extra[first + 1] : expressions.lhs[id]
 
-    const has_const_idx = expressions.kinds[idx] == ExpressionKind.Integer
+    const pair = expressions.kinds[operand] == ExpressionKind.Tuple &&
+        expressions.rhs[operand] == 2
 
-    const const_idx: u64 = match {
-        has_const_idx => decodeU64({
-            lo: expressions.lhs[idx],
-            hi: expressions.rhs[idx]
-        }),
-        _ => 0
+    if (vector && !pair) {
+        return false
     }
 
-    if (expressions.kinds[target] == ExpressionKind.List) {
-        return has_const_idx && const_idx < expressions.rhs[target]
+    const items: u64 = expressions.lhs[operand]
+    const target_id = vector ? expressions.extra[items] : operand
+
+    const idx_id = match {
+        vector => expressions.extra[items + 1],
+        slice => expressions.extra[first + 3],
+        _ => expressions.rhs[id]
     }
 
-    const target_key = resolveKey({
+    if (!isUnsigned(expressions.types[idx_id])) {
+        return false
+    }
+
+    const target = source({
         expressions,
         aliases,
         id: target_id
     })
 
-    if (!target_key.valid) {
+    const length = staticLength({
+        expressions,
+        id: target.value
+    })
+
+    const target_key = target.key
+
+    if (!target_key.valid && length.isNull) {
         return false
     }
 
-    const idx_unsigned = isUnsigned(expressions.types[idx])
+    const index = source({
+        expressions,
+        aliases,
+        id: idx_id
+    })
 
-    const idx_key = match {
-        idx_unsigned => resolveKey({
+    const idx: u64 = index.value
+
+    const add = offset({
+        expressions,
+        subtract: false,
+        id: index.value
+    })
+
+    const sub = offset({
+        expressions,
+        subtract: true,
+        id: index.value
+    })
+
+    const previous = expressions.kinds[id] == ExpressionKind.Index &&
+        sub.isNotNull && sub.amount == 1
+
+    const parent = sub.isNotNull && previous && minimum({
+        facts,
+        key: resolveKey({
             expressions,
             aliases,
-            id: idx_id
+            id: sub.base
         }),
-        _ => {
-            valid: false,
-            symbol: 0,
-            field_depth: 0,
-            field0: 0,
-            field1: 0
+        length: false,
+        amount: 1
+    })
+
+    const idx_key = match {
+        add.isNotNull => resolveKey({
+            expressions,
+            aliases,
+            id: add.base
+        }),
+        sub.isNotNull && parent => resolveKey({
+            expressions,
+            aliases,
+            id: sub.base
+        }),
+        _ => index.key
+    }
+
+    const amount: u64 = add.isNotNull ? add.amount : 0
+
+    if (slice) {
+        if (!sliceOrder({
+            expressions,
+            aliases,
+            facts,
+            start: expressions.extra[first + 2],
+            end: index.value,
+            base: idx_key,
+            amount
+        })) {
+            return false
+        }
+
+        if (expressions.kinds[idx] == ExpressionKind.Length && sameKey({
+            a: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[idx]
+            }),
+            b: target_key
+        })) {
+            return true
         }
     }
 
-    const zero_index = has_const_idx && const_idx.isZero
-    const len_minus_one = resolveLenMinusOne(expressions, aliases, idx)
+    const width: u64 = match {
+        slice => 0,
+        vector => 16,
+        _ => 1
+    }
 
-    return loop({
-        facts,
-        target_key,
-        idx_key,
-        has_const_idx,
-        const_idx,
-        zero_index,
-        len_minus_one,
+    if (amount > max_u64 - width) {
+        return false
+    }
+
+    const needed: u64 = parent ? 0 : amount + width
+    const tail = resolveLenMinusOne(expressions, aliases, idx)
+
+    const zero = literal({
+        expressions,
+        id: idx
+    })
+
+    const at_zero = zero.isNotNull && zero.isZero
+
+    if (slice && at_zero) {
+        return true
+    }
+
+    const edge = at_zero || sameKey({
+        a: tail,
+        b: target_key
+    })
+
+    const can_match_direct = (parent || add.isNotNull) && index.key.valid
+
+    const result = loop({
         index: facts.length,
+        length: length.orZero,
+        limit: max_u64,
+        bounded: false,
         proven: false
     }, {
         while: s => !s.proven && s.index.isPositive,
         next: s => {
             s.index -= 1
-            const fact = s.facts[s.index]
+            const fact = facts[s.index]
 
-            const arr_match = sameKey({
-                a: fact.arr,
-                b: s.target_key
-            })
-
-            const idx_match = sameKey({
+            const direct = can_match_direct && sameKey({
                 a: fact.idx,
-                b: s.idx_key
+                b: index.key
             })
 
-            const tail_match = sameKey({
-                a: s.len_minus_one,
-                b: s.target_key
-            })
+            const required: u64 = direct ? width : needed
 
-            const hit_upper =
-                fact.kind == FactKind.UpperBound && arr_match && idx_match
+            if (
+                fact.kind == FactKind.StaticLength || fact.kind == FactKind.NonEmpty
+            ) {
+                if (sameKey({
+                    a: fact.arr,
+                    b: target_key
+                })) {
+                    if (fact.kind == FactKind.StaticLength) {
+                        s.length = fact.len
+                    } else {
+                        s.proven = !vector && !slice && edge
+                    }
+                }
+            } else if (direct || sameKey({
+                a: fact.idx,
+                b: idx_key
+            })) {
+                if (fact.kind == FactKind.LessConst) {
+                    s.bounded = true
 
-            const tail_or_zero = s.zero_index || tail_match
+                    const limit: u64 = match {
+                        parent && !direct && fact.len.isPositive => fact.len - 1,
+                        _ => fact.len
+                    }
 
-            const hit_non_empty =
-                fact.kind == FactKind.NonEmpty && arr_match && tail_or_zero
+                    if (limit < s.limit) {
+                        s.limit = limit
+                    }
+                } else if (target_key.valid) {
+                    if (
+                        fact.kind == FactKind.UpperBound ||
+                            fact.kind == FactKind.LessEqLen
+                    ) {
+                        s.proven = fact.len >= required && sameKey({
+                            a: fact.arr,
+                            b: target_key
+                        })
+                    } else if (fact.kind == FactKind.LessVar) {
+                        s.proven = withinLength(facts, fact, {
+                            target: target_key,
+                            needed: required
+                        })
+                    }
+                }
+            }
+        }
+    })
 
-            const is_static = fact.kind == FactKind.StaticLength
+    if (result.proven || result.length.isZero) {
+        return result.proven
+    }
 
-            const hit_static = (
-                - is_static
-                - and arr_match
-                - and s.has_const_idx
-                - and s.const_idx < fact.len
-            )
+    const bounded = result.bounded && result.limit.isPositive
 
-            const hit = (
-                - hit_upper
-                - or hit_non_empty
-                - or hit_static
-            )
+    if (bounded && amount + width <= result.length) {
+        if (result.limit - 1 <= result.length - (amount + width)) {
+            return true
+        }
+    }
 
-            if (hit) {
-                s.proven = true
+    const upper = staticUpperBound({
+        expressions,
+        aliases,
+        root: index.value
+    })
+
+    return upper.isNotNull && width <= result.length && upper <= result.length - width
+}
+
+function withinLength(facts: Fact[], via: Fact, access: Access): bool {
+    const limit = via.arr
+    const target = access.target
+    const needed: u64 = access.needed > via.len ? access.needed - via.len : 0
+
+    return loop({
+        index: facts.length,
+        found: false
+    }, {
+        while: s => !s.found && s.index.isPositive,
+        next: s => {
+            s.index -= 1
+            const fact = facts[s.index]
+            const bound =
+                fact.kind == FactKind.LessEqLen || fact.kind == FactKind.UpperBound
+
+            if (bound && fact.len >= needed) {
+                const matches = sameKey({
+                    a: fact.idx,
+                    b: limit
+                })
+
+                s.found = matches && sameKey({
+                    a: fact.arr,
+                    b: target
+                })
             }
         },
-        return: s => s.proven
+        return: s => s.found
     })
 }
 
@@ -167,12 +337,12 @@ function resolveLenMinusOne(
         return invalid
     }
 
-    if (
-        decodeU64({
-            lo: expressions.lhs[rhs_id],
-            hi: expressions.rhs[rhs_id]
-        }) != 1
-    ) {
+    const amount = literal({
+        expressions,
+        id: rhs_id
+    })
+
+    if (amount.isNull || amount != 1) {
         return invalid
     }
 

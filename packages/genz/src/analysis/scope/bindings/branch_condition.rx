@@ -1,0 +1,43 @@
+<Module>
+    <Type from="branch_step" as="Step" />
+    <Type from="../../expressions/evaluate/binary/model" as="Binary" />
+    <Type from="core/expression_table/kinds" as="IR" />
+
+    <Args
+        in={Binary.Input.Pick(
+            "frame",
+            "writer",
+            "types",
+            "expressions"
+        ) & {
+            step: Step.Output,
+            value: u32
+        }}
+        out={u32}
+    />
+
+    <If on={$in.step.branch.subject.isNotNull && $in.step.condition.isNotNull}>
+        <Call
+            module="../../expressions/evaluate/binary/resolved"
+            in={{
+                source: {
+                    ...$in.pick(
+                        "frame",
+                        "writer",
+                        "types",
+                        "expressions"
+                    ),
+                    operator: IR.BinaryOperator.Equal,
+                    left_ir: $in.step.branch.subject.id,
+                    right_ir: $in.step.condition
+                },
+                left: $in.step.branch.subject.root,
+                right: $in.value
+            }}
+        />
+
+        <Return value={$ctx.resolved} />
+    </If>
+
+    <Return value={$in.value} />
+</Module>

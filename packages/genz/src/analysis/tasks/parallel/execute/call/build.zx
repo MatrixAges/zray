@@ -46,6 +46,9 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const bounds = eval.projection.proven_bounds
+    const proven_bound = expr_id.isNotNull && expr_id < bounds.length && bounds[expr_id]
+
     const pointer: bool? = match {
         in.use_override => in.override_pointer,
         _ => call.pointer
@@ -98,6 +101,9 @@ export default function (in: Input): Output {
         ),
         operation: call.operation,
         expression: expr_id,
+        proven_bound,
+        native_names: eval.native_names,
+        shared: eval.conversion.shared,
         local: call.local,
         element_storage: eval.projection.element_storage,
         unboxed: eval.projection.unboxed,

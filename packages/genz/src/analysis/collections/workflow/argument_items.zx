@@ -1,3 +1,6 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
 import { selected } from "../../state/list"
 import boundItems from "../../state/list/emit/bound_items"
 
@@ -8,25 +11,40 @@ export type Input = Request.Pick("ast", "expression_types") & {
     value: u32
 }
 
-export type Output = u32
+export type Output = {
+    value: u32,
+    vec_lanes: u32
+}
 
 export default function (in: Input): Output {
     const { ast, expression_types, origin, value } = in
 
     const type_id: u64 = expression_types[origin]
 
+    const types = ast.elements.types
+
+    if (kind(types.kinds[type_id]) == Kind.Vector) {
+        return {
+            value,
+            vec_lanes: types.second[type_id]
+        }
+    }
+
     const represented = match {
         ast.elements.active => selected({
             active: true,
             chosen: ast.elements.selected[type_id],
-            kind: ast.elements.types.kinds[type_id]
+            kind: types.kinds[type_id]
         }),
         _ => false
     }
 
-    return boundItems({
-        writer: ast.writer,
-        value,
-        represented
-    })
+    return {
+        value: boundItems({
+            writer: ast.writer,
+            value,
+            represented
+        }),
+        vec_lanes: 0
+    }
 }

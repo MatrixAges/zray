@@ -1,0 +1,111 @@
+import floats from "std:float"
+
+import { decimalPower, eiselLemire, parseTapeNumber, scanDigits } from "../number"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    limit: u64,
+    byte: u8
+}
+
+export type Output = {
+    tag: u64,
+    bits: u64
+}
+
+export default function readNumber(in: Input): Output {
+    const raw = in.raw
+    const start = in.start
+    const limit = in.limit
+    const byte = in.byte
+
+    const negative = byte == '-'
+    const first = negative ? start + 1 : start
+
+    if (first >= limit) {
+        throw error.InvalidJson
+    }
+
+    const digit: u64 = (negative ? raw[first] : byte) -% 48
+    const second = first + 1
+
+    if (digit > 9) {
+        throw error.InvalidJson
+    }
+
+    if (digit.isZero && second < limit) {
+        if (raw[second] -% 48 <= 9) {
+            throw error.InvalidJson
+        }
+    }
+
+    const digits = scanDigits({
+        raw,
+        second,
+        limit,
+        digit
+    })
+
+    const dot = digits.fraction.isNotZero
+    const length = digits.pos -% first -% (dot ? 1 : 0)
+    const n = digits.value
+    const valid_end = digits.pos == limit || isSpaceAt(raw, digits.pos)
+
+    if (!valid_end || length > 18) {
+        const number = parseTapeNumber({ raw, start, limit })
+
+        const tag: u64 = match number.kind {
+            0 => 'l',
+            1 => 'u',
+            _ => 'd'
+        }
+
+        return { tag, bits: number.bits }
+    }
+
+    const floating = dot || (negative && n.isZero)
+
+    if (floating) {
+        const places = dot ? digits.pos -% digits.fraction : 0
+
+        if (n > 9007199254740991) {
+            const sign: u64 = negative ? 9223372036854775808 : 0
+            const converted = eiselLemire(n, 342 -% places, sign)
+
+            if (!converted.isNull) {
+                return { tag: 'd', bits: converted.bits }
+            }
+
+            const parsed = floats.parse64(raw.slice(start, digits.pos))
+
+            if (parsed.isNull || !parsed.isFinite) {
+                throw error.InvalidJson
+            }
+
+            return { tag: 'd', bits: parsed.bits }
+        }
+
+        if (places >= 23) {
+            throw error.InvalidJson
+        }
+
+        const scaled = n.toF64 / decimalPower(places)
+        const value = negative ? -scaled : scaled
+
+        return { tag: 'd', bits: value.bits }
+    }
+
+    return { tag: 'l', bits: negative ? 0 -% n : n }
+}
+
+function isSpaceAt(raw: u8[], pos: u64): bool {
+    if (pos >= raw.length) {
+        return false
+    }
+
+    const byte = raw[pos]
+    const spaces: u64 = 4294977024
+
+    return byte <= 32 && ((spaces >> byte) & 1).isNotZero
+}

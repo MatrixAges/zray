@@ -1,4 +1,15 @@
-import { kind_vector } from "core/type_table/const"
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_list,
+    kind_native_reference,
+    kind_object,
+    kind_optional,
+    kind_scalar,
+    kind_tuple,
+    kind_vector,
+    scalar_string
+} from "core/type_table/const"
 
 import type { Table } from "core/type_table/model"
 
@@ -7,30 +18,89 @@ export type Input = {
     id: u32
 }
 
-export type Output = bool
+export type Output = {
+    supported: bool,
+    value_only: bool
+}
 
 export default function (in: Input): Output {
-    const base = loop({
-        types: in.types,
-        id: in.id
+    const types = in.types
+
+    const root = loop({
+        id: in.id,
+        value_only: true
     }, {
-        while: current =>
-            current.types.kinds[current.id] == 2 ||
-            current.types.kinds[current.id] == 3,
-        next: current =>
-            { current.id = current.types.first[current.id] }
+        while: state =>
+            types.kinds[state.id] == kind_optional ||
+            types.kinds[state.id] == kind_list,
+        next: state => {
+            state.value_only = state.value_only && types.kinds[state.id] != kind_list
+            state.id = types.first[state.id]
+        }
     })
 
-    const kind = in.types.kinds[base.id]
+    const kind = types.kinds[root.id]
+    const object = kind == kind_object
 
-    return (
-        match kind {
-            0 => true,
-            5 => true,
-            7 => true,
-            8 => true,
-            kind_vector => true,
-            _ => false
+    if (!object && kind != kind_tuple) {
+        const result = leaf(types, root.id)
+
+        return {
+            supported: kind == kind_native_reference || result.supported,
+            value_only: root.value_only && result.value_only
         }
-    )
+    }
+
+    const first: u64 = types.first[root.id]
+    const count: u64 = types.second[root.id]
+    const end = first + count
+
+    return loop({
+        position: first,
+        supported: true,
+        value_only: root.value_only
+    }, {
+        while: state => state.supported && state.position < end,
+        next: state => {
+            const id = match {
+                object => types.field_types[state.position],
+                _ => types.children[state.position]
+            }
+
+            const base = loop({ id }, {
+                while: current => types.kinds[current.id] == kind_optional,
+                next: current => { current.id = types.first[current.id] },
+                return: current => current.id
+            })
+
+            const member = leaf(types, base)
+
+            state.supported = member.supported
+            state.value_only = state.value_only && member.value_only
+            state.position += 1
+        },
+        return: state => ({
+            supported: state.supported,
+            value_only: state.value_only
+        })
+    })
+}
+
+function leaf(types: Table, id: u32): Output {
+    const kind = types.kinds[id]
+
+    const supported = match kind {
+        kind_scalar => true,
+        kind_vector => true,
+        kind_enumeration => true,
+        kind_error_set => true,
+        _ => false
+    }
+
+    return {
+        supported,
+        value_only: supported && (
+            kind != kind_scalar || types.first[id] != scalar_string
+        )
+    }
 }

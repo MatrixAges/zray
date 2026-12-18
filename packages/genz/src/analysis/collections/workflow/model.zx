@@ -6,7 +6,7 @@ import type { Sequence } from "../../node_headers/block/sequence"
 import type { Source as ConversionSource } from "../../state/conversion/prepare/model"
 import type { Source as ElementStorage } from "../../state/elements"
 import type { Preparation } from "../result/model"
-import type { CollectionRows } from "./row_shape"
+import type { ArgumentRows, CollectionRows } from "./row_shape"
 
 export { CollectionKind } from "core/expression_table/kinds"
 
@@ -39,6 +39,7 @@ export type Input = {
     represented: bool,
     kind: CollectionKind,
     target: u32,
+    proven: bool,
     store_backed: bool[],
     source_type: u32,
     expression_types: u32[],
@@ -74,11 +75,7 @@ export type TargetRequest = {
     evaluated: u32
 }
 
-export type Arguments = Spans & {
-    first: u32,
-    second: u32,
-    third: u32
-}
+export type Arguments = Spans & ArgumentRows
 
 export type Argument = Spans & {
     ast: Ast,

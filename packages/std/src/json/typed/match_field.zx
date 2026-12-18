@@ -11,43 +11,64 @@ export default function (in: Input): Output {
     const key = in.key.bytes
     const len = key.length
 
-    const outside = len < matcher.min_len || len > matcher.max_len
-
-    if (outside || matcher.buckets.length.isZero) {
+    if (len < matcher.min_len || len > matcher.max_len) {
         return null
     }
 
-    const bucket = matcher.buckets[len - matcher.min_len]
+    const bucket_idx = len - matcher.min_len
+    const size = matcher.single.length
+    const aligned = size == matcher.first_bytes.length && size == matcher.buckets.length
+
+    if (bucket_idx >= size || !aligned) {
+        return null
+    }
+
+    const tag = matcher.single[bucket_idx]
+
+    if (tag < matcher.names.length) {
+        if (len.isPositive && key[0] != matcher.first_bytes[bucket_idx]) {
+            return null
+        }
+
+        return bytes.equals(key, matcher.names[tag].bytes) ? tag : null
+    }
+
+    if (tag == matcher.names.length) {
+        return null
+    }
+
+    const bucket = matcher.buckets[bucket_idx]
     const indices = bucket.indices
 
-    if (indices.length.isZero) {
-        return null
-    }
-
-    const index = indices[0]
-
     if (len.isZero) {
-        return index
+        return indices.first
     }
 
-    if (indices.isSingle) {
-        return bytes.equals(key, matcher.names[index].bytes) ? index : null
+    if (bucket.disc >= len) {
+        return null
     }
 
     const byte = key[bucket.disc]
 
-    const result = loop({ i: 0, found: false }, {
-        while: s => s.i < indices.length && !s.found,
+    const result = loop({ i: 0, hit: matcher.names.length }, {
+        while: s => s.i < indices.length && s.hit == matcher.names.length,
         next: s => {
-            const name = matcher.names[indices[s.i]].bytes
+            const index = indices[s.i]
 
-            if (name[bucket.disc] == byte && bytes.equals(key, name)) {
-                s.found = true
+            if (index >= matcher.names.length) {
+                s.i = indices.length
             } else {
-                s.i += 1
+                const name = matcher.names[index].bytes
+                const valid = bucket.disc < name.length && name[bucket.disc] == byte
+
+                if (valid && bytes.equals(key, name)) {
+                    s.hit = index
+                } else {
+                    s.i += 1
+                }
             }
         }
     })
 
-    return result.found ? indices[result.i] : null
+    return result.hit < matcher.names.length ? result.hit : null
 }

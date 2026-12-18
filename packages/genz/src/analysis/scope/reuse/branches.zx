@@ -1,0 +1,70 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import available from "./available"
+
+import type { Arm, Change, Environment } from "./model"
+
+export type Input = {
+    matching: Environment,
+    id: u32,
+    in_place_state?: u32
+}
+
+export type Position = {
+    id: u32,
+    count: u64,
+    index: u64,
+    sibling?: u64
+}
+
+export type Frame = Position & {
+    condition?: u32,
+    nested: u32
+}
+
+export type Scan = Position & {
+    matching: Environment,
+    parents: Frame[],
+    previous?: u32,
+    change?: Change,
+    arms: Arm[],
+    running: bool
+}
+
+export type Output = Scan?
+
+export default function (in: Input): Output {
+    const { matching, id, in_place_state } = in
+
+    const table = matching.expressions
+    const kind = table.kinds[id]
+
+    if (
+        in_place_state.isNull ||
+            table.types[id] != matching.symbol_types[in_place_state]
+    ) {
+        return null
+    }
+
+    const count: u64 = match {
+        kind == ExpressionKind.Conditional => 1,
+        kind == ExpressionKind.Match => table.rhs[id],
+        _ => 0
+    }
+
+    const unsupported = count.isZero && kind != ExpressionKind.Scope
+
+    if (unsupported || !available([matching, id])) {
+        return null
+    }
+
+    return {
+        matching,
+        id,
+        count,
+        index: 0,
+        parents: [],
+        arms: [],
+        running: true
+    }
+}

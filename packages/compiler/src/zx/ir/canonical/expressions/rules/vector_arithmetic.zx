@@ -1,4 +1,5 @@
 import { BinaryOperator } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
 
 import { Numeric } from "./model"
 import numeric from "./numeric"
@@ -13,15 +14,16 @@ export type Output = bool
 export default function (in: Input): Output {
     const category = numeric(in.element)
     const integer = category == Numeric.Integer || category == Numeric.Signed
+    const bitwise = integer || in.element == scalar_bool
 
     return match in.operator {
         BinaryOperator.Add => category != Numeric.Other,
         BinaryOperator.Subtract => category != Numeric.Other,
         BinaryOperator.Multiply => category != Numeric.Other,
         BinaryOperator.Divide => category == Numeric.Float,
-        BinaryOperator.BitAnd => integer,
-        BinaryOperator.BitOr => integer,
-        BinaryOperator.BitXor => integer,
+        BinaryOperator.BitAnd => bitwise,
+        BinaryOperator.BitOr => bitwise,
+        BinaryOperator.BitXor => bitwise,
         BinaryOperator.WrapAdd => integer,
         BinaryOperator.WrapSub => integer,
         BinaryOperator.WrapMul => integer,

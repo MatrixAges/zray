@@ -21,14 +21,14 @@ export default function (in: Input): Output {
     const sc = e.scope
     const result = in.result
     const in_place = in.in_place_loop_state
-    const has_state = sc.isNotNull && sc.in_place_state.isNotNull
+    const symbol: u32? = sc.isNull ? null : sc.in_place_state
     const is_regular = sc.isNotNull && sc.iteration_locals.isNull
 
     const is_scope =
         e.expressions.kinds[result] == ExpressionKind.Scope
 
     const can_forward = (
-        - has_state
+        - symbol.isNotNull
         - and is_regular
         - and !in_place
         - and is_scope
@@ -71,10 +71,12 @@ export default function (in: Input): Output {
         ScopeOutcome.BindingsWork(bw) => {
             uses_context: false,
             uses_io: false,
-            forward_loop_state:
+            forward_loop_state: match {
                 can_forward &&
-                bw.work.expression.isNotNull &&
-                bw.work.expression.id == result,
+                    bw.work.expression.isNotNull &&
+                    bw.work.expression.id == result => symbol,
+                _ => null
+            },
             work: bw.work,
             pending: PendingState.Scope({
                 result,
@@ -86,6 +88,7 @@ export default function (in: Input): Output {
             uses_context: false,
             uses_io: false,
             work: cw.work,
+            forward_loop_state: cw.forward_loop_state,
             pending: PendingState.Scope({
                 result,
                 in_place_loop_state: in_place,

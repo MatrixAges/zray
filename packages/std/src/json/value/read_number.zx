@@ -1,0 +1,75 @@
+import { decimalPower, eiselLemire, parseF64, scanDigits } from "../number"
+
+export type Input = { raw: u8[], start: u64, limit: u64 }
+
+export type Output = f64
+
+export default function readNumber(in: Input): Output {
+    const raw = in.raw
+    const start = in.start
+    const limit = in.limit
+
+    if (start >= limit || limit > raw.length) {
+        throw error.InvalidJson
+    }
+
+    const negative = raw[start] == '-'
+    const first = negative ? start + 1 : start
+
+    if (first >= limit) {
+        throw error.InvalidJson
+    }
+
+    const d0: u64 = raw[first] -% 48
+
+    if (d0 > 9) {
+        throw error.InvalidJson
+    }
+
+    const second = first + 1
+    const leading_zero = d0.isZero && second < limit && raw[second] -% 48 <= 9
+
+    if (leading_zero) {
+        throw error.InvalidJson
+    }
+
+    const digits = scanDigits({
+        raw,
+        second,
+        limit,
+        digit: d0
+    })
+
+    const dot = digits.fraction.isNotZero
+    const length = digits.pos -% first -% (dot ? 1 : 0)
+    const spaces: u64 = 4294977024
+    const next_b = digits.pos < limit ? raw[digits.pos] : 32
+
+    const valid_end = digits.pos == limit ||
+        (next_b <= 32 && ((spaces >> next_b) & 1).isNotZero)
+
+    if (valid_end && length <= 18) {
+        const n = digits.value
+
+        if (!dot) {
+            return negative ? -n.toF64 : n.toF64
+        }
+
+        const places = digits.pos -% digits.fraction
+
+        if (n <= 9007199254740991) {
+            const scaled = n.toF64 / decimalPower(places)
+
+            return negative ? -scaled : scaled
+        }
+
+        const sign: u64 = negative ? 9223372036854775808 : 0
+        const exact = eiselLemire(n, 342 -% places, sign)
+
+        if (!exact.isNull) {
+            return exact
+        }
+    }
+
+    return parseF64(in).value
+}

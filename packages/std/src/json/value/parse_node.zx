@@ -1,7 +1,10 @@
+import bytes from "std:bytes"
+
 import { JsonValue, max_depth } from "../model"
-import { parseF64 } from "../number"
-import { decodeString } from "../string"
+import isWs from "./is_whitespace"
 import checkKeyword from "./literal"
+import readNumber from "./read_number"
+import readString from "./read_string"
 
 import type { JsonMember } from "../model"
 
@@ -22,188 +25,288 @@ export type Output = {
     next: u64
 }
 
+export type Frame = {
+    object: bool,
+    key: string,
+    start: u64
+}
+
+export enum Failure {
+    UnexpectedEnd,
+    UnexpectedToken,
+    DepthExceeded
+}
+
+export enum State {
+    Value,
+    Finish
+}
+
 export default function parseNode(in: Input): Output {
     const source = in.source
     const raw = source.raw
-    const start = offset(source, in.pos)
-    const byte = raw[start]
-    const next = in.pos +% 1
+    const indexes = source.indexes
+    const count = source.count
 
-    const keyword = byte == 'n' || byte == 't' || byte == 'f'
-
-    if (keyword) {
-        const word = match byte {
-            'n' => "null",
-            't' => "true",
-            _ => "false"
-        }
-
-        checkKeyword({
-            raw,
-            start,
-            next_off: limit(source, next),
-            word
-        })
-
-        return {
-            value: byte == 'n' ? JsonValue.Null : JsonValue.Bool(byte == 't'),
-            next
-        }
+    if (count > indexes.length) {
+        throw error.InvalidJson
     }
 
-    if (byte == 34) {
-        const text = decodeString({ raw, start, limit: limit(source, next) })
-
-        return { value: JsonValue.String(text.value), next }
-    }
-
-    const digit = byte >= '0' && byte <= '9'
-
-    if (byte == '-' || digit) {
-        const number = parseF64({
-            raw,
-            start,
-            limit: limit(source, next)
-        })
-
-        return { value: JsonValue.Number(number.value), next }
-    }
-
-    const object = byte == '{'
-
-    if (!object && byte != '[') {
-        throw error.UnexpectedToken
-    }
-
-    if (in.depth >= max_depth) {
-        throw error.DepthLimitExceeded
-    }
-
-    const first = raw[offset(source, next)]
-
-    if (object) {
-        if (first == '}') {
-            const members: JsonMember[] = []
-
-            return { value: JsonValue.Object(members), next: next +% 1 }
-        }
-
-        const members: JsonMember[] = Array.withCapacity(2)
-
-        const result = loop({
-            pos: next,
-            members,
-            capacity: 2,
-            done: false
-        }, {
-            while: s => !s.done,
-            next: s => {
-                const key = memberKey(source, s.pos)
-                const child = parseNode(
-                    { source, pos: s.pos +% 2, depth: in.depth +% 1 }
-                )
-
-                if (s.members.length == s.capacity) {
-                    s.capacity = s.capacity *% 2
-
-                    const larger: JsonMember[] = Array.withCapacity(s.capacity)
-
-                    s.members = larger.appendSliceAssumeCapacity(s.members)
-                }
-
-                const member: JsonMember = { key, value: child.value }
-
-                s.members = s.members.appendAssumeCapacity(member)
-
-                const separator = source.raw[offset(source, child.next)]
-
-                s.done = separator == '}'
-
-                if (!s.done) {
-                    expectComma(separator)
-                }
-
-                s.pos = child.next +% 1
-            }
-        })
-
-        return { value: JsonValue.Object(result.members), next: result.pos }
-    }
-
-    if (first == ']') {
-        const items: JsonValue[] = []
-
-        return { value: JsonValue.Array(items), next: next +% 1 }
-    }
-
-    const items: JsonValue[] = Array.withCapacity(2)
-
-    const result = loop({
-        pos: next,
-        items,
-        capacity: 2,
-        done: false
-    }, {
-        while: s => !s.done,
-        next: s => {
-            const child = parseNode({ source, pos: s.pos, depth: in.depth +% 1 })
-
-            if (s.items.length == s.capacity) {
-                s.capacity = s.capacity *% 2
-
-                const larger: JsonValue[] = Array.withCapacity(s.capacity)
-
-                s.items = larger.appendSliceAssumeCapacity(s.items)
-            }
-
-            s.items = s.items.appendAssumeCapacity(child.value)
-
-            const separator = source.raw[offset(source, child.next)]
-
-            s.done = separator == ']'
-
-            if (!s.done) {
-                expectComma(separator)
-            }
-
-            s.pos = child.next +% 1
-        }
-    })
-
-    return { value: JsonValue.Array(result.items), next: result.pos }
-}
-
-function expectComma(byte: u8): void {
-    if (byte != ',') {
-        throw error.UnexpectedToken
-    }
-}
-
-function offset(source: Source, pos: u64): u64 {
-    if (pos >= source.count) {
+    if (in.pos >= count) {
         throw error.UnexpectedEndOfInput
     }
 
-    return source.indexes[pos]
+    const first = raw[indexes[in.pos]]
+    const nested = first == '[' || first == '{'
+
+    const frames: Frame[] = Array.filled(nested ? max_depth : 0, {
+        object: false,
+        key: "",
+        start: 0
+    })
+
+    const items: JsonValue[] = Array.withCapacity(nested ? 256 : 0)
+    const members: JsonMember[] = Array.withCapacity(nested ? 128 : 0)
+
+    return loop({
+        frames,
+        top_object: false,
+        top_key: "",
+        top_start: 0,
+        items,
+        item_cap: 256,
+        item_len: 0,
+        members,
+        member_cap: 128,
+        member_len: 0,
+        depth: 0,
+        pos: in.pos,
+        value: JsonValue.Null,
+        state: State.Value
+    }, {
+        while: s => s.state == State.Value || s.depth.isNotZero,
+        next: s => {
+            if (s.pos >= count) {
+                fail(Failure.UnexpectedEnd)
+            }
+
+            const start: u64 = indexes[s.pos]
+            const byte = raw[start]
+            const next = s.pos + 1
+
+            if (s.state == State.Finish) {
+                const closing = s.top_object ? byte == '}' : byte == ']'
+
+                if (!closing && byte != ',') {
+                    fail(Failure.UnexpectedToken)
+                }
+
+                if (s.top_object) {
+                    const member: JsonMember = { key: s.top_key, value: s.value }
+
+                    if (closing) {
+                        const prior = s.member_len - s.top_start
+
+                        if (prior.isZero) {
+                            s.value = JsonValue.Object([member])
+                        } else {
+                            const base: JsonMember[] = Array.withCapacity(prior + 1)
+                            const prefix = s.members.slice(s.top_start, s.member_len)
+                            const copied = base.appendSliceAssumeCapacity(prefix)
+                            const closed = copied.appendAssumeCapacity(member)
+
+                            s.value = JsonValue.Object(closed)
+                        }
+
+                        s.member_len = s.top_start
+                    } else {
+                        if (s.member_len < s.members.length) {
+                            s.members[s.member_len] = member
+                        } else {
+                            if (s.members.length == s.member_cap) {
+                                s.member_cap = s.member_cap *% 2
+                                const larger: JsonMember[] =
+                                    Array.withCapacity(s.member_cap)
+
+                                s.members = larger.appendSliceAssumeCapacity(s.members)
+                            }
+
+                            s.members = s.members.appendAssumeCapacity(member)
+                        }
+
+                        s.member_len += 1
+
+                        s.top_key = readKey(source, next)
+                    }
+                } else if (closing) {
+                    const prior = s.item_len - s.top_start
+
+                    if (prior.isZero) {
+                        s.value = JsonValue.Array([s.value])
+                    } else if (prior == 1) {
+                        s.value = JsonValue.Array([
+                            s.items[s.top_start],
+                            s.value
+                        ])
+                    } else {
+                        const base: JsonValue[] = Array.withCapacity(prior + 1)
+                        const prefix = s.items.slice(s.top_start, s.item_len)
+                        const copied = base.appendSliceAssumeCapacity(prefix)
+                        const closed = copied.appendAssumeCapacity(s.value)
+
+                        s.value = JsonValue.Array(closed)
+                    }
+
+                    s.item_len = s.top_start
+                } else {
+                    if (s.item_len < s.items.length) {
+                        s.items[s.item_len] = s.value
+                    } else {
+                        if (s.items.length == s.item_cap) {
+                            s.item_cap = s.item_cap *% 2
+                            const larger: JsonValue[] = Array.withCapacity(s.item_cap)
+
+                            s.items = larger.appendSliceAssumeCapacity(s.items)
+                        }
+
+                        s.items = s.items.appendAssumeCapacity(s.value)
+                    }
+
+                    s.item_len += 1
+                }
+
+                s.pos = !closing && s.top_object ? next + 2 : next
+
+                if (closing) {
+                    s.depth -= 1
+
+                    if (s.depth.isNotZero) {
+                        const parent = s.frames[s.depth - 1]
+
+                        s.top_object = parent.object
+                        s.top_key = parent.key
+                        s.top_start = parent.start
+                    }
+                }
+
+                s.state = closing ? State.Finish : State.Value
+            } else if (byte == '{' || byte == '[') {
+                if (in.depth + s.depth >= max_depth) {
+                    fail(Failure.DepthExceeded)
+                }
+
+                if (next >= count) {
+                    fail(Failure.UnexpectedEnd)
+                }
+
+                const object = byte == '{'
+                const head = raw[indexes[next]]
+                const vacant = object ? head == '}' : head == ']'
+
+                if (vacant) {
+                    s.value = match {
+                        object => JsonValue.Object([]),
+                        _ => JsonValue.Array([])
+                    }
+                    s.pos = next + 1
+                    s.state = State.Finish
+                } else {
+                    if (s.depth.isNotZero) {
+                        s.frames[s.depth - 1] = {
+                            object: s.top_object,
+                            key: s.top_key,
+                            start: s.top_start
+                        }
+                    }
+
+                    s.top_object = object
+                    s.top_key = object ? readKey(source, next) : ""
+                    s.top_start = object ? s.member_len : s.item_len
+                    s.depth += 1
+                    s.pos = object ? next + 2 : next
+                }
+            } else {
+                const limit: u64 = next < count ? indexes[next] : raw.length
+
+                const digit = byte >= '0' && byte <= '9'
+                const keyword = byte == 'n' || byte == 't' || byte == 'f'
+
+                if (byte == '-' || digit) {
+                    s.value = JsonValue.Number(readNumber({ raw, start, limit }))
+                } else if (byte == 34) {
+                    s.value = JsonValue.String(readString({ raw, start, limit }))
+                } else if (keyword) {
+                    const offset = byte == 'f' ? start + 1 : start
+                    const end = offset + 4
+                    const bits = bytes.readU32LeOrZero(raw, offset)
+                    const matched = match byte {
+                        'n' => bits == 1819047278,
+                        't' => bits == 1702195828,
+                        _ => bits == 1702063201
+                    }
+
+                    const valid_end = end == limit || (end < limit && isWs(raw[end]))
+
+                    if (!matched || !valid_end) {
+                        const word = match byte {
+                            'n' => "null",
+                            't' => "true",
+                            _ => "false"
+                        }
+
+                        checkKeyword({
+                            raw,
+                            start,
+                            next_off: limit,
+                            word
+                        })
+                    }
+
+                    s.value = byte == 'n' ? JsonValue.Null : JsonValue.Bool(byte == 't')
+                } else {
+                    fail(Failure.UnexpectedToken)
+                }
+
+                s.pos = next
+                s.state = State.Finish
+            }
+        },
+        return: s => { value: s.value, next: s.pos }
+    })
 }
 
-function limit(source: Source, pos: u64): u64 {
-    return pos < source.count ? source.indexes[pos] : source.raw.length
+function fail(reason: Failure): void {
+    switch (reason) {
+        case Failure.UnexpectedEnd: throw error.UnexpectedEndOfInput
+        case Failure.DepthExceeded: throw error.DepthLimitExceeded
+        default: throw error.UnexpectedToken
+    }
 }
 
-function memberKey(source: Source, pos: u64): string {
-    const start = offset(source, pos)
+function readKey(source: Source, pos: u64): string {
+    if (pos >= source.count || pos >= source.indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
 
-    if (source.raw[start] != 34) {
+    const raw = source.raw
+    const start: u64 = source.indexes[pos]
+
+    if (raw[start] != 34) {
         throw error.UnexpectedToken
     }
 
-    const next = pos +% 1
-    const key = decodeString({ raw: source.raw, start, limit: limit(source, next) })
+    const next = pos + 1
+    const missing = next >= source.count || next >= source.indexes.length
+    const limit: u64 = missing ? raw.length : source.indexes[next]
+    const key = readString({ raw, start, limit })
 
-    if (source.raw[offset(source, next)] != ':') {
+    if (missing) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    if (raw[limit] != ':') {
         throw error.UnexpectedToken
     }
 
-    return key.value
+    return key
 }

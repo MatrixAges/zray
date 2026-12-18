@@ -1,0 +1,59 @@
+import bytes from "std:bytes"
+
+import eightDigits from "./eight_digits"
+import nonDigits from "./non_digits"
+
+export type Output = {
+    pos: u64,
+    value: u64,
+    fraction: u64
+}
+
+export type Input = {
+    raw: u8[],
+    limit: u64,
+    initial: Output
+}
+
+export default function scanDigitsSlow(in: Input): Output {
+    const raw = in.raw
+    const limit = in.limit
+    const initial = in.initial
+
+    const digits = loop({
+        pos: initial.pos,
+        value: initial.value,
+        fraction: initial.fraction,
+        done: false
+    }, {
+        while: s => s.pos < limit && !s.done,
+        next: s => {
+            const word = s.pos + 8 <= limit ? bytes.readU64LeOrZero(raw, s.pos) : 0
+            const invalid = nonDigits(word)
+
+            if (invalid.isZero) {
+                s.value = s.value *% 100000000 +% eightDigits(word)
+                s.pos += 8
+            } else {
+                const byte = raw[s.pos]
+                const digit = byte -% 48
+
+                if (digit <= 9) {
+                    s.value = s.value *% 10 +% digit
+                    s.pos += 1
+                } else if (byte == 46 && s.fraction.isZero) {
+                    s.pos += 1
+                    s.fraction = s.pos
+                } else {
+                    s.done = true
+                }
+            }
+        }
+    })
+
+    if (digits.fraction == digits.pos) {
+        throw error.InvalidJson
+    }
+
+    return digits.pick("pos", "value", "fraction")
+}

@@ -1,0 +1,26 @@
+import { scan } from "../stage1"
+import { index_mask } from "./model"
+
+import type { ScanOutput } from "../stage1"
+
+export type Input = u8[]
+
+export type Output = ScanOutput
+
+export default function scanTape(in: Input): Output {
+    if (in.length > index_mask) {
+        throw error.InvalidJson
+    }
+
+    const scanned = scan(in)
+
+    if (scanned.status == 1 || scanned.status == 3) {
+        throw error.InvalidJson
+    }
+
+    if (scanned.status == 2 || scanned.status == 4) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return scanned
+}

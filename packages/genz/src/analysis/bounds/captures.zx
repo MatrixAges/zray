@@ -1,0 +1,126 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import invariant from "./invariant"
+import { FactKind } from "./model"
+import source from "./source"
+import staticLength from "./static_length"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Output = {
+    aliases: Alias[],
+    facts: Fact[]
+}
+
+export type Input = Output & {
+    expressions: Expressions,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts } = in
+
+    const start: u64 = expressions.lhs[in.id]
+
+    const initial = source({
+        expressions,
+        aliases,
+        id: expressions.extra[start]
+    })
+
+    const id = initial.value
+    const tuple = expressions.kinds[id] == ExpressionKind.Tuple
+
+    const base: Output = {
+        aliases,
+        facts
+    }
+
+    if (!tuple && expressions.kinds[id] != ExpressionKind.Object) {
+        return base
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const count: u64 = expressions.rhs[id]
+    const param = expressions.extra[start + 2]
+    const condition = expressions.extra[start + 1]
+    const body = expressions.extra[start + 5]
+
+    return loop({
+        ...base,
+        pos: 0
+    }, {
+        while: s => s.pos < count,
+        next: s => {
+            const row = first + s.pos
+            const field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
+            const value = expressions.extra[tuple ? row : row + 1 + count]
+            const origin = source({
+                expressions,
+                aliases,
+                id: value
+            })
+
+            const length = staticLength({
+                expressions,
+                id: origin.value
+            })
+
+            const aggregate =
+                expressions.kinds[origin.value] == ExpressionKind.Tuple ||
+                expressions.kinds[origin.value] == ExpressionKind.Object
+            const candidate = length.isNotNull || origin.key.valid || aggregate
+
+            if (candidate && invariant({
+                expressions,
+                body,
+                param,
+                field,
+                length_only: length.isNotNull
+            })) {
+                if (length.isNotNull) {
+                    const key: PathKey = {
+                        valid: true,
+                        symbol: param,
+                        field_depth: 1,
+                        field0: field,
+                        field1: 0
+                    }
+
+                    const fact: Fact = {
+                        kind: FactKind.StaticLength,
+                        idx: key,
+                        arr: key,
+                        len: length
+                    }
+
+                    s.facts = s.facts.push(fact).value.push({
+                        ...fact,
+                        arr: {
+                            ...key,
+                            symbol: condition
+                        }
+                    }).value
+                } else {
+                    s.aliases = s.aliases.push({
+                        symbol: param,
+                        field,
+                        value
+                    }).value.push({
+                        symbol: condition,
+                        field,
+                        value
+                    }).value
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            aliases: s.aliases,
+            facts: s.facts
+        })
+    })
+}

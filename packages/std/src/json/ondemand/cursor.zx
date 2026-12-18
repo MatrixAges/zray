@@ -8,13 +8,23 @@ export default function (in: Input): Output {
     const doc = in.doc
     const pos = in.cursor.pos
 
-    if (pos >= doc.count) {
+    const count = doc.count
+
+    if (count > doc.indexes.length) {
         throw error.UnexpectedEndOfInput
     }
 
+    const indexes = doc.indexes.slice(0, count)
+
+    if (pos >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const next = pos + 1
+
     return {
         raw: doc.raw,
-        start: doc.indexes[pos],
-        limit: pos + 1 < doc.count ? doc.indexes[pos + 1] : doc.raw.length
+        start: indexes[pos],
+        limit: next < indexes.length ? indexes[next] : doc.raw.length
     }
 }

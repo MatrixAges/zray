@@ -27,7 +27,7 @@ export default function (in: Input): Output {
                         bound: state.bound,
                         row,
                         binding: state.binding,
-                        in_place_used: state.in_place_used
+                        loop_result: state.loop_result
                     })
 
                     if (picked.found) {
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                         )
 
                         if (picked.in_place) {
-                            state.in_place_used = true
+                            state.loop_result = symbol
                         } else if (picked.position.isNotNull) {
                             state.variables =
                                 state.variables.with(picked.position, true)
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                 "alias_symbols",
                 "alias_sources"
             ),
-            in_place_loop_state: state.in_place_used
+            in_place_loop_state: state.loop_result.isNotNull
         })
     })
 }

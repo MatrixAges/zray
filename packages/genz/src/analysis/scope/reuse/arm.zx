@@ -1,0 +1,90 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import available from "./available"
+
+import type { Environment } from "./model"
+
+export type Input = {
+    matching: Environment,
+    id: u32,
+    count: u64,
+    index: u64
+}
+
+export type Output = {
+    id: u32,
+    condition?: u32,
+    scope?: u32,
+    previous?: u32,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const { matching, id, index, count } = in
+
+    const table = matching.expressions
+    const first: u64 = table.lhs[id]
+    const conditional = table.kinds[id] == ExpressionKind.Conditional
+    const fallback = index == count
+    const position = first + 2 + index
+
+    const condition: u32? = match {
+        fallback => null,
+        conditional => table.rhs[id],
+        _ => table.extra[position]
+    }
+
+    const body = match {
+        table.kinds[id] == ExpressionKind.Scope => id,
+        fallback => table.extra[first + 1],
+        conditional => table.extra[first],
+        _ => table.extra[position + count]
+    }
+
+    const value = match {
+        table.kinds[id] == ExpressionKind.Scope => id,
+        _ => unwrap(matching, body)
+    }
+
+    const reference = table.kinds[value] == ExpressionKind.Reference
+    const scope = table.kinds[value] == ExpressionKind.Scope
+
+    return {
+        id: value,
+        scope: scope ? value : null,
+        condition,
+        previous: reference ? table.lhs[value] : null,
+        valid: table.types[value] == table.types[id] && available([matching, value])
+    }
+}
+
+function unwrap(env: Environment, body: u32): u32 {
+    const table = env.expressions
+
+    if (table.kinds[body] != ExpressionKind.Scope || !available([env, body])) {
+        return body
+    }
+
+    const first: u64 = table.lhs[body]
+    const count = table.rhs[body]
+    const result = table.extra[first]
+
+    if (count.isZero) {
+        return result
+    }
+
+    if (count != 1 || !available([env, result])) {
+        return body
+    }
+
+    const direct = table.kinds[result] == ExpressionKind.Reference &&
+        table.lhs[result] == table.extra[first + 1]
+
+    if (!direct || table.extra[first + 3].isNotZero) {
+        return body
+    }
+
+    const value = table.extra[first + 2]
+
+    return table.kinds[value] == ExpressionKind.Reference ? body : value
+}

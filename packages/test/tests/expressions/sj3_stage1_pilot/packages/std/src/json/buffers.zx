@@ -1,10 +1,12 @@
 import encoding from "std:encoding"
+import simd from "std:simd"
 
 export type Input = u8[]
 
 export type Output = {
     text: string,
     bytes: u8[],
+    vec_bytes: u8[],
     filled: u32[]
 }
 
@@ -13,6 +15,12 @@ export default function (in: Input): Output {
     const first = buf.appendAssumeCapacity(91)
     const body = first.appendSliceAssumeCapacity(in)
     const end = body.appendSliceAssumeCapacity("]!")
+
+    const prefix: string = "0123456789abcdef"
+    const vec16 = simd.loadVec16(prefix.bytes, 0)
+    const storage: u8[] = Array.withCapacity(16)
+    const appended = storage.appendSliceAssumeCapacity(vec16)
+
     const filled: u32[] = Array.filled(in.length, 42)
 
     return loop({
@@ -27,6 +35,7 @@ export default function (in: Input): Output {
         return: s => {
             text: encoding.trustValidatedUtf8Slice(in),
             bytes: end.assumeCapacitySlice(in.length + 2),
+            vec_bytes: appended.assumeCapacitySlice(16),
             filled: s.values
         }
     })

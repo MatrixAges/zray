@@ -1,0 +1,126 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Output as Arm } from "./arm"
+import type { Frame, Scan } from "./branches"
+import type { Change } from "./model"
+
+export type Input = {
+    scan: Scan,
+    arm: Arm,
+    change?: Change
+}
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const { scan, arm, change } = in
+
+    const table = scan.matching.expressions
+    const kind = table.kinds[arm.id]
+    const conditional = kind == ExpressionKind.Conditional
+
+    const invalid: Scan = {
+        ...scan,
+        running: false,
+        change: null
+    }
+
+    if (!arm.valid) {
+        return invalid
+    }
+
+    if (conditional || kind == ExpressionKind.Match) {
+        const count: u64 = conditional ? 1 : table.rhs[arm.id]
+
+        if (count.isZero) {
+            return invalid
+        }
+
+        const fallback = conditional && arm.condition.isNull
+
+        if (fallback && table.kinds[scan.id] == ExpressionKind.Conditional) {
+            return {
+                ...scan,
+                id: arm.id,
+                index: 0
+            }
+        }
+
+        const parent: Frame = {
+            ...scan.pick(
+                "id",
+                "count",
+                "index",
+                "sibling"
+            ),
+            condition: arm.condition,
+            nested: arm.id
+        }
+
+        return {
+            ...scan,
+            parents: copy(scan.parents).push(parent).value,
+            id: arm.id,
+            count,
+            index: 0,
+            sibling: null
+        }
+    }
+
+    const previous: u32? = change.isNull ? arm.previous : change.previous
+
+    const different = scan.previous.isNotNull && previous != scan.previous
+
+    if (previous.isNull || different) {
+        return invalid
+    }
+
+    const selected: Change = match {
+        change.isNotNull => change,
+        scan.change.isNotNull => scan.change,
+        _ => {
+            previous,
+            reference: arm.id,
+            type_id: table.types[scan.id],
+            field_index: 0,
+            field_value: 0,
+            positions: []
+        }
+    }
+
+    const appended: Scan = {
+        ...scan,
+        previous,
+        change: selected,
+        arms: copy(scan.arms).push({
+            sibling: scan.sibling,
+            condition: arm.condition,
+            scope: arm.scope,
+            field: change.isNull ? null : change.field_index,
+            value: change.isNull ? null : change.field_value
+        }).value
+    }
+
+    return loop(appended, {
+        while: state => state.index == state.count && state.parents.isNotEmpty,
+        next: state => {
+            const parent = state.parents[state.parents.length - 1]
+
+            state.parents = state.parents.slice(0, state.parents.length - 1)
+            state.id = parent.id
+            state.count = parent.count
+            state.index = parent.index
+            state.arms = state.arms.push({
+                condition: parent.condition,
+                sibling: parent.sibling,
+                nested: parent.nested
+            }).value
+        },
+        return: state => ({
+            ...state,
+            sibling: state.arms.length - 1,
+            index: state.index + 1,
+            running: state.index < state.count
+        })
+    })
+}

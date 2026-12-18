@@ -1,0 +1,23 @@
+import { initialize } from "@/ast/context"
+import { origin } from "@/ast/rows"
+
+import { invoke, publish } from "../../vector_runtime"
+
+import type { TargetInput } from "./model"
+
+export type Input = TargetInput.Pick("writer", "value") & {
+    shared: bool
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const node = invoke({
+        state: initialize(origin(in.writer)),
+        shared: in.shared,
+        method: "load16",
+        args: [in.value]
+    })
+
+    return publish([in.writer, node])
+}

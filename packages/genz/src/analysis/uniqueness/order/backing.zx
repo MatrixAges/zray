@@ -1,0 +1,60 @@
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import heapBuffer from "./heap_buffer"
+import storeBacked from "./store_backed"
+
+import type { Input } from "./placement_model"
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const table = in.source.expressions
+
+    const { kinds } = table
+
+    const time = in.order.nodes.time
+
+    const updates = kinds.some((kind, row) =>
+        kind == ExpressionKind.ListUpdate && time[row] != max_u32
+    )
+
+    if (!updates && in.store_count.isZero) {
+        return []
+    }
+
+    const store = match {
+        in.store_count.isZero => kinds.map(kind => false).value,
+        _ => storeBacked(in)
+    }
+
+    if (!updates) {
+        return store
+    }
+
+    return loop({
+        flags: store.concat(kinds.map(kind => false).value).value,
+        row: 0
+    }, {
+        while: s => s.row < kinds.length,
+        next: s => {
+            if (
+                kinds[s.row] == ExpressionKind.ListUpdate && time[s.row] != max_u32
+            ) {
+                const target = table.rhs[s.row]
+                const index = kinds.length + target
+
+                if (!s.flags[target] && !s.flags[index]) {
+                    s.flags[index] = heapBuffer({
+                        table,
+                        definitions: in.order.graph.definitions,
+                        target
+                    })
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.flags
+    })
+}

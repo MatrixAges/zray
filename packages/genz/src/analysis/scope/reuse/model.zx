@@ -3,13 +3,15 @@ import type { Change, Environment } from "../../object_update/match/model"
 import type { Update as NameUpdate } from "../names"
 import type { Last } from "../reads"
 
+export type { Change, Environment } from "../../object_update/match/model"
+
 export { default as decodeOptional } from "core/expression_table/decode/optional"
 
 export type Candidates = {
     bindings: u32[],
     previous: u32[],
     types: u32[],
-    references: u32[],
+    branches: Arm[][],
     field_indices: u32[],
     field_values: u32[]
 }
@@ -32,6 +34,7 @@ export type Job = Source & {
 export type Input = Bindings & {
     expressions: Expressions,
     symbol_types: u32[],
+    state_active: bool,
     candidates: Candidates,
     in_place_state?: u32
 }
@@ -63,7 +66,7 @@ export type Work = Plan & {
     bound: Last,
     binding: u64,
     candidate: u64,
-    in_place_used: bool
+    loop_result?: u32
 }
 
 export type Scan = {
@@ -74,5 +77,15 @@ export type Scan = {
 }
 
 export type Add = Scan.Pick("found", "row") & {
-    change: Change
+    change: Change,
+    branches: Arm[]
+}
+
+export type Arm = {
+    scope?: u32,
+    sibling?: u64,
+    nested?: u32,
+    condition?: u32,
+    field?: u32,
+    value?: u32
 }

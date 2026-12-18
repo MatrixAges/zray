@@ -18,20 +18,12 @@ export default function (in: Input): Output {
             deferred: in.represented,
             in_place: false,
             transfer: false,
+            direct: false,
             grow: false
         }
     }
 
     const deferred = in.represented && in.deferred_lists
-
-    if (in.in_place && !deferred) {
-        return {
-            deferred: false,
-            in_place: true,
-            transfer: false,
-            grow: false
-        }
-    }
 
     const transfer = eligible({
         ...in.pick("first", "transfers"),
@@ -39,7 +31,13 @@ export default function (in: Input): Output {
         slot: 0
     })
 
-    const fresh = transfer && !in.iteration && freshBuffer(
+    const heap_index = in.table.kinds.length + in.target
+    const heap = heap_index < in.store_backed.length && in.store_backed[heap_index]
+
+    const can_reuse = transfer && !in.iteration
+    const needs_origin = !in.in_place || deferred
+
+    const fresh = can_reuse && needs_origin && freshBuffer(
         in.pick(
             "types",
             "table",
@@ -49,11 +47,14 @@ export default function (in: Input): Output {
     )
 
     const in_place = in.in_place || fresh
+    const transferred = in_place && transfer && in.represented
+    const direct = transferred && heap
 
     return {
-        deferred: deferred && !fresh,
+        deferred: deferred && !fresh && !direct,
         in_place,
-        transfer: in_place && in.represented && transfer,
+        direct,
+        transfer: transferred,
         grow: in.grow && !fresh
     }
 }

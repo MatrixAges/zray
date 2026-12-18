@@ -7,16 +7,23 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
 
+    try emitFixture(init, "extended.zx", args[5..7]);
+    try emitFixture(init, "conformance.zx", args[7..9]);
+}
+
+fn emitFixture(init: std.process.Init, comptime name: []const u8, paths: []const []const u8) !void {
+    const allocator = init.arena.allocator();
+
     var analysis = try compiler.project.analyze(allocator, &.{
-        .{ .path = "extended.zx", .source = @embedFile("fixtures/extended.zx") },
-    }, .{ .entry = "extended.zx", .root_dir = "/project" });
+        .{ .path = name, .source = @embedFile("fixtures/" ++ name) },
+    }, .{ .entry = name, .root_dir = "/project" });
 
     defer analysis.deinit();
 
     if (analysis.value == .diagnostic) {
         const d = analysis.value.diagnostic;
 
-        std.debug.print("extended.zx {d}..{d} {t}: {s}\n", .{ d.span.start, d.span.end, d.code, d.message });
+        std.debug.print(name ++ " {d}..{d} {t}: {s}\n", .{ d.span.start, d.span.end, d.code, d.message });
 
         return error.InvalidAnalysis;
     }
@@ -29,6 +36,6 @@ pub fn main(init: std.process.Init) !void {
 
     defer bundle.deinit(allocator);
 
-    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = args[5], .data = bundle.source });
-    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = args[6], .data = bundle.types });
+    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = paths[0], .data = bundle.source });
+    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = paths[1], .data = bundle.types });
 }

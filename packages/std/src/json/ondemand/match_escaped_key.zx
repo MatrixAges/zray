@@ -1,0 +1,102 @@
+import bytes from "std:bytes"
+
+import { findBackslashOrQuote, parseEscape } from "../string"
+
+export type Input = {
+    raw: u8[],
+    first: u64,
+    limit: u64,
+    target: u8[],
+    quoted: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const raw = in.raw
+    const first = in.first
+    const limit = in.limit
+    const target = in.target
+
+    if (!in.quoted) {
+        const hit = findBackslashOrQuote({ raw, start: first, limit })
+
+        if (!hit.found) {
+            throw error.UnexpectedToken
+        }
+
+        if (!hit.has_backslash) {
+            return hit.pos == first + target.length &&
+                bytes.equals(raw.slice(first, hit.pos), target)
+        }
+    }
+
+    const slice = raw.slice(first, limit)
+    const end = slice.length
+
+    const result = loop({ pos: 0, out_pos: 0, ok: true }, {
+        while: s => s.pos < end && slice[s.pos] != 34,
+        next: s => {
+            const byte = slice[s.pos]
+            const out = s.out_pos
+
+            const unicode = byte == 92 && s.pos + 1 < end && slice[s.pos + 1] == 'u'
+
+            if (unicode) {
+                const scalar = parseEscape(
+                    { raw: slice, start: s.pos + 2, limit: end }
+                )
+                const out_end = out + scalar.count
+
+                if (s.ok && out_end <= target.length) {
+                    const head = target[out] == scalar.b0 &&
+                        (scalar.count < 2 || target[out + 1] == scalar.b1)
+                    const third = scalar.count < 3 || target[out + 2] == scalar.b2
+                    const fourth = scalar.count < 4 || target[out + 3] == scalar.b3
+
+                    s.ok = head && third && fourth
+                } else {
+                    s.ok = false
+                }
+
+                s.out_pos = out_end
+                s.pos = scalar.next
+            } else {
+                const decoded = match {
+                    byte == 92 || byte < 32 => unescape(slice, s.pos, end),
+                    _ => byte
+                }
+
+                s.ok = s.ok && out < target.length && target[out] == decoded
+                s.out_pos += 1
+                s.pos += byte == 92 ? 2 : 1
+            }
+        }
+    })
+
+    if (result.pos >= end) {
+        throw error.InvalidJson
+    }
+
+    return result.ok && result.out_pos == target.length
+}
+
+function unescape(raw: u8[], start: u64, limit: u64): u8 {
+    const pos = start + 1
+
+    if (raw[start] < 32 || pos >= limit) {
+        throw error.InvalidJson
+    }
+
+    switch (raw[pos]) {
+        case 34: return 34
+        case 92: return 92
+        case 47: return 47
+        case 'b': return 8
+        case 'f': return 12
+        case 'n': return 10
+        case 'r': return 13
+        case 't': return 9
+        default: throw error.InvalidJson
+    }
+}

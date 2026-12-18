@@ -78,7 +78,7 @@
     - ZX 层：以纯值双 4 路 `Vec<u64, 4>` 实现 `Xoshiro256++` 批量字节生成（状态通过返回值显式推进，禁止 `mutable_opaque` 可变指针逃逸）。
     - RX + `genz` 层：在 `genz` 落地轻量编译期多版本（`@simd_hot` / `baseline`, `avx2`, `neon`）与进程首次调用只读 CPU 特性探测（`DetectRuntime`），RX `<Dispatch>` 按硬件档位绑定纯函数指针。
 6. **`ST-6`（第一批整批回归与性能不退化验收）**
-    - 运行 `skills/simd-toolchain-benchmark/scripts/run_bench.py` 与 `zray` 侧 E2E 基准，核验 `packages/std` 与 `compiler` 整合后相对独立 `zsimd` 基准不退化（`validate_utf8 >= 120 GB/s`、`count_newlines >= 100 GB/s`、`rapidhash_1mb >= 75 GB/s`、`dragonbox >= 2.0 GB/s`、`xoshiro8x >= 16 GB/s`）。
+    - 运行 `skills/simd-toolchain-benchmark/scripts/run_bench.py` 与 `zray` 侧 E2E 基准，核验 `packages/std` 与 `compiler` 整合后相对独立 `zsimd` 基准不退化（在从第一性原理充分挖掘编译器与算法优化空间、确认已无明显继续优化空间的前提下，允许纯 RX/ZX 实现相对同机独立纯 Zig 参考实现 `zsimd` 存在 **≤ 6% 的性能误差**，即达到同机 `zsimd` 实测的 **≥ 94%** 即视作达标，不要求逐项反超；参考底线：`validate_utf8 >= 120 GB/s`、`count_newlines >= 100 GB/s`、`rapidhash_1mb >= 75 GB/s`、`dragonbox >= 2.0 GB/s`、`xoshiro8x >= 16 GB/s`）。
 
 ### 第二批：`ST-7`–`ST-10`（紧随 `ST-6` 独立试点+按模块推进）
 

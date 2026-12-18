@@ -1,11 +1,31 @@
-export type Input = [u32?[], bool[], u32]
+import allocates from "../../functions/adapter/allocates"
+
+import type { Source } from "./placement_model"
+
+export type Input = [Source, u32]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const [native, pure, id] = in
+    const [source, id] = in
 
     const row: u64 = id
 
-    return native[row].isNull && pure[row]
+    if (source.externals[row].isNotNull) {
+        return false
+    }
+
+    if (!source.pure[row] && !source.local[row]) {
+        return false
+    }
+
+    const known = source.function_errors
+
+    if (known.isNull) {
+        return true
+    }
+
+    const errors = known[row]
+
+    return errors.isNull || allocates(errors)
 }

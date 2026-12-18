@@ -15,7 +15,7 @@ export type Output = {
 export default function (in: Input): Output {
     const samples: u64[] = []
 
-    const tape_warmup = json.parseTape(in)
+    const tape_warmup = runTapeBatch(in, 10, 0)
     const tape_start = clock.monotonicNs()
     const tape_probe = json.parseTape(in)
     const tape_end = clock.monotonicNs()
@@ -26,30 +26,34 @@ export default function (in: Input): Output {
         samples,
         iters: tape_iters,
         checksum:
-            tape_warmup.tape.length +% tape_warmup.strings.length +%
-            tape_probe.tape.length +% tape_probe.strings.length
+            tape_warmup +% tape_probe.tape.length +% tape_probe.strings.length
     }, {
-        while: s => s.samples.length < 5,
+        while: s => s.samples.length < 9,
         next: s => {
             const start = clock.monotonicNs()
 
-            const batch = loop({ iter: 0, acc: s.checksum }, {
-                while: b => b.iter < s.iters,
-                next: b => {
-                    const current = json.parseTape(in)
-
-                    b.acc = b.acc +% current.tape.length +% current.strings.length
-                    b.iter += 1
-                }
-            })
+            const batch = runTapeBatch(in, s.iters, s.checksum)
 
             const end = clock.monotonicNs()
             const per_iter = elapsedNs({ start, end }) / s.iters
 
-            s.checksum = batch.acc
+            s.checksum = batch
             s.samples = s.samples.push(per_iter).value
         }
     })
 
     return tape
+}
+
+function runTapeBatch(text: string, iters: u64, checksum: u64): u64 {
+    return loop({ iter: 0, acc: checksum }, {
+        while: b => b.iter < iters,
+        next: b => {
+            const current = json.parseTape(text)
+
+            b.acc = b.acc +% current.tape.length +% current.strings.length
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
 }

@@ -1,0 +1,97 @@
+import bytes from "std:bytes"
+
+import { parseTapeNumber } from "../number"
+
+import type { Cursor, Position, UintStep } from "./model"
+
+export type Input = Position
+
+export type Output = UintStep
+
+export default function (in: Input): Output {
+    const doc = in.doc
+    const raw = doc.raw
+    const pos = in.cursor.pos
+    const start: u64 = doc.indexes[pos]
+    const next = pos + 1
+    const limit: u64 = next < doc.count ? doc.indexes[next] : raw.length
+    const cursor: Cursor = { pos: next, depth: in.cursor.depth - 1 }
+    const first: u64 = raw[start] -% 48
+
+    if (first <= 9) {
+        const pow10: u64[] = [
+            1,
+            10,
+            100,
+            1000,
+            10000,
+            100000,
+            1000000,
+            10000000,
+            100000000
+        ]
+
+        const chunks = loop({ pos: start, value: 0, full: true }, {
+            while: s => s.full && s.pos < start + 16 && s.pos + 8 <= raw.length,
+            next: s => {
+                const word = bytes.readU64LeOrZero(raw, s.pos)
+                const high = word +% 5063812098665367110
+                const low = word -% 3472328296227680304
+                const non_digits = (high | low) & 9259542123273814144
+                const cnt: u64 = non_digits.trailingZeros >> 3
+
+                if (cnt.isPositive) {
+                    const aligned = word << ((8 -% cnt) *% 8)
+                    const digits = eightDigits(aligned)
+
+                    s.value = s.pos == start ? digits : s.value *% pow10[cnt] +% digits
+                    s.pos += cnt
+                }
+
+                s.full = non_digits.isZero
+            }
+        })
+
+        const stop = limit < start + 19 ? limit : start + 19
+
+        const tail = loop({ pos: chunks.pos, value: chunks.value }, {
+            while: s => chunks.full && s.pos < stop &&
+                raw[s.pos] -% 48 <= 9,
+            next: s => {
+                s.value = s.value *% 10 +% (raw[s.pos] -% 48)
+                s.pos += 1
+            }
+        })
+
+        const end = tail.pos
+        const complete = end == limit || isWhitespace(raw, end)
+        const leading_zero = first.isZero && end > start + 1
+
+        if (complete && !leading_zero) {
+            return { value: tail.value, cursor }
+        }
+    }
+
+    const number = parseTapeNumber({ raw, start, limit })
+    const bits = number.bits
+    const overflow = number.kind.isZero && bits > 9223372036854775807
+
+    if (number.kind == 2 || overflow) {
+        throw error.IncorrectType
+    }
+
+    return { value: bits, cursor }
+}
+
+function eightDigits(word: u64): u64 {
+    const pairs = ((word & 1085102592571150095) *% 2561) >> 8
+    const groups = ((pairs & 71777214294589695) *% 6553601) >> 16
+
+    return ((groups & 281470681808895) *% 42949672960001) >> 32
+}
+
+function isWhitespace(raw: u8[], end: u64): bool {
+    const spaces: u64 = 4294977024
+
+    return end < raw.length && raw[end] <= 32 && ((spaces >> raw[end]) & 1).isNotZero
+}

@@ -131,25 +131,28 @@ export default function (in: Input): Output {
             _ => source_id
         }
 
-        const id = expressions.extra[lhs + 2]
+        const id: u64 = expressions.extra[lhs + 2]
 
-        if (typed({
-            expressions,
-            index: context.index,
-            id,
-            type_id: hint
-        })) {
+        if (id >= context.index) {
+            return false
+        }
+
+        const arg_type = expressions.types[id]
+
+        if (arg_type == hint) {
             return true
         }
 
-        return operation == CollectionKind.AppendSliceAssumeCapacity &&
-            element == type_id_u8 &&
-            typed({
-                expressions,
-                index: context.index,
-                id,
-                type_id: type_id_string
-            })
+        if (operation != CollectionKind.AppendSliceAssumeCapacity) {
+            return false
+        }
+
+        if (arg_type == type_id_string) {
+            return element == type_id_u8
+        }
+
+        return kind(table.kinds[arg_type]) == Kind.Vector &&
+            table.first[arg_type] == element
     }
 
     const type_index: u64 = in.type_id

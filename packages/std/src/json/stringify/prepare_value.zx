@@ -1,0 +1,72 @@
+import float from "std:float"
+
+import { JsonValue, max_depth } from "../model"
+import integerMagnitude from "./integer_magnitude"
+
+import type { JsonMember } from "../model"
+
+export type Input = {
+    value: JsonValue,
+    depth: u64
+}
+
+export type Output = {
+    items: JsonValue[],
+    fields: JsonMember[],
+    container: bool,
+    quoted: bool,
+    bytes: u8[],
+    magnitude: u64?,
+    negative: bool
+}
+
+export default function prepareValue(in: Input): Output {
+    const base: Output = {
+        items: [],
+        fields: [],
+        container: false,
+        quoted: false,
+        bytes: "".bytes,
+        magnitude: null,
+        negative: false
+    }
+
+    const token: Output = match in.value {
+        JsonValue.Array(items) => {
+            ...base,
+            container: true,
+            items,
+            bytes: "[]".bytes
+        },
+        JsonValue.Object(fields) => {
+            ...base,
+            container: true,
+            fields,
+            bytes: "{}".bytes
+        },
+        JsonValue.String(text) => { ...base, quoted: true, bytes: text.bytes },
+        JsonValue.Number(n) => numberToken(base, n),
+        JsonValue.Bool(b) => { ...base, bytes: b ? "true".bytes : "false".bytes },
+        JsonValue.Null => { ...base, bytes: "null".bytes }
+    }
+
+    if (token.container && in.depth >= max_depth) {
+        throw error.DepthLimitExceeded
+    }
+
+    return token
+}
+
+function numberToken(base: Output, n: f64): Output {
+    const magnitude = integerMagnitude(n)
+
+    if (!magnitude.isNull) {
+        return { ...base, magnitude, negative: n.isNegative && n.isNotZero }
+    }
+
+    if (!float.isFinite(n)) {
+        throw error.NonFiniteNumber
+    }
+
+    return { ...base, bytes: `${n}`.bytes }
+}

@@ -10,7 +10,7 @@ export type Input = {
     bound: Last,
     row: u64,
     binding: u64,
-    in_place_used: bool
+    loop_result?: u32
 }
 
 export type Output = {
@@ -41,17 +41,21 @@ export default function (in: Input): Output {
         return fail
     }
 
-    const is_in_place =
-        in.source.in_place_state.isNotNull &&
-        symbol == in.source.in_place_state &&
-        !in.in_place_used
+    const current: u32? = match {
+        in.loop_result.isNotNull => in.loop_result,
+        _ => in.source.in_place_state
+    }
 
-    if (is_in_place) {
+    if (current.isNotNull && symbol == current) {
         return {
             found: true,
             position: null,
             in_place: true
         }
+    }
+
+    if (!in.source.state_active || in.source.candidates.branches[in.row].isNotEmpty) {
+        return fail
     }
 
     const previous = get({

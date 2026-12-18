@@ -1,6 +1,6 @@
-import bytes from "std:bytes"
-
 import convertDecimal from "./convert_decimal"
+import decimalPower from "./decimal_power"
+import scanDigits from "./scan_digits"
 import scanExponent from "./scan_number"
 
 import type { Input, Output as Exponent } from "./scan_number"
@@ -26,14 +26,14 @@ export default function parseTapeNumber(in: Input): Output {
     }
 
     const negative = raw[in.start] == 45
-    const start = negative ? in.start +% 1 : in.start
+    const start = negative ? in.start + 1 : in.start
 
     if (start >= limit || raw[start] -% 48 > 9) {
         throw error.InvalidJson
     }
 
     const digit: u64 = raw[start] -% 48
-    const second = start +% 1
+    const second = start + 1
 
     const leading_zero = digit.isZero && second < limit && raw[second] -% 48 <= 9
 
@@ -41,54 +41,12 @@ export default function parseTapeNumber(in: Input): Output {
         throw error.InvalidJson
     }
 
-    const digits = loop({
-        pos: second,
-        value: digit,
-        fraction: 0,
-        done: false
-    }, {
-        while: s => s.pos < limit && !s.done,
-        next: s => {
-            if (s.fraction.isZero && raw[s.pos] == 46) {
-                s.pos +%= 1
-                s.fraction = s.pos
-            } else if (raw[s.pos] -% 48 > 9) {
-                s.done = true
-            } else {
-                const left = limit -% s.pos
-                const word: u64 = match {
-                    left >= 8 => bytes.readU64LeOrZero(raw, s.pos),
-                    left >= 4 => bytes.readU32LeOrZero(raw, s.pos),
-                    _ => 0
-                }
-                const high = word +% 5063812098665367110
-                const low = word -% 3472328296227680304
-                const bad = (high | low) & 9259542123273814144
-
-                if ((bad & 2155905152).isZero) {
-                    const pairs = ((word & 1085102592571150095) *% 2561) >> 8
-                    const groups = ((pairs & 71777214294589695) *% 6553601) >> 16
-
-                    if (bad.isZero) {
-                        const eight = ((groups & 281470681808895) *% 42949672960001) >> 32
-
-                        s.value = s.value *% 100000000 +% eight
-                        s.pos +%= 8
-                    } else {
-                        s.value = s.value *% 10000 +% (groups & 65535)
-                        s.pos +%= 4
-                    }
-                } else {
-                    s.value = s.value *% 10 +% (raw[s.pos] -% 48)
-                    s.pos +%= 1
-                }
-            }
-        }
+    const digits = scanDigits({
+        raw,
+        second,
+        limit,
+        digit
     })
-
-    if (digits.fraction == digits.pos) {
-        throw error.InvalidJson
-    }
 
     const dot = digits.fraction.isNotZero
     const places = dot ? digits.pos -% digits.fraction : 0
@@ -98,7 +56,7 @@ export default function parseTapeNumber(in: Input): Output {
     const exp: Exponent = match {
         scientific => scanExponent({
             raw,
-            start: digits.pos +% 1,
+            start: digits.pos + 1,
             limit
         }),
         _ => { next: digits.pos, power: 342, underflow: false }
@@ -111,7 +69,7 @@ export default function parseTapeNumber(in: Input): Output {
     const end = loop(next, {
         while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).isNotZero,
         next: i => {
-            i +%= 1
+            i += 1
         }
     })
 
@@ -158,34 +116,9 @@ export default function parseTapeNumber(in: Input): Output {
     const exact = small && q >= 320 && q <= 364
 
     if (exact) {
-        const values: f64[] = [
-            1.0,
-            10.0,
-            100.0,
-            1000.0,
-            10000.0,
-            100000.0,
-            1000000.0,
-            10000000.0,
-            100000000.0,
-            1000000000.0,
-            10000000000.0,
-            100000000000.0,
-            1000000000000.0,
-            10000000000000.0,
-            100000000000000.0,
-            1000000000000000.0,
-            10000000000000000.0,
-            100000000000000000.0,
-            1000000000000000000.0,
-            10000000000000000000.0,
-            100000000000000000000.0,
-            1000000000000000000000.0,
-            10000000000000000000000.0
-        ]
-
         const d = n.toF64
-        const scaled = q < 342 ? d / values[342 -% q] : d * values[q -% 342]
+        const power = decimalPower(q < 342 ? 342 -% q : q -% 342)
+        const scaled = q < 342 ? d / power : d * power
         const value = negative ? -scaled : scaled
 
         return { kind: 2, bits: value.bits, next }
