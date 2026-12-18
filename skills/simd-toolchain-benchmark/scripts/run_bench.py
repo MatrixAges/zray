@@ -30,7 +30,7 @@ ROW_RE = re.compile(
 )
 
 ZRAY_RE = re.compile(
-    r"^zray_(utf|b64|hex) (\S+) bytes=(\d+) med_ns=(\d+) "
+    r"^zray_(utf|b64|hex|bytes) (\S+) bytes=(\d+) med_ns=(\d+) "
     r"best_ns=\d+ iters=\d+ checksum=\d+$"
 )
 
@@ -43,7 +43,7 @@ GROUPS = {
     "prng": {"zsimd_prng", "stdlib_prng"},
 }
 
-ST1_ROWS = {
+ZRAY_ROWS = {
     "zsimd_utf": (
         "validate_ascii_canada", "validate_utf8_canada", "validate_utf8_twitter",
         "validate_utf8_cjk_1mb", "count_utf8_twitter", "count_utf16_twitter",
@@ -52,6 +52,10 @@ ST1_ROWS = {
     ),
     "zsimd_b64": ("encode_1mb", "decode_1mb"),
     "zsimd_hex": ("hex_encode_1mb", "hex_decode_2mb"),
+    "zsimd_bytes": (
+        "count_newlines_gsoc", "build_line_offsets_gsoc", "find_substr_gsoc_miss",
+        "find_substr_twitter_all", "find_byteset_twitter", "to_lower_ascii_twitter",
+    ),
 }
 
 UPSTREAM_REPOS = [
@@ -199,11 +203,11 @@ def compare_zray(text: str, zig_rows: dict, categories: set[str]) -> list[str]:
             cat, name, size, med_ns = match.groups()
             rows[("zsimd_" + cat, name)] = (int(size), int(med_ns))
 
-    print("\n=== zray RX/ZX vs Pure Zig zsimd (ST-1 Isolated Comparison) ===")
+    print("\n=== zray RX/ZX vs Pure Zig zsimd (Isolated Comparison) ===")
     print(f"{'Benchmark':<26} {'zsimd (GB/s)':>13} {'zray (GB/s)':>12} {'zray/zsimd':>12} {'Parity':>8}")
     print("-" * 75)
     failures = []
-    expected = [(cat, name) for cat, names in ST1_ROWS.items() if cat in categories for name in names]
+    expected = [(cat, name) for cat, names in ZRAY_ROWS.items() if cat in categories for name in names]
     for key in expected + [k for k in rows if k[0] in categories and k not in expected]:
         cat, name = key
         label = "base64_" + name if cat == "zsimd_b64" else name
@@ -348,13 +352,18 @@ def main() -> int:
         print(f"{label:<26} {v_cpp:>13} {v_zig:>15} {v_std:>12} {ratio:>11}")
 
     failures: list[str] = []
-    selected = groups & {"utf", "encoding"}
+    supported = {"utf", "encoding", "bytes"}
+    selected = groups & supported
     if args.zray_bin and selected:
-        target = "all" if len(selected) == 2 else next(iter(selected))
-        if args.pause:
-            time.sleep(args.pause)
-        proc = run_cmd([str(args.zray_bin.resolve()), str(examples_dir), target])
-        failures = compare_zray(proc.stdout, zig_rows, categories or set(ST1_ROWS))
+        targets = ["all"] if selected == supported else sorted(selected)
+        outputs = []
+        for target in targets:
+            if args.pause:
+                time.sleep(args.pause)
+            proc = run_cmd([str(args.zray_bin.resolve()), str(examples_dir), target])
+            outputs.append(proc.stdout)
+
+        failures = compare_zray("\n".join(outputs), zig_rows, categories or set(ZRAY_ROWS))
 
     if args.assert_no_regression:
         for k, floor in NON_REGRESSION_FLOORS_GBPS.items():

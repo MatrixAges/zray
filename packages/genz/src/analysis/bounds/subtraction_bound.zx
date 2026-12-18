@@ -1,0 +1,204 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import minimum from "./minimum"
+import { FactKind } from "./model"
+import offset from "./offset"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as Minimum } from "./minimum"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    outer: Fact[],
+    local: Fact[],
+    value: u32,
+    diff: u32,
+    strict: bool
+}
+
+export type Output = Fact?
+
+export default function (in: Input): Output {
+    const { expressions, aliases } = in
+
+    const first = subtractionStart(expressions, in.diff)
+
+    if (first.isNull) {
+        return null
+    }
+
+    const constant = literal({ expressions, id: in.value })
+
+    if (constant.isNull) {
+        return null
+    }
+
+    if (in.strict && constant == max_u64) {
+        return null
+    }
+
+    const gap: u64 = in.strict ? constant + 1 : constant
+    const subtrahend = source({ expressions, aliases, id: expressions.extra[first + 1] })
+    const add = offset({ expressions, subtract: false, id: subtrahend.value })
+
+    const idx = match {
+        add.isNotNull => resolveKey({ expressions, aliases, id: add.base }),
+        _ => subtrahend.key
+    }
+
+    const extra: u64 = add.isNotNull ? add.amount : 0
+
+    if (!idx.valid || extra > max_u64 - gap) {
+        return null
+    }
+
+    const total_gap: u64 = gap + extra
+    const minuend = source({ expressions, aliases, id: expressions.extra[first] })
+    const base = subtractionStart(expressions, minuend.value)
+
+    const limit = match {
+        base.isNotNull => source({ expressions, aliases, id: expressions.extra[base] }),
+        _ => minuend
+    }
+
+    if (expressions.kinds[limit.value] == ExpressionKind.Length) {
+        const arr = resolveKey(
+            { expressions, aliases, id: expressions.lhs[limit.value] }
+        )
+
+        if (!arr.valid) {
+            return null
+        }
+
+        if (base.isNotNull) {
+            const margin = source(
+                { expressions, aliases, id: expressions.extra[base + 1] }
+            )
+
+            const amount = literal({ expressions, id: margin.value })
+
+            if (amount.isNull || amount.isZero) {
+                return lengthBound(idx, arr, total_gap)
+            }
+
+            if (amount <= max_u64 - total_gap) {
+                const request: Minimum = {
+                    facts: in.outer,
+                    key: arr,
+                    length: true,
+                    amount
+                }
+
+                if (minimum(request) || minimum({ ...request, facts: in.local })) {
+                    return lengthBound(idx, arr, total_gap + amount)
+                }
+            }
+        }
+
+        return lengthBound(idx, arr, total_gap)
+    }
+
+    const increase = offset({ expressions, subtract: false, id: minuend.value })
+
+    if (increase.isNotNull) {
+        const key = resolveKey({ expressions, aliases, id: increase.base })
+
+        if (key.valid) {
+            const local = findBoundedArray(in.local, key, increase.amount)
+
+            const bound = match {
+                local.isNotNull => local,
+                _ => findBoundedArray(in.outer, key, increase.amount)
+            }
+
+            if (bound.isNotNull) {
+                const slack: u64 = bound.len - increase.amount
+
+                const len: u64 = match {
+                    slack <= max_u64 - total_gap => total_gap + slack,
+                    _ => total_gap
+                }
+
+                return lengthBound(idx, bound.arr, len)
+            }
+        }
+    }
+
+    if (!minuend.key.valid) {
+        return null
+    }
+
+    return {
+        kind: FactKind.LessVar,
+        idx,
+        arr: minuend.key,
+        len: total_gap
+    }
+}
+
+function subtractionStart(expressions: Expressions, id: u32): u64? {
+    if (
+        expressions.kinds[id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract
+    ) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[id]
+
+    if (
+        !isUnsigned(expressions.types[expressions.extra[first]]) ||
+            !isUnsigned(expressions.types[expressions.extra[first + 1]])
+    ) {
+        return null
+    }
+
+    return first
+}
+
+function lengthBound(idx: PathKey, arr: PathKey, len: u64): Fact {
+    return {
+        kind: len.isPositive ? FactKind.UpperBound : FactKind.LessEqLen,
+        idx,
+        arr,
+        len
+    }
+}
+
+function findBoundedArray(facts: Fact[], key: PathKey, needed: u64): Fact? {
+    const empty: Fact? = null
+
+    return loop({
+        pos: facts.length,
+        found: empty
+    }, {
+        while: s => s.found.isNull && s.pos.isPositive,
+        next: s => {
+            s.pos -= 1
+            const fact = facts[s.pos]
+            const bounded = fact.kind == FactKind.UpperBound ||
+                fact.kind == FactKind.LessEqLen
+
+            const matches = bounded && fact.len >= needed && sameKey(
+                { a: fact.idx, b: key }
+            )
+
+            if (matches) {
+                s.found = fact
+            }
+        },
+        return: s => s.found
+    })
+}

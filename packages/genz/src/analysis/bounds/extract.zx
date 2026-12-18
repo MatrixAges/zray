@@ -12,6 +12,7 @@ import minimum from "./minimum"
 import { FactKind } from "./model"
 import offset from "./offset"
 import source from "./source"
+import subtractionBound from "./subtraction_bound"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
@@ -155,17 +156,8 @@ function comparison(
         return null
     }
 
-    const lower = source({
-        expressions,
-        aliases,
-        id: left
-    })
-
-    const upper = source({
-        expressions,
-        aliases,
-        id: right
-    })
+    const lower = source({ expressions, aliases, id: left })
+    const upper = source({ expressions, aliases, id: right })
 
     const add = offset({
         subtract: false,
@@ -192,6 +184,20 @@ function comparison(
     const end = upper.value
 
     if (expressions.kinds[lower.value] == ExpressionKind.Integer) {
+        const subtracted = subtractionBound({
+            expressions,
+            aliases,
+            outer: condition.outer,
+            local: condition.local,
+            value: lower.value,
+            diff: end,
+            strict
+        })
+
+        if (subtracted.isNotNull) {
+            return subtracted
+        }
+
         return lowerBound(expressions, aliases, {
             value: lower.value,
             length: right,
@@ -204,10 +210,7 @@ function comparison(
         return null
     }
 
-    const limit = literal({
-        expressions,
-        id: end
-    })
+    const limit = literal({ expressions, id: end })
 
     if (limit.isNotNull) {
         const overflow = !strict && limit == max_u64
@@ -299,10 +302,7 @@ function lowerBound(
     aliases: Alias[],
     pair: LowerBound
 ): Fact? {
-    const constant = literal({
-        expressions,
-        id: pair.value
-    })
+    const constant = literal({ expressions, id: pair.value })
 
     if (constant.isNull || !isUnsigned(expressions.types[pair.length])) {
         return null
@@ -316,11 +316,7 @@ function lowerBound(
         return null
     }
 
-    const bound = source({
-        expressions,
-        aliases,
-        id: pair.length
-    })
+    const bound = source({ expressions, aliases, id: pair.length })
 
     const length = expressions.kinds[bound.value] == ExpressionKind.Length
 

@@ -335,3 +335,158 @@ test "S2-C2a: SIMD integer map with splat scalar and reduce add/mul emit valid Z
     try std.testing.expect(std.mem.indexOf(u8, mul_code, "while (") != null);
     try std.testing.expect(std.mem.indexOf(u8, executeInBody(mul_code), "IndexOutOfBounds") == null);
 }
+
+test "S2-C2a: unsigned subtraction loop guard len - i >= N strips IndexOutOfBounds within N and keeps it at N" {
+    const allocator = std.testing.allocator;
+
+    const safe_code = try compileZx(allocator,
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = loop({ i: 0, sum: 0 }, {
+        \\        while: s => in.xs.length - s.i >= 4,
+        \\        next: s => {
+        \\            s.sum += in.xs[s.i] + in.xs[s.i + 3]
+        \\            s.i += 4
+        \\        }
+        \\    })
+        \\
+        \\    return out.sum
+        \\}
+    );
+
+    defer allocator.free(safe_code);
+
+    try std.testing.expect(std.mem.indexOf(u8, safe_code, "IndexOutOfBounds") == null);
+
+    const unsafe_code = try compileZx(allocator,
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = loop({ i: 0, sum: 0 }, {
+        \\        while: s => in.xs.length - s.i >= 4,
+        \\        next: s => {
+        \\            s.sum += in.xs[s.i + 4]
+        \\            s.i += 4
+        \\        }
+        \\    })
+        \\
+        \\    return out.sum
+        \\}
+    );
+
+    defer allocator.free(unsafe_code);
+
+    try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "IndexOutOfBounds") != null);
+    try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "@branchHint(.cold);") != null);
+}
+
+test "S2-C2a: nested subtraction loop guard with bounded limit strips IndexOutOfBounds" {
+    const allocator = std.testing.allocator;
+
+    const safe_code = try compileZx(allocator,
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = loop({ pos: 0, sum: 0 }, {
+        \\        while: s => in.xs.length - s.pos >= 64,
+        \\        next: s => {
+        \\            const limit = s.pos + 64
+        \\
+        \\            const batch = loop({ pos: s.pos, sum: 0 }, {
+        \\                while: b => limit - b.pos >= 16,
+        \\                next: b => {
+        \\                    b.sum += in.xs[b.pos + 15]
+        \\                    b.pos += 16
+        \\                }
+        \\            })
+        \\
+        \\            s.sum += batch.sum
+        \\            s.pos = limit
+        \\        }
+        \\    })
+        \\
+        \\    return out.sum
+        \\}
+    );
+
+    defer allocator.free(safe_code);
+
+    try std.testing.expect(std.mem.indexOf(u8, safe_code, "IndexOutOfBounds") == null);
+
+    const unsafe_code = try compileZx(allocator,
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = loop({ pos: 0, sum: 0 }, {
+        \\        while: s => in.xs.length - s.pos >= 64,
+        \\        next: s => {
+        \\            const limit = s.pos + 64
+        \\
+        \\            const batch = loop({ pos: s.pos, sum: 0 }, {
+        \\                while: b => limit - b.pos >= 16,
+        \\                next: b => {
+        \\                    b.sum += in.xs[b.pos + 16]
+        \\                    b.pos += 16
+        \\                }
+        \\            })
+        \\
+        \\            s.sum += batch.sum
+        \\            s.pos = limit
+        \\        }
+        \\    })
+        \\
+        \\    return out.sum
+        \\}
+    );
+
+    defer allocator.free(unsafe_code);
+
+    try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "IndexOutOfBounds") != null);
+    try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "@branchHint(.cold);") != null);
+}
+
+test "S2-C2a: non-empty check strips IndexOutOfBounds for len / 2 and len >> 1" {
+    const allocator = std.testing.allocator;
+
+    const safe_code = try compileZx(allocator,
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.xs.isNotEmpty) {
+        \\        return in.xs[in.xs.length / 2] + in.xs[in.xs.length >> 1]
+        \\    }
+        \\
+        \\    return 0
+        \\}
+    );
+
+    defer allocator.free(safe_code);
+
+    try std.testing.expect(std.mem.indexOf(u8, safe_code, "IndexOutOfBounds") == null);
+
+    const unsafe_code = try compileZx(allocator,
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.xs[in.xs.length / 2] + in.xs[in.xs.length >> 1]
+        \\}
+    );
+
+    defer allocator.free(unsafe_code);
+
+    try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "IndexOutOfBounds") != null);
+    try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "@branchHint(.cold);") != null);
+}

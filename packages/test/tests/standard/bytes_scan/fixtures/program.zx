@@ -1,0 +1,96 @@
+import scan from "std:bytes/scan"
+
+export type Input = {
+    op: string,
+    bytes: u8[],
+    start: u64,
+    needle: u8[],
+    byte: u8
+}
+
+export type Output = {
+    member: bool,
+    found?: u64,
+    count: u64,
+    offsets: u32[],
+    bytes: u8[]
+}
+
+export default function (in: Input): Output {
+    const base: Output = {
+        member: false,
+        found: null,
+        count: 0,
+        offsets: [],
+        bytes: in.bytes
+    }
+
+    if (in.op == "set") {
+        const set = scan.byteSet(in.needle)
+
+        return {
+            ...base,
+            member: scan.contains({
+                set,
+                byte: in.byte
+            }),
+            found: scan.findAnyBitset({
+                haystack: in.bytes,
+                start: in.start,
+                set
+            })
+        }
+    }
+
+    if (in.op == "count") {
+        return {
+            ...base,
+            count: scan.countScalar({
+                haystack: in.bytes,
+                needle: in.byte
+            })
+        }
+    }
+
+    if (in.op == "offsets") {
+        return {
+            ...base,
+            offsets: scan.buildLineOffsets({
+                haystack: in.bytes,
+                delimiter: in.byte
+            })
+        }
+    }
+
+    if (in.op == "scalar") {
+        return {
+            ...base,
+            found: scan.indexOfScalar({
+                haystack: in.bytes,
+                start: in.start,
+                needle: in.byte
+            })
+        }
+    }
+
+    if (in.op == "slice") {
+        return {
+            ...base,
+            found: scan.indexOf({
+                haystack: in.bytes,
+                start: in.start,
+                needle: in.needle
+            })
+        }
+    }
+
+    if (in.op == "lower") {
+        return { ...base, bytes: scan.toLowerAscii(in.bytes) }
+    }
+
+    if (in.op == "upper") {
+        return { ...base, bytes: scan.toUpperAscii(in.bytes) }
+    }
+
+    throw error.InvalidOperation
+}

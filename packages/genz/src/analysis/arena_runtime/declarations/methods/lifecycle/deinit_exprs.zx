@@ -36,15 +36,15 @@ export default function (in: Input): Output {
         ]
     })
 
-    const align16 = methodCall({
+    const chunk_align = methodCall({
         state: align_type.state,
         target: align_type.id,
         member: "fromByteUnits",
-        arguments: [in.symbols.sixteen]
+        arguments: [in.symbols.chunk_align]
     })
 
     const self_first = field({
-        state: align16.state.context,
+        state: chunk_align.state.context,
         target: in.symbols.self_id,
         name: "first"
     })
@@ -132,9 +132,9 @@ export default function (in: Input): Output {
     })
 
     const deinit_base: State = {
-        ...align16.state,
+        ...chunk_align.state,
         context: raw_slice.state,
-        valid: align16.state.valid && raw_slice.state.valid
+        valid: chunk_align.state.valid && raw_slice.state.valid
     }
 
     const free_call = methodCall({
@@ -143,7 +143,7 @@ export default function (in: Input): Output {
         member: "rawFree",
         arguments: [
             raw_slice.id,
-            align16.id,
+            chunk_align.id,
             in.symbols.zero
         ]
     })

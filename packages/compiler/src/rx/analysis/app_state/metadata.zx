@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
 import { ascii_line_feed, ascii_open_brace } from "core/ascii/const"
 
 import skipWhitespace from "../expression/fast_path/skip_ws"
@@ -189,13 +191,72 @@ function startsWithBrace(source: u8[]): bool {
 }
 
 function lineStarts(source: u8[]): u64[] {
-    const starts: u64[] = [0]
+    const total = bytes.count(source, ascii_line_feed) + 1
+    const buffer: u64[] = Array.withCapacity(total)
+    const starts = buffer.appendAssumeCapacity(0)
+    const nl: Vec<u8, 16> = Vec.splat(ascii_line_feed)
 
-    return loop({ pos: 0, starts }, {
+    const bulk = loop({ pos: 0, starts }, {
+        while: cur => source.length - cur.pos >= 64,
+        next: cur => {
+            const a = simd.loadVec16(source, cur.pos)
+            const b = simd.loadVec16(source, cur.pos + 16)
+            const c = simd.loadVec16(source, cur.pos + 32)
+            const d = simd.loadVec16(source, cur.pos + 48)
+            const mask = simd.boolMaskBulk64(
+                a.eq(nl),
+                b.eq(nl),
+                c.eq(nl),
+                d.eq(nl)
+            )
+
+            if (mask.isNotZero) {
+                cur.starts = loop({ starts: cur.starts, bits: mask }, {
+                    while: w => w.bits.isNotZero,
+                    next: w => {
+                        const bit: u64 = w.bits.trailingZeros
+
+                        w.starts = w.starts.appendAssumeCapacity(cur.pos + bit + 1)
+                        w.bits = w.bits & (w.bits - 1)
+                    },
+                    return: w => w.starts
+                })
+            }
+
+            cur.pos += 64
+        },
+        return: cur => cur
+    })
+
+    const tail = loop(bulk, {
+        while: cur => source.length - cur.pos >= 16,
+        next: cur => {
+            const v = simd.loadVec16(source, cur.pos)
+            const mask: u64 = simd.boolMask16(v.eq(nl))
+
+            if (mask.isNotZero) {
+                cur.starts = loop({ starts: cur.starts, bits: mask }, {
+                    while: w => w.bits.isNotZero,
+                    next: w => {
+                        const bit: u64 = w.bits.trailingZeros
+
+                        w.starts = w.starts.appendAssumeCapacity(cur.pos + bit + 1)
+                        w.bits = w.bits & (w.bits - 1)
+                    },
+                    return: w => w.starts
+                })
+            }
+
+            cur.pos += 16
+        },
+        return: cur => cur
+    })
+
+    return loop(tail, {
         while: cur => cur.pos < source.length,
         next: cur => {
             if (source[cur.pos] == ascii_line_feed) {
-                cur.starts = cur.starts.push(cur.pos + 1).value
+                cur.starts = cur.starts.appendAssumeCapacity(cur.pos + 1)
             }
 
             cur.pos += 1

@@ -1,0 +1,88 @@
+import integer from "std:integer"
+import simd from "std:simd"
+
+export type Input = { haystack: u8[], delimiter: u8 }
+
+export type Output = u32[]
+
+export default function buildLineOffsets(in: Input): Output {
+    const haystack = in.haystack
+
+    if (haystack.length.isZero) {
+        return []
+    }
+
+    const cap: u32 = integer.narrow(haystack.length)
+    const out: u32[] = Array.withCapacity(cap)
+    const base: u32 = 0
+    const target: Vec<u8, 16> = Vec.splat(in.delimiter)
+
+    const blocks = loop({ pos: 0, base, out }, {
+        while: s => haystack.length - s.pos >= 64,
+        next: s => {
+            const c0 = simd.loadVec16(haystack, s.pos)
+            const c1 = simd.loadVec16(haystack, s.pos + 16)
+            const c2 = simd.loadVec16(haystack, s.pos + 32)
+            const c3 = simd.loadVec16(haystack, s.pos + 48)
+            const bits = simd.boolMaskBulk64(
+                c0.eq(target),
+                c1.eq(target),
+                c2.eq(target),
+                c3.eq(target)
+            )
+
+            if (bits.isNotZero) {
+                s.out = loop({ out: s.out, bits }, {
+                    while: w => w.bits.isNotZero,
+                    next: w => {
+                        const bit: u32 = w.bits.trailingZeros
+
+                        w.out = w.out.appendAssumeCapacity(s.base +% bit)
+                        w.bits = w.bits & (w.bits - 1)
+                    },
+                    return: w => w.out
+                })
+            }
+
+            s.base +%= 64
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => haystack.length - s.pos >= 16,
+        next: s => {
+            const v = simd.loadVec16(haystack, s.pos)
+            const bits: u64 = simd.boolMask16(v.eq(target))
+
+            if (bits.isNotZero) {
+                s.out = loop({ out: s.out, bits }, {
+                    while: w => w.bits.isNotZero,
+                    next: w => {
+                        const bit: u32 = w.bits.trailingZeros
+
+                        w.out = w.out.appendAssumeCapacity(s.base +% bit)
+                        w.bits = w.bits & (w.bits - 1)
+                    },
+                    return: w => w.out
+                })
+            }
+
+            s.base +%= 16
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < haystack.length,
+        next: s => {
+            if (haystack[s.pos] == in.delimiter) {
+                s.out = s.out.appendAssumeCapacity(s.base)
+            }
+
+            s.base +%= 1
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

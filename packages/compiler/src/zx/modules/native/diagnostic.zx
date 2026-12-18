@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 import type { Output as Diagnostic } from "./validation"
 
 export type Input = [string, u8[], Diagnostic]
@@ -9,27 +11,14 @@ export default function (in: Input): Output {
 
     const end = diagnostic.start < source.length ? diagnostic.start : source.length
 
-    const location = loop({
-        offset: 0,
-        line: 1,
-        column: 1
-    }, {
-        while: state => state.offset < end,
-        next: state => {
-            if (source[state.offset] == 10) {
-                state.line += 1
-                state.column = 1
-            } else {
-                state.column += 1
-            }
+    const prefix = source.slice(0, end)
+    const line = bytes.count(prefix, 10) + 1
+    const last = bytes.lastIndexOfScalar(prefix, 10)
 
-            state.offset += 1
-        },
-        return: state => state
-    })
+    const column = last.isNotNull ? end - last : end + 1
 
     return {
         ...diagnostic,
-        message: `${path}:${location.line}:${location.column}: ${diagnostic.message}`
+        message: `${path}:${line}:${column}: ${diagnostic.message}`
     }
 }

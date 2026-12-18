@@ -178,30 +178,30 @@ export default function (in: Input): Output {
         ]
     })
 
-    const align16 = methodCall({
+    const chunk_align = methodCall({
         state: align_type.state,
         target: align_type.id,
         member: "fromByteUnits",
-        arguments: [sym.sixteen]
+        arguments: [sym.chunk_align]
     })
 
     const self_child = field({
-        state: align16.state.context,
+        state: chunk_align.state.context,
         target: sym.self_id,
         name: "child"
     })
 
     const raw_alloc = methodCall({
         state: {
-            ...align16.state,
+            ...chunk_align.state,
             context: self_child.state,
-            valid: align16.state.valid && self_child.state.valid
+            valid: chunk_align.state.valid && self_child.state.valid
         },
         target: self_child.id,
         member: "rawAlloc",
         arguments: [
             total_id.id,
-            align16.id,
+            chunk_align.id,
             in.ret_addr_id
         ]
     })

@@ -1,3 +1,4 @@
+import scan from "std:bytes/scan"
 import utf from "std:utf"
 
 import measure from "./measure"
@@ -22,12 +23,16 @@ export default function (in: Input): Output {
     const empty_raw: u8[] = []
     const empty_wide: u16[] = []
 
+    const set = scan.byteSet([])
+
     return [
         measure({
             label: "zray_utf validate_ascii_canada",
             op: Op.Ascii,
             raw: can,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -35,6 +40,8 @@ export default function (in: Input): Output {
             op: Op.Validate,
             raw: can,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -42,6 +49,8 @@ export default function (in: Input): Output {
             op: Op.Validate,
             raw: tw,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -49,6 +58,8 @@ export default function (in: Input): Output {
             op: Op.Validate,
             raw: cjk,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -56,6 +67,8 @@ export default function (in: Input): Output {
             op: Op.Count8,
             raw: tw,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -63,6 +76,8 @@ export default function (in: Input): Output {
             op: Op.Count16,
             raw: tw,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -70,6 +85,8 @@ export default function (in: Input): Output {
             op: Op.To16,
             raw: can,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -77,6 +94,8 @@ export default function (in: Input): Output {
             op: Op.To16,
             raw: cjk,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -84,6 +103,8 @@ export default function (in: Input): Output {
             op: Op.From16,
             raw: empty_raw,
             wide: w16,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -91,6 +112,8 @@ export default function (in: Input): Output {
             op: Op.To32,
             raw: can,
             wide: empty_wide,
+            needle: [],
+            set,
             text: ""
         })
     ]

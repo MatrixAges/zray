@@ -19,7 +19,7 @@ export type Output = {
     req_id: u32,
     grown_id: u32,
     target_id: u32,
-    align16_id: u32
+    chunk_align_id: u32
 }
 
 export default function (in: Input): Output {
@@ -88,16 +88,16 @@ export default function (in: Input): Output {
         name: "target"
     })
 
-    const align16_id = identifier({
+    const chunk_align_id = identifier({
         state: target_id.state,
-        name: "align16"
+        name: "chunk_align"
     })
 
     return {
         state: {
             ...in,
-            context: align16_id.state,
-            valid: in.valid && align16_id.state.valid
+            context: chunk_align_id.state,
+            valid: in.valid && chunk_align_id.state.valid
         },
         ctx_id: ctx_id.id,
         mem_id: mem_id.id,
@@ -112,6 +112,6 @@ export default function (in: Input): Output {
         req_id: req_id.id,
         grown_id: grown_id.id,
         target_id: target_id.id,
-        align16_id: align16_id.id
+        chunk_align_id: chunk_align_id.id
     }
 }

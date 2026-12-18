@@ -1,0 +1,128 @@
+import simd from "std:simd"
+
+export type Input = { haystack: u8[], needle: u8 }
+
+export type Output = u64
+
+export default function countScalar(in: Input): Output {
+    const haystack = in.haystack
+    const target: Vec<u8, 16> = Vec.splat(in.needle)
+    const one: Vec<u8, 16> = Vec.splat(1)
+    const zero: Vec<u8, 16> = Vec.splat(0)
+
+    const blocks = loop({
+        pos: 0,
+        count: 0
+    }, {
+        while: s => haystack.length - s.pos >= 15360,
+        next: s => {
+            const limit = s.pos + 15360
+
+            const batch = loop({
+                pos: s.pos,
+                acc0: zero,
+                acc1: zero,
+                acc2: zero,
+                acc3: zero,
+                acc4: zero,
+                acc5: zero,
+                acc6: zero,
+                acc7: zero
+            }, {
+                while: b => limit - b.pos >= 128,
+                next: b => {
+                    const a0 = simd.loadVec16(haystack, b.pos)
+                    const a1 = simd.loadVec16(haystack, b.pos + 16)
+                    const a2 = simd.loadVec16(haystack, b.pos + 32)
+                    const a3 = simd.loadVec16(haystack, b.pos + 48)
+                    const a4 = simd.loadVec16(haystack, b.pos + 64)
+                    const a5 = simd.loadVec16(haystack, b.pos + 80)
+                    const a6 = simd.loadVec16(haystack, b.pos + 96)
+                    const a7 = simd.loadVec16(haystack, b.pos + 112)
+
+                    b.acc0 +%= a0.eq(target).select(one, zero)
+                    b.acc1 +%= a1.eq(target).select(one, zero)
+                    b.acc2 +%= a2.eq(target).select(one, zero)
+                    b.acc3 +%= a3.eq(target).select(one, zero)
+
+                    b.acc4 +%= a4.eq(target).select(one, zero)
+                    b.acc5 +%= a5.eq(target).select(one, zero)
+                    b.acc6 +%= a6.eq(target).select(one, zero)
+                    b.acc7 +%= a7.eq(target).select(one, zero)
+
+                    b.pos += 128
+                }
+            })
+
+            const sum = simd.widenU8ToU16Vec16(batch.acc0 +% batch.acc4) +
+                simd.widenU8ToU16Vec16(batch.acc1 +% batch.acc5) +
+                simd.widenU8ToU16Vec16(batch.acc2 +% batch.acc6) +
+                simd.widenU8ToU16Vec16(batch.acc3 +% batch.acc7)
+
+            s.count += sum.reduceAdd
+            s.pos = batch.pos
+        }
+    })
+
+    const rem64 = loop({
+        pos: blocks.pos,
+        acc0: zero,
+        acc1: zero,
+        acc2: zero,
+        acc3: zero
+    }, {
+        while: b => haystack.length - b.pos >= 64,
+        next: b => {
+            const a = simd.loadVec16(haystack, b.pos)
+            const c = simd.loadVec16(haystack, b.pos + 16)
+            const d = simd.loadVec16(haystack, b.pos + 32)
+            const e = simd.loadVec16(haystack, b.pos + 48)
+
+            b.acc0 +%= a.eq(target).select(one, zero)
+            b.acc1 +%= c.eq(target).select(one, zero)
+            b.acc2 +%= d.eq(target).select(one, zero)
+            b.acc3 +%= e.eq(target).select(one, zero)
+            b.pos += 64
+        }
+    })
+
+    const rem64_sum = simd.widenU8ToU16Vec16(rem64.acc0) +
+        simd.widenU8ToU16Vec16(rem64.acc1) +
+        simd.widenU8ToU16Vec16(rem64.acc2) +
+        simd.widenU8ToU16Vec16(rem64.acc3)
+
+    const after_rem64_count = blocks.count + rem64_sum.reduceAdd
+
+    const rem16 = loop({
+        pos: rem64.pos,
+        acc: zero
+    }, {
+        while: t => haystack.length - t.pos >= 16,
+        next: t => {
+            const v = simd.loadVec16(haystack, t.pos)
+
+            t.acc +%= v.eq(target).select(one, zero)
+            t.pos += 16
+        }
+    })
+
+    const after_rem16_count =
+        after_rem64_count + simd.widenU8ToU16Vec16(rem16.acc).reduceAdd
+
+    return loop({
+        pos: rem16.pos,
+        count: after_rem16_count
+    }, {
+        while: s => s.pos < haystack.length,
+        next: s => {
+            const byte = haystack[s.pos]
+
+            if (byte == in.needle) {
+                s.count += 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s.count
+    })
+}

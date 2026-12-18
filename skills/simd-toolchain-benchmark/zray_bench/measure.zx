@@ -1,9 +1,12 @@
+import scan from "std:bytes/scan"
 import codec from "std:encoding/codec"
 import clock from "std:time"
 import utf from "std:utf"
 
 import elapsedNs from "./elapsed_ns"
 import pickIters from "./pick_iters"
+
+import type { ByteSet } from "std:bytes/scan"
 
 export enum Op {
     Ascii,
@@ -16,7 +19,13 @@ export enum Op {
     Base64Encode,
     Base64Decode,
     HexEncode,
-    HexDecode
+    HexDecode,
+    CountNewlines,
+    BuildLineOffsets,
+    FindSubstrMiss,
+    FindSubstrAll,
+    FindBytesetAll,
+    ToLowerAscii
 }
 
 export type Input = {
@@ -24,6 +33,8 @@ export type Input = {
     op: Op,
     raw: u8[],
     wide: u16[],
+    needle: u8[],
+    set: ByteSet,
     text: string
 }
 
@@ -36,18 +47,67 @@ export type Output = {
 }
 
 export default function measure(in: Input): Output {
-    const warm = runBatch(in, 8, 0)
+    const warm = loop({ iter: 0, acc: 0 }, {
+        while: b => b.iter < 16,
+        next: b => {
+            b.acc = b.acc +% evalOp(in)
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+
+    const t0 = clock.monotonicNs()
+
+    const probe0 = loop({ iter: 0, acc: warm }, {
+        while: b => b.iter < 8,
+        next: b => {
+            b.acc = b.acc +% evalOp(in)
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+
+    const t1 = clock.monotonicNs()
+    const rough_ns = elapsedNs({ start: t0, end: t1 }) / 8
+    const iters0 = pickIters(rough_ns)
+
+    const settled0 = loop({ iter: 0, acc: probe0 }, {
+        while: b => b.iter < iters0,
+        next: b => {
+            b.acc = b.acc +% evalOp(in)
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+
     const begin = clock.monotonicNs()
-    const probe = runBatch(in, 1, warm)
+
+    const settled = loop({ iter: 0, acc: settled0 }, {
+        while: b => b.iter < iters0,
+        next: b => {
+            b.acc = b.acc +% evalOp(in)
+            b.iter += 1
+        },
+        return: b => b.acc
+    })
+
     const finish = clock.monotonicNs()
-    const iters = pickIters(elapsedNs({ start: begin, end: finish }))
+    const per_iter = elapsedNs({ start: begin, end: finish }) / iters0
+    const iters = pickIters(per_iter)
     const samples: u64[] = []
 
-    const result = loop({ samples, checksum: probe }, {
+    const result = loop({ samples, checksum: settled }, {
         while: s => s.samples.length < 15,
         next: s => {
             const start = clock.monotonicNs()
-            const batch = runBatch(in, iters, s.checksum)
+            const batch = loop({ iter: 0, acc: s.checksum }, {
+                while: b => b.iter < iters,
+                next: b => {
+                    b.acc = b.acc +% evalOp(in)
+                    b.iter += 1
+                },
+                return: b => b.acc
+            })
             const end = clock.monotonicNs()
 
             s.checksum = batch
@@ -64,27 +124,75 @@ export default function measure(in: Input): Output {
     }
 }
 
-function runBatch(data: Input, iters: u64, checksum: u64): u64 {
-    return loop({ iter: 0, acc: checksum }, {
-        while: b => b.iter < iters,
-        next: b => {
-            const value: u64 = match (data.op) {
-                Op.Ascii => utf.validateAscii(data.raw) ? 1 : 0,
-                Op.Validate => utf.validateUtf8(data.raw) ? 1 : 0,
-                Op.Count8 => utf.countUtf8(data.raw),
-                Op.Count16 => utf.countUtf16FromUtf8(data.raw),
-                Op.To16 => utf.utf8ToUtf16Le(data.raw).length,
-                Op.From16 => utf.utf16LeToUtf8(data.wide).length,
-                Op.To32 => utf.utf8ToUtf32(data.raw).length,
-                Op.Base64Encode => codec.encodeBase64(data.raw).bytes.length,
-                Op.Base64Decode => codec.decodeBase64(data.text).length,
-                Op.HexEncode => codec.encodeHex(data.raw).bytes.length,
-                _ => codec.decodeHex(data.text).length
-            }
+function evalOp(data: Input): u64 {
+    return match (data.op) {
+        Op.Ascii => utf.validateAscii(data.raw) ? 1 : 0,
+        Op.Validate => utf.validateUtf8(data.raw) ? 1 : 0,
+        Op.Count8 => utf.countUtf8(data.raw),
+        Op.Count16 => utf.countUtf16FromUtf8(data.raw),
+        Op.To16 => utf.utf8ToUtf16Le(data.raw).length,
+        Op.From16 => utf.utf16LeToUtf8(data.wide).length,
+        Op.To32 => utf.utf8ToUtf32(data.raw).length,
+        Op.Base64Encode => codec.encodeBase64(data.raw).bytes.length,
+        Op.Base64Decode => codec.decodeBase64(data.text).length,
+        Op.HexEncode => codec.encodeHex(data.raw).bytes.length,
+        Op.HexDecode => codec.decodeHex(data.text).length,
+        Op.CountNewlines => scan.countScalar(
+            { haystack: data.raw, needle: 10 }
+        ),
+        Op.BuildLineOffsets => scan.buildLineOffsets({
+            haystack: data.raw,
+            delimiter: 10
+        }).length,
+        Op.FindSubstrMiss => scan.indexOf({
+            haystack: data.raw,
+            start: 0,
+            needle: data.needle
+        }).orZero,
+        Op.FindSubstrAll => countSubstrings(data),
+        Op.FindBytesetAll => countByteset(data),
+        _ => scan.toLowerAscii(data.raw).length
+    }
+}
 
-            b.acc = b.acc +% value
-            b.iter += 1
+function countSubstrings(data: Input): u64 {
+    return loop({ pos: 0, count: 0 }, {
+        while: st => st.pos < data.raw.length,
+        next: st => {
+            const idx = scan.indexOf({
+                haystack: data.raw,
+                start: st.pos,
+                needle: data.needle
+            }) ?? data.raw.length
+
+            if (idx == data.raw.length) {
+                st.pos = idx
+            } else {
+                st.pos = idx + data.needle.length
+                st.count += 1
+            }
         },
-        return: b => b.acc
+        return: st => st.count
+    })
+}
+
+function countByteset(data: Input): u64 {
+    return loop({ pos: 0, count: 0 }, {
+        while: st => st.pos < data.raw.length,
+        next: st => {
+            const idx = scan.findAnyBitset({
+                haystack: data.raw,
+                start: st.pos,
+                set: data.set
+            }) ?? data.raw.length
+
+            if (idx == data.raw.length) {
+                st.pos = idx
+            } else {
+                st.pos = idx + 1
+                st.count += 1
+            }
+        },
+        return: st => st.count
     })
 }

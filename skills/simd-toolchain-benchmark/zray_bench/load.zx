@@ -7,6 +7,7 @@ export type Input = void
 
 export type Output = {
     tw: string,
+    gsoc: string,
     can: string,
     cjk: string,
     bin: u8[]
@@ -22,39 +23,42 @@ export default function (in: Input): Output {
     const dir = argv[1]
     const group = argv.length > 2 ? argv[2] : "all"
 
-    const valid = group == "all" || group == "utf" || group == "encoding"
+    const utf = group == "all" || group == "utf"
+    const scan = group == "all" || group == "bytes"
+    const encoding = group == "all" || group == "encoding"
+
+    const valid = utf || scan || encoding
 
     if (!valid) {
         throw error.InvalidGroup
     }
 
     const empty: u8[] = []
-    const bin = group == "utf" ? empty : splitMix64(1234605616436508552)
 
-    if (group == "encoding") {
-        return {
-            tw: "",
-            can: "",
-            cjk: "",
-            bin
-        }
-    }
+    const twitter = { path: `${dir}/twitter.json`, max_bytes: 33554432 }
+    const gsoc_file = { path: `${dir}/gsoc-2018.json`, max_bytes: 33554432 }
+    const canada = { path: `${dir}/canada.json`, max_bytes: 33554432 }
 
-    const tw = fs.readText({ path: `${dir}/twitter.json`, max_bytes: 33554432 })
-    const can = fs.readText({ path: `${dir}/canada.json`, max_bytes: 33554432 })
-
-    const chunk =
-        "编译原理与数据流优化_Compiler_🚀_1234567890_αβγδ_日本語テスト\n"
-
-    const count = (1048576 + chunk.bytes.length - 1) / chunk.bytes.length
-    const cjk = strings.concatAll(bytes.repeat(count, 0).map(item => chunk).value)
+    const tw = utf || scan ? fs.readText(twitter) : ""
+    const gsoc = scan ? fs.readText(gsoc_file) : ""
+    const can = utf ? fs.readText(canada) : ""
 
     return {
         tw,
+        gsoc,
         can,
-        cjk,
-        bin
+        cjk: utf ? makeCjk(1048576) : "",
+        bin: encoding ? splitMix64(1234605616436508552) : empty
     }
+}
+
+function makeCjk(size: u64): string {
+    const chunk =
+        "编译原理与数据流优化_Compiler_🚀_1234567890_αβγδ_日本語テスト\n"
+
+    const count = (size + chunk.bytes.length - 1) / chunk.bytes.length
+
+    return strings.concatAll(bytes.repeat(count, 0).map(item => chunk).value)
 }
 
 function splitMix64(seed: u64): u8[] {

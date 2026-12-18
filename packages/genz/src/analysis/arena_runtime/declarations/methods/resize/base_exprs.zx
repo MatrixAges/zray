@@ -16,7 +16,7 @@ export type Output = {
     state: State,
     header_expr: u32,
     align_type: u32,
-    align16: u32,
+    chunk_align: u32,
     ctx_id: u32,
     mem_id: u32,
     align_id: u32,
@@ -30,7 +30,7 @@ export type Output = {
     req_id: u32,
     grown_id: u32,
     target_id: u32,
-    align16_id: u32,
+    chunk_align_id: u32,
     ptr_cast_self: u32,
     self_cur: u32,
     self_end: u32,
@@ -55,14 +55,14 @@ export default function (in: Input): Output {
         ]
     })
 
-    const align16 = methodCall({
+    const chunk_align = methodCall({
         state: align_type.state,
         target: align_type.id,
         member: "fromByteUnits",
-        arguments: [sym.sixteen]
+        arguments: [sym.chunk_align]
     })
 
-    const ids = resizeIdentifiers(align16.state)
+    const ids = resizeIdentifiers(chunk_align.state)
 
     const align_cast_ctx = builtin({
         state: ids.state.context,
@@ -147,7 +147,7 @@ export default function (in: Input): Output {
         },
         header_expr: header_expr.id,
         align_type: align_type.id,
-        align16: align16.id,
+        chunk_align: chunk_align.id,
         ctx_id: ids.ctx_id,
         mem_id: ids.mem_id,
         align_id: ids.align_id,
@@ -161,7 +161,7 @@ export default function (in: Input): Output {
         req_id: ids.req_id,
         grown_id: ids.grown_id,
         target_id: ids.target_id,
-        align16_id: ids.align16_id,
+        chunk_align_id: ids.chunk_align_id,
         ptr_cast_self: ptr_cast_self.id,
         self_cur: self_cur.id,
         self_end: self_end.id,

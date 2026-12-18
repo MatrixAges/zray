@@ -66,13 +66,13 @@ export default function (in: Input): Output {
         value: 2
     })
 
-    const sixteen = integer({
+    const chunk_align = integer({
         state: two.state,
-        value: 16
+        value: 64
     })
 
     const min_chunk = integer({
-        state: sixteen.state,
+        state: chunk_align.state,
         value: 512
     })
 
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
             u8_mut_slice: 0,
             zero: zero.id,
             two: two.id,
-            sixteen: sixteen.id,
+            chunk_align: chunk_align.id,
             min_chunk: min_chunk.id,
             null_val: null_val.id,
             alloc_type: 0,

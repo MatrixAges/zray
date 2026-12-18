@@ -1,0 +1,102 @@
+import scan from "std:bytes/scan"
+
+import measure from "./measure"
+import { Op } from "./measure"
+
+import type { Output as Dataset } from "./load"
+import type { Output as Timing } from "./measure"
+
+export type Input = Dataset
+
+export type Output = Timing[]
+
+export default function (in: Input): Output {
+    if (in.gsoc.isEmpty) {
+        return []
+    }
+
+    const gsoc = in.gsoc.bytes
+    const tw = in.tw.bytes
+    const wide: u16[] = []
+    const bset = scan.byteSet("{}[]:,".bytes)
+
+    const miss_needle: u8[] = [
+        1,
+        2,
+        122,
+        120,
+        99,
+        95,
+        110,
+        101,
+        118,
+        101,
+        114,
+        95,
+        101,
+        120,
+        105,
+        115,
+        116,
+        115
+    ]
+
+    const tw_needle = "\"is_translator\"".bytes
+
+    return [
+        measure({
+            label: "zray_bytes count_newlines_gsoc",
+            op: Op.CountNewlines,
+            raw: gsoc,
+            wide,
+            text: "",
+            needle: [],
+            set: bset
+        }),
+        measure({
+            label: "zray_bytes build_line_offsets_gsoc",
+            op: Op.BuildLineOffsets,
+            raw: gsoc,
+            wide,
+            text: "",
+            needle: [],
+            set: bset
+        }),
+        measure({
+            label: "zray_bytes find_substr_gsoc_miss",
+            op: Op.FindSubstrMiss,
+            raw: gsoc,
+            wide,
+            text: "",
+            needle: miss_needle,
+            set: bset
+        }),
+        measure({
+            label: "zray_bytes find_substr_twitter_all",
+            op: Op.FindSubstrAll,
+            raw: tw,
+            wide,
+            text: "",
+            needle: tw_needle,
+            set: bset
+        }),
+        measure({
+            label: "zray_bytes find_byteset_twitter",
+            op: Op.FindBytesetAll,
+            raw: tw,
+            wide,
+            text: "",
+            needle: [],
+            set: bset
+        }),
+        measure({
+            label: "zray_bytes to_lower_ascii_twitter",
+            op: Op.ToLowerAscii,
+            raw: tw,
+            wide,
+            text: "",
+            needle: [],
+            set: bset
+        })
+    ]
+}

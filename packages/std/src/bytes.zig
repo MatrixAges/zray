@@ -83,7 +83,7 @@ pub fn encodeU64sLe(allocator: std.mem.Allocator, values: []const u64) std.mem.A
 }
 
 pub fn count(haystack: []const u8, needle: u8) u64 {
-    return std.mem.countScalar(u8, haystack, needle);
+    return @intCast(@import("bytes/find.zig").countScalar(haystack, needle));
 }
 
 pub fn allEqual(source: []const u8, start: u64, end: u64, value: u8) error{IndexOutOfBounds}!bool {
@@ -124,8 +124,10 @@ pub fn indexOfText(haystack: []const u8, start: u64, needle: []const u8) ?u64 {
     return indexOfSlice(haystack, start, needle);
 }
 
-pub fn startsWith(haystack: []const u8, start: u64, prefix: []const u8) bool {
-    return start <= haystack.len and std.mem.startsWith(u8, haystack[@intCast(start)..], prefix);
+pub inline fn startsWith(haystack: []const u8, start: u64, prefix: []const u8) bool {
+    if (start > haystack.len or prefix.len > haystack.len - start) return false;
+
+    return fast.equal(haystack[@intCast(start)..][0..prefix.len], prefix);
 }
 
 pub fn slice(in: []const u8, start: u64, end: u64) error{IndexOutOfBounds}![]const u8 {

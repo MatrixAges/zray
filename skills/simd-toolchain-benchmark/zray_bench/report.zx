@@ -5,7 +5,8 @@ import type { Output as Timing } from "./measure"
 
 export type Input = {
     utf: Timing[],
-    encoding: Timing[]
+    encoding: Timing[],
+    bytes: Timing[]
 }
 
 export type Output = void
@@ -20,6 +21,10 @@ export default function (in: Input): Output {
             row => line(row)
         ).value
     ))
+
+    process.writeStdoutText(strings.concatAll(in.bytes.map(
+        row => line(row)
+    ).value))
 }
 
 function line(row: Timing): string {

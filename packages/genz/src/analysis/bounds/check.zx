@@ -166,7 +166,7 @@ export default function (in: Input): Output {
     }
 
     const needed: u64 = parent ? 0 : amount + width
-    const tail = resolveLenMinusOne(expressions, aliases, idx)
+    const tail = resolveStrictSubLength(expressions, aliases, idx)
 
     const zero = literal({
         expressions,
@@ -306,7 +306,7 @@ function withinLength(facts: Fact[], via: Fact, access: Access): bool {
     })
 }
 
-function resolveLenMinusOne(
+function resolveStrictSubLength(
     expressions: Expressions,
     aliases: Alias[],
     idx: u64
@@ -319,36 +319,39 @@ function resolveLenMinusOne(
         field1: 0
     }
 
-    if (
-        expressions.kinds[idx] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Subtract
-    ) {
+    if (expressions.kinds[idx] != ExpressionKind.Binary) {
         return invalid
     }
 
+    const op = decodeBinaryOperator(expressions.rhs[idx])
     const base: u64 = expressions.lhs[idx]
-    const lhs_id: u64 = expressions.extra[base]
-    const rhs_id: u64 = expressions.extra[base + 1]
+    const lhs = source({ expressions, aliases, id: expressions.extra[base] })
+    const rhs = source({ expressions, aliases, id: expressions.extra[base + 1] })
 
-    if (
-        expressions.kinds[lhs_id] != ExpressionKind.Length ||
-            expressions.kinds[rhs_id] != ExpressionKind.Integer
-    ) {
+    if (expressions.kinds[lhs.value] != ExpressionKind.Length) {
         return invalid
     }
 
-    const amount = literal({
-        expressions,
-        id: rhs_id
-    })
+    const amount = literal({ expressions, id: rhs.value })
 
-    if (amount.isNull || amount != 1) {
+    if (amount.isNull) {
+        return invalid
+    }
+
+    const strict_sub = match op {
+        BinaryOperator.Subtract => amount == 1,
+        BinaryOperator.Divide => amount >= 2,
+        BinaryOperator.ShiftRight => amount >= 1 && amount < 64,
+        _ => false
+    }
+
+    if (!strict_sub) {
         return invalid
     }
 
     return resolveKey({
         expressions,
         aliases,
-        id: expressions.lhs[lhs_id]
+        id: expressions.lhs[lhs.value]
     })
 }

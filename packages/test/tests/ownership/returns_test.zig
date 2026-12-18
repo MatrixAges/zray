@@ -3570,7 +3570,7 @@ fn checkZxStructMembers(src: []const u8, expect_pub_zx: bool) !void {
 
     try std.testing.expect(std.mem.indexOf(u8, src, header) != null);
     try std.testing.expect(std.mem.indexOf(u8, src, "pub fn Slice(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, src, "pub noinline fn convert(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "pub fn convert(") != null);
     try std.testing.expect(std.mem.indexOf(u8, src, "pub inline fn reserve(") != null);
     try std.testing.expect(std.mem.indexOf(u8, src, "pub fn copy(") != null);
     try std.testing.expect(std.mem.indexOf(u8, src, "fn copySlice(") != null);

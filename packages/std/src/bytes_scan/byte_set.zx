@@ -1,0 +1,50 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
+
+import type { ByteSet } from "./model"
+
+export type Input = u8[]
+
+export type Output = ByteSet
+
+export default function byteSet(in: Input): Output {
+    const one: u64 = 1
+
+    const mask = loop({
+        pos: 0,
+        m0: 0,
+        m1: 0,
+        m2: 0,
+        m3: 0
+    }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const byte = in[s.pos]
+            const bit = one << (byte & 63)
+
+            if (byte < 64) {
+                s.m0 = s.m0 | bit
+            } else if (byte < 128) {
+                s.m1 = s.m1 | bit
+            } else if (byte < 192) {
+                s.m2 = s.m2 | bit
+            } else {
+                s.m3 = s.m3 | bit
+            }
+
+            s.pos += 1
+        }
+    })
+
+    const lo_bytes = bytes.encodeU64sLe([mask.m0, mask.m1])
+    const hi_bytes = bytes.encodeU64sLe([mask.m2, mask.m3])
+
+    return {
+        lo_lut: simd.loadVec16(lo_bytes, 0),
+        hi_lut: simd.loadVec16(hi_bytes, 0),
+        m0: mask.m0,
+        m1: mask.m1,
+        m2: mask.m2,
+        m3: mask.m3
+    }
+}

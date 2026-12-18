@@ -7,18 +7,13 @@ pub const Location = struct {
 };
 
 pub fn locate(text: []const u8, offset: usize) Location {
-    var location = Location{ .line = 1, .column = 1 };
+    const prefix = text[0..@min(offset, text.len)];
+    const last = std.mem.lastIndexOfScalar(u8, prefix, '\n');
 
-    for (text[0..@min(offset, text.len)]) |byte| {
-        if (byte == '\n') {
-            location.line += 1;
-            location.column = 1;
-        } else {
-            location.column += 1;
-        }
-    }
-
-    return location;
+    return .{
+        .line = std.mem.countScalar(u8, prefix, '\n') + 1,
+        .column = if (last) |i| prefix.len - i else prefix.len + 1,
+    };
 }
 
 pub const Code = enum {

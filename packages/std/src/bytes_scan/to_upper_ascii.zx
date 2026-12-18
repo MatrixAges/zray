@@ -1,0 +1,56 @@
+import simd from "std:simd"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function toUpperAscii(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in.length)
+
+    const blocks = loop({ pos: 0, out }, {
+        while: s => in.length - s.pos >= 64,
+        next: s => {
+            const c0 = simd.loadVec16(in, s.pos)
+            const c1 = simd.loadVec16(in, s.pos + 16)
+            const c2 = simd.loadVec16(in, s.pos + 32)
+            const c3 = simd.loadVec16(in, s.pos + 48)
+
+            s.out = s.out.appendSliceAssumeCapacity(upper(c0))
+            s.out = s.out.appendSliceAssumeCapacity(upper(c1))
+            s.out = s.out.appendSliceAssumeCapacity(upper(c2))
+            s.out = s.out.appendSliceAssumeCapacity(upper(c3))
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => in.length - s.pos >= 16,
+        next: s => {
+            const c = simd.loadVec16(in, s.pos)
+
+            s.out = s.out.appendSliceAssumeCapacity(upper(c))
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const c = in[s.pos]
+            const byte: u8 = c >= 97 && c <= 122 ? c & 223 : c
+
+            s.out = s.out.appendAssumeCapacity(byte)
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function upper(c: Vec<u8, 16>): Vec<u8, 16> {
+    const lower_a: Vec<u8, 16> = Vec.splat(97)
+    const z_delta: Vec<u8, 16> = Vec.splat(25)
+    const clear_bit5: Vec<u8, 16> = Vec.splat(223)
+    const all_ff: Vec<u8, 16> = Vec.splat(255)
+
+    return c & (c -% lower_a).lteq(z_delta).select(clear_bit5, all_ff)
+}

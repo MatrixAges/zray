@@ -1,3 +1,4 @@
+import scan from "std:bytes/scan"
 import codec from "std:encoding/codec"
 
 import measure from "./measure"
@@ -19,12 +20,16 @@ export default function (in: Input): Output {
     const raw: u8[] = []
     const wide: u16[] = []
 
+    const set = scan.byteSet([])
+
     return [
         measure({
             label: "zray_b64 encode_1mb",
             op: Op.Base64Encode,
             raw: in,
             wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -32,6 +37,8 @@ export default function (in: Input): Output {
             op: Op.Base64Decode,
             raw,
             wide,
+            needle: [],
+            set,
             text: b64
         }),
         measure({
@@ -39,6 +46,8 @@ export default function (in: Input): Output {
             op: Op.HexEncode,
             raw: in,
             wide,
+            needle: [],
+            set,
             text: ""
         }),
         measure({
@@ -46,6 +55,8 @@ export default function (in: Input): Output {
             op: Op.HexDecode,
             raw,
             wide,
+            needle: [],
+            set,
             text: hex_str
         })
     ]

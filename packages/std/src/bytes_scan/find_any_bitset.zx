@@ -1,0 +1,79 @@
+import simd from "std:simd"
+
+import contains from "./contains"
+
+import type { ByteSet } from "./model"
+
+export type Input = { haystack: u8[], start: u64, set: ByteSet }
+
+export type Output = u64?
+
+export default function findAnyBitset(in: Input): Output {
+    const haystack = in.haystack
+    const s = in.start
+
+    if (s >= haystack.length) {
+        return null
+    }
+
+    const lo_lut = in.set.lo_lut
+    const hi_lut = in.set.hi_lut
+    const sixteen: Vec<u8, 16> = Vec.splat(16)
+    const mask7: Vec<u8, 16> = Vec.splat(7)
+    const zero: Vec<u8, 16> = Vec.splat(0)
+
+    const bit_pos_lut: Vec<u8, 16> = [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32,
+        64,
+        128,
+        1,
+        2,
+        4,
+        8,
+        16,
+        32,
+        64,
+        128
+    ]
+
+    const zero_mask: u16 = 0
+
+    const scan = loop({ pos: s, mask: zero_mask }, {
+        while: st => haystack.length - st.pos >= 16 && st.mask.isZero,
+        next: st => {
+            const v = simd.loadVec16(haystack, st.pos)
+            const row = v >> 3
+
+            const group = simd.tableLookup16(lo_lut, row) |
+                simd.tableLookup16(hi_lut, row -% sixteen)
+
+            const bit_pos = simd.tableLookup16(bit_pos_lut, v & mask7)
+
+            st.mask = simd.boolMask16((group & bit_pos).ne(zero))
+            st.pos += 16
+        }
+    })
+
+    if (scan.mask.isNotZero) {
+        return scan.pos - 16 + scan.mask.trailingZeros
+    }
+
+    const found: u64? = null
+
+    return loop({ pos: scan.pos, found }, {
+        while: st => st.pos < haystack.length && st.found.isNull,
+        next: st => {
+            if (contains({ set: in.set, byte: haystack[st.pos] })) {
+                st.found = st.pos
+            }
+
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+}
