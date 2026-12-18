@@ -39,14 +39,26 @@ pub fn isUtf8Boundary(bytes: []const u8, index: usize) bool {
     return index == 0 or index == bytes.len or (index < bytes.len and (bytes[index] & 0xC0) != 0x80);
 }
 
-pub fn equal(left: []const u8, right: []const u8) bool {
+pub inline fn equal(left: []const u8, right: []const u8) bool {
     if (left.len != right.len) return false;
     if (left.ptr == right.ptr) return true;
 
-    if (left.len >= 16) {
+    if (left.len > 32) {
         @branchHint(.cold);
 
         return @call(.never_inline, equalLong, .{ left, right });
+    }
+
+    if (left.len >= 16) {
+        const a0 = word(u64, left, 0) ^ word(u64, right, 0);
+        const a1 = word(u64, left, 8) ^ word(u64, right, 8);
+
+        if ((a0 | a1) != 0) return false;
+
+        const b0 = word(u64, left, left.len - 16) ^ word(u64, right, right.len - 16);
+        const b1 = word(u64, left, left.len - 8) ^ word(u64, right, right.len - 8);
+
+        return (b0 | b1) == 0;
     }
 
     if (left.len >= 8) {

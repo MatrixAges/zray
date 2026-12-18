@@ -21,6 +21,7 @@ export type Blocks = {
     utf8_pending: bool,
     outside: u64,
     escaped: u64,
+    quote: u64,
     base: u32,
     pending: u64,
     boundary: u64,
@@ -65,6 +66,7 @@ export default function (in: Input): Output {
         utf8_pending: false,
         pending: 0,
         escaped: 0,
+        quote: 0,
         outside: all,
         boundary: 1,
         bad_bits: 0,
@@ -114,16 +116,20 @@ export default function (in: Input): Output {
                     cd.op
                 )
 
-                const possible = slash & ~s.escaped
-                const run: u64 = match {
-                    slash.isZero => 0,
-                    _ => (((possible << 1) | odd) -% possible) ^ odd
+                if (slash.isZero) {
+                    s.quote = quotes & ~s.escaped
+                    s.escaped = 0
+                } else {
+                    const possible = slash & ~s.escaped
+                    const run = (((possible << 1) | odd) -% possible) ^ odd
+                    const escaped = run ^ (slash | s.escaped)
+
+                    s.quote = quotes & ~escaped
+                    s.escaped = (run & slash) >> 63
+                    s.slash_word = s.slash_word | (one << ((s.base >> 6) & 31))
                 }
 
-                const escaped = slash.isZero ? s.escaped : run ^ (slash | s.escaped)
-                const next_escaped: u64 = slash.isZero ? 0 : (run & slash) >> 63
-
-                const quote = quotes & ~escaped
+                const quote = s.quote
                 const outside = simd.prefixXor64(quote) ^ s.outside
                 const end = operators | whitespace | quote
                 const starts = (end << 1) | s.boundary
@@ -160,16 +166,10 @@ export default function (in: Input): Output {
                 s.bad_bits = s.bad_bits | (controls & ~outside)
                 s.boundary = end >> 63
                 s.outside = 0 -% (outside >> 63)
-                s.escaped = next_escaped
-
-                const slash_bit: u32 = slash.isNotZero ? one << ((s.base >> 6) & 31) : 0
-                const next_slash_word = s.slash_word | slash_bit
 
                 if ((s.base & 1984) == 1984) {
-                    s.slashes = s.slashes.appendAssumeCapacity(next_slash_word)
+                    s.slashes = s.slashes.appendAssumeCapacity(s.slash_word)
                     s.slash_word = 0
-                } else {
-                    s.slash_word = next_slash_word
                 }
 
                 s.pos += 64

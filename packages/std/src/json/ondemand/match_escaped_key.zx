@@ -6,8 +6,7 @@ export type Input = {
     raw: u8[],
     first: u64,
     limit: u64,
-    target: u8[],
-    quoted: bool
+    target: u8[]
 }
 
 export type Output = bool
@@ -18,17 +17,15 @@ export default function (in: Input): Output {
     const limit = in.limit
     const target = in.target
 
-    if (!in.quoted) {
-        const hit = findBackslashOrQuote({ raw, start: first, limit })
+    const hit = findBackslashOrQuote({ raw, start: first, limit })
 
-        if (!hit.found) {
-            throw error.UnexpectedToken
-        }
+    if (!hit.found) {
+        throw error.UnexpectedToken
+    }
 
-        if (!hit.has_backslash) {
-            return hit.pos == first + target.length &&
-                bytes.equals(raw.slice(first, hit.pos), target)
-        }
+    if (!hit.has_backslash) {
+        return hit.pos == first + target.length &&
+            bytes.equals(raw.slice(first, hit.pos), target)
     }
 
     const slice = raw.slice(first, limit)

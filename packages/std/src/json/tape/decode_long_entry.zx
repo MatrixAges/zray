@@ -1,10 +1,8 @@
-import { hasNoSlash } from "../stage1"
-import { findBackslashOrQuote } from "../string"
+import { afterQuote, findBackslashOrQuote } from "../string"
 import { field_mask, offset_mask, source_bit, tag_shift } from "./model"
 
 export type Input = {
     raw: u8[],
-    slashes: u32[],
     start: u64,
     limit: u64
 }
@@ -16,24 +14,8 @@ export default function decodeLongEntry(in: Input): Output {
     const first = in.start + 1
     const limit = in.limit
 
-    if (limit > first && limit <= raw.length) {
-        const trimmed = loop({ pos: limit - 1 }, {
-            while: s => s.pos > first && isWs(raw[s.pos]),
-            next: s => {
-                s.pos -= 1
-            }
-        })
-
-        const end = trimmed.pos
-
-        if (raw[end] == 34) {
-            const len = end - first
-            const fits = first <= offset_mask && len <= field_mask
-
-            if (fits && hasNoSlash({ slashes: in.slashes, first, end })) {
-                return (34 << tag_shift) | source_bit | (first << 24) | len
-            }
-        }
+    if (first >= limit || limit > raw.length) {
+        throw error.InvalidJson
     }
 
     const hit = findBackslashOrQuote({ raw, start: first, limit })
@@ -46,6 +28,10 @@ export default function decodeLongEntry(in: Input): Output {
         return hit.pos
     }
 
+    if (hit.pos + 1 < limit) {
+        afterQuote({ raw, pos: hit.pos, limit })
+    }
+
     const span_len = hit.pos - first
 
     if (first > offset_mask || span_len > field_mask) {
@@ -53,10 +39,4 @@ export default function decodeLongEntry(in: Input): Output {
     }
 
     return (34 << tag_shift) | source_bit | (first << 24) | span_len
-}
-
-function isWs(byte: u8): bool {
-    const ws: u64 = 4294977024
-
-    return byte <= 32 && ((ws >> byte) & 1).isNotZero
 }

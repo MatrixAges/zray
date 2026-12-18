@@ -1,9 +1,7 @@
 import encoding from "std:encoding"
 import simd from "std:simd"
 
-import { hasNoSlash } from "../stage1"
-import readString from "./read_string"
-import skipRest from "./skip_rest"
+import nextFieldSlow from "./next_field_slow"
 
 import type { Cursor, FieldStep, NextInput } from "./model"
 
@@ -31,10 +29,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const pos = match {
-        in.started && in.cursor.depth > depth => skipPos(in, indexes),
-        _ => in.cursor.pos
+    if (in.started && in.cursor.depth > depth) {
+        return nextFieldSlow(in)
     }
+
+    const pos = in.cursor.pos
 
     if (pos >= indexes.length) {
         throw error.UnexpectedEndOfInput
@@ -65,8 +64,8 @@ export default function (in: Input): Output {
 
     const start = in.started ? pos + 1 : pos
 
-    if (start >= indexes.length) {
-        throw error.UnexpectedEndOfInput
+    if (start + 2 >= indexes.length) {
+        return nextFieldSlow(in)
     }
 
     const offset: u64 = indexes[start]
@@ -80,47 +79,18 @@ export default function (in: Input): Output {
     }
 
     const colon = start + 1
-
-    if (colon >= indexes.length) {
-        throw error.UnexpectedEndOfInput
-    }
-
     const colon_off: u64 = indexes[colon]
+
+    if (offset >= colon_off || colon_off >= raw.length) {
+        throw error.Incomplete
+    }
+
     const first = offset + 1
-
-    if (colon_off >= raw.length) {
-        throw error.Incomplete
-    }
-
-    if (colon_off <= offset) {
-        throw error.Incomplete
-    }
-
     const last = colon_off - 1
-    const quoted = last >= first && last < raw.length && raw[last] == 34
-    const key_len = quoted ? last - first : 0
-    const short_fit = quoted && key_len <= 16 && first + 16 <= raw.length
-    const short_clean = short_fit && checkShortClean(raw, first)
-    const medium_len = key_len > 16 && key_len <= 32
-    const medium_fit = quoted && medium_len && first + 32 <= raw.length
+    const quoted = last >= first && raw[last] == 34
 
-    const slash_start = doc.count + 3
-    const has_slashes = quoted && slash_start <= doc.indexes.length
-
-    const clean = match {
-        short_clean => true,
-        medium_fit && checkMediumClean(raw, first) => true,
-        has_slashes => hasNoSlash({
-            slashes: doc.indexes.slice(slash_start, doc.indexes.length),
-            first,
-            end: last
-        }),
-        _ => false
-    }
-
-    const key = match {
-        clean => encoding.trustValidatedUtf8Slice(raw.slice(first, last)),
-        _ => readString({ doc, cursor: { pos: start, depth: depth + 1 } }).value
+    if (!quoted || !checkClean32(raw, first, last)) {
+        return nextFieldSlow(in)
     }
 
     if (raw[colon_off] != ':') {
@@ -129,69 +99,36 @@ export default function (in: Input): Output {
 
     const value_cursor: Cursor = { pos: colon + 1, depth: depth + 1 }
 
-    if (value_cursor.pos >= indexes.length) {
-        throw error.Incomplete
-    }
-
     return {
         found: true,
-        key,
+        key: encoding.trustValidatedUtf8Slice(raw.slice(first, last)),
         value_cursor,
         next_cursor: value_cursor
     }
 }
 
-function skipPos(input: Input, indexes: u32[]): u64 {
-    const pos = input.cursor.pos
-    const raw = input.doc.raw
-
-    if (pos >= indexes.length) {
-        throw error.Incomplete
-    }
-
-    const off: u64 = indexes[pos]
-
-    if (off >= raw.length) {
-        throw error.Incomplete
-    }
-
-    const c = raw[off]
-    const separator = c == ',' || c == ':'
-    const closing = c == ']' || c == '}'
-
-    if (separator || closing) {
-        throw error.UnexpectedToken
-    }
-
-    if (c == '{' || c == '[') {
-        return skipRest({
-            doc: input.doc,
-            cursor: { pos: pos + 1, depth: input.cursor.depth },
-            parent_depth: input.parent_depth
-        }).pos
-    }
-
-    return pos + 1
-}
-
-function checkShortClean(raw: u8[], first: u64): bool {
-    if (first + 16 > raw.length) {
-        return false
-    }
-
+function checkClean32(raw: u8[], first: u64, last: u64): bool {
+    const key_len = last - first
     const slash: Vec<u8, 16> = Vec.splat(92)
 
-    return !simd.loadVec16(raw, first).eq(slash).reduceOr
-}
-
-function checkMediumClean(raw: u8[], first: u64): bool {
-    if (first + 32 > raw.length) {
-        return false
+    if (key_len <= 16) {
+        return first + 16 <= raw.length && !simd.loadVec16(raw, first).eq(
+            slash
+        ).reduceOr
     }
 
-    const slash: Vec<u8, 16> = Vec.splat(92)
-    const a = simd.loadVec16(raw, first).eq(slash)
-    const b = simd.loadVec16(raw, first + 16).eq(slash)
+    if (key_len <= 32) {
+        const tail = last - 16
 
-    return !(a | b).reduceOr
+        return (
+            first + 16 <= raw.length &&
+                tail + 16 <= raw.length &&
+                !(
+                    simd.loadVec16(raw, first).eq(slash) |
+                        simd.loadVec16(raw, tail).eq(slash)
+                ).reduceOr
+        )
+    }
+
+    return false
 }

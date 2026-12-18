@@ -1,5 +1,3 @@
-import floats from "std:float"
-
 import { decimalPower, eiselLemire, parseTapeNumber, scanDigits } from "../number"
 
 export type Input = {
@@ -53,41 +51,31 @@ export default function readNumber(in: Input): Output {
     const valid_end = digits.pos == limit || isSpaceAt(raw, digits.pos)
 
     if (!valid_end || length > 18) {
-        const number = parseTapeNumber({ raw, start, limit })
-
-        const tag: u64 = match number.kind {
-            0 => 'l',
-            1 => 'u',
-            _ => 'd'
-        }
-
-        return { tag, bits: number.bits }
+        return fallback(raw, start, limit)
     }
 
     const floating = dot || (negative && n.isZero)
 
     if (floating) {
-        const places = dot ? digits.pos -% digits.fraction : 0
+        if (dot && digits.pos < digits.fraction) {
+            throw error.InvalidJson
+        }
+
+        const places = dot ? digits.pos - digits.fraction : 0
+
+        if (places > 18) {
+            return fallback(raw, start, limit)
+        }
 
         if (n > 9007199254740991) {
             const sign: u64 = negative ? 9223372036854775808 : 0
-            const converted = eiselLemire(n, 342 -% places, sign)
+            const converted = eiselLemire(n, 342 - places, sign)
 
             if (!converted.isNull) {
                 return { tag: 'd', bits: converted.bits }
             }
 
-            const parsed = floats.parse64(raw.slice(start, digits.pos))
-
-            if (parsed.isNull || !parsed.isFinite) {
-                throw error.InvalidJson
-            }
-
-            return { tag: 'd', bits: parsed.bits }
-        }
-
-        if (places >= 23) {
-            throw error.InvalidJson
+            return fallback(raw, start, limit)
         }
 
         const scaled = n.toF64 / decimalPower(places)
@@ -97,6 +85,18 @@ export default function readNumber(in: Input): Output {
     }
 
     return { tag: 'l', bits: negative ? 0 -% n : n }
+}
+
+function fallback(raw: u8[], start: u64, limit: u64): Output {
+    const number = parseTapeNumber({ raw, start, limit })
+
+    const tag: u64 = match number.kind {
+        0 => 'l',
+        1 => 'u',
+        _ => 'd'
+    }
+
+    return { tag, bits: number.bits }
 }
 
 function isSpaceAt(raw: u8[], pos: u64): bool {

@@ -16,17 +16,17 @@ export default function (in: Input): Output {
     }
 
     const bucket_idx = len - matcher.min_len
-    const size = matcher.single.length
-    const aligned = size == matcher.first_bytes.length && size == matcher.buckets.length
 
-    if (bucket_idx >= size || !aligned) {
+    if (bucket_idx >= matcher.single.length) {
         return null
     }
 
     const tag = matcher.single[bucket_idx]
 
     if (tag < matcher.names.length) {
-        if (len.isPositive && key[0] != matcher.first_bytes[bucket_idx]) {
+        const has_first = len.isPositive && bucket_idx < matcher.first_bytes.length
+
+        if (has_first && key[0] != matcher.first_bytes[bucket_idx]) {
             return null
         }
 
@@ -34,6 +34,10 @@ export default function (in: Input): Output {
     }
 
     if (tag == matcher.names.length) {
+        return null
+    }
+
+    if (bucket_idx >= matcher.buckets.length) {
         return null
     }
 
@@ -49,6 +53,31 @@ export default function (in: Input): Output {
     }
 
     const byte = key[bucket.disc]
+
+    if (indices.length == 2) {
+        const i0 = indices[0]
+        const i1 = indices[1]
+
+        const ok0 =
+            i0 < matcher.names.length &&
+            bucket.disc < matcher.names[i0].bytes.length &&
+            matcher.names[i0].bytes[bucket.disc] == byte
+
+        const check1 = !ok0 && i1 < matcher.names.length
+
+        const ok1 =
+            check1 &&
+            bucket.disc < matcher.names[i1].bytes.length &&
+            matcher.names[i1].bytes[bucket.disc] == byte
+
+        const cand = ok0 ? i0 : i1
+
+        if (ok0 || ok1) {
+            return bytes.equals(key, matcher.names[cand].bytes) ? cand : null
+        }
+
+        return null
+    }
 
     const result = loop({ i: 0, hit: matcher.names.length }, {
         while: s => s.i < indices.length && s.hit == matcher.names.length,

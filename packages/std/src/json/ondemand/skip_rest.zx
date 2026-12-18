@@ -1,5 +1,3 @@
-import integer from "std:integer"
-
 import type { Cursor, SkipInput } from "./model"
 
 export type Input = SkipInput
@@ -282,7 +280,6 @@ export default function (in: Input): Output {
             indexes[s.pos] < raw.length,
         next: s => {
             const byte: u8 = raw[indexes[s.pos]]
-
             s.depth += skip_depth_delta[byte]
             s.pos += 1
         }
@@ -292,5 +289,8 @@ export default function (in: Input): Output {
         throw error.Incomplete
     }
 
-    return { pos: end.pos, depth: integer.narrowSigned(end.depth) }
+    const initial = in.cursor.depth
+    const out_depth = initial < in.parent_depth ? initial : in.parent_depth
+
+    return { pos: end.pos, depth: out_depth }
 }

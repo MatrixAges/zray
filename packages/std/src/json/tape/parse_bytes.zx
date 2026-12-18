@@ -35,16 +35,13 @@ export default function parseTapeBytes(in: Input): Output {
     }
 
     const indexes = scanned.indexes.slice(0, count + 1)
-    const s0 = count + 3
-    const end_i = scanned.indexes.length
+    const slashes = scanned.indexes.slice(count + 3, scanned.indexes.length)
 
-    const slashes: u32[] = match {
-        s0 <= end_i => scanned.indexes.slice(s0, end_i),
-        _ => []
-    }
-
-    const tape: u64[] = Array.withCapacity(count * 2 + 4)
+    const stack: u64[] = Array.withCapacity(depth_limit)
+    const tape: u64[] = Array.withCapacity(count + 8)
     const strings: u8[] = []
+    const count_step: u64 = 4294967296
+    const count_mask: u64 = field_mask << 32
     const object_bit: u64 = 9223372036854775808
     const root_tag: u64 = 'r'
     const root = root_tag << tag_shift
@@ -52,22 +49,19 @@ export default function parseTapeBytes(in: Input): Output {
     const result = loop({
         tape: tape.appendAssumeCapacity(root),
         strings,
-        top_idx: 0,
-        top_count: 0,
-        top_object: false,
-        stack: Array.filled(depth_limit, 0),
-        depth: 0,
+        top_frame: 0,
+        stack,
         pos: 0,
         closing: false,
-        skip_sep: false,
         done: false
     }, {
         while: s => !s.done,
         next: s => {
             if (!s.closing) {
                 const kp = s.pos
+                const top_object = (s.top_frame & object_bit).isNotZero
 
-                if (s.top_object) {
+                if (top_object) {
                     if (kp + 2 >= indexes.length) {
                         fail(Failure.UnexpectedEnd)
                     } else {
@@ -85,10 +79,10 @@ export default function parseTapeBytes(in: Input): Output {
                             const end = limit - 1
                             const quoted = limit > first && raw[end] == 34
                             const slen = quoted ? end - first : 0
-                            const fits =
-                                quoted && first <= offset_mask && slen <= field_mask
+                            const fits = first <= offset_mask && slen <= field_mask
+                            const direct = quoted && fits
 
-                            if (fits && hasNoSlash({ slashes, first, end })) {
+                            if (direct && hasNoSlash({ slashes, first, end })) {
                                 const word =
                                     (34 << tag_shift) | source_bit | (first << 24) | slen
 
@@ -96,7 +90,6 @@ export default function parseTapeBytes(in: Input): Output {
                             } else {
                                 const slow = decodeSlowEntry({
                                     raw,
-                                    slashes,
                                     start,
                                     limit,
                                     strings: s.strings
@@ -113,7 +106,7 @@ export default function parseTapeBytes(in: Input): Output {
                     }
                 }
 
-                const vp = s.top_object ? kp + 2 : kp
+                const vp = top_object ? kp + 2 : kp
                 if (vp + 1 >= indexes.length) {
                     fail(Failure.UnexpectedEnd)
                 } else {
@@ -121,55 +114,69 @@ export default function parseTapeBytes(in: Input): Output {
                     const limit: u64 = indexes[vp + 1]
                     const invalid_span = start >= limit || limit > raw.length
 
-                    if (s.top_count == field_mask || invalid_span) {
+                    const full = (s.top_frame & count_mask) == count_mask
+
+                    if (invalid_span || full) {
                         fail(Failure.InvalidJson)
                     } else {
                         const byte = raw[start]
                         const token: u64 = byte
                         const tag = token << tag_shift
 
-                        s.top_count += 1
+                        s.top_frame += count_step
                         s.pos = vp + 1
 
                         if (byte == '{' || byte == '[') {
-                            if (s.depth >= s.stack.length) {
+                            const object = byte == '{'
+                            const close: u64 = object ? '}' : ']'
+                            const idx = s.tape.length
+                            const empty =
+                                vp + 1 < count && limit < raw.length &&
+                                raw[limit] == close
+
+                            if (empty) {
+                                const end = (close << tag_shift) | idx
+                                s.tape = s.tape.appendAssumeCapacity(tag | (idx + 2))
+                                s.tape = s.tape.appendAssumeCapacity(end)
+                                s.pos = vp + 2
+
+                                if (s.stack.length.isNotZero) {
+                                    const sep = readSeparator(indexes, s.pos, raw)
+                                    const parent_close: u8 = top_object ? '}' : ']'
+
+                                    if (sep == ',') {
+                                        s.pos += 1
+                                    } else if (sep == parent_close) {
+                                        s.closing = true
+                                    } else {
+                                        fail(Failure.UnexpectedToken)
+                                    }
+                                }
+                            } else if (s.stack.length >= depth_limit) {
                                 fail(Failure.DepthExceeded)
                             } else {
-                                const object = byte == '{'
-                                const close: u64 = object ? '}' : ']'
-                                const idx = s.tape.length
-
-                                const empty =
-                                    vp + 1 < count && limit < raw.length &&
-                                    raw[limit] == close
-                                if (empty) {
-                                    const end = (close << tag_shift) | idx
-                                    s.tape = s.tape.appendAssumeCapacity(tag | (idx + 2))
-                                    s.tape = s.tape.appendAssumeCapacity(end)
-                                    s.pos += 1
-                                } else {
-                                    s.stack[s.depth] =
-                                        (s.top_object ? object_bit : 0) |
-                                        (s.top_count << 32) | s.top_idx
-
-                                    s.depth += 1
-                                    s.top_idx = idx
-                                    s.top_count = 0
-                                    s.top_object = object
-                                    s.tape = s.tape.appendAssumeCapacity(tag)
-                                }
+                                s.stack = s.stack.appendAssumeCapacity(s.top_frame)
+                                s.top_frame = (object ? object_bit : 0) | idx
+                                s.tape = s.tape.appendAssumeCapacity(tag)
                             }
                         } else {
                             if (byte == 34) {
                                 const first = start + 1
-                                const end = limit - 1
-                                const valid_end = limit > first && end < raw.length
-                                const quoted = valid_end && raw[end] == 34
+                                const raw_end = limit - 1
+                                const valid_end = limit > first && raw_end < raw.length
+                                const last_byte: u8 = valid_end ? raw[raw_end] : 0
+                                const end = match {
+                                    valid_end && last_byte <= 32 =>
+                                        trimQuoteEnd(raw, first, raw_end),
+                                    _ => raw_end
+                                }
+                                const quoted =
+                                    last_byte == 34 || (valid_end && raw[end] == 34)
                                 const slen = quoted ? end - first : 0
-                                const fits =
-                                    quoted && first <= offset_mask && slen <= field_mask
+                                const fits = first <= offset_mask && slen <= field_mask
+                                const direct = quoted && fits
 
-                                if (fits && hasNoSlash({ slashes, first, end })) {
+                                if (direct && hasNoSlash({ slashes, first, end })) {
                                     const word =
                                         (34 << tag_shift) | source_bit | (first << 24) |
                                         slen
@@ -178,7 +185,6 @@ export default function parseTapeBytes(in: Input): Output {
                                 } else {
                                     const slow = decodeSlowEntry({
                                         raw,
-                                        slashes,
                                         start,
                                         limit,
                                         strings: s.strings
@@ -198,13 +204,16 @@ export default function parseTapeBytes(in: Input): Output {
                                 s.tape = s.tape.appendAssumeCapacity(num.tag << tag_shift)
                                 s.tape = s.tape.appendAssumeCapacity(num.bits)
                             } else {
-                                const len = limit - start
+                                const after = byte == 'f' ? start + 5 : start + 4
                                 const offset = byte == 'f' ? start + 1 : start
                                 const bits = bytes.readU32LeOrZero(raw, offset)
-                                const fast = match byte {
-                                    't' => len == 4 && bits == 1702195828,
-                                    'n' => len == 4 && bits == 1819047278,
-                                    'f' => len == 5 && bits == 1702063201,
+                                const after_ok =
+                                    after == limit ||
+                                    (after < limit && isWsByte(raw[after]))
+                                const fast = after_ok && match byte {
+                                    't' => bits == 1702195828,
+                                    'n' => bits == 1819047278,
+                                    'f' => bits == 1702063201,
                                     _ => false
                                 }
 
@@ -225,70 +234,71 @@ export default function parseTapeBytes(in: Input): Output {
                                 s.tape = s.tape.appendAssumeCapacity(tag)
                             }
 
-                            const has_next = s.depth.isNotZero && vp + 1 < count
-                            const peek = has_next && limit < raw.length
+                            if (s.stack.length.isNotZero) {
+                                if (vp + 1 >= count) {
+                                    fail(Failure.UnexpectedEnd)
+                                } else if (limit >= raw.length) {
+                                    fail(Failure.InvalidJson)
+                                } else {
+                                    const sep = raw[limit]
+                                    const close: u8 = top_object ? '}' : ']'
 
-                            if (peek && raw[limit] == ',') {
-                                s.pos = vp + 2
-                                s.skip_sep = true
+                                    if (sep == ',') {
+                                        s.pos = vp + 2
+                                    } else if (sep == close) {
+                                        s.closing = true
+                                    } else {
+                                        fail(Failure.UnexpectedToken)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if (s.skip_sep) {
-                s.skip_sep = false
-            } else {
-                if (s.depth.isNotZero && s.top_count.isNotZero) {
-                    const sep = readSeparator(indexes, s.pos, raw)
-                    const close: u64 = s.top_object ? '}' : ']'
+            if (s.closing) {
+                if (s.stack.length.isZero) {
+                    fail(Failure.DepthExceeded)
+                } else {
+                    const next_depth = s.stack.length - 1
+                    const top_idx = s.top_frame & index_mask
+                    const count_bits = s.top_frame & count_mask
+                    const close: u64 = (s.top_frame & object_bit).isNotZero ? '}' : ']'
+                    const end = (close << tag_shift) | top_idx
 
-                    if (sep == close) {
-                        const next_depth = s.depth - 1
-                        if (next_depth >= s.stack.length) {
-                            fail(Failure.DepthExceeded)
-                        } else {
-                            const end = (close << tag_shift) | s.top_idx
+                    s.tape = s.tape.appendAssumeCapacity(end)
+                    s.tape[top_idx] = s.tape[top_idx] | count_bits | s.tape.length
 
-                            s.tape = s.tape.appendAssumeCapacity(end)
-                            s.tape[s.top_idx] =
-                                s.tape[s.top_idx] | (s.top_count << 32) | s.tape.length
+                    s.top_frame = s.stack[next_depth]
+                    s.stack = s.stack.assumeCapacitySlice(next_depth)
+                    s.pos += 1
+                    s.closing = false
 
-                            const frame = s.stack[next_depth]
+                    if (next_depth.isNotZero) {
+                        const sep = readSeparator(indexes, s.pos, raw)
+                        const parent_object = (s.top_frame & object_bit).isNotZero
+                        const parent_close: u8 = parent_object ? '}' : ']'
 
+                        if (sep == ',') {
                             s.pos += 1
-                            s.depth = next_depth
-                            s.top_object = (frame & object_bit).isNotZero
-                            s.top_count = (frame >> 32) & field_mask
-                            s.top_idx = frame & index_mask
-                            s.closing = next_depth.isNotZero
-
-                            if (s.closing && s.pos + 1 < indexes.length) {
-                                const moff: u64 = indexes[s.pos]
-
-                                if (moff < raw.length && raw[moff] == ',') {
-                                    s.pos += 1
-                                    s.closing = false
-                                }
-                            }
+                        } else if (sep == parent_close) {
+                            s.closing = true
+                        } else {
+                            fail(Failure.UnexpectedToken)
                         }
-                    } else if (!s.closing && sep == ',') {
-                        s.pos += 1
-                    } else {
-                        fail(Failure.UnexpectedToken)
                     }
                 }
+            }
 
-                if (s.depth.isZero) {
-                    if (s.pos != count) {
-                        fail(Failure.UnexpectedToken)
-                    }
-
-                    s.tape = s.tape.appendAssumeCapacity(root)
-                    s.tape[0] = root | s.tape.length
-                    s.done = true
+            if (s.stack.length.isZero) {
+                if (s.pos != count) {
+                    fail(Failure.UnexpectedToken)
                 }
+
+                s.tape = s.tape.appendAssumeCapacity(root)
+                s.tape[0] = root | s.tape.length
+                s.done = true
             }
         }
     })
@@ -298,6 +308,21 @@ export default function parseTapeBytes(in: Input): Output {
     }
 
     return { tape: result.tape, strings: result.strings }
+}
+
+function isWsByte(byte: u8): bool {
+    const ws: u64 = 4294977024
+
+    return byte <= 32 && ((ws >> byte) & 1).isNotZero
+}
+
+function trimQuoteEnd(raw: u8[], first: u64, end: u64): u64 {
+    return loop(end, {
+        while: p => p > first && isWsByte(raw[p]),
+        next: p => {
+            p -= 1
+        }
+    })
 }
 
 function readSeparator(indexes: u32[], pos: u64, raw: u8[]): u8 {

@@ -240,6 +240,12 @@ def main() -> int:
         help="Seconds before timing (negative selects 2 seconds after builds or tests, otherwise 0)",
     )
     ap.add_argument(
+        "--pause",
+        type=float,
+        default=3.0,
+        help="Seconds to pause between benchmark binaries and datasets to avoid thermal carryover",
+    )
+    ap.add_argument(
         "--assert-no-regression",
         action="store_true",
         help="Check Zig floors and C++ parity and require zray std:json >= 94%% of same-machine zsimdjson",
@@ -359,22 +365,29 @@ def main() -> int:
         cpp_proc = run_cmd([str(cpp_bin), "--bench", str(examples_dir), str(shuffled_path)])
         cpp_rows = parse_bench_rows(cpp_proc.stdout + "\n" + cpp_proc.stderr)
 
+        if args.pause > 0.0:
+            time.sleep(args.pause)
+
     zig_proc = run_cmd([str(zsimdjson_bin), str(examples_dir), str(shuffled_path)], timeout=300)
     zig_rows = parse_bench_rows(zig_proc.stdout + "\n" + zig_proc.stderr)
+
+    if not args.skip_zray and args.pause > 0.0:
+        time.sleep(args.pause)
 
     zray_rows: dict[tuple[str, str], dict[str, float | int]] = {}
     if not args.skip_zray:
         zray_targets = [
             ("twitter.json", examples_dir / "twitter.json"),
+            ("twitter_shuffled.json", shuffled_path),
+            ("gsoc-2018.json", examples_dir / "gsoc-2018.json"),
             ("canada.json", examples_dir / "canada.json"),
             ("citm_catalog.json", examples_dir / "citm_catalog.json"),
-            ("gsoc-2018.json", examples_dir / "gsoc-2018.json"),
             ("numbers.json", examples_dir / "numbers.json"),
-            ("twitter_shuffled.json", shuffled_path),
         ]
         for index, (label, target_file) in enumerate(zray_targets):
-            if index:
-                time.sleep(0.2)
+            if index and args.pause > 0.0:
+                time.sleep(args.pause)
+
             proc = run_cmd([str(zray_bin), str(target_file)], env=env, timeout=120)
             for line in (proc.stdout + "\n" + proc.stderr).splitlines():
                 m = ZRAY_RE.match(line.strip())

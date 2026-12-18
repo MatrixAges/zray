@@ -1,0 +1,150 @@
+import encoding from "std:encoding"
+
+import { hasNoSlash } from "../stage1"
+import readStringSlow from "./read_string_slow"
+import skipValue from "./skip"
+
+import type { Cursor, FieldStep, NextInput } from "./model"
+
+export type Input = NextInput
+
+export type Output = FieldStep
+
+export default function (in: Input): Output {
+    const doc = in.doc
+
+    if (doc.count > doc.indexes.length) {
+        throw error.InvalidJson
+    }
+
+    const raw = doc.raw
+    const indexes = doc.indexes.slice(0, doc.count)
+    const depth = in.parent_depth
+
+    if (in.cursor.depth < depth) {
+        return {
+            found: false,
+            key: "",
+            value_cursor: in.cursor,
+            next_cursor: in.cursor
+        }
+    }
+
+    const pos = match {
+        in.started && in.cursor.depth > depth =>
+            skipValue({ doc, cursor: in.cursor, parent_depth: depth }).pos,
+        _ => in.cursor.pos
+    }
+
+    if (pos >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const off: u64 = indexes[pos]
+
+    if (off >= raw.length) {
+        throw error.Incomplete
+    }
+
+    const c = raw[off]
+
+    if (c == '}') {
+        const end: Cursor = { pos: pos + 1, depth: depth - 1 }
+
+        return {
+            found: false,
+            key: "",
+            value_cursor: end,
+            next_cursor: end
+        }
+    }
+
+    if (in.started && c != ',') {
+        throw error.UnexpectedToken
+    }
+
+    const start = in.started ? pos + 1 : pos
+
+    if (start + 2 >= indexes.length) {
+        failShortField(raw, indexes, start)
+    }
+
+    const offset: u64 = indexes[start]
+
+    if (offset >= raw.length) {
+        throw error.Incomplete
+    }
+
+    if (raw[offset] != 34) {
+        throw error.IncorrectType
+    }
+
+    const colon = start + 1
+    const colon_off: u64 = indexes[colon]
+
+    if (offset >= colon_off || colon_off >= raw.length) {
+        throw error.Incomplete
+    }
+
+    const first = offset + 1
+    const last = colon_off - 1
+    const quoted = last >= first && last < raw.length && raw[last] == 34
+
+    const clean = quoted && doc.count + 3 <= doc.indexes.length && hasNoSlash({
+        slashes: doc.indexes.slice(doc.count + 3, doc.indexes.length),
+        first,
+        end: last
+    })
+
+    const key = match {
+        clean => encoding.trustValidatedUtf8Slice(raw.slice(first, last)),
+        _ => readStringSlow({ doc, cursor: { pos: start, depth: depth + 1 } }).value
+    }
+
+    if (raw[colon_off] != ':') {
+        throw error.UnexpectedToken
+    }
+
+    const value_cursor: Cursor = { pos: colon + 1, depth: depth + 1 }
+
+    return {
+        found: true,
+        key,
+        value_cursor,
+        next_cursor: value_cursor
+    }
+}
+
+function failShortField(raw: u8[], indexes: u32[], start: u64): void {
+    if (start >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const offset: u64 = indexes[start]
+
+    if (offset >= raw.length) {
+        throw error.Incomplete
+    }
+
+    if (raw[offset] != 34) {
+        throw error.IncorrectType
+    }
+
+    const colon = start + 1
+
+    if (colon >= indexes.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const colon_off: u64 = indexes[colon]
+
+    if (colon_off >= raw.length || colon_off <= offset) {
+        throw error.Incomplete
+    }
+
+    if (raw[colon_off] != ':') {
+        throw error.UnexpectedToken
+    }
+
+    throw error.Incomplete
+}

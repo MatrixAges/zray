@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 import { literal } from "../value"
 import token from "./cursor"
 
@@ -9,13 +11,27 @@ export type Output = Cursor
 
 export default function (in: Input): Output {
     const span = token(in)
+    const raw = span.raw
+    const start = span.start
+    const limit = span.limit
+    const after = start + 4
+    const ws: u64 = 4294977024
 
-    literal({
-        raw: span.raw,
-        start: span.start,
-        next_off: span.limit,
-        word: "null"
-    })
+    const after_ok = match {
+        after == limit => true,
+        after < limit && after < raw.length && raw[after] <= 32 =>
+            ((ws >> raw[after]) & 1).isNotZero,
+        _ => false
+    }
+
+    if (!after_ok || bytes.readU32LeOrZero(raw, start) != 1819047278) {
+        literal({
+            raw,
+            start,
+            next_off: limit,
+            word: "null"
+        })
+    }
 
     return { pos: in.cursor.pos + 1, depth: in.cursor.depth - 1 }
 }

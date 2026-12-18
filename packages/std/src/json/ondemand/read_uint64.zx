@@ -58,66 +58,40 @@ export default function (in: Input): Output {
             const d1 = digitCount(w1)
             const rem = available - 8
 
-            if (d1 < 8 || rem <= 8) {
-                const u1 = d1 < rem ? d1 : rem
-                const end = start + 8 + u1
+            const two_words = d1 < 8 || rem <= 8
+            const p16 = start + 16
+            const can_three = !two_words && p16 + 8 <= raw.length
 
-                if (end >= limit || isSpace(raw, end)) {
-                    const pow10: u64[] = [
-                        1,
-                        10,
-                        100,
-                        1000,
-                        10000,
-                        100000,
-                        1000000,
-                        10000000
-                    ]
+            if (two_words || can_three) {
+                const pow10: u64[] = [
+                    1,
+                    10,
+                    100,
+                    1000,
+                    10000,
+                    100000,
+                    1000000,
+                    10000000
+                ]
 
+                const base = two_words ? v0 : v0 *% 100000000 +% eightDigits(w1)
+                const tail_w = two_words ? w1 : bytes.readU64LeOrZero(raw, p16)
+                const tail_d = two_words ? d1 : digitCount(tail_w)
+                const tail_rem = two_words ? rem : available - 16
+                const u = tail_d < tail_rem ? tail_d : tail_rem
+                const max_u: u64 = two_words ? 8 : 3
+                const end = (two_words ? start + 8 : p16) + u
+
+                const complete = u <= max_u && (end >= limit || isSpace(raw, end))
+
+                if (complete) {
                     const value = match {
-                        u1.isZero => v0,
-                        u1 == 8 => v0 *% 100000000 +% eightDigits(w1),
-                        _ => v0 *% pow10[u1] +% eightDigits(w1 << (64 -% (u1 << 3)))
+                        u.isZero => base,
+                        u == 8 => base *% 100000000 +% eightDigits(tail_w),
+                        _ => base *% pow10[u] +% eightDigits(tail_w << (64 -% (u << 3)))
                     }
 
                     return { value, cursor }
-                }
-            } else {
-                const v16 = v0 *% 100000000 +% eightDigits(w1)
-                const p16 = start + 16
-                const c0 = digitAt(raw, p16, limit)
-
-                if (c0 > 9) {
-                    if (p16 >= limit || isSpace(raw, p16)) {
-                        return { value: v16, cursor }
-                    }
-                } else {
-                    const v17 = v16 *% 10 +% c0
-                    const p17 = p16 + 1
-                    const c1 = digitAt(raw, p17, limit)
-
-                    if (c1 > 9) {
-                        if (p17 >= limit || isSpace(raw, p17)) {
-                            return { value: v17, cursor }
-                        }
-                    } else {
-                        const v18 = v17 *% 10 +% c1
-                        const p18 = p17 + 1
-                        const c2 = digitAt(raw, p18, limit)
-
-                        if (c2 > 9) {
-                            if (p18 >= limit || isSpace(raw, p18)) {
-                                return { value: v18, cursor }
-                            }
-                        } else {
-                            const v19 = v18 *% 10 +% c2
-                            const p19 = p18 + 1
-
-                            if (p19 >= limit || isSpace(raw, p19)) {
-                                return { value: v19, cursor }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -132,10 +106,6 @@ function digitCount(word: u64): u64 {
     const non_digits = (high | low) & 9259542123273814144
 
     return non_digits.trailingZeros >> 3
-}
-
-function digitAt(raw: u8[], pos: u64, limit: u64): u64 {
-    return pos < limit && pos < raw.length ? raw[pos] -% 48 : 255
 }
 
 function isSpace(raw: u8[], pos: u64): bool {

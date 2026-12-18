@@ -4,7 +4,6 @@ import writeEscaped from "./write_escaped"
 
 export type Input = {
     raw: u8[],
-    slashes: u32[],
     start: u64,
     limit: u64,
     strings: u8[]
@@ -18,7 +17,6 @@ export type Output = {
 export default function decodeSlowEntry(in: Input): Output {
     const entry = decodeLongEntry({
         raw: in.raw,
-        slashes: in.slashes,
         start: in.start,
         limit: in.limit
     })

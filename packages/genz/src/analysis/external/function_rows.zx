@@ -16,7 +16,12 @@ export type Input = {
     span: u64,
     declaration_base: u32,
     field_base: u32,
-    exported: bool
+    exported: bool,
+    uses_allocator: bool,
+    fallible: bool,
+    io_argument: bool,
+    process_argument: bool,
+    opaque_output: bool
 }
 
 export default function (in: Input): Output {
@@ -38,6 +43,14 @@ export default function (in: Input): Output {
         in.field_base + count <= max_u32
     )
 
+    const inlined = (
+        - !in.fallible
+        - and !in.uses_allocator
+        - and !in.io_argument
+        - and !in.process_argument
+        - and !in.opaque_output
+    )
+
     const function_rows = publish({
         base: in.declaration_base,
         name,
@@ -48,7 +61,7 @@ export default function (in: Input): Output {
         body_count: body.count,
         exported,
         abi_export: false,
-        inlined: false
+        inlined
     })
 
     requireAllocation(function_rows.valid)
