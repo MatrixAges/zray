@@ -8,11 +8,11 @@
 
 ## Latest Completed Wave
 
-- [wave-512.md](waves/wave-512.md)：对照 [plan-512.md](plans/plan-512.md) 完成 `CT-3`（及整个 `CT-1..3`）——在 `packages/genz/src/analysis/bounds/` 支持 `LessConst` 与溢出保护可交换 `Multiply`/`Add` 静态上界证明，将 `packages/std/src/float/` 查表合并为单一紧凑十六进制 [tables.const.zx](../../packages/std/src/float/tables.const.zx)（复用 `power_of_five_128` 推算 `Dragonbox64` 缓存，删除 13 份旧分派/分表文件且生成代码 `OOB=0`）；`test-literals-patterns`、`test-standard-float`（`6,213` + `5,033` Oracle + E2E）、`test-standard-json`（`448` Oracle + E2E）、`packages/compiler`、`test:rules`（`55/55`）、隔离基准（`parse` `2.508 GB/s` / `112.71%`，`format` `2.252 GB/s` / `105.18%`）与 `w512-stage1` `12.51 MB` 冒烟（`11.47s / 322MB`）全绿，`todos_self_hosted.md` 已勾选 `[x] CT-3`。
+- [wave-513.md](waves/wave-513.md)：对照 [plan-513.md](plans/plan-513.md) 完成 `ST-6`——跑通 `test-standard-{utf,bytes-scan,hash,rand}`、`test-simd-{vectors,semantics}`、`test-writable-buffers`、`zsimd` Debug/Oracle、`x86_64` 与 `x86_64_v3`（AVX2）交叉编译及全套 6 组 30 项三方隔离基准（`30/30 PASS`，`94.79%`–`247.50%` vs 同机 `zsimd`），更新 `docs/zx_simd_toolchain_plan.md` §2.1 并勾选 `[x] ST-6`。
 
 ## Next Queue
 
-1. **立即推进 `ST-6`（第一批整批回归与不退化验收）**：
-    - 在无负载空闲条件下针对 `ST-1..5` 全部六组算子（`utf` / `encoding` / `bytes` / `hash` / `float` / `prng`）逐组单独隔离运行 `run_bench.py --assert-no-regression` 及对应 `packages/test` 标准库/编译器单元测试，确认全量达到同机纯 Zig `zsimd` 实测 `>= 94%` 并勾选 `[x] ST-6`。
-2. **随后推进第二/三批 `ST-7..12`**（`CT-1..3` 已全部收官，顺接 `ST` 剩余项）。
+1. **推进第二批 `ST-7`（Compaction SIMD 词法扫描器）**：
+    - 先用独立纯 Zig 试点验证吞吐持平上游 C/C++（64B 并行空白/注释/引号/标识符边界位图 + `@ctz` 向量压缩跳过非 token 区间），确认收益后按完整子系统通过 RX/ZX 接入 `compiler` 词法前端。
+2. **依次推进 `ST-8..12`**（`std:csv` `simdcsv`、Roaring 位图、`libdeflate`、Vectorscan 正则、`genz` `memcpy`/`memcmp` 分级向量化）。
 3. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

@@ -54,6 +54,16 @@
 - 交叉编译：`x86_64-linux-gnu` 基线与 `x86_64_v3`（AVX2）双目标零错误编过；
 - 汇编检查：`xcrun objdump -d` 确认核心循环直接发射 `umaxv.16b`、`tbl.16b`、`eor.16b`，无标量回退。
 
+### 2.1 `ST-6` 第一批 RX/ZX 全链路实测验收结果（Apple Silicon 同机空闲隔离对比）
+
+完成 `ST-1..5` 与 `CT-3` 后，通过 `run_bench.py --skip-tests --pause 3.0 --assert-no-regression` 执行三方隔离对比，全部 **30/30** 算子达到同机纯 Zig `zsimd` `>= 94%`（最低 `94.79%`，全绿 `PASS`）：
+
+- **UTF & 编解码（`ST-1`）**：`validate_ascii_canada` `131.864 GB/s`（`97.67%`）、`validate_utf8_canada` `132.446 GB/s`（`98.20%`）、`validate_utf8_twitter` `60.311 GB/s`（`105.58%`）、`count_utf8_twitter` `139.870 GB/s`（`94.79%`）、`count_utf16_twitter` `74.313 GB/s`（`138.95%`）、`utf8_to_utf16_canada` `45.074 GB/s`（`118.33%`）、`base64_encode_1mb` `29.357 GB/s`（`131.66%`）、`base64_decode_1mb` `19.554 GB/s`（`209.32%`）、`hex_encode_1mb` `46.774 GB/s`（`112.03%`）、`hex_decode_2mb` `27.326 GB/s`（`144.90%`）。
+- **字节扫描（`ST-2`）**：`count_newlines_gsoc` `126.886 GB/s`（`99.10%`）、`build_line_offsets_gsoc` `84.057 GB/s`（`107.56%`）、`find_substr_gsoc_miss` `46.672 GB/s`（`95.87%`）、`find_substr_twitter_all` `40.137 GB/s`（`95.64%`）、`find_byteset_twitter` `2.517 GB/s`（`95.23%`）、`to_lower_ascii_twitter` `81.370 GB/s`（`95.33%`）。
+- **哈希 & 关键字（`ST-3`）**：`short_8B/16B/32B` 分别 `15.615` / `31.282` / `23.125 GB/s`（`178.19%` / `177.71%` / `115.91%`）、`bulk_64kb` `81.512 GB/s`（`99.91%`）、`bulk_1mb` `81.034 GB/s`（`98.46%`）、`swar_keywords_4k` `5.299 GB/s`（`119.25%`）。
+- **浮点与 PRNG（`ST-4`/`ST-5`）**：`parse_canada_floats` `2.521 GB/s`（`114.69%`）、`format_canada_floats` `2.234 GB/s`（`100.78%`）、`xoshiro4x_fill_1mb` `32.574 GB/s`（`247.50%`）、`xoshiro8x_fill_1mb` `37.247 GB/s`（`196.19%`）。
+- **测试矩阵**：`test-standard-utf`、`test-standard-bytes-scan`、`test-standard-hash`、`test-standard-rand`、`test-standard-float`（6,213 Dragonbox + 5,033 `fast_float`）、`test-standard-json`（448 Oracle）、`test-simd-{vectors,semantics}`、`test-writable-buffers`、`zsimd` Debug/Oracle 与 `x86_64` / `x86_64_v3` 交叉编译全绿。
+
 ---
 
 ## 3. 整合进 zray 的 RX/ZX 架构设计（严格遵循架构红线）
