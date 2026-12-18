@@ -13,7 +13,11 @@ const x86 = llvm and builtin.cpu.arch == .x86_64 and builtin.cpu.has(.x86, .sse2
 inline fn load(comptime n: usize, comptime padded: bool, source: []const u8, offset: u64) Vec(n, u8) {
     const off: usize = @intCast(offset);
 
-    if (off <= source.len and source.len - off >= n) return source[off..][0..n].*;
+    if (source.len >= n and off <= source.len - n) {
+        @branchHint(.likely);
+
+        return source[off..][0..n].*;
+    }
 
     var bytes: [n]u8 = @splat(0);
 

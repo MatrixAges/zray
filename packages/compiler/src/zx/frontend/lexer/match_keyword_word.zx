@@ -21,55 +21,59 @@ export default function (in: Input): Output {
 }
 
 function matchShort(word: u64, len: u64): Keyword {
+    if (len.isZero || (word >> ((len - 1) << 3)).isZero) {
+        return Keyword.Dead
+    }
+
     switch (word) {
-        case 95: return len == 1 ? Keyword.Underscore : Keyword.Dead
-        case 26217: return len == 2 ? Keyword.If : Keyword.Dead
-        case 28265: return len == 2 ? Keyword.In : Keyword.Dead
-        case 28516: return len == 2 ? Keyword.Do : Keyword.Dead
-        case 28521: return len == 2 ? Keyword.Io : Keyword.Dead
-        case 29537: return len == 2 ? Keyword.As : Keyword.Dead
-        case 7496054: return len == 3 ? Keyword.Var : Keyword.Dead
-        case 7499622: return len == 3 ? Keyword.For : Keyword.Dead
-        case 7628140: return len == 3 ? Keyword.Let : Keyword.Dead
-        case 7824750: return len == 3 ? Keyword.New : Keyword.Dead
-        case 7959156: return len == 3 ? Keyword.Try : Keyword.Dead
-        case 1701869940: return len == 4 ? Keyword.Type : Keyword.Dead
-        case 1702060387: return len == 4 ? Keyword.Case : Keyword.Dead
-        case 1702063205: return len == 4 ? Keyword.Else : Keyword.Dead
-        case 1702195828: return len == 4 ? Keyword.True : Keyword.Dead
-        case 1819047278: return len == 4 ? Keyword.Null : Keyword.Dead
-        case 1836020326: return len == 4 ? Keyword.From : Keyword.Dead
-        case 1836412517: return len == 4 ? Keyword.Enum : Keyword.Dead
-        case 1886351212: return len == 4 ? Keyword.Loop : Keyword.Dead
-        case 1954047342: return len == 4 ? Keyword.Next : Keyword.Dead
-        case 427055215457: return len == 5 ? Keyword.Async : Keyword.Dead
-        case 431315315065: return len == 5 ? Keyword.Yield : Keyword.Dead
-        case 435610544247: return len == 5 ? Keyword.While : Keyword.Dead
-        case 435711603827: return len == 5 ? Keyword.Store : Keyword.Dead
-        case 435728179558: return len == 5 ? Keyword.False : Keyword.Dead
-        case 448345170285: return len == 5 ? Keyword.Match : Keyword.Dead
-        case 461195539042: return len == 5 ? Keyword.Break : Keyword.Dead
-        case 499984201569: return len == 5 ? Keyword.Await : Keyword.Dead
-        case 500152823651: return len == 5 ? Keyword.Const : Keyword.Dead
-        case 500186508873: return len == 5 ? Keyword.UpperInput : Keyword.Dead
-        case 512970877044: return len == 5 ? Keyword.Throw : Keyword.Dead
-        case 111550524584053: return len == 6 ? Keyword.Update : Keyword.Dead
-        case 111550592214372: return len == 6 ? Keyword.Delete : Keyword.Dead
-        case 114776364119923: return len == 6 ? Keyword.Switch : Keyword.Dead
-        case 119182715674979: return len == 6 ? Keyword.Cancel : Keyword.Dead
-        case 121437875889522: return len == 6 ? Keyword.Return : Keyword.Dead
-        case 126956808071284: return len == 6 ? Keyword.Throws : Keyword.Dead
-        case 128034677157481: return len == 6 ? Keyword.Insert : Keyword.Dead
-        case 128034844732777: return len == 6 ? Keyword.Import : Keyword.Dead
-        case 128034844735589: return len == 6 ? Keyword.Export : Keyword.Dead
-        case 128047746676047: return len == 6 ? Keyword.UpperOutput : Keyword.Dead
-        case 28554735403623780: return len == 7 ? Keyword.Declare : Keyword.Dead
-        case 32481164592901733: return len == 7 ? Keyword.Ensures : Keyword.Dead
-        case 32496501618864752: return len == 7 ? Keyword.Process : Keyword.Dead
-        case 32770348699510116: return len == 7 ? Keyword.Default : Keyword.Dead
-        case 7308866628297782641: return len == 8 ? Keyword.QueryOne : Keyword.Dead
-        case 7957695015192261990: return len == 8 ? Keyword.Function : Keyword.Dead
-        case 8315178084276987250: return len == 8 ? Keyword.Requires : Keyword.Dead
+        case 95: return Keyword.Underscore
+        case 26217: return Keyword.If
+        case 28265: return Keyword.In
+        case 28516: return Keyword.Do
+        case 28521: return Keyword.Io
+        case 29537: return Keyword.As
+        case 7496054: return Keyword.Var
+        case 7499622: return Keyword.For
+        case 7628140: return Keyword.Let
+        case 7824750: return Keyword.New
+        case 7959156: return Keyword.Try
+        case 1701869940: return Keyword.Type
+        case 1702060387: return Keyword.Case
+        case 1702063205: return Keyword.Else
+        case 1702195828: return Keyword.True
+        case 1819047278: return Keyword.Null
+        case 1836020326: return Keyword.From
+        case 1836412517: return Keyword.Enum
+        case 1886351212: return Keyword.Loop
+        case 1954047342: return Keyword.Next
+        case 427055215457: return Keyword.Async
+        case 431315315065: return Keyword.Yield
+        case 435610544247: return Keyword.While
+        case 435711603827: return Keyword.Store
+        case 435728179558: return Keyword.False
+        case 448345170285: return Keyword.Match
+        case 461195539042: return Keyword.Break
+        case 499984201569: return Keyword.Await
+        case 500152823651: return Keyword.Const
+        case 500186508873: return Keyword.UpperInput
+        case 512970877044: return Keyword.Throw
+        case 111550524584053: return Keyword.Update
+        case 111550592214372: return Keyword.Delete
+        case 114776364119923: return Keyword.Switch
+        case 119182715674979: return Keyword.Cancel
+        case 121437875889522: return Keyword.Return
+        case 126956808071284: return Keyword.Throws
+        case 128034677157481: return Keyword.Insert
+        case 128034844732777: return Keyword.Import
+        case 128034844735589: return Keyword.Export
+        case 128047746676047: return Keyword.UpperOutput
+        case 28554735403623780: return Keyword.Declare
+        case 32481164592901733: return Keyword.Ensures
+        case 32496501618864752: return Keyword.Process
+        case 32770348699510116: return Keyword.Default
+        case 7308866628297782641: return Keyword.QueryOne
+        case 7957695015192261990: return Keyword.Function
+        case 8315178084276987250: return Keyword.Requires
         default: return Keyword.Dead
     }
 }

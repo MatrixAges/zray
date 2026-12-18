@@ -1,0 +1,26 @@
+export type Input = {
+    source: u8[],
+    start: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const source = in.source
+    const len = source.length
+
+    return loop(in.start, {
+        while: p => p < len && isIdentByte(source[p]),
+        next: p => {
+            p += 1
+        }
+    })
+}
+
+function isIdentByte(b: u8): bool {
+    const lo: u8 = b | 32
+    const alpha = (lo -% 97) < 26
+    const dig = (b -% 48) < 10
+
+    return alpha || dig || b == '_'
+}

@@ -1,40 +1,35 @@
-import scan from "./bytes"
-import { invalid_utf8, lexical_code } from "./const"
-import failure from "./failure"
-import finish from "./finish"
-import initial from "./initial"
-import publish from "./publish"
-import validate from "./utf8/validate"
+import scanTokens from "./compaction/scan_tokens"
+import { Keyword } from "./keyword_model"
+import { Kind, Symbol } from "./token_model"
 
-import type { Result as Output } from "./model"
+import type { Result } from "./model"
 
 export type Input = u8[]
 
+export type Output = Result
+
 export default function (in: Input): Output {
-    if (!validate(in)) {
-        return failure({
-            code: lexical_code,
-            start: 0,
-            end: in.length,
-            message: invalid_utf8
-        })
+    if (in.isEmpty) {
+        return {
+            tokens: [
+                {
+                    kind: Kind.Eof,
+                    word: Keyword.Root,
+                    symbol: Symbol.None,
+                    span: { start: 0, end: 0 },
+                    line_break: false,
+                    dollar: false
+                }
+            ],
+            comments: [],
+            diagnostic: {
+                code: "",
+                start: 0,
+                end: 0,
+                message: ""
+            }
+        }
     }
 
-    const state = initial({
-        start: 0,
-        end: in.length
-    })
-
-    const scanned = scan({
-        source: in,
-        state
-    })
-
-    const finished = finish(scanned)
-
-    if (finished.diagnostic.message.isNotEmpty) {
-        return failure(finished.diagnostic)
-    }
-
-    return publish(finished)
+    return scanTokens(in)
 }

@@ -52,9 +52,13 @@ pub fn readU64Native(source: []const u8, offset: u64) error{IndexOutOfBounds}!u6
 inline fn readScalarOrZero(comptime T: type, source: []const u8, offset: u64, comptime endian: std.builtin.Endian) T {
     const width = @sizeOf(T);
 
-    if (offset > source.len or source.len - offset < width) return 0;
+    if (source.len >= width and offset <= source.len - width) {
+        @branchHint(.likely);
 
-    return std.mem.readInt(T, source[@intCast(offset)..][0..width], endian);
+        return std.mem.readInt(T, source[@intCast(offset)..][0..width], endian);
+    }
+
+    return 0;
 }
 
 fn readScalar(comptime T: type, source: []const u8, offset: u64, comptime endian: std.builtin.Endian) error{IndexOutOfBounds}!T {

@@ -1,0 +1,188 @@
+import { unexpected_character, unterminated_block_comment } from "../const"
+import { Kind, Symbol } from "../token_model"
+import scanComment from "./scan_comment"
+import { CommentKind } from "./scan_comment"
+import scanLiteral from "./scan_literal"
+import { LiteralKind } from "./scan_literal"
+import scanString from "./scan_string"
+
+export enum SpecialTag {
+    Token,
+    Comment,
+    Diag
+}
+
+export type Input = {
+    act: u8,
+    source: u8[],
+    pos: u64,
+    block_base: u64,
+    nl_mask: u64,
+    in_block: bool,
+    line_break: bool
+}
+
+export type Output = {
+    tag: SpecialTag,
+    kind: Kind,
+    symbol: Symbol,
+    end: u64,
+    next_pos: u64,
+    line_break: bool,
+    non_ascii: bool,
+    diag_start: u64,
+    diag_end: u64,
+    diag_message: string
+}
+
+export default function (in: Input): Output {
+    const source = in.source
+    const len = source.length
+    const pos = in.pos
+
+    if (in.act.isZero) {
+        return diagOut({
+            s: pos,
+            e: pos + 1,
+            m: unexpected_character,
+            na: false
+        })
+    }
+
+    if (in.act == 5) {
+        const nxt: u8 = pos + 1 < len ? source[pos + 1] : 0
+
+        if (nxt == '/' || nxt == '*') {
+            const is_line = nxt == '/'
+            const c_kind = is_line ? CommentKind.Line : CommentKind.Block
+
+            const out = scanComment({
+                kind: c_kind,
+                source,
+                start: pos,
+                block_base: in.block_base,
+                nl_mask: in.nl_mask,
+                in_block: in.in_block,
+                line_break: in.line_break
+            })
+
+            if (!is_line && !out.block.found) {
+                return diagOut({
+                    s: pos,
+                    e: len,
+                    m: unterminated_block_comment,
+                    na: out.block.non_ascii
+                })
+            }
+
+            const c_end = is_line ? out.line.end : out.block.end
+
+            return {
+                tag: SpecialTag.Comment,
+                kind: Kind.Eof,
+                symbol: Symbol.None,
+                end: c_end,
+                next_pos: is_line ? out.line.next_pos : c_end,
+                line_break: is_line ? out.line.hit_nl : out.block.line_break,
+                non_ascii: is_line ? out.line.non_ascii : out.block.non_ascii,
+                diag_start: 0,
+                diag_end: 0,
+                diag_message: ""
+            }
+        }
+
+        return tokenOut({
+            kind: Kind.Punctuation,
+            sym: Symbol.Slash,
+            end: pos + 1,
+            na: false
+        })
+    }
+
+    if (in.act == 6) {
+        const r = scanString({ source, start: pos })
+
+        if (!r.ok) {
+            return diagOut({
+                s: r.diag_start,
+                e: r.diag_end,
+                m: r.diag_message,
+                na: r.non_ascii
+            })
+        }
+
+        return tokenOut({
+            kind: Kind.String,
+            sym: Symbol.None,
+            end: r.end,
+            na: r.non_ascii
+        })
+    }
+
+    const non_num_lit = in.act == 7 ? LiteralKind.Char : LiteralKind.Template
+    const lit_kind = in.act == 3 ? LiteralKind.Number : non_num_lit
+    const r = scanLiteral({ kind: lit_kind, source, start: pos })
+
+    if (!r.ok) {
+        return diagOut({
+            s: r.diag_start,
+            e: r.diag_end,
+            m: r.diag_message,
+            na: r.non_ascii
+        })
+    }
+
+    const non_num_tok = in.act == 7 ? Kind.Char : Kind.Template
+    const tok_kind = in.act == 3 ? Kind.Number : non_num_tok
+
+    return tokenOut({
+        kind: tok_kind,
+        sym: Symbol.None,
+        end: r.end,
+        na: r.non_ascii
+    })
+}
+
+function tokenOut(
+    t: {
+        kind: Kind,
+        sym: Symbol,
+        end: u64,
+        na: bool
+    }
+): Output {
+    return {
+        tag: SpecialTag.Token,
+        kind: t.kind,
+        symbol: t.sym,
+        end: t.end,
+        next_pos: t.end,
+        line_break: false,
+        non_ascii: t.na,
+        diag_start: 0,
+        diag_end: 0,
+        diag_message: ""
+    }
+}
+
+function diagOut(
+    d: {
+        s: u64,
+        e: u64,
+        m: string,
+        na: bool
+    }
+): Output {
+    return {
+        tag: SpecialTag.Diag,
+        kind: Kind.Eof,
+        symbol: Symbol.None,
+        end: 0,
+        next_pos: 0,
+        line_break: false,
+        non_ascii: d.na,
+        diag_start: d.s,
+        diag_end: d.e,
+        diag_message: d.m
+    }
+}

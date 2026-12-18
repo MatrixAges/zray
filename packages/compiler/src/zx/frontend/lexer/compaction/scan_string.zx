@@ -1,0 +1,160 @@
+import simd from "std:simd"
+import {
+    ascii_backslash,
+    ascii_double_quote,
+    ascii_lower_n,
+    ascii_lower_r,
+    ascii_lower_t,
+    ascii_space
+} from "core/ascii/const"
+
+import {
+    unescaped_control,
+    unsupported_string_escape,
+    unterminated_string
+} from "../const"
+
+export type Input = {
+    source: u8[],
+    start: u64
+}
+
+export type Output = {
+    ok: bool,
+    end: u64,
+    non_ascii: bool,
+    diag_start: u64,
+    diag_end: u64,
+    diag_message: string
+}
+
+export default function (in: Input): Output {
+    const source = in.source
+    const len = source.length
+    const quote_v: Vec<u8, 16> = Vec.splat(ascii_double_quote)
+    const slash_v: Vec<u8, 16> = Vec.splat(ascii_backslash)
+    const space_v: Vec<u8, 16> = Vec.splat(ascii_space)
+    const ff: Vec<u8, 16> = Vec.splat(255)
+    const zz: Vec<u8, 16> = Vec.splat(0)
+    const zero: u64 = 0
+
+    const state = loop({
+        pos: in.start + 1,
+        done: false,
+        ok: false,
+        end: zero,
+        non_ascii: false,
+        diag_start: zero,
+        diag_end: zero,
+        diag_message: ""
+    }, {
+        while: s => !s.done && s.pos < len,
+        next: s => {
+            const simd_step = loop({
+                pos: s.pos,
+                hit: false,
+                non_ascii: s.non_ascii
+            }, {
+                while: k => !k.hit && len - k.pos >= 16,
+                next: k => {
+                    const v = simd.loadVec16(source, k.pos)
+
+                    if (v.reduceMax >= 128) {
+                        k.non_ascii = true
+                    }
+
+                    const mask = simd.movemask16(
+                        v.eq(quote_v).select(ff, zz) |
+                            v.eq(slash_v).select(ff, zz) |
+                            v.lt(space_v).select(ff, zz)
+                    )
+
+                    if (mask.isZero) {
+                        k.pos += 16
+                    } else {
+                        k.pos += mask.trailingZeros
+                        k.hit = true
+                    }
+                },
+                return: k => k
+            })
+
+            s.pos = simd_step.pos
+            s.non_ascii = simd_step.non_ascii
+
+            if (s.pos < len) {
+                const b = source[s.pos]
+
+                if (b == ascii_double_quote) {
+                    s.done = true
+                    s.ok = true
+                    s.end = s.pos + 1
+                } else if (b < ascii_space) {
+                    s.done = true
+                    s.diag_start = in.start
+                    s.diag_end = s.pos + 1
+                    s.diag_message = unescaped_control
+                } else if (b == ascii_backslash) {
+                    const esc_pos = s.pos + 1
+
+                    if (esc_pos >= len) {
+                        s.pos = esc_pos
+                        s.done = true
+                    } else {
+                        const esc = source[esc_pos]
+
+                        if (esc >= 128) {
+                            s.non_ascii = true
+                        }
+
+                        if (isValidEscape(esc)) {
+                            s.pos = esc_pos + 1
+                        } else {
+                            s.done = true
+                            s.diag_start = esc_pos - 1
+                            s.diag_end = esc_pos + 1
+                            s.diag_message = unsupported_string_escape
+                        }
+                    }
+                } else {
+                    if (b >= 128) {
+                        s.non_ascii = true
+                    }
+
+                    s.pos += 1
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (state.ok || state.diag_message.isNotEmpty) {
+        return {
+            ok: state.ok,
+            end: state.end,
+            non_ascii: state.non_ascii,
+            diag_start: state.diag_start,
+            diag_end: state.diag_end,
+            diag_message: state.diag_message
+        }
+    }
+
+    return {
+        ok: false,
+        end: 0,
+        non_ascii: state.non_ascii,
+        diag_start: in.start,
+        diag_end: len,
+        diag_message: unterminated_string
+    }
+}
+
+function isValidEscape(b: u8): bool {
+    return (
+        - b == ascii_double_quote
+        - or b == ascii_backslash
+        - or b == ascii_lower_n
+        - or b == ascii_lower_r
+        - or b == ascii_lower_t
+    )
+}

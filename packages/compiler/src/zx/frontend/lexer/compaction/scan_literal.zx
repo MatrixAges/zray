@@ -1,0 +1,196 @@
+import {
+    lexical_code,
+    syntax_code,
+    template_nesting_limit,
+    unescaped_control,
+    unsupported_string_escape,
+    unterminated_char
+} from "../const"
+import { numberResult, numberStep, Phase } from "../number"
+import scanTemplate from "./scan_template"
+
+export enum LiteralKind {
+    Number,
+    Char,
+    Template
+}
+
+export type Input = {
+    kind: LiteralKind,
+    source: u8[],
+    start: u64
+}
+
+export type Output = {
+    ok: bool,
+    end: u64,
+    non_ascii: bool,
+    diag_code: string,
+    diag_start: u64,
+    diag_end: u64,
+    diag_message: string
+}
+
+export default function (in: Input): Output {
+    return match in.kind {
+        LiteralKind.Number => scanNumber(in.source, in.start),
+        LiteralKind.Char => scanChar(in.source, in.start),
+        _ => scanTemplate({ source: in.source, start: in.start })
+    }
+}
+
+function okResult(end: u64, non_ascii: bool): Output {
+    return {
+        ok: true,
+        end,
+        non_ascii,
+        diag_code: "",
+        diag_start: 0,
+        diag_end: 0,
+        diag_message: ""
+    }
+}
+
+function fail(s: u64, e: u64, r: { m: string, na: bool }): Output {
+    const code = r.m == template_nesting_limit ? syntax_code : lexical_code
+
+    return {
+        ok: false,
+        end: 0,
+        non_ascii: r.na,
+        diag_code: code,
+        diag_start: s,
+        diag_end: e,
+        diag_message: r.m
+    }
+}
+
+function isCommonEscape(b: u8): bool {
+    const q = b == '"' || b == '\\'
+    const c = b == 'n' || b == 'r' || b == 't'
+
+    return q || c
+}
+
+function scanNumber(source: u8[], start: u64): Output {
+    const len = source.length
+
+    const p = loop(start + 1, {
+        while: k => k < len && (source[k] -% 48) <= 9,
+        next: k => {
+            k += 1
+        }
+    })
+
+    const c: u8 = p < len ? source[p] : 0
+    const lo = c | 32
+    const hex = p == start + 1 && source[start] == '0' && lo == 'x'
+    const dot_e = c == '.' || c == '_' || lo == 'e'
+
+    if (!dot_e && !hex) {
+        return okResult(p, false)
+    }
+
+    const res = loop({
+        pos: p,
+        done: false,
+        num: {
+            end: p - start,
+            phase: Phase.Integer,
+            last_byte: source[p - 1],
+            separators_valid: true
+        }
+    }, {
+        while: s => !s.done && s.pos < len,
+        next: s => {
+            const b = source[s.pos]
+            const nx = s.pos + 1
+            const non_dig = nx >= len || (source[nx] -% 48) > 9
+            const dec = s.num.phase == Phase.Integer && b == '.' && non_dig
+            const nxt = numberStep({ state: s.num, byte: b })
+
+            s.done = dec || nxt.phase == Phase.Done
+            s.num = s.done ? s.num : nxt
+            s.pos += s.done ? 0 : 1
+        },
+        return: s => numberResult(s.num)
+    })
+
+    if (res.diagnostic.isEmpty) {
+        return okResult(start + res.end, false)
+    }
+
+    return fail(start, start + res.end, { m: res.diagnostic, na: false })
+}
+
+function badHexAt(s: u8[], i: u64): bool {
+    return i < s.length && (s[i] -% 48) > 9 && ((s[i] | 32) -% 97) > 5
+}
+
+function scanChar(source: u8[], start: u64): Output {
+    const len = source.length
+
+    const st = loop({
+        pos: start + 1,
+        done: false,
+        ok: false,
+        non_ascii: false,
+        diag_start: start,
+        diag_message: ""
+    }, {
+        while: s => !s.done && s.pos < len,
+        next: s => {
+            const b = source[s.pos]
+
+            if (b == '\'' || b < ' ') {
+                s.done = true
+                s.ok = b == '\''
+                s.diag_message = b < ' ' ? unescaped_control : ""
+                s.pos += s.ok ? 1 : 0
+            } else if (b != '\\') {
+                s.non_ascii = s.non_ascii || b >= 128
+                s.pos += 1
+            } else if (s.pos + 1 >= len) {
+                s.pos = len
+                s.done = true
+            } else {
+                const ep = s.pos + 1
+                const esc = source[ep]
+
+                s.non_ascii = s.non_ascii || esc >= 128
+
+                if (esc == 'x') {
+                    const h2 = ep + 2
+                    const b1 = badHexAt(source, ep + 1)
+                    const b2 = !b1 && ep + 1 < len && badHexAt(source, h2)
+                    const b2_at: u64 = b2 ? h2 : 0
+                    const bad = b1 ? ep + 1 : b2_at
+                    const ok_end = h2 >= len ? len : h2 + 1
+
+                    s.non_ascii = s.non_ascii || (bad.isPositive && source[bad] >= 128)
+                    s.done = bad.isPositive || h2 >= len
+                    s.pos = bad.isPositive ? bad : ok_end
+                    s.diag_message = bad.isPositive ? unsupported_string_escape : ""
+                } else if (isCommonEscape(esc) || esc == '\'') {
+                    s.pos = ep + 1
+                } else {
+                    s.done = true
+                    s.pos = ep
+                    s.diag_start = ep - 1
+                    s.diag_message = unsupported_string_escape
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (st.ok) {
+        return okResult(st.pos, st.non_ascii)
+    }
+
+    if (st.diag_message.isEmpty) {
+        return fail(start, len, { m: unterminated_char, na: st.non_ascii })
+    }
+
+    return fail(st.diag_start, st.pos + 1, { m: st.diag_message, na: st.non_ascii })
+}

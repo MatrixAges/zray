@@ -8,11 +8,11 @@
 
 ## Latest Completed Wave
 
-- [wave-514.md](waves/wave-514.md)：对照 [plan-514.md](plans/plan-514.md) 完成 `ST-7a`——在 `zsimd` 落地 64 字节 `@ctz` 位图压缩 ZX 词法扫描器（融合 ASCII 检查与 L1 查表分派），通过 `packages/std/src` 与 `packages/compiler/src` 全量真实 `.zx` 文件 100% token/注释/诊断差异对拍、`x86_64`/`AVX2` 交叉编译与 NEON 汇编检查，实测 `1.701 GB/s` 对比标量 `0.799 GB/s`（**2.13x**）；`todos_self_hosted.md` 暂保持 `[ ] ST-7` 待 `ST-7b` 接入编译器前端后勾选。
+- [wave-515.md](waves/wave-515.md)：对照 [plan-515.md](plans/plan-515.md) 完成 `ST-7`——以纯 ZX 64 字节 `@ctz` Compaction SIMD 词法扫描器与 64B `lookup4` UTF-8 校验替换编译器旧字节词法主循环（删除 `lexer/{bytes,skip,publish}.zx` 与 `utf8/{step,model}.zx`），隔离实测 `1.661 GB/s` 达同机原生 `zsimd_lex` 的 **102.67%**（标量 **2.19x**），`w515-stage1` 冒烟（`wall=11.43s`, `max_rss=323MB`, `bin=12.51MB`）、全套差异与编译器测试及审计全部通过并勾选 `[x] ST-7`。
 
 ## Next Queue
 
-1. **推进 `ST-7b`（将 Compaction SIMD 词法扫描器以纯 RX/ZX 接入 `packages/compiler/src/zx/frontend/lexer/`）**：
-    - 复用 `ST-7a` 验证通过的 64 字节 `@ctz` 位图压缩算法与 SWAR 关键字表重构 `bytes.zx` / `scan.zx`（及 `utf8/validate.zx` 融合 ASCII 快路径），对齐全套编译器词法/解析单测与隔离基准，并正式勾选 `[x] ST-7`。
-2. **依次推进 `ST-8..12`**（`std:csv` `simdcsv`、Roaring 位图、`libdeflate`、Vectorscan 正则、`genz` `memcpy`/`memcmp` 分级向量化）。
+1. **推进 `ST-8`（`std:csv` `simdcsv` 解析器）**：
+    - 先阅读 `docs/todos_self_hosted.md` 与 `docs/zx_simd_toolchain_plan.md` 中 `ST-8` 设计口径并在 `docs/自举执行计划/plans/` 新建独立计划；先在 `zsimd` 验证 `pclmulqdq`/`pmull` 引号奇偶掩码与结构逗号索引原型及独立纯 Zig 基准，再以 RX/ZX 接入 `std:csv` 实现高速 RFC 4180 读取并按 ≥94% 口径隔离验收。
+2. **依次推进 `ST-9..12`**（Roaring 三容器压缩位图、`std:compress` `libdeflate`、`std:regex` Vectorscan、`genz` `memcpy`/`memcmp` 分级向量化）。
 3. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

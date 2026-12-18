@@ -122,13 +122,15 @@ word_lines = [
     "}",
     "",
     "function matchShort(word: u64, len: u64): Keyword {",
+    "    if (len.isZero || (word >> ((len - 1) << 3)).isZero) {",
+    "        return Keyword.Dead",
+    "    }",
+    "",
     "    switch (word) {",
 ]
 
-for val, length, sym in short_entries:
-    word_lines.append(
-        f"        case {val}: return len == {length} ? Keyword.{sym} : Keyword.Dead"
-    )
+for val, _, sym in short_entries:
+    word_lines.append(f"        case {val}: return Keyword.{sym}")
 
 word_lines.extend(
     [

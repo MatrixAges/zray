@@ -1,0 +1,68 @@
+import simd from "std:simd"
+
+export type BlockMasks = {
+    ws_mask: u64,
+    nl_mask: u64,
+    ident_mask: u64,
+    ascii: bool
+}
+
+export type Input = {
+    c0: Vec<u8, 16>,
+    c1: Vec<u8, 16>,
+    c2: Vec<u8, 16>,
+    c3: Vec<u8, 16>
+}
+
+export type Output = BlockMasks
+
+export default function (in: Input): Output {
+    const { c0, c1, c2, c3 } = in
+
+    const ascii = ((c0 | c1) | (c2 | c3)).reduceMax < 128
+
+    const sp: Vec<u8, 16> = Vec.splat(32)
+    const nine: Vec<u8, 16> = Vec.splat(9)
+    const four: Vec<u8, 16> = Vec.splat(4)
+    const lf: Vec<u8, 16> = Vec.splat(10)
+    const cr: Vec<u8, 16> = Vec.splat(13)
+    const lower_a: Vec<u8, 16> = Vec.splat(97)
+    const alpha_range: Vec<u8, 16> = Vec.splat(25)
+    const zero: Vec<u8, 16> = Vec.splat(48)
+    const digit_range: Vec<u8, 16> = Vec.splat(9)
+    const under: Vec<u8, 16> = Vec.splat(95)
+    const ff: Vec<u8, 16> = Vec.splat(255)
+    const zz: Vec<u8, 16> = Vec.splat(0)
+
+    const ws_mask = simd.movemaskBulk64(
+        c0.eq(sp).select(ff, zz) | (c0 -% nine).lteq(four).select(ff, zz),
+        c1.eq(sp).select(ff, zz) | (c1 -% nine).lteq(four).select(ff, zz),
+        c2.eq(sp).select(ff, zz) | (c2 -% nine).lteq(four).select(ff, zz),
+        c3.eq(sp).select(ff, zz) | (c3 -% nine).lteq(four).select(ff, zz)
+    )
+
+    const nl_mask = simd.movemaskBulk64(
+        c0.eq(lf).select(ff, zz) | c0.eq(cr).select(ff, zz),
+        c1.eq(lf).select(ff, zz) | c1.eq(cr).select(ff, zz),
+        c2.eq(lf).select(ff, zz) | c2.eq(cr).select(ff, zz),
+        c3.eq(lf).select(ff, zz) | c3.eq(cr).select(ff, zz)
+    )
+
+    const ident_mask = simd.movemaskBulk64(
+        ((c0 | sp) -% lower_a).lteq(alpha_range).select(ff, zz) |
+            (c0 -% zero).lteq(digit_range).select(ff, zz) | c0.eq(under).select(ff, zz),
+        ((c1 | sp) -% lower_a).lteq(alpha_range).select(ff, zz) |
+            (c1 -% zero).lteq(digit_range).select(ff, zz) | c1.eq(under).select(ff, zz),
+        ((c2 | sp) -% lower_a).lteq(alpha_range).select(ff, zz) |
+            (c2 -% zero).lteq(digit_range).select(ff, zz) | c2.eq(under).select(ff, zz),
+        ((c3 | sp) -% lower_a).lteq(alpha_range).select(ff, zz) |
+            (c3 -% zero).lteq(digit_range).select(ff, zz) | c3.eq(under).select(ff, zz)
+    )
+
+    return {
+        ws_mask,
+        nl_mask,
+        ident_mask,
+        ascii
+    }
+}

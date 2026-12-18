@@ -1,0 +1,179 @@
+import {
+    invalid_utf8,
+    lexical_code,
+    syntax_code,
+    template_nesting_limit
+} from "../const"
+import failure from "../failure"
+import isKeyword from "../is_keyword"
+import { Keyword } from "../keyword_model"
+import matchKeywordSpan from "../match_keyword"
+import operatorLength from "../operator_length"
+import punctuationSymbol from "../punctuation_symbol"
+import { Kind, Symbol } from "../token_model"
+import validateUtf8 from "../utf8/validate"
+import scanIdentTail from "./scan_ident_tail"
+import scanSpecial from "./scan_special"
+import { SpecialTag } from "./scan_special"
+
+import type { Result } from "../model"
+import type { Span, Token } from "../token_model"
+
+export type TailState = {
+    pos: u64,
+    tokens: Token[],
+    comments: Span[],
+    line_break: bool,
+    non_ascii: bool,
+    diag_start: u64,
+    diag_end: u64,
+    diag_msg: string
+}
+
+export type Input = {
+    source: u8[],
+    actions: u8[],
+    state: TailState
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const source = in.source
+    const length = source.length
+    const actions = in.actions
+    const zero: u64 = 0
+
+    const st = loop(in.state, {
+        while: t => t.pos < length && t.diag_msg.isEmpty,
+        next: t => {
+            const pos = t.pos
+            const b = source[pos]
+            const act = actions[b]
+
+            if (act == 10 || act == 11) {
+                t.pos = pos + 1
+                t.line_break = t.line_break || act == 11
+            } else if (act == 2) {
+                const end_pos = scanIdentTail({ source, start: pos + 1 })
+                const word = matchKeywordSpan({ source, start: pos, end: end_pos })
+                const tk = isKeyword(word) ? Kind.Keyword : Kind.Identifier
+
+                t.tokens = t.tokens.appendAssumeCapacity({
+                    kind: tk,
+                    word,
+                    symbol: Symbol.None,
+                    span: { start: pos, end: end_pos },
+                    line_break: t.tokens.isNotEmpty && t.line_break,
+                    dollar: b == '$'
+                })
+                t.line_break = false
+                t.pos = end_pos
+            } else if (act >= 16) {
+                const sym = punctuationSymbol({ byte: b, next: 0, length: 1 })
+
+                t.tokens = t.tokens.appendAssumeCapacity({
+                    kind: Kind.Punctuation,
+                    word: Keyword.Root,
+                    symbol: sym,
+                    span: { start: pos, end: pos + 1 },
+                    line_break: t.tokens.isNotEmpty && t.line_break,
+                    dollar: false
+                })
+                t.line_break = false
+                t.pos = pos + 1
+            } else if (act == 4) {
+                const nxt: u8 = pos + 1 < length ? source[pos + 1] : 0
+                const aft: u8 = pos + 2 < length ? source[pos + 2] : 0
+
+                const op_len = operatorLength({
+                    byte: b,
+                    next: nxt,
+                    after: aft,
+                    has_next: pos + 1 < length,
+                    has_after: pos + 2 < length
+                })
+
+                const sym = punctuationSymbol({ byte: b, next: nxt, length: op_len })
+
+                t.tokens = t.tokens.appendAssumeCapacity({
+                    kind: Kind.Punctuation,
+                    word: Keyword.Root,
+                    symbol: sym,
+                    span: { start: pos, end: pos + op_len },
+                    line_break: t.tokens.isNotEmpty && t.line_break,
+                    dollar: false
+                })
+                t.line_break = false
+                t.pos = pos + op_len
+            } else {
+                const sp = scanSpecial({
+                    act,
+                    source,
+                    pos,
+                    block_base: zero,
+                    nl_mask: zero,
+                    in_block: false,
+                    line_break: t.line_break
+                })
+
+                t.non_ascii = t.non_ascii || sp.non_ascii
+
+                if (sp.tag == SpecialTag.Diag) {
+                    t.diag_start = sp.diag_start
+                    t.diag_end = sp.diag_end
+                    t.diag_msg = sp.diag_message
+                } else if (sp.tag == SpecialTag.Comment) {
+                    t.comments = t.comments.push({ start: pos, end: sp.end }).value
+                    t.line_break = t.line_break || sp.line_break
+                    t.pos = sp.next_pos
+                } else {
+                    t.tokens = t.tokens.appendAssumeCapacity({
+                        kind: sp.kind,
+                        word: Keyword.Root,
+                        symbol: sp.symbol,
+                        span: { start: pos, end: sp.end },
+                        line_break: t.tokens.isNotEmpty && t.line_break,
+                        dollar: false
+                    })
+                    t.line_break = false
+                    t.pos = sp.next_pos
+                }
+            }
+        }
+    })
+
+    const has_diag = st.diag_msg.isNotEmpty
+    const bad_utf8 = (has_diag || st.non_ascii) && !validateUtf8(source)
+
+    if (bad_utf8 || has_diag) {
+        const is_syntax = !bad_utf8 && st.diag_msg == template_nesting_limit
+
+        return failure({
+            code: is_syntax ? syntax_code : lexical_code,
+            start: bad_utf8 ? 0 : st.diag_start,
+            end: bad_utf8 ? length : st.diag_end,
+            message: bad_utf8 ? invalid_utf8 : st.diag_msg
+        })
+    }
+
+    const final_tokens = st.tokens.appendAssumeCapacity({
+        kind: Kind.Eof,
+        word: Keyword.Root,
+        symbol: Symbol.None,
+        span: { start: length, end: length },
+        line_break: st.tokens.isNotEmpty && st.line_break,
+        dollar: false
+    })
+
+    return {
+        tokens: final_tokens,
+        comments: st.comments,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}

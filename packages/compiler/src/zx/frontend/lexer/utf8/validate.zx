@@ -1,23 +1,109 @@
-import step from "./step"
-
-import type { Utf8State } from "./model"
+import simd from "std:simd"
 
 export type Input = u8[]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const initial: Utf8State = {
-        valid: true,
-        remaining: 0,
-        low: 128,
-        high: 191
+    const len = in.length
+
+    if (len.isZero) {
+        return true
     }
 
-    const state = in.reduce((state, byte) => step({
-        byte,
-        state
-    }), initial).part
+    const zero: Vec<u8, 16> = Vec.splat(0)
+    const limit = len -% 64
 
-    return state.valid && state.remaining.isZero
+    const bulk = loop({
+        pos: 0,
+        errors: zero,
+        previous: zero,
+        incomplete: zero
+    }, {
+        while: s => len >= 64 && s.pos <= limit,
+        next: s => {
+            const c0 = simd.loadVec16(in, s.pos)
+            const c1 = simd.loadVec16(in, s.pos +% 16)
+            const c2 = simd.loadVec16(in, s.pos +% 32)
+            const c3 = simd.loadVec16(in, s.pos +% 48)
+
+            if (((c0 | c1) | (c2 | c3)).reduceMax < 128) {
+                s.errors |= s.incomplete
+            } else {
+                const first = checkBytes(c0, s.previous) | checkBytes(c1, c0)
+                const last = checkBytes(c2, c1) | checkBytes(c3, c2)
+
+                s.errors |= first | last
+                s.previous = c3
+                s.incomplete = tailIncomplete(c3)
+            }
+
+            s.pos += 64
+        },
+        return: s => s
+    })
+
+    if (bulk.errors.reduceOr.isNotZero) {
+        return false
+    }
+
+    if (bulk.pos < len) {
+        const c0 = simd.loadVec16Padded(in, bulk.pos)
+        const c1 = simd.loadVec16Padded(in, bulk.pos +% 16)
+        const c2 = simd.loadVec16Padded(in, bulk.pos +% 32)
+        const c3 = simd.loadVec16Padded(in, bulk.pos +% 48)
+
+        if (((c0 | c1) | (c2 | c3)).reduceMax < 128) {
+            return bulk.incomplete.reduceOr.isZero
+        }
+
+        const first = checkBytes(c0, bulk.previous) | checkBytes(c1, c0)
+        const last = checkBytes(c2, c1) | checkBytes(c3, c2)
+        const errs = bulk.errors | first | last | tailIncomplete(c3)
+
+        return errs.reduceOr.isZero
+    }
+
+    return bulk.incomplete.reduceOr.isZero
+}
+
+function tailIncomplete(v: Vec<u8, 16>): Vec<u8, 16> {
+    const maximum: Vec<u8, 16> = [
+        255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 239, 223, 191
+    ]
+
+    const full: Vec<u8, 16> = Vec.splat(255)
+    const zero: Vec<u8, 16> = Vec.splat(0)
+
+    return v.gt(maximum).select(full, zero)
+}
+
+function checkBytes(current: Vec<u8, 16>, previous: Vec<u8, 16>): Vec<u8, 16> {
+    const lead_high: Vec<u8, 16> = [
+        2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 1, 21, 73
+    ]
+
+    const lead_low: Vec<u8, 16> = [
+        231, 163, 131, 131, 139, 203, 203, 203, 203, 203, 203, 203, 203, 219, 203, 203
+    ]
+
+    const next_high: Vec<u8, 16> = [
+        1, 1, 1, 1, 1, 1, 1, 1, 230, 174, 186, 186, 1, 1, 1, 1
+    ]
+
+    const low: Vec<u8, 16> = Vec.splat(15)
+    const third: Vec<u8, 16> = Vec.splat(96)
+    const fourth: Vec<u8, 16> = Vec.splat(112)
+    const high: Vec<u8, 16> = Vec.splat(128)
+
+    const prev1 = simd.shufflePrev16(current, previous, 1)
+    const prev2 = simd.shufflePrev16(current, previous, 2)
+    const prev3 = simd.shufflePrev16(current, previous, 3)
+
+    const a = simd.tableLookup16(lead_high, prev1 >> 4)
+    const b = simd.tableLookup16(lead_low, prev1 & low)
+    const c = simd.tableLookup16(next_high, current >> 4)
+    const required = ((prev2 -| third) | (prev3 -| fourth)) & high
+
+    return (a & b & c) ^ required
 }
