@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
@@ -11,6 +12,7 @@ import {
     retainText
 } from "@/ast/rows"
 import { empty as emptyStatements } from "@/ast/statements"
+import { ExpressionsKind } from "@/printer/model"
 
 import discard from "../../statements/basic/discard"
 import { blockRows, breakRows, plan } from "../binding"
@@ -38,15 +40,26 @@ export default function (in: Input): Output {
         base: current.expression_base
     })
 
+    const evaluated_ref = address.next
+    const evaluated_ref_index: u64 = evaluated_ref
+    const next_expression = integers.narrow(evaluated_ref_index + 1)
+
+    const nodes = {
+        ...address.nodes,
+        tags: address.nodes.tags.push(ExpressionsKind.AddressOf).value,
+        offsets: address.nodes.offsets.push(1).value,
+        address_of: address.nodes.address_of.push(evaluated).value
+    }
+
     const discarded = discard({
-        value: evaluated
+        value: evaluated_ref
     })
 
     const planned = plan({
         statement_base: current.statement_base,
         serial: current.serial,
         value: address.root,
-        expression_base: address.next,
+        expression_base: next_expression,
         body_count: discarded.tags.length
     })
 
@@ -57,7 +70,7 @@ export default function (in: Input): Output {
         planned.name
     ])
 
-    const columns = addressColumns(address.nodes)
+    const columns = addressColumns(nodes)
 
     const published_rows = publishAstRows([
         writer,

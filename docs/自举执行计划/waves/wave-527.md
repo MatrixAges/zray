@@ -1,0 +1,9 @@
+# Wave 527：修复 `borrowed_field` 丢弃缺陷并完成 Tier 2 三阶段不动点晋升（`w527-stage3`）
+
+**结论**：对照 [plan-527.md](../plans/plan-527.md) 在三阶段自编译中提前暴露并单文件修复 `packages/genz/src/analysis/aggregate/execute/borrowed_field.zx` 的 `_ = evaluated;` 丢弃缺陷（改用结构化 `ExpressionsKind.AddressOf` 输出 `_ = (&evaluated);`），随后完成 **`w527-stage2 == w527-stage3` 逐字节不动点**并晋升 `w527-stage3` 为新 `stage0`（`12.45 MB`），解锁 `CT-1..3`（`0x...` / `*.const.zx`）、`ST-1..12`（`std:json` / `std:compress` / `std:regex` 等）供后续自举迁移直接复用。
+
+- **Stage0**：`.zig-cache/verification-tmp/w527-stage3/bin/zxc-bootstrap`（`12.45 MB` / `13,057,904 B`，SHA-256 `51e3ee27d7b9099913aac1fd5092e2705067bad93e49a2433f27dbdf215fd90b`；`stage2 == stage3` 逐字节一致，`stage1` `13,103,680 B` SHA-256 `e619bdc13d076a85eb18b298c4906d19a9a35dc47fe4464e56b31836a7b068aa`）
+- **Sections（`w527-stage3`）**：`__TEXT.__text=12,003,252 B`（较 `stage1` `-63 KB`）、`__TEXT.__const=571,052 B`、`__TEXT.__cstring=140,652 B`、`__DATA_CONST.__const=98,200 B`
+- **Smoke（隔离 3 轮，默认红线 `1200MB / 12.00s / 13.00MB`）**：Run 1 `10.12s / 349MB`（`infer=2849ms emit=6287ms write=351ms`）、Run 2 `10.19s / 349MB`（`2855/6315/355ms`）、Run 3 `10.20s / 349MB`（`2864/6294/366ms`）——较 `w500-stage3`（`11.69s`）提速 **`-1.5s`**、较 `w527-stage1`（`11.88s / 417MB`）提速 **`-1.7s`** 且峰值 RSS 下降 **`-68 MB`**。
+- **Verify**：以 `w527-stage3` 重建并跑通 `compiler`（`bootstrap-stage` + `test` `ReleaseSmall`）、`pkgs`（`ReleaseSmall`）、`cli`（`ReleaseSafe`）；`--report-unreferenced --workspace --fail-on-findings`（`manifests=7 files=0 exports=0 reachable=13350/13361`）；`packages/test` 8 组代表回归全绿（`test-package-index`、`test-configuration-formatting`、`test-rx-text`、`test-standard-cli`、`test-standard-json-app`、`test-standard-compress-app`、`test-standard-regex-app`、`test-genz-mem-lowering`）。
+- **Diff**：仅修改 `packages/genz/src/analysis/aggregate/execute/borrowed_field.zx`（`+16/-3` 行），新增 `plan-527.md` 与 `wave-527.md`，更新 `HANDOFF.md` 与 `.zig-cache/.cleanup-keep`（已清理 `w527-stage1`/`w527-stage2`）。
