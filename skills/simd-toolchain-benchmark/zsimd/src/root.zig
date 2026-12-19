@@ -12,3 +12,4 @@ pub const lexer = @import("lexer.zig");
 pub const csv = @import("csv.zig");
 pub const roaring = @import("roaring.zig");
 pub const deflate = @import("deflate.zig");
+pub const regex = @import("regex.zig");

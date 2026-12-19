@@ -10,6 +10,7 @@ const float_parse = zsimd.float_parse;
 const dragonbox = zsimd.dragonbox;
 const prng = zsimd.prng;
 const cpu = zsimd.cpu;
+const regex = zsimd.regex;
 const default_examples_dir = "../../../tmp/simdjson-lab/upstream/simdjson-data/jsonexamples";
 var g_sink_u64: u64 = 0;
 
@@ -979,6 +980,7 @@ pub fn main(init: std.process.Init) !void {
     var only_csv = false;
     var only_roaring = false;
     var only_deflate = false;
+    var only_regex = false;
     var args_it = try init.minimal.args.iterateAllocator(gpa);
 
     defer args_it.deinit();
@@ -996,6 +998,8 @@ pub fn main(init: std.process.Init) !void {
             only_roaring = true;
         } else if (std.mem.eql(u8, arg, "--only-deflate")) {
             only_deflate = true;
+        } else if (std.mem.eql(u8, arg, "--only-regex")) {
+            only_regex = true;
         }
     }
 
@@ -1008,7 +1012,7 @@ pub fn main(init: std.process.Init) !void {
         feat.pclmulqdq,
     });
 
-    if (!only_csv and !only_roaring and !only_deflate) {
+    if (!only_csv and !only_roaring and !only_deflate and !only_regex) {
     const tw_path = try std.fmt.allocPrint(gpa, "{s}/twitter.json", .{examples_dir});
 
     defer gpa.free(tw_path);
@@ -1697,7 +1701,7 @@ pub fn main(init: std.process.Init) !void {
     }
     }
 
-    if ((!only_roaring or only_csv) and !only_deflate) {
+    if ((!only_roaring or only_csv) and !only_deflate and !only_regex) {
     std.debug.print("\n--- Pure Zig SIMD: RFC 4180 CSV (simdcsv) ---\n", .{});
 
     {
@@ -1886,7 +1890,7 @@ pub fn main(init: std.process.Init) !void {
     }
     }
 
-    if ((!only_csv or only_roaring) and !only_deflate) {
+    if ((!only_csv or only_roaring) and !only_deflate and !only_regex) {
         std.debug.print("\n--- Pure Zig SIMD: Roaring Bitmap ---\n", .{});
 
         const roaring = zsimd.roaring;
@@ -2262,7 +2266,7 @@ pub fn main(init: std.process.Init) !void {
         printRow("scalar_bitset", "scalar_and_card", mixed_bytes, s_card_res, "");
     }
 
-    if ((!only_csv and !only_roaring) or only_deflate) {
+    if ((!only_csv and !only_roaring and !only_regex) or only_deflate) {
         std.debug.print("\n--- Pure Zig SIMD: DEFLATE / Zlib / Gzip (libdeflate-style) ---\n", .{});
 
         const mixed_corpus = try buildDeflateMixed1Mb(gpa);
@@ -2283,4 +2287,300 @@ pub fn main(init: std.process.Init) !void {
 
         std.debug.print("DEFLATE_ALL_PARITY_PASS=true\n", .{});
     }
+
+    if ((!only_csv and !only_roaring and !only_deflate) or only_regex) {
+        std.debug.print("\n--- Pure Zig SIMD: Vectorscan Shift-Mask Regex & Anti-ReDoS ---\n", .{});
+
+        const log_corpus = try buildRegexLogCorpus(gpa, 1024 * 1024);
+
+        defer gpa.free(log_corpus);
+
+        const corpus_hash = fnv1a64(log_corpus);
+
+        std.debug.print("regex_log_corpus bytes={d} fnv1a=0x{x:0>16}\n", .{ log_corpus.len, corpus_hash });
+
+        const can_path = try std.fmt.allocPrint(gpa, "{s}/canada.json", .{examples_dir});
+
+        defer gpa.free(can_path);
+
+        const can_buf = std.Io.Dir.cwd().readFileAlloc(io, can_path, gpa, .limited(32 * 1024 * 1024)) catch null;
+
+        defer if (can_buf) |b| gpa.free(b);
+
+        const WorkSpec = struct {
+            name: []const u8,
+            pattern: []const u8,
+            use_canada: bool = false,
+        };
+
+        const specs = [_]WorkSpec{
+            .{ .name = "literal_rare_log", .pattern = "HTTP/1\\.1 503" },
+            .{ .name = "literal_miss_log", .pattern = "NONEXISTENT_NEEDLE_XYZ_999" },
+            .{ .name = "literal_canada", .pattern = "coordinates", .use_canada = true },
+            .{ .name = "date_class_log", .pattern = "[0-9]{4}-[0-9]{2}-[0-9]{2}" },
+            .{ .name = "email_extract_log", .pattern = "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}" },
+            .{ .name = "ipv4_extract_log", .pattern = "(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)" },
+            .{ .name = "http_req_shift_mask", .pattern = "(?:GET|POST|PUT|DELETE) /[a-z0-9/_-]+ HTTP/1\\.[01]" },
+            .{ .name = "multi_literal_8_log", .pattern = "(?:ERROR|FATAL|CRITICAL|PANIC|TIMEOUT|REFUSED|CORRUPT|OVERFLOW)" },
+            .{ .name = "case_insensitive_sql", .pattern = "(?i)(?:select|insert|update|delete)\\s+[a-z_]+" },
+        };
+
+        const RegexCtx = struct {
+            re: *const regex.Regex,
+            hay: []const u8,
+        };
+
+        for (specs) |spec| {
+            const hay = if (spec.use_canada) (can_buf orelse log_corpus) else log_corpus;
+            var compiled = try regex.Regex.compile(gpa, spec.pattern, .{});
+
+            defer compiled.deinit();
+
+            const match_count = compiled.countMatches(hay);
+
+            const res = try runBench(io, hay.len, RegexCtx{ .re = &compiled, .hay = hay }, struct {
+                fn f(c: RegexCtx) !u64 {
+                    return @intCast(c.re.countMatches(blackBoxSlice(c.hay)));
+                }
+            }.f);
+
+            const note = try std.fmt.allocPrint(gpa, "matches={d} engine={s}", .{ match_count, @tagName(compiled.engineKind()) });
+
+            defer gpa.free(note);
+            printRow("zsimd_regex", spec.name, hay.len, res, note);
+        }
+
+        // Streaming Teddy8 / LimEx multi-pattern scan benchmark (8 alert keywords in 4 KiB chunks).
+        const alert_pats = [_][]const u8{
+            "ERROR",
+            "FATAL",
+            "CRITICAL",
+            "PANIC",
+            "TIMEOUT",
+            "REFUSED",
+            "CORRUPT",
+            "OVERFLOW",
+        };
+
+        var alert_set = try regex.RegexSet.compile(gpa, &alert_pats, .{});
+
+        defer alert_set.deinit();
+
+        const set_hits = try gpa.alloc(regex.SetMatch, 65536);
+
+        defer gpa.free(set_hits);
+
+        const SetCtx = struct {
+            set: *const regex.RegexSet,
+            hay: []const u8,
+            out: []regex.SetMatch,
+        };
+
+        const stream_count = blk: {
+            var st = alert_set.initStream();
+            var off: usize = 0;
+            var total: usize = 0;
+
+            while (off < log_corpus.len) {
+                const end = @min(log_corpus.len, off + 4096);
+                total += alert_set.scanStream(&st, log_corpus[off..end], set_hits);
+                off = end;
+            }
+
+            total += alert_set.finishStream(&st, set_hits);
+
+            break :blk total;
+        };
+
+        const stream_res = try runBench(io, log_corpus.len, SetCtx{ .set = &alert_set, .hay = log_corpus, .out = set_hits }, struct {
+            fn f(c: SetCtx) !u64 {
+                var st = c.set.initStream();
+                var off: usize = 0;
+                var total: usize = 0;
+                const hay = blackBoxSlice(c.hay);
+
+                while (off < hay.len) {
+                    const end = @min(hay.len, off + 4096);
+
+                    total += c.set.scanStream(&st, hay[off..end], c.out);
+                    off = end;
+                }
+
+                total += c.set.finishStream(&st, c.out);
+
+                return @intCast(total);
+            }
+        }.f);
+
+        const stream_note = try std.fmt.allocPrint(gpa, "matches={d} chunk=4KiB", .{stream_count});
+
+        defer gpa.free(stream_note);
+        printRow("zsimd_regex", "stream_set_8kw_4k", log_corpus.len, stream_res, stream_note);
+
+        // Anti-ReDoS O(N) verification benchmark on adversarial "^(a+)+$" against "a" x 26 + "!".
+        var evil: [27]u8 = undefined;
+
+        @memset(evil[0..26], 'a');
+
+        evil[26] = '!';
+
+        var redos_re = try regex.Regex.compile(gpa, "^(a+)+$", .{});
+
+        defer redos_re.deinit();
+
+        const redos_res = try runBench(io, evil.len, RegexCtx{ .re = &redos_re, .hay = &evil }, struct {
+            fn f(c: RegexCtx) !u64 {
+                return if (c.re.isMatch(blackBoxSlice(c.hay))) 1 else 0;
+            }
+        }.f);
+
+        const redos_note = try std.fmt.allocPrint(gpa, "matches=0 engine={s} (anti-ReDoS)", .{@tagName(redos_re.engineKind())});
+
+        defer gpa.free(redos_note);
+        printRow("zsimd_regex", "redos_pathological", evil.len, redos_res, redos_note);
+    }
+}
+
+fn fnv1a64(data: []const u8) u64 {
+    var h: u64 = 14695981039346656037;
+
+    for (data) |b| {
+        h = (h ^ b) *% 1099511628211;
+    }
+
+    return h;
+}
+
+fn appendTwoDigits(out: *std.ArrayList(u8), gpa: std.mem.Allocator, val: u64) !void {
+    try out.append(gpa, @intCast('0' + (val / 10) % 10));
+    try out.append(gpa, @intCast('0' + val % 10));
+}
+
+fn appendTs(out: *std.ArrayList(u8), gpa: std.mem.Allocator, v1: u64) !void {
+    try out.appendSlice(gpa, "2026-");
+    try appendTwoDigits(out, gpa, 1 + (v1 % 12));
+    try out.append(gpa, '-');
+    try appendTwoDigits(out, gpa, 1 + ((v1 >> 8) % 28));
+    try out.append(gpa, ' ');
+    try appendTwoDigits(out, gpa, (v1 >> 16) % 24);
+    try out.append(gpa, ':');
+    try appendTwoDigits(out, gpa, (v1 >> 24) % 60);
+    try out.append(gpa, ':');
+    try appendTwoDigits(out, gpa, (v1 >> 32) % 60);
+}
+
+fn appendIp(out: *std.ArrayList(u8), gpa: std.mem.Allocator, sel: u64, v3: u64) !void {
+    const prefixes = [_][]const u8{ "10.0.", "192.168.", "172.16." };
+
+    try out.appendSlice(gpa, prefixes[sel % 3]);
+    try out.print(gpa, "{d}.{d}", .{ v3 % 256, (v3 >> 8) % 256 });
+}
+
+fn buildRegexLogCorpus(gpa: std.mem.Allocator, target_bytes: usize) ![]u8 {
+    const normal_levels = [_][]const u8{ "INFO", "DEBUG", "WARN" };
+
+    const alert_levels = [_][]const u8{
+        "ERROR", "FATAL", "CRITICAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT", "OVERFLOW",
+    };
+
+    const http_targets = [_][]const u8{
+        "GET /api/v1/users/",
+        "POST /auth/token/",
+        "PUT /items/item_",
+        "DELETE /cache/key_",
+    };
+
+    const http_tails = [_][]const u8{
+        " HTTP/1.1 200 ok_cached",
+        " HTTP/1.0 201 token_issued",
+        " HTTP/1.1 204 updated_ok",
+        " HTTP/1.1 200 key_evicted",
+    };
+
+    var out: std.ArrayList(u8) = .empty;
+
+    errdefer out.deinit(gpa);
+
+    try out.ensureTotalCapacity(gpa, target_bytes + 256);
+
+    var rng: u64 = 0x51a7c0de20260011;
+
+    while (out.items.len < target_bytes) {
+        const r = splitmix64(&rng) % 100;
+        const v1 = splitmix64(&rng);
+        const v2 = splitmix64(&rng);
+        const v3 = splitmix64(&rng);
+
+        if (r < 55) {
+            try out.print(
+                gpa,
+                "trace worker=pool_alpha shard={d} seq={d} bytes={d} status=ok latency_us={d} msg=heartbeat_checkpoint_ok\n",
+                .{ v1 % 64, v2 % 100000, 256 + (v3 % 4096), 10 + (v1 % 900) },
+            );
+        } else if (r < 70) {
+            try appendTs(&out, gpa, v1);
+            try out.print(gpa, " [{s}] client=", .{normal_levels[v2 % 3]});
+            try appendIp(&out, gpa, v2 >> 8, v3);
+            try out.appendSlice(gpa, " msg=packet_dispatched_to_upstream_node\n");
+        } else if (r < 75) {
+            try appendTs(&out, gpa, v1);
+
+            try out.print(
+                gpa,
+                " [{s}] service=core_router code=500 reason=upstream_node_check_failed\n",
+                .{alert_levels[v2 % 8]},
+            );
+        } else if (r < 77) {
+            try appendTs(&out, gpa, v1);
+
+            try out.print(
+                gpa,
+                " [WARN] {s}{d} HTTP/1.1 503 upstream_unavailable_retry\n",
+                .{ http_targets[v2 % 4], v3 % 1000 },
+            );
+        } else if (r < 85) {
+            try appendTs(&out, gpa, v1);
+
+            try out.print(
+                gpa,
+                " [INFO] {s}{d}{s}\n",
+                .{ http_targets[v2 % 4], v3 % 1000, http_tails[v2 % 4] },
+            );
+        } else if (r < 92) {
+            try appendTs(&out, gpa, v1);
+            try out.appendSlice(gpa, " [INFO] actor=");
+
+            switch (v2 % 4) {
+                0 => try out.print(gpa, "alice_{d}@corp-mail.example.com", .{v3 % 100}),
+                1 => try out.print(gpa, "dev+ops{d}@matrix.org", .{v3 % 50}),
+                2 => try out.print(gpa, "bob.smith{d}@eng-team.internal.net", .{v3 % 90}),
+                else => try out.print(gpa, "svc.alerts-{d}@telemetry.zray.io", .{v3 % 30}),
+            }
+
+            try out.appendSlice(gpa, " action=profile_sync ip=");
+            try appendIp(&out, gpa, v2 >> 8, v3);
+            try out.appendSlice(gpa, " verified=true\n");
+        } else {
+            try out.print(gpa, "sql_exec shard={d} query=\"", .{v3 % 16});
+
+            switch (v2 % 4) {
+                0 => try out.print(gpa, "SELECT user_name FROM accounts WHERE id = {d};", .{v1 % 1000}),
+                1 => try out.print(gpa, "insert into audit_log values ({d});", .{v1 % 1000}),
+                2 => try out.print(gpa, "UPDATE session_state SET ok = 1 WHERE uid = {d};", .{v1 % 1000}),
+                else => try out.print(gpa, "delete from stale_cache where ttl < {d};", .{v1 % 1000}),
+            }
+
+            try out.appendSlice(gpa, "\"\n");
+        }
+    }
+
+    if (out.items.len > target_bytes) {
+        out.shrinkRetainingCapacity(target_bytes);
+    }
+
+    if (out.items.len > 0) {
+        out.items[out.items.len - 1] = '\n';
+    }
+
+    return out.toOwnedSlice(gpa);
 }
