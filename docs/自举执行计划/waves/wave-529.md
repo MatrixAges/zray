@@ -1,0 +1,9 @@
+# Wave 529：退场 Zig `std:path`（`-2,723L` / 7 文件）并晋升三阶段不动点 `w529-stage3`
+
+**结论**：对照 [plan-529.md](../plans/plan-529.md) 物理删除 `packages/std/interfaces/path.d.zx` 与全部 7 个 `packages/std/src/path/**/*.zig`（`-2,723L`），清理 `std/src/root.zig`、`standard_types.zig`、`cli/build/standard.zig` 的旧 Zig `path` 绑定，将 `test-standard-path` 切至纯 ZX `path_zx_impl.zig` 测试桥，并完成 **`w529-stage2 == w529-stage3` 逐字节不动点**晋升新 `stage0`（`12.48 MB`）。
+
+- **Stage0**：`.zig-cache/verification-tmp/w529-stage3/bin/zxc-bootstrap`（`12.48 MB` / `13,090,896 B`，SHA-256 `f4729e55493b63a1088e98b888321017925887aef2caa74f885e0572bb15329c`；`stage2 == stage3` 逐字节一致，`stage1` `13,074,352 B` SHA-256 `87835f0f56c3597d7d6e1cadc1ff04c696cd803d980e21b75aefd3c88528e509`）
+- **Sections（`w529-stage3`）**：`__TEXT.__text=12,022,424 B`、`__TEXT.__const=589,292 B`、`__TEXT.__cstring=136,580 B`、`__DATA_CONST.__const=98,584 B`
+- **Smoke（隔离 3 轮，红线 `1200MB / 12.00s / 13.00MB`）**：Run 1 `10.12s / 355MB`（`infer=2918ms emit=6234ms write=327ms`）、Run 2 `10.17s / 355MB`（`2926/6254/354ms`）、Run 3 `10.15s / 356MB`（`2921/6269/331ms`）——与 `w527-stage3`（`10.12–10.20s / 349MB / 12.45MB`）基本持平（仅 `+33 KB`）。
+- **Verify**：`w529-stage3` 重建并通过 `compiler`（`bootstrap-stage test` `ReleaseSmall`）、`pkgs`（`ReleaseSmall`）、`cli`（`ReleaseSafe`）；`test-standard-path`（POSIX/Win32 纯 ZX + OOM 清理）、`test-standard-runtime`、`test-zlib`、`test-toolchain`（8/8）、`test-library-publish`、`test-standard-{cli,json-app,compress-app,regex-app}`、`test-genz-mem-lowering`、`format.mjs --check`、`REPO_RULES=PASS` 与 `--report-unreferenced --workspace --fail-on-findings`（`manifests=7 files=0 exports=0 reachable=13394/13359`）全绿。
+- **Diff**：删除 `packages/std/interfaces/path.d.zx` 与 7 个 `packages/std/src/path/**/*.zig`（`-2,723L`），新增 `packages/test/build/path_zx_impl.zig` 与 `tests/standard/resources/path/` 测试桥，清理 3 处旧 `path` 绑定并在 `cache_identity.zig` 加入 `std/src/path`。

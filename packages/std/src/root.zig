@@ -1,12 +1,7 @@
 pub const Sha256 = @import("sha256_backend").Sha256;
 pub const encoding = @import("encoding.zig");
 pub const crypto = @import("crypto/root.zig");
-pub const path = @import("path/root.zig").Module(@import("builtin").os.tag == .windows, @import("zxc_abi").native.@"std:path");
 pub const resolvePathParts = @import("std").fs.path.resolve;
-pub const resolveOwnedPathParts = @import("path/root.zig").resolveOwnedParts;
-pub const resolvePortablePath = @import("path/root.zig").resolvePortable;
-pub const resolvePathSuffix = @import("path/root.zig").resolveSuffix;
-pub const resolvePathJoined = @import("path/root.zig").resolveJoined;
 pub const pathParent = @import("std").fs.path.dirname;
 pub const pathBasename = @import("std").fs.path.basename;
 pub const os = @import("os.zig");

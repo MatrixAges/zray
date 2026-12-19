@@ -51,6 +51,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     source(run, "file", "std/modules.json", standard.path("modules.json"));
     source(run, "directory", "std/interfaces", standard.path("interfaces"));
     source(run, "directory", "std/src/cli", standard.path("src/cli"));
+    source(run, "directory", "std/src/path", standard.path("src/path"));
     source(run, "file", "pkgs/build/pkg.yaml", pkgs.path("build/pkg.yaml"));
 
     for ([_][]const u8{ "compiler", "core", "dsl", "lint", "genz", "pkgs", "napi" }) |name| {

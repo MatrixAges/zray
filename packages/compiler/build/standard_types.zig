@@ -9,7 +9,6 @@ pub const native = struct {
     pub const @"std:crypto/blake3" = execution.native.@"std:crypto/blake3";
     pub const @"std:fs" = io.native.@"std:fs";
     pub const @"std:http" = main.native.@"std:http";
-    pub const @"std:path" = main.native.@"std:path";
 };
 
 pub const layouts = main.layouts;

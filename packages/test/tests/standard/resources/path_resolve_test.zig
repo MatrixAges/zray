@@ -1,32 +1,8 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const path_internal = @import("path_internal");
-
-const PathApi = struct {
-    pub const Parts = struct {
-        root: []const u8,
-        dir: []const u8,
-        base: []const u8,
-        ext: []const u8,
-        name: []const u8,
-    };
-    pub const resolve = struct {
-        pub const Input = struct {
-            cwd: []const u8,
-            paths: []const []const u8,
-        };
-    };
-    pub const relative = struct {
-        pub const Input = struct {
-            cwd: []const u8,
-            from: []const u8,
-            to: []const u8,
-        };
-    };
-};
-
-const PathPosix = path_internal.Module(false, PathApi);
-const PathWin32 = path_internal.Module(true, PathApi);
+const path_zx = @import("path_zx");
+const PathPosix = path_zx.Posix;
+const PathWin32 = path_zx.Win32;
 
 fn checkPosixResolve(allocator: std.mem.Allocator) !void {
     const resolved = try PathPosix.resolve(allocator, .{
@@ -105,6 +81,15 @@ test "dual-platform internal path operations handle POSIX and Win32 styles" {
     try std.testing.expectEqualStrings("C:\\a\\b", PathWin32.dirname("C:\\a\\b\\file.txt"));
 
     const p_parts = try PathPosix.parse(allocator, "/a/b/file.tar.gz");
+
+    defer {
+        allocator.free(p_parts.root);
+        allocator.free(p_parts.dir);
+        allocator.free(p_parts.base);
+        allocator.free(p_parts.ext);
+        allocator.free(p_parts.name);
+    }
+
     const p_fmt = try PathPosix.format(allocator, p_parts);
 
     defer allocator.free(p_fmt);
@@ -113,6 +98,15 @@ test "dual-platform internal path operations handle POSIX and Win32 styles" {
     try std.testing.expectEqualStrings("/a/b/file.tar.gz", p_fmt);
 
     const w_parts = try PathWin32.parse(allocator, "C:\\a\\b\\file.txt");
+
+    defer {
+        allocator.free(w_parts.root);
+        allocator.free(w_parts.dir);
+        allocator.free(w_parts.base);
+        allocator.free(w_parts.ext);
+        allocator.free(w_parts.name);
+    }
+
     const w_fmt = try PathWin32.format(allocator, w_parts);
 
     defer allocator.free(w_fmt);

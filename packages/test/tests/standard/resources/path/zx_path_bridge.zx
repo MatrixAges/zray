@@ -1,0 +1,99 @@
+import path from "std:path"
+
+import type { Parts } from "std:path"
+
+export type Input = {
+    op: u8,
+    text: string,
+    cwd: string,
+    from: string,
+    to: string,
+    paths: string[],
+    parts: Parts
+}
+
+export type Output = {
+    flag: bool,
+    text: string,
+    parts: Parts
+}
+
+export default function (in: Input): Output {
+    const empty_parts: Parts = {
+        root: "",
+        dir: "",
+        base: "",
+        ext: "",
+        name: ""
+    }
+
+    switch (in.op) {
+        case 0:
+            return {
+                flag: path.isAbsolute(in.text),
+                text: "",
+                parts: empty_parts
+            }
+        case 1:
+            return {
+                flag: false,
+                text: path.basename(in.text),
+                parts: empty_parts
+            }
+        case 2:
+            return {
+                flag: false,
+                text: path.dirname(in.text),
+                parts: empty_parts
+            }
+        case 3:
+            return {
+                flag: false,
+                text: path.extname(in.text),
+                parts: empty_parts
+            }
+        case 4:
+            return {
+                flag: false,
+                text: "",
+                parts: path.parse(in.text)
+            }
+        case 5:
+            return {
+                flag: false,
+                text: path.format(in.parts),
+                parts: empty_parts
+            }
+        case 6:
+            return {
+                flag: false,
+                text: path.normalize(in.text),
+                parts: empty_parts
+            }
+        case 7:
+            return {
+                flag: false,
+                text: path.join(in.paths),
+                parts: empty_parts
+            }
+        case 8:
+            return {
+                flag: false,
+                text: path.resolve({
+                    cwd: in.cwd,
+                    paths: in.paths
+                }),
+                parts: empty_parts
+            }
+        default:
+            return {
+                flag: false,
+                text: path.relative({
+                    cwd: in.cwd,
+                    from: in.from,
+                    to: in.to
+                }),
+                parts: empty_parts
+            }
+    }
+}
