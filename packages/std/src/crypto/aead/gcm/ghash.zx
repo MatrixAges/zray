@@ -1,0 +1,152 @@
+import gfMul128 from "./gf_mul"
+
+import type { Block128, U128 } from "../model"
+
+export type Input = {
+    h: Block128,
+    j0_enc: Block128,
+    aad: u8[],
+    data: u8[]
+}
+
+export type Output = Block128
+
+export default function gcmTag(in: Input): Output {
+    const h: U128 = blockToU128(in.h)
+    const zero: U128 = { hi: 0, lo: 0 }
+    const after_aad = ghashSlice({ h, acc: zero, src: in.aad })
+    const after_data = ghashSlice({ h, acc: after_aad, src: in.data })
+
+    const len_block: U128 = {
+        hi: in.aad.length *% 8,
+        lo: in.data.length *% 8
+    }
+
+    const final_acc = gfMul128({
+        x: {
+            hi: after_data.hi ^ len_block.hi,
+            lo: after_data.lo ^ len_block.lo
+        },
+        y: h
+    })
+
+    const tag_raw = u128ToBlock(final_acc)
+
+    return {
+        c0: tag_raw.c0 ^ in.j0_enc.c0,
+        c1: tag_raw.c1 ^ in.j0_enc.c1,
+        c2: tag_raw.c2 ^ in.j0_enc.c2,
+        c3: tag_raw.c3 ^ in.j0_enc.c3
+    }
+}
+
+function ghashSlice(req: { h: U128, acc: U128, src: u8[] }): U128 {
+    const src = req.src
+
+    const after_full = loop({
+        pos: 0,
+        hi: req.acc.hi,
+        lo: req.acc.lo
+    }, {
+        while: s => s.pos + 16 <= src.length,
+        next: s => {
+            const blk = readFullBlockBe(src, s.pos)
+            const next = gfMul128({
+                x: { hi: s.hi ^ blk.hi, lo: s.lo ^ blk.lo },
+                y: req.h
+            })
+
+            s.hi = next.hi
+            s.lo = next.lo
+            s.pos += 16
+        },
+        return: s => s
+    })
+
+    if (after_full.pos < src.length) {
+        const tail = readPartialBlockBe(src, after_full.pos)
+
+        return gfMul128({
+            x: { hi: after_full.hi ^ tail.hi, lo: after_full.lo ^ tail.lo },
+            y: req.h
+        })
+    }
+
+    return { hi: after_full.hi, lo: after_full.lo }
+}
+
+function readFullBlockBe(src: u8[], off: u64): U128 {
+    return {
+        hi: readU64Be(src, off),
+        lo: readU64Be(src, off + 8)
+    }
+}
+
+function readPartialBlockBe(src: u8[], off: u64): U128 {
+    const zero64: u64 = 0
+
+    const res = loop({
+        j: 0,
+        hi: zero64,
+        lo: zero64
+    }, {
+        while: s => s.j < 16,
+        next: s => {
+            const pos = off + s.j
+
+            if (pos < src.length) {
+                const byte: u64 = src[pos]
+
+                if (s.j < 8) {
+                    s.hi |= byte << (((7 - s.j) * 8) & 63)
+                } else {
+                    s.lo |= byte << (((15 - s.j) * 8) & 63)
+                }
+            }
+
+            s.j += 1
+        },
+        return: s => s
+    })
+
+    return { hi: res.hi, lo: res.lo }
+}
+
+function readU64Be(src: u8[], off: u64): u64 {
+    if (off + 8 <= src.length) {
+        const b0: u64 = src[off]
+        const b1: u64 = src[off + 1]
+        const b2: u64 = src[off + 2]
+        const b3: u64 = src[off + 3]
+        const b4: u64 = src[off + 4]
+        const b5: u64 = src[off + 5]
+        const b6: u64 = src[off + 6]
+        const b7: u64 = src[off + 7]
+
+        return (b0 << 56) | (b1 << 48) | (b2 << 40) | (b3 << 32) | (b4 << 24) |
+            (b5 << 16) | (b6 << 8) | b7
+    }
+
+    return 0
+}
+
+function blockToU128(b: Block128): U128 {
+    const c0: u64 = b.c0
+    const c1: u64 = b.c1
+    const c2: u64 = b.c2
+    const c3: u64 = b.c3
+
+    return {
+        hi: (c0 << 32) | c1,
+        lo: (c2 << 32) | c3
+    }
+}
+
+function u128ToBlock(v: U128): Block128 {
+    return {
+        c0: (v.hi >> 32).tryU32.orZero,
+        c1: (v.hi & 0xffffffff).tryU32.orZero,
+        c2: (v.lo >> 32).tryU32.orZero,
+        c3: (v.lo & 0xffffffff).tryU32.orZero
+    }
+}

@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+
+import hmac512Init from "./hmac512_init"
+import hmac512Raw from "./hmac512_raw"
+
+import type { VerifyHmacInput } from "./model"
+
+export type Input = VerifyHmacInput
+
+export type Output = bool
+
+export default function verifyHmacSha512(in: Input): Output {
+    if (in.tag.length != 64) {
+        throw error.InvalidTagLength
+    }
+
+    const d = hmac512Raw({
+        key: hmac512Init(in.key),
+        data: in.data
+    })
+
+    const tag = in.tag
+
+    const diff =
+        (d.h0 ^ bytes.readU64LeOrZero(tag, 0).byteSwap) |
+        (d.h1 ^ bytes.readU64LeOrZero(tag, 8).byteSwap) |
+        (d.h2 ^ bytes.readU64LeOrZero(tag, 16).byteSwap) |
+        (d.h3 ^ bytes.readU64LeOrZero(tag, 24).byteSwap) |
+        (d.h4 ^ bytes.readU64LeOrZero(tag, 32).byteSwap) |
+        (d.h5 ^ bytes.readU64LeOrZero(tag, 40).byteSwap) |
+        (d.h6 ^ bytes.readU64LeOrZero(tag, 48).byteSwap) |
+        (d.h7 ^ bytes.readU64LeOrZero(tag, 56).byteSwap)
+
+    return diff.isZero
+}

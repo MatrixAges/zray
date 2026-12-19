@@ -1,0 +1,84 @@
+import floats from "std:float"
+
+import {
+    abs_mask,
+    exp_mask,
+    frac_mask,
+    implicit_bit,
+    pos_inf_bits,
+    qnan_bits,
+    sign_mask
+} from "./constants.const"
+
+export type Input = f64
+
+export type Output = f64
+
+// Exact IEEE-754 binary digit-by-digit square root (0.5 ULP max error).
+export default function sqrt(in: Input): Output {
+    const bits = in.bits
+    const mag = bits & abs_mask
+
+    const trivial = mag.isZero || bits == pos_inf_bits || mag > exp_mask
+
+    if (trivial) {
+        return in
+    }
+
+    if ((bits & sign_mask).isNotZero) {
+        return floats.fromBits(qnan_bits)
+    }
+
+    const exp_bits = bits >> 52
+    const frac = bits & frac_mask
+    const norm = normalize(exp_bits, frac)
+    const one_u64: u64 = 1
+
+    const res = loop({
+        rem: norm.sig,
+        q: 0,
+        bit: one_u64 << 52
+    }, {
+        while: s => s.bit.isNotZero,
+        next: s => {
+            const t = s.q + s.bit
+
+            if (t <= s.rem) {
+                s.rem -= t
+                s.q = s.q + (s.bit << 1)
+            }
+
+            s.rem = s.rem << 1
+            s.bit = s.bit >> 1
+        },
+        return: s => s
+    })
+
+    const q53 = res.q >> 1
+    // Integer remainder can never tie (q53 + 0.5)^2 = q53^2 + q53 + 0.25.
+    const rounded = res.rem > res.q ? q53 + 1 : q53
+    const packed = ((norm.out_exp << 52) - implicit_bit) + rounded
+
+    return floats.fromBits(packed)
+}
+
+function normalize(exp_bits: u64, frac: u64): { sig: u64, out_exp: u64 } {
+    if (exp_bits.isNotZero) {
+        const sig0 = frac | implicit_bit
+
+        if (exp_bits.isEven) {
+            return { sig: sig0 << 1, out_exp: (exp_bits + 1022) >> 1 }
+        }
+
+        return { sig: sig0, out_exp: (exp_bits + 1023) >> 1 }
+    }
+
+    const shift: u64 = frac.leadingZeros - 11
+    const sig0 = frac << shift
+
+    if (shift.isOdd) {
+        return { sig: sig0 << 1, out_exp: (1023 - shift) >> 1 }
+    }
+
+    return { sig: sig0, out_exp: (1024 - shift) >> 1 }
+}

@@ -1,0 +1,24 @@
+import { frac_mask, implicit_bit, sign_mask } from "./constants.const"
+
+export type Input = f64
+
+export type Output = i64
+
+// Truncates a finite f64 with |x| < 2^52 toward zero and returns i64.
+export default function f64ToI64(in: Input): Output {
+    const bits = in.bits
+    const exp = (bits >> 52) & 0x7ff
+
+    if (exp < 1023 || exp >= 1075) {
+        return 0
+    }
+
+    const sig = (bits & frac_mask) | implicit_bit
+    const shift = 1075 - exp
+    const mag_u64 = sig >> shift
+    const low: i64 = (mag_u64 & 0xffffffff).tryU32.orZero
+    const high: i64 = (mag_u64 >> 32).tryU32.orZero
+    const mag = (high << 32) | low
+
+    return (bits & sign_mask).isNotZero ? -mag : mag
+}

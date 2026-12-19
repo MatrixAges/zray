@@ -1,0 +1,130 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
+
+import { pbkdf2Sha256 } from "../kdf"
+import roMixAll from "./romix"
+
+import type { ScryptOptions } from "./model"
+
+export type Input = ScryptOptions
+
+export type Output = u8[]
+
+export default function scrypt(in: Input): Output {
+    if (in.cost < 2 || !in.cost.isPowerOfTwo) {
+        throw error.InvalidCost
+    }
+
+    if (in.block_size.isZero || in.parallelism.isZero) {
+        throw error.InvalidParameters
+    }
+
+    const r: u64 = in.block_size
+    const p: u64 = in.parallelism
+    const n: u64 = in.cost
+
+    if (r * p >= 1073741824) {
+        throw error.InvalidParameters
+    }
+
+    if (in.length.isZero) {
+        throw error.InvalidKeyLength
+    }
+
+    const logarithm: u64 = 31 - in.cost.leadingZeros
+
+    if (logarithm >= r * 16) {
+        throw error.InvalidCost
+    }
+
+    const max_u64: u64 = 0xffffffffffffffff
+    const blocks = n + p + 2
+    const block_bytes = r * 128
+
+    if (blocks > max_u64 / block_bytes) {
+        throw error.MemoryLimitExceeded
+    }
+
+    const workspace = blocks * block_bytes
+    const out_len: u64 = in.length
+
+    if (workspace > max_u64 - out_len) {
+        throw error.MemoryLimitExceeded
+    }
+
+    if (workspace + out_len > in.max_memory) {
+        throw error.MemoryLimitExceeded
+    }
+
+    const b_bytes_len_u64 = p * block_bytes
+
+    if (b_bytes_len_u64 > 0xffffffff) {
+        throw error.MemoryLimitExceeded
+    }
+
+    const b_bytes = pbkdf2Sha256({
+        password: in.password,
+        salt: in.salt,
+        iterations: 1,
+        length: b_bytes_len_u64.tryU32.orZero
+    })
+
+    const bw = r * 32
+    const total_words = p * bw
+    const b_words = bytesToWordsLe(b_bytes, total_words)
+    const zero32: u32 = 0
+    const v_buf = Array.filled(n * bw, zero32)
+    const x_buf = Array.filled(bw, zero32)
+    const tmp_buf = Array.filled(bw, zero32)
+
+    const mixed_words = roMixAll({
+        b: b_words,
+        v: v_buf,
+        x: x_buf,
+        tmp: tmp_buf,
+        cost: n,
+        block_size: r,
+        parallelism: p
+    })
+
+    const mixed_bytes = wordsToBytesLe(mixed_words)
+
+    return pbkdf2Sha256({
+        password: in.password,
+        salt: mixed_bytes,
+        iterations: 1,
+        length: in.length
+    })
+}
+
+function bytesToWordsLe(src: u8[], count: u64): u32[] {
+    const out: u32[] = Array.withCapacity(count)
+
+    return loop({
+        out,
+        i: 0
+    }, {
+        while: s => s.i < count,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(bytes.readU32LeOrZero(src, s.i * 4))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function wordsToBytesLe(src: u32[]): u8[] {
+    const out: u8[] = Array.withCapacity(src.length * 4)
+
+    return loop({
+        out,
+        i: 0
+    }, {
+        while: s => s.i < src.length,
+        next: s => {
+            s.out = s.out.appendSliceAssumeCapacity(simd.u32ToBytesLe(src[s.i]))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

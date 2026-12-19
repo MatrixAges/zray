@@ -1,0 +1,162 @@
+import bytes from "std:bytes"
+
+import sha512Compress from "./sha512_compress"
+import sha512PutByte from "./sha512_put_byte"
+
+import type { Block64, Digest64, Sha512Ctx } from "./model"
+
+export type Input = {
+    ctx: Sha512Ctx,
+    data: u8[]
+}
+
+export type Output = Sha512Ctx
+
+export default function sha512Update(in: Input): Output {
+    const data = in.data
+    const len = data.length
+
+    if (len.isZero) {
+        return in.ctx
+    }
+
+    const total = in.ctx.total +% len
+
+    const after_head = match in.ctx.used.isPositive {
+        true => fillHead(in.ctx, data, 0),
+        _ => {
+            state: in.ctx.state,
+            buf: in.ctx.buf,
+            used: 0,
+            pos: 0
+        }
+    }
+
+    const after_bulk = loop({
+        state: after_head.state,
+        pos: after_head.pos
+    }, {
+        while: s => s.pos + 128 <= len,
+        next: s => {
+            s.state = sha512Compress({
+                state: s.state,
+                block: loadBlock(data, s.pos)
+            })
+            s.pos += 128
+        },
+        return: s => s
+    })
+
+    const tail = loop({
+        buf: after_head.buf,
+        used: after_head.used,
+        pos: after_bulk.pos
+    }, {
+        while: s => s.pos < len,
+        next: s => {
+            s.buf = sha512PutByte({
+                buf: s.buf,
+                pos: s.used,
+                byte: data[s.pos]
+            })
+            s.used += 1
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    return {
+        state: after_bulk.state,
+        buf: tail.buf,
+        used: tail.used,
+        total
+    }
+}
+
+function fillHead(ctx: Sha512Ctx, data: u8[], start: u64): {
+    state: Digest64,
+    buf: Block64,
+    used: u64,
+    pos: u64
+} {
+    const len = data.length
+
+    const filled = loop({
+        buf: ctx.buf,
+        used: ctx.used,
+        pos: start
+    }, {
+        while: s => s.used < 128 && s.pos < len,
+        next: s => {
+            s.buf = sha512PutByte({
+                buf: s.buf,
+                pos: s.used,
+                byte: data[s.pos]
+            })
+            s.used += 1
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (filled.used == 128) {
+        return {
+            state: sha512Compress({
+                state: ctx.state,
+                block: filled.buf
+            }),
+            buf: zeroBlock(0),
+            used: 0,
+            pos: filled.pos
+        }
+    }
+
+    return {
+        state: ctx.state,
+        buf: filled.buf,
+        used: filled.used,
+        pos: filled.pos
+    }
+}
+
+function loadBlock(data: u8[], offset: u64): Block64 {
+    return {
+        w0: bytes.readU64LeOrZero(data, offset).byteSwap,
+        w1: bytes.readU64LeOrZero(data, offset + 8).byteSwap,
+        w2: bytes.readU64LeOrZero(data, offset + 16).byteSwap,
+        w3: bytes.readU64LeOrZero(data, offset + 24).byteSwap,
+        w4: bytes.readU64LeOrZero(data, offset + 32).byteSwap,
+        w5: bytes.readU64LeOrZero(data, offset + 40).byteSwap,
+        w6: bytes.readU64LeOrZero(data, offset + 48).byteSwap,
+        w7: bytes.readU64LeOrZero(data, offset + 56).byteSwap,
+        w8: bytes.readU64LeOrZero(data, offset + 64).byteSwap,
+        w9: bytes.readU64LeOrZero(data, offset + 72).byteSwap,
+        w10: bytes.readU64LeOrZero(data, offset + 80).byteSwap,
+        w11: bytes.readU64LeOrZero(data, offset + 88).byteSwap,
+        w12: bytes.readU64LeOrZero(data, offset + 96).byteSwap,
+        w13: bytes.readU64LeOrZero(data, offset + 104).byteSwap,
+        w14: bytes.readU64LeOrZero(data, offset + 112).byteSwap,
+        w15: bytes.readU64LeOrZero(data, offset + 120).byteSwap
+    }
+}
+
+function zeroBlock(fill: u64): Block64 {
+    return {
+        w0: fill,
+        w1: fill,
+        w2: fill,
+        w3: fill,
+        w4: fill,
+        w5: fill,
+        w6: fill,
+        w7: fill,
+        w8: fill,
+        w9: fill,
+        w10: fill,
+        w11: fill,
+        w12: fill,
+        w13: fill,
+        w14: fill,
+        w15: fill
+    }
+}

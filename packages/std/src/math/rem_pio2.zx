@@ -1,0 +1,85 @@
+import floats from "std:float"
+
+import {
+    abs_mask,
+    invpio2_bits,
+    pio2_1_bits,
+    pio2_1t_bits,
+    pio2_2_bits,
+    pio2_2t_bits,
+    pio2_3_bits,
+    pio2_3t_bits,
+    pio4_bits,
+    sign_mask,
+    two19_pio2_bits
+} from "./constants.const"
+import f64ToI64 from "./f64_to_i64"
+import payneHanek from "./payne_hanek"
+import round from "./round"
+
+import type { RemPio2Result } from "./model"
+
+export type Input = f64
+
+export type Output = RemPio2Result
+
+// FDLIBM e_rem_pio2.c range reduction modulo pi/2.
+export default function remPio2(in: Input): Output {
+    const bits = in.bits
+    const mag = bits & abs_mask
+    const neg = (bits & sign_mask).isNotZero
+
+    if (mag <= pio4_bits) {
+        return { quadrant: 0, hi: in, lo: 0.0 }
+    }
+
+    const ax = floats.fromBits(mag)
+    const res = mag <= two19_pio2_bits ? codyWaite(ax) : payneHanek(ax)
+
+    if (neg) {
+        const q_neg = (4 - (res.quadrant & 3)) & 3
+
+        return { quadrant: q_neg, hi: -res.hi, lo: -res.lo }
+    }
+
+    return res
+}
+
+function codyWaite(ax: f64): RemPio2Result {
+    const fn_val = round(ax * floats.fromBits(invpio2_bits))
+    const n_i64 = f64ToI64(fn_val)
+    const quad: u64 = (n_i64 & 3).tryU16.orZero
+    const pio2_1 = floats.fromBits(pio2_1_bits)
+    const pio2_1t = floats.fromBits(pio2_1t_bits)
+    const pio2_2 = floats.fromBits(pio2_2_bits)
+    const pio2_2t = floats.fromBits(pio2_2t_bits)
+    const pio2_3 = floats.fromBits(pio2_3_bits)
+    const pio2_3t = floats.fromBits(pio2_3t_bits)
+    const r0 = ax - fn_val * pio2_1
+    const w0 = fn_val * pio2_1t
+    const y0 = r0 - w0
+    const y1 = (r0 - y0) - w0
+    const ax_exp = (ax.bits >> 52) & 0x7ff
+    const y0_exp = (y0.bits >> 52) & 0x7ff
+
+    if (ax_exp <= y0_exp + 16) {
+        return { quadrant: quad, hi: y0, lo: y1 }
+    }
+
+    const r1 = r0 - fn_val * pio2_2
+    const w1 = fn_val * pio2_2t
+    const z0 = r1 - w1
+    const z1 = (r1 - z0) - w1
+    const z0_exp = (z0.bits >> 52) & 0x7ff
+
+    if (ax_exp <= z0_exp + 49) {
+        return { quadrant: quad, hi: z0, lo: z1 }
+    }
+
+    const t1 = r1 - fn_val * pio2_3
+    const w2 = fn_val * pio2_3t
+    const u0 = t1 - w2
+    const u1 = (t1 - u0) - w2
+
+    return { quadrant: quad, hi: u0, lo: u1 }
+}

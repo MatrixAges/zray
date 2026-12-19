@@ -1,0 +1,30 @@
+import floats from "std:float"
+
+import { abs_mask, exp_mask } from "./constants.const"
+
+export type Input = [f64, f64]
+
+export type Output = f64
+
+export default function min(in: Input): Output {
+    const a = in[0]
+    const b = in[1]
+    const ab = a.bits
+    const bb = b.bits
+    const a_nan = (ab & abs_mask) > exp_mask
+    const b_nan = (bb & abs_mask) > exp_mask
+
+    if (a_nan) {
+        return b
+    }
+
+    if (b_nan) {
+        return a
+    }
+
+    if (a.isZero && b.isZero) {
+        return floats.fromBits(ab | bb)
+    }
+
+    return a < b ? a : b
+}

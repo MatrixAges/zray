@@ -1,0 +1,71 @@
+import {
+    sha256_h0,
+    sha256_h1,
+    sha256_h2,
+    sha256_h3,
+    sha256_h4,
+    sha256_h5,
+    sha256_h6,
+    sha256_h7
+} from "./sha256.const"
+import sha256DigestToBytes from "./sha256_digest"
+import sha256Finish from "./sha256_finish"
+import sha256Update from "./sha256_update"
+
+import type { Sha256Ctx } from "./model"
+
+export type Input = u8[][]
+
+export type Output = u8[]
+
+export default function sha256Parts(in: Input): Output {
+    const init_ctx: Sha256Ctx = {
+        state: {
+            h0: sha256_h0,
+            h1: sha256_h1,
+            h2: sha256_h2,
+            h3: sha256_h3,
+            h4: sha256_h4,
+            h5: sha256_h5,
+            h6: sha256_h6,
+            h7: sha256_h7
+        },
+        buf: {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0,
+            w4: 0,
+            w5: 0,
+            w6: 0,
+            w7: 0,
+            w8: 0,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 0
+        },
+        used: 0,
+        total: 0
+    }
+
+    const done = loop({
+        ctx: init_ctx,
+        i: 0
+    }, {
+        while: s => s.i < in.length,
+        next: s => {
+            s.ctx = sha256Update({
+                ctx: s.ctx,
+                data: in[s.i]
+            })
+            s.i += 1
+        },
+        return: s => s.ctx
+    })
+
+    return sha256DigestToBytes(sha256Finish(done))
+}

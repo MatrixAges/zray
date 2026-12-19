@@ -1,6 +1,7 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const crypto = @import("standard").crypto;
+const crypto_zx = @import("crypto_zx");
 const Cipher = enum { aes128, aes256, chacha };
 
 test "crypto AEAD operations release allocations on success authentication failure and OOM" {
@@ -13,15 +14,15 @@ fn CipherCheck(comptime cipher: Cipher) type {
     return struct {
         fn run(allocator: std.mem.Allocator) !void {
             const encrypt = comptime switch (cipher) {
-                .aes128 => crypto.encryptAes128Gcm,
-                .aes256 => crypto.encryptAes256Gcm,
-                .chacha => crypto.encryptChaCha20Poly1305,
+                .aes128 => crypto_zx.encryptAes128Gcm,
+                .aes256 => crypto_zx.encryptAes256Gcm,
+                .chacha => crypto_zx.encryptChaCha20Poly1305,
             };
 
             const decrypt = comptime switch (cipher) {
-                .aes128 => crypto.decryptAes128Gcm,
-                .aes256 => crypto.decryptAes256Gcm,
-                .chacha => crypto.decryptChaCha20Poly1305,
+                .aes128 => crypto_zx.decryptAes128Gcm,
+                .aes256 => crypto_zx.decryptAes256Gcm,
+                .chacha => crypto_zx.decryptChaCha20Poly1305,
             };
 
             const key = @as([32]u8, @splat(7));
@@ -70,9 +71,9 @@ test "crypto HMAC and derivation operations release every failed allocation" {
 fn DerivationCheck(comptime bits: usize) type {
     return struct {
         fn run(allocator: std.mem.Allocator) !void {
-            const hmac = if (bits == 256) crypto.hmacSha256 else crypto.hmacSha512;
-            const hkdf = if (bits == 256) crypto.hkdfSha256 else crypto.hkdfSha512;
-            const pbkdf2 = if (bits == 256) crypto.pbkdf2Sha256 else crypto.pbkdf2Sha512;
+            const hmac = if (bits == 256) crypto_zx.hmacSha256 else crypto_zx.hmacSha512;
+            const hkdf = if (bits == 256) crypto_zx.hkdfSha256 else crypto_zx.hkdfSha512;
+            const pbkdf2 = if (bits == 256) crypto_zx.pbkdf2Sha256 else crypto_zx.pbkdf2Sha512;
             const tag = try hmac(allocator, .{ .key = "key", .data = "message" });
 
             defer allocator.free(tag);
@@ -217,7 +218,7 @@ test "crypto sha256 hardware backend matches stdlib Sha256 across boundaries" {
 
         try std.testing.expectEqualSlices(u8, &expected, &actual);
 
-        const heap_digest = try crypto.sha256(std.testing.allocator, sample);
+        const heap_digest = try crypto_zx.sha256(std.testing.allocator, sample);
 
         defer std.testing.allocator.free(heap_digest);
 
@@ -238,9 +239,99 @@ test "crypto sha256 hardware backend matches stdlib Sha256 across boundaries" {
 
     try std.testing.expectEqualSlices(u8, &expected_final, &actual_final);
 
-    const parts_digest = try crypto.sha256Parts(std.testing.allocator, &parts);
+    const parts_digest = try crypto_zx.sha256Parts(std.testing.allocator, &parts);
 
     defer std.testing.allocator.free(parts_digest);
 
     try std.testing.expectEqualSlices(u8, &expected_final, parts_digest);
+}
+
+test "crypto pure-ZX sha512, timingSafeEqual, verifyHmac, and scrypt match RFC vectors and errors" {
+    var expected_512: [64]u8 = undefined;
+
+    std.crypto.hash.sha2.Sha512.hash("abc", &expected_512, .{});
+
+    const actual_512 = try crypto_zx.sha512(std.testing.allocator, "abc");
+
+    defer std.testing.allocator.free(actual_512);
+
+    try std.testing.expectEqualSlices(u8, &expected_512, actual_512);
+    try std.testing.expect(try crypto_zx.timingSafeEqual(.{ .left = "abc", .right = "abc" }));
+    try std.testing.expect(!(try crypto_zx.timingSafeEqual(.{ .left = "abc", .right = "abd" })));
+    try std.testing.expectError(error.LengthMismatch, crypto_zx.timingSafeEqual(.{ .left = "a", .right = "ab" }));
+
+    const tag256 = try crypto_zx.hmacSha256(std.testing.allocator, .{ .key = "key", .data = "msg" });
+
+    defer std.testing.allocator.free(tag256);
+
+    try std.testing.expect(try crypto_zx.verifyHmacSha256(.{ .key = "key", .data = "msg", .tag = tag256 }));
+
+    tag256[0] ^= 1;
+
+    try std.testing.expect(!(try crypto_zx.verifyHmacSha256(.{ .key = "key", .data = "msg", .tag = tag256 })));
+    try std.testing.expectError(error.InvalidTagLength, crypto_zx.verifyHmacSha256(.{ .key = "key", .data = "msg", .tag = tag256[0..16] }));
+
+    const tag512 = try crypto_zx.hmacSha512(std.testing.allocator, .{ .key = "key", .data = "msg" });
+
+    defer std.testing.allocator.free(tag512);
+
+    try std.testing.expect(try crypto_zx.verifyHmacSha512(.{ .key = "key", .data = "msg", .tag = tag512 }));
+
+    tag512[0] ^= 1;
+
+    try std.testing.expect(!(try crypto_zx.verifyHmacSha512(.{ .key = "key", .data = "msg", .tag = tag512 })));
+    try std.testing.expectError(error.InvalidTagLength, crypto_zx.verifyHmacSha512(.{ .key = "key", .data = "msg", .tag = tag512[0..32] }));
+
+    // RFC 7914 test vector 1: password="", salt="", N=16, r=1, p=1, dkLen=64
+    var expected_scrypt: [64]u8 = undefined;
+
+    try std.crypto.pwhash.scrypt.kdf(std.testing.allocator, &expected_scrypt, "", "", .{ .ln = 4, .r = 1, .p = 1 });
+
+    const actual_scrypt = try crypto_zx.scrypt(std.testing.allocator, .{
+        .password = "",
+        .salt = "",
+        .cost = 16,
+        .block_size = 1,
+        .parallelism = 1,
+        .length = 64,
+        .max_memory = 1024 * 1024,
+    });
+
+    defer std.testing.allocator.free(actual_scrypt);
+
+    try std.testing.expectEqualSlices(u8, &expected_scrypt, actual_scrypt);
+
+    try std.testing.expectError(error.InvalidCost, crypto_zx.scrypt(std.testing.allocator, .{
+        .password = "", .salt = "", .cost = 3, .block_size = 1, .parallelism = 1, .length = 16, .max_memory = 1024 * 1024,
+    }));
+
+    try std.testing.expectError(error.InvalidParameters, crypto_zx.scrypt(std.testing.allocator, .{
+        .password = "", .salt = "", .cost = 16, .block_size = 0, .parallelism = 1, .length = 16, .max_memory = 1024 * 1024,
+    }));
+
+    try std.testing.expectError(error.InvalidKeyLength, crypto_zx.scrypt(std.testing.allocator, .{
+        .password = "", .salt = "", .cost = 16, .block_size = 1, .parallelism = 1, .length = 0, .max_memory = 1024 * 1024,
+    }));
+
+    try std.testing.expectError(error.MemoryLimitExceeded, crypto_zx.scrypt(std.testing.allocator, .{
+        .password = "", .salt = "", .cost = 16, .block_size = 1, .parallelism = 1, .length = 64, .max_memory = 100,
+    }));
+
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, checkScryptOom, .{});
+}
+
+fn checkScryptOom(allocator: std.mem.Allocator) !void {
+    const out = try crypto_zx.scrypt(allocator, .{
+        .password = "pw",
+        .salt = "salt",
+        .cost = 16,
+        .block_size = 1,
+        .parallelism = 1,
+        .length = 32,
+        .max_memory = 1024 * 1024,
+    });
+
+    defer allocator.free(out);
+
+    try std.testing.expectEqual(@as(usize, 32), out.len);
 }

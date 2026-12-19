@@ -1,0 +1,65 @@
+import {
+    sha512Compress,
+    sha512Finish,
+    sha512Update
+} from "../hash"
+
+import type { Digest64, Sha512Ctx } from "../hash"
+import type { Hmac512Key } from "./model"
+
+export type Input = {
+    key: Hmac512Key,
+    data: u8[]
+}
+
+export type Output = Digest64
+
+export default function hmac512Raw(in: Input): Output {
+    const start: Sha512Ctx = {
+        state: in.key.ipad,
+        buf: {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0,
+            w4: 0,
+            w5: 0,
+            w6: 0,
+            w7: 0,
+            w8: 0,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 0
+        },
+        used: 0,
+        total: 128
+    }
+
+    const inner = sha512Finish(sha512Update({ ctx: start, data: in.data }))
+
+    return sha512Compress({
+        state: in.key.opad,
+        block: {
+            w0: inner.h0,
+            w1: inner.h1,
+            w2: inner.h2,
+            w3: inner.h3,
+            w4: inner.h4,
+            w5: inner.h5,
+            w6: inner.h6,
+            w7: inner.h7,
+            w8: 0x8000000000000000,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 1536
+        }
+    })
+}

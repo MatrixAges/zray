@@ -1,0 +1,319 @@
+import floats from "std:float"
+
+import {
+    abs_mask,
+    exp_mask,
+    exp_p1_bits,
+    exp_p2_bits,
+    exp_p3_bits,
+    exp_p4_bits,
+    exp_p5_bits,
+    frac_mask,
+    hi_word_mask,
+    neg_inf_bits,
+    one_bits,
+    pos_inf_bits,
+    pow_cp_bits,
+    pow_cp_h_bits,
+    pow_cp_l_bits,
+    pow_dp_h1_bits,
+    pow_dp_l1_bits,
+    pow_l1_bits,
+    pow_l2_bits,
+    pow_l3_bits,
+    pow_l4_bits,
+    pow_l5_bits,
+    pow_l6_bits,
+    pow_lg2_bits,
+    pow_lg2_h_bits,
+    pow_lg2_l_bits,
+    pow_ovt_bits,
+    qnan_bits,
+    sign_mask,
+    two64_bits
+} from "./constants.const"
+import f64ToI64 from "./f64_to_i64"
+import round from "./round"
+import scalePow2 from "./scale_pow2"
+import sqrt from "./sqrt"
+
+import type { DoubleDouble, PowContext } from "./model"
+
+export type Input = [f64, f64]
+
+export type Output = f64
+
+// IEEE-754 / FDLIBM e_pow.c double-precision power function.
+export default function pow(in: Input): Output {
+    const x = in[0]
+    const y = in[1]
+    const xb = x.bits
+    const yb = y.bits
+    const axb = xb & abs_mask
+    const ayb = yb & abs_mask
+
+    // pow(x, +/-0) == 1 even for NaN or Inf x.
+    if (ayb.isZero) {
+        return 1.0
+    }
+
+    // pow(1, y) == 1 even for NaN or Inf y.
+    if (xb == one_bits) {
+        return 1.0
+    }
+
+    if (axb > exp_mask || ayb > exp_mask) {
+        return floats.fromBits(qnan_bits)
+    }
+
+    if (yb == one_bits) {
+        return x
+    }
+
+    const x_neg = (xb & sign_mask).isNotZero
+    const y_neg = (yb & sign_mask).isNotZero
+    const yisint = classifyInt(ayb)
+
+    if (ayb == pos_inf_bits) {
+        if (axb == one_bits) {
+            return 1.0
+        }
+
+        const gt_one = axb > one_bits
+
+        if (gt_one) {
+            return y_neg ? 0.0 : floats.fromBits(pos_inf_bits)
+        }
+
+        return y_neg ? floats.fromBits(pos_inf_bits) : 0.0
+    }
+
+    if (axb == pos_inf_bits) {
+        const odd_neg = x_neg && yisint == 1
+
+        if (y_neg) {
+            return odd_neg ? floats.fromBits(sign_mask) : 0.0
+        }
+
+        const inf_bits = odd_neg ? neg_inf_bits : pos_inf_bits
+
+        return floats.fromBits(inf_bits)
+    }
+
+    if (axb.isZero) {
+        const odd_neg = x_neg && yisint == 1
+
+        if (y_neg) {
+            const inf_bits = odd_neg ? neg_inf_bits : pos_inf_bits
+
+            return floats.fromBits(inf_bits)
+        }
+
+        return odd_neg ? floats.fromBits(sign_mask) : 0.0
+    }
+
+    if (x_neg && yisint.isZero) {
+        return floats.fromBits(qnan_bits)
+    }
+
+    const negative_result = x_neg && yisint == 1
+
+    if (axb == one_bits) {
+        return negative_result ? -1.0 : 1.0
+    }
+
+    if (yb == 0x4000000000000000) {
+        return x * x
+    }
+
+    if (yb == 0xbff0000000000000) {
+        return 1.0 / x
+    }
+
+    if (yb == 0x3fe0000000000000) {
+        return sqrt(x)
+    }
+
+    const ax = floats.fromBits(axb)
+
+    // |y| > 2^64 always overflows or underflows for any finite ax != 1.
+    if (ayb > 0x43f0000000000000) {
+        return extremePower(ax, y_neg, negative_result)
+    }
+
+    return computePow({ ax, y, negative_result })
+}
+
+function classifyInt(ayb: u64): u64 {
+    const exp = (ayb >> 52) & 0x7ff
+
+    if (exp >= 1075) {
+        return 2
+    }
+
+    if (exp == 1074) {
+        return (ayb & 1).isNotZero ? 1 : 2
+    }
+
+    if (exp < 1023) {
+        return 0
+    }
+
+    const shift = 1075 - exp
+    const one_u64: u64 = 1
+    const mask = (one_u64 << shift) - 1
+
+    const has_frac = (ayb & mask).isNotZero
+
+    if (has_frac) {
+        return 0
+    }
+
+    return ((ayb >> shift) & 1).isNotZero ? 1 : 2
+}
+
+function extremePower(ax: f64, y_neg: bool, negative_result: bool): f64 {
+    const overflow = ax > 1.0 ? !y_neg : y_neg
+
+    if (overflow) {
+        const inf_bits = negative_result ? neg_inf_bits : pos_inf_bits
+
+        return floats.fromBits(inf_bits)
+    }
+
+    return negative_result ? floats.fromBits(sign_mask) : 0.0
+}
+
+function computePow(ctx: PowContext): f64 {
+    const norm = normalizeBase(ctx.ax)
+    const log_pair = log2Split(norm.ax_m, norm.n)
+    const y1 = floats.fromBits(ctx.y.bits & hi_word_mask)
+    const p_l = (ctx.y - y1) * log_pair.hi + ctx.y * log_pair.lo
+    const p_h = y1 * log_pair.hi
+    const z = p_l + p_h
+    const ovt = floats.fromBits(pow_ovt_bits)
+
+    const inf_bits = ctx.negative_result ? neg_inf_bits : pos_inf_bits
+
+    if (z > 1024.0) {
+        return floats.fromBits(inf_bits)
+    }
+
+    if (z == 1024.0 && (p_l + ovt).isPositive) {
+        return floats.fromBits(inf_bits)
+    }
+
+    if (z < -1075.0) {
+        return ctx.negative_result ? floats.fromBits(sign_mask) : 0.0
+    }
+
+    const k_f = round(z)
+    const k = f64ToI64(k_f)
+    const u_rem = p_h - k_f
+    const r_hi = floats.fromBits((u_rem + p_l).bits & hi_word_mask)
+    const r_lo = p_l - (r_hi - u_rem)
+    const lg2_h = floats.fromBits(pow_lg2_h_bits)
+    const lg2_l = floats.fromBits(pow_lg2_l_bits)
+    const lg2 = floats.fromBits(pow_lg2_bits)
+    const w = r_hi * lg2_h
+    const w_lo = r_hi * lg2_l + r_lo * lg2
+    const x_exp = w + w_lo
+    const t_e = x_exp * x_exp
+
+    const poly = (
+        floats.fromBits(exp_p1_bits)
+        + t_e * (
+            floats.fromBits(exp_p2_bits)
+            + t_e * (
+                floats.fromBits(exp_p3_bits)
+                +
+                    t_e *
+                    (
+                        floats.fromBits(exp_p4_bits) +
+                            t_e * floats.fromBits(exp_p5_bits)
+                    )
+            )
+        )
+    )
+
+    const c_e = x_exp - t_e * poly
+    const y_e = 1.0 + (w + (w_lo + (x_exp * c_e) / (2.0 - c_e)))
+    const scaled = scalePow2([y_e, k])
+
+    return ctx.negative_result ? -scaled : scaled
+}
+
+function normalizeBase(ax: f64): { ax_m: f64, n: i64 } {
+    const bits = ax.bits
+    const is_sub = (bits >> 52).isZero
+    const scaled = is_sub ? ax * floats.fromBits(two64_bits) : ax
+    const base_n: i64 = is_sub ? -64 : 0
+    const sb = scaled.bits
+    const exp_u: u32 = (sb >> 52).tryU32.orZero
+    const exp_i: i64 = exp_u
+    const n0 = base_n + (exp_i - 1023)
+    const mant_bits = (sb & frac_mask) | one_bits
+    const frac_top = (sb >> 32) & 0x000fffff
+
+    // Reduce into [sqrt(3)/2, sqrt(3)] for tight log2 polynomial convergence.
+    if (frac_top > 0x000bb67a) {
+        return { ax_m: floats.fromBits(mant_bits) * 0.5, n: n0 + 1 }
+    }
+
+    return { ax_m: floats.fromBits(mant_bits), n: n0 }
+}
+
+function log2Split(ax_m: f64, n: i64): DoubleDouble {
+    const frac_top = (ax_m.bits >> 32) & 0x000fffff
+    const exp_top = ax_m.bits >> 52
+    const use_15 = exp_top == 0x3ff && frac_top > 0x0003988e
+    const bp: f64 = use_15 ? 1.5 : 1.0
+    const dp_h = use_15 ? floats.fromBits(pow_dp_h1_bits) : 0.0
+    const dp_l = use_15 ? floats.fromBits(pow_dp_l1_bits) : 0.0
+    const u = ax_m - bp
+    const v = 1.0 / (ax_m + bp)
+    const ss = u * v
+    const s_h = floats.fromBits(ss.bits & hi_word_mask)
+    const t_h0 = floats.fromBits((ax_m + bp).bits & hi_word_mask)
+    const t_l0 = ax_m - (t_h0 - bp)
+    const s_l = v * ((u - s_h * t_h0) - s_h * t_l0)
+    const s2 = ss * ss
+
+    const poly = (
+        floats.fromBits(pow_l1_bits)
+        + s2 * (
+            floats.fromBits(pow_l2_bits)
+            + s2 * (
+                floats.fromBits(pow_l3_bits)
+                + s2 * (
+                    floats.fromBits(pow_l4_bits)
+                    +
+                        s2 *
+                        (
+                            floats.fromBits(pow_l5_bits) +
+                                s2 * floats.fromBits(pow_l6_bits)
+                        )
+                )
+            )
+        )
+    )
+
+    const r = s2 * s2 * poly + s_l * (s_h + ss)
+    const sh2 = s_h * s_h
+    const th = floats.fromBits((3.0 + sh2 + r).bits & hi_word_mask)
+    const tl = r - ((th - 3.0) - sh2)
+    const uu = s_h * th
+    const vv = s_l * th + tl * ss
+    const p_h = floats.fromBits((uu + vv).bits & hi_word_mask)
+    const p_l = vv - (p_h - uu)
+    const z_h = floats.fromBits(pow_cp_h_bits) * p_h
+
+    const z_l =
+        floats.fromBits(pow_cp_l_bits) * p_h + p_l * floats.fromBits(pow_cp_bits) + dp_l
+
+    const t = n.toF64
+    const hi = floats.fromBits(((z_h + z_l) + dp_h + t).bits & hi_word_mask)
+    const lo = z_l - (((hi - t) - dp_h) - z_h)
+
+    return { hi, lo }
+}

@@ -1,0 +1,93 @@
+import salsaXorMix from "./salsa"
+
+import type { BlockMixInput, SalsaBlock } from "./model"
+
+export type Input = BlockMixInput
+
+export type Output = u32[]
+
+export default function blockMix(in: Input): Output {
+    const chunks = in.block_size * 2
+    const init_x = loadChunk(in.src, in.src_off + (chunks - 1) * 16)
+
+    return loop({
+        dst: in.dst,
+        x: init_x,
+        i: 0
+    }, {
+        while: s => s.i < chunks,
+        next: s => {
+            const cur = loadChunk(in.src, in.src_off + s.i * 16)
+            const mixed = salsaXorMix({ a: s.x, b: cur })
+            const dst_chunk = (s.i & 1).isZero ? (s.i >> 1) : (in.block_size + (s.i >> 1))
+            const off = in.dst_off + dst_chunk * 16
+
+            s.dst = storeChunk(s.dst, off, mixed)
+            s.x = mixed
+            s.i += 1
+        },
+        return: s => s.dst
+    })
+}
+
+function storeChunk(dst: u32[], off: u64, b: SalsaBlock): u32[] {
+    return loop({
+        dst,
+        k: 0,
+        di: off
+    }, {
+        while: s => s.k < 16 && s.di < s.dst.length,
+        next: s => {
+            s.dst[s.di] = pickWord(b, s.k)
+            s.k += 1
+            s.di += 1
+        },
+        return: s => s.dst
+    })
+}
+
+function pickWord(b: SalsaBlock, idx: u64): u32 {
+    return match idx {
+        0 => b.w0,
+        1 => b.w1,
+        2 => b.w2,
+        3 => b.w3,
+        4 => b.w4,
+        5 => b.w5,
+        6 => b.w6,
+        7 => b.w7,
+        8 => b.w8,
+        9 => b.w9,
+        10 => b.w10,
+        11 => b.w11,
+        12 => b.w12,
+        13 => b.w13,
+        14 => b.w14,
+        _ => b.w15
+    }
+}
+
+function readWord(arr: u32[], idx: u64): u32 {
+    return idx < arr.length ? arr[idx] : 0
+}
+
+function loadChunk(arr: u32[], off: u64): SalsaBlock {
+    return {
+        w0: readWord(arr, off),
+        w1: readWord(arr, off + 1),
+        w2: readWord(arr, off + 2),
+        w3: readWord(arr, off + 3),
+        w4: readWord(arr, off + 4),
+        w5: readWord(arr, off + 5),
+        w6: readWord(arr, off + 6),
+        w7: readWord(arr, off + 7),
+        w8: readWord(arr, off + 8),
+        w9: readWord(arr, off + 9),
+        w10: readWord(arr, off + 10),
+        w11: readWord(arr, off + 11),
+        w12: readWord(arr, off + 12),
+        w13: readWord(arr, off + 13),
+        w14: readWord(arr, off + 14),
+        w15: readWord(arr, off + 15)
+    }
+}

@@ -1,0 +1,45 @@
+import floats from "std:float"
+
+import {
+    abs_mask,
+    sin_s1_bits,
+    sin_s2_bits,
+    sin_s3_bits,
+    sin_s4_bits,
+    sin_s5_bits,
+    sin_s6_bits
+} from "./constants.const"
+
+import type { KernelTrigInput } from "./model"
+
+export type Input = KernelTrigInput
+
+export type Output = f64
+
+// FDLIBM k_sin.c kernel on [-pi/4, pi/4].
+export default function kernelSin(in: Input): Output {
+    const x = in.x
+    const y = in.y
+
+    if ((x.bits & abs_mask) < 0x3e40000000000000) {
+        return x
+    }
+
+    const z = x * x
+    const w = z * z
+
+    const r = (
+        floats.fromBits(sin_s2_bits)
+        + z * (floats.fromBits(sin_s3_bits) + z * floats.fromBits(sin_s4_bits))
+        + z * w * (floats.fromBits(sin_s5_bits) + z * floats.fromBits(sin_s6_bits))
+    )
+
+    const v = z * x
+    const s1 = floats.fromBits(sin_s1_bits)
+
+    if (!in.has_tail) {
+        return x + v * (s1 + z * r)
+    }
+
+    return x - ((z * (0.5 * y - v * r) - y) - v * s1)
+}

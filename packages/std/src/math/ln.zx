@@ -1,0 +1,93 @@
+import floats from "std:float"
+
+import {
+    abs_mask,
+    exp_mask,
+    frac_mask,
+    lg1_bits,
+    lg2_bits,
+    lg3_bits,
+    lg4_bits,
+    lg5_bits,
+    lg6_bits,
+    lg7_bits,
+    ln2_hi_bits,
+    ln2_lo_bits,
+    neg_inf_bits,
+    one_bits,
+    pos_inf_bits,
+    qnan_bits,
+    sign_mask,
+    sqrt2_half_bits,
+    two54_bits
+} from "./constants.const"
+
+export type Input = f64
+
+export type Output = f64
+
+// FDLIBM e_log.c double-precision natural logarithm.
+export default function ln(in: Input): Output {
+    const bits = in.bits
+    const mag = bits & abs_mask
+
+    if (mag.isZero) {
+        return floats.fromBits(neg_inf_bits)
+    }
+
+    if (mag > exp_mask) {
+        return in
+    }
+
+    if ((bits & sign_mask).isNotZero) {
+        return floats.fromBits(qnan_bits)
+    }
+
+    if (bits == pos_inf_bits) {
+        return in
+    }
+
+    if (bits == one_bits) {
+        return 0.0
+    }
+
+    const is_subnormal = (bits >> 52).isZero
+    const scaled = is_subnormal ? in * floats.fromBits(two54_bits) : in
+    const k_bias: i64 = is_subnormal ? -54 : 0
+    const ix = scaled.bits
+    const adj = ix + (one_bits - sqrt2_half_bits)
+    const exp_u: u32 = (adj >> 52).tryU32.orZero
+    const exp_i: i64 = exp_u
+    const k = k_bias + (exp_i - 1023)
+    const norm_bits = (adj & frac_mask) + sqrt2_half_bits
+    const f = floats.fromBits(norm_bits) - 1.0
+    const s = f / (2.0 + f)
+    const z = s * s
+    const w = z * z
+
+    const t1 = w * (
+        floats.fromBits(lg2_bits)
+        + w * (floats.fromBits(lg4_bits) + w * floats.fromBits(lg6_bits))
+    )
+
+    const t2 = z * (
+        floats.fromBits(lg1_bits)
+        + w * (
+            floats.fromBits(lg3_bits)
+            + w * (floats.fromBits(lg5_bits) + w * floats.fromBits(lg7_bits))
+        )
+    )
+
+    const r = t2 + t1
+    const hfsq = 0.5 * f * f
+
+    if (k.isZero) {
+        return f - (hfsq - s * (hfsq + r))
+    }
+
+    const dk = k.toF64
+    const ln2_hi = floats.fromBits(ln2_hi_bits)
+    const ln2_lo = floats.fromBits(ln2_lo_bits)
+
+    return dk * ln2_hi - ((hfsq - (s * (hfsq + r) + dk * ln2_lo)) - f)
+}

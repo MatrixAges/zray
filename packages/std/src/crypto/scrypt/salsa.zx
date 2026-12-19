@@ -1,0 +1,118 @@
+import type { SalsaBlock } from "./model"
+
+export type Input = {
+    a: SalsaBlock,
+    b: SalsaBlock
+}
+
+export type Output = SalsaBlock
+
+export default function salsaXorMix(in: Input): Output {
+    const x: SalsaBlock = {
+        w0: in.a.w0 ^ in.b.w0,
+        w1: in.a.w1 ^ in.b.w1,
+        w2: in.a.w2 ^ in.b.w2,
+        w3: in.a.w3 ^ in.b.w3,
+        w4: in.a.w4 ^ in.b.w4,
+        w5: in.a.w5 ^ in.b.w5,
+        w6: in.a.w6 ^ in.b.w6,
+        w7: in.a.w7 ^ in.b.w7,
+        w8: in.a.w8 ^ in.b.w8,
+        w9: in.a.w9 ^ in.b.w9,
+        w10: in.a.w10 ^ in.b.w10,
+        w11: in.a.w11 ^ in.b.w11,
+        w12: in.a.w12 ^ in.b.w12,
+        w13: in.a.w13 ^ in.b.w13,
+        w14: in.a.w14 ^ in.b.w14,
+        w15: in.a.w15 ^ in.b.w15
+    }
+
+    const r = loop({
+        i: 0,
+        w0: x.w0,
+        w1: x.w1,
+        w2: x.w2,
+        w3: x.w3,
+        w4: x.w4,
+        w5: x.w5,
+        w6: x.w6,
+        w7: x.w7,
+        w8: x.w8,
+        w9: x.w9,
+        w10: x.w10,
+        w11: x.w11,
+        w12: x.w12,
+        w13: x.w13,
+        w14: x.w14,
+        w15: x.w15
+    }, {
+        while: s => s.i < 4,
+        next: s => {
+            s.w4 = s.w4 ^ rotl32(s.w0 +% s.w12, 7)
+            s.w8 = s.w8 ^ rotl32(s.w4 +% s.w0, 9)
+            s.w12 = s.w12 ^ rotl32(s.w8 +% s.w4, 13)
+            s.w0 = s.w0 ^ rotl32(s.w12 +% s.w8, 18)
+
+            s.w9 = s.w9 ^ rotl32(s.w5 +% s.w1, 7)
+            s.w13 = s.w13 ^ rotl32(s.w9 +% s.w5, 9)
+            s.w1 = s.w1 ^ rotl32(s.w13 +% s.w9, 13)
+            s.w5 = s.w5 ^ rotl32(s.w1 +% s.w13, 18)
+
+            s.w14 = s.w14 ^ rotl32(s.w10 +% s.w6, 7)
+            s.w2 = s.w2 ^ rotl32(s.w14 +% s.w10, 9)
+            s.w6 = s.w6 ^ rotl32(s.w2 +% s.w14, 13)
+            s.w10 = s.w10 ^ rotl32(s.w6 +% s.w2, 18)
+
+            s.w3 = s.w3 ^ rotl32(s.w15 +% s.w11, 7)
+            s.w7 = s.w7 ^ rotl32(s.w3 +% s.w15, 9)
+            s.w11 = s.w11 ^ rotl32(s.w7 +% s.w3, 13)
+            s.w15 = s.w15 ^ rotl32(s.w11 +% s.w7, 18)
+
+            s.w1 = s.w1 ^ rotl32(s.w0 +% s.w3, 7)
+            s.w2 = s.w2 ^ rotl32(s.w1 +% s.w0, 9)
+            s.w3 = s.w3 ^ rotl32(s.w2 +% s.w1, 13)
+            s.w0 = s.w0 ^ rotl32(s.w3 +% s.w2, 18)
+
+            s.w6 = s.w6 ^ rotl32(s.w5 +% s.w4, 7)
+            s.w7 = s.w7 ^ rotl32(s.w6 +% s.w5, 9)
+            s.w4 = s.w4 ^ rotl32(s.w7 +% s.w6, 13)
+            s.w5 = s.w5 ^ rotl32(s.w4 +% s.w7, 18)
+
+            s.w11 = s.w11 ^ rotl32(s.w10 +% s.w9, 7)
+            s.w8 = s.w8 ^ rotl32(s.w11 +% s.w10, 9)
+            s.w9 = s.w9 ^ rotl32(s.w8 +% s.w11, 13)
+            s.w10 = s.w10 ^ rotl32(s.w9 +% s.w8, 18)
+
+            s.w12 = s.w12 ^ rotl32(s.w15 +% s.w14, 7)
+            s.w13 = s.w13 ^ rotl32(s.w12 +% s.w15, 9)
+            s.w14 = s.w14 ^ rotl32(s.w13 +% s.w12, 13)
+            s.w15 = s.w15 ^ rotl32(s.w14 +% s.w13, 18)
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return {
+        w0: r.w0 +% x.w0,
+        w1: r.w1 +% x.w1,
+        w2: r.w2 +% x.w2,
+        w3: r.w3 +% x.w3,
+        w4: r.w4 +% x.w4,
+        w5: r.w5 +% x.w5,
+        w6: r.w6 +% x.w6,
+        w7: r.w7 +% x.w7,
+        w8: r.w8 +% x.w8,
+        w9: r.w9 +% x.w9,
+        w10: r.w10 +% x.w10,
+        w11: r.w11 +% x.w11,
+        w12: r.w12 +% x.w12,
+        w13: r.w13 +% x.w13,
+        w14: r.w14 +% x.w14,
+        w15: r.w15 +% x.w15
+    }
+}
+
+function rotl32(v: u32, n: u8): u32 {
+    return (v << n) | (v >> (32 - n))
+}

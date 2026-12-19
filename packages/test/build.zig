@@ -1528,6 +1528,8 @@ pub fn build(b: *std.Build) void {
 
     const standard_step = b.step("test-standard-resources", "Validate standard library errors and allocation cleanup");
     const path_zx = @import("build/path_zx_impl.zig").create(b, compiler, target, optimize);
+    const math_zx = @import("build/math_zx_impl.zig").create(b, compiler, target, optimize);
+    const crypto_zx = @import("build/crypto_zx_impl.zig").create(b, compiler, target, optimize);
 
     const standard_resources_mod = consolidate.addDirectoryTestModule(
         b,
@@ -1537,6 +1539,8 @@ pub fn build(b: *std.Build) void {
         optimize,
         &.{
             .{ .name = "standard", .module = compiler.module("standard") },
+            .{ .name = "math_zx", .module = math_zx },
+            .{ .name = "crypto_zx", .module = crypto_zx },
             .{ .name = "string", .module = compiler.module("generated_string") },
             .{ .name = "allocation_testing", .module = allocation_testing },
         },

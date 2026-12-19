@@ -1,0 +1,30 @@
+import { chacha20Block, chacha20Crypt, poly1305AeadTag } from "./chacha"
+import { chacha_max_len, max_aad_len } from "./const"
+import tagBytes from "./tag_bytes"
+
+import type { Encrypted, EncryptInput } from "./model"
+
+export type Input = EncryptInput
+
+export type Output = Encrypted
+
+export default function encryptChaCha20Poly1305(in: Input): Output {
+    if (in.key.length != 32) {
+        throw error.InvalidKeyLength
+    }
+
+    if (in.nonce.length != 12) {
+        throw error.InvalidNonceLength
+    }
+
+    if (in.data.length > chacha_max_len || in.aad.length > max_aad_len) {
+        throw error.InputTooLong
+    }
+
+    const otk = chacha20Block({ key: in.key, nonce: in.nonce, counter: 0 })
+    const ciphertext = chacha20Crypt({ key: in.key, nonce: in.nonce, data: in.data })
+    const tag_blk = poly1305AeadTag({ otk, aad: in.aad, data: ciphertext })
+    const tag = tagBytes({ block: tag_blk, little_endian: true })
+
+    return { ciphertext, tag }
+}

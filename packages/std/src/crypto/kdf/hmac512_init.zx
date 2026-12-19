@@ -1,0 +1,128 @@
+import {
+    sha512Compress,
+    sha512PutByte,
+    sha512Raw,
+    sha512_h0,
+    sha512_h1,
+    sha512_h2,
+    sha512_h3,
+    sha512_h4,
+    sha512_h5,
+    sha512_h6,
+    sha512_h7
+} from "../hash"
+
+import type { Block64, Digest64 } from "../hash"
+import type { Hmac512Key } from "./model"
+
+export type Input = u8[]
+
+export type Output = Hmac512Key
+
+export default function hmac512Init(in: Input): Output {
+    const block: Block64 = match in.length > 128 {
+        true => digestToBlock(sha512Raw(in)),
+        _ => readKeyBlock(in)
+    }
+
+    const iv: Digest64 = {
+        h0: sha512_h0,
+        h1: sha512_h1,
+        h2: sha512_h2,
+        h3: sha512_h3,
+        h4: sha512_h4,
+        h5: sha512_h5,
+        h6: sha512_h6,
+        h7: sha512_h7
+    }
+
+    return {
+        ipad: sha512Compress({
+            state: iv,
+            block: xorBlock(block, 0x3636363636363636)
+        }),
+        opad: sha512Compress({
+            state: iv,
+            block: xorBlock(block, 0x5c5c5c5c5c5c5c5c)
+        })
+    }
+}
+
+function readKeyBlock(key: u8[]): Block64 {
+    const zero: Block64 = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0,
+        w4: 0,
+        w5: 0,
+        w6: 0,
+        w7: 0,
+        w8: 0,
+        w9: 0,
+        w10: 0,
+        w11: 0,
+        w12: 0,
+        w13: 0,
+        w14: 0,
+        w15: 0
+    }
+
+    return loop({
+        buf: zero,
+        i: 0
+    }, {
+        while: s => s.i < key.length && s.i < 128,
+        next: s => {
+            s.buf = sha512PutByte({
+                buf: s.buf,
+                pos: s.i,
+                byte: key[s.i]
+            })
+            s.i += 1
+        },
+        return: s => s.buf
+    })
+}
+
+function digestToBlock(d: Digest64): Block64 {
+    return {
+        w0: d.h0,
+        w1: d.h1,
+        w2: d.h2,
+        w3: d.h3,
+        w4: d.h4,
+        w5: d.h5,
+        w6: d.h6,
+        w7: d.h7,
+        w8: 0,
+        w9: 0,
+        w10: 0,
+        w11: 0,
+        w12: 0,
+        w13: 0,
+        w14: 0,
+        w15: 0
+    }
+}
+
+function xorBlock(b: Block64, m: u64): Block64 {
+    return {
+        w0: b.w0 ^ m,
+        w1: b.w1 ^ m,
+        w2: b.w2 ^ m,
+        w3: b.w3 ^ m,
+        w4: b.w4 ^ m,
+        w5: b.w5 ^ m,
+        w6: b.w6 ^ m,
+        w7: b.w7 ^ m,
+        w8: b.w8 ^ m,
+        w9: b.w9 ^ m,
+        w10: b.w10 ^ m,
+        w11: b.w11 ^ m,
+        w12: b.w12 ^ m,
+        w13: b.w13 ^ m,
+        w14: b.w14 ^ m,
+        w15: b.w15 ^ m
+    }
+}

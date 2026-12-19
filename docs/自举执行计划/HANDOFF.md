@@ -8,8 +8,8 @@
 
 ## Latest Completed Wave
 
-- [wave-529.md](waves/wave-529.md)：对照 [plan-529.md](plans/plan-529.md) 物理删除 `packages/std/interfaces/path.d.zx` 与全部 7 个 `packages/std/src/path/**/*.zig`（`-2,723L`），迁移 `test-standard-path` 至纯 ZX 测试桥（保留全部断言与 OOM 检查），并完成 **`w529-stage2 == w529-stage3` 逐字节不动点**晋升新 `stage0`（`12.48 MB`）；3 轮隔离冒烟 `10.12–10.17s / 355–356MB`，`compiler`/`pkgs`/`cli`、`test-standard-path`、`test-standard-runtime`、`test-zlib`、`test-toolchain`（8/8）、`test-library-publish` 与 `unref=0` 全绿。
+- [wave-530.md](waves/wave-530.md)：对照 [plan-530.md](plans/plan-530.md) 三轨并发完成纯 ZX `std:math`（21 文件 / `1,495L`，全部 `error{ }!`）与纯 ZX `std:crypto`（73 文件 / `5,337L`，含 SHA-256/512、HMAC/HKDF/PBKDF2、Scrypt、AES-128/256-GCM、ChaCha20-Poly1305），物理退场 `math.zig` + `math.d.zx`，切换 `std:math`/`std:crypto` 为 `kind: "source"` 并把 `std:crypto` 纳入 `bootstrap_modules`；`compiler`/`pkgs`/`cli`、`test-standard-resources`、`test-standard-runtime`（10 组 `crypto` JSONL）、`test-toolchain`/`test-library-publish`/`test-ergonomics`、`unref=0`、`REPO_RULES=PASS` 与隔离冒烟（`10.10s / 356MB / 12.48MB`）全绿。
 
 ## Next Queue
 
-1. **新建 `plan-530.md` 推进下一批大步自举迁移（`--wave-gate`，`>= 3,000` 行生产 `.rx`/`.zx`）**：依托 `w529-stage3`（`std:path`/`std:zlib`/`std:url`/`std:json`/`std:compress`/`std:regex` 全为纯 ZX），并行推进剩余 `FS-1` 纯值 `std` 模块（`std:encoding`、`std:integer`、`std:float`、`std:math`、`std:bytes` 非 SIMD）与 `compiler/src/` 剩余非薄壳文件（`rx/analysis/{project,app_state}.zig`、`zx/modules/{project,unreferenced,artifact,link/source}.zig`）摸底/迁移。
+1. **新建 `plan-531.md`（`--diagnosis-gate`）**：基于 `w529-stage3` 快照 `w531-stage1`，物理删除旧 Zig `packages/std/interfaces/crypto.d.zx` 与 `packages/std/src/crypto/{root,hash,kdf,aead,scrypt,compare}.zig`（保留 `blake3.zig`、`random.zig`、`sha256.zig` 供 Effect Module/`gateway`），清理 `std/src/root.zig`、`standard_types.zig`、`cli/build/standard.zig` 中旧 `crypto` 绑定，完成 **`w531-stage2 == w531-stage3` 三阶段不动点晋升**新 `stage0` 并跑 3 轮隔离冒烟与回归。

@@ -1,0 +1,105 @@
+import { aes256EncryptBlock } from "../aes"
+
+import type { Aes256Keys, Block128 } from "../model"
+
+export type Input = {
+    keys: Aes256Keys,
+    nonce: u8[],
+    data: u8[]
+}
+
+export type Output = u8[]
+
+export default function gcmCrypt256(in: Input): Output {
+    const src = in.data
+    const init_out: u8[] = Array.withCapacity(src.length)
+    const n0 = readU32Be(in.nonce, 0)
+    const n1 = readU32Be(in.nonce, 4)
+    const n2 = readU32Be(in.nonce, 8)
+    const start_ctr: u32 = 2
+
+    const res = loop({
+        pos: 0,
+        ctr: start_ctr,
+        out: init_out
+    }, {
+        while: s => s.pos < src.length,
+        next: s => {
+            const ks = aes256EncryptBlock({
+                keys: in.keys,
+                block: {
+                    c0: n0,
+                    c1: n1,
+                    c2: n2,
+                    c3: s.ctr
+                }
+            })
+
+            s.out = appendXorBlock({
+                out: s.out,
+                src,
+                off: s.pos,
+                ks
+            })
+
+            s.pos += 16
+            s.ctr = s.ctr +% 1
+        },
+        return: s => s.out
+    })
+
+    return res
+}
+
+function appendXorBlock(req: {
+    out: u8[],
+    src: u8[],
+    off: u64,
+    ks: Block128
+}): u8[] {
+    const src = req.src
+    const ks = req.ks
+
+    return loop({
+        j: 0,
+        out: req.out
+    }, {
+        while: s => s.j < 16 && req.off + s.j < src.length,
+        next: s => {
+            const pos = req.off + s.j
+
+            if (pos < src.length) {
+                const word = selectWord(ks, s.j >> 2)
+                const shift: u32 = ((3 - (s.j & 3)) * 8).tryU32.orZero
+                const kbyte: u8 = ((word >> (shift & 31)) & 255).tryU8.orZero
+
+                s.out = s.out.appendAssumeCapacity(src[pos] ^ kbyte)
+            }
+
+            s.j += 1
+        },
+        return: s => s.out
+    })
+}
+
+function selectWord(b: Block128, idx: u64): u32 {
+    return match idx {
+        0 => b.c0,
+        1 => b.c1,
+        2 => b.c2,
+        _ => b.c3
+    }
+}
+
+function readU32Be(data: u8[], off: u64): u32 {
+    if (off + 4 <= data.length) {
+        const b0: u32 = data[off]
+        const b1: u32 = data[off + 1]
+        const b2: u32 = data[off + 2]
+        const b3: u32 = data[off + 3]
+
+        return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    }
+
+    return 0
+}

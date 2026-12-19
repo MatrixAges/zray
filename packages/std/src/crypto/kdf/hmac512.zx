@@ -1,0 +1,15 @@
+import { sha512DigestToBytes } from "../hash"
+import hmac512Init from "./hmac512_init"
+import hmac512Raw from "./hmac512_raw"
+
+import type { HmacInput } from "./model"
+
+export type Input = HmacInput
+
+export type Output = u8[]
+
+export default function hmacSha512(in: Input): Output {
+    const key = hmac512Init(in.key)
+
+    return sha512DigestToBytes(hmac512Raw({ key, data: in.data }))
+}

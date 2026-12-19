@@ -1,0 +1,102 @@
+import { sha512_k } from "./sha512.const"
+
+import type { Block64, Digest64 } from "./model"
+
+export type Input = {
+    state: Digest64,
+    block: Block64
+}
+
+export type Output = Digest64
+
+export default function sha512Compress(in: Input): Output {
+    const b = in.block
+
+    const r = loop({
+        i: 0,
+        a: in.state.h0,
+        b: in.state.h1,
+        c: in.state.h2,
+        d: in.state.h3,
+        e: in.state.h4,
+        f: in.state.h5,
+        g: in.state.h6,
+        h: in.state.h7,
+        w0: b.w0,
+        w1: b.w1,
+        w2: b.w2,
+        w3: b.w3,
+        w4: b.w4,
+        w5: b.w5,
+        w6: b.w6,
+        w7: b.w7,
+        w8: b.w8,
+        w9: b.w9,
+        w10: b.w10,
+        w11: b.w11,
+        w12: b.w12,
+        w13: b.w13,
+        w14: b.w14,
+        w15: b.w15
+    }, {
+        while: s => s.i < 80 && s.i < sha512_k.length,
+        next: s => {
+            const e = s.e
+            const a = s.a
+            const big_s1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41)
+            const ch = (e & s.f) ^ ((~e) & s.g)
+            const t1 = s.h +% big_s1 +% ch +% sha512_k[s.i] +% s.w0
+            const big_s0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39)
+            const maj = (a & s.b) ^ (a & s.c) ^ (s.b & s.c)
+            const t2 = big_s0 +% maj
+            const w1 = s.w1
+            const w14 = s.w14
+            const sm_s0 = rotr64(w1, 1) ^ rotr64(w1, 8) ^ (w1 >> 7)
+            const sm_s1 = rotr64(w14, 19) ^ rotr64(w14, 61) ^ (w14 >> 6)
+            const w_next = s.w0 +% sm_s0 +% s.w9 +% sm_s1
+
+            s.h = s.g
+            s.g = s.f
+            s.f = s.e
+            s.e = s.d +% t1
+            s.d = s.c
+            s.c = s.b
+            s.b = s.a
+            s.a = t1 +% t2
+
+            s.w0 = w1
+            s.w1 = s.w2
+            s.w2 = s.w3
+            s.w3 = s.w4
+            s.w4 = s.w5
+            s.w5 = s.w6
+            s.w6 = s.w7
+            s.w7 = s.w8
+            s.w8 = s.w9
+            s.w9 = s.w10
+            s.w10 = s.w11
+            s.w11 = s.w12
+            s.w12 = s.w13
+            s.w13 = w14
+            s.w14 = s.w15
+            s.w15 = w_next
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return {
+        h0: in.state.h0 +% r.a,
+        h1: in.state.h1 +% r.b,
+        h2: in.state.h2 +% r.c,
+        h3: in.state.h3 +% r.d,
+        h4: in.state.h4 +% r.e,
+        h5: in.state.h5 +% r.f,
+        h6: in.state.h6 +% r.g,
+        h7: in.state.h7 +% r.h
+    }
+}
+
+function rotr64(x: u64, n: u8): u64 {
+    return (x >> n) | (x << (64 - n))
+}

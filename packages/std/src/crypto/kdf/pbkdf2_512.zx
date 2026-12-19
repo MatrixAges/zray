@@ -1,0 +1,144 @@
+import {
+    sha512Compress,
+    sha512Finish,
+    sha512Update
+} from "../hash"
+import appendByte512 from "./append_byte512"
+import appendDigest512 from "./append_digest512"
+import hmac512Init from "./hmac512_init"
+
+import type { Block64, Digest64, Sha512Ctx } from "../hash"
+import type { Hmac512Key, Pbkdf2Input } from "./model"
+
+export type Input = Pbkdf2Input
+
+export type Output = u8[]
+
+export default function pbkdf2Sha512(in: Input): Output {
+    if (in.iterations.isZero) {
+        throw error.InvalidIterations
+    }
+
+    const total_len: u64 = in.length
+
+    if (total_len.isZero) {
+        return []
+    }
+
+    const hmac_key = hmac512Init(in.password)
+
+    const zero: Block64 = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0,
+        w4: 0,
+        w5: 0,
+        w6: 0,
+        w7: 0,
+        w8: 0,
+        w9: 0,
+        w10: 0,
+        w11: 0,
+        w12: 0,
+        w13: 0,
+        w14: 0,
+        w15: 0
+    }
+
+    const salt_ctx = sha512Update({
+        ctx: {
+            state: hmac_key.ipad,
+            buf: zero,
+            used: 0,
+            total: 128
+        },
+        data: in.salt
+    })
+
+    const init_out: u8[] = Array.withCapacity(total_len)
+    const first_idx: u32 = 1
+
+    return loop({
+        out: init_out,
+        block_idx: first_idx
+    }, {
+        while: s => s.out.length < total_len,
+        next: s => {
+            const dk =
+                deriveBlock(hmac_key, appendU32Be(salt_ctx, s.block_idx), in.iterations)
+            const rem = total_len - s.out.length
+
+            s.out = appendDigest512({ out: s.out, digest: dk, rem })
+            s.block_idx += 1
+        },
+        return: s => s.out
+    })
+}
+
+function deriveBlock(key: Hmac512Key, first_ctx: Sha512Ctx, iterations: u32): Digest64 {
+    const inner1 = sha512Finish(first_ctx)
+    const u1 = digestRound(key.opad, inner1)
+
+    return loop({
+        u: u1,
+        t: u1,
+        iter: 1
+    }, {
+        while: s => s.iter < iterations,
+        next: s => {
+            const inner = digestRound(key.ipad, s.u)
+            const next_u = digestRound(key.opad, inner)
+
+            s.u = next_u
+            s.t = xorDigest(s.t, next_u)
+            s.iter += 1
+        },
+        return: s => s.t
+    })
+}
+
+function digestRound(state: Digest64, d: Digest64): Digest64 {
+    return sha512Compress({
+        state,
+        block: {
+            w0: d.h0,
+            w1: d.h1,
+            w2: d.h2,
+            w3: d.h3,
+            w4: d.h4,
+            w5: d.h5,
+            w6: d.h6,
+            w7: d.h7,
+            w8: 0x8000000000000000,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 1536
+        }
+    })
+}
+
+function xorDigest(a: Digest64, b: Digest64): Digest64 {
+    return {
+        h0: a.h0 ^ b.h0,
+        h1: a.h1 ^ b.h1,
+        h2: a.h2 ^ b.h2,
+        h3: a.h3 ^ b.h3,
+        h4: a.h4 ^ b.h4,
+        h5: a.h5 ^ b.h5,
+        h6: a.h6 ^ b.h6,
+        h7: a.h7 ^ b.h7
+    }
+}
+
+function appendU32Be(ctx: Sha512Ctx, value: u32): Sha512Ctx {
+    const c0 = appendByte512({ ctx, byte: ((value >> 24) & 255).tryU8.orZero })
+    const c1 = appendByte512({ ctx: c0, byte: ((value >> 16) & 255).tryU8.orZero })
+    const c2 = appendByte512({ ctx: c1, byte: ((value >> 8) & 255).tryU8.orZero })
+
+    return appendByte512({ ctx: c2, byte: (value & 255).tryU8.orZero })
+}

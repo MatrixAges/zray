@@ -1,0 +1,35 @@
+import type { Block32 } from "./model"
+
+export type Input = {
+    buf: Block32,
+    pos: u64,
+    byte: u8
+}
+
+export type Output = Block32
+
+export default function sha256PutByte(in: Input): Output {
+    const shift: u8 = ((3 - (in.pos & 3)) * 8).tryU8.orZero
+    const val: u32 = in.byte
+    const bits = val << shift
+    const idx = in.pos >> 2
+
+    return match idx {
+        0 => { ...in.buf, w0: in.buf.w0 | bits },
+        1 => { ...in.buf, w1: in.buf.w1 | bits },
+        2 => { ...in.buf, w2: in.buf.w2 | bits },
+        3 => { ...in.buf, w3: in.buf.w3 | bits },
+        4 => { ...in.buf, w4: in.buf.w4 | bits },
+        5 => { ...in.buf, w5: in.buf.w5 | bits },
+        6 => { ...in.buf, w6: in.buf.w6 | bits },
+        7 => { ...in.buf, w7: in.buf.w7 | bits },
+        8 => { ...in.buf, w8: in.buf.w8 | bits },
+        9 => { ...in.buf, w9: in.buf.w9 | bits },
+        10 => { ...in.buf, w10: in.buf.w10 | bits },
+        11 => { ...in.buf, w11: in.buf.w11 | bits },
+        12 => { ...in.buf, w12: in.buf.w12 | bits },
+        13 => { ...in.buf, w13: in.buf.w13 | bits },
+        14 => { ...in.buf, w14: in.buf.w14 | bits },
+        _ => { ...in.buf, w15: in.buf.w15 | bits }
+    }
+}

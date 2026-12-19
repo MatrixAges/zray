@@ -1,0 +1,53 @@
+import simd from "std:simd"
+
+import type { Digest64 } from "./model"
+
+export type Input = Digest64
+
+export type Output = u8[]
+
+export default function sha512DigestToBytes(in: Input): Output {
+    const out: u8[] = Array.withCapacity(64)
+
+    return out
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h0.byteSwap
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h1.byteSwap
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h2.byteSwap
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h3.byteSwap
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h4.byteSwap
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h5.byteSwap
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h6.byteSwap
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                in.h7.byteSwap
+            )
+        )
+}

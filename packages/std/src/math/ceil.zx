@@ -1,0 +1,38 @@
+import floats from "std:float"
+
+import { abs_mask, sign_mask } from "./constants.const"
+
+export type Input = f64
+
+export type Output = f64
+
+export default function ceil(in: Input): Output {
+    const bits = in.bits
+    const sign = bits & sign_mask
+    const exp = (bits >> 52) & 0x7ff
+
+    if (exp >= 1075) {
+        return in
+    }
+
+    if (exp < 1023) {
+        if ((bits & abs_mask).isZero) {
+            return in
+        }
+
+        return sign.isZero ? 1.0 : floats.fromBits(sign_mask)
+    }
+
+    const frac_bits = 1075 - exp
+    const one_u64: u64 = 1
+    const step = one_u64 << frac_bits
+    const frac = bits & (step - 1)
+
+    if (frac.isZero) {
+        return in
+    }
+
+    const trunc = bits - frac
+
+    return sign.isZero ? floats.fromBits(trunc + step) : floats.fromBits(trunc)
+}

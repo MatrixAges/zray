@@ -1,0 +1,57 @@
+import sha512Compress from "./sha512_compress"
+import sha512PutByte from "./sha512_put_byte"
+
+import type { Digest64, Sha512Ctx } from "./model"
+
+export type Input = Sha512Ctx
+
+export type Output = Digest64
+
+export default function sha512Finish(in: Input): Output {
+    const padded = sha512PutByte({
+        buf: in.buf,
+        pos: in.used,
+        byte: 0x80
+    })
+
+    const hi = in.total >> 61
+    const lo = in.total << 3
+
+    if (in.used >= 112) {
+        const mid = sha512Compress({
+            state: in.state,
+            block: padded
+        })
+
+        return sha512Compress({
+            state: mid,
+            block: {
+                w0: 0,
+                w1: 0,
+                w2: 0,
+                w3: 0,
+                w4: 0,
+                w5: 0,
+                w6: 0,
+                w7: 0,
+                w8: 0,
+                w9: 0,
+                w10: 0,
+                w11: 0,
+                w12: 0,
+                w13: 0,
+                w14: hi,
+                w15: lo
+            }
+        })
+    }
+
+    return sha512Compress({
+        state: in.state,
+        block: {
+            ...padded,
+            w14: hi,
+            w15: lo
+        }
+    })
+}

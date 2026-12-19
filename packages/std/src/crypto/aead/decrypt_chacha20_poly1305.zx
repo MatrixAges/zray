@@ -1,0 +1,36 @@
+import { chacha20Block, chacha20Crypt, poly1305AeadTag } from "./chacha"
+import { chacha_max_len, max_aad_len } from "./const"
+import verifyTag16 from "./verify_tag"
+
+import type { DecryptInput } from "./model"
+
+export type Input = DecryptInput
+
+export type Output = u8[]
+
+export default function decryptChaCha20Poly1305(in: Input): Output {
+    if (in.key.length != 32) {
+        throw error.InvalidKeyLength
+    }
+
+    if (in.nonce.length != 12) {
+        throw error.InvalidNonceLength
+    }
+
+    if (in.ciphertext.length > chacha_max_len || in.aad.length > max_aad_len) {
+        throw error.InputTooLong
+    }
+
+    if (in.tag.length != 16) {
+        throw error.InvalidTagLength
+    }
+
+    const otk = chacha20Block({ key: in.key, nonce: in.nonce, counter: 0 })
+    const expected = poly1305AeadTag({ otk, aad: in.aad, data: in.ciphertext })
+
+    if (!verifyTag16({ expected, actual: in.tag, little_endian: true })) {
+        throw error.AuthenticationFailed
+    }
+
+    return chacha20Crypt({ key: in.key, nonce: in.nonce, data: in.ciphertext })
+}

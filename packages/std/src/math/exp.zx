@@ -1,0 +1,72 @@
+import floats from "std:float"
+
+import {
+    abs_mask,
+    exp_mask,
+    exp_o_threshold_bits,
+    exp_p1_bits,
+    exp_p2_bits,
+    exp_p3_bits,
+    exp_p4_bits,
+    exp_p5_bits,
+    exp_u_threshold_bits,
+    invln2_bits,
+    ln2_hi_bits,
+    ln2_lo_bits,
+    pos_inf_bits
+} from "./constants.const"
+import f64ToI64 from "./f64_to_i64"
+import round from "./round"
+import scalePow2 from "./scale_pow2"
+
+export type Input = f64
+
+export type Output = f64
+
+// FDLIBM e_exp.c double-precision natural exponential.
+export default function exp(in: Input): Output {
+    const bits = in.bits
+    const mag = bits & abs_mask
+
+    if (mag > exp_mask) {
+        return in
+    }
+
+    if (in > floats.fromBits(exp_o_threshold_bits)) {
+        return floats.fromBits(pos_inf_bits)
+    }
+
+    if (in < floats.fromBits(exp_u_threshold_bits)) {
+        return 0.0
+    }
+
+    // |x| < 2^-28: exp(x) == 1 + x in IEEE-754 f64.
+    if (mag < 0x3e30000000000000) {
+        return 1.0 + in
+    }
+
+    const k_f = round(in * floats.fromBits(invln2_bits))
+    const k = f64ToI64(k_f)
+    const ln2_hi = floats.fromBits(ln2_hi_bits)
+    const ln2_lo = floats.fromBits(ln2_lo_bits)
+    const hi = in - k_f * ln2_hi
+    const lo = k_f * ln2_lo
+    const r = hi - lo
+    const t = r * r
+
+    const poly = (
+        floats.fromBits(exp_p1_bits)
+        + t * (
+            floats.fromBits(exp_p2_bits)
+            + t * (
+                floats.fromBits(exp_p3_bits)
+                + t * (floats.fromBits(exp_p4_bits) + t * floats.fromBits(exp_p5_bits))
+            )
+        )
+    )
+
+    const c = r - t * poly
+    const y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi)
+
+    return scalePow2([y, k])
+}

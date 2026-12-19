@@ -1,0 +1,50 @@
+import { sha256Compress, sha256PutByte } from "../hash"
+
+import type { Sha256Ctx } from "../hash"
+
+export type Input = {
+    ctx: Sha256Ctx,
+    byte: u8
+}
+
+export type Output = Sha256Ctx
+
+export default function appendByte256(in: Input): Output {
+    const ctx = in.ctx
+    const next_buf = sha256PutByte({ buf: ctx.buf, pos: ctx.used, byte: in.byte })
+    const next_used = ctx.used + 1
+    const next_total = ctx.total +% 1
+
+    if (next_used == 64) {
+        return {
+            state: sha256Compress({ state: ctx.state, block: next_buf }),
+            buf: {
+                w0: 0,
+                w1: 0,
+                w2: 0,
+                w3: 0,
+                w4: 0,
+                w5: 0,
+                w6: 0,
+                w7: 0,
+                w8: 0,
+                w9: 0,
+                w10: 0,
+                w11: 0,
+                w12: 0,
+                w13: 0,
+                w14: 0,
+                w15: 0
+            },
+            used: 0,
+            total: next_total
+        }
+    }
+
+    return {
+        state: ctx.state,
+        buf: next_buf,
+        used: next_used,
+        total: next_total
+    }
+}

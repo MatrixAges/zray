@@ -1,0 +1,261 @@
+import bytes from "std:bytes"
+
+import type { Block128, ChaChaState, Poly1305Acc, Poly1305Key } from "../model"
+
+export type Input = {
+    otk: ChaChaState,
+    aad: u8[],
+    data: u8[]
+}
+
+export type Output = Block128
+
+export default function poly1305AeadTag(in: Input): Output {
+    const pk = initKey(in.otk)
+
+    const zero: Poly1305Acc = {
+        h0: 0,
+        h1: 0,
+        h2: 0,
+        h3: 0,
+        h4: 0
+    }
+
+    const after_aad = absorbSlice({ pk, acc: zero, src: in.aad })
+    const after_data = absorbSlice({ pk, acc: after_aad, src: in.data })
+
+    const aad_len = in.aad.length
+    const data_len = in.data.length
+
+    const final_acc = absorbWords(pk, after_data, {
+        w0: aad_len & 0xffff_ffff,
+        w1: aad_len >> 32,
+        w2: data_len & 0xffff_ffff,
+        w3: data_len >> 32
+    })
+
+    return finalize(pk, final_acc)
+}
+
+function initKey(otk: ChaChaState): Poly1305Key {
+    const mask26: u64 = 0x03ff_ffff
+    const rw0: u64 = otk.w0 & 0x0fff_ffff
+    const rw1: u64 = otk.w1 & 0x0fff_fffc
+    const rw2: u64 = otk.w2 & 0x0fff_fffc
+    const rw3: u64 = otk.w3 & 0x0fff_fffc
+
+    const r0: u64 = rw0 & mask26
+    const r1: u64 = ((rw0 >> 26) | (rw1 << 6)) & mask26
+    const r2: u64 = ((rw1 >> 20) | (rw2 << 12)) & mask26
+    const r3: u64 = ((rw2 >> 14) | (rw3 << 18)) & mask26
+    const r4: u64 = (rw3 >> 8) & mask26
+
+    return {
+        r0,
+        r1,
+        r2,
+        r3,
+        r4,
+        s1: r1 *% 5,
+        s2: r2 *% 5,
+        s3: r3 *% 5,
+        s4: r4 *% 5,
+        pad0: otk.w4,
+        pad1: otk.w5,
+        pad2: otk.w6,
+        pad3: otk.w7
+    }
+}
+
+function absorbSlice(req: { pk: Poly1305Key, acc: Poly1305Acc, src: u8[] }): Poly1305Acc {
+    const src = req.src
+
+    const after_full = loop({
+        pos: 0,
+        acc: req.acc
+    }, {
+        while: s => s.pos + 16 <= src.length,
+        next: s => {
+            s.acc = absorbWords(req.pk, s.acc, {
+                w0: bytes.readU32LeOrZero(src, s.pos),
+                w1: bytes.readU32LeOrZero(src, s.pos + 4),
+                w2: bytes.readU32LeOrZero(src, s.pos + 8),
+                w3: bytes.readU32LeOrZero(src, s.pos + 12)
+            })
+
+            s.pos += 16
+        },
+        return: s => s
+    })
+
+    if (after_full.pos < src.length) {
+        const tail = readPartialWordsLe(src, after_full.pos)
+
+        return absorbWords(req.pk, after_full.acc, tail)
+    }
+
+    return after_full.acc
+}
+
+function readPartialWordsLe(src: u8[], off: u64): {
+    w0: u64,
+    w1: u64,
+    w2: u64,
+    w3: u64
+} {
+    const zero64: u64 = 0
+
+    return loop({
+        j: 0,
+        w0: zero64,
+        w1: zero64,
+        w2: zero64,
+        w3: zero64
+    }, {
+        while: s => s.j < 16 && off + s.j < src.length,
+        next: s => {
+            const pos = off + s.j
+
+            if (pos < src.length) {
+                const byte: u64 = src[pos]
+                const shift: u64 = ((s.j & 3) * 8) & 63
+                const shifted: u64 = byte << shift
+                const word_idx = s.j >> 2
+
+                if (word_idx.isZero) {
+                    s.w0 |= shifted
+                } else if (word_idx == 1) {
+                    s.w1 |= shifted
+                } else if (word_idx == 2) {
+                    s.w2 |= shifted
+                } else {
+                    s.w3 |= shifted
+                }
+            }
+
+            s.j += 1
+        },
+        return: s => ({
+            w0: s.w0,
+            w1: s.w1,
+            w2: s.w2,
+            w3: s.w3
+        })
+    })
+}
+
+function absorbWords(
+    pk: Poly1305Key,
+    acc: Poly1305Acc,
+    blk: {
+        w0: u64,
+        w1: u64,
+        w2: u64,
+        w3: u64
+    }
+): Poly1305Acc {
+    const mask26: u64 = 0x03ff_ffff
+    const hibit: u64 = 0x0100_0000
+
+    const h0 = acc.h0 +% (blk.w0 & mask26)
+    const h1 = acc.h1 +% (((blk.w0 >> 26) | (blk.w1 << 6)) & mask26)
+    const h2 = acc.h2 +% (((blk.w1 >> 20) | (blk.w2 << 12)) & mask26)
+    const h3 = acc.h3 +% (((blk.w2 >> 14) | (blk.w3 << 18)) & mask26)
+    const h4 = acc.h4 +% ((blk.w3 >> 8) | hibit)
+
+    const d0 =
+        (h0 *% pk.r0) +% (h1 *% pk.s4) +% (h2 *% pk.s3) +% (h3 *% pk.s2) +% (h4 *% pk.s1)
+
+    const d1_raw =
+        (h0 *% pk.r1) +% (h1 *% pk.r0) +% (h2 *% pk.s4) +% (h3 *% pk.s3) +% (h4 *% pk.s2)
+
+    const d2_raw =
+        (h0 *% pk.r2) +% (h1 *% pk.r1) +% (h2 *% pk.r0) +% (h3 *% pk.s4) +% (h4 *% pk.s3)
+
+    const d3_raw =
+        (h0 *% pk.r3) +% (h1 *% pk.r2) +% (h2 *% pk.r1) +% (h3 *% pk.r0) +% (h4 *% pk.s4)
+
+    const d4_raw =
+        (h0 *% pk.r4) +% (h1 *% pk.r3) +% (h2 *% pk.r2) +% (h3 *% pk.r1) +% (h4 *% pk.r0)
+
+    const c0 = d0 >> 26
+    const n0 = d0 & mask26
+    const d1 = d1_raw +% c0
+    const c1 = d1 >> 26
+    const n1 = d1 & mask26
+    const d2 = d2_raw +% c1
+    const c2 = d2 >> 26
+    const n2 = d2 & mask26
+    const d3 = d3_raw +% c2
+    const c3 = d3 >> 26
+    const n3 = d3 & mask26
+    const d4 = d4_raw +% c3
+    const c4 = d4 >> 26
+    const n4 = d4 & mask26
+
+    const m0 = n0 +% (c4 *% 5)
+    const cm = m0 >> 26
+
+    return {
+        h0: m0 & mask26,
+        h1: n1 +% cm,
+        h2: n2,
+        h3: n3,
+        h4: n4
+    }
+}
+
+function finalize(pk: Poly1305Key, acc: Poly1305Acc): Block128 {
+    const mask26: u64 = 0x03ff_ffff
+    const mask32: u64 = 0xffff_ffff
+
+    const c1 = acc.h1 >> 26
+    const h1a = acc.h1 & mask26
+    const h2a = acc.h2 +% c1
+    const c2 = h2a >> 26
+    const h2b = h2a & mask26
+    const h3a = acc.h3 +% c2
+    const c3 = h3a >> 26
+    const h3b = h3a & mask26
+    const h4a = acc.h4 +% c3
+    const c4 = h4a >> 26
+    const h4b = h4a & mask26
+    const h0a = acc.h0 +% (c4 *% 5)
+    const c0 = h0a >> 26
+    const h0b = h0a & mask26
+    const h1b = h1a +% c0
+    const g0a = h0b +% 5
+    const gc0 = g0a >> 26
+    const g0 = g0a & mask26
+    const g1a = h1b +% gc0
+    const gc1 = g1a >> 26
+    const g1 = g1a & mask26
+    const g2a = h2b +% gc1
+    const gc2 = g2a >> 26
+    const g2 = g2a & mask26
+    const g3a = h3b +% gc2
+    const gc3 = g3a >> 26
+    const g3 = g3a & mask26
+    const g4 = (h4b +% gc3) -% 0x0400_0000
+
+    const mask_g: u64 = (g4 >> 63) -% 1
+    const mask_h: u64 = ~mask_g
+
+    const f_h0 = (h0b & mask_h) | (g0 & mask_g)
+    const f_h1 = (h1b & mask_h) | (g1 & mask_g)
+    const f_h2 = (h2b & mask_h) | (g2 & mask_g)
+    const f_h3 = (h3b & mask_h) | (g3 & mask_g)
+    const f_h4 = (h4b & mask_h) | (g4 & mask_g)
+
+    const t0 = ((f_h0 | (f_h1 << 26)) & mask32) +% pk.pad0
+    const t1 = (((f_h1 >> 6) | (f_h2 << 20)) & mask32) +% pk.pad1 +% (t0 >> 32)
+    const t2 = (((f_h2 >> 12) | (f_h3 << 14)) & mask32) +% pk.pad2 +% (t1 >> 32)
+    const t3 = (((f_h3 >> 18) | (f_h4 << 8)) & mask32) +% pk.pad3 +% (t2 >> 32)
+
+    return {
+        c0: (t0 & mask32).tryU32.orZero,
+        c1: (t1 & mask32).tryU32.orZero,
+        c2: (t2 & mask32).tryU32.orZero,
+        c3: (t3 & mask32).tryU32.orZero
+    }
+}

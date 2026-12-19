@@ -1,0 +1,175 @@
+import bytes from "std:bytes"
+
+import type { ChaChaState } from "../model"
+
+export type Input = {
+    key: u8[],
+    nonce: u8[],
+    counter: u32
+}
+
+export type Output = ChaChaState
+
+export default function chacha20Block(in: Input): Output {
+    const key = in.key
+    const nonce = in.nonce
+
+    const init: ChaChaState = {
+        w0: 0x6170_7865,
+        w1: 0x3320_646e,
+        w2: 0x7962_2d32,
+        w3: 0x6b20_6574,
+        w4: bytes.readU32LeOrZero(key, 0),
+        w5: bytes.readU32LeOrZero(key, 4),
+        w6: bytes.readU32LeOrZero(key, 8),
+        w7: bytes.readU32LeOrZero(key, 12),
+        w8: bytes.readU32LeOrZero(key, 16),
+        w9: bytes.readU32LeOrZero(key, 20),
+        w10: bytes.readU32LeOrZero(key, 24),
+        w11: bytes.readU32LeOrZero(key, 28),
+        w12: in.counter,
+        w13: bytes.readU32LeOrZero(nonce, 0),
+        w14: bytes.readU32LeOrZero(nonce, 4),
+        w15: bytes.readU32LeOrZero(nonce, 8)
+    }
+
+    const work = loop({
+        round: 0,
+        st: init
+    }, {
+        while: s => s.round < 10,
+        next: s => {
+            s.st = doubleRound(s.st)
+            s.round += 1
+        },
+        return: s => s.st
+    })
+
+    return {
+        w0: work.w0 +% init.w0,
+        w1: work.w1 +% init.w1,
+        w2: work.w2 +% init.w2,
+        w3: work.w3 +% init.w3,
+        w4: work.w4 +% init.w4,
+        w5: work.w5 +% init.w5,
+        w6: work.w6 +% init.w6,
+        w7: work.w7 +% init.w7,
+        w8: work.w8 +% init.w8,
+        w9: work.w9 +% init.w9,
+        w10: work.w10 +% init.w10,
+        w11: work.w11 +% init.w11,
+        w12: work.w12 +% init.w12,
+        w13: work.w13 +% init.w13,
+        w14: work.w14 +% init.w14,
+        w15: work.w15 +% init.w15
+    }
+}
+
+function rotl32(v: u32, n: u32): u32 {
+    return (v << (n & 31)) | (v >> ((32 - n) & 31))
+}
+
+function qr(q: {
+    a: u32,
+    b: u32,
+    c: u32,
+    d: u32
+}): {
+    a: u32,
+    b: u32,
+    c: u32,
+    d: u32
+} {
+    const a1 = q.a +% q.b
+    const d1 = rotl32(q.d ^ a1, 16)
+    const c1 = q.c +% d1
+    const b1 = rotl32(q.b ^ c1, 12)
+    const a2 = a1 +% b1
+    const d2 = rotl32(d1 ^ a2, 8)
+    const c2 = c1 +% d2
+    const b2 = rotl32(b1 ^ c2, 7)
+
+    return {
+        a: a2,
+        b: b2,
+        c: c2,
+        d: d2
+    }
+}
+
+function doubleRound(s: ChaChaState): ChaChaState {
+    const c0 = qr({
+        a: s.w0,
+        b: s.w4,
+        c: s.w8,
+        d: s.w12
+    })
+
+    const c1 = qr({
+        a: s.w1,
+        b: s.w5,
+        c: s.w9,
+        d: s.w13
+    })
+
+    const c2 = qr({
+        a: s.w2,
+        b: s.w6,
+        c: s.w10,
+        d: s.w14
+    })
+
+    const c3 = qr({
+        a: s.w3,
+        b: s.w7,
+        c: s.w11,
+        d: s.w15
+    })
+
+    const d0 = qr({
+        a: c0.a,
+        b: c1.b,
+        c: c2.c,
+        d: c3.d
+    })
+
+    const d1 = qr({
+        a: c1.a,
+        b: c2.b,
+        c: c3.c,
+        d: c0.d
+    })
+
+    const d2 = qr({
+        a: c2.a,
+        b: c3.b,
+        c: c0.c,
+        d: c1.d
+    })
+
+    const d3 = qr({
+        a: c3.a,
+        b: c0.b,
+        c: c1.c,
+        d: c2.d
+    })
+
+    return {
+        w0: d0.a,
+        w1: d1.a,
+        w2: d2.a,
+        w3: d3.a,
+        w4: d3.b,
+        w5: d0.b,
+        w6: d1.b,
+        w7: d2.b,
+        w8: d2.c,
+        w9: d3.c,
+        w10: d0.c,
+        w11: d1.c,
+        w12: d1.d,
+        w13: d2.d,
+        w14: d3.d,
+        w15: d0.d
+    }
+}

@@ -1,0 +1,51 @@
+import floats from "std:float"
+
+import {
+    abs_mask,
+    cos_c1_bits,
+    cos_c2_bits,
+    cos_c3_bits,
+    cos_c4_bits,
+    cos_c5_bits,
+    cos_c6_bits
+} from "./constants.const"
+
+import type { KernelTrigInput } from "./model"
+
+export type Input = KernelTrigInput
+
+export type Output = f64
+
+// FDLIBM k_cos.c kernel on [-pi/4, pi/4].
+export default function kernelCos(in: Input): Output {
+    const x = in.x
+    const y = in.y
+    const mag = x.bits & abs_mask
+
+    if (mag < 0x3e40000000000000) {
+        return 1.0
+    }
+
+    const z = x * x
+    const w = z * z
+
+    const r = z * (
+        floats.fromBits(cos_c1_bits)
+        + z * (floats.fromBits(cos_c2_bits) + z * floats.fromBits(cos_c3_bits))
+        + w * z * (
+            floats.fromBits(cos_c4_bits)
+            + z * (floats.fromBits(cos_c5_bits) + z * floats.fromBits(cos_c6_bits))
+        )
+    )
+
+    if (mag < 0x3fd3333300000000) {
+        return 1.0 - (0.5 * z - (z * r - x * y))
+    }
+
+    const qx_bits = (mag & 0xffffffff00000000) - 0x0020000000000000
+    const qx: f64 = mag > 0x3fe9000000000000 ? 0.28125 : floats.fromBits(qx_bits)
+    const hz = 0.5 * z - qx
+    const a = 1.0 - qx
+
+    return a - (hz - (z * r - x * y))
+}

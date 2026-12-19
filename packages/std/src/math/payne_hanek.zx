@@ -1,0 +1,207 @@
+import floats from "std:float"
+
+import {
+    chunk_mask,
+    frac_mask,
+    implicit_bit,
+    pio2_8,
+    two_over_pi
+} from "./constants.const"
+
+import type { Limbs5, Limbs7, RemPio2Result, XChunks } from "./model"
+
+export type Input = f64
+
+export type Output = RemPio2Result
+
+// Exact 24-bit integer Payne-Hanek range reduction modulo pi/2 for large |x| > 0.
+// Uses fixed stack records only: zero allocation and zero error paths.
+export default function payneHanek(in: Input): Output {
+    const bits = in.bits
+    const exp_u: u32 = ((bits >> 52) & 0x7ff).tryU32.orZero
+    const exp_i: i64 = exp_u
+    const e = exp_i - 1023
+    const sig = (bits & frac_mask) | implicit_bit
+
+    const x_chunks: XChunks = {
+        x0: sig & chunk_mask,
+        x1: (sig >> 24) & chunk_mask,
+        x2: sig >> 48
+    }
+
+    const shift_base = e - 76
+    const q_units = shift_base >= 0 ? shift_base / 24 : (shift_base - 23) / 24
+    const r_bits: u64 = (shift_base - q_units * 24).tryU16.orZero
+
+    // Compute 7 raw 24-bit output limbs (m = 0 is 2^0, m = 1..6 are fractional).
+    const raw0 = sumAtUnit(x_chunks, q_units)
+    const raw1 = sumAtUnit(x_chunks, q_units + 1)
+    const raw2 = sumAtUnit(x_chunks, q_units + 2)
+    const raw3 = sumAtUnit(x_chunks, q_units + 3)
+    const raw4 = sumAtUnit(x_chunks, q_units + 4)
+    const raw5 = sumAtUnit(x_chunks, q_units + 5)
+    const raw6 = sumAtUnit(x_chunks, q_units + 6)
+
+    // Propagate carries from LSB (raw6) to MSB (raw0).
+    const w6 = raw6 & chunk_mask
+    const t5 = raw5 + (raw6 >> 24)
+    const w5 = t5 & chunk_mask
+    const t4 = raw4 + (t5 >> 24)
+    const w4 = t4 & chunk_mask
+    const t3 = raw3 + (t4 >> 24)
+    const w3 = t3 & chunk_mask
+    const t2 = raw2 + (t3 >> 24)
+    const w2 = t2 & chunk_mask
+    const t1 = raw1 + (t2 >> 24)
+    const w1 = t1 & chunk_mask
+    const w0 = (raw0 + (t1 >> 24)) & chunk_mask
+
+    const shifted = shiftLeft24({
+        w0,
+        w1,
+        w2,
+        w3,
+        w4,
+        w5,
+        w6
+    }, r_bits)
+
+    const round_up = (shifted.w1 & 0x800000).isNotZero
+    const quad = (round_up ? shifted.w0 + 1 : shifted.w0) & 3
+
+    const frac0: Limbs5 = {
+        w0: shifted.w1,
+        w1: shifted.w2,
+        w2: shifted.w3,
+        w3: shifted.w4,
+        w4: shifted.w5
+    }
+
+    const frac = round_up ? negateFrac(frac0) : frac0
+    const reduced = reconstruct(frac)
+
+    if (round_up) {
+        return { quadrant: quad, hi: -reduced.hi, lo: -reduced.lo }
+    }
+
+    return { quadrant: quad, hi: reduced.hi, lo: reduced.lo }
+}
+
+function sumAtUnit(x: XChunks, base_k: i64): u64 {
+    return (
+        mulTable(x.x0, base_k)
+        + mulTable(x.x1, base_k + 1)
+        + mulTable(x.x2, base_k + 2)
+    )
+}
+
+function mulTable(x_chunk: u64, k: i64): u64 {
+    if (k.isNegative) {
+        return 0
+    }
+
+    const k_u: u64 = k.tryU16.orZero
+    const table = two_over_pi
+
+    if (k_u >= table.length) {
+        return 0
+    }
+
+    return x_chunk * table[k_u]
+}
+
+function shiftLeft24(l: Limbs7, r_bits: u64): Limbs7 {
+    if (r_bits.isZero) {
+        return l
+    }
+
+    const rc = 24 - r_bits
+
+    return {
+        w0: ((l.w0 << r_bits) & chunk_mask) | (l.w1 >> rc),
+        w1: ((l.w1 << r_bits) & chunk_mask) | (l.w2 >> rc),
+        w2: ((l.w2 << r_bits) & chunk_mask) | (l.w3 >> rc),
+        w3: ((l.w3 << r_bits) & chunk_mask) | (l.w4 >> rc),
+        w4: ((l.w4 << r_bits) & chunk_mask) | (l.w5 >> rc),
+        w5: ((l.w5 << r_bits) & chunk_mask) | (l.w6 >> rc),
+        w6: (l.w6 << r_bits) & chunk_mask
+    }
+}
+
+function negateFrac(f: Limbs5): Limbs5 {
+    const d4 = 0x1000000 - f.w4
+    const b4: u64 = d4 >= 0x1000000 ? 0 : 1
+    const w4 = d4 >= 0x1000000 ? d4 - 0x1000000 : d4
+
+    const d3 = (0x1000000 - f.w3) - b4
+    const b3: u64 = d3 >= 0x1000000 ? 0 : 1
+    const w3 = d3 >= 0x1000000 ? d3 - 0x1000000 : d3
+
+    const d2 = (0x1000000 - f.w2) - b3
+    const b2: u64 = d2 >= 0x1000000 ? 0 : 1
+    const w2 = d2 >= 0x1000000 ? d2 - 0x1000000 : d2
+
+    const d1 = (0x1000000 - f.w1) - b2
+    const b1: u64 = d1 >= 0x1000000 ? 0 : 1
+    const w1 = d1 >= 0x1000000 ? d1 - 0x1000000 : d1
+
+    const d0 = (0x1000000 - f.w0) - b1
+    const w0 = d0 >= 0x1000000 ? d0 - 0x1000000 : d0
+
+    return {
+        w0,
+        w1,
+        w2,
+        w3,
+        w4
+    }
+}
+
+function reconstruct(f: Limbs5): { hi: f64, lo: f64 } {
+    const s1 = floats.fromBits(0x3e70000000000000)  // 2^-24
+    const s2 = s1 * s1
+    const s3 = s2 * s1
+    const s4 = s3 * s1
+    const s5 = s4 * s1
+
+    const f0 = f.w0.toF64 * s1
+    const f1 = f.w1.toF64 * s2
+    const f2 = f.w2.toF64 * s3
+    const f3 = f.w3.toF64 * s4
+    const f4 = f.w4.toF64 * s5
+
+    const a0 = addScaledPio2(0.0, 0.0, f0)
+    const a1 = addScaledPio2(a0.hi, a0.lo, f1)
+    const a2 = addScaledPio2(a1.hi, a1.lo, f2)
+    const a3 = addScaledPio2(a2.hi, a2.lo, f3)
+
+    return addScaledPio2(a3.hi, a3.lo, f4)
+}
+
+function addScaledPio2(hi0: f64, lo0: f64, fi: f64): { hi: f64, lo: f64 } {
+    if (fi.isZero) {
+        return { hi: hi0, lo: lo0 }
+    }
+
+    const table = pio2_8
+
+    return loop({ hi: hi0, lo: lo0, k: 0 }, {
+        while: s => s.k < table.length,
+        next: s => {
+            const idx = s.k
+
+            if (idx < table.length) {
+                const term = fi * floats.fromBits(table[idx])
+                const sum = s.hi + term
+                const v = sum - s.hi
+                const err = (s.hi - (sum - v)) + (term - v)
+
+                s.hi = sum
+                s.lo = s.lo + err
+            }
+
+            s.k += 1
+        },
+        return: s => ({ hi: s.hi, lo: s.lo })
+    })
+}

@@ -1,0 +1,55 @@
+import {
+    sha512_h0,
+    sha512_h1,
+    sha512_h2,
+    sha512_h3,
+    sha512_h4,
+    sha512_h5,
+    sha512_h6,
+    sha512_h7
+} from "./sha512.const"
+import sha512Finish from "./sha512_finish"
+import sha512Update from "./sha512_update"
+
+import type { Digest64, Sha512Ctx } from "./model"
+
+export type Input = u8[]
+
+export type Output = Digest64
+
+export default function sha512Raw(in: Input): Output {
+    const empty: Sha512Ctx = {
+        state: {
+            h0: sha512_h0,
+            h1: sha512_h1,
+            h2: sha512_h2,
+            h3: sha512_h3,
+            h4: sha512_h4,
+            h5: sha512_h5,
+            h6: sha512_h6,
+            h7: sha512_h7
+        },
+        buf: {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0,
+            w4: 0,
+            w5: 0,
+            w6: 0,
+            w7: 0,
+            w8: 0,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 0
+        },
+        used: 0,
+        total: 0
+    }
+
+    return sha512Finish(sha512Update({ ctx: empty, data: in }))
+}

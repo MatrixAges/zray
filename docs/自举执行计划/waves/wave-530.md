@@ -1,0 +1,13 @@
+# Wave 530：纯 ZX 自举 `std:math` 与 `std:crypto` 并退场 Zig `std:math`
+
+**结论**：对照 [plan-530.md](../plans/plan-530.md) 三轨并发完成纯 ZX 版 `std:math`（12 个 IEEE-754 `f64` 函数）与纯 ZX 版 `std:crypto`（全部 19 个纯值密码学函数 + `ScryptOptions`），共新增 94 个源码文件 / `6,832` 行生产 `.zx`；立即退场 `packages/std/src/math.zig` 与 `packages/std/interfaces/math.d.zx`，将 `std:math` 与 `std:crypto` 切换为 `kind: "source"` 并将 `std:crypto` 加入 `bootstrap_modules`（保留旧 Zig `std:crypto` 文件供当前 `w529-stage3` 过渡至下波三阶段晋升退场）。
+
+- **Stage0**：沿用 `.zig-cache/verification-tmp/w529-stage3/bin/zxc-bootstrap`（`12.48 MB`）
+- **PoW / 规模**：`std:math` 21 文件（`1,495L`，全部 `error{ }!` 零异常零堆分配）、`std:crypto/{hash,compare,kdf,scrypt}` 44 文件（`3,353L`）、`std:crypto/aead` 28 文件（`1,961L`）及 `std:crypto/index.zx`（`23L`）；物理删除 `math.zig` + `math.d.zx`（`-72L`）。
+- **Changes**：
+    - `packages/std/src/math/`：FDLIBM/musl 双精度实现（位级 `sqrt`/`abs`/`floor`/`ceil`/`round`/`min`/`max`、`ln`/`exp`/`pow`、`rem_pio2` + Payne-Hanek + `kernel_sin`/`kernel_cos`），通过 IEEE-754 边界与 `<= 1–2 ULP` 验证；`min`/`max`/`pow` 采用 ZX 单参数元组 `[f64, f64]`。
+    - `packages/std/src/crypto/{hash,compare,kdf,scrypt,aead}/`：栈上滚动调度 SHA-256/SHA-512、常量时间 `timingSafeEqual`、零堆分配 `verifyHmacSha256`/`512`、HKDF/PBKDF2、RFC 7914 `scrypt`、AES-128/256-GCM 与 ChaCha20-Poly1305（常量时间 tag 校验与 OOM 清理）；`compare/` 直出 `timing_safe_equal.zx`（避开单导出桶规则）。
+    - `modules.json` / `compiler/build/standard.zig` / `cli/build/cache_identity.zig` / `std/src/root.zig`：`std:math` 与 `std:crypto` 切换源码型，`std:crypto` 纳入引导源码包与缓存身份指纹，移除 `std/src/root.zig` 中 `math` 导出。
+    - `packages/test/`：新增 `math_zx_impl.zig`、`crypto_zx_impl.zig` 及共享模块接线，`math_test.zig` 增补 IEEE-754 边界用例，`crypto_test.zig` 切至 `crypto_zx` 并增补 `sha512`/`timingSafeEqual`/`verifyHmac*`/RFC 7914 `scrypt` 与错误/OOM 测试。
+- **Verify**：`compiler`（`bootstrap-stage test -Doptimize=ReleaseSmall`）、`pkgs`（`ReleaseSmall`）、`cli`（`install test -j1 -Doptimize=ReleaseSafe`）；`test-standard-resources -j1`（`ReleaseSmall`，含 HTTP 70/70、stdio 50/50、纯 ZX `math`/`crypto`/zlib/path/url/fs/json 等）、`test-standard-runtime -j1`（26s，全部 10 组 `crypto` JSONL 向量）、`test-toolchain`（8/8）、`test-library-publish`、`test-ergonomics`；`UNREFERENCED_SUMMARY: manifests=7 files=0 exports=0 reachable=13394/13359`、`REPO_RULES=PASS`、`format.mjs --check` 通过；隔离冒烟 `wall=10.10s max_rss=356MB bin=12.48MB STAGE1_SMOKE=PASS`。
+- **Diff**：新增 `packages/std/src/math/**`、`packages/std/src/crypto/{index.zx,hash,compare,kdf,scrypt,aead}/**` 与 `packages/test/build/{math,crypto}_zx_impl.zig` 测试桥；删除 `packages/std/src/math.zig` 与 `packages/std/interfaces/math.d.zx`；更新 `modules.json`、`standard.zig`、`root.zig`、`cache_identity.zig`、`test/build.zig` 及测试文件。

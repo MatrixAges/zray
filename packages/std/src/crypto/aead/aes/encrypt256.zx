@@ -1,0 +1,38 @@
+import aesRound from "./round"
+
+import type { Aes256Keys, Block128 } from "../model"
+
+export type Input = {
+    keys: Aes256Keys,
+    block: Block128
+}
+
+export type Output = Block128
+
+export default function aes256EncryptBlock(in: Input): Output {
+    const k = in.keys
+    const b = in.block
+
+    const s0: Block128 = {
+        c0: b.c0 ^ k.r0.c0,
+        c1: b.c1 ^ k.r0.c1,
+        c2: b.c2 ^ k.r0.c2,
+        c3: b.c3 ^ k.r0.c3
+    }
+
+    const s1 = aesRound({ state: s0, key: k.r1, is_final: false })
+    const s2 = aesRound({ state: s1, key: k.r2, is_final: false })
+    const s3 = aesRound({ state: s2, key: k.r3, is_final: false })
+    const s4 = aesRound({ state: s3, key: k.r4, is_final: false })
+    const s5 = aesRound({ state: s4, key: k.r5, is_final: false })
+    const s6 = aesRound({ state: s5, key: k.r6, is_final: false })
+    const s7 = aesRound({ state: s6, key: k.r7, is_final: false })
+    const s8 = aesRound({ state: s7, key: k.r8, is_final: false })
+    const s9 = aesRound({ state: s8, key: k.r9, is_final: false })
+    const s10 = aesRound({ state: s9, key: k.r10, is_final: false })
+    const s11 = aesRound({ state: s10, key: k.r11, is_final: false })
+    const s12 = aesRound({ state: s11, key: k.r12, is_final: false })
+    const s13 = aesRound({ state: s12, key: k.r13, is_final: false })
+
+    return aesRound({ state: s13, key: k.r14, is_final: true })
+}

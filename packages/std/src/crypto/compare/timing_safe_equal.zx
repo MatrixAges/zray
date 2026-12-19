@@ -1,0 +1,26 @@
+export type Input = {
+    left: u8[],
+    right: u8[]
+}
+
+export type Output = bool
+
+export default function timingSafeEqual(in: Input): Output {
+    if (in.left.length != in.right.length) {
+        throw error.LengthMismatch
+    }
+
+    const diff = loop({
+        i: 0,
+        acc: 0
+    }, {
+        while: s => s.i < in.left.length && s.i < in.right.length,
+        next: s => {
+            s.acc = s.acc | (in.left[s.i] ^ in.right[s.i])
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    return diff.isZero
+}

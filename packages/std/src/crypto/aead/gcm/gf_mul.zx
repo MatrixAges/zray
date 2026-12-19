@@ -1,0 +1,54 @@
+import type { U128 } from "../model"
+
+export type Input = {
+    x: U128,
+    y: U128
+}
+
+export type Output = U128
+
+export default function gfMul128(in: Input): Output {
+    const zero64: u64 = 0
+    const red: u64 = 0xe100_0000_0000_0000
+
+    const res = loop({
+        i: 0,
+        z_hi: zero64,
+        z_lo: zero64,
+        v_hi: in.y.hi,
+        v_lo: in.y.lo
+    }, {
+        while: s => s.i < 128,
+        next: s => {
+            const bit: u64 = bitAt(in.x, s.i)
+            const mask: u64 = zero64 -% bit
+
+            s.z_hi ^= s.v_hi & mask
+            s.z_lo ^= s.v_lo & mask
+
+            const lsb: u64 = s.v_lo & 1
+            const rmask: u64 = zero64 -% lsb
+            const next_lo: u64 = (s.v_lo >> 1) | (s.v_hi << 63)
+            const next_hi: u64 = (s.v_hi >> 1) ^ (red & rmask)
+
+            s.v_lo = next_lo
+            s.v_hi = next_hi
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return { hi: res.z_hi, lo: res.z_lo }
+}
+
+function bitAt(x: U128, i: u64): u64 {
+    if (i < 64) {
+        const shift: u64 = (63 - i) & 63
+
+        return (x.hi >> shift) & 1
+    }
+
+    const shift: u64 = (127 - i) & 63
+
+    return (x.lo >> shift) & 1
+}

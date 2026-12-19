@@ -1,0 +1,35 @@
+import floats from "std:float"
+
+import { abs_mask, exp_mask, pio4_bits, qnan_bits } from "./constants.const"
+import kernelCos from "./kernel_cos"
+import kernelSin from "./kernel_sin"
+import remPio2 from "./rem_pio2"
+
+export type Input = f64
+
+export type Output = f64
+
+export default function cos(in: Input): Output {
+    const mag = in.bits & abs_mask
+
+    if (mag <= pio4_bits) {
+        if (mag < 0x3e40000000000000) {
+            return 1.0
+        }
+
+        return kernelCos({ x: in, y: 0.0, has_tail: false })
+    }
+
+    if (mag >= exp_mask) {
+        return floats.fromBits(qnan_bits)
+    }
+
+    const red = remPio2(in)
+
+    return match red.quadrant & 3 {
+        0 => kernelCos({ x: red.hi, y: red.lo, has_tail: true }),
+        1 => -kernelSin({ x: red.hi, y: red.lo, has_tail: true }),
+        2 => -kernelCos({ x: red.hi, y: red.lo, has_tail: true }),
+        _ => kernelSin({ x: red.hi, y: red.lo, has_tail: true })
+    }
+}

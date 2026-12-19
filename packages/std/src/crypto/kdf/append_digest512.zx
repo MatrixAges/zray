@@ -1,0 +1,87 @@
+import simd from "std:simd"
+
+import type { Digest64 } from "../hash"
+
+export type Input = {
+    out: u8[],
+    digest: Digest64,
+    rem: u64
+}
+
+export type Output = u8[]
+
+export default function appendDigest512(in: Input): Output {
+    const d = in.digest
+
+    if (in.rem >= 64) {
+        return in.out
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h0.byteSwap
+                )
+            )
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h1.byteSwap
+                )
+            )
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h2.byteSwap
+                )
+            )
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h3.byteSwap
+                )
+            )
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h4.byteSwap
+                )
+            )
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h5.byteSwap
+                )
+            )
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h6.byteSwap
+                )
+            )
+            .appendSliceAssumeCapacity(
+                simd.u64ToBytesLe(
+                    d.h7.byteSwap
+                )
+            )
+    }
+
+    return loop({
+        out: in.out,
+        i: 0
+    }, {
+        while: s => s.i < in.rem,
+        next: s => {
+            const word = pickWord(d, s.i >> 3)
+            const shift: u8 = ((7 - (s.i & 7)) * 8).tryU8.orZero
+
+            s.out = s.out.appendAssumeCapacity(((word >> shift) & 255).tryU8.orZero)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function pickWord(d: Digest64, idx: u64): u64 {
+    return match idx {
+        0 => d.h0,
+        1 => d.h1,
+        2 => d.h2,
+        3 => d.h3,
+        4 => d.h4,
+        5 => d.h5,
+        6 => d.h6,
+        _ => d.h7
+    }
+}

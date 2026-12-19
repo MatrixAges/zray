@@ -1,0 +1,194 @@
+import crypto from "std:crypto"
+
+export type Input = {
+    op: u8,
+    data: u8[],
+    parts: u8[][],
+    key: u8[],
+    salt: u8[],
+    info: u8[],
+    nonce: u8[],
+    aad: u8[],
+    tag: u8[],
+    cost: u32,
+    block_size: u32,
+    parallelism: u32,
+    length: u32,
+    max_memory: u64
+}
+
+export type Output = {
+    flag: bool,
+    data: u8[],
+    tag: u8[]
+}
+
+export default function (in: Input): Output {
+    switch (in.op) {
+        case 0:
+            return { flag: false, data: crypto.sha256(in.data), tag: [] }
+        case 1:
+            return { flag: false, data: crypto.sha256Parts(in.parts), tag: [] }
+        case 2:
+            return { flag: false, data: crypto.sha512(in.data), tag: [] }
+        case 3:
+            return {
+                flag: crypto.timingSafeEqual({ left: in.key, right: in.data }),
+                data: [],
+                tag: []
+            }
+        case 4:
+            return {
+                flag: false,
+                data: crypto.hmacSha256({ key: in.key, data: in.data }),
+                tag: []
+            }
+        case 5:
+            return {
+                flag: false,
+                data: crypto.hmacSha512({ key: in.key, data: in.data }),
+                tag: []
+            }
+        case 6:
+            return {
+                flag: crypto.verifyHmacSha256({
+                    key: in.key,
+                    data: in.data,
+                    tag: in.tag
+                }),
+                data: [],
+                tag: []
+            }
+        case 7:
+            return {
+                flag: crypto.verifyHmacSha512({
+                    key: in.key,
+                    data: in.data,
+                    tag: in.tag
+                }),
+                data: [],
+                tag: []
+            }
+        case 8:
+            return {
+                flag: false,
+                data: crypto.hkdfSha256({
+                    key: in.key,
+                    salt: in.salt,
+                    info: in.info,
+                    length: in.length
+                }),
+                tag: []
+            }
+        case 9:
+            return {
+                flag: false,
+                data: crypto.hkdfSha512({
+                    key: in.key,
+                    salt: in.salt,
+                    info: in.info,
+                    length: in.length
+                }),
+                tag: []
+            }
+        case 10:
+            return {
+                flag: false,
+                data: crypto.pbkdf2Sha256({
+                    password: in.key,
+                    salt: in.salt,
+                    iterations: in.cost,
+                    length: in.length
+                }),
+                tag: []
+            }
+        case 11:
+            return {
+                flag: false,
+                data: crypto.pbkdf2Sha512({
+                    password: in.key,
+                    salt: in.salt,
+                    iterations: in.cost,
+                    length: in.length
+                }),
+                tag: []
+            }
+        case 12:
+            const enc128 = crypto.encryptAes128Gcm({
+                key: in.key,
+                nonce: in.nonce,
+                data: in.data,
+                aad: in.aad
+            })
+
+            return { flag: false, data: enc128.ciphertext, tag: enc128.tag }
+        case 13:
+            return {
+                flag: false,
+                data: crypto.decryptAes128Gcm({
+                    key: in.key,
+                    nonce: in.nonce,
+                    ciphertext: in.data,
+                    tag: in.tag,
+                    aad: in.aad
+                }),
+                tag: []
+            }
+        case 14:
+            const enc256 = crypto.encryptAes256Gcm({
+                key: in.key,
+                nonce: in.nonce,
+                data: in.data,
+                aad: in.aad
+            })
+
+            return { flag: false, data: enc256.ciphertext, tag: enc256.tag }
+        case 15:
+            return {
+                flag: false,
+                data: crypto.decryptAes256Gcm({
+                    key: in.key,
+                    nonce: in.nonce,
+                    ciphertext: in.data,
+                    tag: in.tag,
+                    aad: in.aad
+                }),
+                tag: []
+            }
+        case 16:
+            const enc_chacha = crypto.encryptChaCha20Poly1305({
+                key: in.key,
+                nonce: in.nonce,
+                data: in.data,
+                aad: in.aad
+            })
+
+            return { flag: false, data: enc_chacha.ciphertext, tag: enc_chacha.tag }
+        case 17:
+            return {
+                flag: false,
+                data: crypto.decryptChaCha20Poly1305({
+                    key: in.key,
+                    nonce: in.nonce,
+                    ciphertext: in.data,
+                    tag: in.tag,
+                    aad: in.aad
+                }),
+                tag: []
+            }
+        default:
+            return {
+                flag: false,
+                data: crypto.scrypt({
+                    password: in.key,
+                    salt: in.salt,
+                    cost: in.cost,
+                    block_size: in.block_size,
+                    parallelism: in.parallelism,
+                    length: in.length,
+                    max_memory: in.max_memory
+                }),
+                tag: []
+            }
+    }
+}

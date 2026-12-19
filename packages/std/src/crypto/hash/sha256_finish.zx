@@ -1,0 +1,58 @@
+import sha256Compress from "./sha256_compress"
+import sha256PutByte from "./sha256_put_byte"
+
+import type { Digest32, Sha256Ctx } from "./model"
+
+export type Input = Sha256Ctx
+
+export type Output = Digest32
+
+export default function sha256Finish(in: Input): Output {
+    const padded = sha256PutByte({
+        buf: in.buf,
+        pos: in.used,
+        byte: 0x80
+    })
+
+    const bits = in.total *% 8
+    const hi = (bits >> 32).tryU32.orZero
+    const lo = (bits & 0xffffffff).tryU32.orZero
+
+    if (in.used >= 56) {
+        const mid = sha256Compress({
+            state: in.state,
+            block: padded
+        })
+
+        return sha256Compress({
+            state: mid,
+            block: {
+                w0: 0,
+                w1: 0,
+                w2: 0,
+                w3: 0,
+                w4: 0,
+                w5: 0,
+                w6: 0,
+                w7: 0,
+                w8: 0,
+                w9: 0,
+                w10: 0,
+                w11: 0,
+                w12: 0,
+                w13: 0,
+                w14: hi,
+                w15: lo
+            }
+        })
+    }
+
+    return sha256Compress({
+        state: in.state,
+        block: {
+            ...padded,
+            w14: hi,
+            w15: lo
+        }
+    })
+}

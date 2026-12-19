@@ -1,0 +1,205 @@
+import blockMix from "./block_mix"
+
+import type { RoMixInput } from "./model"
+
+export type Input = RoMixInput
+
+export type Output = u32[]
+
+export default function roMixAll(in: Input): Output {
+    const bw = in.block_size * 32
+
+    return loop({
+        b: in.b,
+        v: in.v,
+        x: in.x,
+        tmp: in.tmp,
+        lane: 0
+    }, {
+        while: s => s.lane < in.parallelism,
+        next: s => {
+            const lane_off = s.lane * bw
+            const x0 = copyRange({
+                src: s.b,
+                src_off: lane_off,
+                dst: s.x,
+                dst_off: 0,
+                len: bw
+            })
+
+            const filled = fillV({
+                v: s.v,
+                x: x0,
+                tmp: s.tmp,
+                cost: in.cost,
+                block_size: in.block_size
+            })
+
+            const mixed = mixV({
+                x: filled.x,
+                tmp: filled.tmp,
+                v: filled.v,
+                cost: in.cost,
+                block_size: in.block_size
+            })
+
+            s.b = copyRange({
+                src: mixed.x,
+                src_off: 0,
+                dst: s.b,
+                dst_off: lane_off,
+                len: bw
+            })
+            s.v = filled.v
+            s.x = mixed.x
+            s.tmp = mixed.tmp
+            s.lane += 1
+        },
+        return: s => s.b
+    })
+}
+
+function fillV(req: {
+    v: u32[],
+    x: u32[],
+    tmp: u32[],
+    cost: u64,
+    block_size: u64
+}): {
+    v: u32[],
+    x: u32[],
+    tmp: u32[]
+} {
+    const bw = req.block_size * 32
+
+    return loop({
+        v: req.v,
+        x: req.x,
+        tmp: req.tmp,
+        i: 0
+    }, {
+        while: s => s.i < req.cost,
+        next: s => {
+            s.v = copyRange({
+                src: s.x,
+                src_off: 0,
+                dst: s.v,
+                dst_off: s.i * bw,
+                len: bw
+            })
+
+            const next_x = blockMix({
+                src: s.x,
+                src_off: 0,
+                dst: s.tmp,
+                dst_off: 0,
+                block_size: req.block_size
+            })
+
+            s.tmp = s.x
+            s.x = next_x
+            s.i += 1
+        },
+        return: s => {
+            v: s.v,
+            x: s.x,
+            tmp: s.tmp
+        }
+    })
+}
+
+function mixV(req: {
+    x: u32[],
+    tmp: u32[],
+    v: u32[],
+    cost: u64,
+    block_size: u64
+}): {
+    x: u32[],
+    tmp: u32[]
+} {
+    const bw = req.block_size * 32
+    const mask = req.cost - 1
+    const int_idx = bw - 16
+
+    return loop({
+        x: req.x,
+        tmp: req.tmp,
+        k: 0
+    }, {
+        while: s => s.k < req.cost,
+        next: s => {
+            const j: u64 = s.x.length > int_idx ? (s.x[int_idx] & mask) : 0
+            const v_off = j * bw
+            const xored = xorRange({
+                a: s.x,
+                b: req.v,
+                b_off: v_off,
+                dst: s.tmp,
+                len: bw
+            })
+
+            s.tmp = xored
+            s.x = blockMix({
+                src: xored,
+                src_off: 0,
+                dst: s.x,
+                dst_off: 0,
+                block_size: req.block_size
+            })
+            s.k += 1
+        },
+        return: s => {
+            x: s.x,
+            tmp: s.tmp
+        }
+    })
+}
+
+function copyRange(req: {
+    src: u32[],
+    src_off: u64,
+    dst: u32[],
+    dst_off: u64,
+    len: u64
+}): u32[] {
+    return loop({
+        dst: req.dst,
+        i: 0,
+        si: req.src_off,
+        di: req.dst_off
+    }, {
+        while: s => s.i < req.len && s.di < s.dst.length,
+        next: s => {
+            s.dst[s.di] = s.si < req.src.length ? req.src[s.si] : 0
+            s.i += 1
+            s.si += 1
+            s.di += 1
+        },
+        return: s => s.dst
+    })
+}
+
+function xorRange(req: {
+    a: u32[],
+    b: u32[],
+    b_off: u64,
+    dst: u32[],
+    len: u64
+}): u32[] {
+    return loop({
+        dst: req.dst,
+        i: 0
+    }, {
+        while: s => s.i < req.len && s.i < s.dst.length,
+        next: s => {
+            const av = s.i < req.a.length ? req.a[s.i] : 0
+            const bi = req.b_off + s.i
+            const bv = bi < req.b.length ? req.b[bi] : 0
+
+            s.dst[s.i] = av ^ bv
+            s.i += 1
+        },
+        return: s => s.dst
+    })
+}

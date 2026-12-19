@@ -1,0 +1,50 @@
+import { sha512Compress, sha512PutByte } from "../hash"
+
+import type { Sha512Ctx } from "../hash"
+
+export type Input = {
+    ctx: Sha512Ctx,
+    byte: u8
+}
+
+export type Output = Sha512Ctx
+
+export default function appendByte512(in: Input): Output {
+    const ctx = in.ctx
+    const next_buf = sha512PutByte({ buf: ctx.buf, pos: ctx.used, byte: in.byte })
+    const next_used = ctx.used + 1
+    const next_total = ctx.total +% 1
+
+    if (next_used == 128) {
+        return {
+            state: sha512Compress({ state: ctx.state, block: next_buf }),
+            buf: {
+                w0: 0,
+                w1: 0,
+                w2: 0,
+                w3: 0,
+                w4: 0,
+                w5: 0,
+                w6: 0,
+                w7: 0,
+                w8: 0,
+                w9: 0,
+                w10: 0,
+                w11: 0,
+                w12: 0,
+                w13: 0,
+                w14: 0,
+                w15: 0
+            },
+            used: 0,
+            total: next_total
+        }
+    }
+
+    return {
+        state: ctx.state,
+        buf: next_buf,
+        used: next_used,
+        total: next_total
+    }
+}

@@ -82,7 +82,10 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
 
         try collected_modules.append(b.allocator, collected);
 
-        if (std.mem.eql(u8, module.specifier, "std:cli") or std.mem.eql(u8, module.specifier, "std:path")) {
+        if (std.mem.eql(u8, module.specifier, "std:cli") or
+            std.mem.eql(u8, module.specifier, "std:path") or
+            std.mem.eql(u8, module.specifier, "std:crypto"))
+        {
             try bootstrap_modules.append(b.allocator, collected);
         }
     }

@@ -1,0 +1,70 @@
+import { aes256EncryptBlock, expandAes256Key } from "./aes"
+import { aes_gcm_max_len, max_aad_len } from "./const"
+import { gcmCrypt256, gcmTag } from "./gcm"
+import tagBytes from "./tag_bytes"
+
+import type { Block128, Encrypted, EncryptInput } from "./model"
+
+export type Input = EncryptInput
+
+export type Output = Encrypted
+
+export default function encryptAes256Gcm(in: Input): Output {
+    if (in.key.length != 32) {
+        throw error.InvalidKeyLength
+    }
+
+    if (in.nonce.length != 12) {
+        throw error.InvalidNonceLength
+    }
+
+    if (in.data.length > aes_gcm_max_len || in.aad.length > max_aad_len) {
+        throw error.InputTooLong
+    }
+
+    const keys = expandAes256Key(in.key)
+
+    const zero: Block128 = {
+        c0: 0,
+        c1: 0,
+        c2: 0,
+        c3: 0
+    }
+
+    const h = aes256EncryptBlock({ keys, block: zero })
+    const j0_enc = aes256EncryptBlock({ keys, block: makeJ0(in.nonce) })
+    const ciphertext = gcmCrypt256({ keys, nonce: in.nonce, data: in.data })
+
+    const tag_blk = gcmTag({
+        h,
+        j0_enc,
+        aad: in.aad,
+        data: ciphertext
+    })
+
+    const tag = tagBytes({ block: tag_blk, little_endian: false })
+
+    return { ciphertext, tag }
+}
+
+function makeJ0(nonce: u8[]): Block128 {
+    return {
+        c0: readU32Be(nonce, 0),
+        c1: readU32Be(nonce, 4),
+        c2: readU32Be(nonce, 8),
+        c3: 1
+    }
+}
+
+function readU32Be(data: u8[], off: u64): u32 {
+    if (off + 4 <= data.length) {
+        const b0: u32 = data[off]
+        const b1: u32 = data[off + 1]
+        const b2: u32 = data[off + 2]
+        const b3: u32 = data[off + 3]
+
+        return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    }
+
+    return 0
+}

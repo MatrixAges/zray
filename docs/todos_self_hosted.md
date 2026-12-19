@@ -385,7 +385,7 @@ flowchart TD
     - [ ] **`FS-1`：`packages/std` 纯值算法模块全迁 RX/ZX（3 轨并行；纯值且不依赖新系统原语的子模块（如 `querystring`/`url/search_params`）可复用 `B1` `"kind": "source"` 契约提前随 `SH` 推进，其余等 `SH-6` `[x]`，参见 `packages/std/README.md`）**
         - [ ] 轨 1（文本与格式）：迁出 `packages/std/src/{json,querystring,encoding.zig,string.zig,bytes}`（非 SIMD 部分）至纯 RX/ZX 并物理删除对应 `.zig`（`querystring` 与 `json` 已完成并全量物理删 `.zig`）
         - [x] 轨 2（路径与 URL）：迁出 `packages/std/src/{path,url}`（含 Unicode 映射数据表转为静态常量数组、`idna`/`search_params`/`ipv4`/`ipv6`）至纯 RX/ZX 并物理删除对应 `.zig`（`url/search_params`、完整 `url` 及 Unicode 18.0.0 IDNA、平台无关纯 ZX `std:path` 及 Unicode 17.0.0 静态表均已完成并全量物理删 `.zig` 与 `.d.zx`）
-        - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`（`std:zlib` 含 DEFLATE/Zlib/Gzip 与 RFC 8878 Zstd 已完整迁至纯 ZX 并物理删除全部 8 个 `.zig` 与 `interfaces/zlib.d.zx`）
+        - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`（`std:zlib` 含 DEFLATE/Zlib/Gzip 与 RFC 8878 Zstd 已完整迁至纯 ZX 并物理删除全部 8 个 `.zig` 与 `interfaces/zlib.d.zx`；`std:math` 全部 12 个 IEEE-754 `f64` 函数已完整迁至纯 ZX 并物理删除 `math.zig` 与 `interfaces/math.d.zx`）
         - [ ] 跑通全量 `packages/test` 标准库回归与 `failing_allocator` 零分配用例，冷态编译指标无回退
     - [ ] **`FS-2`：系统级内存/原子与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定（前置：`SH-6` + `State & Hooks (S2/S3)` `[x]`；SIMD 向量、原生位运算与可写缓冲能力已前移至 `SJ-1`–`SJ-3` 优先落地）**
         - [ ] **系统级内存 / 原子 / SIMD 原语语言特性**：作为 zray 正式语言特性设计并全链路实现（完整前端语法、类型与内存/并发安全语义校验、IR 表达、后端代码生成及正反例测试套件；严禁做成 `genz` 1:1 结构化降级或专用透传），支撑对齐/页分配、原子内存序与 SIMD 向量语义
@@ -395,7 +395,7 @@ flowchart TD
     - [ ] **`FS-3`：`packages/std` 系统 / I/O / 密码学模块全迁 RX/ZX（3 轨并行，对齐 `use*` hooks，前置：`FS-1` + `FS-2` `[x]`）**
         - [ ] 轨 1（文件系统与进程）：迁出 `packages/std/src/{fs,process.zig,process_stdio.zig,child_process,os.zig,time.zig}` 至 RX/ZX + `FS-2` 绑定并物理删除 `.zig`
         - [ ] 轨 2（网络与 HTTP）：迁出 `packages/std/src/http` 至 RX/ZX + `FS-2` 绑定并物理删除 `.zig`
-        - [ ] 轨 3（密码学与流压缩）：迁出 `packages/std/src/crypto` 剩余实现至 RX/ZX + `FS-2` 绑定（`std:zlib` 已提前完整迁至纯 ZX 并清零 `.zig`），物理清零 `packages/std/src/**/*.zig` 并跑通全套 `std` / HTTP Gateway / Watch 回归
+        - [ ] 轨 3（密码学与流压缩）：迁出 `packages/std/src/crypto` 剩余实现至 RX/ZX + `FS-2` 绑定（`std:zlib` 已提前完整迁至纯 ZX 并清零 `.zig`；`std:crypto` 全部 19 个纯值密码学函数已迁至纯 ZX 并切为源码型模块，待 `stage0` 不动点晋升后删除旧 `.zig` 与 `crypto.d.zx`），物理清零 `packages/std/src/**/*.zig` 并跑通全套 `std` / HTTP Gateway / Watch 回归
     - [ ] **`FS-4`：`packages/core` 底座原语与 `packages/napi` 全迁 RX/ZX（2 轨并行，前置：`FS-2` `[x]`，建议在 `FS-3` 验证后推进）**
         - [ ] 轨 1（`core` 最后 3 个 Zig 文件）：使用 `FS-2` 系统级内存/原子/SIMD 正式语言特性，按 `utf8.zig` → `memory/arena.zig` → `parallel.zig` 顺序逐文件先小范围 A/B 实测 `test-arena`、`ReleaseSafe`、并发压测与冷态 `main.json` 耗时/RSS 零回退后迁入 RX/ZX 并物理删除
         - [ ] 轨 2（`packages/napi`）：使用 `FS-2` C-ABI 导出正式语言特性迁出 `packages/napi/src/*.zig` 至 RX/ZX，跑通 Node N-API 回归测试后物理删除原 `.zig`

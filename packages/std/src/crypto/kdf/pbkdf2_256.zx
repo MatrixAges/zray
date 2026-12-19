@@ -1,0 +1,144 @@
+import {
+    sha256Compress,
+    sha256Finish,
+    sha256Update
+} from "../hash"
+import appendByte256 from "./append_byte256"
+import appendDigest256 from "./append_digest256"
+import hmac256Init from "./hmac256_init"
+
+import type { Block32, Digest32, Sha256Ctx } from "../hash"
+import type { Hmac256Key, Pbkdf2Input } from "./model"
+
+export type Input = Pbkdf2Input
+
+export type Output = u8[]
+
+export default function pbkdf2Sha256(in: Input): Output {
+    if (in.iterations.isZero) {
+        throw error.InvalidIterations
+    }
+
+    const total_len: u64 = in.length
+
+    if (total_len.isZero) {
+        return []
+    }
+
+    const hmac_key = hmac256Init(in.password)
+
+    const zero: Block32 = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0,
+        w4: 0,
+        w5: 0,
+        w6: 0,
+        w7: 0,
+        w8: 0,
+        w9: 0,
+        w10: 0,
+        w11: 0,
+        w12: 0,
+        w13: 0,
+        w14: 0,
+        w15: 0
+    }
+
+    const salt_ctx = sha256Update({
+        ctx: {
+            state: hmac_key.ipad,
+            buf: zero,
+            used: 0,
+            total: 64
+        },
+        data: in.salt
+    })
+
+    const init_out: u8[] = Array.withCapacity(total_len)
+    const first_idx: u32 = 1
+
+    return loop({
+        out: init_out,
+        block_idx: first_idx
+    }, {
+        while: s => s.out.length < total_len,
+        next: s => {
+            const dk =
+                deriveBlock(hmac_key, appendU32Be(salt_ctx, s.block_idx), in.iterations)
+            const rem = total_len - s.out.length
+
+            s.out = appendDigest256({ out: s.out, digest: dk, rem })
+            s.block_idx += 1
+        },
+        return: s => s.out
+    })
+}
+
+function deriveBlock(key: Hmac256Key, first_ctx: Sha256Ctx, iterations: u32): Digest32 {
+    const inner1 = sha256Finish(first_ctx)
+    const u1 = digestRound(key.opad, inner1)
+
+    return loop({
+        u: u1,
+        t: u1,
+        iter: 1
+    }, {
+        while: s => s.iter < iterations,
+        next: s => {
+            const inner = digestRound(key.ipad, s.u)
+            const next_u = digestRound(key.opad, inner)
+
+            s.u = next_u
+            s.t = xorDigest(s.t, next_u)
+            s.iter += 1
+        },
+        return: s => s.t
+    })
+}
+
+function digestRound(state: Digest32, d: Digest32): Digest32 {
+    return sha256Compress({
+        state,
+        block: {
+            w0: d.h0,
+            w1: d.h1,
+            w2: d.h2,
+            w3: d.h3,
+            w4: d.h4,
+            w5: d.h5,
+            w6: d.h6,
+            w7: d.h7,
+            w8: 0x80000000,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 768
+        }
+    })
+}
+
+function xorDigest(a: Digest32, b: Digest32): Digest32 {
+    return {
+        h0: a.h0 ^ b.h0,
+        h1: a.h1 ^ b.h1,
+        h2: a.h2 ^ b.h2,
+        h3: a.h3 ^ b.h3,
+        h4: a.h4 ^ b.h4,
+        h5: a.h5 ^ b.h5,
+        h6: a.h6 ^ b.h6,
+        h7: a.h7 ^ b.h7
+    }
+}
+
+function appendU32Be(ctx: Sha256Ctx, value: u32): Sha256Ctx {
+    const c0 = appendByte256({ ctx, byte: ((value >> 24) & 255).tryU8.orZero })
+    const c1 = appendByte256({ ctx: c0, byte: ((value >> 16) & 255).tryU8.orZero })
+    const c2 = appendByte256({ ctx: c1, byte: ((value >> 8) & 255).tryU8.orZero })
+
+    return appendByte256({ ctx: c2, byte: (value & 255).tryU8.orZero })
+}

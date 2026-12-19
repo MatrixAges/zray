@@ -1,0 +1,46 @@
+import floats from "std:float"
+
+import { two512_bits, two_neg512_bits } from "./constants.const"
+
+export type Input = [f64, i64]
+
+export type Output = f64
+
+// Scales x by 2^k using exact IEEE-754 power-of-two multiplications.
+export default function scalePow2(in: Input): Output {
+    const x = in[0]
+    const k = in[1]
+
+    if (k.isZero || x.isZero) {
+        return x
+    }
+
+    if (k > 2098) {
+        return x * floats.fromBits(0x7ff0000000000000)
+    }
+
+    if (k < -2098) {
+        return x * 0.0
+    }
+
+    const pos_step = floats.fromBits(two512_bits)
+    const neg_step = floats.fromBits(two_neg512_bits)
+
+    const stepped = loop({ val: x, rem: k }, {
+        while: s => s.rem > 1023 || s.rem < -1022,
+        next: s => {
+            if (s.rem > 1023) {
+                s.val = s.val * pos_step
+                s.rem -= 512
+            } else {
+                s.val = s.val * neg_step
+                s.rem += 512
+            }
+        },
+        return: s => s
+    })
+
+    const biased: u64 = (stepped.rem + 1023).tryU16.orZero
+
+    return stepped.val * floats.fromBits(biased << 52)
+}

@@ -1,0 +1,59 @@
+import type { Block128 } from "./model"
+
+export type Input = {
+    expected: Block128,
+    actual: u8[],
+    little_endian: bool
+}
+
+export type Output = bool
+
+export default function verifyTag16(in: Input): Output {
+    const actual = in.actual
+
+    if (actual.length != 16) {
+        return false
+    }
+
+    const zero8: u8 = 0
+
+    const diff = loop({
+        j: 0,
+        acc: zero8
+    }, {
+        while: s => s.j < 16,
+        next: s => {
+            const word = selectWord(in.expected, s.j >> 2)
+            const shift: u32 = byteShift(s.j & 3, in.little_endian)
+            const exp_byte: u8 = ((word >> (shift & 31)) & 255).tryU8.orZero
+
+            if (s.j < actual.length) {
+                s.acc |= exp_byte ^ actual[s.j]
+            } else {
+                s.acc |= 1
+            }
+
+            s.j += 1
+        },
+        return: s => s.acc
+    })
+
+    return diff.isZero
+}
+
+function selectWord(b: Block128, idx: u64): u32 {
+    return match idx {
+        0 => b.c0,
+        1 => b.c1,
+        2 => b.c2,
+        _ => b.c3
+    }
+}
+
+function byteShift(pos: u64, little_endian: bool): u32 {
+    if (little_endian) {
+        return (pos * 8).tryU32.orZero
+    }
+
+    return ((3 - pos) * 8).tryU32.orZero
+}

@@ -1,0 +1,213 @@
+import {
+    sha512Compress,
+    sha512Finish,
+    sha512Update,
+    sha512_h0,
+    sha512_h1,
+    sha512_h2,
+    sha512_h3,
+    sha512_h4,
+    sha512_h5,
+    sha512_h6,
+    sha512_h7
+} from "../hash"
+import appendByte512 from "./append_byte512"
+import appendDigest512 from "./append_digest512"
+import hmac512Init from "./hmac512_init"
+import hmac512Raw from "./hmac512_raw"
+
+import type { Block64, Digest64, Sha512Ctx } from "../hash"
+import type { HkdfInput, Hmac512Key } from "./model"
+
+export type Input = HkdfInput
+
+export type Output = u8[]
+
+export default function hkdfSha512(in: Input): Output {
+    if (in.length > 16320) {
+        throw error.OutputTooLong
+    }
+
+    const total_len: u64 = in.length
+
+    if (total_len.isZero) {
+        return []
+    }
+
+    const prk = hmac512Raw({
+        key: hmac512Init(in.salt),
+        data: in.key
+    })
+
+    const exp_key = keyFromDigest(prk)
+    const init_out: u8[] = Array.withCapacity(total_len)
+
+    const zero_d: Digest64 = {
+        h0: 0,
+        h1: 0,
+        h2: 0,
+        h3: 0,
+        h4: 0,
+        h5: 0,
+        h6: 0,
+        h7: 0
+    }
+
+    return loop({
+        out: init_out,
+        prev: zero_d,
+        counter: 1
+    }, {
+        while: s => s.out.length < total_len,
+        next: s => {
+            const c_u8 = s.counter.tryU8.orZero
+            const base_ctx = startBlockCtx(exp_key.ipad, s.prev, s.counter > 1)
+            const with_info = sha512Update({ ctx: base_ctx, data: in.info })
+            const with_c = appendByte512({ ctx: with_info, byte: c_u8 })
+            const inner = sha512Finish(with_c)
+            const t = opadFinish(exp_key.opad, inner)
+            const rem = total_len - s.out.length
+
+            s.out = appendDigest512({ out: s.out, digest: t, rem })
+            s.prev = t
+            s.counter += 1
+        },
+        return: s => s.out
+    })
+}
+
+function keyFromDigest(d: Digest64): Hmac512Key {
+    const iv: Digest64 = {
+        h0: sha512_h0,
+        h1: sha512_h1,
+        h2: sha512_h2,
+        h3: sha512_h3,
+        h4: sha512_h4,
+        h5: sha512_h5,
+        h6: sha512_h6,
+        h7: sha512_h7
+    }
+
+    const blk: Block64 = {
+        w0: d.h0,
+        w1: d.h1,
+        w2: d.h2,
+        w3: d.h3,
+        w4: d.h4,
+        w5: d.h5,
+        w6: d.h6,
+        w7: d.h7,
+        w8: 0,
+        w9: 0,
+        w10: 0,
+        w11: 0,
+        w12: 0,
+        w13: 0,
+        w14: 0,
+        w15: 0
+    }
+
+    return {
+        ipad: sha512Compress({ state: iv, block: xorBlock(blk, 0x3636363636363636) }),
+        opad: sha512Compress(
+            { state: iv, block: xorBlock(blk, 0x5c5c5c5c5c5c5c5c) }
+        )
+    }
+}
+
+function startBlockCtx(ipad: Digest64, prev: Digest64, has_prev: bool): Sha512Ctx {
+    if (has_prev) {
+        return {
+            state: ipad,
+            buf: {
+                w0: prev.h0,
+                w1: prev.h1,
+                w2: prev.h2,
+                w3: prev.h3,
+                w4: prev.h4,
+                w5: prev.h5,
+                w6: prev.h6,
+                w7: prev.h7,
+                w8: 0,
+                w9: 0,
+                w10: 0,
+                w11: 0,
+                w12: 0,
+                w13: 0,
+                w14: 0,
+                w15: 0
+            },
+            used: 64,
+            total: 192
+        }
+    }
+
+    return {
+        state: ipad,
+        buf: {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0,
+            w4: 0,
+            w5: 0,
+            w6: 0,
+            w7: 0,
+            w8: 0,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 0
+        },
+        used: 0,
+        total: 128
+    }
+}
+
+function opadFinish(opad: Digest64, inner: Digest64): Digest64 {
+    return sha512Compress({
+        state: opad,
+        block: {
+            w0: inner.h0,
+            w1: inner.h1,
+            w2: inner.h2,
+            w3: inner.h3,
+            w4: inner.h4,
+            w5: inner.h5,
+            w6: inner.h6,
+            w7: inner.h7,
+            w8: 0x8000000000000000,
+            w9: 0,
+            w10: 0,
+            w11: 0,
+            w12: 0,
+            w13: 0,
+            w14: 0,
+            w15: 1536
+        }
+    })
+}
+
+function xorBlock(b: Block64, m: u64): Block64 {
+    return {
+        w0: b.w0 ^ m,
+        w1: b.w1 ^ m,
+        w2: b.w2 ^ m,
+        w3: b.w3 ^ m,
+        w4: b.w4 ^ m,
+        w5: b.w5 ^ m,
+        w6: b.w6 ^ m,
+        w7: b.w7 ^ m,
+        w8: b.w8 ^ m,
+        w9: b.w9 ^ m,
+        w10: b.w10 ^ m,
+        w11: b.w11 ^ m,
+        w12: b.w12 ^ m,
+        w13: b.w13 ^ m,
+        w14: b.w14 ^ m,
+        w15: b.w15 ^ m
+    }
+}
