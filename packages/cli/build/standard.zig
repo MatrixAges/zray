@@ -8,6 +8,7 @@ pub const encoding = shared.encoding;
 pub const float = shared.float;
 pub const integer = shared.integer;
 pub const os = shared.os;
+pub const simd = shared.simd;
 
 pub const fs = struct {
     pub const readFile = shared.fs.readFile;

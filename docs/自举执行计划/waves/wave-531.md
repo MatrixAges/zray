@@ -1,0 +1,9 @@
+# Wave 531：退场 Zig `std:crypto` 并晋升三阶段不动点 `w531-stage3`
+
+**结论**：对照 [plan-531.md](../plans/plan-531.md) 物理删除 `packages/std/interfaces/crypto.d.zx` 与 `packages/std/src/crypto/{aead,compare,hash,kdf,scrypt}.zig`（保留 `blake3.zig`、`random.zig`、`sha256.zig`），裁剪 `packages/std/src/crypto/root.zig` 与 `packages/compiler/build/standard_types.zig` 的旧 `crypto` 绑定，补充 `packages/cli/build/standard.zig` 的 `simd` 转发导出，将 `allocation_test.zig` 的 `sha256`/`sha512` 切至 `crypto_zx`，并完成 **`w531-stage2 == w531-stage3` 逐字节不动点**晋升新 `stage0`（`12.50 MB`）。
+
+- **Stage0**：`.zig-cache/verification-tmp/w531-stage3/bin/zxc-bootstrap`（`12.50 MB` / `13,107,376 B`，SHA-256 `0c7b47aa0a6e6f5aca29289cc4c85563990eb026a90400bef02915843c7cd54f`；`stage2 == stage3` 逐字节一致，`stage1` `13,107,424 B` SHA-256 `4300d8a265662811be6d1e2f2720604d668c09731139824fced466124a0e4925`）
+- **Sections（`w531-stage3`）**：`__TEXT.__text=12,029,956 B`、`__TEXT.__const=607,804 B`、`__TEXT.__cstring=134,698 B`、`__DATA_CONST.__const=100,496 B`
+- **Smoke（隔离 3 轮，红线 `1200MB / 12.00s / 13.00MB`）**：Run 1 `11.47s / 393MB`（`infer=2972ms emit=6439ms write=343ms`）、Run 2 `10.39s / 393MB`（`2965/6440/336ms`）、Run 3 `10.39s / 394MB`（`2971/6438/348ms`）——纯 ZX `std:crypto` 跑在 `zxc-bootstrap` 本体中，较 `w529-stage3`（`10.15–10.17s / 12.48MB`）仅 `+0.22s / +16.5 KB`。
+- **Verify**：`w531-stage3` 重建并通过 `compiler`（`bootstrap-stage test` `ReleaseSmall`）、`pkgs`（`ReleaseSmall`）、`cli`（`install test -j1` `ReleaseSafe`）、`test-standard-resources -j1`（HTTP 70/70、stdio 50/50、纯 ZX `math`/`crypto`/zlib/path/url/fs/json 等）、`test-standard-runtime -j1`、`test-toolchain`（8/8）、`test-library-publish`、`REPO_RULES=PASS`、`format.mjs --check` 与 `--report-unreferenced --workspace --fail-on-findings`（`manifests=7 files=0 exports=0 reachable=13540/13359`）。
+- **Diff**：删除 `packages/std/interfaces/crypto.d.zx` 与 5 个 `packages/std/src/crypto/*.zig`；裁剪 `std/src/crypto/root.zig` 与 `compiler/build/standard_types.zig`；补充 `cli/build/standard.zig` `simd` 转发；更新 `allocation_test.zig`。

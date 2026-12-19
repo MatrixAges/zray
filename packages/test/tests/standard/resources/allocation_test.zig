@@ -1,6 +1,7 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const standard = @import("standard");
+const crypto_zx = @import("crypto_zx");
 const encoding = standard.encoding;
 const Operation = enum { base64_encode, base64_decode, hex_encode, hex_decode, utf8_encode, utf8_decode, sha256, sha512 };
 
@@ -46,8 +47,8 @@ fn execute(allocator: std.mem.Allocator, operation: Operation, input: []const u8
         .hex_decode => encoding.decodeHex(allocator, input),
         .utf8_encode => encoding.encodeUtf8(input),
         .utf8_decode => encoding.decodeUtf8(input),
-        .sha256 => standard.crypto.sha256(allocator, input),
-        .sha512 => standard.crypto.sha512(allocator, input),
+        .sha256 => crypto_zx.sha256(allocator, input),
+        .sha512 => crypto_zx.sha512(allocator, input),
     };
 }
 

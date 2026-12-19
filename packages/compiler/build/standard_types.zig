@@ -5,7 +5,6 @@ const io = @import("io");
 // Standard implementations share the types of the generated calls that use them.
 pub const native = struct {
     pub const @"std:child_process" = io.native.@"std:child_process";
-    pub const @"std:crypto" = main.native.@"std:crypto";
     pub const @"std:crypto/blake3" = execution.native.@"std:crypto/blake3";
     pub const @"std:fs" = io.native.@"std:fs";
     pub const @"std:http" = main.native.@"std:http";
