@@ -54,22 +54,44 @@ fn nowNs(io: std.Io) i128 {
 }
 
 fn runBench(io: std.Io, bytes: usize, ctx: anytype, comptime func: fn (@TypeOf(ctx)) anyerror!u64) !BenchResult {
-    for (0..8) |_| {
-        g_sink_u64 ^= try func(ctx);
-    }
-
     const rounds = 15;
     var durations_ns: [rounds]f64 = undefined;
+    const w0 = nowNs(io);
+    var first_warm = try func(ctx);
+
+    std.mem.doNotOptimizeAway(&first_warm);
+
+    const w1 = nowNs(io);
+
+    g_sink_u64 ^= first_warm;
+
+    var single_ns: f64 = @floatFromInt(w1 - w0);
+    const warm_extra: usize = if (single_ns >= 5_000_000.0) 1 else 7;
+
+    for (0..warm_extra) |_| {
+        var wv = try func(ctx);
+
+        std.mem.doNotOptimizeAway(&wv);
+
+        g_sink_u64 ^= wv;
+    }
+
     const t0 = nowNs(io);
     var last_sum = try func(ctx);
+
+    std.mem.doNotOptimizeAway(&last_sum);
+
     const t1 = nowNs(io);
-    var single_ns: f64 = @floatFromInt(t1 - t0);
+
+    g_sink_u64 ^= last_sum;
+    single_ns = @floatFromInt(t1 - t0);
 
     if (single_ns < 500.0) single_ns = 500.0;
 
     var iters: usize = @intFromFloat(25_000_000.0 / single_ns);
+    const min_iters: usize = if (single_ns >= 10_000_000.0) 1 else 5;
 
-    if (iters < 5) iters = 5;
+    if (iters < min_iters) iters = min_iters;
     if (iters > 4000) iters = 4000;
 
     for (0..rounds) |r| {
@@ -527,6 +549,422 @@ fn verifyRoaringPairParity(
     }
 }
 
+fn buildDeflateMixed1Mb(gpa: std.mem.Allocator) ![]u8 {
+    const target_bytes: usize = 1024 * 1024;
+    var out: std.ArrayList(u8) = try .initCapacity(gpa, target_bytes + 512);
+
+    errdefer out.deinit(gpa);
+
+    const services = [_][]const u8{ "edge-gateway", "compiler-ir", "auth-token", "billing-worker", "search-index" };
+    const methods = [_][]const u8{ "GET", "POST", "PUT", "DELETE" };
+
+    const paths = [_][]const u8{
+        "/v1/compile/stream",
+        "/v1/items/search?limit=50&sort=score",
+        "/v1/session/refresh",
+        "/v2/telemetry/ingest",
+        "/healthz",
+    };
+
+    const levels = [_][]const u8{ "INFO", "WARN", "DEBUG", "TRACE" };
+    const regions = [_][]const u8{ "us-west-2", "us-east-1", "eu-central-1", "ap-northeast-1" };
+    var state: u64 = 0x9e37_79b9_7f4a_7c15;
+    var seq: usize = 0;
+    var line_buf: [512]u8 = undefined;
+
+    while (out.items.len < target_bytes) : (seq += 1) {
+        const r1 = splitmix64(&state);
+        const r2 = splitmix64(&state);
+        const svc = services[seq % services.len];
+        const method = methods[(r1 >> 4) % methods.len];
+        const path = paths[(r1 >> 8) % paths.len];
+        const lvl = levels[(r1 >> 12) % levels.len];
+        const region = regions[(r1 >> 16) % regions.len];
+
+        const status: u16 = switch ((r1 >> 20) % 10) {
+            0...7 => 200,
+            8 => 206,
+            else => 429,
+        };
+
+        const latency_us = (r2 % 4800) + 120;
+        const bytes_out = (r2 >> 16) % 65536;
+        const day = 1 + ((r1 >> 24) % 28);
+        const hour = (r1 >> 32) % 24;
+        const minute = (r1 >> 40) % 60;
+        const sec = (r1 >> 48) % 60;
+
+        const line = if ((seq & 1) == 0)
+            try std.fmt.bufPrint(
+                &line_buf,
+                "{{\"seq\":{d},\"ts\":\"2026-12-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z\",\"svc\":\"{s}\",\"region\":\"{s}\",\"method\":\"{s}\",\"path\":\"{s}\",\"status\":{d},\"latency_us\":{d},\"bytes\":{d},\"ok\":{s}}}\n",
+                .{
+                    seq,
+                    day,
+                    hour,
+                    minute,
+                    sec,
+                    svc,
+                    region,
+                    method,
+                    path,
+                    status,
+                    latency_us,
+                    bytes_out,
+                    if (status < 400) "true" else "false",
+                },
+            )
+
+        else
+            try std.fmt.bufPrint(
+                &line_buf,
+                "2026-12-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z level={s} svc={s} region={s} req_id={x:0>12} method={s} path=\"{s}\" status={d} dur_us={d} bytes={d}\n",
+                .{
+                    day,
+                    hour,
+                    minute,
+                    sec,
+                    lvl,
+                    svc,
+                    region,
+                    r2 & 0xffff_ffff_ffff,
+                    method,
+                    path,
+                    status,
+                    latency_us,
+                    bytes_out,
+                },
+            );
+
+        try out.appendSlice(gpa, line);
+    }
+
+    return out.toOwnedSlice(gpa);
+}
+
+fn toStdFlateContainer(c: zsimd.deflate.Container) std.compress.flate.Container {
+    return switch (c) {
+        .raw => .raw,
+        .zlib => .zlib,
+        .gzip => .gzip,
+    };
+}
+
+fn stdFlateCompressFixed(
+    src: []const u8,
+    dst: []u8,
+    window_buf: []u8,
+    container: std.compress.flate.Container,
+    opts: std.compress.flate.Compress.Options,
+) !usize {
+    var out_w: std.Io.Writer = .fixed(dst);
+    var comp = try std.compress.flate.Compress.init(&out_w, window_buf, container, opts);
+
+    try comp.writer.writeAll(src);
+    try comp.finish();
+
+    return out_w.end;
+}
+
+fn stdFlateDecompressFixed(
+    src: []const u8,
+    dst: []u8,
+    container: std.compress.flate.Container,
+) !usize {
+    var in_r: std.Io.Reader = .fixed(src);
+    var out_w: std.Io.Writer = .fixed(dst);
+    var dec = std.compress.flate.Decompress.init(&in_r, container, &.{});
+
+    return try dec.reader.streamRemaining(&out_w);
+}
+
+fn verifyDeflateRoundtripPair(
+    corpus: []const u8,
+    expected_crc: u32,
+    expected_adler: u32,
+    compressed: []const u8,
+    container: zsimd.deflate.Container,
+    decomp_scratch: []u8,
+) !void {
+    const z_len = try zsimd.deflate.decompressInto(compressed, decomp_scratch, container);
+
+    if (z_len != corpus.len) return error.DeflateLengthMismatch;
+    if (zsimd.deflate.crc32(decomp_scratch[0..z_len]) != expected_crc) return error.DeflateChecksumMismatch;
+    if (zsimd.deflate.adler32(decomp_scratch[0..z_len]) != expected_adler) return error.DeflateChecksumMismatch;
+    if (!std.mem.eql(u8, decomp_scratch[0..z_len], corpus)) return error.DeflatePayloadMismatch;
+
+    const s_len = try stdFlateDecompressFixed(compressed, decomp_scratch, toStdFlateContainer(container));
+
+    if (s_len != corpus.len) return error.DeflateStdLengthMismatch;
+    if (std.hash.Crc32.hash(decomp_scratch[0..s_len]) != expected_crc) return error.DeflateStdChecksumMismatch;
+    if (std.hash.Adler32.hash(decomp_scratch[0..s_len]) != expected_adler) return error.DeflateStdChecksumMismatch;
+    if (!std.mem.eql(u8, decomp_scratch[0..s_len], corpus)) return error.DeflateStdPayloadMismatch;
+}
+
+fn benchDeflateCorpus(gpa: std.mem.Allocator, io: std.Io, suffix: []const u8, corpus: []const u8) !void {
+    const deflate = zsimd.deflate;
+    const flate = std.compress.flate;
+    const z_adler = deflate.adler32(corpus);
+    const s_adler = std.hash.Adler32.hash(corpus);
+
+    if (z_adler != s_adler) return error.Adler32ParityMismatch;
+
+    const z_crc = deflate.crc32(corpus);
+    const s_crc = std.hash.Crc32.hash(corpus);
+
+    if (z_crc != s_crc) return error.Crc32ParityMismatch;
+
+    const decomp_buf = try gpa.alloc(u8, corpus.len);
+
+    defer gpa.free(decomp_buf);
+
+    const comp_cap = @max(deflate.compressBound(corpus.len, .gzip), corpus.len + corpus.len / 2 + 4096);
+    const comp_buf = try gpa.alloc(u8, comp_cap);
+
+    defer gpa.free(comp_buf);
+
+    const window_buf = try gpa.alloc(u8, flate.max_window_len);
+
+    defer gpa.free(window_buf);
+
+    const raw_zsimd = try deflate.compress(gpa, corpus, .raw, 6);
+
+    defer gpa.free(raw_zsimd);
+
+    const zlib_zsimd = try deflate.compress(gpa, corpus, .zlib, 6);
+
+    defer gpa.free(zlib_zsimd);
+
+    const gzip_zsimd = try deflate.compress(gpa, corpus, .gzip, 6);
+
+    defer gpa.free(gzip_zsimd);
+
+    const containers = [_]struct {
+        name: []const u8,
+        container: deflate.Container,
+        compressed: []const u8,
+    }{
+        .{ .name = "inflate_raw", .container = .raw, .compressed = raw_zsimd },
+        .{ .name = "inflate_zlib", .container = .zlib, .compressed = zlib_zsimd },
+        .{ .name = "inflate_gzip", .container = .gzip, .compressed = gzip_zsimd },
+    };
+
+    for (containers) |item| {
+        try verifyDeflateRoundtripPair(corpus, z_crc, z_adler, item.compressed, item.container, decomp_buf);
+
+        const std_len = try stdFlateCompressFixed(
+            corpus,
+            comp_buf,
+            window_buf,
+            toStdFlateContainer(item.container),
+            .level_6,
+        );
+
+        try verifyDeflateRoundtripPair(corpus, z_crc, z_adler, comp_buf[0..std_len], item.container, decomp_buf);
+    }
+
+    const CompSpec = struct {
+        name: []const u8,
+        container: deflate.Container,
+        level: i32,
+        std_opts: flate.Compress.Options,
+    };
+
+    const comp_specs = [_]CompSpec{
+        .{ .name = "deflate_l1", .container = .raw, .level = 1, .std_opts = .level_1 },
+        .{ .name = "deflate_l6", .container = .raw, .level = 6, .std_opts = .level_6 },
+        .{ .name = "deflate_l9", .container = .raw, .level = 9, .std_opts = .level_9 },
+        .{ .name = "gzip_l6", .container = .gzip, .level = 6, .std_opts = .level_6 },
+    };
+
+    for (comp_specs) |spec| {
+        const z_len = try deflate.compressInto(corpus, comp_buf, spec.container, spec.level);
+
+        try verifyDeflateRoundtripPair(corpus, z_crc, z_adler, comp_buf[0..z_len], spec.container, decomp_buf);
+
+        const s_len = try stdFlateCompressFixed(
+            corpus,
+            comp_buf,
+            window_buf,
+            toStdFlateContainer(spec.container),
+            spec.std_opts,
+        );
+
+        try verifyDeflateRoundtripPair(corpus, z_crc, z_adler, comp_buf[0..s_len], spec.container, decomp_buf);
+    }
+
+    const SliceCtx = struct { s: []const u8 };
+
+    const checksum_suffix = if (suffix.len == 0) "_1mb" else suffix;
+
+    {
+        const adler_name = try std.fmt.allocPrint(gpa, "adler32{s}", .{checksum_suffix});
+
+        defer gpa.free(adler_name);
+
+        const z_res = try runBench(io, corpus.len, SliceCtx{ .s = corpus }, struct {
+            fn f(c: SliceCtx) !u64 {
+                return deflate.adler32(blackBoxSlice(c.s));
+            }
+        }.f);
+
+        const s_res = try runBench(io, corpus.len, SliceCtx{ .s = corpus }, struct {
+            fn f(c: SliceCtx) !u64 {
+                return std.hash.Adler32.hash(blackBoxSlice(c.s));
+            }
+        }.f);
+
+        const ratio = if (s_res.median_gbps > 0) z_res.median_gbps / s_res.median_gbps else 0;
+        const note = try std.fmt.allocPrint(gpa, "ratio={d:.2}x", .{ratio});
+
+        defer gpa.free(note);
+        printRow("zsimd_adler32", adler_name, corpus.len, z_res, note);
+        printRow("std_adler32", adler_name, corpus.len, s_res, "");
+    }
+
+    {
+        const crc_name = try std.fmt.allocPrint(gpa, "crc32{s}", .{checksum_suffix});
+
+        defer gpa.free(crc_name);
+
+        const z_res = try runBench(io, corpus.len, SliceCtx{ .s = corpus }, struct {
+            fn f(c: SliceCtx) !u64 {
+                return deflate.crc32(blackBoxSlice(c.s));
+            }
+        }.f);
+
+        const s_res = try runBench(io, corpus.len, SliceCtx{ .s = corpus }, struct {
+            fn f(c: SliceCtx) !u64 {
+                return std.hash.Crc32.hash(blackBoxSlice(c.s));
+            }
+        }.f);
+
+        const ratio = if (s_res.median_gbps > 0) z_res.median_gbps / s_res.median_gbps else 0;
+        const note = try std.fmt.allocPrint(gpa, "ratio={d:.2}x", .{ratio});
+
+        defer gpa.free(note);
+        printRow("zsimd_crc32", crc_name, corpus.len, z_res, note);
+        printRow("std_crc32", crc_name, corpus.len, s_res, "");
+    }
+
+    const InflateCtx = struct {
+        src: []const u8,
+        dst: []u8,
+        container: deflate.Container,
+    };
+
+    for (containers) |item| {
+        const row_name = try std.fmt.allocPrint(gpa, "{s}{s}", .{ item.name, suffix });
+
+        defer gpa.free(row_name);
+
+        const ctx = InflateCtx{
+            .src = item.compressed,
+            .dst = decomp_buf,
+            .container = item.container,
+        };
+
+        const z_res = try runBench(io, corpus.len, ctx, struct {
+            fn f(c: InflateCtx) !u64 {
+                return try deflate.decompressInto(
+                    blackBoxSlice(c.src),
+                    blackBoxMutSlice(c.dst),
+                    c.container,
+                );
+            }
+        }.f);
+
+        const s_res = try runBench(io, corpus.len, ctx, struct {
+            fn f(c: InflateCtx) !u64 {
+                return try stdFlateDecompressFixed(
+                    blackBoxSlice(c.src),
+                    blackBoxMutSlice(c.dst),
+                    toStdFlateContainer(c.container),
+                );
+            }
+        }.f);
+
+        const ratio = if (s_res.median_gbps > 0) z_res.median_gbps / s_res.median_gbps else 0;
+        const note = try std.fmt.allocPrint(gpa, "ratio={d:.2}x", .{ratio});
+
+        defer gpa.free(note);
+        printRow("zsimd_inflate", row_name, corpus.len, z_res, note);
+        printRow("std_inflate", row_name, corpus.len, s_res, "");
+    }
+
+    const DeflateCtx = struct {
+        src: []const u8,
+        dst: []u8,
+        window: []u8,
+        container: deflate.Container,
+        level: i32,
+        std_opts: flate.Compress.Options,
+    };
+
+    for (comp_specs) |spec| {
+        const row_name = try std.fmt.allocPrint(gpa, "{s}{s}", .{ spec.name, suffix });
+
+        defer gpa.free(row_name);
+
+        const z_out_len = try deflate.compressInto(corpus, comp_buf, spec.container, spec.level);
+
+        const s_out_len = try stdFlateCompressFixed(
+            corpus,
+            comp_buf,
+            window_buf,
+            toStdFlateContainer(spec.container),
+            spec.std_opts,
+        );
+
+        const ctx = DeflateCtx{
+            .src = corpus,
+            .dst = comp_buf,
+            .window = window_buf,
+            .container = spec.container,
+            .level = spec.level,
+            .std_opts = spec.std_opts,
+        };
+
+        const z_res = try runBench(io, corpus.len, ctx, struct {
+            fn f(c: DeflateCtx) !u64 {
+                return try deflate.compressInto(
+                    blackBoxSlice(c.src),
+                    blackBoxMutSlice(c.dst),
+                    c.container,
+                    c.level,
+                );
+            }
+        }.f);
+
+        const s_res = try runBench(io, corpus.len, ctx, struct {
+            fn f(c: DeflateCtx) !u64 {
+                return try stdFlateCompressFixed(
+                    blackBoxSlice(c.src),
+                    blackBoxMutSlice(c.dst),
+                    blackBoxMutSlice(c.window),
+                    toStdFlateContainer(c.container),
+                    c.std_opts,
+                );
+            }
+        }.f);
+
+        const ratio = if (s_res.median_gbps > 0) z_res.median_gbps / s_res.median_gbps else 0;
+        const corpus_f: f64 = @floatFromInt(corpus.len);
+        const z_pct: f64 = 100.0 * @as(f64, @floatFromInt(z_out_len)) / corpus_f;
+        const s_pct: f64 = 100.0 * @as(f64, @floatFromInt(s_out_len)) / corpus_f;
+
+        const note = try std.fmt.allocPrint(
+            gpa,
+            "ratio={d:.2}x out_zsimd={d}B ({d:.1}%) vs std={d}B ({d:.1}%)",
+            .{ ratio, z_out_len, z_pct, s_out_len, s_pct },
+        );
+
+        defer gpa.free(note);
+        printRow("zsimd_deflate", row_name, corpus.len, z_res, note);
+        printRow("std_deflate", row_name, corpus.len, s_res, "");
+    }
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
@@ -540,6 +978,7 @@ pub fn main(init: std.process.Init) !void {
     var zx_corpus_dir: []const u8 = bench_config.zx_corpus_dir;
     var only_csv = false;
     var only_roaring = false;
+    var only_deflate = false;
     var args_it = try init.minimal.args.iterateAllocator(gpa);
 
     defer args_it.deinit();
@@ -555,6 +994,8 @@ pub fn main(init: std.process.Init) !void {
             only_csv = true;
         } else if (std.mem.eql(u8, arg, "--only-roaring")) {
             only_roaring = true;
+        } else if (std.mem.eql(u8, arg, "--only-deflate")) {
+            only_deflate = true;
         }
     }
 
@@ -567,7 +1008,7 @@ pub fn main(init: std.process.Init) !void {
         feat.pclmulqdq,
     });
 
-    if (!only_csv and !only_roaring) {
+    if (!only_csv and !only_roaring and !only_deflate) {
     const tw_path = try std.fmt.allocPrint(gpa, "{s}/twitter.json", .{examples_dir});
 
     defer gpa.free(tw_path);
@@ -1256,7 +1697,7 @@ pub fn main(init: std.process.Init) !void {
     }
     }
 
-    if (!only_roaring or only_csv) {
+    if ((!only_roaring or only_csv) and !only_deflate) {
     std.debug.print("\n--- Pure Zig SIMD: RFC 4180 CSV (simdcsv) ---\n", .{});
 
     {
@@ -1445,7 +1886,7 @@ pub fn main(init: std.process.Init) !void {
     }
     }
 
-    if (!only_csv or only_roaring) {
+    if ((!only_csv or only_roaring) and !only_deflate) {
         std.debug.print("\n--- Pure Zig SIMD: Roaring Bitmap ---\n", .{});
 
         const roaring = zsimd.roaring;
@@ -1819,5 +2260,27 @@ pub fn main(init: std.process.Init) !void {
         defer gpa.free(card_note);
         printRow("zsimd_roaring", "roaring_and_card", mixed_bytes, r_card_res, card_note);
         printRow("scalar_bitset", "scalar_and_card", mixed_bytes, s_card_res, "");
+    }
+
+    if ((!only_csv and !only_roaring) or only_deflate) {
+        std.debug.print("\n--- Pure Zig SIMD: DEFLATE / Zlib / Gzip (libdeflate-style) ---\n", .{});
+
+        const mixed_corpus = try buildDeflateMixed1Mb(gpa);
+
+        defer gpa.free(mixed_corpus);
+
+        try benchDeflateCorpus(gpa, io, "", mixed_corpus);
+
+        const can_path = try std.fmt.allocPrint(gpa, "{s}/canada.json", .{examples_dir});
+
+        defer gpa.free(can_path);
+
+        if (std.Io.Dir.cwd().readFileAlloc(io, can_path, gpa, .limited(32 * 1024 * 1024)) catch null) |can_buf| {
+            defer gpa.free(can_buf);
+
+            try benchDeflateCorpus(gpa, io, "_canada", can_buf);
+        }
+
+        std.debug.print("DEFLATE_ALL_PARITY_PASS=true\n", .{});
     }
 }
