@@ -1,0 +1,57 @@
+import type { RevReadInput, RevReadOutput } from "./model"
+
+export type Input = RevReadInput
+
+export type Output = RevReadOutput
+
+export default function readRevBits(in: Input): Output {
+    if (in.count.isZero) {
+        return { value: 0, bit_pos: in.bit_pos, read: 0 }
+    }
+
+    const avail_total = in.total_bits > in.bit_pos ? in.total_bits - in.bit_pos : 0
+
+    if (in.strict && avail_total < in.count) {
+        throw error.InvalidBitStream
+    }
+
+    const to_read = avail_total < in.count ? avail_total : in.count
+    const data_len = in.data.length
+
+    const res = loop({
+        done: 0,
+        pos: in.bit_pos,
+        val: 0
+    }, {
+        while: s => s.done < to_read,
+        next: s => {
+            const byte_from_end = s.pos >> 3
+            const bit_in_byte = s.pos & 7
+            const byte_idx = data_len - 1 - byte_from_end
+            const avail = 8 - bit_in_byte
+            const need = to_read - s.done
+            const take = avail < need ? avail : need
+            const shift = (avail - take) & 63
+            const one64: u64 = 1
+            const mask = (one64 << (take & 63)) - 1
+            const b: u64 = in.data[byte_idx]
+            const chunk = (b >> shift) & mask
+
+            s.val = (s.val << (take & 63)) | chunk
+            s.pos += take
+            s.done += take
+        },
+        return: s => s
+    })
+
+    const padded = match {
+        to_read < in.count => res.val << ((in.count - to_read) & 63),
+        _ => res.val
+    }
+
+    return {
+        value: padded,
+        bit_pos: res.pos,
+        read: to_read
+    }
+}

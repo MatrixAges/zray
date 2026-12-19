@@ -1538,12 +1538,26 @@ pub fn build(b: *std.Build) void {
     const standard_resources_mod = consolidate.addDirectoryTestModule(
         b,
         "tests/standard/resources",
-        &.{ "allocation", "bytes", "crypto", "json", "math", "string", "time", "zlib/compress", "zlib/decompress" },
+        &.{ "allocation", "bytes", "crypto", "math", "string", "time" },
         target,
         optimize,
         &.{
             .{ .name = "standard", .module = compiler.module("standard") },
             .{ .name = "string", .module = compiler.module("generated_string") },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
+
+    const zlib_zx = @import("build/zlib_zx_impl.zig").create(b, compiler, target, optimize);
+
+    const zlib_resources_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/standard/resources",
+        &.{ "zlib/compress", "zlib/decompress" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "zlib_zx", .module = zlib_zx },
             .{ .name = "allocation_testing", .module = allocation_testing },
         },
     );
@@ -1566,6 +1580,7 @@ pub fn build(b: *std.Build) void {
     path_resources_step.dependOn(&b.addRunArtifact(path_resources_tests).step);
     standard_step.dependOn(path_resources_step);
     standard_step.dependOn(consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod));
+    standard_step.dependOn(consolidate.addTestRun(b, "zlib-resources", optimize, zlib_resources_mod));
 
     const url_zx = @import("build/url_zx_impl.zig").create(b, compiler, target, optimize);
 

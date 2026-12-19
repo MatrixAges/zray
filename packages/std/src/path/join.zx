@@ -1,0 +1,107 @@
+import encoding from "std:encoding"
+import os from "std:os"
+
+import normalizeBytes from "./normalize_bytes"
+
+export type Input = string[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const windows = os.platform() == "win32"
+    const sep: u8 = windows ? 92 : '/'
+    const stats = measureCombined(in, windows)
+
+    if (stats.total.isZero) {
+        return "."
+    }
+
+    const buf: u8[] = Array.withCapacity(stats.total)
+
+    const combined = loop({ index: 0, wrote: false, out: buf }, {
+        while: s => s.index < in.length,
+        next: s => {
+            const raw = in[s.index].bytes
+
+            if (raw.isNotEmpty) {
+                if (s.wrote) {
+                    s.out = s.out.appendAssumeCapacity(sep)
+                }
+
+                s.out = s.out.appendSliceAssumeCapacity(raw)
+                s.wrote = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    const skip_leading = windows && !stats.allow_unc
+
+    const start = match {
+        skip_leading => loop({ index: 0 }, {
+            while: s =>
+                s.index + 1 < combined.length && hasDoubleLeadingSep(combined, s.index),
+            next: s => {
+                s.index += 1
+            },
+            return: s => s.index
+        }),
+        _ => 0
+    }
+
+    return encoding.trustValidatedUtf8Slice(
+        normalizeBytes(
+            {
+                windows,
+                bytes: combined.slice(start, combined.length)
+            }
+        )
+    )
+}
+
+function measureCombined(paths: string[], windows: bool): {
+    total: u64,
+    allow_unc: bool
+} {
+    return loop({ index: 0, total: 0, allow_unc: false }, {
+        while: s => s.index < paths.length,
+        next: s => {
+            const raw = paths[s.index].bytes
+
+            if (raw.isNotEmpty) {
+                if (s.total.isPositive) {
+                    s.total += 1
+                } else {
+                    s.allow_unc = windows && isUncStart(raw)
+                }
+
+                s.total += raw.length
+            }
+
+            s.index += 1
+        },
+        return: s => {
+            return { total: s.total, allow_unc: s.allow_unc }
+        }
+    })
+}
+
+function isSeparator(byte: u8, windows: bool): bool {
+    return byte == '/' || (windows && byte == 92)
+}
+
+function isUncStart(raw: u8[]): bool {
+    if (raw.length <= 2) {
+        return false
+    }
+
+    const first_two = isSeparator(raw[0], true) && isSeparator(raw[1], true)
+
+    return first_two && !isSeparator(raw[2], true)
+}
+
+function hasDoubleLeadingSep(raw: u8[], index: u64): bool {
+    return isSeparator(raw[index], true) && isSeparator(raw[index + 1], true)
+}

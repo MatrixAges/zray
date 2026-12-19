@@ -1,0 +1,165 @@
+import { root } from "./syntax"
+
+import type { BytesQuery, RootInfo, Span } from "./model"
+
+export type Input = BytesQuery
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.isEmpty) {
+        return ".".bytes
+    }
+
+    const windows = in.windows
+    const prefix = root(in)
+    const parts = collectSegments(raw, prefix, windows)
+    const sep: u8 = windows ? 92 : '/'
+    const is_unc = prefix.server.isNotEmpty
+    const needs_dot = parts.isEmpty && !prefix.absolute
+
+    const prefix_len = match {
+        is_unc => 2 + prefix.server.length + 1 + prefix.share.length + 1,
+        _ => prefix.device_end + (prefix.absolute ? 1 : 0)
+    }
+
+    const parts_len = loop({ index: 0, total: 0 }, {
+        while: s => s.index < parts.length,
+        next: s => {
+            const span = parts[s.index]
+
+            if (s.index.isPositive) {
+                s.total += 1
+            }
+
+            s.total += span.end - span.start
+            s.index += 1
+        },
+        return: s => s.total
+    })
+
+    const dot_len: u64 = needs_dot ? 1 : 0
+    const body_len = prefix_len + dot_len + parts_len
+    const input_ends_sep = isSeparator(raw[raw.length - 1], windows)
+
+    const last_written_sep = match {
+        parts.isNotEmpty => false,
+        needs_dot => false,
+        is_unc => true,
+        _ => prefix.absolute
+    }
+
+    const add_trailing = input_ends_sep && !last_written_sep
+    const total = body_len + (add_trailing ? 1 : 0)
+    const buf: u8[] = Array.withCapacity(total)
+    const with_prefix = writePrefix(buf, { raw, prefix }, sep)
+    const with_dot = needs_dot ? with_prefix.appendAssumeCapacity('.') : with_prefix
+
+    const with_parts = loop({ index: 0, out: with_dot }, {
+        while: s => s.index < parts.length,
+        next: s => {
+            const span = parts[s.index]
+
+            if (s.index.isPositive) {
+                s.out = s.out.appendAssumeCapacity(sep)
+            }
+
+            s.out = s.out.appendSliceAssumeCapacity(raw.slice(span.start, span.end))
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    return add_trailing ? with_parts.appendAssumeCapacity(sep) : with_parts
+}
+
+function collectSegments(raw: u8[], prefix: RootInfo, windows: bool): Span[] {
+    const empty: Span[] = []
+    const start = prefix.end
+    const absolute = prefix.absolute
+
+    return loop({ begin: start, index: start, parts: empty }, {
+        while: s => s.index <= raw.length,
+        next: s => {
+            const at_end = s.index == raw.length
+            const boundary = at_end || isSeparator(raw[s.index], windows)
+
+            if (boundary) {
+                const seg_start = s.begin
+                const seg_end = s.index
+                const seg_len = seg_end - seg_start
+
+                s.begin = s.index + 1
+
+                if (seg_len.isPositive && !isDot(raw, seg_start, seg_end)) {
+                    if (isDotDot(raw, seg_start, seg_end)) {
+                        const count = s.parts.length
+                        const can_pop =
+                            count.isPositive && !spanIsDotDot(raw, s.parts[count - 1])
+
+                        if (can_pop) {
+                            s.parts = s.parts.slice(0, count - 1)
+                        } else if (!absolute) {
+                            s.parts = s.parts.push(
+                                {
+                                    start: seg_start,
+                                    end: seg_end
+                                }
+                            ).value
+                        }
+                    } else {
+                        s.parts = s.parts.push(
+                            {
+                                start: seg_start,
+                                end: seg_end
+                            }
+                        ).value
+                    }
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.parts
+    })
+}
+
+function writePrefix(buf: u8[], source: { raw: u8[], prefix: RootInfo }, sep: u8): u8[] {
+    const prefix = source.prefix
+
+    if (prefix.server.isNotEmpty) {
+        const b1 = buf.appendAssumeCapacity(92)
+        const b2 = b1.appendAssumeCapacity(92)
+        const b3 = b2.appendSliceAssumeCapacity(prefix.server)
+        const b4 = b3.appendAssumeCapacity(92)
+        const b5 = b4.appendSliceAssumeCapacity(prefix.share)
+
+        return b5.appendAssumeCapacity(92)
+    }
+
+    const with_device =
+        buf.appendSliceAssumeCapacity(source.raw.slice(0, prefix.device_end))
+
+    return prefix.absolute ? with_device.appendAssumeCapacity(sep) : with_device
+}
+
+function isSeparator(byte: u8, windows: bool): bool {
+    return byte == '/' || (windows && byte == 92)
+}
+
+function isDot(raw: u8[], start: u64, end: u64): bool {
+    return end - start == 1 && raw[start] == '.'
+}
+
+function isDotDot(raw: u8[], start: u64, end: u64): bool {
+    const len_two = end - start == 2
+    const dots = len_two && raw[start] == '.'
+
+    return dots && raw[start + 1] == '.'
+}
+
+function spanIsDotDot(raw: u8[], span: Span): bool {
+    return isDotDot(raw, span.start, span.end)
+}

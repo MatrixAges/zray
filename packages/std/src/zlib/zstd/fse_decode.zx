@@ -1,0 +1,134 @@
+import buildFseTable from "./fse_build"
+import readFwdBits from "./fwd_bits"
+
+import type {
+    ExtraCountBitInput,
+    FseDecodeInput,
+    FseDecodeOutput,
+    FwdBitOutput
+} from "./model"
+
+export type Input = FseDecodeInput
+
+export type Output = FseDecodeOutput
+
+export default function decodeFseTable(in: Input): Output {
+    const data = in.data
+
+    if (in.offset >= data.length) {
+        throw error.EndOfStream
+    }
+
+    const sub = data.slice(in.offset, data.length)
+
+    const hdr = readFwdBits({ data: sub, bit_pos: 0, count: 4 })
+    const accuracy_log_biased = hdr.value
+
+    if (accuracy_log_biased + 5 > in.max_accuracy_log) {
+        throw error.MalformedAccuracyLog
+    }
+
+    const accuracy_log = accuracy_log_biased + 5
+    const one64: u64 = 1
+    const total_prob = one64 << (accuracy_log & 63)
+    const zero16: u16 = 0
+
+    const decoded = loop({
+        bit_pos: hdr.bit_pos,
+        accum: 0,
+        count: 0,
+        in_zeros: false,
+        zeros_left: 0,
+        values: Array.filled(256, zero16)
+    }, {
+        while: s => (s.in_zeros || s.accum < total_prob) && s.count < 256,
+        next: s => {
+            if (s.zeros_left.isNotZero) {
+                s.values[s.count] = 1
+                s.count += 1
+                s.zeros_left -= 1
+            } else if (s.in_zeros) {
+                const rep = readFwdBits({
+                    data: sub,
+                    bit_pos: s.bit_pos,
+                    count: 2
+                })
+
+                s.bit_pos = rep.bit_pos
+
+                if (rep.value + s.count > 256) {
+                    s.count = 257
+                    s.in_zeros = false
+                } else {
+                    s.zeros_left = rep.value
+                    s.in_zeros = rep.value == 3
+                }
+            } else {
+                const rem = total_prob - s.accum + 1
+                const max_bits = (63 - rem.leadingZeros) + 1
+                const sm = readFwdBits({
+                    data: sub,
+                    bit_pos: s.bit_pos,
+                    count: max_bits - 1
+                })
+                const cutoff = (one64 << (max_bits & 63)) - 1 - rem
+
+                const val_res = match {
+                    sm.value < cutoff => sm,
+                    _ => readExtraCountBit({
+                        sub,
+                        bit_pos: sm.bit_pos,
+                        small: sm.value,
+                        max_bits,
+                        cutoff,
+                        one64
+                    })
+                }
+
+                const value = val_res.value
+
+                s.accum += value.isNotZero ? value - 1 : 1
+                s.values[s.count] = value.tryU16.orZero
+                s.count += 1
+                s.bit_pos = val_res.bit_pos
+                s.in_zeros = value == 1
+            }
+        },
+        return: s => s
+    })
+
+    const bytes_used = (decoded.bit_pos + 7) >> 3
+
+    if (decoded.count < 2 || decoded.accum != total_prob) {
+        throw error.MalformedFseTable
+    }
+
+    if (decoded.count > in.max_symbol_count) {
+        throw error.MalformedFseTable
+    }
+
+    const table = buildFseTable({
+        values: decoded.values.slice(0, decoded.count),
+        accuracy_log
+    })
+
+    return {
+        table,
+        next_offset: in.offset + bytes_used
+    }
+}
+
+function readExtraCountBit(req: ExtraCountBitInput): FwdBitOutput {
+    const extra = readFwdBits({
+        data: req.sub,
+        bit_pos: req.bit_pos,
+        count: 1
+    })
+
+    const shift = (req.max_bits - 1) & 63
+    const combined = req.small + (extra.value << shift)
+    const threshold = req.one64 << shift
+    const resolved = combined < threshold ? combined : combined - req.cutoff
+
+    return { value: resolved, bit_pos: extra.bit_pos }
+}

@@ -1,0 +1,353 @@
+import appendRemainingLiterals from "./append_seq_literals"
+import initRevBits from "./init_rev_bits"
+import parseSequenceCount from "./parse_seq_count"
+import readRevBits from "./read_rev_bits"
+import resolveOffset from "./resolve_seq_offset"
+import selectTable from "./select_seq_table"
+import {
+    ll_base,
+    ll_default_values,
+    ll_extra,
+    ml_base,
+    ml_default_values,
+    ml_extra,
+    of_default_values
+} from "./tables.const"
+
+import type {
+    DecodeSequencesInput,
+    DecodeSequencesOutput
+} from "./model"
+
+export type Input = DecodeSequencesInput
+
+export type Output = DecodeSequencesOutput
+
+export default function decodeSequences(in: Input): Output {
+    const data = in.data
+    const end = in.end
+
+    if (in.offset >= end) {
+        throw error.MalformedCompressedBlock
+    }
+
+    const hdr = parseSequenceCount({ data, off: in.offset, end })
+
+    if (hdr.count.isZero) {
+        if (hdr.next_offset != end) {
+            throw error.MalformedCompressedBlock
+        }
+
+        const out = appendRemainingLiterals({
+            out: in.out,
+            literals: in.literals,
+            lit_pos: 0,
+            max_output_length: in.max_output_length
+        })
+
+        return {
+            out,
+            has_ll: in.has_ll,
+            has_of: in.has_of,
+            has_ml: in.has_ml,
+            ll_table: in.ll_table,
+            of_table: in.of_table,
+            ml_table: in.ml_table,
+            rep0: in.rep0,
+            rep1: in.rep1,
+            rep2: in.rep2
+        }
+    }
+
+    if (hdr.next_offset >= end) {
+        throw error.MalformedCompressedBlock
+    }
+
+    const modes = data[hdr.next_offset]
+
+    if ((modes & 3).isNotZero) {
+        throw error.ReservedBitSet
+    }
+
+    const ll_mode = (modes >> 6) & 3
+    const of_mode = (modes >> 4) & 3
+    const ml_mode = (modes >> 2) & 3
+    const tables_start = hdr.next_offset + 1
+
+    const ll_res = selectTable({
+        data,
+        offset: tables_start,
+        end,
+        mode: ll_mode,
+        has_prev: in.has_ll,
+        prev: in.ll_table,
+        default_values: ll_default_values,
+        default_log: 6,
+        max_symbols: 36,
+        max_log: 9
+    })
+
+    const of_res = selectTable({
+        data,
+        offset: ll_res.next_offset,
+        end,
+        mode: of_mode,
+        has_prev: in.has_of,
+        prev: in.of_table,
+        default_values: of_default_values,
+        default_log: 5,
+        max_symbols: 32,
+        max_log: 8
+    })
+
+    const ml_res = selectTable({
+        data,
+        offset: of_res.next_offset,
+        end,
+        mode: ml_mode,
+        has_prev: in.has_ml,
+        prev: in.ml_table,
+        default_values: ml_default_values,
+        default_log: 6,
+        max_symbols: 53,
+        max_log: 9
+    })
+
+    const ll_table = ll_res.table
+    const of_table = of_res.table
+    const ml_table = ml_res.table
+
+    const bitstream = data.slice(ml_res.next_offset, end)
+    const rev = initRevBits(bitstream)
+
+    const init_ll = readRevBits({
+        data: rev.data,
+        bit_pos: rev.bit_pos,
+        total_bits: rev.total_bits,
+        count: ll_table.accuracy_log,
+        strict: true
+    })
+
+    const init_of = readRevBits({
+        data: rev.data,
+        bit_pos: init_ll.bit_pos,
+        total_bits: rev.total_bits,
+        count: of_table.accuracy_log,
+        strict: true
+    })
+
+    const init_ml = readRevBits({
+        data: rev.data,
+        bit_pos: init_of.bit_pos,
+        total_bits: rev.total_bits,
+        count: ml_table.accuracy_log,
+        strict: true
+    })
+
+    const one64: u64 = 1
+
+    const exec = loop({
+        i: 0,
+        bit_pos: init_ml.bit_pos,
+        ll_state: init_ll.value,
+        of_state: init_of.value,
+        ml_state: init_ml.value,
+        lit_pos: 0,
+        rep0: in.rep0,
+        rep1: in.rep1,
+        rep2: in.rep2,
+        out: in.out,
+        err: 0
+    }, {
+        while: s => s.err.isZero && s.i < hdr.count,
+        next: s => {
+            const of_code: u64 = of_table.symbols[s.of_state]
+            const ml_code: u64 = ml_table.symbols[s.ml_state]
+            const ll_code: u64 = ll_table.symbols[s.ll_state]
+            const bad_codes = of_code > 31 || ml_code > 52 || ll_code > 35
+
+            if (bad_codes) {
+                s.err = 1
+            } else {
+                const of_r = readRevBits({
+                    data: rev.data,
+                    bit_pos: s.bit_pos,
+                    total_bits: rev.total_bits,
+                    count: of_code,
+                    strict: true
+                })
+                const offset_val = (one64 << (of_code & 63)) + of_r.value
+
+                const ml_extra_bits: u64 = ml_extra[ml_code]
+                const ml_r = readRevBits({
+                    data: rev.data,
+                    bit_pos: of_r.bit_pos,
+                    total_bits: rev.total_bits,
+                    count: ml_extra_bits,
+                    strict: true
+                })
+                const ml_b: u64 = ml_base[ml_code]
+                const match_len = ml_b + ml_r.value
+
+                const ll_extra_bits: u64 = ll_extra[ll_code]
+                const ll_r = readRevBits({
+                    data: rev.data,
+                    bit_pos: ml_r.bit_pos,
+                    total_bits: rev.total_bits,
+                    count: ll_extra_bits,
+                    strict: true
+                })
+                const ll_b: u64 = ll_base[ll_code]
+                const lit_len = ll_b + ll_r.value
+
+                s.bit_pos = ll_r.bit_pos
+
+                const resolved = resolveOffset({
+                    offset_val,
+                    lit_len,
+                    rep0: s.rep0,
+                    rep1: s.rep1,
+                    rep2: s.rep2
+                })
+
+                s.rep0 = resolved.rep0
+                s.rep1 = resolved.rep1
+                s.rep2 = resolved.rep2
+
+                if (lit_len > in.literals.length - s.lit_pos) {
+                    s.err = 1
+                } else if (lit_len + match_len > in.max_output_length - s.out.length) {
+                    s.err = 2
+                } else {
+                    const lit_end = s.lit_pos + lit_len
+
+                    if (lit_len.isNotZero) {
+                        s.out = appendBytesBounded(
+                            s.out,
+                            in.literals.slice(s.lit_pos, lit_end),
+                            in.max_output_length
+                        )
+                    }
+
+                    s.lit_pos = lit_end
+
+                    const offset = resolved.offset
+                    const bad_off =
+                        offset.isZero || offset > s.out.length || offset > in.window_size
+
+                    if (bad_off) {
+                        s.err = 1
+                    } else {
+                        s.out = copyMatch({
+                            out: s.out,
+                            offset,
+                            len: match_len,
+                            max_out: in.max_output_length
+                        })
+                        s.i += 1
+                    }
+                }
+            }
+
+            if (s.err.isZero && s.i < hdr.count) {
+                const ll_nb: u64 = ll_table.bits[s.ll_state]
+                const ll_base_s: u64 = ll_table.baselines[s.ll_state]
+                const next_ll = readRevBits({
+                    data: rev.data,
+                    bit_pos: s.bit_pos,
+                    total_bits: rev.total_bits,
+                    count: ll_nb,
+                    strict: true
+                })
+
+                const ml_nb: u64 = ml_table.bits[s.ml_state]
+                const ml_base_s: u64 = ml_table.baselines[s.ml_state]
+                const next_ml = readRevBits({
+                    data: rev.data,
+                    bit_pos: next_ll.bit_pos,
+                    total_bits: rev.total_bits,
+                    count: ml_nb,
+                    strict: true
+                })
+
+                const of_nb: u64 = of_table.bits[s.of_state]
+                const of_base_s: u64 = of_table.baselines[s.of_state]
+                const next_of = readRevBits({
+                    data: rev.data,
+                    bit_pos: next_ml.bit_pos,
+                    total_bits: rev.total_bits,
+                    count: of_nb,
+                    strict: true
+                })
+
+                s.ll_state = ll_base_s + next_ll.value
+                s.ml_state = ml_base_s + next_ml.value
+                s.of_state = of_base_s + next_of.value
+                s.bit_pos = next_of.bit_pos
+            }
+        },
+        return: s => s
+    })
+
+    if (exec.err == 1) {
+        throw error.MalformedSequence
+    }
+
+    if (exec.err == 2) {
+        throw error.OutputTooLarge
+    }
+
+    if (exec.bit_pos != rev.total_bits) {
+        throw error.InvalidBitStream
+    }
+
+    const final_out = appendRemainingLiterals({
+        out: exec.out,
+        literals: in.literals,
+        lit_pos: exec.lit_pos,
+        max_output_length: in.max_output_length
+    })
+
+    return {
+        out: final_out,
+        has_ll: true,
+        has_of: true,
+        has_ml: true,
+        ll_table,
+        of_table,
+        ml_table,
+        rep0: exec.rep0,
+        rep1: exec.rep1,
+        rep2: exec.rep2
+    }
+}
+
+function appendBytesBounded(out: u8[], chunk: u8[], max_out: u64): u8[] {
+    const needed = out.length + chunk.length
+    const grown: u8[] = Array.withCapacity(needed <= max_out ? needed : max_out)
+
+    return grown.appendSliceAssumeCapacity(out).appendSliceAssumeCapacity(chunk)
+}
+
+function copyMatch(req: {
+    out: u8[],
+    offset: u64,
+    len: u64,
+    max_out: u64
+}): u8[] {
+    const needed = req.out.length + req.len
+    const target_cap = needed <= req.max_out ? needed : req.max_out
+    const buf: u8[] = Array.withCapacity(target_cap)
+    const start = buf.appendSliceAssumeCapacity(req.out)
+
+    return loop({ k: 0, out: start }, {
+        while: m => m.k < req.len,
+        next: m => {
+            const b = m.out[m.out.length - req.offset]
+
+            m.out = m.out.appendAssumeCapacity(b)
+            m.k += 1
+        },
+        return: m => m.out
+    })
+}

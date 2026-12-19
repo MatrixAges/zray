@@ -6,7 +6,6 @@ const archive = @import("zig_archive");
 const abi = @import("cli_abi").native.@"zig:toolchain_host";
 const layouts = @import("cli_abi").layouts.@"zig:toolchain_host";
 const locked = source.toolchain_locked_cache;
-const Lease = std.meta.Child(@FieldType(locked.zx_pending, "store_0"));
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 pub const constants = source.cli_constants.@"zx.constants";
 pub const Paths = struct { root: []const u8, executable: []const u8, library: []const u8, standard: []const u8 };
@@ -70,13 +69,6 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     };
 }
 
-const StoreHost = struct {
-    store_0: *Lease,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-    }
-};
-
 fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInput) anyerror!abi.Status {
     const cwd: std.Io.Dir = .cwd();
 
@@ -88,18 +80,13 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
 
     try lock.lock(io, .exclusive);
 
-    const empty_lease_value: @import("zx").facade.DerefOne(Lease) = .{ .path = "" };
-    const empty_lease: Lease = if (comptime @typeInfo(Lease) == .pointer) &empty_lease_value else empty_lease_value;
-    var lease: Lease = empty_lease;
-    var host: StoreHost = .{ .store_0 = &lease };
-
-    defer if (lease.path.len != 0) {
-        cwd.deleteTree(io, lease.path) catch {};
-    };
-
     const request = try source.cli_exports.initial_toolchain_locked_cache(allocator, &input);
-    // Commit the staging lease before archive work can fail.
-    const first = try locked.executeIn(allocator, request, &host, io);
+    const first = try locked.executeIn(allocator, request, io);
+    var lease: []const u8 = if (first.phase == .ClearStaging) first.cache.paths.staging else "";
+
+    defer if (lease.len != 0) {
+        cwd.deleteTree(io, lease) catch {};
+    };
 
     const status = (try source.toolchain_ops.executeIn(allocator, .{
         .op = .FinishLocked,
@@ -108,7 +95,7 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
         .finish_locked = first,
     }, io)).finish_locked.?;
 
-    if (status == .Ready) lease = empty_lease;
+    if (status == .Ready) lease = "";
 
     return status;
 }

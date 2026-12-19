@@ -1,0 +1,45 @@
+import type { BytesQuery, Span } from "../model"
+
+export type Input = BytesQuery
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const windows = in.windows
+    const start: u64 = windows && hasDrivePrefix(raw) ? 2 : 0
+
+    const end = loop({ index: raw.length }, {
+        while: s => s.index > start && isSeparator(raw[s.index - 1], windows),
+        next: s => {
+            s.index -= 1
+        },
+        return: s => s.index
+    })
+
+    const begin = loop({ index: end }, {
+        while: s => s.index > start && !isSeparator(raw[s.index - 1], windows),
+        next: s => {
+            s.index -= 1
+        },
+        return: s => s.index
+    })
+
+    return { start: begin, end }
+}
+
+function isSeparator(byte: u8, windows: bool): bool {
+    return byte == '/' || (windows && byte == 92)
+}
+
+function hasDrivePrefix(raw: u8[]): bool {
+    if (raw.length < 2 || raw[1] != ':') {
+        return false
+    }
+
+    const ch = raw[0]
+    const upper = ch >= 'A' && ch <= 'Z'
+    const lower = ch >= 'a' && ch <= 'z'
+
+    return upper || lower
+}

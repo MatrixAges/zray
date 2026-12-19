@@ -1,0 +1,313 @@
+import {
+    case_ignorable_first,
+    case_ignorable_last,
+    cased_first,
+    cased_last,
+    final_sigma_codes,
+    final_sigma_lower,
+    mapping_codes,
+    mapping_lower0,
+    mapping_lower1
+} from "./unicode"
+
+import type { ByteEqualInput, CursorState, DecodeResult, StepResult } from "./model"
+
+export type Input = ByteEqualInput
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const left = in.left
+    const right = in.right
+
+    const init_a: CursorState = {
+        offset: 0,
+        pending: 0,
+        has_pending: false,
+        preceded: false
+    }
+
+    const init_b: CursorState = {
+        offset: 0,
+        pending: 0,
+        has_pending: false,
+        preceded: false
+    }
+
+    return loop({
+        a: init_a,
+        b: init_b,
+        finished: false,
+        equal: true
+    }, {
+        while: s => !s.finished,
+        next: s => {
+            const x = nextCode(left, s.a)
+            const y = nextCode(right, s.b)
+
+            s.a = x.state
+            s.b = y.state
+
+            if (x.done || y.done) {
+                s.equal = x.done == y.done
+                s.finished = true
+            } else {
+                const slash_x = x.code == 47 || x.code == 92
+                const slash_y = y.code == 47 || y.code == 92
+
+                if (slash_x && slash_y) {
+                    s.equal = true
+                } else if (x.code != y.code) {
+                    s.equal = false
+                    s.finished = true
+                }
+            }
+        },
+        return: s => s.equal
+    })
+}
+
+function nextCode(bytes: u8[], state: CursorState): StepResult {
+    if (state.has_pending) {
+        return {
+            code: state.pending,
+            done: false,
+            state: {
+                offset: state.offset,
+                pending: 0,
+                has_pending: false,
+                preceded: state.preceded
+            }
+        }
+    }
+
+    const decoded = readCode(bytes, state.offset)
+
+    if (decoded.done) {
+        return { code: 0, done: true, state }
+    }
+
+    const code = decoded.code
+    const prev_preceded = state.preceded
+    const ignorable = containsRange(case_ignorable_first, case_ignorable_last, code)
+
+    const next_preceded = match {
+        ignorable => state.preceded,
+        _ => containsRange(cased_first, cased_last, code)
+    }
+
+    const base_state: CursorState = {
+        offset: decoded.next,
+        pending: 0,
+        has_pending: false,
+        preceded: next_preceded
+    }
+
+    const sigma_idx = findFinalSigma(code)
+
+    if (sigma_idx < final_sigma_codes.length) {
+        const after_cased = isFollowedByCased(bytes, decoded.next)
+
+        if (prev_preceded && !after_cased) {
+            return {
+                code: final_sigma_lower[sigma_idx],
+                done: false,
+                state: base_state
+            }
+        }
+    }
+
+    const map_idx = findMapping(code)
+
+    if (map_idx < mapping_codes.length) {
+        const second = mapping_lower1[map_idx]
+
+        return {
+            code: mapping_lower0[map_idx],
+            done: false,
+            state: {
+                offset: decoded.next,
+                pending: second,
+                has_pending: second.isNotZero,
+                preceded: next_preceded
+            }
+        }
+    }
+
+    return { code, done: false, state: base_state }
+}
+
+function readCode(bytes: u8[], offset: u64): DecodeResult {
+    if (offset >= bytes.length) {
+        return { code: 0, next: offset, done: true }
+    }
+
+    const b0: u32 = bytes[offset]
+
+    if (b0 < 0x80) {
+        return { code: b0, next: offset + 1, done: false }
+    }
+
+    const remaining = bytes.length - offset
+    const invalid_byte = 0x110000 + b0
+
+    const is_two = (b0 & 0xe0) == 0xc0
+
+    if (is_two) {
+        if (remaining < 2 || b0 < 0xc2) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        const b1: u32 = bytes[offset + 1]
+
+        if ((b1 & 0xc0) != 0x80) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        const code = ((b0 & 0x1f) << 6) | (b1 & 0x3f)
+
+        return { code, next: offset + 2, done: false }
+    }
+
+    const is_three = (b0 & 0xf0) == 0xe0
+
+    if (is_three) {
+        if (remaining < 3) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        const b1: u32 = bytes[offset + 1]
+        const b2: u32 = bytes[offset + 2]
+        const cont_ok = (b1 & 0xc0) == 0x80 && (b2 & 0xc0) == 0x80
+
+        if (!cont_ok) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        const code = ((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f)
+        const surrogate = code >= 0xd800 && code <= 0xdfff
+
+        if (code < 0x800 || surrogate) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        return { code, next: offset + 3, done: false }
+    }
+
+    const is_four = (b0 & 0xf8) == 0xf0
+
+    if (is_four) {
+        if (remaining < 4 || b0 > 0xf4) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        const b1: u32 = bytes[offset + 1]
+        const b2: u32 = bytes[offset + 2]
+        const b3: u32 = bytes[offset + 3]
+        const cont12 = (b1 & 0xc0) == 0x80 && (b2 & 0xc0) == 0x80
+        const cont3 = (b3 & 0xc0) == 0x80
+
+        if (!cont12 || !cont3) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        const hi = ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12)
+        const lo = ((b2 & 0x3f) << 6) | (b3 & 0x3f)
+        const code = hi | lo
+        const out_of_range = code < 0x10000 || code > 0x10ffff
+
+        if (out_of_range) {
+            return { code: invalid_byte, next: offset + 1, done: false }
+        }
+
+        return { code, next: offset + 4, done: false }
+    }
+
+    return { code: invalid_byte, next: offset + 1, done: false }
+}
+
+function isFollowedByCased(bytes: u8[], offset: u64): bool {
+    return loop({ pos: offset, decided: false, result: false }, {
+        while: s => !s.decided,
+        next: s => {
+            const decoded = readCode(bytes, s.pos)
+
+            if (decoded.done) {
+                s.decided = true
+                s.result = false
+            } else {
+                s.pos = decoded.next
+
+                if (
+                    !containsRange(
+                        case_ignorable_first,
+                        case_ignorable_last,
+                        decoded.code
+                    )
+                ) {
+                    s.decided = true
+                    s.result = containsRange(cased_first, cased_last, decoded.code)
+                }
+            }
+        },
+        return: s => s.result
+    })
+}
+
+function findFinalSigma(code: u32): u64 {
+    return loop({ index: 0, found: final_sigma_codes.length }, {
+        while: s =>
+            s.index < final_sigma_codes.length && s.found == final_sigma_codes.length,
+        next: s => {
+            if (final_sigma_codes[s.index] == code) {
+                s.found = s.index
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}
+
+function findMapping(code: u32): u64 {
+    return loop({
+        begin: 0,
+        end: mapping_codes.length,
+        found: mapping_codes.length
+    }, {
+        while: s => s.begin < s.end && s.found == mapping_codes.length,
+        next: s => {
+            const middle = s.begin + (s.end - s.begin) / 2
+            const entry = mapping_codes[middle]
+
+            if (code < entry) {
+                s.end = middle
+            } else if (code > entry) {
+                s.begin = middle + 1
+            } else {
+                s.found = middle
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function containsRange(firsts: u32[], lasts: u32[], code: u32): bool {
+    return loop({ begin: 0, end: firsts.length, hit: false }, {
+        while: s => s.begin < s.end && !s.hit,
+        next: s => {
+            const middle = s.begin + (s.end - s.begin) / 2
+            const first = firsts[middle]
+            const last = lasts[middle]
+
+            if (code < first) {
+                s.end = middle
+            } else if (code > last) {
+                s.begin = middle + 1
+            } else {
+                s.hit = true
+            }
+        },
+        return: s => s.hit
+    })
+}

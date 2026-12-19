@@ -1,0 +1,85 @@
+import type { OffsetResult } from "./model"
+
+export type Input = {
+    offset_val: u64,
+    lit_len: u64,
+    rep0: u64,
+    rep1: u64,
+    rep2: u64
+}
+
+export type Output = OffsetResult
+
+export default function resolveSeqOffset(in: Input): Output {
+    const req = in
+    const ov = req.offset_val
+
+    if (ov > 3) {
+        const off = ov - 3
+
+        return {
+            offset: off,
+            rep0: off,
+            rep1: req.rep0,
+            rep2: req.rep1
+        }
+    }
+
+    if (req.lit_len.isNotZero) {
+        if (ov == 1) {
+            return {
+                offset: req.rep0,
+                rep0: req.rep0,
+                rep1: req.rep1,
+                rep2: req.rep2
+            }
+        }
+
+        if (ov == 2) {
+            return {
+                offset: req.rep1,
+                rep0: req.rep1,
+                rep1: req.rep0,
+                rep2: req.rep2
+            }
+        }
+
+        return {
+            offset: req.rep2,
+            rep0: req.rep2,
+            rep1: req.rep0,
+            rep2: req.rep1
+        }
+    }
+
+    if (ov == 1) {
+        return {
+            offset: req.rep1,
+            rep0: req.rep1,
+            rep1: req.rep0,
+            rep2: req.rep2
+        }
+    }
+
+    if (ov == 2) {
+        return {
+            offset: req.rep2,
+            rep0: req.rep2,
+            rep1: req.rep0,
+            rep2: req.rep1
+        }
+    }
+
+    if (req.rep0 <= 1) {
+        throw error.MalformedSequence
+    }
+
+    const adj = req.rep0 - 1
+
+    return {
+        offset: adj,
+        rep0: adj,
+        rep1: req.rep0,
+        rep2: req.rep1
+    }
+}

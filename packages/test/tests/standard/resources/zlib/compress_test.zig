@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const zlib = @import("standard").zlib;
+const zlib = @import("zlib_zx");
 const Operation = enum { gzip, deflate, raw, gzip_with, deflate_with, raw_with };
 
 test "zlib gzip releases all compression allocations" {

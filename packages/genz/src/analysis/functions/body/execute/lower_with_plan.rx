@@ -1,0 +1,214 @@
+<Module>
+    <Type from="phase" as="Phase" />
+
+    <Args in={Phase.LowerWithPlan} out={Phase.Outcome} />
+
+    <Call
+        fn="@/analysis/bounds/prove"
+        in={{
+            expressions: $in.source.placement.expressions,
+            control: $in.source.transaction.control,
+            root: $in.source.transaction.block
+        }}
+    />
+
+    <Call
+        fn="error_request"
+        in={{
+            source: $in.source,
+            proven_bounds: $ctx.prove
+        }}
+    />
+
+    <Call fn="../../errors/query" />
+
+    <If on={$in.source.prototype_only}>
+        <Call
+            module="signature"
+            in={{
+                source: {
+                    ...$in.source.pick(
+                        "frame",
+                        "writer",
+                        "name",
+                        "input_id",
+                        "output_id",
+                        "store_count",
+                        "exported",
+                        "inlined",
+                        "io",
+                        "process",
+                        "public_value",
+                        "thread"
+                    ),
+                    value: $in.value,
+                    borrow_input: $in.borrow_input,
+                    tasks: $in.source.placement.tasks || $in.source.parallel,
+                    abi_state: false,
+                    state_active: null
+                },
+                errors: $ctx.query
+            }}
+        />
+
+        <Call
+            fn="function_result"
+            in={[
+                $ctx.signature,
+                null
+            ]}
+        />
+
+        <Return
+            value={{
+                result: $ctx.function_result
+            }}
+        />
+    </If>
+
+    <Call
+        fn="placement_request"
+        in={{
+            source: $in.source,
+            state_active: $in.state_active,
+            abi_state: $in.abi_state
+        }}
+    />
+
+    <Call module="placement" />
+
+    <Call
+        module="../../context/prepare"
+        in={{
+            errors: $ctx.query,
+            count: $in.source.names_count,
+            used_count: $in.source.used_count,
+            read_count: $in.source.read_count
+        }}
+    />
+
+    <Call
+        fn="resolve_tx_plan"
+        in={{
+            plan: $in.tx_plan,
+            dispatch: null,
+            names: $ctx.prepare.names
+        }}
+    />
+
+    <If on={$in.source.transaction.count.isZero}>
+        <Return
+            value={{
+                state: {
+                    stage: Phase.Stage.Contracts,
+                    value: $in.value,
+                    abi_state: $in.abi_state,
+                    state_active: $in.state_active,
+                    borrow_input: $in.borrow_input,
+                    errors: $ctx.query,
+                    stmt: null,
+                    effects: {
+                        uses_context: false,
+                        uses_parallel: false,
+                        uses_io: false
+                    },
+                    statements: 0,
+                    contract_index: 0,
+                    contract_spans: [],
+                    guards: 0,
+                    prelude: 0,
+                    fmv: null,
+                    tx_plan: $ctx.resolve_tx_plan
+                },
+                prepare: {
+                    placement: $ctx.placement,
+                    proven_bounds: $ctx.prove,
+                    allows_allocation: $ctx.prepare.allows_allocation,
+                    names: $ctx.prepare.names,
+                    used_fill: $ctx.prepare.used_fill,
+                    read_fill: $ctx.prepare.read_fill,
+                    borrow_input: $in.borrow_input,
+                    txn_sym: $ctx.resolve_tx_plan.txn_sym
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.placement.sites.isEmpty && $ctx.placement.iterations.isEmpty}>
+        <Call fn="@/analysis/fmv/recognize" in={$in.source} />
+
+        <If on={$ctx.recognize.isNotNull}>
+            <Return
+                value={{
+                    state: {
+                        stage: Phase.Stage.Statements,
+                        value: $in.value,
+                        abi_state: $in.abi_state,
+                        state_active: $in.state_active,
+                        borrow_input: $in.borrow_input,
+                        errors: $ctx.query,
+                        stmt: null,
+                        effects: {
+                            uses_context: false,
+                            uses_parallel: false,
+                            uses_io: false
+                        },
+                        statements: 0,
+                        contract_index: 0,
+                        contract_spans: [],
+                        guards: 0,
+                        prelude: 0,
+                        fmv: $ctx.recognize,
+                        tx_plan: $ctx.resolve_tx_plan
+                    },
+                    prepare: {
+                        placement: $ctx.placement,
+                        proven_bounds: $ctx.prove,
+                        allows_allocation: $ctx.prepare.allows_allocation,
+                        names: $ctx.prepare.names,
+                        used_fill: $ctx.prepare.used_fill,
+                        read_fill: $ctx.prepare.read_fill,
+                        borrow_input: $in.borrow_input,
+                        txn_sym: $ctx.resolve_tx_plan.txn_sym
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            state: {
+                stage: Phase.Stage.Statements,
+                value: $in.value,
+                abi_state: $in.abi_state,
+                state_active: $in.state_active,
+                borrow_input: $in.borrow_input,
+                errors: $ctx.query,
+                stmt: null,
+                effects: {
+                    uses_context: false,
+                    uses_parallel: false,
+                    uses_io: false
+                },
+                statements: 0,
+                contract_index: 0,
+                contract_spans: [],
+                guards: 0,
+                prelude: 0,
+                fmv: null,
+                tx_plan: $ctx.resolve_tx_plan
+            },
+            prepare: {
+                placement: $ctx.placement,
+                proven_bounds: $ctx.prove,
+                allows_allocation: $ctx.prepare.allows_allocation,
+                names: $ctx.prepare.names,
+                used_fill: $ctx.prepare.used_fill,
+                read_fill: $ctx.prepare.read_fill,
+                borrow_input: $in.borrow_input,
+                txn_sym: $ctx.resolve_tx_plan.txn_sym
+            }
+        }}
+    />
+</Module>

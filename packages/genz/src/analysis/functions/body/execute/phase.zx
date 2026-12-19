@@ -1,12 +1,14 @@
+import type { StoreMode } from "core/function_table/complete"
 import type { Receipt, Request as Work } from "@/analysis/expressions/evaluate"
+import type { Plan as FmvPlan } from "@/analysis/fmv/model"
 import type { Effects } from "@/analysis/statements/emit/set_effects"
 import type {
     SelectionBinding,
     Outcome as StatementOutcome
 } from "@/analysis/statements/traversal/execute"
+import type { CommitApply } from "@/analysis/store/transaction"
 import type { Output as Placement } from "@/analysis/uniqueness/order"
 import type { Storage as LocalsStorage } from "@/analysis/value/locals"
-import type { Plan as FmvPlan } from "../../../fmv/model"
 import type { Published, Request as Prelude } from "../../prelude/model"
 import type { Output as ValueMode } from "../../value_mode/model"
 import type { Input as Body, Output } from "./model"
@@ -15,11 +17,40 @@ export type { Input as Body, StatementsSource } from "./model"
 
 export enum Stage {
     Prepare,
+    ResolveDispatch,
     Statements,
     Contracts,
     PredicateOpen,
     Prelude,
     PublishPrelude
+}
+
+export type DispatchRequest = {
+    cid: u32,
+    force_regular: bool
+}
+
+export type DispatchReply = {
+    module?: u8[],
+    fn_name: u8[],
+    fn_is_value: bool,
+    has_stores: bool
+}
+
+export type TransactionPlan = {
+    mode: StoreMode,
+    tx_op: u8,
+    dispatch_cid?: u32,
+    dispatch_force_regular: bool,
+    dispatch_module?: u8[],
+    dispatch_fn: u8[],
+    dispatch_has_payload: bool,
+    eff_has_stores: bool,
+    eff_uses_io: bool,
+    eff_uses_process: bool,
+    commit_apply?: CommitApply,
+    txn_sym?: u64,
+    atomic_slots: bool[]
 }
 
 export type PreludeState = Prelude.Omit(
@@ -46,7 +77,8 @@ export type Preparation = {
     names: string[],
     used_fill: bool,
     read_fill: u64,
-    borrow_input: bool
+    borrow_input: bool,
+    txn_sym?: u64
 }
 
 export type StatementsSync = {
@@ -74,7 +106,8 @@ export type State = {
     contract_spans: u64[],
     guards: u64,
     prelude: u64,
-    fmv?: FmvPlan
+    fmv?: FmvPlan,
+    tx_plan?: TransactionPlan
 }
 
 export type Reply = {
@@ -83,6 +116,7 @@ export type Reply = {
     stmt_sync?: StatementsSync,
     stmt_receipt?: Receipt,
     prelude?: PreludeState,
+    dispatch?: DispatchReply,
     references: u64[]
 }
 
@@ -101,7 +135,12 @@ export type Lower = {
     value: bool,
     state_active: bool,
     abi_state: bool,
-    borrow_input: bool
+    borrow_input: bool,
+    tx_plan?: TransactionPlan
+}
+
+export type LowerWithPlan = Lower.Omit("tx_plan") & {
+    tx_plan: TransactionPlan
 }
 
 export type Outcome = {
@@ -110,6 +149,7 @@ export type Outcome = {
     effects?: Effects,
     open_value?: ValueScope,
     prepare?: Preparation,
+    resolve_dispatch?: DispatchRequest,
     stmt_work?: StatementWork,
     stmt_binding?: SelectionBinding,
     open_predicate?: Predicate,

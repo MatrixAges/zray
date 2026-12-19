@@ -1,0 +1,256 @@
+import {
+    err_invalid_dynamic_block_header,
+    err_none,
+    err_oversubscribed_huffman_tree,
+    huffdec_end_of_block,
+    huffdec_exceptional,
+    huffdec_literal,
+    litlen_table_bits,
+    litlen_table_size,
+    offset_exceptional,
+    offset_table_bits,
+    offset_table_size,
+    precode_table_bits,
+    precode_table_size
+} from "./const"
+import fillHuffmanTable from "./huffman_fill"
+import { TreeKind } from "./model"
+import raise from "./raise"
+import { dist_base, dist_extra, len_base, len_extra } from "./tables.const"
+
+export type Input = {
+    kind: TreeKind,
+    lens: u8[],
+    table: u32[]
+}
+
+export type Output = u32[]
+
+export default function buildHuffmanTable(in: Input): Output {
+    const { kind, lens } = in
+
+    const missing_eob = lens.length <= 256 || lens[256].isZero
+
+    if (kind == TreeKind.Litlen && missing_eob) {
+        throw error.MissingEndOfBlockCode
+    }
+
+    const max_code_bits: u64 = kind == TreeKind.Precode ? 7 : 15
+
+    const table_bits: u64 = match kind {
+        TreeKind.Precode => precode_table_bits,
+        TreeKind.Litlen => litlen_table_bits,
+        _ => offset_table_bits
+    }
+
+    const table_size: u64 = match kind {
+        TreeKind.Precode => precode_table_size,
+        TreeKind.Litlen => litlen_table_size,
+        _ => offset_table_size
+    }
+
+    const root_size: u64 = 1 << (table_bits & 63)
+    const zero64: u64 = 0
+    const zero32: u32 = 0
+
+    const counted = loop({
+        idx: 0,
+        max_len: 0,
+        counts: Array.filled(16, zero64),
+        err: err_none
+    }, {
+        while: s => s.err == err_none && s.idx < lens.length,
+        next: s => {
+            const len: u64 = lens[s.idx]
+
+            if (len.isNotZero) {
+                if (len > max_code_bits) {
+                    s.err = err_invalid_dynamic_block_header
+                } else {
+                    s.counts[len] += 1
+
+                    if (len > s.max_len) {
+                        s.max_len = len
+                    }
+                }
+            }
+
+            s.idx += 1
+        }
+    })
+
+    if (counted.err != err_none) {
+        raise(counted.err)
+    }
+
+    const base_table: u32[] = match {
+        in.table.length >= table_size => in.table,
+        _ => Array.filled(table_size, zero32)
+    }
+
+    if (counted.max_len.isZero) {
+        if (kind != TreeKind.Dist) {
+            throw error.IncompleteHuffmanTree
+        }
+
+        const invalid_entry = offset_exceptional | 1
+
+        return loop({ idx: 0, table: base_table }, {
+            while: s => s.idx < root_size,
+            next: s => {
+                s.table[s.idx] = invalid_entry
+                s.idx += 1
+            },
+            return: s => s.table
+        })
+    }
+
+    const kraft = loop({
+        len: 1,
+        left: 1,
+        err: err_none
+    }, {
+        while: s => s.err == err_none && s.len <= max_code_bits,
+        next: s => {
+            const doubled = s.left << 1
+            const count = counted.counts[s.len]
+
+            if (count > doubled) {
+                s.err = err_oversubscribed_huffman_tree
+            } else {
+                s.left = doubled - count
+                s.len += 1
+            }
+        }
+    })
+
+    if (kraft.err != err_none) {
+        raise(kraft.err)
+    }
+
+    if (kraft.left.isNotZero) {
+        if (kind == TreeKind.Precode || counted.max_len != 1) {
+            throw error.IncompleteHuffmanTree
+        }
+
+        const single_sym = loop({ idx: 0, sym: 0, found: false }, {
+            while: s => !s.found && s.idx < lens.length,
+            next: s => {
+                if (lens[s.idx] == 1) {
+                    s.sym = s.idx
+                    s.found = true
+                } else {
+                    s.idx += 1
+                }
+            },
+            return: s => s.sym
+        })
+
+        const even_entry = singleEntry({ kind, sym: single_sym })
+
+        const odd_entry: u32 = match kind {
+            TreeKind.Dist => offset_exceptional | 1,
+            _ => huffdec_exceptional | 1
+        }
+
+        return loop({ idx: 0, table: base_table }, {
+            while: s => s.idx < root_size,
+            next: s => {
+                s.table[s.idx] = even_entry
+                s.table[s.idx + 1] = odd_entry
+                s.idx += 2
+            },
+            return: s => s.table
+        })
+    }
+
+    const init_offsets = loop({
+        len: 1,
+        offsets: Array.filled(16, zero64)
+    }, {
+        while: s => s.len < max_code_bits,
+        next: s => {
+            s.offsets[s.len + 1] = s.offsets[s.len] + counted.counts[s.len]
+            s.len += 1
+        },
+        return: s => s.offsets
+    })
+
+    const sorted = loop({
+        sym: 0,
+        offsets: init_offsets,
+        syms: Array.filled(lens.length, zero64)
+    }, {
+        while: s => s.sym < lens.length,
+        next: s => {
+            const len: u64 = lens[s.sym]
+
+            if (len.isNotZero) {
+                const pos = s.offsets[len]
+
+                s.syms[pos] = s.sym
+                s.offsets[len] = pos + 1
+            }
+
+            s.sym += 1
+        },
+        return: s => s.syms
+    })
+
+    const cleared_table = match {
+        in.table.length >= table_size && kind != TreeKind.Precode => loop({
+            idx: 0,
+            table: base_table
+        }, {
+            while: s => s.idx < root_size,
+            next: s => {
+                s.table[s.idx] = 0
+                s.idx += 1
+            },
+            return: s => s.table
+        }),
+        _ => base_table
+    }
+
+    return fillHuffmanTable({
+        kind,
+        table: cleared_table,
+        counts: counted.counts,
+        sorted,
+        max_len: counted.max_len,
+        table_bits
+    })
+}
+
+function singleEntry(req: { kind: TreeKind, sym: u64 }): u32 {
+    const sym = req.sym
+
+    if (req.kind == TreeKind.Litlen) {
+        if (sym < 256) {
+            return huffdec_literal | (sym.tryU32.orZero << 16) | 1
+        }
+
+        if (sym == 256) {
+            return huffdec_exceptional | huffdec_end_of_block | 1
+        }
+
+        if (sym <= 285) {
+            const idx = sym - 257
+            const base: u32 = len_base[idx]
+            const extra: u32 = len_extra[idx]
+
+            return (base << 16) | (extra << 8) | 1
+        }
+
+        return huffdec_exceptional | 1
+    }
+
+    if (sym < 30) {
+        const base: u32 = dist_base[sym]
+        const extra: u32 = dist_extra[sym]
+
+        return (base << 12) | (extra << 8) | 1
+    }
+
+    return offset_exceptional | 1
+}

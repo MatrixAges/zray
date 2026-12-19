@@ -1,0 +1,215 @@
+import bytes from "std:bytes"
+
+import type { StripeState } from "./model"
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function xxhash64(in: Input): Output {
+    const prime1: u64 = 0x9e3779b185ebca87
+    const prime2: u64 = 0xc2b2ae3d27d4eb4f
+    const prime3: u64 = 0x165667b19e3779f9
+    const prime4: u64 = 0x85ebca77c2b2ae63
+    const prime5: u64 = 0x27d4eb2f165667c5
+
+    const len = in.length
+
+    const initial = match {
+        len >= 32 => hashStripes({
+            data: in,
+            prime1,
+            prime2,
+            prime4
+        }),
+        _ => { acc: prime5, pos: 0 }
+    }
+
+    const with_len = initial.acc +% len
+
+    const after_u64 = loop({ acc: with_len, pos: initial.pos }, {
+        while: s => s.pos + 8 <= len,
+        next: s => {
+            const lane = bytes.readU64LeOrZero(in, s.pos)
+            const k1 = round({
+                acc: 0,
+                lane,
+                prime1,
+                prime2
+            })
+
+            s.acc = s.acc ^ k1
+            s.acc = rotl(s.acc, 27) *% prime1 +% prime4
+            s.pos += 8
+        },
+        return: s => s
+    })
+
+    const after_u32 = match {
+        after_u64.pos + 4 <= len => mixU32Tail({
+            data: in,
+            acc: after_u64.acc,
+            pos: after_u64.pos,
+            prime1,
+            prime2,
+            prime3
+        }),
+        _ => after_u64
+    }
+
+    const final_acc = loop(after_u32, {
+        while: s => s.pos < len,
+        next: s => {
+            const b: u64 = in[s.pos]
+            const x = s.acc ^ (b *% prime5)
+
+            s.acc = rotl(x, 11) *% prime1
+            s.pos += 1
+        },
+        return: s => s.acc
+    })
+
+    const a1 = (final_acc ^ (final_acc >> 33)) *% prime2
+    const a2 = (a1 ^ (a1 >> 29)) *% prime3
+
+    return a2 ^ (a2 >> 32)
+}
+
+function hashStripes(req: {
+    data: u8[],
+    prime1: u64,
+    prime2: u64,
+    prime4: u64
+}): StripeState {
+    const { data, prime1, prime2, prime4 } = req
+
+    const len = data.length
+    const zero64: u64 = 0
+
+    const s = loop({
+        v1: prime1 +% prime2,
+        v2: prime2,
+        v3: zero64,
+        v4: zero64 -% prime1,
+        pos: 0
+    }, {
+        while: st => st.pos + 32 <= len,
+        next: st => {
+            st.v1 = round({
+                acc: st.v1,
+                lane: bytes.readU64LeOrZero(data, st.pos),
+                prime1,
+                prime2
+            })
+            st.v2 = round({
+                acc: st.v2,
+                lane: bytes.readU64LeOrZero(data, st.pos + 8),
+                prime1,
+                prime2
+            })
+            st.v3 = round({
+                acc: st.v3,
+                lane: bytes.readU64LeOrZero(data, st.pos + 16),
+                prime1,
+                prime2
+            })
+            st.v4 = round({
+                acc: st.v4,
+                lane: bytes.readU64LeOrZero(data, st.pos + 24),
+                prime1,
+                prime2
+            })
+            st.pos += 32
+        },
+        return: st => st
+    })
+
+    const init_acc =
+        rotl(s.v1, 1) +%
+        rotl(s.v2, 7) +%
+        rotl(s.v3, 12) +%
+        rotl(s.v4, 18)
+
+    const m1 = mergeRound({
+        acc: init_acc,
+        val: s.v1,
+        prime1,
+        prime2,
+        prime4
+    })
+
+    const m2 = mergeRound({
+        acc: m1,
+        val: s.v2,
+        prime1,
+        prime2,
+        prime4
+    })
+
+    const m3 = mergeRound({
+        acc: m2,
+        val: s.v3,
+        prime1,
+        prime2,
+        prime4
+    })
+
+    const m4 = mergeRound({
+        acc: m3,
+        val: s.v4,
+        prime1,
+        prime2,
+        prime4
+    })
+
+    return { acc: m4, pos: s.pos }
+}
+
+function round(req: {
+    acc: u64,
+    lane: u64,
+    prime1: u64,
+    prime2: u64
+}): u64 {
+    const x = req.acc +% (req.lane *% req.prime2)
+
+    return rotl(x, 31) *% req.prime1
+}
+
+function mergeRound(req: {
+    acc: u64,
+    val: u64,
+    prime1: u64,
+    prime2: u64,
+    prime4: u64
+}): u64 {
+    const v = round({
+        acc: 0,
+        lane: req.val,
+        prime1: req.prime1,
+        prime2: req.prime2
+    })
+
+    return (req.acc ^ v) *% req.prime1 +% req.prime4
+}
+
+function mixU32Tail(req: {
+    data: u8[],
+    acc: u64,
+    pos: u64,
+    prime1: u64,
+    prime2: u64,
+    prime3: u64
+}): StripeState {
+    const lane32: u64 = bytes.readU32LeOrZero(req.data, req.pos)
+    const x = req.acc ^ (lane32 *% req.prime1)
+
+    return {
+        acc: rotl(x, 23) *% req.prime2 +% req.prime3,
+        pos: req.pos + 4
+    }
+}
+
+function rotl(x: u64, r: u64): u64 {
+    return (x << (r & 63)) | (x >> ((64 - r) & 63))
+}

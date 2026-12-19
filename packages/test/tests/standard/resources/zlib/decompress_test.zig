@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const zlib = @import("standard").zlib;
+const zlib = @import("zlib_zx");
 const fixtures = @import("fixtures.zig");
 const Format = enum { gzip, zlib, raw };
 const Failure = enum { limit, checksum, length, truncated };

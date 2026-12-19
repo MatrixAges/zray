@@ -1,0 +1,226 @@
+import bytes from "std:bytes"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { StoreMode } from "core/function_table/complete"
+
+import buildApplyPlan from "./apply_plan"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as Body, TransactionSource } from "./model"
+import type { TransactionPlan } from "./phase"
+
+export type Input = Body
+
+export type Output = TransactionPlan
+
+export default function (in: Input): Output {
+    const src = in.transaction.source
+    const mode = computeEffectiveMode(src)
+    const tx_op = classifyTxOp(src)
+    const empty_bools: bool[] = []
+    const empty_bytes: u8[] = []
+
+    const atomic_slots = match {
+        !in.prototype_only && in.adapter.isNull => buildAtomicMask(src.paths),
+        _ => empty_bools
+    }
+
+    if (in.prototype_only || tx_op < 3) {
+        return {
+            mode,
+            tx_op,
+            dispatch_cid: null,
+            dispatch_force_regular: false,
+            dispatch_module: null,
+            dispatch_fn: empty_bytes,
+            dispatch_has_payload: false,
+            eff_has_stores: false,
+            eff_uses_io: false,
+            eff_uses_process: false,
+            commit_apply: null,
+            txn_sym: null,
+            atomic_slots
+        }
+    }
+
+    if (tx_op == 3) {
+        const cid = findFirstCall(in.placement.expressions)
+
+        const has_payload = cid.isNotNull && hasReference(in.placement.expressions)
+
+        return {
+            mode,
+            tx_op,
+            dispatch_cid: cid,
+            dispatch_force_regular: false,
+            dispatch_module: null,
+            dispatch_fn: empty_bytes,
+            dispatch_has_payload: has_payload,
+            eff_has_stores: false,
+            eff_uses_io: false,
+            eff_uses_process: false,
+            commit_apply: null,
+            txn_sym: null,
+            atomic_slots
+        }
+    }
+
+    if (tx_op == 4) {
+        return buildApplyPlan({
+            mode,
+            tx_op,
+            src,
+            expressions: in.placement.expressions,
+            atomic_slots
+        })
+    }
+
+    const eff_cid = findFirstCall(in.placement.expressions)
+
+    return {
+        mode,
+        tx_op,
+        dispatch_cid: eff_cid,
+        dispatch_force_regular: true,
+        dispatch_module: null,
+        dispatch_fn: empty_bytes,
+        dispatch_has_payload: false,
+        eff_has_stores: false,
+        eff_uses_io: eff_cid.isNotNull && in.io,
+        eff_uses_process: eff_cid.isNotNull && in.process,
+        commit_apply: null,
+        txn_sym: null,
+        atomic_slots
+    }
+}
+
+function computeEffectiveMode(src: TransactionSource): StoreMode {
+    if (src.raw_mode != StoreMode.transaction) {
+        return src.raw_mode
+    }
+
+    const count = minCount({
+        left: src.paths.length,
+        right: src.writable.length
+    })
+
+    return loop({
+        idx: 0,
+        found_tx: false
+    }, {
+        while: s => !s.found_tx && s.idx < count,
+        next: s => {
+            const path = src.paths[s.idx]
+            const is_ref = bytes.startsWithText(path, 0, "$ref.") ||
+                bytes.startsWithText(path, 0, "$lref.")
+
+            if (src.writable[s.idx] && !is_ref) {
+                s.found_tx = true
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found_tx ? StoreMode.transaction : StoreMode.orchestration
+    })
+}
+
+function classifyTxOp(src: TransactionSource): u8 {
+    if (src.raw_mode == StoreMode.transaction) {
+        const init_op: u8 = 0
+
+        return loop({
+            idx: 0,
+            op: init_op
+        }, {
+            while: s => s.op.isZero && s.idx < src.handles.length,
+            next: s => {
+                const handle = src.handles[s.idx]
+
+                s.op = match {
+                    bytes.equals(handle, "__zx_tx_begin".bytes) => 1,
+                    bytes.equals(handle, "__zx_tx_commit".bytes) => 2,
+                    bytes.equals(handle, "__zx_apply_dispatch".bytes) => 3,
+                    bytes.startsWithText(handle, 0, "__zx_apply:") => 4,
+                    _ => 0
+                }
+
+                s.idx += 1
+            },
+            return: s => s.op
+        })
+    }
+
+    if (src.raw_mode == StoreMode.orchestration && src.handles.isNotEmpty) {
+        if (bytes.startsWithText(src.handles[0], 0, "__zx_eff_defer")) {
+            return 5
+        }
+    }
+
+    return 0
+}
+
+function buildAtomicMask(paths: u8[][]): bool[] {
+    const empty: bool[] = []
+
+    if (paths.isEmpty) {
+        return empty
+    }
+
+    return loop({
+        idx: 0,
+        out: empty
+    }, {
+        while: s => s.idx < paths.length,
+        next: s => {
+            const is_atomic = bytes.startsWithText(paths[s.idx], 0, "$lref.")
+            s.out = s.out.push(is_atomic).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}
+
+function findFirstCall(expressions: Expressions): u32? {
+    const empty: u32? = null
+
+    return loop({
+        idx: 0,
+        found: empty
+    }, {
+        while: s => s.found.isNull && s.idx < expressions.kinds.length,
+        next: s => {
+            if (expressions.kinds[s.idx] == ExpressionKind.Call) {
+                s.found = expressions.extra[expressions.lhs[s.idx]]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
+}
+
+function hasReference(expressions: Expressions): bool {
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.idx < expressions.kinds.length,
+        next: s => {
+            if (expressions.kinds[s.idx] == ExpressionKind.Reference) {
+                s.found = true
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
+}
+
+function minCount(req: {
+    left: u64,
+    right: u64
+}): u64 {
+    return match {
+        req.left < req.right => req.left,
+        _ => req.right
+    }
+}

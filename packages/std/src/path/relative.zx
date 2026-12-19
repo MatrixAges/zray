@@ -1,0 +1,135 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import os from "std:os"
+
+import lowercaseEqual from "./lowercase"
+import resolveBytes from "./resolve_bytes"
+import { root } from "./syntax"
+
+import type { RelativeInput, Span } from "./model"
+
+export type Input = RelativeInput
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const windows = os.platform() == "win32"
+    const from_paths: string[] = [in.from]
+    const to_paths: string[] = [in.to]
+    const from = resolveBytes({ windows, cwd: in.cwd.bytes, paths: from_paths })
+    const to = resolveBytes({ windows, cwd: in.cwd.bytes, paths: to_paths })
+    const from_root = root({ windows, bytes: from })
+    const to_root = root({ windows, bytes: to })
+    const from_dev = from.slice(0, from_root.device_end)
+    const to_dev = to.slice(0, to_root.device_end)
+
+    if (!equalBytes(windows, from_dev, to_dev)) {
+        return encoding.trustValidatedUtf8Slice(to)
+    }
+
+    const sep: u8 = windows ? 92 : '/'
+    const left = splitParts(from, from_root.end, sep)
+    const right = splitParts(to, to_root.end, sep)
+    const limit = left.length < right.length ? left.length : right.length
+
+    const common = loop({ index: 0, matched: true }, {
+        while: s => s.matched && s.index < limit,
+        next: s => {
+            const l_span = left[s.index]
+            const r_span = right[s.index]
+            const l_slice = from.slice(l_span.start, l_span.end)
+            const r_slice = to.slice(r_span.start, r_span.end)
+
+            if (equalBytes(windows, l_slice, r_slice)) {
+                s.index += 1
+            } else {
+                s.matched = false
+            }
+        },
+        return: s => s.index
+    })
+
+    const up_count = left.length - common
+    const down_count = right.length - common
+    const total_parts = up_count + down_count
+
+    if (total_parts.isZero) {
+        return ""
+    }
+
+    const down_len = loop({ index: common, total: 0 }, {
+        while: s => s.index < right.length,
+        next: s => {
+            const span = right[s.index]
+
+            s.total += span.end - span.start
+            s.index += 1
+        },
+        return: s => s.total
+    })
+
+    const total_len = up_count * 2 + down_len + (total_parts - 1)
+    const buf: u8[] = Array.withCapacity(total_len)
+
+    const with_ups = loop({ index: 0, out: buf }, {
+        while: s => s.index < up_count,
+        next: s => {
+            if (s.index.isPositive) {
+                s.out = s.out.appendAssumeCapacity(sep)
+            }
+
+            s.out = s.out.appendAssumeCapacity('.')
+            s.out = s.out.appendAssumeCapacity('.')
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    const result = loop({ index: common, wrote: up_count.isPositive, out: with_ups }, {
+        while: s => s.index < right.length,
+        next: s => {
+            const span = right[s.index]
+
+            if (s.wrote) {
+                s.out = s.out.appendAssumeCapacity(sep)
+            }
+
+            s.out = s.out.appendSliceAssumeCapacity(to.slice(span.start, span.end))
+            s.wrote = true
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    return encoding.trustValidatedUtf8Slice(result)
+}
+
+function splitParts(raw: u8[], start: u64, sep: u8): Span[] {
+    const empty: Span[] = []
+
+    return loop({ begin: start, index: start, out: empty }, {
+        while: s => s.index <= raw.length,
+        next: s => {
+            const at_end = s.index == raw.length
+            const boundary = at_end || raw[s.index] == sep
+
+            if (boundary) {
+                if (s.index > s.begin) {
+                    s.out = s.out.push({ start: s.begin, end: s.index }).value
+                }
+
+                s.begin = s.index + 1
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+}
+
+function equalBytes(windows: bool, left: u8[], right: u8[]): bool {
+    return match {
+        windows => lowercaseEqual({ left, right }),
+        _ => bytes.equals(left, right)
+    }
+}

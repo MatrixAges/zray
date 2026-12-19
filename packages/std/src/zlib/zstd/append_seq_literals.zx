@@ -1,0 +1,28 @@
+export type Input = {
+    out: u8[],
+    literals: u8[],
+    lit_pos: u64,
+    max_output_length: u64
+}
+
+export type Output = u8[]
+
+export default function appendSeqLiterals(in: Input): Output {
+    const rem = in.literals.length - in.lit_pos
+
+    if (rem.isZero) {
+        return in.out
+    }
+
+    if (rem > in.max_output_length - in.out.length) {
+        throw error.OutputTooLarge
+    }
+
+    const chunk = in.literals.slice(in.lit_pos, in.literals.length)
+    const needed = in.out.length + chunk.length
+
+    const grown: u8[] =
+        Array.withCapacity(needed <= in.max_output_length ? needed : in.max_output_length)
+
+    return grown.appendSliceAssumeCapacity(in.out).appendSliceAssumeCapacity(chunk)
+}

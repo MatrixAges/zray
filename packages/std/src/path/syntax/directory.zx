@@ -1,0 +1,50 @@
+import root from "./root"
+
+import type { BytesQuery } from "../model"
+
+export type Input = BytesQuery
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.isEmpty) {
+        return ".".bytes
+    }
+
+    const windows = in.windows
+    const prefix = root(in)
+
+    const after_trailing = loop({ index: raw.length }, {
+        while: s => s.index > prefix.end && isSeparator(raw[s.index - 1], windows),
+        next: s => {
+            s.index -= 1
+        },
+        return: s => s.index
+    })
+
+    const end = loop({ index: after_trailing }, {
+        while: s => s.index > prefix.end && !isSeparator(raw[s.index - 1], windows),
+        next: s => {
+            s.index -= 1
+        },
+        return: s => s.index
+    })
+
+    if (end <= prefix.end) {
+        return prefix.end.isPositive ? raw.slice(0, prefix.end) : ".".bytes
+    }
+
+    const posix_double = !windows && end == 2
+
+    if (posix_double && raw[0] == '/') {
+        return raw.slice(0, 2)
+    }
+
+    return raw.slice(0, end - 1)
+}
+
+function isSeparator(byte: u8, windows: bool): bool {
+    return byte == '/' || (windows && byte == 92)
+}

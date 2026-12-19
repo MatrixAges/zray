@@ -11,11 +11,42 @@
                 value: $in.state.value,
                 state_active: $in.state.state_active,
                 abi_state: $in.state.abi_state,
-                borrow_input: $in.state.borrow_input
+                borrow_input: $in.state.borrow_input,
+                tx_plan: null
             }}
         />
 
         <Return value={$ctx.lower} />
+    </If>
+
+    <If
+        on={$in.state.stage == Phase.Stage.ResolveDispatch &&
+            $in.reply.dispatch.isNotNull}
+    >
+        <If on={$in.state.tx_plan.isNotNull}>
+            <Call
+                fn="resolve_tx_plan"
+                in={{
+                    plan: $in.state.tx_plan,
+                    dispatch: $in.reply.dispatch,
+                    names: null
+                }}
+            />
+
+            <Call
+                module="lower"
+                in={{
+                    source: $in.source,
+                    value: $in.state.value,
+                    state_active: $in.state.state_active,
+                    abi_state: $in.state.abi_state,
+                    borrow_input: $in.state.borrow_input,
+                    tx_plan: $ctx.resolve_tx_plan
+                }}
+            />
+
+            <Return value={$ctx.lower} />
+        </If>
     </If>
 
     <If on={$in.state.stage == Phase.Stage.Statements}>
@@ -79,10 +110,11 @@
     <If on={$in.state.stage == Phase.Stage.Prelude && $in.reply.prelude.isNotNull}>
         <Call
             module="prelude"
-            in={[
-                $in.source,
-                $in.reply.prelude
-            ]}
+            in={{
+                source: $in.source,
+                receipt: $in.reply.prelude,
+                tx_plan: $in.state.tx_plan
+            }}
         />
 
         <If on={$in.state.fmv.isNotNull}>

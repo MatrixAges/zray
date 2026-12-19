@@ -3,8 +3,6 @@
 
     <Args in={Toolchain.Locked} out={Toolchain.Locked} />
 
-    <State from="staging" as="staging" />
-
     <If on={$in.phase == Toolchain.CachePhase.Start}>
         <Call
             fn="../../publication/stat_probe"
@@ -26,13 +24,6 @@
 
             <Return value={$ctx.begin_probe} />
         </If>
-
-        <Call
-            fn="record_staging"
-            in={{
-                path: $in.cache.paths.staging
-            }}
-        />
 
         <Return
             value={{

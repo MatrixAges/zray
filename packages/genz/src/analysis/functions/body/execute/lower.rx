@@ -1,5 +1,4 @@
 <Module>
-    <Type from="model" as="Function" />
     <Type from="phase" as="Phase" />
 
     <Args in={Phase.Lower} out={Phase.Outcome} />
@@ -25,107 +24,41 @@
                     contract_spans: [],
                     guards: 0,
                     prelude: 0,
-                    fmv: null
+                    fmv: null,
+                    tx_plan: null
                 },
                 read_prelude: true
             }}
         />
     </If>
 
-    <Call
-        fn="@/analysis/bounds/prove"
-        in={{
-            expressions: $in.source.placement.expressions,
-            control: $in.source.transaction.control,
-            root: $in.source.transaction.block
-        }}
-    />
-
-    <Call
-        fn="error_request"
-        in={{
-            source: $in.source,
-            proven_bounds: $ctx.prove
-        }}
-    />
-
-    <Call fn="../../errors/query" />
-
-    <If on={$in.source.prototype_only}>
+    <If on={$in.tx_plan.isNotNull}>
         <Call
-            module="signature"
+            module="lower_with_plan"
             in={{
-                source: {
-                    ...$in.source.pick(
-                        "frame",
-                        "writer",
-                        "name",
-                        "input_id",
-                        "output_id",
-                        "store_count",
-                        "exported",
-                        "inlined",
-                        "io",
-                        "process",
-                        "public_value",
-                        "thread"
-                    ),
-                    value: $in.value,
-                    borrow_input: $in.borrow_input,
-                    tasks: $in.source.placement.tasks || $in.source.parallel,
-                    abi_state: false,
-                    state_active: null
-                },
-                errors: $ctx.query
+                ...$in,
+                tx_plan: $in.tx_plan
             }}
         />
 
-        <Call
-            fn="function_result"
-            in={[
-                $ctx.signature,
-                null
-            ]}
-        />
-
-        <Return
-            value={{
-                result: $ctx.function_result
-            }}
-        />
+        <Return value={$ctx.lower_with_plan} />
     </If>
 
-    <Call
-        fn="placement_request"
-        in={{
-            source: $in.source,
-            state_active: $in.state_active,
-            abi_state: $in.abi_state
-        }}
-    />
+    <Call fn="transaction_plan" in={$in.source} />
 
-    <Call module="placement" />
-
-    <Call
-        module="../../context/prepare"
-        in={{
-            errors: $ctx.query,
-            count: $in.source.names_count,
-            used_count: $in.source.used_count,
-            read_count: $in.source.read_count
-        }}
-    />
-
-    <If on={$in.source.transaction.count.isZero}>
+    <If
+        on={!$in.source.prototype_only &&
+            $ctx.transaction_plan.dispatch_cid.isNotNull}
+    >
         <Return
             value={{
                 state: {
-                    stage: Phase.Stage.Contracts,
+                    stage: Phase.Stage.ResolveDispatch,
                     value: $in.value,
                     abi_state: $in.abi_state,
                     state_active: $in.state_active,
                     borrow_input: $in.borrow_input,
-                    errors: $ctx.query,
+                    errors: null,
                     stmt: null,
                     effects: {
                         uses_context: false,
@@ -137,92 +70,24 @@
                     contract_spans: [],
                     guards: 0,
                     prelude: 0,
-                    fmv: null
+                    fmv: null,
+                    tx_plan: $ctx.transaction_plan
                 },
-                prepare: {
-                    placement: $ctx.placement,
-                    proven_bounds: $ctx.prove,
-                    allows_allocation: $ctx.prepare.allows_allocation,
-                    names: $ctx.prepare.names,
-                    used_fill: $ctx.prepare.used_fill,
-                    read_fill: $ctx.prepare.read_fill,
-                    borrow_input: $in.borrow_input
+                resolve_dispatch: {
+                    cid: $ctx.transaction_plan.dispatch_cid,
+                    force_regular: $ctx.transaction_plan.dispatch_force_regular
                 }
             }}
         />
     </If>
 
-    <If on={$ctx.placement.sites.isEmpty && $ctx.placement.iterations.isEmpty}>
-        <Call fn="../../../fmv/recognize" in={$in.source} />
-
-        <If on={$ctx.recognize.isNotNull}>
-            <Return
-                value={{
-                    state: {
-                        stage: Phase.Stage.Statements,
-                        value: $in.value,
-                        abi_state: $in.abi_state,
-                        state_active: $in.state_active,
-                        borrow_input: $in.borrow_input,
-                        errors: $ctx.query,
-                        stmt: null,
-                        effects: {
-                            uses_context: false,
-                            uses_parallel: false,
-                            uses_io: false
-                        },
-                        statements: 0,
-                        contract_index: 0,
-                        contract_spans: [],
-                        guards: 0,
-                        prelude: 0,
-                        fmv: $ctx.recognize
-                    },
-                    prepare: {
-                        placement: $ctx.placement,
-                        proven_bounds: $ctx.prove,
-                        allows_allocation: $ctx.prepare.allows_allocation,
-                        names: $ctx.prepare.names,
-                        used_fill: $ctx.prepare.used_fill,
-                        read_fill: $ctx.prepare.read_fill,
-                        borrow_input: $in.borrow_input
-                    }
-                }}
-            />
-        </If>
-    </If>
-
-    <Return
-        value={{
-            state: {
-                stage: Phase.Stage.Statements,
-                value: $in.value,
-                abi_state: $in.abi_state,
-                state_active: $in.state_active,
-                borrow_input: $in.borrow_input,
-                errors: $ctx.query,
-                stmt: null,
-                effects: {
-                    uses_context: false,
-                    uses_parallel: false,
-                    uses_io: false
-                },
-                statements: 0,
-                contract_index: 0,
-                contract_spans: [],
-                guards: 0,
-                prelude: 0,
-                fmv: null
-            },
-            prepare: {
-                placement: $ctx.placement,
-                proven_bounds: $ctx.prove,
-                allows_allocation: $ctx.prepare.allows_allocation,
-                names: $ctx.prepare.names,
-                used_fill: $ctx.prepare.used_fill,
-                read_fill: $ctx.prepare.read_fill,
-                borrow_input: $in.borrow_input
-            }
+    <Call
+        module="lower_with_plan"
+        in={{
+            ...$in,
+            tx_plan: $ctx.transaction_plan
         }}
     />
+
+    <Return value={$ctx.lower_with_plan} />
 </Module>

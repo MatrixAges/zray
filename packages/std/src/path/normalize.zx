@@ -1,0 +1,21 @@
+import encoding from "std:encoding"
+import os from "std:os"
+
+import normalizeBytes from "./normalize_bytes"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const windows = os.platform() == "win32"
+
+    return encoding.trustValidatedUtf8Slice(
+        normalizeBytes(
+            {
+                windows,
+                bytes: in.bytes
+            }
+        )
+    )
+}

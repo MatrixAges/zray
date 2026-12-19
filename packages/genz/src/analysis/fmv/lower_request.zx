@@ -28,6 +28,8 @@ export type Output = StmtRequest
 export default function (in: Input): Output {
     const { source, statements, sync, prior, receipt } = in
 
+    const empty_bools: bool[] = []
+
     const start: StmtInput = {
         context: {
             frame: source.frame,
@@ -46,10 +48,10 @@ export default function (in: Input): Output {
                 local_regular: statements.local_regular
             },
             output_type: source.output_id,
-            store_mode: source.transaction.mode,
+            store_mode: source.transaction.source.raw_mode,
             store_count: source.store_count,
-            atomic_slots: statements.atomic_slots,
-            commit_apply: source.transaction.commit_apply,
+            atomic_slots: empty_bools,
+            commit_apply: null,
             names: sync.names,
             used: sync.used,
             symbol_types: statements.symbol_types,

@@ -1,0 +1,88 @@
+import type { CommitApply } from "@/analysis/store/transaction"
+import type { DispatchReply, TransactionPlan } from "./phase"
+
+export type Input = {
+    plan: TransactionPlan,
+    dispatch?: DispatchReply,
+    names?: string[]
+}
+
+export type Output = TransactionPlan
+
+export default function (in: Input): Output {
+    const with_dispatch = match {
+        in.dispatch.isNotNull => mergeDispatch({
+            plan: in.plan,
+            dispatch: in.dispatch
+        }),
+        _ => in.plan
+    }
+
+    if (in.names.isNull) {
+        return with_dispatch
+    }
+
+    return bindTxnName({
+        plan: with_dispatch,
+        names: in.names
+    })
+}
+
+function mergeDispatch(req: {
+    plan: TransactionPlan,
+    dispatch: DispatchReply
+}): TransactionPlan {
+    const plan = req.plan
+    const d = req.dispatch
+
+    const eff_has_stores = match {
+        plan.tx_op == 5 => d.has_stores,
+        _ => plan.eff_has_stores
+    }
+
+    const commit_apply: CommitApply? = match {
+        plan.commit_apply.isNotNull => {
+            ...plan.commit_apply,
+            module: d.module,
+            fn_name: d.fn_name,
+            fn_is_value: d.fn_is_value
+        },
+        _ => null
+    }
+
+    return {
+        ...plan,
+        dispatch_cid: null,
+        dispatch_module: d.module,
+        dispatch_fn: d.fn_name,
+        eff_has_stores,
+        commit_apply
+    }
+}
+
+function bindTxnName(req: {
+    plan: TransactionPlan,
+    names: string[]
+}): TransactionPlan {
+    const plan = req.plan
+
+    if (plan.commit_apply.isNull || plan.txn_sym.isNull) {
+        return plan
+    }
+
+    if (plan.txn_sym >= req.names.length) {
+        return plan
+    }
+
+    const existing = plan.commit_apply
+
+    const updated: CommitApply = {
+        ...existing,
+        txn_name: req.names[plan.txn_sym].bytes
+    }
+
+    return {
+        ...plan,
+        commit_apply: updated
+    }
+}

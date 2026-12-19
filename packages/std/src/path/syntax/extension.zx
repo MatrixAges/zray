@@ -1,0 +1,33 @@
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const empty: u8[] = []
+    const is_dotdot = in.length == 2 && in[0] == '.'
+
+    if (is_dotdot && in[1] == '.') {
+        return empty
+    }
+
+    const dot = loop({ index: in.length, found: false }, {
+        while: s => !s.found && s.index.isPositive,
+        next: s => {
+            const next_index = s.index - 1
+
+            if (in[next_index] == '.') {
+                s.index = next_index
+                s.found = true
+            } else {
+                s.index = next_index
+            }
+        },
+        return: s => s.found ? s.index : 0
+    })
+
+    if (dot.isZero) {
+        return empty
+    }
+
+    return in.slice(dot, in.length)
+}

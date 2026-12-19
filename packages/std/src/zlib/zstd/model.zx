@@ -1,0 +1,191 @@
+export type FrameInfo = {
+    length: u64,
+    window_size: u64,
+    block_size_max: u64,
+    has_content_size: bool,
+    content_size: u64,
+    has_checksum: bool,
+    checksum: u32,
+    header_end: u64,
+    skippable: bool
+}
+
+export type FseTable = {
+    accuracy_log: u64,
+    symbols: u8[],
+    bits: u8[],
+    baselines: u16[]
+}
+
+export type HuffTable = {
+    max_bits: u64,
+    symbols: u8[],
+    num_bits: u8[]
+}
+
+export type FwdBitInput = {
+    data: u8[],
+    bit_pos: u64,
+    count: u64
+}
+
+export type FwdBitOutput = {
+    value: u64,
+    bit_pos: u64
+}
+
+export type RevBitState = {
+    data: u8[],
+    bit_pos: u64,
+    total_bits: u64
+}
+
+export type RevReadInput = {
+    data: u8[],
+    bit_pos: u64,
+    total_bits: u64,
+    count: u64,
+    strict: bool
+}
+
+export type RevReadOutput = {
+    value: u64,
+    bit_pos: u64,
+    read: u64
+}
+
+export type FseBuildInput = {
+    values: u16[],
+    accuracy_log: u64
+}
+
+export type FseDecodeInput = {
+    data: u8[],
+    offset: u64,
+    max_symbol_count: u64,
+    max_accuracy_log: u64
+}
+
+export type FseDecodeOutput = {
+    table: FseTable,
+    next_offset: u64
+}
+
+export type HuffDecodeInput = {
+    data: u8[],
+    offset: u64,
+    end: u64
+}
+
+export type HuffDecodeOutput = {
+    table: HuffTable,
+    next_offset: u64
+}
+
+export type DecodeLiteralsInput = {
+    data: u8[],
+    offset: u64,
+    end: u64,
+    has_huff: bool,
+    huff_table: HuffTable
+}
+
+export type DecodeLiteralsOutput = {
+    literals: u8[],
+    has_huff: bool,
+    huff_table: HuffTable,
+    next_offset: u64
+}
+
+export type DecodeSequencesInput = {
+    data: u8[],
+    offset: u64,
+    end: u64,
+    literals: u8[],
+    out: u8[],
+    max_output_length: u64,
+    window_size: u64,
+    has_ll: bool,
+    has_of: bool,
+    has_ml: bool,
+    ll_table: FseTable,
+    of_table: FseTable,
+    ml_table: FseTable,
+    rep0: u64,
+    rep1: u64,
+    rep2: u64
+}
+
+export type DecodeSequencesOutput = {
+    out: u8[],
+    has_ll: bool,
+    has_of: bool,
+    has_ml: bool,
+    ll_table: FseTable,
+    of_table: FseTable,
+    ml_table: FseTable,
+    rep0: u64,
+    rep1: u64,
+    rep2: u64
+}
+
+export type ReadFrameInput = {
+    data: u8[],
+    offset: u64,
+    max_window_length: u64
+}
+
+export type StripeState = {
+    acc: u64,
+    pos: u64
+}
+
+export type LitHeader = {
+    lit_type: u64,
+    size_format: u64,
+    regen_size: u64,
+    comp_size: u64,
+    body_offset: u64
+}
+
+export type SeqCountHeader = {
+    count: u64,
+    next_offset: u64
+}
+
+export type TableSelectResult = {
+    table: FseTable,
+    next_offset: u64
+}
+
+export type OffsetResult = {
+    offset: u64,
+    rep0: u64,
+    rep1: u64,
+    rep2: u64
+}
+
+export type WeightList = {
+    weights: u8[],
+    count: u64
+}
+
+export type WindowResult = {
+    window_size: u64,
+    pos: u64
+}
+
+export type ContentSizeResult = {
+    present: bool,
+    content_size: u64,
+    pos: u64
+}
+
+export type ExtraCountBitInput = {
+    sub: u8[],
+    bit_pos: u64,
+    small: u64,
+    max_bits: u64,
+    cutoff: u64,
+    one64: u64
+}

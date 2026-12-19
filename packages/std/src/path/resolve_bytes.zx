@@ -1,0 +1,272 @@
+import bytes from "std:bytes"
+
+import lowercaseEqual from "./lowercase"
+import { root } from "./syntax"
+
+import type { RootInfo, SourceSpan } from "./model"
+
+export type Input = {
+    windows: bool,
+    cwd: u8[],
+    paths: string[]
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const windows = in.windows
+    const cwd = in.cwd
+    const paths = in.paths
+    const cwd_root = root({ windows, bytes: cwd })
+    const invalid_cwd = !cwd_root.absolute || (windows && cwd_root.device_end.isZero)
+
+    if (invalid_cwd) {
+        throw error.InvalidWorkingDirectory
+    }
+
+    const empty_u8: u8[] = []
+
+    const empty_root: RootInfo = {
+        end: 0,
+        device_end: 0,
+        absolute: false,
+        server: empty_u8,
+        share: empty_u8
+    }
+
+    const empty_spans: SourceSpan[] = []
+
+    const scanned = loop({
+        offset: paths.length + 1,
+        tails: empty_spans,
+        device: empty_u8,
+        device_root: empty_root,
+        absolute: false,
+        done: false
+    }, {
+        while: s => s.offset.isPositive && !s.done,
+        next: s => {
+            s.offset -= 1
+            const idx = s.offset
+            const path = sourceBytes(cwd, paths, idx)
+
+            if (path.isNotEmpty) {
+                const info = root({ windows, bytes: path })
+                const has_device = s.device.isNotEmpty
+                const candidate = match {
+                    info.device_end.isNotZero => path.slice(0, info.device_end),
+                    _ => empty_u8
+                }
+
+                const conflict =
+                    info.device_end.isNotZero && has_device &&
+                    !sameDevice(windows, s.device, candidate)
+
+                if (!conflict) {
+                    if (info.device_end.isNotZero) {
+                        s.device = candidate
+                        s.device_root = info
+                    }
+
+                    if (!s.absolute) {
+                        if (info.end < path.length) {
+                            s.tails = s.tails.push({
+                                source: idx,
+                                start: info.end,
+                                end: path.length
+                            }).value
+                        }
+
+                        s.absolute = info.absolute
+                    }
+
+                    const ready = s.absolute && (!windows || s.device.isNotEmpty)
+
+                    if (ready) {
+                        s.done = true
+                    }
+                }
+            }
+        },
+        return: s => {
+            return {
+                tails: s.tails,
+                device: s.device,
+                device_root: s.device_root,
+                absolute: s.absolute
+            }
+        }
+    })
+
+    const missing_drive = !scanned.absolute || (windows && scanned.device.isEmpty)
+
+    if (missing_drive) {
+        throw error.MissingDriveDirectory
+    }
+
+    const segments = resolveSegments({ cwd, paths, windows }, scanned.tails)
+    const sep: u8 = windows ? 92 : '/'
+    const is_unc = scanned.device_root.server.isNotEmpty
+
+    const prefix_len = match {
+        is_unc =>
+            2 + scanned.device_root.server.length + 1 + scanned.device_root.share.length +
+            1,
+        _ => scanned.device.length + 1
+    }
+
+    const seg_len = loop({ index: 0, total: 0 }, {
+        while: s => s.index < segments.length,
+        next: s => {
+            const seg = segments[s.index]
+
+            if (s.index.isPositive) {
+                s.total += 1
+            }
+
+            s.total += seg.end - seg.start
+            s.index += 1
+        },
+        return: s => s.total
+    })
+
+    const buf: u8[] = Array.withCapacity(prefix_len + seg_len)
+
+    const with_prefix = writePrefix(
+        buf,
+        { device: scanned.device, device_root: scanned.device_root },
+        sep
+    )
+
+    return loop({ index: 0, out: with_prefix }, {
+        while: s => s.index < segments.length,
+        next: s => {
+            const seg = segments[s.index]
+            const src = sourceBytes(cwd, paths, seg.source)
+
+            if (s.index.isPositive) {
+                s.out = s.out.appendAssumeCapacity(sep)
+            }
+
+            s.out = s.out.appendSliceAssumeCapacity(src.slice(seg.start, seg.end))
+            s.index += 1
+        },
+        return: s => s.out
+    })
+}
+
+function sourceBytes(cwd: u8[], paths: string[], index: u64): u8[] {
+    return index.isZero ? cwd : paths[index - 1].bytes
+}
+
+function resolveSegments(
+    ctx: { cwd: u8[], paths: string[], windows: bool },
+    tails: SourceSpan[]
+): SourceSpan[] {
+    const empty: SourceSpan[] = []
+
+    return loop({ tail_index: tails.length, segments: empty }, {
+        while: s => s.tail_index.isPositive,
+        next: s => {
+            s.tail_index -= 1
+            const tail = tails[s.tail_index]
+            const src = sourceBytes(ctx.cwd, ctx.paths, tail.source)
+
+            s.segments = appendTailSegments(s.segments, { src, tail }, ctx.windows)
+        },
+        return: s => s.segments
+    })
+}
+
+function appendTailSegments(
+    segments: SourceSpan[],
+    item: { src: u8[], tail: SourceSpan },
+    windows: bool
+): SourceSpan[] {
+    const src = item.src
+    const tail = item.tail
+
+    return loop({ begin: tail.start, index: tail.start, out: segments }, {
+        while: s => s.index <= tail.end,
+        next: s => {
+            const at_end = s.index == tail.end
+            const ch = at_end ? 0 : src[s.index]
+            const is_sep = ch == '/' || (windows && ch == 92)
+            const boundary = at_end || is_sep
+
+            if (boundary) {
+                const seg_start = s.begin
+                const seg_end = s.index
+                const seg_len = seg_end - seg_start
+
+                s.begin = s.index + 1
+
+                const is_dot = seg_len == 1 && src[seg_start] == '.'
+
+                if (seg_len.isPositive && !is_dot) {
+                    const two_bytes = seg_len == 2 && src[seg_start] == '.'
+                    const is_dotdot = two_bytes && src[seg_start + 1] == '.'
+
+                    if (is_dotdot) {
+                        if (s.out.isNotEmpty) {
+                            s.out = s.out.slice(0, s.out.length - 1)
+                        }
+                    } else {
+                        s.out = s.out.push({
+                            source: tail.source,
+                            start: seg_start,
+                            end: seg_end
+                        }).value
+                    }
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+}
+
+function writePrefix(
+    buf: u8[],
+    dev: { device: u8[], device_root: RootInfo },
+    sep: u8
+): u8[] {
+    const device_root = dev.device_root
+
+    if (device_root.server.isNotEmpty) {
+        const b1 = buf.appendAssumeCapacity(92)
+        const b2 = b1.appendAssumeCapacity(92)
+        const b3 = b2.appendSliceAssumeCapacity(device_root.server)
+        const b4 = b3.appendAssumeCapacity(92)
+        const b5 = b4.appendSliceAssumeCapacity(device_root.share)
+
+        return b5.appendAssumeCapacity(92)
+    }
+
+    const with_device = buf.appendSliceAssumeCapacity(dev.device)
+
+    return with_device.appendAssumeCapacity(sep)
+}
+
+function equalBytes(windows: bool, left: u8[], right: u8[]): bool {
+    return match {
+        windows => lowercaseEqual({ left, right }),
+        _ => bytes.equals(left, right)
+    }
+}
+
+function sameDevice(windows: bool, left: u8[], right: u8[]): bool {
+    const a = root({ windows, bytes: left })
+    const b = root({ windows, bytes: right })
+    const both_unc = a.server.isNotEmpty && b.server.isNotEmpty
+
+    if (both_unc) {
+        const same_server = equalBytes(windows, a.server, b.server)
+        const same_share = equalBytes(windows, a.share, b.share)
+
+        return same_server && same_share
+    }
+
+    return equalBytes(windows, left, right)
+}

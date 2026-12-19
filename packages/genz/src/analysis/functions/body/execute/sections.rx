@@ -17,8 +17,14 @@
         ]}
     />
 
-    <If on={$in.source.store_count.isNotZero}>
-        <Call fn="transaction_sections" in={$in.source} />
+    <If on={$in.source.store_count.isNotZero && $in.state.tx_plan.isNotNull}>
+        <Call
+            fn="transaction_sections"
+            in={{
+                source: $in.source,
+                plan: $in.state.tx_plan
+            }}
+        />
 
         <Call
             module="@/analysis/store/transaction/initialize"
@@ -30,10 +36,7 @@
             in={$ctx.transaction_sections.fallthrough}
         />
 
-        <If
-            on={$in.source.transaction.tx_op.isNotZero &&
-                $in.source.transaction.tx_op != 4}
-        >
+        <If on={$ctx.transaction_sections.skip_body}>
             <Call
                 fn="join"
                 in={{

@@ -1,0 +1,290 @@
+import decodeHuffmanTree from "./huffman_decode"
+import initRevBits from "./init_rev_bits"
+import readRevBits from "./read_rev_bits"
+
+import type {
+    DecodeLiteralsInput,
+    DecodeLiteralsOutput,
+    HuffTable,
+    LitHeader
+} from "./model"
+
+export type Input = DecodeLiteralsInput
+
+export type Output = DecodeLiteralsOutput
+
+export default function decodeLiterals(in: Input): Output {
+    const hdr = parseLiteralsHeader(in.data, in.offset, in.end)
+
+    if (hdr.lit_type.isZero) {
+        if (in.end - hdr.body_offset < hdr.regen_size) {
+            throw error.MalformedLiteralsSection
+        }
+
+        const next_offset = hdr.body_offset + hdr.regen_size
+        const literals = in.data.slice(hdr.body_offset, next_offset)
+
+        return {
+            literals,
+            has_huff: in.has_huff,
+            huff_table: in.huff_table,
+            next_offset
+        }
+    }
+
+    if (hdr.lit_type == 1) {
+        if (hdr.body_offset >= in.end) {
+            throw error.MalformedLiteralsSection
+        }
+
+        const val = in.data[hdr.body_offset]
+        const literals: u8[] = Array.filled(hdr.regen_size, val)
+
+        return {
+            literals,
+            has_huff: in.has_huff,
+            huff_table: in.huff_table,
+            next_offset: hdr.body_offset + 1
+        }
+    }
+
+    if (in.end - hdr.body_offset < hdr.comp_size) {
+        throw error.MalformedLiteralsSection
+    }
+
+    const section_end = hdr.body_offset + hdr.comp_size
+
+    if (hdr.lit_type == 3 && !in.has_huff) {
+        throw error.TreelessLiteralsFirst
+    }
+
+    const tree_res = match {
+        hdr.lit_type == 2 => decodeHuffmanTree({
+            data: in.data,
+            offset: hdr.body_offset,
+            end: section_end
+        }),
+        _ => { table: in.huff_table, next_offset: hdr.body_offset }
+    }
+
+    const streams_data = in.data.slice(tree_res.next_offset, section_end)
+    const table = tree_res.table
+
+    const literals = match {
+        hdr.size_format.isZero => decodeOneStream(
+            streams_data,
+            hdr.regen_size,
+            table
+        ),
+        _ => decodeFourStreams(streams_data, hdr.regen_size, table)
+    }
+
+    return {
+        literals,
+        has_huff: true,
+        huff_table: table,
+        next_offset: section_end
+    }
+}
+
+function parseLiteralsHeader(data: u8[], off: u64, end: u64): LitHeader {
+    if (off >= end) {
+        throw error.MalformedLiteralsHeader
+    }
+
+    const b0: u64 = data[off]
+    const lit_type = b0 & 3
+    const size_format = (b0 >> 2) & 3
+
+    if (lit_type <= 1) {
+        if (size_format.isZero || size_format == 2) {
+            return {
+                lit_type,
+                size_format,
+                regen_size: b0 >> 3,
+                comp_size: 0,
+                body_offset: off + 1
+            }
+        }
+
+        if (size_format == 1) {
+            if (end - off < 2) {
+                throw error.MalformedLiteralsHeader
+            }
+
+            const b1: u64 = data[off + 1]
+
+            return {
+                lit_type,
+                size_format,
+                regen_size: (b0 >> 4) | (b1 << 4),
+                comp_size: 0,
+                body_offset: off + 2
+            }
+        }
+
+        if (end - off < 3) {
+            throw error.MalformedLiteralsHeader
+        }
+
+        const b1_3: u64 = data[off + 1]
+        const b2_3: u64 = data[off + 2]
+
+        return {
+            lit_type,
+            size_format,
+            regen_size: (b0 >> 4) | (b1_3 << 4) | (b2_3 << 12),
+            comp_size: 0,
+            body_offset: off + 3
+        }
+    }
+
+    if (size_format <= 1) {
+        if (end - off < 3) {
+            throw error.MalformedLiteralsHeader
+        }
+
+        const b1: u64 = data[off + 1]
+        const b2: u64 = data[off + 2]
+        const val = b0 | (b1 << 8) | (b2 << 16)
+
+        return {
+            lit_type,
+            size_format,
+            regen_size: (val >> 4) & 0x3ff,
+            comp_size: (val >> 14) & 0x3ff,
+            body_offset: off + 3
+        }
+    }
+
+    if (size_format == 2) {
+        if (end - off < 4) {
+            throw error.MalformedLiteralsHeader
+        }
+
+        const b1: u64 = data[off + 1]
+        const b2: u64 = data[off + 2]
+        const b3: u64 = data[off + 3]
+        const val = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+
+        return {
+            lit_type,
+            size_format,
+            regen_size: (val >> 4) & 0x3fff,
+            comp_size: (val >> 18) & 0x3fff,
+            body_offset: off + 4
+        }
+    }
+
+    if (end - off < 5) {
+        throw error.MalformedLiteralsHeader
+    }
+
+    const b1: u64 = data[off + 1]
+    const b2: u64 = data[off + 2]
+    const b3: u64 = data[off + 3]
+    const b4: u64 = data[off + 4]
+    const val = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24) | (b4 << 32)
+
+    return {
+        lit_type,
+        size_format,
+        regen_size: (val >> 4) & 0x3ffff,
+        comp_size: (val >> 22) & 0x3ffff,
+        body_offset: off + 5
+    }
+}
+
+function decodeOneStream(stream: u8[], count: u64, table: HuffTable): u8[] {
+    const rev = initRevBits(stream)
+    const out: u8[] = Array.withCapacity(count)
+
+    const res = loop({
+        bit_pos: rev.bit_pos,
+        out,
+        err: false
+    }, {
+        while: s => !s.err && s.out.length < count,
+        next: s => {
+            const peek = readRevBits({
+                data: rev.data,
+                bit_pos: s.bit_pos,
+                total_bits: rev.total_bits,
+                count: table.max_bits,
+                strict: false
+            })
+            const sym = table.symbols[peek.value]
+            const nb: u64 = table.num_bits[peek.value]
+
+            if (nb.isZero || s.bit_pos + nb > rev.total_bits) {
+                s.err = true
+            } else {
+                s.bit_pos += nb
+                s.out = s.out.appendAssumeCapacity(sym)
+            }
+        },
+        return: s => s
+    })
+
+    if (res.err) {
+        throw error.UnexpectedEndOfLiteralStream
+    }
+
+    if (res.bit_pos != rev.total_bits) {
+        throw error.InvalidBitStream
+    }
+
+    return res.out
+}
+
+function decodeFourStreams(stream: u8[], total: u64, table: HuffTable): u8[] {
+    if (stream.length < 6) {
+        throw error.MalformedLiteralsSection
+    }
+
+    const s1_lo: u64 = stream[0]
+    const s1_hi: u64 = stream[1]
+    const s2_lo: u64 = stream[2]
+    const s2_hi: u64 = stream[3]
+    const s3_lo: u64 = stream[4]
+    const s3_hi: u64 = stream[5]
+    const len1 = s1_lo | (s1_hi << 8)
+    const len2 = s2_lo | (s2_hi << 8)
+    const len3 = s3_lo | (s3_hi << 8)
+
+    const off1: u64 = 6
+    const off2 = off1 + len1
+    const off3 = off2 + len2
+    const off4 = off3 + len3
+
+    if (off4 > stream.length) {
+        throw error.MalformedLiteralsSection
+    }
+
+    const part = (total + 3) >> 2
+
+    if (total < part * 3) {
+        throw error.MalformedLiteralsLength
+    }
+
+    const part4 = total - part * 3
+
+    const p1 = decodeOneStream(stream.slice(off1, off2), part, table)
+    const p2 = decodeOneStream(stream.slice(off2, off3), part, table)
+    const p3 = decodeOneStream(stream.slice(off3, off4), part, table)
+    const p4 = decodeOneStream(stream.slice(off4, stream.length), part4, table)
+
+    const out: u8[] = Array.withCapacity(total)
+
+    return out
+        .appendSliceAssumeCapacity(p1)
+        .appendSliceAssumeCapacity(
+            p2
+        )
+        .appendSliceAssumeCapacity(
+            p3
+        )
+        .appendSliceAssumeCapacity(
+            p4
+        )
+}

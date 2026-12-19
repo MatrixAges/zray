@@ -3,21 +3,21 @@ import type { Control } from "core/control_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Lowering } from "lowering_host"
 import type { Query } from "@/analysis/state/queries"
-import type { CommitApply } from "@/analysis/store/transaction"
 import type { Source as Placement } from "@/analysis/uniqueness/order"
 import type { Source as Errors } from "../../errors/query"
 import type { Input as Contracts } from "../../precondition/execute/model"
 
+export type TransactionSource = {
+    raw_mode: StoreMode,
+    handles: u8[][],
+    paths: u8[][],
+    writable: bool[],
+    function_files: u8[][],
+    symbol_names: u8[][]
+}
+
 export type Transaction = {
-    mode: StoreMode,
-    tx_op: u8,
-    dispatch_module?: u8[],
-    dispatch_fn: u8[],
-    dispatch_has_payload: bool,
-    eff_has_stores: bool,
-    eff_uses_io: bool,
-    eff_uses_process: bool,
-    commit_apply?: CommitApply,
+    source: TransactionSource,
     name: u8[],
     control: Control,
     first: u64,
@@ -36,8 +36,7 @@ export type StatementsSource = {
     symbol_names: string[],
     selected: bool[],
     constructed_outputs: bool[],
-    value_functions: bool[],
-    atomic_slots: bool[]
+    value_functions: bool[]
 }
 
 export type Input = {

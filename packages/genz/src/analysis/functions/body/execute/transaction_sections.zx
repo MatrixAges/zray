@@ -2,46 +2,52 @@ import type {
     FallthroughInput as End,
     InitializeInputInput as Begin
 } from "@/analysis/store/transaction"
-import type { Input } from "./model"
+import type { Input as Body } from "./model"
+import type { TransactionPlan } from "./phase"
+
+export type Input = {
+    source: Body,
+    plan: TransactionPlan
+}
 
 export type Output = {
     initialize: Begin,
-    fallthrough: End
+    fallthrough: End,
+    skip_body: bool
 }
 
 export default function (in: Input): Output {
-    const { transaction, writer, store_count } = in
+    const { transaction, writer, store_count } = in.source
+
+    const plan = in.plan
 
     return {
         initialize: {
-            ...transaction.omit(
-                "block",
-                "dispatch_module",
-                "dispatch_fn",
-                "dispatch_has_payload",
-                "eff_has_stores",
-                "eff_uses_io",
-                "eff_uses_process",
-                "commit_apply"
-            ),
+            mode: plan.mode,
+            tx_op: plan.tx_op,
+            name: transaction.name,
+            control: transaction.control,
+            first: transaction.first,
+            count: transaction.count,
             writer,
             store_count
         },
         fallthrough: {
             transaction: [
-                transaction.mode,
+                plan.mode,
                 store_count
             ],
-            tx_op: transaction.tx_op,
-            dispatch_module: transaction.dispatch_module,
-            dispatch_fn: transaction.dispatch_fn,
-            dispatch_has_payload: transaction.dispatch_has_payload,
-            eff_has_stores: transaction.eff_has_stores,
-            eff_uses_io: transaction.eff_uses_io,
-            eff_uses_process: transaction.eff_uses_process,
-            commit_apply: transaction.commit_apply,
+            tx_op: plan.tx_op,
+            dispatch_module: plan.dispatch_module,
+            dispatch_fn: plan.dispatch_fn,
+            dispatch_has_payload: plan.dispatch_has_payload,
+            eff_has_stores: plan.eff_has_stores,
+            eff_uses_io: plan.eff_uses_io,
+            eff_uses_process: plan.eff_uses_process,
+            commit_apply: plan.commit_apply,
             body: transaction.pick("control", "block"),
             writer
-        }
+        },
+        skip_body: plan.tx_op.isNotZero && plan.tx_op != 4
     }
 }

@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+
+import type { BitOutput, BitState } from "./model"
+
+export type Input = BitState
+
+export type Output = BitOutput
+
+export default function refillSlow(in: Input): Output {
+    if (in.bitsleft > 55) {
+        return {
+            in_pos: in.in_pos,
+            bitbuf: in.bitbuf,
+            bitsleft: in.bitsleft
+        }
+    }
+
+    const src = in.src
+
+    if (in.in_pos + 8 <= src.length) {
+        const word = bytes.readU64LeOrZero(src, in.in_pos)
+
+        return {
+            in_pos: in.in_pos + ((63 - in.bitsleft) >> 3),
+            bitbuf: in.bitbuf | (word << (in.bitsleft & 63)),
+            bitsleft: in.bitsleft | 56
+        }
+    }
+
+    const rem = src.length - in.in_pos
+    const cap = (63 - in.bitsleft) >> 3
+    const take = rem < cap ? rem : cap
+
+    return loop({ idx: 0, bitbuf: in.bitbuf }, {
+        while: s => s.idx < take,
+        next: s => {
+            const byte: u64 = src[in.in_pos + s.idx]
+            const shift = (in.bitsleft + s.idx * 8) & 63
+
+            s.bitbuf = s.bitbuf | (byte << shift)
+            s.idx += 1
+        },
+        return: s => ({
+            in_pos: in.in_pos + take,
+            bitbuf: s.bitbuf,
+            bitsleft: in.bitsleft + take * 8
+        })
+    })
+}

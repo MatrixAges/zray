@@ -1,0 +1,44 @@
+import { adler32 } from "std:compress"
+
+import inflateRawBounded from "./inflate_raw_bounded"
+import parseZlibHeader from "./parse_zlib_header"
+
+import type { DecompressOptions } from "../model"
+
+export type Input = DecompressOptions
+
+export type Output = u8[]
+
+export default function inflate(in: Input): Output {
+    const data = in.data
+    const payload_offset = parseZlibHeader(data)
+    const max_out: u64 = in.max_output_length
+
+    const res = inflateRawBounded({
+        data,
+        offset: payload_offset,
+        max_output_length: max_out
+    })
+
+    const trailer = payload_offset + res.consumed
+
+    if (data.length - trailer < 4) {
+        throw error.EndOfStream
+    }
+
+    const b0: u32 = data[trailer]
+    const b1: u32 = data[trailer + 1]
+    const b2: u32 = data[trailer + 2]
+    const b3: u32 = data[trailer + 3]
+    const expected_adler = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+
+    if (adler32(res.bytes) != expected_adler) {
+        throw error.InvalidChecksum
+    }
+
+    if (trailer + 4 != data.length) {
+        throw error.TrailingData
+    }
+
+    return res.bytes
+}

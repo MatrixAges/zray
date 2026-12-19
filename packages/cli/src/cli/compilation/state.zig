@@ -394,36 +394,6 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
     }
 }
 
-const LibraryProof = struct {
-    const rule = rules.library_public_proof;
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    context: *const Context,
-    library: *const compiler.library.Result,
-    sources: []const compiler.project.Source,
-    store_0: *Store,
-    reply: @import("zx").facade.DerefOne(Store) = undefined,
-    pub fn commit(self: *LibraryProof, pending: rule.zx_pending) !void {
-        const work = (pending.store_0 orelse return).work.?;
-        const context = self.context;
-        const index: usize = @intCast(work.index);
-
-        try context.stderr.writeAll(work.notice);
-
-        self.reply = .{ .work = null, .accepted = !work.executable or try compiler.verification.check(
-            context.io,
-            std.heap.smp_allocator,
-            try self.library.module(index),
-            self.sources,
-            self.library.exports[index].path,
-            .{ .solver = context.options.solver, .output = work.output },
-            context.stderr,
-        ) };
-
-        self.store_0.* = if (comptime @typeInfo(Store) == .pointer) &self.reply else self.reply;
-    }
-};
-
 fn executeLibraryProof(self: *State) !Status {
     const context = &self.context;
     const allocator = context.allocator;
@@ -450,31 +420,47 @@ fn executeLibraryProof(self: *State) !Status {
 
     defer arena.deinit();
 
+    const rule = rules.library_public_proof;
     const memory = @import("zx").memory;
     const names = memory.borrowTextColumn("name", library.exports);
     const functions = memory.borrowOptionalU32Column("function", library.exports);
-    const initial_effect: @import("zx").facade.DerefOne(LibraryProof.Store) = .{ .work = null, .accepted = true };
-    var effect: LibraryProof.Store = if (comptime @typeInfo(LibraryProof.Store) == .pointer) &initial_effect else initial_effect;
+    const Exports = @FieldType(rule.Input, "exports");
 
-    var host: LibraryProof = .{
-        .context = context,
-        .library = &library,
-        .sources = source_files.items,
-        .store_0 = &effect,
-    };
-
-    const Exports = @FieldType(LibraryProof.rule.Input, "exports");
-
-    const valid = try LibraryProof.rule.executeIn(arena.allocator(), .{
+    var input: rule.Input = .{
         .exports = .{
             .names = @import("zx").columns.columns(@FieldType(Exports, "names"), names),
             .functions = @import("zx").columns.columns(@FieldType(Exports, "functions"), functions),
             .count = library.exports.len,
         },
         .output_base = context.options.output,
-    }, &host);
+        .index = 0,
+        .valid = true,
+        .accepted = true,
+    };
 
-    return if (valid) .success else .failed;
+    while (true) {
+        const step = try rule.executeIn(arena.allocator(), input);
+
+        if (step.done) return if (step.valid) .success else .failed;
+
+        const work = step.work.?;
+        const index: usize = @intCast(work.index);
+
+        try context.stderr.writeAll(work.notice);
+
+        input.index = step.index;
+        input.valid = step.valid;
+
+        input.accepted = !work.executable or try compiler.verification.check(
+            context.io,
+            std.heap.smp_allocator,
+            try library.module(index),
+            source_files.items,
+            library.exports[index].path,
+            .{ .solver = context.options.solver, .output = work.output },
+            context.stderr,
+        );
+    }
 }
 
 fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, _: bool) !Dependencies {

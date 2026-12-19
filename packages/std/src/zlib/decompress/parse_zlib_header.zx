@@ -1,0 +1,32 @@
+export type Input = u8[]
+
+export type Output = u64
+
+export default function parseZlibHeader(in: Input): Output {
+    if (in.length < 2) {
+        throw error.TruncatedInput
+    }
+
+    const cmf = in[0]
+    const flg = in[1]
+    const cm = cmf & 0x0f
+    const cinfo = cmf >> 4
+
+    if (cm != 8 || cinfo > 7) {
+        throw error.InvalidHeader
+    }
+
+    const cmf16: u16 = cmf
+    const flg16: u16 = flg
+    const hdr16 = (cmf16 << 8) | flg16
+
+    if ((hdr16 % 31).isNotZero) {
+        throw error.InvalidHeader
+    }
+
+    if ((flg & 0x20).isNotZero) {
+        throw error.UnsupportedDictionary
+    }
+
+    return 2
+}

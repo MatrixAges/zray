@@ -1,0 +1,33 @@
+import encoding from "std:encoding"
+import os from "std:os"
+
+import { baseSpan, extension, root } from "./syntax"
+
+import type { Parts } from "./model"
+
+export type Input = string
+
+export type Output = Parts
+
+export default function (in: Input): Output {
+    const windows = os.platform() == "win32"
+    const raw = in.bytes
+    const empty: u8[] = []
+    const prefix = root({ windows, bytes: raw })
+    const has_base_input = raw.length > prefix.end
+    const span = baseSpan({ windows, bytes: raw })
+    const base_bytes = has_base_input ? raw.slice(span.start, span.end) : empty
+    const ext_bytes = extension(base_bytes)
+    const base_start = base_bytes.isEmpty ? prefix.end : span.start
+    const prev_start = base_start.isPositive ? base_start - 1 : 0
+    const dir_end = prefix.end > prev_start ? prefix.end : prev_start
+    const name_end = base_bytes.length - ext_bytes.length
+
+    return {
+        root: encoding.trustValidatedUtf8Slice(raw.slice(0, prefix.end)),
+        dir: encoding.trustValidatedUtf8Slice(raw.slice(0, dir_end)),
+        base: encoding.trustValidatedUtf8Slice(base_bytes),
+        ext: encoding.trustValidatedUtf8Slice(ext_bytes),
+        name: encoding.trustValidatedUtf8Slice(base_bytes.slice(0, name_end))
+    }
+}

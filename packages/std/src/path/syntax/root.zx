@@ -1,0 +1,114 @@
+import type { BytesQuery, RootInfo } from "../model"
+
+export type Input = BytesQuery
+
+export type Output = RootInfo
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+    const empty: u8[] = []
+
+    if (raw.isEmpty) {
+        return {
+            end: 0,
+            device_end: 0,
+            absolute: false,
+            server: empty,
+            share: empty
+        }
+    }
+
+    const windows = in.windows
+    const drive = windows && hasDrivePrefix(raw)
+
+    if (drive) {
+        const absolute = raw.length > 2 && isSeparator(raw[2], true)
+
+        return {
+            end: absolute ? 3 : 2,
+            device_end: 2,
+            absolute,
+            server: empty,
+            share: empty
+        }
+    }
+
+    if (!isSeparator(raw[0], windows)) {
+        return {
+            end: 0,
+            device_end: 0,
+            absolute: false,
+            server: empty,
+            share: empty
+        }
+    }
+
+    const is_unc_candidate = windows && raw.length > 2
+
+    if (is_unc_candidate) {
+        const second_sep = isSeparator(raw[1], true)
+        const third_non_sep = !isSeparator(raw[2], true)
+
+        if (second_sep && third_non_sep) {
+            const server_end = scanNonSep(raw, 2)
+            const share_start = scanSep(raw, server_end)
+            const share_end = scanNonSep(raw, share_start)
+
+            if (share_end > share_start) {
+                const has_trailing = share_end < raw.length
+
+                return {
+                    end: has_trailing ? share_end + 1 : share_end,
+                    device_end: share_end,
+                    absolute: true,
+                    server: raw.slice(2, server_end),
+                    share: raw.slice(share_start, share_end)
+                }
+            }
+        }
+    }
+
+    return {
+        end: 1,
+        device_end: 0,
+        absolute: true,
+        server: empty,
+        share: empty
+    }
+}
+
+function isSeparator(byte: u8, windows: bool): bool {
+    return byte == '/' || (windows && byte == 92)
+}
+
+function hasDrivePrefix(raw: u8[]): bool {
+    if (raw.length < 2 || raw[1] != ':') {
+        return false
+    }
+
+    const ch = raw[0]
+    const upper = ch >= 'A' && ch <= 'Z'
+    const lower = ch >= 'a' && ch <= 'z'
+
+    return upper || lower
+}
+
+function scanNonSep(raw: u8[], start: u64): u64 {
+    return loop({ index: start }, {
+        while: s => s.index < raw.length && !isSeparator(raw[s.index], true),
+        next: s => {
+            s.index += 1
+        },
+        return: s => s.index
+    })
+}
+
+function scanSep(raw: u8[], start: u64): u64 {
+    return loop({ index: start }, {
+        while: s => s.index < raw.length && isSeparator(raw[s.index], true),
+        next: s => {
+            s.index += 1
+        },
+        return: s => s.index
+    })
+}

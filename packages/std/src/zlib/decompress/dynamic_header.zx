@@ -1,0 +1,234 @@
+import refillSlow from "./bitreader"
+import {
+    err_end_of_stream,
+    err_invalid_code,
+    err_invalid_dynamic_block_header,
+    err_none,
+    huffdec_exceptional,
+    num_dist_syms,
+    num_litlen_syms,
+    num_precode_syms,
+    precode_root_mask
+} from "./const"
+import buildHuffmanTable from "./huffman_build"
+import { TreeKind } from "./model"
+import raise from "./raise"
+import { precode_order } from "./tables.const"
+
+export type Input = {
+    src: u8[],
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    precode_table: u32[],
+    litlen_table: u32[],
+    dist_table: u32[]
+}
+
+export type Output = {
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    precode_table: u32[],
+    litlen_table: u32[],
+    dist_table: u32[]
+}
+
+export default function decodeDynamicHeader(in: Input): Output {
+    const src = in.src
+    const zero8: u8 = 0
+
+    const br0 = refillSlow({
+        src,
+        in_pos: in.in_pos,
+        bitbuf: in.bitbuf,
+        bitsleft: in.bitsleft
+    })
+
+    if (br0.bitsleft < 14) {
+        throw error.EndOfStream
+    }
+
+    const num_litlen = (br0.bitbuf & 31) + 257
+    const num_dist = ((br0.bitbuf >> 5) & 31) + 1
+    const num_precode = ((br0.bitbuf >> 10) & 15) + 4
+
+    if (num_litlen > num_litlen_syms || num_dist > num_dist_syms) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    const pre_res = loop({
+        idx: 0,
+        in_pos: br0.in_pos,
+        bitbuf: br0.bitbuf >> 14,
+        bitsleft: br0.bitsleft - 14,
+        precode_lens: Array.filled(num_precode_syms, zero8),
+        err: err_none
+    }, {
+        while: s => s.err == err_none && s.idx < num_precode,
+        next: s => {
+            const br = refillSlow({
+                src,
+                in_pos: s.in_pos,
+                bitbuf: s.bitbuf,
+                bitsleft: s.bitsleft
+            })
+
+            s.in_pos = br.in_pos
+            s.bitbuf = br.bitbuf
+            s.bitsleft = br.bitsleft
+
+            if (s.bitsleft < 3) {
+                s.err = err_end_of_stream
+            } else {
+                const sym_idx = precode_order[s.idx]
+
+                s.precode_lens[sym_idx] = (s.bitbuf & 7).tryU8.orZero
+                s.bitbuf = s.bitbuf >> 3
+                s.bitsleft -= 3
+                s.idx += 1
+            }
+        }
+    })
+
+    if (pre_res.err != err_none) {
+        raise(pre_res.err)
+    }
+
+    const precode_table = buildHuffmanTable({
+        kind: TreeKind.Precode,
+        lens: pre_res.precode_lens,
+        table: in.precode_table
+    })
+
+    const total_syms = num_litlen + num_dist
+
+    const rle = loop({
+        i: 0,
+        in_pos: pre_res.in_pos,
+        bitbuf: pre_res.bitbuf,
+        bitsleft: pre_res.bitsleft,
+        lens: Array.filled(total_syms, zero8),
+        err: err_none
+    }, {
+        while: s => s.err == err_none && s.i < total_syms,
+        next: s => {
+            const br = refillSlow({
+                src,
+                in_pos: s.in_pos,
+                bitbuf: s.bitbuf,
+                bitsleft: s.bitsleft
+            })
+
+            s.in_pos = br.in_pos
+            s.bitbuf = br.bitbuf
+            s.bitsleft = br.bitsleft
+
+            if (s.bitsleft.isZero) {
+                s.err = err_end_of_stream
+            } else {
+                const entry = precode_table[s.bitbuf & precode_root_mask]
+                const clen: u64 = entry & 63
+
+                if (s.bitsleft < clen) {
+                    s.err = err_end_of_stream
+                } else if ((entry & huffdec_exceptional).isNotZero) {
+                    s.err = err_invalid_code
+                } else {
+                    s.bitbuf = s.bitbuf >> (clen & 63)
+                    s.bitsleft -= clen
+
+                    const sym = (entry >> 8) & 255
+
+                    if (sym < 16) {
+                        s.lens[s.i] = sym.tryU8.orZero
+                        s.i += 1
+                    } else if (sym == 16) {
+                        if (s.i.isZero) {
+                            s.err = err_invalid_dynamic_block_header
+                        } else if (s.bitsleft < 2) {
+                            s.err = err_end_of_stream
+                        } else {
+                            const rep = (s.bitbuf & 3) + 3
+
+                            s.bitbuf = s.bitbuf >> 2
+                            s.bitsleft -= 2
+
+                            if (s.i + rep > total_syms) {
+                                s.err = err_invalid_dynamic_block_header
+                            } else {
+                                const prev_val = s.lens[s.i - 1]
+                                const end = s.i + rep
+
+                                s.lens = loop({ k: s.i, lens: s.lens }, {
+                                    while: f => f.k < end,
+                                    next: f => {
+                                        f.lens[f.k] = prev_val
+                                        f.k += 1
+                                    },
+                                    return: f => f.lens
+                                })
+                                s.i = end
+                            }
+                        }
+                    } else if (sym == 17) {
+                        if (s.bitsleft < 3) {
+                            s.err = err_end_of_stream
+                        } else {
+                            const rep = (s.bitbuf & 7) + 3
+
+                            s.bitbuf = s.bitbuf >> 3
+                            s.bitsleft -= 3
+
+                            if (s.i + rep > total_syms) {
+                                s.err = err_invalid_dynamic_block_header
+                            } else {
+                                s.i += rep
+                            }
+                        }
+                    } else {
+                        if (s.bitsleft < 7) {
+                            s.err = err_end_of_stream
+                        } else {
+                            const rep = (s.bitbuf & 127) + 11
+
+                            s.bitbuf = s.bitbuf >> 7
+                            s.bitsleft -= 7
+
+                            if (s.i + rep > total_syms) {
+                                s.err = err_invalid_dynamic_block_header
+                            } else {
+                                s.i += rep
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    if (rle.err != err_none) {
+        raise(rle.err)
+    }
+
+    const litlen_table = buildHuffmanTable({
+        kind: TreeKind.Litlen,
+        lens: rle.lens.slice(0, num_litlen),
+        table: in.litlen_table
+    })
+
+    const dist_table = buildHuffmanTable({
+        kind: TreeKind.Dist,
+        lens: rle.lens.slice(num_litlen, total_syms),
+        table: in.dist_table
+    })
+
+    return {
+        in_pos: rle.in_pos,
+        bitbuf: rle.bitbuf,
+        bitsleft: rle.bitsleft,
+        precode_table,
+        litlen_table,
+        dist_table
+    }
+}

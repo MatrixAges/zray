@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import os from "std:os"
+
+import type { Parts } from "./model"
+
+export type Input = Parts
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const windows = os.platform() == "win32"
+    const root_bytes = in.root.bytes
+    const dir_bytes = in.dir.bytes
+    const directory = dir_bytes.isNotEmpty ? dir_bytes : root_bytes
+    const need_sep = directory.isNotEmpty && !bytes.equals(directory, root_bytes)
+    const base_bytes = in.base.bytes
+    const has_base = base_bytes.isNotEmpty
+    const name_bytes = in.name.bytes
+    const ext_bytes = in.ext.bytes
+    const need_dot = !has_base && ext_bytes.isNotEmpty && ext_bytes[0] != '.'
+    const sep_byte: u8 = windows ? 92 : '/'
+    const sep_len: u64 = need_sep ? 1 : 0
+    const dot_len: u64 = need_dot ? 1 : 0
+
+    const tail_len = match {
+        has_base => base_bytes.length,
+        _ => name_bytes.length + dot_len + ext_bytes.length
+    }
+
+    const total = directory.length + sep_len + tail_len
+    const buf: u8[] = Array.withCapacity(total)
+    const with_dir = buf.appendSliceAssumeCapacity(directory)
+    const with_sep = need_sep ? with_dir.appendAssumeCapacity(sep_byte) : with_dir
+
+    const out = match {
+        has_base => with_sep.appendSliceAssumeCapacity(base_bytes),
+        _ => appendNameExt(with_sep, name_bytes, { need_dot, ext: ext_bytes })
+    }
+
+    return encoding.trustValidatedUtf8Slice(out)
+}
+
+function appendNameExt(buf: u8[], name: u8[], tail: { need_dot: bool, ext: u8[] }): u8[] {
+    const with_name = buf.appendSliceAssumeCapacity(name)
+    const with_dot = tail.need_dot ? with_name.appendAssumeCapacity('.') : with_name
+
+    return with_dot.appendSliceAssumeCapacity(tail.ext)
+}

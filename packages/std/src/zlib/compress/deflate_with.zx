@@ -1,0 +1,17 @@
+import { compressZlib } from "std:compress"
+
+import type { CompressOptions } from "../model"
+
+export type Input = CompressOptions
+
+export type Output = u8[]
+
+export default function deflateWith(in: Input): Output {
+    if (in.level < -1 || in.level > 9) {
+        throw error.InvalidCompressionLevel
+    }
+
+    const level: i32 = in.level == -1 ? 6 : in.level
+
+    return compressZlib({ data: in.data, level })
+}

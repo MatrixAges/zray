@@ -1,0 +1,43 @@
+import type { FwdBitInput, FwdBitOutput } from "./model"
+
+export type Input = FwdBitInput
+
+export type Output = FwdBitOutput
+
+export default function readFwdBits(in: Input): Output {
+    if (in.count.isZero) {
+        return { value: 0, bit_pos: in.bit_pos }
+    }
+
+    const total_bits = in.data.length * 8
+
+    if (in.count > total_bits || in.bit_pos > total_bits - in.count) {
+        throw error.EndOfStream
+    }
+
+    const res = loop({
+        idx: 0,
+        pos: in.bit_pos,
+        val: 0
+    }, {
+        while: s => s.idx < in.count,
+        next: s => {
+            const byte_idx = s.pos >> 3
+            const bit_off = s.pos & 7
+            const avail = 8 - bit_off
+            const need = in.count - s.idx
+            const take = avail < need ? avail : need
+            const one64: u64 = 1
+            const mask = (one64 << (take & 63)) - 1
+            const b: u64 = in.data[byte_idx]
+            const chunk = (b >> (bit_off & 63)) & mask
+
+            s.val = s.val | (chunk << (s.idx & 63))
+            s.pos += take
+            s.idx += take
+        },
+        return: s => s
+    })
+
+    return { value: res.val, bit_pos: res.pos }
+}

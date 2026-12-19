@@ -1,28 +1,65 @@
 import type { Request as Output } from "../../prelude/model"
 import type { Input as Function } from "./model"
-import type { PreludeState } from "./phase"
+import type { PreludeState, TransactionPlan } from "./phase"
 
-export type Input = [Function, PreludeState]
+export type Input = {
+    source: Function,
+    receipt: PreludeState,
+    tx_plan?: TransactionPlan
+}
 
 export default function (in: Input): Output {
-    const [source, receipt] = in
+    const { source, receipt, tx_plan } = in
+
+    const tx_op: u8 = tx_plan.isNotNull ? tx_plan.tx_op : 0
+
+    const store_mode = match {
+        tx_plan.isNotNull => tx_plan.mode,
+        _ => source.transaction.source.raw_mode
+    }
+
+    const uses_allocator = match {
+        tx_op == 3 => false,
+        tx_op == 5 => true,
+        _ => receipt.uses_allocator
+    }
+
+    const uses_io = match {
+        tx_op == 5 => source.io,
+        _ => receipt.uses_io
+    }
+
+    const uses_process = match {
+        tx_op == 5 => source.process,
+        _ => receipt.uses_process
+    }
+
+    const is_tx_ctx = tx_op == 3 || tx_op == 4
+
+    const uses_context = receipt.uses_context || is_tx_ctx || tx_op == 5
+
+    const dispatch_has_payload = tx_plan.isNotNull && tx_plan.dispatch_has_payload
+
+    const used_input = match {
+        tx_op == 3 => dispatch_has_payload,
+        tx_op == 5 => true,
+        _ => receipt.used_input
+    }
 
     return {
-        ...receipt.pick(
-            "shared_types",
-            "uses_allocator",
-            "uses_scratch",
-            "loop_scratch",
-            "uses_io",
-            "uses_process",
-            "uses_context",
-            "used_input",
-            "auxiliary_base"
-        ),
+        shared_types: receipt.shared_types,
+        uses_allocator,
+        uses_scratch: receipt.uses_scratch,
+        loop_scratch: receipt.loop_scratch,
+        uses_io,
+        uses_process,
+        uses_context,
+        used_input,
+        auxiliary_base: receipt.auxiliary_base,
         ...source.pick("writer", "exported", "store_count"),
         needs_io: source.io,
         needs_process: source.process,
         tasks: source.placement.tasks,
-        store_mode: source.transaction.mode
+        store_mode
     }
 }

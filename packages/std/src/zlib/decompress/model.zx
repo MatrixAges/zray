@@ -1,0 +1,49 @@
+export enum TreeKind {
+    Precode,
+    Litlen,
+    Dist
+}
+
+export type BoundedInflateInput = {
+    data: u8[],
+    offset: u64,
+    max_output_length: u64
+}
+
+export type BoundedInflateOutput = {
+    bytes: u8[],
+    consumed: u64
+}
+
+export type BitState = {
+    src: u8[],
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64
+}
+
+export type BitOutput = {
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64
+}
+
+export type BlockInput = {
+    src: u8[],
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    out: u8[],
+    cap: u64,
+    max_output_length: u64,
+    litlen_table: u32[],
+    dist_table: u32[]
+}
+
+export type BlockOutput = {
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    out: u8[],
+    cap: u64
+}

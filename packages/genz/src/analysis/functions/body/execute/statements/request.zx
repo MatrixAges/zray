@@ -9,13 +9,14 @@ import {
 import type { Receipt } from "@/analysis/expressions/evaluate"
 import type { Input as StmtInput } from "@/analysis/statements/traversal/execute"
 import type { Input as Body, StatementsSource } from "../model"
-import type { StatementsSync } from "../phase"
+import type { StatementsSync, TransactionPlan } from "../phase"
 
 export type Input = {
     source: Body,
     abi_state: bool,
     statements: StatementsSource,
     sync: StatementsSync,
+    tx_plan?: TransactionPlan,
     prior?: StmtOutcome,
     receipt?: Receipt
 }
@@ -23,7 +24,24 @@ export type Input = {
 export type Output = StmtRequest
 
 export default function (in: Input): Output {
-    const { source, statements, sync, prior, receipt } = in
+    const { source, statements, sync, tx_plan, prior, receipt } = in
+
+    const empty_bools: bool[] = []
+
+    const store_mode = match {
+        tx_plan.isNotNull => tx_plan.mode,
+        _ => source.transaction.source.raw_mode
+    }
+
+    const atomic_slots = match {
+        tx_plan.isNotNull => tx_plan.atomic_slots,
+        _ => empty_bools
+    }
+
+    const commit_apply = match {
+        tx_plan.isNotNull => tx_plan.commit_apply,
+        _ => null
+    }
 
     const start: StmtInput = {
         context: {
@@ -43,10 +61,10 @@ export default function (in: Input): Output {
                 local_regular: statements.local_regular
             },
             output_type: source.output_id,
-            store_mode: source.transaction.mode,
+            store_mode,
             store_count: source.store_count,
-            atomic_slots: statements.atomic_slots,
-            commit_apply: source.transaction.commit_apply,
+            atomic_slots,
+            commit_apply,
             names: sync.names,
             used: sync.used,
             symbol_types: statements.symbol_types,

@@ -1,0 +1,174 @@
+import bytes from "std:bytes"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { StoreMode } from "core/function_table/complete"
+
+import type { Expressions } from "core/expression_table/model"
+import type { CommitApply } from "@/analysis/store/transaction"
+import type { TransactionSource } from "./model"
+import type { TransactionPlan } from "./phase"
+
+export type Input = {
+    mode: StoreMode,
+    tx_op: u8,
+    src: TransactionSource,
+    expressions: Expressions,
+    atomic_slots: bool[]
+}
+
+export type Output = TransactionPlan
+
+export default function (in: Input): Output {
+    const empty_bytes: u8[] = []
+
+    const cid = findApplyCall({
+        expressions: in.expressions,
+        function_files: in.src.function_files
+    })
+
+    if (cid.isNull) {
+        return {
+            mode: in.mode,
+            tx_op: in.tx_op,
+            dispatch_cid: null,
+            dispatch_force_regular: false,
+            dispatch_module: null,
+            dispatch_fn: empty_bytes,
+            dispatch_has_payload: false,
+            eff_has_stores: false,
+            eff_uses_io: false,
+            eff_uses_process: false,
+            commit_apply: null,
+            txn_sym: null,
+            atomic_slots: in.atomic_slots
+        }
+    }
+
+    const empty_u64: u64[] = []
+    const empty_bools: bool[] = []
+
+    const scanned = loop({
+        idx: 0,
+        writes: empty_u64,
+        conflicts: empty_bools
+    }, {
+        while: s => s.idx < in.src.handles.length,
+        next: s => {
+            const handle = in.src.handles[s.idx]
+
+            if (handle.length >= 13) {
+                if (bytes.startsWithText(handle, 0, "__zx_apply:")) {
+                    const ascii_one: u8 = 0x31
+
+                    if (handle[11] == ascii_one) {
+                        s.writes = s.writes.push(s.idx).value
+                    }
+
+                    s.conflicts = s.conflicts.push(handle[12] == ascii_one).value
+                } else {
+                    s.conflicts = s.conflicts.push(false).value
+                }
+            } else {
+                s.conflicts = s.conflicts.push(false).value
+            }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const txn_sym = findTxnSymbol(in.src.symbol_names)
+    const txn_name = txn_sym.isNotNull ? "__zx_txn".bytes : empty_bytes
+
+    const commit_apply: CommitApply = {
+        module: null,
+        fn_name: empty_bytes,
+        fn_is_value: false,
+        write_slots: scanned.writes,
+        has_txn: txn_sym.isNotNull,
+        txn_name,
+        conflicts: scanned.conflicts
+    }
+
+    return {
+        mode: in.mode,
+        tx_op: in.tx_op,
+        dispatch_cid: cid,
+        dispatch_force_regular: true,
+        dispatch_module: null,
+        dispatch_fn: empty_bytes,
+        dispatch_has_payload: false,
+        eff_has_stores: false,
+        eff_uses_io: false,
+        eff_uses_process: false,
+        commit_apply,
+        txn_sym,
+        atomic_slots: in.atomic_slots
+    }
+}
+
+function findApplyCall(req: {
+    expressions: Expressions,
+    function_files: u8[][]
+}): u32? {
+    const empty: u32? = null
+
+    return loop({
+        idx: 0,
+        found: empty,
+        last: empty
+    }, {
+        while: s => s.idx < req.expressions.kinds.length,
+        next: s => {
+            if (req.expressions.kinds[s.idx] == ExpressionKind.Call) {
+                const cid = req.expressions.extra[req.expressions.lhs[s.idx]]
+                s.last = cid
+
+                if (cid < req.function_files.length) {
+                    if (endsWithText({
+                        haystack: req.function_files[cid],
+                        suffix: "::__zx_apply"
+                    })) {
+                        s.found = cid
+                    }
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found.isNotNull ? s.found : s.last
+    })
+}
+
+function findTxnSymbol(names: u8[][]): u64? {
+    const empty: u64? = null
+
+    return loop({
+        idx: 0,
+        found: empty
+    }, {
+        while: s => s.found.isNull && s.idx < names.length,
+        next: s => {
+            if (bytes.equals(names[s.idx], "__zx_txn".bytes)) {
+                s.found = s.idx
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
+}
+
+function endsWithText(req: {
+    haystack: u8[],
+    suffix: string
+}): bool {
+    if (req.haystack.length < req.suffix.length) {
+        return false
+    }
+
+    return bytes.startsWithText(
+        req.haystack,
+        req.haystack.length - req.suffix.length,
+        req.suffix
+    )
+}

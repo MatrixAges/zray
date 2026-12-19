@@ -1,0 +1,23 @@
+import inflateRawBounded from "./inflate_raw_bounded"
+
+import type { DecompressOptions } from "../model"
+
+export type Input = DecompressOptions
+
+export type Output = u8[]
+
+export default function inflateRaw(in: Input): Output {
+    const max_out: u64 = in.max_output_length
+
+    const res = inflateRawBounded({
+        data: in.data,
+        offset: 0,
+        max_output_length: max_out
+    })
+
+    if (res.consumed != in.data.length) {
+        throw error.TrailingData
+    }
+
+    return res.bytes
+}

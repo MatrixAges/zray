@@ -1,0 +1,45 @@
+import zlib from "std:zlib"
+
+export type Input = {
+    op: u8,
+    data: u8[],
+    level: i32,
+    max_output_length: u32,
+    max_window_length: u32
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    switch (in.op) {
+        case 0: return zlib.gzip(in.data)
+        case 1: return zlib.deflate(in.data)
+        case 2: return zlib.deflateRaw(in.data)
+        case 3: return zlib.gzipWith({ data: in.data, level: in.level })
+        case 4: return zlib.deflateWith({ data: in.data, level: in.level })
+        case 5: return zlib.deflateRawWith({ data: in.data, level: in.level })
+        case 6: return zlib.gunzip(
+            {
+                data: in.data,
+                max_output_length: in.max_output_length
+            }
+        )
+        case 7: return zlib.inflate(
+            {
+                data: in.data,
+                max_output_length: in.max_output_length
+            }
+        )
+        case 8: return zlib.inflateRaw(
+            {
+                data: in.data,
+                max_output_length: in.max_output_length
+            }
+        )
+        default: return zlib.zstdDecompress({
+            data: in.data,
+            max_output_length: in.max_output_length,
+            max_window_length: in.max_window_length
+        })
+    }
+}

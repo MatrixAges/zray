@@ -1,0 +1,312 @@
+import simd from "std:simd"
+
+import refillSlow from "./bitreader"
+import {
+    err_end_of_stream,
+    err_invalid_code,
+    err_invalid_match,
+    err_none,
+    err_output_too_large,
+    huffdec_end_of_block,
+    huffdec_exceptional,
+    huffdec_literal,
+    huffdec_subtable_pointer,
+    litlen_root_mask,
+    litlen_table_bits,
+    offset_exceptional,
+    offset_root_mask,
+    offset_table_bits
+} from "./const"
+import raise from "./raise"
+
+import type { BlockInput, BlockOutput } from "./model"
+
+export type Input = BlockInput
+
+export type Output = BlockOutput
+
+export default function inflateBlock(in: Input): Output {
+    const { src, litlen_table, dist_table, max_output_length } = in
+
+    const one64: u64 = 1
+
+    const res = loop({
+        in_pos: in.in_pos,
+        bitbuf: in.bitbuf,
+        bitsleft: in.bitsleft,
+        out: in.out,
+        cap: in.cap,
+        done: false,
+        err: err_none
+    }, {
+        while: s => !s.done && s.err == err_none,
+        next: s => {
+            const br1 = refillSlow({
+                src,
+                in_pos: s.in_pos,
+                bitbuf: s.bitbuf,
+                bitsleft: s.bitsleft
+            })
+
+            s.in_pos = br1.in_pos
+            s.bitbuf = br1.bitbuf
+            s.bitsleft = br1.bitsleft
+
+            if (s.bitsleft.isZero) {
+                s.err = err_end_of_stream
+            } else {
+                const root = litlen_table[s.bitbuf & litlen_root_mask]
+                const is_sub =
+                    (root & huffdec_exceptional).isNotZero &&
+                    (root & huffdec_subtable_pointer).isNotZero
+                const entry = match {
+                    is_sub => subLookup({
+                        table: litlen_table,
+                        bitbuf: s.bitbuf,
+                        root_bits: litlen_table_bits,
+                        entry: root
+                    }),
+                    _ => root
+                }
+
+                if ((entry & huffdec_exceptional).isNotZero) {
+                    const clen_exc: u64 = entry & 63
+
+                    if (s.bitsleft < clen_exc) {
+                        s.err = err_end_of_stream
+                    } else if ((entry & huffdec_end_of_block).isNotZero) {
+                        s.bitbuf = s.bitbuf >> (clen_exc & 63)
+                        s.bitsleft -= clen_exc
+                        s.done = true
+                    } else {
+                        s.err = err_invalid_code
+                    }
+                } else if ((entry & huffdec_literal).isNotZero) {
+                    const clen_lit: u64 = entry & 63
+
+                    if (s.bitsleft < clen_lit) {
+                        s.err = err_end_of_stream
+                    } else if (s.out.length >= max_output_length) {
+                        s.err = err_output_too_large
+                    } else {
+                        if (s.out.length >= s.cap) {
+                            const next_cap = computeNextCap({
+                                cur: s.cap,
+                                needed: s.out.length + 1,
+                                max_output_length
+                            })
+                            const larger: u8[] = Array.withCapacity(next_cap)
+
+                            s.out = larger.appendSliceAssumeCapacity(s.out)
+                            s.cap = next_cap
+                        }
+
+                        const b: u8 = ((entry >> 16) & 255).tryU8.orZero
+
+                        s.bitbuf = s.bitbuf >> (clen_lit & 63)
+                        s.bitsleft -= clen_lit
+                        s.out = s.out.appendAssumeCapacity(b)
+                    }
+                } else {
+                    const l_clen: u64 = entry & 63
+                    const l_extra: u64 = (entry >> 8) & 255
+                    const l_base: u64 = (entry >> 16) & 511
+
+                    if (s.bitsleft < l_clen + l_extra) {
+                        s.err = err_end_of_stream
+                    } else {
+                        s.bitbuf = s.bitbuf >> (l_clen & 63)
+                        s.bitsleft -= l_clen
+
+                        const l_mask = (one64 << (l_extra & 63)) - 1
+                        const len = l_base + (s.bitbuf & l_mask)
+
+                        s.bitbuf = s.bitbuf >> (l_extra & 63)
+                        s.bitsleft -= l_extra
+
+                        const br2 = refillSlow({
+                            src,
+                            in_pos: s.in_pos,
+                            bitbuf: s.bitbuf,
+                            bitsleft: s.bitsleft
+                        })
+
+                        s.in_pos = br2.in_pos
+                        s.bitbuf = br2.bitbuf
+                        s.bitsleft = br2.bitsleft
+
+                        if (s.bitsleft.isZero) {
+                            s.err = err_end_of_stream
+                        } else {
+                            const d_root = dist_table[s.bitbuf & offset_root_mask]
+                            const d_is_sub =
+                                (d_root & offset_exceptional).isNotZero &&
+                                (d_root & huffdec_subtable_pointer).isNotZero
+                            const d_entry = match {
+                                d_is_sub => subLookup({
+                                    table: dist_table,
+                                    bitbuf: s.bitbuf,
+                                    root_bits: offset_table_bits,
+                                    entry: d_root
+                                }),
+                                _ => d_root
+                            }
+
+                            if ((d_entry & offset_exceptional).isNotZero) {
+                                const d_clen_exc: u64 = d_entry & 63
+
+                                s.err = match {
+                                    s.bitsleft < d_clen_exc => err_end_of_stream,
+                                    _ => err_invalid_code
+                                }
+                            } else {
+                                const d_clen: u64 = d_entry & 63
+                                const d_extra: u64 = (d_entry >> 8) & 15
+                                const d_base: u64 = (d_entry >> 12) & 32767
+
+                                if (s.bitsleft < d_clen + d_extra) {
+                                    s.err = err_end_of_stream
+                                } else {
+                                    s.bitbuf = s.bitbuf >> (d_clen & 63)
+                                    s.bitsleft -= d_clen
+
+                                    const d_mask = (one64 << (d_extra & 63)) - 1
+                                    const dist = d_base + (s.bitbuf & d_mask)
+
+                                    s.bitbuf = s.bitbuf >> (d_extra & 63)
+                                    s.bitsleft -= d_extra
+
+                                    if (dist.isZero || dist > s.out.length) {
+                                        s.err = err_invalid_match
+                                    } else if (len > max_output_length - s.out.length) {
+                                        s.err = err_output_too_large
+                                    } else {
+                                        const needed = s.out.length + len
+
+                                        if (needed > s.cap) {
+                                            const next_cap = computeNextCap({
+                                                cur: s.cap,
+                                                needed,
+                                                max_output_length
+                                            })
+                                            const larger: u8[] =
+                                                Array.withCapacity(next_cap)
+
+                                            s.out = larger.appendSliceAssumeCapacity(
+                                                s.out
+                                            )
+                                            s.cap = next_cap
+                                        }
+
+                                        s.out = copyMatchBounded({
+                                            out: s.out,
+                                            dist,
+                                            len
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    if (res.err != err_none) {
+        raise(res.err)
+    }
+
+    return {
+        in_pos: res.in_pos,
+        bitbuf: res.bitbuf,
+        bitsleft: res.bitsleft,
+        out: res.out,
+        cap: res.cap
+    }
+}
+
+function subLookup(req: {
+    table: u32[],
+    bitbuf: u64,
+    root_bits: u64,
+    entry: u32
+}): u32 {
+    const one64: u64 = 1
+    const sub_bits: u64 = (req.entry >> 8) & 15
+    const sub_off: u64 = (req.entry >> 16) & 4095
+    const sub_mask = (one64 << (sub_bits & 63)) - 1
+    const sub_idx = (req.bitbuf >> (req.root_bits & 63)) & sub_mask
+
+    return req.table[sub_off + sub_idx]
+}
+
+function computeNextCap(req: {
+    cur: u64,
+    needed: u64,
+    max_output_length: u64
+}): u64 {
+    const doubled = req.cur < 256 ? 512 : req.cur * 2
+    const target = doubled > req.needed ? doubled : req.needed
+
+    return target < req.max_output_length ? target : req.max_output_length
+}
+
+function copyMatchBounded(req: { out: u8[], dist: u64, len: u64 }): u8[] {
+    const { dist, len } = req
+
+    const target = req.out.length + len
+
+    if (dist == 1) {
+        const val = req.out[req.out.length - 1]
+        const fill: Vec<u8, 16> = Vec.splat(val)
+
+        const vec_out = loop({ out: req.out }, {
+            while: m => m.out.length + 16 <= target,
+            next: m => {
+                m.out = m.out.appendSliceAssumeCapacity(fill)
+            },
+            return: m => m.out
+        })
+
+        return loop({ out: vec_out }, {
+            while: m => m.out.length < target,
+            next: m => {
+                m.out = m.out.appendAssumeCapacity(val)
+            },
+            return: m => m.out
+        })
+    }
+
+    if (dist >= 16) {
+        const vec_out = loop({ out: req.out }, {
+            while: m => m.out.length + 16 <= target,
+            next: m => {
+                const chunk = simd.loadVec16(m.out, m.out.length - dist)
+
+                m.out = m.out.appendSliceAssumeCapacity(chunk)
+            },
+            return: m => m.out
+        })
+
+        return loop({ out: vec_out }, {
+            while: m => m.out.length < target,
+            next: m => {
+                const b = m.out[m.out.length - dist]
+
+                m.out = m.out.appendAssumeCapacity(b)
+            },
+            return: m => m.out
+        })
+    }
+
+    return loop({ out: req.out }, {
+        while: m => m.out.length < target,
+        next: m => {
+            const b = m.out[m.out.length - dist]
+
+            m.out = m.out.appendAssumeCapacity(b)
+        },
+        return: m => m.out
+    })
+}

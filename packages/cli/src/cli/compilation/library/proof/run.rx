@@ -1,18 +1,26 @@
 <Module>
     <Type from="model" as="Proof" />
 
-    <Args in={Proof.Input} out={bool} />
+    <Args in={Proof.Request} out={Proof.Step} />
 
-    <Loop on={$in.index < $in.exports.count}>
-        <Call
-            module="entry"
-            in={{
-                ...$in,
-                index: 0,
-                valid: true
+    <If on={$in.index >= $in.exports.count}>
+        <Return
+            value={{
+                index: $in.index,
+                valid: $in.valid && $in.accepted,
+                done: true
             }}
         />
-    </Loop>
+    </If>
 
-    <Return value={$ctx.entry.valid} />
+    <Call fn="work" in={$in.omit("valid", "accepted")} />
+
+    <Return
+        value={{
+            work: $ctx.work,
+            index: $in.index + 1,
+            valid: $in.valid && $in.accepted,
+            done: false
+        }}
+    />
 </Module>

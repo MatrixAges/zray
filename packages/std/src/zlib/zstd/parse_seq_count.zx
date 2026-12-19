@@ -1,0 +1,42 @@
+import type { SeqCountHeader } from "./model"
+
+export type Input = {
+    data: u8[],
+    off: u64,
+    end: u64
+}
+
+export type Output = SeqCountHeader
+
+export default function parseSeqCount(in: Input): Output {
+    const b0: u64 = in.data[in.off]
+
+    if (b0 < 128) {
+        return { count: b0, next_offset: in.off + 1 }
+    }
+
+    if (b0 < 255) {
+        if (in.end - in.off < 2) {
+            throw error.MalformedCompressedBlock
+        }
+
+        const b1: u64 = in.data[in.off + 1]
+
+        return {
+            count: ((b0 - 128) << 8) + b1,
+            next_offset: in.off + 2
+        }
+    }
+
+    if (in.end - in.off < 3) {
+        throw error.MalformedCompressedBlock
+    }
+
+    const b1: u64 = in.data[in.off + 1]
+    const b2: u64 = in.data[in.off + 2]
+
+    return {
+        count: b1 + (b2 << 8) + 0x7f00,
+        next_offset: in.off + 3
+    }
+}

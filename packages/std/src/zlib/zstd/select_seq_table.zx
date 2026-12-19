@@ -1,0 +1,82 @@
+import buildFseTable from "./fse_build"
+import decodeFseTable from "./fse_decode"
+
+import type { FseTable, TableSelectResult } from "./model"
+
+export type Input = {
+    data: u8[],
+    offset: u64,
+    end: u64,
+    mode: u8,
+    has_prev: bool,
+    prev: FseTable,
+    default_values: u16[],
+    default_log: u64,
+    max_symbols: u64,
+    max_log: u64
+}
+
+export type Output = TableSelectResult
+
+export default function selectSeqTable(in: Input): Output {
+    const req = in
+
+    if (req.mode.isZero) {
+        return {
+            table: buildFseTable({
+                values: req.default_values,
+                accuracy_log: req.default_log
+            }),
+            next_offset: req.offset
+        }
+    }
+
+    if (req.mode == 1) {
+        if (req.offset >= req.end) {
+            throw error.EndOfStream
+        }
+
+        const sym = req.data[req.offset]
+        const sym64: u64 = sym
+
+        if (sym64 >= req.max_symbols) {
+            throw error.MalformedFseTable
+        }
+
+        const zero8: u8 = 0
+        const zero16: u16 = 0
+
+        return {
+            table: {
+                accuracy_log: 0,
+                symbols: [sym],
+                bits: [zero8],
+                baselines: [zero16]
+            },
+            next_offset: req.offset + 1
+        }
+    }
+
+    if (req.mode == 2) {
+        const res = decodeFseTable({
+            data: req.data.slice(0, req.end),
+            offset: req.offset,
+            max_symbol_count: req.max_symbols,
+            max_accuracy_log: req.max_log
+        })
+
+        return {
+            table: res.table,
+            next_offset: res.next_offset
+        }
+    }
+
+    if (!req.has_prev) {
+        throw error.RepeatModeFirst
+    }
+
+    return {
+        table: req.prev,
+        next_offset: req.offset
+    }
+}
