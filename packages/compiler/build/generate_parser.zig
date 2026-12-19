@@ -8,6 +8,7 @@ const Files = @import("resident/files.zig");
 const fingerprint = compiler.input_fingerprint;
 const publication = compiler.input_generation;
 const generation = @import("shared_generation.zig");
+pub const is_bootstrap_generator = true;
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();

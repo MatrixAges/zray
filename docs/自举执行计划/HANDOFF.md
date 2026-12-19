@@ -8,8 +8,8 @@
 
 ## Latest Completed Wave
 
-- [wave-525.md](waves/wave-525.md)：对照 [plan-525.md](plans/plan-525.md) 完成 Round 1 并勾选 `[x] SH1-A`、`[x] SH1-B`——`pkgs` 纯 ZX RFC 8259 JSON + `registry/parse` + `lock/parse` 清零 `std.json`、`lint` 纯 ZX 配置 JSON 格式化 + 4 项语义判定器迁入并移除未使用 `dsl` 依赖、`compiler/zx/modules/{standard_sources,source_signature,binding}` 迁入纯 RX/ZX 并删除零引用 `core/src/constant/index.zx`；`PROD_ZIG -150`、`RX/ZX prod_add=+5438 eff=+3528 (48 new files)`、`unref=0`（`manifests=7 files=0 exports=0`）、隔离 `stage1` 冒烟通过（`wall=11.84s max_rss=417MB bin=12.87MB`，注：距 `13.00MB` 仅余 `0.13MB` 余量，后续关注体积）。
+- [wave-526.md](waves/wave-526.md)：对照 [plan-526.md](plans/plan-526.md) 完成纯体积/速度修复与死 Facade 清理（`--diagnosis-gate`）——拆分规范化 `standard_source_catalog`（引导器仅嵌入 `std:cli`，CLI 保留全部 15 模块）并改 `discover.zx` 为单遍 `"std:"` 筛选；移除 `rx/facade` 6 个与 `zx/modules/facade` 14 个死操作、删除 12 个失效 `.rx`/`.zx` 文件与 3 个导出类型，清理无用 `normalizeStorePath` 与 `.dsl`；`zxc-bootstrap` **`12.87MB -> 12.50MB`（`-396KB`）**、`STAGE1_SMOKE=PASS (wall=11.88s max_rss=416MB)`、`unref=0`（`13350/13361`）、冷态 `zray -> bin`（`copy_bytes.rx`）`6.60s / 350.1 MB / 518 KB`。
 
 ## Next Queue
 
-1. **新建 `plan-526.md` 承接原 `plan-525.md` Round 2**：推进 `SH1-C`（`rx/schema` + `dsl` + `format_xml`）、`SH-4`（`rx/analysis`）、`SH-5.2`（`cli`）与 `SH-2`/`SH-0`（`genz`），并同步关注 `zxc-bootstrap` 体积余量（当前 `12.87MB` / `13.00MB`）。
+1. **新建 `plan-527.md` 推进大步自举迁移（`--wave-gate`）**：利用已恢复的 `0.50 MB` 引导器体积余量，优先推进 `genz`（`SH-0`/`SH-2`）、`compiler/rx/analysis`（`SH-4`）、`compiler/zx & backends`（`SH-3`/`SH-4.4`）以及 `cli` 中 2 处 `pub fn commit(` 消除。

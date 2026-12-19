@@ -21,38 +21,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.ResolvedNameLookup}>
-            <If on={$in.resolved_name_lookup.isNotNull}>
-                <Call
-                    fn="@/zx/analysis/semantic/resolving/publication/lookup"
-                    in={$in.resolved_name_lookup}
-                />
-
-                <Return
-                    value={{
-                        resolved_name_lookup: {
-                            value: $ctx.lookup
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.TypeBatchResolution}>
-            <If on={$in.type_batch_resolution.isNotNull}>
-                <Call
-                    module="@/zx/analysis/semantic/resolving/batch/resolve.rx"
-                    in={$in.type_batch_resolution}
-                />
-
-                <Return
-                    value={{
-                        type_batch_resolution: $ctx.resolve
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.TypeQuery}>
             <If on={$in.type_query.isNotNull}>
                 <Call

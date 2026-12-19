@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import memory from "memory"
 
 import references from "./references"
@@ -17,50 +18,69 @@ export default function (in: Input): Output {
     const { catalog, sources, packages, scopes } = in
 
     const empty: u64[] = []
-    const empty_specs: string[] = []
+    const candidate_rows = collectStdSources(sources)
 
     return loop({
-        index: 0,
-        discovered: empty,
-        discovered_specs: empty_specs,
-        prev_spec: ""
+        meta_idx: 0,
+        discovered: empty
     }, {
-        while: state => state.index < catalog.count,
+        while: state => state.meta_idx < catalog.meta_count,
         next: state => {
-            const idx = state.index
+            const idx = state.meta_idx
             const spec = memory.readTextColumn(catalog.specifiers, idx, false).orEmpty
-            const same_prev = idx.isPositive && state.prev_spec == spec
+            const mod = memory.readTextColumn(catalog.modules, idx, false).orEmpty
+            const by_source = referencedInSources(sources, candidate_rows, spec)
+            const needed =
+                by_source ||
+                configuredPackages(packages, spec, mod) ||
+                configuredScopes(scopes, spec, mod)
 
-            if (!same_prev && !state.discovered_specs.includes(spec)) {
-                const mod = memory.readTextColumn(catalog.modules, idx, false).orEmpty
-                const by_source = referencedInSources(sources, spec)
-                const needed =
-                    by_source ||
-                    configuredPackages(packages, spec, mod) ||
-                    configuredScopes(scopes, spec, mod)
-
-                if (needed) {
-                    state.discovered = state.discovered.push(idx).value
-                    state.discovered_specs = state.discovered_specs.push(spec).value
-                }
+            if (needed) {
+                state.discovered = state.discovered.push(idx).value
             }
 
-            state.prev_spec = spec
-            state.index += 1
+            state.meta_idx += 1
         },
         return: state => state.discovered
     })
 }
 
-function referencedInSources(sources: Sources, specifier: string): bool {
+function collectStdSources(sources: Sources): u64[] {
+    const empty: u64[] = []
+
     return loop({
         row: 0,
-        found: false
+        rows: empty
     }, {
-        while: state => !state.found && state.row < sources.count,
+        while: state => state.row < sources.count,
         next: state => {
             const content =
                 memory.readTextColumn(sources.contents, state.row, false).orEmpty
+
+            if (bytes.indexOfText(content.bytes, 0, "std:").isNotNull) {
+                state.rows = state.rows.push(state.row).value
+            }
+
+            state.row += 1
+        },
+        return: state => state.rows
+    })
+}
+
+function referencedInSources(
+    sources: Sources,
+    candidate_rows: u64[],
+    specifier: string
+): bool {
+    return loop({
+        pos: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.pos < candidate_rows.length,
+        next: state => {
+            const row = candidate_rows[state.pos]
+            const content =
+                memory.readTextColumn(sources.contents, row, false).orEmpty
 
             if (references({
                 source: content.bytes,
@@ -69,7 +89,7 @@ function referencedInSources(sources: Sources, specifier: string): bool {
                 state.found = true
             }
 
-            state.row += 1
+            state.pos += 1
         },
         return: state => state.found
     })

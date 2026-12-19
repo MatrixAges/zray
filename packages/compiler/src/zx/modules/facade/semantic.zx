@@ -28,21 +28,6 @@ import type {
     Input as TypeResolutionInput,
     Output as TypeResolutionOutput
 } from "../../analysis/semantic/resolving"
-import type {
-    HostInput,
-    HostOutput
-} from "../../analysis/semantic/resolving/batch/model"
-import type {
-    Input as ResolvedNameLookupInput,
-    Output as ResolvedNameLookupOutput
-} from "../../analysis/semantic/resolving/publication"
-import type {
-    Input as IndexRefresh,
-    Output as IndexRefreshResult
-} from "../../analysis/semantic/types/hash_index"
-import type {
-    ValidateInput as OriginValidationInput
-} from "../../analysis/semantic/types/nominal"
 import type { Context } from "../../ir/canonical/native/model"
 import type { Verification, VerificationResult } from "../../ir/canonical/validation"
 import type { NativeInput, Program as OwnershipInput } from "../../ownership/ir"
@@ -62,10 +47,6 @@ import type {
     Published as ProjectFinishSignatureOutput
 } from "../project/execution/signatures"
 import type { Input as SourceSignatureInput, Result } from "../source_signature/model"
-
-export type ResolvedNameLookupResult = {
-    value: ResolvedNameLookupOutput
-}
 
 export type OwnershipNativeResponse = {
     ownership: Ownership,
@@ -96,15 +77,11 @@ export type AnalysisPublishBodyResponse = {
 }
 
 export type Request = {
-    origin_validation?: OriginValidationInput,
     origin_materialization?: OriginMaterializationInput,
     type_merge?: Append,
     type_merge_publication?: TypeMergePublicationInput,
     type_resolution?: TypeResolutionInput,
-    resolved_name_lookup?: ResolvedNameLookupInput,
-    type_batch_resolution?: HostInput,
     type_construction?: TypeConstructionInput,
-    type_index_refresh?: IndexRefresh,
     type_query?: TypeQueryInput,
     ownership?: OwnershipInput,
     ownership_native?: NativeInput,
@@ -121,15 +98,11 @@ export type Request = {
 }
 
 export type Response = {
-    origin_validation?: bool,
     origin_materialization?: Plan,
     type_merge?: Registration,
     type_merge_publication?: TypeMergePublicationOutput,
     type_resolution?: TypeResolutionOutput,
-    resolved_name_lookup?: ResolvedNameLookupResult,
-    type_batch_resolution?: HostOutput,
     type_construction?: HostPublication,
-    type_index_refresh?: IndexRefreshResult,
     type_query?: TypeQueryOutput,
     ownership?: OwnershipOutput,
     ownership_native?: OwnershipNativeResponse,

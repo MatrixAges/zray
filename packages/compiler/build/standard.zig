@@ -74,34 +74,40 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
         }
     }.lt);
 
-    var bundle: std.ArrayList(u8) = .empty;
+    var collected_modules: std.ArrayList(CollectedModule) = .empty;
+    var bootstrap_modules: std.ArrayList(CollectedModule) = .empty;
+
+    for (source_modules.items) |module| {
+        const collected = try collectSourceModule(b, standard, module);
+
+        try collected_modules.append(b.allocator, collected);
+
+        if (std.mem.eql(u8, module.specifier, "std:cli")) {
+            try bootstrap_modules.append(b.allocator, collected);
+        }
+    }
+
+    if (bootstrap_modules.items.len == 0) return error.MissingBootstrapStdModule;
+
     var catalog: std.Io.Writer.Allocating = .init(b.allocator);
 
     try catalog.writer.writeAll(
-        \\pub const compressed_sources = @embedFile("bundle.z");
-        \\pub const Entry = struct {
-        \\    specifier: []const u8, path: []const u8, module: []const u8,
-        \\    implementation_path: []const u8, offset: usize, len: usize,
+        \\pub const ModuleMeta = struct {
+        \\    specifier: []const u8,
+        \\    module: []const u8,
+        \\    implementation_path: []const u8,
         \\};
-        \\pub const modules = [_]Entry{
+        \\pub const Entry = struct {
+        \\    path: []const u8,
+        \\    module_idx: u16,
+        \\    offset: u32,
+        \\    len: u32,
+        \\};
         \\
     );
 
-    for (source_modules.items) |module| {
-        try collectSourceModule(b, standard, module, &bundle, &catalog.writer);
-    }
-
-    try catalog.writer.print("}};\npub const uncompressed_len: usize = {d};\n", .{bundle.items.len});
-
-    const flate = std.compress.flate;
-    const window = try b.allocator.alloc(u8, flate.max_window_len);
-    var compressed = try std.Io.Writer.Allocating.initCapacity(b.allocator, 4096);
-    var compressor = try flate.Compress.init(&compressed.writer, window, .raw, .level_9);
-
-    try compressor.writer.writeAll(bundle.items);
-    try compressor.finish();
-
-    _ = src_files.add("bundle.z", compressed.written());
+    try writeCatalogNamespace(b, src_files, &catalog.writer, "full", "bundle.z", collected_modules.items);
+    try writeCatalogNamespace(b, src_files, &catalog.writer, "bootstrap", "bundle_bootstrap.z", bootstrap_modules.items);
 
     return .{
         .interfaces = try renderCatalog(b, generator, files, entries.items, "interfaces"),
@@ -109,13 +115,23 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
     };
 }
 
+const CollectedFile = struct {
+    rel_in_pkg: []const u8,
+    bytes: []const u8,
+};
+
+const CollectedModule = struct {
+    specifier: []const u8,
+    module_entry: []const u8,
+    impl_root: []const u8,
+    files: []const CollectedFile,
+};
+
 fn collectSourceModule(
     b: *std.Build,
     standard: *std.Build.Dependency,
     module: Module,
-    bundle: *std.ArrayList(u8),
-    catalog: *std.Io.Writer,
-) !void {
+) !CollectedModule {
     const abs_root = try standard.builder.root.joinString(b.allocator, module.root);
     var dir = try std.Io.Dir.cwd().openDir(b.graph.io, abs_root, .{ .iterate = true });
 
@@ -148,30 +164,97 @@ fn collectSourceModule(
         }
     }.lt);
 
-    const module_entry = b.fmt("std/{s}", .{module.entry});
-    const impl_root = b.fmt("std/{s}", .{module.root});
+    const files = try b.allocator.alloc(CollectedFile, rel_paths.items.len);
 
-    for (rel_paths.items) |walked_path| {
+    for (rel_paths.items, files) |walked_path, *slot| {
         const rel_in_pkg = b.fmt("{s}/{s}", .{ module.root, walked_path });
 
         b.dependOnFileContents(standard.path(rel_in_pkg));
 
-        const bytes = try dir.readFileAlloc(b.graph.io, walked_path, b.allocator, .unlimited);
+        slot.* = .{
+            .rel_in_pkg = rel_in_pkg,
+            .bytes = try dir.readFileAlloc(b.graph.io, walked_path, b.allocator, .unlimited),
+        };
+    }
 
-        defer b.allocator.free(bytes);
+    return .{
+        .specifier = module.specifier,
+        .module_entry = b.fmt("std/{s}", .{module.entry}),
+        .impl_root = b.fmt("std/{s}", .{module.root}),
+        .files = files,
+    };
+}
 
+fn writeCatalogNamespace(
+    b: *std.Build,
+    src_files: *std.Build.Step.WriteFile,
+    catalog: *std.Io.Writer,
+    namespace_name: []const u8,
+    bundle_name: []const u8,
+    collected_modules: []const CollectedModule,
+) !void {
+    if (collected_modules.len > std.math.maxInt(u16)) return error.CatalogOverflow;
+
+    var bundle: std.ArrayList(u8) = .empty;
+
+    try catalog.print(
+        \\pub const {s} = struct {{
+        \\    pub const compressed_sources = @embedFile("{s}");
+        \\    pub const module_metas = [_]ModuleMeta{{
+        \\
+    , .{ namespace_name, bundle_name });
+
+    for (collected_modules) |module| {
         try catalog.print(
-            "    .{{ .specifier = \"{f}\", .path = \"std/{f}\", .module = \"{f}\", " ++
-                ".implementation_path = \"{f}\", .offset = {d}, .len = {d} }},\n",
+            "        .{{ .specifier = \"{f}\", .module = \"{f}\", .implementation_path = \"{f}\" }},\n",
             .{
-                std.zig.fmtString(module.specifier), std.zig.fmtString(rel_in_pkg),
-                std.zig.fmtString(module_entry),     std.zig.fmtString(impl_root),
-                bundle.items.len,                    bytes.len,
+                std.zig.fmtString(module.specifier),
+                std.zig.fmtString(module.module_entry),
+                std.zig.fmtString(module.impl_root),
             },
         );
-
-        try bundle.appendSlice(b.allocator, bytes);
     }
+
+    try catalog.writeAll(
+        \\    };
+        \\    pub const modules = [_]Entry{
+        \\
+    );
+
+    for (collected_modules, 0..) |module, meta_idx| {
+        for (module.files) |file| {
+            const offset = std.math.cast(u32, bundle.items.len) orelse return error.CatalogOverflow;
+            const len = std.math.cast(u32, file.bytes.len) orelse return error.CatalogOverflow;
+
+            try catalog.print(
+                "        .{{ .path = \"std/{f}\", .module_idx = {d}, .offset = {d}, .len = {d} }},\n",
+                .{ std.zig.fmtString(file.rel_in_pkg), meta_idx, offset, len },
+            );
+
+            try bundle.appendSlice(b.allocator, file.bytes);
+        }
+    }
+
+    try catalog.print(
+        \\    }};
+        \\    pub const uncompressed_len: usize = {d};
+        \\}};
+        \\
+    , .{bundle.items.len});
+
+    _ = src_files.add(bundle_name, try compressBundle(b, bundle.items));
+}
+
+fn compressBundle(b: *std.Build, bytes: []const u8) ![]const u8 {
+    const flate = std.compress.flate;
+    const window = try b.allocator.alloc(u8, flate.max_window_len);
+    var compressed = try std.Io.Writer.Allocating.initCapacity(b.allocator, 4096);
+    var compressor = try flate.Compress.init(&compressed.writer, window, .raw, .level_9);
+
+    try compressor.writer.writeAll(bytes);
+    try compressor.finish();
+
+    return compressed.written();
 }
 
 fn renderCatalog(

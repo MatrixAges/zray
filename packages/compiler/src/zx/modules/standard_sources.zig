@@ -2,7 +2,9 @@ const std = @import("std");
 const zx = @import("zx");
 const project = @import("project.zig");
 const data = @import("standard_source_catalog");
-pub const catalog = data.modules;
+const is_bootstrap = @hasDecl(@import("root"), "is_bootstrap_generator") and @import("root").is_bootstrap_generator;
+const selected = if (is_bootstrap) data.bootstrap else data.full;
+pub const catalog = selected.modules;
 
 const Rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "StandardSources", "standard_sources");
 
@@ -12,13 +14,13 @@ pub const Augmented = struct {
 };
 
 pub fn isSourceStandard(specifier: []const u8) bool {
-    for (catalog) |item| if (std.mem.eql(u8, item.specifier, specifier)) return true;
+    for (selected.module_metas) |item| if (std.mem.eql(u8, item.specifier, specifier)) return true;
 
     return false;
 }
 
 pub fn isSourcePath(path: []const u8) bool {
-    for (catalog) |item| if (std.mem.eql(u8, item.path, path)) return true;
+    for (selected.modules) |item| if (std.mem.eql(u8, item.path, path)) return true;
 
     return false;
 }
@@ -33,13 +35,15 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
     const SourcesView = @FieldType(Input, "sources");
     const PackagesView = @FieldType(Input, "packages");
     const ScopesView = @FieldType(Input, "scopes");
-    const entries: []const data.Entry = &catalog;
-    const cat_specifiers = zx.memory.borrowTextColumn("specifier", entries);
+    const metas: []const data.ModuleMeta = &selected.module_metas;
+    const entries: []const data.Entry = &selected.modules;
+    const cat_specifiers = zx.memory.borrowTextColumn("specifier", metas);
+    const cat_modules = zx.memory.borrowTextColumn("module", metas);
+    const cat_impl_paths = zx.memory.borrowTextColumn("implementation_path", metas);
     const cat_paths = zx.memory.borrowTextColumn("path", entries);
-    const cat_modules = zx.memory.borrowTextColumn("module", entries);
-    const cat_impl_paths = zx.memory.borrowTextColumn("implementation_path", entries);
-    const cat_offsets = zx.memory.borrowReadColumn(usize, "offset", entries);
-    const cat_lens = zx.memory.borrowReadColumn(usize, "len", entries);
+    const cat_module_indices = zx.memory.borrowReadColumn(u16, "module_idx", entries);
+    const cat_offsets = zx.memory.borrowReadColumn(u32, "offset", entries);
+    const cat_lens = zx.memory.borrowReadColumn(u32, "len", entries);
     const src_paths = zx.memory.borrowTextColumn("path", sources);
     const src_contents = zx.memory.borrowTextColumn("source", sources);
     const pkg_specifiers = zx.memory.borrowTextColumn("specifier", options.packages);
@@ -51,12 +55,14 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
     var input: Input = .{
         .catalog = .{
             .specifiers = zx.columns.pointer(@FieldType(CatalogView, "specifiers"), &cat_specifiers),
-            .paths = zx.columns.pointer(@FieldType(CatalogView, "paths"), &cat_paths),
             .modules = zx.columns.pointer(@FieldType(CatalogView, "modules"), &cat_modules),
             .implementation_paths = zx.columns.pointer(@FieldType(CatalogView, "implementation_paths"), &cat_impl_paths),
+            .meta_count = metas.len,
+            .paths = zx.columns.pointer(@FieldType(CatalogView, "paths"), &cat_paths),
+            .module_indices = zx.columns.pointer(@FieldType(CatalogView, "module_indices"), &cat_module_indices),
             .offsets = zx.columns.pointer(@FieldType(CatalogView, "offsets"), &cat_offsets),
             .lens = zx.columns.pointer(@FieldType(CatalogView, "lens"), &cat_lens),
-            .count = catalog.len,
+            .count = entries.len,
         },
         .sources = .{
             .paths = zx.columns.pointer(@FieldType(SourcesView, "paths"), &src_paths),
@@ -82,8 +88,8 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
 
     if (!probe.needed) return .{ .sources = sources, .options = options };
 
-    const bundle = try allocator.alloc(u8, data.uncompressed_len);
-    var reader = std.Io.Reader.fixed(data.compressed_sources);
+    const bundle = try allocator.alloc(u8, selected.uncompressed_len);
+    var reader = std.Io.Reader.fixed(selected.compressed_sources);
     var decoder = std.compress.flate.Decompress.init(&reader, .raw, &.{});
     var writer = std.Io.Writer.fixed(bundle);
 
@@ -147,7 +153,7 @@ fn appendPackages(allocator: std.mem.Allocator, existing: []const project.Packag
     @memcpy(next[0..existing.len], existing);
 
     for (indices, next[existing.len..]) |idx, *slot| {
-        const item = catalog[@intCast(idx)];
+        const item = selected.module_metas[@intCast(idx)];
 
         slot.* = .{ .specifier = item.specifier, .entry = item.module };
     }

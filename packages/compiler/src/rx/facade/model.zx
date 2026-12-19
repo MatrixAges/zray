@@ -6,11 +6,6 @@ import type {
     Input as RxAttributeCoordinatesInput,
     Output as RxAttributeCoordinatesOutput
 } from "../analysis/project/source_position/locate"
-import type {
-    Input as RxAstReferenceNextInput,
-    Output as RxAstReferenceNextOutput
-} from "../dependency_graph/reference/tree"
-import type { Input as PathKindInput, Output as PathKindOutput } from "../path_kind"
 import type { Request as PathsInput, Plan } from "../path_segments/model"
 import type {
     BindInput as RxBindAttributesInput,
@@ -18,9 +13,7 @@ import type {
     FindInput as RxFindAttributeInput,
     FindOutput as RxFindAttributeOutput,
     Attributes,
-    ModelOutput as RxAttributeSchemaOutput,
-    RoleInput as AttributeRoleInput,
-    RoleOutput as AttributeRoleOutput
+    ModelOutput as RxAttributeSchemaOutput
 } from "../schema/attribute"
 import type { Output as RxCallInputTreeOutput } from "../schema/call/input/tree"
 import type {
@@ -33,14 +26,6 @@ import type {
 } from "../schema/execution"
 import type { Input as FileKindInput, Admission } from "../schema/file/model"
 import type {
-    Input as RxModuleSchemaInput,
-    Output as RxModuleSchemaOutput
-} from "../schema/module"
-import type {
-    Output as RxIfSchemaOutput,
-    Input as RxSwitchSchemaInput
-} from "../schema/selection"
-import type {
     ChildCountInput as RxSchemaChildCountInput,
     ChildCountOutput as RxSchemaChildCountOutput,
     PositionInput as RxSchemaPositionInput,
@@ -52,14 +37,6 @@ import type {
     Input as RxAttributeOffsetInput,
     Output as RxAttributeOffsetOutput
 } from "../syntax/attribute_position/offset"
-
-export type RxIfSchemaResult = {
-    value: RxIfSchemaOutput
-}
-
-export type RxSwitchSchemaResult = {
-    value: RxIfSchemaOutput
-}
 
 export type RxCallInputTreeResult = {
     value: RxCallInputTreeOutput
@@ -81,10 +58,6 @@ export type RxSchemaNativeTextResult = {
     value: RxSchemaNativeTextOutput
 }
 
-export type RxModuleSchemaResult = {
-    value: RxModuleSchemaOutput
-}
-
 export type RxValidateTreeResult = {
     value: RxValidateTreeOutput
 }
@@ -96,10 +69,7 @@ export type RxFindAttributeResult = {
 export enum Operation {
     Paths,
     GraphSelection,
-    RxAstReferenceNext,
     RxExecutionTag,
-    RxIfSchema,
-    RxSwitchSchema,
     RxCallInputTree,
     RxAttributeSchema,
     RxBindAttributes,
@@ -107,12 +77,9 @@ export enum Operation {
     RxSchemaPosition,
     RxSchemaChildCount,
     RxSchemaNativeText,
-    RxModuleSchema,
     RxValidateTree,
     RxAttributeCoordinates,
     RxAttributeOffset,
-    AttributeRole,
-    PathKind,
     FileKind
 }
 
@@ -120,10 +87,7 @@ export type Request = {
     op: Operation,
     paths?: PathsInput,
     graph_selection?: GraphSelectionInput,
-    rx_ast_reference_next?: RxAstReferenceNextInput,
     rx_execution_tag?: RxExecutionTagInput,
-    rx_if_schema?: RxIfSchemaInput,
-    rx_switch_schema?: RxSwitchSchemaInput,
     rx_call_input_tree?: RxIfSchemaInput,
     rx_attribute_schema?: Attributes,
     rx_bind_attributes?: RxBindAttributesInput,
@@ -131,22 +95,16 @@ export type Request = {
     rx_schema_position?: RxSchemaPositionInput,
     rx_schema_child_count?: RxSchemaChildCountInput,
     rx_schema_native_text?: RxSchemaNativeTextInput,
-    rx_module_schema?: RxModuleSchemaInput,
     rx_validate_tree?: RxIfSchemaInput,
     rx_attribute_coordinates?: RxAttributeCoordinatesInput,
     rx_attribute_offset?: RxAttributeOffsetInput,
-    attribute_role?: AttributeRoleInput,
-    path_kind?: PathKindInput,
     file_kind?: FileKindInput
 }
 
 export type Response = {
     paths?: Plan,
     graph_selection?: GraphSelectionOutput,
-    rx_ast_reference_next?: RxAstReferenceNextOutput,
     rx_execution_tag?: RxExecutionTagOutput,
-    rx_if_schema?: RxIfSchemaResult,
-    rx_switch_schema?: RxSwitchSchemaResult,
     rx_call_input_tree?: RxCallInputTreeResult,
     rx_attribute_schema?: RxAttributeSchemaResult,
     rx_bind_attributes?: RxBindAttributesOutput,
@@ -154,11 +112,8 @@ export type Response = {
     rx_schema_position?: RxSchemaPositionResult,
     rx_schema_child_count?: RxSchemaChildCountResult,
     rx_schema_native_text?: RxSchemaNativeTextResult,
-    rx_module_schema?: RxModuleSchemaResult,
     rx_validate_tree?: RxValidateTreeResult,
     rx_attribute_coordinates?: RxAttributeCoordinatesOutput,
     rx_attribute_offset?: RxAttributeOffsetOutput,
-    attribute_role?: AttributeRoleOutput,
-    path_kind?: PathKindOutput,
     file_kind?: Admission
 }

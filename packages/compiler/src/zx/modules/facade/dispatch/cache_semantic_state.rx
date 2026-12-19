@@ -9,53 +9,6 @@
     />
 
     <Switch on={$in.op}>
-        <Case value={Facade.Operation.SemanticCacheLayout}>
-            <If on={$in.semantic_cache_layout.isNotNull}>
-                <Call
-                    fn="../../semantic_cache/envelope/layout"
-                    in={$in.semantic_cache_layout}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_layout: $ctx.layout
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheAdmit}>
-            <If on={$in.semantic_cache_admit.isNotNull}>
-                <Call
-                    module="../../semantic_cache/validation/admit.rx"
-                    in={$in.semantic_cache_admit}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_admit: $ctx.admit
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheOpen}>
-            <If on={$in.semantic_cache_open.isNotNull}>
-                <Call
-                    module="../../semantic_cache/envelope/open.rx"
-                    in={$in.semantic_cache_open}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_open: {
-                            value: $ctx.open
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.SemanticCacheLookup}>
             <If on={$in.semantic_cache_lookup.isNotNull}>
                 <Call
@@ -66,36 +19,6 @@
                 <Return
                     value={{
                         semantic_cache_lookup: $ctx.lookup
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheSeal}>
-            <If on={$in.semantic_cache_seal.isNotNull}>
-                <Call
-                    module="../../semantic_cache/envelope/seal.rx"
-                    in={$in.semantic_cache_seal}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_seal: $ctx.seal
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheVersion}>
-            <If on={$in.semantic_cache_version.isNotNull}>
-                <Call
-                    fn="../../semantic_cache/validation/version"
-                    in={$in.semantic_cache_version}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_version: $ctx.version
                     }}
                 />
             </If>

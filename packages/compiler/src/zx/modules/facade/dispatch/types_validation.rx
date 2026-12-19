@@ -6,21 +6,6 @@
     <Args in={Dispatch.TypesValidationRequest} out={Result.TypesValidationResponse} />
 
     <Switch on={$in.op}>
-        <Case value={Facade.Operation.OriginValidation}>
-            <If on={$in.origin_validation.isNotNull}>
-                <Call
-                    module="@/zx/analysis/semantic/origins.rx"
-                    in={$in.origin_validation}
-                />
-
-                <Return
-                    value={{
-                        origin_validation: $ctx.origins
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.OriginMaterialization}>
             <If on={$in.origin_materialization.isNotNull}>
                 <Call

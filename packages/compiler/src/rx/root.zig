@@ -22,7 +22,6 @@ pub const parseModules = @import("modules.zig").Text.parseModules;
 pub const dependency_reference = @import("modules.zig").References;
 pub const validateSourcePath = Paths.validateSource;
 pub const normalizeModulePath = Paths.normalize;
-pub const normalizeStorePath = Paths.normalizeStore;
 pub const normalizeAppStatePath = Paths.normalizeAppState;
 pub const Diagnostic = dsl.Diagnostic;
 pub const flow = execution.flow;
@@ -251,9 +250,6 @@ pub const Paths = struct {
     }
     pub fn normalize(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
         return resolvePath(allocator, path, .ModuleFile, "");
-    }
-    pub fn normalizeStore(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        return resolvePath(allocator, path, .SpecialFile, ".store.rx");
     }
     pub fn normalizeAppState(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
         return resolvePath(allocator, path, .SpecialFile, if (std.mem.endsWith(u8, path, ".listener.zx")) ".listener.zx" else ".state.zx");

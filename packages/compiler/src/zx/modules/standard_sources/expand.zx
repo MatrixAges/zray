@@ -21,34 +21,20 @@ export default function (in: Input): Output {
     const empty_u64: u64[] = []
     const empty_str: string[] = []
 
-    const initial_specs = loop({
-        row: 0,
-        specs: empty_str
-    }, {
-        while: state => state.row < initial_indices.length,
-        next: state => {
-            const spec = memory.readTextColumn(
-                catalog.specifiers,
-                initial_indices[state.row],
-                false
-            ).orEmpty
-
-            state.specs = state.specs.push(spec).value
-            state.row += 1
-        },
-        return: state => state.specs
-    })
-
     return loop({
         pos: 0,
         pkg_indices: copy(initial_indices),
-        pkg_specs: initial_specs,
         extra_source_indices: empty_u64,
         std_roots: empty_str
     }, {
         while: state => state.pos < state.pkg_indices.length,
         next: state => {
-            const target_spec = state.pkg_specs[state.pos]
+            const target_meta = state.pkg_indices[state.pos]
+            const impl_path = memory.readTextColumn(
+                catalog.implementation_paths,
+                target_meta,
+                false
+            ).orEmpty
             const iter_added: u64[] = []
 
             const collected = loop({
@@ -59,19 +45,16 @@ export default function (in: Input): Output {
             }, {
                 while: inner => inner.row < catalog.count,
                 next: inner => {
-                    const spec = memory.readTextColumn(
-                        catalog.specifiers,
-                        inner.row,
-                        false
-                    ).orEmpty
-
-                    if (spec == target_spec) {
-                        const impl_path = memory.readTextColumn(
-                            catalog.implementation_paths,
+                    const mod_idx: u64 = bytes.readU16Native(
+                        memory.readFixedBytes(
+                            catalog.module_indices,
                             inner.row,
-                            false
-                        ).orEmpty
+                            2
+                        ),
+                        0
+                    )
 
+                    if (mod_idx == target_meta) {
                         if (!inner.std_roots.includes(impl_path)) {
                             inner.std_roots = inner.std_roots.push(impl_path).value
                         }
@@ -101,16 +84,12 @@ export default function (in: Input): Output {
             state.std_roots = collected.std_roots
 
             if (collected.iter_added.isNotEmpty) {
-                const updated = discoverTransitive({
+                state.pkg_indices = discoverTransitive({
                     catalog,
                     bundle,
                     added_indices: collected.iter_added,
-                    pkg_indices: state.pkg_indices,
-                    pkg_specs: state.pkg_specs
+                    pkg_indices: state.pkg_indices
                 })
-
-                state.pkg_indices = updated.pkg_indices
-                state.pkg_specs = updated.pkg_specs
             }
 
             state.pos += 1
@@ -123,37 +102,96 @@ export default function (in: Input): Output {
     })
 }
 
+function collectStdAdded(
+    catalog: Catalog,
+    bundle: u8[],
+    added_indices: u64[]
+): u64[] {
+    const empty: u64[] = []
+
+    return loop({
+        k: 0,
+        rows: empty
+    }, {
+        while: state => state.k < added_indices.length,
+        next: state => {
+            const item_idx = added_indices[state.k]
+            const offset: u64 = bytes.readU32Native(
+                memory.readFixedBytes(
+                    catalog.offsets,
+                    item_idx,
+                    4
+                ),
+                0
+            )
+            const len: u64 = bytes.readU32Native(
+                memory.readFixedBytes(catalog.lens, item_idx, 4),
+                0
+            )
+            const slice = bytes.slice(bundle, offset, offset + len)
+
+            if (bytes.indexOfText(slice, 0, "std:").isNotNull) {
+                state.rows = state.rows.push(item_idx).value
+            }
+
+            state.k += 1
+        },
+        return: state => state.rows
+    })
+}
+
 function discoverTransitive(req: {
     catalog: Catalog,
     bundle: u8[],
     added_indices: u64[],
-    pkg_indices: u64[],
-    pkg_specs: string[]
-}): { pkg_indices: u64[], pkg_specs: string[] } {
-    const { catalog, bundle, added_indices, pkg_indices, pkg_specs } = req
+    pkg_indices: u64[]
+}): u64[] {
+    const { catalog, bundle, added_indices, pkg_indices } = req
+
+    const candidate_added = collectStdAdded(catalog, bundle, added_indices)
+
+    if (candidate_added.isEmpty) {
+        return pkg_indices
+    }
 
     return loop({
-        row: 0,
-        pkg_indices,
-        pkg_specs,
-        prev_spec: ""
+        meta_idx: 0,
+        pkg_indices
     }, {
-        while: state => state.row < catalog.count,
+        while: state => state.meta_idx < catalog.meta_count,
         next: state => {
-            const idx = state.row
-            const spec = memory.readTextColumn(catalog.specifiers, idx, false).orEmpty
-            const same_prev = idx.isPositive && state.prev_spec == spec
+            const idx = state.meta_idx
 
-            if (!same_prev && !state.pkg_specs.includes(spec)) {
+            if (!state.pkg_indices.includes(idx)) {
+                const spec = memory.readTextColumn(
+                    catalog.specifiers,
+                    idx,
+                    false
+                ).orEmpty
+
                 const hit = loop({
                     k: 0,
                     matched: false
                 }, {
-                    while: inner => !inner.matched && inner.k < added_indices.length,
+                    while: inner => !inner.matched && inner.k < candidate_added.length,
                     next: inner => {
-                        const item_idx = added_indices[inner.k]
-                        const offset = memory.readColumnIndex(catalog.offsets, item_idx)
-                        const len = memory.readColumnIndex(catalog.lens, item_idx)
+                        const item_idx = candidate_added[inner.k]
+                        const offset: u64 = bytes.readU32Native(
+                            memory.readFixedBytes(
+                                catalog.offsets,
+                                item_idx,
+                                4
+                            ),
+                            0
+                        )
+                        const len: u64 = bytes.readU32Native(
+                            memory.readFixedBytes(
+                                catalog.lens,
+                                item_idx,
+                                4
+                            ),
+                            0
+                        )
                         const slice = bytes.slice(bundle, offset, offset + len)
 
                         if (references({
@@ -170,16 +208,11 @@ function discoverTransitive(req: {
 
                 if (hit) {
                     state.pkg_indices = state.pkg_indices.push(idx).value
-                    state.pkg_specs = state.pkg_specs.push(spec).value
                 }
             }
 
-            state.prev_spec = spec
-            state.row += 1
+            state.meta_idx += 1
         },
-        return: state => ({
-            pkg_indices: state.pkg_indices,
-            pkg_specs: state.pkg_specs
-        })
+        return: state => state.pkg_indices
     })
 }

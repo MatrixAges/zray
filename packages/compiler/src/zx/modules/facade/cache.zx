@@ -19,13 +19,6 @@ import type {
     Input as SemanticCacheDiscoveryInput
 } from "../semantic_cache/discovery/model"
 import type {
-    Input as SemanticCacheLayoutInput,
-    Layout,
-    Open,
-    Payload,
-    Seal
-} from "../semantic_cache/envelope"
-import type {
     Input as SemanticCompiledContextInput,
     Output as SemanticCompiledContextOutput
 } from "../semantic_cache/fingerprint/compiled_context"
@@ -37,18 +30,9 @@ import type {
     Output as SemanticCacheLookupOutput
 } from "../semantic_cache/state/lookup"
 import type {
-    Request as SemanticCacheAdmitInput,
-    Input as SemanticCacheVersionInput,
-    Output as SemanticCacheVersionOutput
-} from "../semantic_cache/validation"
-import type {
     FixedCapacityInput as SourceIndexFixedCapacityInput,
     FixedCapacityOutput as SourceIndexFixedCapacityOutput
 } from "../source_index"
-
-export type SemanticCacheOpenResult = {
-    value?: Payload
-}
 
 export type SourceIndexFixedCapacityResult = {
     value: SourceIndexFixedCapacityOutput
@@ -58,14 +42,9 @@ export type Request = {
     parse_cache_worker?: Batch,
     parse_cache_retire?: ParseCacheRetireInput,
     parse_cache_replacement?: ParseCacheReplacementInput,
-    semantic_cache_layout?: SemanticCacheLayoutInput,
     semantic_cache_discovery?: SemanticCacheDiscoveryInput,
     semantic_context_encode?: SemanticContextEncodeInput,
-    semantic_cache_admit?: SemanticCacheAdmitInput,
-    semantic_cache_open?: Open,
     semantic_cache_lookup?: SemanticCacheLookupInput,
-    semantic_cache_seal?: Seal,
-    semantic_cache_version?: SemanticCacheVersionInput,
     semantic_cache_binary_encode?: SemanticCacheBinaryEncodeInput,
     semantic_cache_binary_decode?: SemanticCacheBinaryDecodeInput,
     semantic_compiled_context?: SemanticCompiledContextInput,
@@ -77,14 +56,9 @@ export type Response = {
     parse_cache_worker?: Work,
     parse_cache_retire?: ParseCacheRetireOutput,
     parse_cache_replacement?: ParseCacheReplacementOutput,
-    semantic_cache_layout?: Layout,
     semantic_cache_discovery?: string[],
     semantic_context_encode?: u8[],
-    semantic_cache_admit?: bool,
-    semantic_cache_open?: SemanticCacheOpenResult,
     semantic_cache_lookup?: SemanticCacheLookupOutput,
-    semantic_cache_seal?: u8[],
-    semantic_cache_version?: SemanticCacheVersionOutput,
     semantic_cache_binary_encode?: SemanticCacheBinaryEncodeOutput,
     semantic_cache_binary_decode?: SemanticCacheBinaryDecodeOutput,
     semantic_compiled_context?: SemanticCompiledContextOutput,

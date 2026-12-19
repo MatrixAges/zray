@@ -34,21 +34,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxAstReferenceNext}>
-            <If on={$in.rx_ast_reference_next.isNotNull}>
-                <Call
-                    fn="../dependency_graph/reference/tree/next"
-                    in={$in.rx_ast_reference_next}
-                />
-
-                <Return
-                    value={{
-                        rx_ast_reference_next: $ctx.next
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.RxExecutionTag}>
             <If on={$in.rx_execution_tag.isNotNull}>
                 <Call
@@ -59,40 +44,6 @@
                 <Return
                     value={{
                         rx_execution_tag: $ctx.admit
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxIfSchema}>
-            <If on={$in.rx_if_schema.isNotNull}>
-                <Call
-                    fn="../schema/selection/if_layout"
-                    in={$in.rx_if_schema}
-                />
-
-                <Return
-                    value={{
-                        rx_if_schema: {
-                            value: $ctx.if_layout
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxSwitchSchema}>
-            <If on={$in.rx_switch_schema.isNotNull}>
-                <Call
-                    fn="../schema/selection/switch_layout"
-                    in={$in.rx_switch_schema}
-                />
-
-                <Return
-                    value={{
-                        rx_switch_schema: {
-                            value: $ctx.switch_layout
-                        }
                     }}
                 />
             </If>
@@ -215,23 +166,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxModuleSchema}>
-            <If on={$in.rx_module_schema.isNotNull}>
-                <Call
-                    fn="../schema/module/check"
-                    in={$in.rx_module_schema}
-                />
-
-                <Return
-                    value={{
-                        rx_module_schema: {
-                            value: $ctx.check
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.RxValidateTree}>
             <If on={$in.rx_validate_tree.isNotNull}>
                 <Call
@@ -274,36 +208,6 @@
                 <Return
                     value={{
                         rx_attribute_offset: $ctx.offset
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.AttributeRole}>
-            <If on={$in.attribute_role.isNotNull}>
-                <Call
-                    module="../schema/attribute/classify.rx"
-                    in={$in.attribute_role}
-                />
-
-                <Return
-                    value={{
-                        attribute_role: $ctx.classify
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.PathKind}>
-            <If on={$in.path_kind.isNotNull}>
-                <Call
-                    module="../path_kind/validate.rx"
-                    in={$in.path_kind}
-                />
-
-                <Return
-                    value={{
-                        path_kind: $ctx.validate
                     }}
                 />
             </If>

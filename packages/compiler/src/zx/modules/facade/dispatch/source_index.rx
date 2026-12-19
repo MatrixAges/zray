@@ -6,18 +6,6 @@
     <Args in={Dispatch.SourceIndexRequest} out={Result.SourceIndexResponse} />
 
     <Switch on={$in.op}>
-        <Case value={Facade.Operation.ByteIndexSlot}>
-            <If on={$in.byte_index_slot.isNotNull}>
-                <Call fn="../../../../core/bytes/index/slot" in={$in.byte_index_slot} />
-
-                <Return
-                    value={{
-                        byte_index_slot: $ctx.slot
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.SourceIndexPrepare}>
             <If on={$in.source_index_prepare.isNotNull}>
                 <Call

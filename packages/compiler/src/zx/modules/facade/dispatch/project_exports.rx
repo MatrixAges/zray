@@ -34,32 +34,6 @@
                 />
             </If>
         </Case>
-
-        <Case value={Facade.Operation.ProjectPublicExports}>
-            <If on={$in.project_public_exports.isNotNull}>
-                <Call fn="../../project/exports/roots" in={$in.project_public_exports} />
-
-                <Return
-                    value={{
-                        project_public_exports: {
-                            value: $ctx.roots
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectExportMerge}>
-            <If on={$in.project_export_merge.isNotNull}>
-                <Call fn="../../project/exports/merge" in={$in.project_export_merge} />
-
-                <Return
-                    value={{
-                        project_export_merge: $ctx.merge
-                    }}
-                />
-            </If>
-        </Case>
     </Switch>
 
     <Return value={{}} />
