@@ -1,0 +1,227 @@
+import { dist_base, dist_extra, len_base, len_extra } from "../tables.const"
+import {
+    huffdec_end_of_block,
+    huffdec_exceptional,
+    huffdec_literal,
+    huffdec_subtable_pointer,
+    offset_exceptional
+} from "./const"
+import { TreeKind } from "./model"
+
+export type Input = {
+    kind: TreeKind,
+    table: u32[],
+    counts: u64[],
+    sorted: u64[],
+    max_len: u64,
+    table_bits: u64
+}
+
+export type Output = u32[]
+
+export default function fillHuffmanTable(in: Input): Output {
+    const { kind, counts, sorted, max_len, table_bits } = in
+
+    const root_size: u64 = 1 << (table_bits & 63)
+    const root_mask: u64 = root_size - 1
+    const zero64: u64 = 0
+    const zero32: u32 = 0
+
+    const counts_left = loop({
+        idx: 0,
+        arr: Array.filled(16, zero64)
+    }, {
+        while: s => s.idx < 16,
+        next: s => {
+            s.arr[s.idx] = counts[s.idx]
+            s.idx += 1
+        },
+        return: s => s.arr
+    })
+
+    return loop({
+        len: 1,
+        code: zero32,
+        sym_idx: 0,
+        table_used: root_size,
+        counts_left,
+        table: in.table
+    }, {
+        while: s => s.len <= max_len,
+        next: s => {
+            const len = s.len
+            const count = counts[len]
+
+            const inner = loop({
+                k: 0,
+                code: s.code,
+                sym_idx: s.sym_idx,
+                table_used: s.table_used,
+                counts_left: s.counts_left,
+                table: s.table
+            }, {
+                while: w => w.k < count,
+                next: w => {
+                    const sym = sorted[w.sym_idx]
+                    const rev_code = bitReverseN(w.code, len)
+                    const entry = makeSymbolEntry({ kind, sym, len })
+
+                    if (len <= table_bits) {
+                        const stride: u64 = 1 << (len & 63)
+
+                        w.table = loop({ idx: rev_code, table: w.table }, {
+                            while: f => f.idx < root_size,
+                            next: f => {
+                                f.table[f.idx] = entry
+                                f.idx += stride
+                            },
+                            return: f => f.table
+                        })
+                    } else {
+                        const prefix = rev_code & root_mask
+
+                        if (
+                            (
+                                w.table[prefix] & huffdec_subtable_pointer
+                            ).isZero
+                        ) {
+                            const sub_len = findSubLen({
+                                start_len: len,
+                                max_len,
+                                table_bits,
+                                counts_left: w.counts_left
+                            })
+                            const sub_bits = sub_len - table_bits
+                            const sub_size: u64 = 1 << (sub_bits & 63)
+                            const sub_off = w.table_used
+
+                            w.table_used = sub_off + sub_size
+                            w.table[prefix] = makeSubtablePointer({
+                                kind,
+                                sub_bits,
+                                sub_offset: sub_off
+                            })
+                        }
+
+                        const ptr = w.table[prefix]
+                        const sub_bits: u64 = (ptr >> 8) & 15
+                        const sub_off: u64 = (ptr >> 16) & 4095
+                        const sub_size: u64 = 1 << (sub_bits & 63)
+                        const sub_stride: u64 = 1 << ((len - table_bits) & 63)
+                        const start_sub = rev_code >> (table_bits & 63)
+
+                        w.table = loop({ sub_idx: start_sub, table: w.table }, {
+                            while: f => f.sub_idx < sub_size,
+                            next: f => {
+                                f.table[sub_off + f.sub_idx] = entry
+                                f.sub_idx += sub_stride
+                            },
+                            return: f => f.table
+                        })
+                    }
+
+                    w.counts_left[len] -= 1
+                    w.code += 1
+                    w.sym_idx += 1
+                    w.k += 1
+                }
+            })
+
+            s.code = inner.code << 1
+            s.sym_idx = inner.sym_idx
+            s.table_used = inner.table_used
+            s.counts_left = inner.counts_left
+            s.table = inner.table
+            s.len += 1
+        },
+        return: s => s.table
+    })
+}
+
+function bitReverseN(code: u32, len: u64): u64 {
+    const rev: u64 = code.bitReverse
+
+    return rev >> ((32 - len) & 31)
+}
+
+function makeSymbolEntry(req: { kind: TreeKind, sym: u64, len: u64 }): u32 {
+    const len32: u32 = req.len.tryU32.orZero
+    const sym = req.sym
+
+    if (req.kind == TreeKind.Precode) {
+        return (sym.tryU32.orZero << 8) | len32
+    }
+
+    if (req.kind == TreeKind.Litlen) {
+        if (sym < 256) {
+            return huffdec_literal | (sym.tryU32.orZero << 16) | len32
+        }
+
+        if (sym == 256) {
+            return huffdec_exceptional | huffdec_end_of_block | len32
+        }
+
+        if (sym <= 285) {
+            const idx = sym - 257
+            const base: u32 = len_base[idx]
+            const extra: u32 = len_extra[idx]
+
+            return (base << 16) | (extra << 8) | len32
+        }
+
+        return huffdec_exceptional | len32
+    }
+
+    if (sym < 30) {
+        const base: u32 = dist_base[sym]
+        const extra: u32 = dist_extra[sym]
+
+        return (base << 12) | (extra << 8) | len32
+    }
+
+    return offset_exceptional | len32
+}
+
+function makeSubtablePointer(req: {
+    kind: TreeKind,
+    sub_bits: u64,
+    sub_offset: u64
+}): u32 {
+    const off32: u32 = req.sub_offset.tryU32.orZero
+    const bits32: u32 = req.sub_bits.tryU32.orZero
+
+    const flag = match req.kind {
+        TreeKind.Dist => offset_exceptional,
+        _ => huffdec_exceptional
+    }
+
+    return flag | huffdec_subtable_pointer | (off32 << 16) | (bits32 << 8)
+}
+
+function findSubLen(req: {
+    start_len: u64,
+    max_len: u64,
+    table_bits: u64,
+    counts_left: u64[]
+}): u64 {
+    const init_rem: u64 = 1 << ((req.start_len - req.table_bits) & 63)
+
+    return loop({
+        sub_len: req.start_len,
+        rem: init_rem,
+        done: false
+    }, {
+        while: s => !s.done && s.sub_len < req.max_len,
+        next: s => {
+            const avail = req.counts_left[s.sub_len]
+
+            if (avail >= s.rem) {
+                s.done = true
+            } else {
+                s.rem = (s.rem - avail) << 1
+                s.sub_len += 1
+            }
+        },
+        return: s => s.sub_len
+    })
+}

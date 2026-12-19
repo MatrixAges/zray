@@ -1,0 +1,156 @@
+import simd from "std:simd"
+
+import {
+    dist_base,
+    dist_big,
+    dist_extra,
+    dist_small,
+    len_base,
+    len_extra,
+    len_to_slot
+} from "../tables.const"
+import { putBits } from "./bitwriter"
+
+import type { BitWriter } from "./model"
+
+export type Input = {
+    bw: BitWriter,
+    seqs: u32[],
+    litlen_cw: u16[],
+    litlen_lens: u8[],
+    dist_cw: u16[],
+    dist_lens: u8[]
+}
+
+export type Output = BitWriter
+
+export default function emitSequences(in: Input): Output {
+    const bad_lit = in.litlen_cw.length < 286 || in.litlen_lens.length < 286
+    const bad_dist = in.dist_cw.length < 30 || in.dist_lens.length < 30
+
+    if (bad_lit || bad_dist) {
+        return in.bw
+    }
+
+    const start_bw = match in.bw.bitcount >= 32 {
+        true => {
+            out: in.bw.out.appendSliceAssumeCapacity(
+                simd.u32ToBytesLe(
+                    (
+                        in.bw.bitbuf & 0xffffffff
+                    ).tryU32.orZero
+                )
+            ),
+            bitbuf: in.bw.bitbuf >> 32,
+            bitcount: in.bw.bitcount - 32
+        },
+        _ => in.bw
+    }
+
+    const after_seqs = loop({
+        i: 0,
+        out: start_bw.out,
+        bitbuf: start_bw.bitbuf,
+        bitcount: start_bw.bitcount
+    }, {
+        while: s => s.i < in.seqs.length,
+        next: s => {
+            const seq = in.seqs[s.i]
+            const dist = seq >> 16
+
+            if (dist.isZero) {
+                const sym = seq & 255
+                const cw: u64 = in.litlen_cw[sym]
+                const nbits: u32 = in.litlen_lens[sym]
+                const buf = s.bitbuf | (cw << (s.bitcount & 63))
+                const cnt = s.bitcount + nbits
+
+                if (cnt >= 32) {
+                    s.out = s.out.appendSliceAssumeCapacity(
+                        simd.u32ToBytesLe(
+                            (
+                                buf & 0xffffffff
+                            ).tryU32.orZero
+                        )
+                    )
+                    s.bitbuf = buf >> 32
+                    s.bitcount = cnt - 32
+                } else {
+                    s.bitbuf = buf
+                    s.bitcount = cnt
+                }
+            } else {
+                const raw_len = seq & 0xffff
+                const litlen = raw_len <= 258 ? raw_len : 258
+                const raw_lslot: u64 = len_to_slot[litlen]
+                const lslot = raw_lslot < 29 ? raw_lslot : 28
+                const lsym = 257 + lslot
+                const ll: u32 = in.litlen_lens[lsym]
+                const le: u32 = len_extra[lslot]
+                const lcw: u64 = in.litlen_cw[lsym]
+                const lextra: u64 = litlen - len_base[lslot]
+                const lval = lcw | (lextra << (ll & 63))
+
+                const buf1 = s.bitbuf | (lval << (s.bitcount & 63))
+                const cnt1 = s.bitcount + ll + le
+                const f1 = cnt1 >= 32
+
+                const out1 = match {
+                    f1 => s.out.appendSliceAssumeCapacity(
+                        simd.u32ToBytesLe(
+                            (
+                                buf1 & 0xffffffff
+                            ).tryU32.orZero
+                        )
+                    ),
+                    _ => s.out
+                }
+
+                const b1 = f1 ? buf1 >> 32 : buf1
+                const c1 = f1 ? cnt1 - 32 : cnt1
+
+                const dist_m1 = dist - 1
+                const ds_idx = dist_m1 & 255
+                const db_idx = (dist_m1 >> 7) & 255
+                const raw_dslot: u64 = dist <= 256 ? dist_small[ds_idx] : dist_big[db_idx]
+                const dslot = raw_dslot < 30 ? raw_dslot : 29
+                const dl: u32 = in.dist_lens[dslot]
+                const de: u32 = dist_extra[dslot]
+                const dcw: u64 = in.dist_cw[dslot]
+                const dextra: u64 = dist - dist_base[dslot]
+                const dval = dcw | (dextra << (dl & 63))
+
+                const buf2 = b1 | (dval << (c1 & 63))
+                const cnt2 = c1 + dl + de
+
+                if (cnt2 >= 32) {
+                    s.out = out1.appendSliceAssumeCapacity(
+                        simd.u32ToBytesLe(
+                            (
+                                buf2 & 0xffffffff
+                            ).tryU32.orZero
+                        )
+                    )
+                    s.bitbuf = buf2 >> 32
+                    s.bitcount = cnt2 - 32
+                } else {
+                    s.out = out1
+                    s.bitbuf = buf2
+                    s.bitcount = cnt2
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            out: s.out,
+            bitbuf: s.bitbuf,
+            bitcount: s.bitcount
+        })
+    })
+
+    const eob_cw: u64 = in.litlen_cw[256]
+    const eob_len: u32 = in.litlen_lens[256]
+
+    return putBits({ bw: after_seqs, val: eob_cw, nbits: eob_len })
+}

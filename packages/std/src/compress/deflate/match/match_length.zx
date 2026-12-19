@@ -1,0 +1,79 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
+
+export type Input = {
+    src: u8[],
+    a: u64,
+    b: u64,
+    max_len: u64
+}
+
+export type Output = u64
+
+export default function matchLength(in: Input): Output {
+    const invalid_a = in.a > in.src.length || in.max_len > in.src.length - in.a
+    const invalid_b = in.b > in.src.length || in.max_len > in.src.length - in.b
+
+    if (invalid_a || invalid_b) {
+        return 0
+    }
+
+    const sa = in.src.slice(in.a, in.a + in.max_len)
+    const sb = in.src.slice(in.b, in.b + in.max_len)
+
+    const has_first8 = sa.length >= 8 && sb.length >= 8
+
+    if (has_first8) {
+        const wa0 = bytes.readU64LeOrZero(sa, 0)
+        const wb0 = bytes.readU64LeOrZero(sb, 0)
+        const diff0 = wa0 ^ wb0
+
+        if (diff0.isNotZero) {
+            return diff0.trailingZeros >> 3
+        }
+    }
+
+    const v16_start = has_first8 ? 8 : 0
+
+    const v16 = loop({ len: v16_start, done: false }, {
+        while: s => !s.done && s.len + 16 <= sa.length && s.len + 16 <= sb.length,
+        next: s => {
+            const va = simd.loadVec16(sa, s.len)
+            const vb = simd.loadVec16(sb, s.len)
+            const diff: u64 = simd.boolMask16(va.ne(vb))
+
+            if (diff.isNotZero) {
+                s.len += diff.trailingZeros
+                s.done = true
+            } else {
+                s.len += 16
+            }
+        }
+    })
+
+    if (v16.done) {
+        return v16.len
+    }
+
+    const has_u64 = v16.len + 8 <= sa.length && v16.len + 8 <= sb.length
+
+    if (has_u64) {
+        const wa = bytes.readU64LeOrZero(sa, v16.len)
+        const wb = bytes.readU64LeOrZero(sb, v16.len)
+        const diff = wa ^ wb
+
+        if (diff.isNotZero) {
+            return v16.len + (diff.trailingZeros >> 3)
+        }
+    }
+
+    const tail_start = has_u64 ? v16.len + 8 : v16.len
+
+    return loop({ len: tail_start }, {
+        while: s => s.len < sa.length && s.len < sb.length && sa[s.len] == sb[s.len],
+        next: s => {
+            s.len += 1
+        },
+        return: s => s.len
+    })
+}

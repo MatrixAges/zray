@@ -8,7 +8,15 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
-import type { Expressions } from "./workflow"
+import type { Expressions as TableExpressions } from "core/expression_table/model"
+
+export type Expressions = TableExpressions.Pick(
+    "kinds",
+    "types",
+    "lhs",
+    "rhs",
+    "extra"
+)
 
 export type Input = [Expressions, u32]
 
@@ -35,10 +43,14 @@ export default function (in: Input): Output {
         const base: u64 = table.lhs[row]
         const op = decodeCollectionKind(table.extra[base])
 
-        if (
-            op == CollectionKind.AppendAssumeCapacity ||
-                op == CollectionKind.AppendSliceAssumeCapacity
-        ) {
+        const preserves_heap = match op {
+            CollectionKind.AppendAssumeCapacity => true,
+            CollectionKind.AppendSliceAssumeCapacity => true,
+            CollectionKind.AssumeCapacitySlice => true,
+            _ => false
+        }
+
+        if (preserves_heap) {
             return {
                 allocated: false,
                 previous: table.extra[base + 1]

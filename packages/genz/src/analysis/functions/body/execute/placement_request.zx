@@ -1,10 +1,24 @@
 import type { Request as Output } from "@/analysis/uniqueness/order"
-import type { Input } from "./model"
+import type { Input as Body } from "./model"
+
+export type Input = {
+    source: Body,
+    state_active: bool,
+    abi_state: bool
+}
 
 export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
+    const no_fn: u32? = null
+    const fn_active = in.state_active && !in.abi_state
+
     return {
-        ...in.placement,
-        ...in.transaction.pick("control", "first", "count"),
-        store_count: in.store_count
+        ...in.source.placement,
+        ...in.source.transaction.pick("control", "first", "count"),
+        store_count: in.source.store_count,
+        current_fn: fn_active ? in.source.selected_function : no_fn,
+        heap_first: in.state_active ? in.source.placement.heap_first : empty_u32,
+        heap_flags: in.state_active ? in.source.placement.heap_flags : empty_bool
     }
 }

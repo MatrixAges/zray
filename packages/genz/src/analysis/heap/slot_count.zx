@@ -1,0 +1,89 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    type_id: u32
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const idx: u64 = in.type_id
+
+    if (idx >= in.types.kinds.length) {
+        return 0
+    }
+
+    const root_kind = kind(in.types.kinds[idx])
+
+    if (root_kind == Kind.List) {
+        return 1
+    }
+
+    if (root_kind != Kind.Object && root_kind != Kind.Tuple) {
+        return 0
+    }
+
+    const zero_d: u32 = 0
+    const ids_init: u32[] = [in.type_id]
+    const depths_init: u32[] = [zero_d]
+    const zero: u64 = 0
+
+    return loop({
+        ids: ids_init,
+        depths: depths_init,
+        total: zero
+    }, {
+        while: s => s.ids.isNotEmpty,
+        next: s => {
+            const popped_id = s.ids.pop()
+            const popped_d = s.depths.pop()
+            const cur_id = popped_id[1]
+            const cur_d = popped_d[1]
+
+            s.ids = popped_id[0]
+            s.depths = popped_d[0]
+
+            if (cur_id.isNotNull && cur_d.isNotNull) {
+                const cur_idx: u64 = cur_id
+
+                if (cur_d < 8 && cur_idx < in.types.kinds.length) {
+                    const t_kind = kind(in.types.kinds[cur_idx])
+
+                    if (t_kind == Kind.List) {
+                        s.total += 1
+                    } else if (t_kind == Kind.Object || t_kind == Kind.Tuple) {
+                        const count: u64 = in.types.second[cur_idx]
+                        const base: u64 = in.types.first[cur_idx]
+
+                        const pushed = loop({
+                            ids: s.ids,
+                            depths: s.depths,
+                            k: zero
+                        }, {
+                            while: p => p.k < count,
+                            next: p => {
+                                const pos = base + p.k
+                                const child = match t_kind {
+                                    Kind.Object => in.types.field_types[pos],
+                                    _ => in.types.children[pos]
+                                }
+
+                                p.ids = p.ids.push(child).value
+                                p.depths = p.depths.push(cur_d + 1).value
+                                p.k += 1
+                            }
+                        })
+
+                        s.ids = pushed.ids
+                        s.depths = pushed.depths
+                    }
+                }
+            }
+        },
+        return: s => s.total
+    })
+}

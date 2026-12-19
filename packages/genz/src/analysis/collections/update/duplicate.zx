@@ -3,7 +3,9 @@ import { builtin, call, field, identifier, text } from "@/ast/context"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import { allocator_name } from "../../construction"
+import { duplicate_name } from "../../growth"
 import { cold_hint } from "../../intrinsics/index"
+import runtimeRef from "../../runtime/ref"
 import candidate from "./candidate"
 import { duplicate_member } from "./const"
 
@@ -15,19 +17,35 @@ export default function (in: Input): Output {
         name: allocator_name.bytes
     })
 
-    const method = field({
-        state: allocator.state,
-        target: allocator.id,
-        name: duplicate_member.bytes
-    })
+    const callee = match {
+        in.source.selected => runtimeRef({
+            state: allocator.state,
+            shared_types: in.source.shared,
+            name: duplicate_name
+        }),
+        _ => field({
+            state: allocator.state,
+            target: allocator.id,
+            name: duplicate_member.bytes
+        })
+    }
 
-    const result = call({
-        state: method.state,
-        callee: method.id,
-        arguments: [
+    const args = match {
+        in.source.selected => [
             in.source.element,
+            allocator.id,
             in.source.items
         ],
+        _ => [
+            in.source.element,
+            in.source.items
+        ]
+    }
+
+    const result = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: args,
         fallible: true
     })
 

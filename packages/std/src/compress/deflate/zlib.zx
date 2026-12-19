@@ -1,0 +1,42 @@
+import simd from "std:simd"
+
+import { adler32 } from "../checksum"
+import { compressBound } from "../framing"
+import { Container } from "../model"
+import compressPayload from "./compress_payload"
+
+import type { CompressLevelInput } from "../model"
+
+export type Input = CompressLevelInput
+
+export type Output = u8[]
+
+export default function compressZlib(in: Input): Output {
+    if (in.level < -1 || in.level > 12) {
+        throw error.InvalidCompressionLevel
+    }
+
+    const level: u64 = in.level == -1 ? 6 : in.level.tryU32.orZero
+    const bound = compressBound({ container: Container.Zlib, length: in.data.length })
+    const out: u8[] = Array.withCapacity(bound)
+
+    const cmf: u8 = 120
+
+    const flevel: u16 = match {
+        level <= 1 => 0,
+        level <= 5 => 1,
+        level == 6 => 2,
+        _ => 3
+    }
+
+    const flg_base: u16 = flevel << 6
+    const cmf16: u16 = cmf
+    const fcheck: u16 = (31 - ((cmf16 * 256 + flg_base) % 31)) % 31
+    const flg = (flg_base | fcheck).tryU8.orZero
+
+    const with_hdr = out.appendAssumeCapacity(cmf).appendAssumeCapacity(flg)
+    const compressed = compressPayload({ data: in.data, out: with_hdr, level })
+    const adler = adler32(in.data)
+
+    return compressed.appendSliceAssumeCapacity(simd.u32ToBytesLe(adler.byteSwap))
+}

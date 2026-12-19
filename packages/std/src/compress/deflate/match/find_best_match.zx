@@ -1,0 +1,192 @@
+import bytes from "std:bytes"
+
+import { max_match_len, window_mask, window_size } from "../../const"
+import { hash3_max_dist, hash3_shift, hash_mult, hash_shift, none_u32 } from "../const"
+import matchLength from "./match_length"
+
+import type { MatchResult } from "../model"
+
+export type Input = {
+    src: u8[],
+    pos: u64,
+    base_pos: u64,
+    head: u32[],
+    head3: u32[],
+    prev: u16[],
+    max_chain: u64,
+    nice_len: u64
+}
+
+export type Output = {
+    best: MatchResult,
+    head: u32[],
+    head3: u32[],
+    prev: u16[]
+}
+
+export type ChainArgs = {
+    src: u8[],
+    pos: u64,
+    cur_u32: u32,
+    prev: u16[],
+    init_dist: u64,
+    max_chain: u64,
+    max_len: u64,
+    limit_len: u64
+}
+
+export type Hash3Args = {
+    src: u8[],
+    pos: u64,
+    dist3: u64,
+    cur_u32: u32,
+    fallback: MatchResult
+}
+
+export default function findBestMatch(in: Input): Output {
+    const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).tryU32.orZero
+    const v4 = bytes.readU32LeOrZero(in.src, in.pos)
+    const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
+    const old_h3 = in.head3[h3]
+    const next_head3 = in.head3.with(h3, rel_pos)
+
+    const h: u64 = (v4 *% hash_mult) >> hash_shift
+    const old_head = in.head[h]
+    const avail = in.src.length - in.pos
+    const max_len = avail < max_match_len ? avail : max_match_len
+    const limit_len = in.nice_len < max_len ? in.nice_len : max_len
+    const win32 = window_size.tryU32.orZero
+    const has_head = old_head != none_u32 && rel_pos - old_head <= win32
+
+    const chain_res = match {
+        has_head => searchChain({
+            src: in.src,
+            pos: in.pos,
+            cur_u32: v4,
+            prev: in.prev,
+            init_dist: rel_pos - old_head,
+            max_chain: in.max_chain,
+            max_len,
+            limit_len
+        }),
+        _ => { len: 0, dist: 0 }
+    }
+
+    const h3_max32 = hash3_max_dist.tryU32.orZero
+    const has_h3 = old_h3 != none_u32 && rel_pos - old_h3 <= h3_max32
+    const try_h3 = chain_res.len < 4 && has_h3
+
+    const final_match: MatchResult = match {
+        try_h3 => probeHash3({
+            src: in.src,
+            pos: in.pos,
+            dist3: rel_pos - old_h3,
+            cur_u32: v4,
+            fallback: chain_res
+        }),
+        _ => chain_res
+    }
+
+    const delta = has_head ? ((rel_pos - old_head) & 0xffff).tryU16.orZero : 0
+    const next_prev = in.prev.with(in.pos & window_mask, delta)
+    const next_head = in.head.with(h, rel_pos)
+
+    return {
+        best: final_match,
+        head: next_head,
+        head3: next_head3,
+        prev: next_prev
+    }
+}
+
+function searchChain(args: ChainArgs): MatchResult {
+    const max_dist = args.pos < window_size ? args.pos : window_size
+
+    if (args.pos + args.max_len > args.src.length || args.limit_len > args.max_len) {
+        return { len: 0, dist: 0 }
+    }
+
+    if (args.prev.length < window_size || args.init_dist > max_dist) {
+        return { len: 0, dist: 0 }
+    }
+
+    return loop({
+        cur_dist: args.init_dist,
+        chain: args.max_chain,
+        best_len: 0,
+        best_dist: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.chain.isPositive && s.best_len < args.limit_len,
+        next: s => {
+            s.chain -= 1
+            const cur = args.pos - s.cur_dist
+
+            if (s.best_len >= 4) {
+                if (args.src[cur + s.best_len] == args.src[args.pos + s.best_len]) {
+                    if (bytes.readU32LeOrZero(args.src, cur) == args.cur_u32) {
+                        const m = 4 + matchLength({
+                            src: args.src,
+                            a: cur + 4,
+                            b: args.pos + 4,
+                            max_len: args.max_len - 4
+                        })
+
+                        if (m > s.best_len) {
+                            s.best_len = m
+                            s.best_dist = s.cur_dist
+
+                            if (m >= args.limit_len) {
+                                s.done = true
+                            }
+                        }
+                    }
+                }
+            } else if (bytes.readU32LeOrZero(args.src, cur) == args.cur_u32) {
+                const m = 4 + matchLength({
+                    src: args.src,
+                    a: cur + 4,
+                    b: args.pos + 4,
+                    max_len: args.max_len - 4
+                })
+
+                s.best_len = m
+                s.best_dist = s.cur_dist
+
+                if (m >= args.limit_len) {
+                    s.done = true
+                }
+            }
+
+            if (!s.done) {
+                if (s.cur_dist >= max_dist) {
+                    s.done = true
+                } else {
+                    const delta: u64 = args.prev[cur & window_mask]
+
+                    if (delta.isZero) {
+                        s.done = true
+                    } else {
+                        s.cur_dist += delta
+
+                        if (s.cur_dist > max_dist) {
+                            s.done = true
+                        }
+                    }
+                }
+            }
+        },
+        return: s => ({ len: s.best_len, dist: s.best_dist })
+    })
+}
+
+function probeHash3(args: Hash3Args): MatchResult {
+    const cur3 = args.pos - args.dist3
+    const diff3 = (bytes.readU32LeOrZero(args.src, cur3) ^ args.cur_u32) & 0xffffff
+
+    if (diff3.isZero) {
+        return { len: 3, dist: args.dist3 }
+    }
+
+    return args.fallback
+}

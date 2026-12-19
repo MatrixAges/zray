@@ -1,0 +1,18 @@
+import { Container } from "../model"
+import compressGzip from "./gzip"
+import compressRaw from "./raw"
+import compressZlib from "./zlib"
+
+import type { CompressInput } from "../model"
+
+export type Input = CompressInput
+
+export type Output = u8[]
+
+export default function compress(in: Input): Output {
+    return match in.container {
+        Container.Raw => compressRaw({ data: in.data, level: in.level }),
+        Container.Zlib => compressZlib({ data: in.data, level: in.level }),
+        _ => compressGzip({ data: in.data, level: in.level })
+    }
+}

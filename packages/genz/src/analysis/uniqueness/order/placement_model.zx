@@ -13,10 +13,18 @@ export type Source = {
     pure: bool[],
     local: bool[],
     function_errors?: string[]?[],
-    tasks: bool
+    tasks: bool,
+    current_fn?: u32,
+    heap_first: u32[],
+    heap_flags: bool[]
 }
 
-export type FunctionReads = Complete.Pick("store_modes", "expressions", "output_types")
+export type FunctionReads = Complete.Pick(
+    "store_modes",
+    "expressions",
+    "input_types",
+    "output_types"
+)
 
 export type Request = Source & {
     control: Control,

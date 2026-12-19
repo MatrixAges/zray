@@ -1,0 +1,316 @@
+import { min_match_len, window_size } from "../const"
+import { flushToByte } from "./bitwriter"
+import {
+    block_flush_bytes,
+    block_hard_bytes,
+    hash3_size,
+    hash_size,
+    none_u32,
+    rebase_limit,
+    seq_buf_cap,
+    seq_flush_thresh,
+    seq_hard_thresh
+} from "./const"
+import emitBlock from "./emit_block"
+import initScratch from "./init_scratch"
+import { findBestMatch, insertHashOnly, maybeRebase } from "./match"
+
+import type { BitWriter, LevelConfig, MatchResult } from "./model"
+
+export type Input = {
+    bw: BitWriter,
+    src: u8[],
+    cfg: LevelConfig
+}
+
+export type Output = BitWriter
+
+export type ProbeArgs = {
+    src: u8[],
+    pos: u64,
+    base_pos: u64,
+    head: u32[],
+    head3: u32[],
+    prev: u16[],
+    prev_len: u64,
+    cfg: LevelConfig
+}
+
+export type ProbeOutput = {
+    best: MatchResult,
+    head: u32[],
+    head3: u32[],
+    prev: u16[]
+}
+
+export default function compressLevelChain(in: Input): Output {
+    const z16: u16 = 0
+    const init_head = Array.filled(hash_size, none_u32)
+    const init_head3 = Array.filled(hash3_size, none_u32)
+    const init_prev = Array.filled(window_size, z16)
+    const init_seqs: u32[] = Array.withCapacity(seq_buf_cap)
+    const init_scratch = initScratch({})
+    const can_rebase = in.src.length >= rebase_limit
+
+    const main = loop({
+        bw: in.bw,
+        head: init_head,
+        head3: init_head3,
+        prev: init_prev,
+        seqs: init_seqs,
+        scratch: init_scratch,
+        block_start: 0,
+        block_bytes: 0,
+        base_pos: 0,
+        pos: 0,
+        prev_len: 0,
+        prev_dist: 0
+    }, {
+        while: s => s.pos < in.src.length,
+        next: s => {
+            if (can_rebase) {
+                const rb = maybeRebase({
+                    pos: s.pos,
+                    base_pos: s.base_pos,
+                    head: s.head,
+                    head3: s.head3
+                })
+
+                s.base_pos = rb.base_pos
+                s.head = rb.head
+                s.head3 = rb.head3
+            }
+
+            const cur_match = match {
+                s.pos + 4 <= in.src.length => probeNext({
+                    src: in.src,
+                    pos: s.pos,
+                    base_pos: s.base_pos,
+                    head: s.head,
+                    head3: s.head3,
+                    prev: s.prev,
+                    prev_len: s.prev_len,
+                    cfg: in.cfg
+                }),
+                _ => {
+                    best: { len: 0, dist: 0 },
+                    head: s.head,
+                    head3: s.head3,
+                    prev: s.prev
+                }
+            }
+
+            s.head = cur_match.head
+            s.head3 = cur_match.head3
+            s.prev = cur_match.prev
+
+            const best = cur_match.best
+            const emit_lazy = s.prev_len >= min_match_len && best.len <= s.prev_len
+            const can_eager = s.prev_len < min_match_len && best.len >= min_match_len
+            const force_eager = best.len >= in.cfg.max_lazy || s.pos + 4 >= in.src.length
+            const emit_eager = can_eager && force_eager
+            const emit_now = emit_lazy || emit_eager
+
+            if (emit_now) {
+                const emit_len = emit_lazy ? s.prev_len : best.len
+                const emit_dist = emit_lazy ? s.prev_dist : best.dist
+                const match_start = emit_lazy ? s.pos - 1 : s.pos
+                const match_end = match_start + emit_len
+                const packed = (emit_len & 0xffff).tryU32.orZero |
+                    (((emit_dist & 0xffff).tryU32.orZero) << 16)
+
+                s.seqs = s.seqs.appendAssumeCapacity(packed)
+                s.block_bytes += emit_len
+
+                if (emit_len <= in.cfg.max_insert) {
+                    const span = loop({
+                        ins: s.pos + 1,
+                        base_pos: s.base_pos,
+                        head: s.head,
+                        head3: s.head3,
+                        prev: s.prev
+                    }, {
+                        while: w => w.ins < match_end && w.ins + 4 <= in.src.length,
+                        next: w => {
+                            if (can_rebase) {
+                                const rb = maybeRebase({
+                                    pos: w.ins,
+                                    base_pos: w.base_pos,
+                                    head: w.head,
+                                    head3: w.head3
+                                })
+
+                                w.base_pos = rb.base_pos
+                                w.head = rb.head
+                                w.head3 = rb.head3
+                            }
+
+                            const res = insertHashOnly({
+                                src: in.src,
+                                pos: w.ins,
+                                base_pos: w.base_pos,
+                                head: w.head,
+                                head3: w.head3,
+                                prev: w.prev
+                            })
+
+                            w.head = res.head
+                            w.head3 = res.head3
+                            w.prev = res.prev
+                            w.ins += 1
+                        }
+                    })
+
+                    s.base_pos = span.base_pos
+                    s.head = span.head
+                    s.head3 = span.head3
+                    s.prev = span.prev
+                }
+
+                s.prev_len = 0
+                s.pos = match_end
+            } else if (s.prev_len >= min_match_len) {
+                const lit: u32 = in.src[s.pos - 1]
+
+                s.seqs = s.seqs.appendAssumeCapacity(lit)
+                s.block_bytes += 1
+                s.prev_len = best.len
+                s.prev_dist = best.dist
+                s.pos += 1
+            } else if (best.len >= min_match_len) {
+                s.prev_len = best.len
+                s.prev_dist = best.dist
+                s.pos += 1
+            } else {
+                const lit: u32 = in.src[s.pos]
+
+                s.seqs = s.seqs.appendAssumeCapacity(lit)
+                s.block_bytes += 1
+                s.pos += 1
+            }
+
+            const soft_limit = s.seqs.length >= seq_flush_thresh ||
+                s.block_bytes >= block_flush_bytes
+            const soft_flush = s.prev_len.isZero && soft_limit
+            const hard_flush = s.seqs.length >= seq_hard_thresh ||
+                s.block_bytes >= block_hard_bytes
+
+            if (soft_flush || hard_flush) {
+                if (s.prev_len >= min_match_len) {
+                    const match_end = s.pos - 1 + s.prev_len
+                    const packed = (s.prev_len & 0xffff).tryU32.orZero |
+                        (((s.prev_dist & 0xffff).tryU32.orZero) << 16)
+
+                    s.seqs = s.seqs.appendAssumeCapacity(packed)
+                    s.block_bytes += s.prev_len
+
+                    if (s.prev_len <= in.cfg.max_insert) {
+                        const span_f = loop({
+                            ins: s.pos,
+                            base_pos: s.base_pos,
+                            head: s.head,
+                            head3: s.head3,
+                            prev: s.prev
+                        }, {
+                            while: w => w.ins < match_end && w.ins + 4 <= in.src.length,
+                            next: w => {
+                                if (can_rebase) {
+                                    const rb = maybeRebase({
+                                        pos: w.ins,
+                                        base_pos: w.base_pos,
+                                        head: w.head,
+                                        head3: w.head3
+                                    })
+
+                                    w.base_pos = rb.base_pos
+                                    w.head = rb.head
+                                    w.head3 = rb.head3
+                                }
+
+                                const res = insertHashOnly({
+                                    src: in.src,
+                                    pos: w.ins,
+                                    base_pos: w.base_pos,
+                                    head: w.head,
+                                    head3: w.head3,
+                                    prev: w.prev
+                                })
+
+                                w.head = res.head
+                                w.head3 = res.head3
+                                w.prev = res.prev
+                                w.ins += 1
+                            }
+                        })
+
+                        s.base_pos = span_f.base_pos
+                        s.head = span_f.head
+                        s.head3 = span_f.head3
+                        s.prev = span_f.prev
+                    }
+
+                    s.prev_len = 0
+                    s.pos = match_end
+                }
+
+                const is_final = s.pos == in.src.length
+
+                const emitted = emitBlock({
+                    bw: s.bw,
+                    scratch: s.scratch,
+                    block_slice: in.src.slice(s.block_start, s.pos),
+                    seqs: s.seqs,
+                    is_final
+                })
+
+                s.bw = emitted.bw
+                s.scratch = emitted.scratch
+                s.seqs = s.seqs.assumeCapacitySlice(0)
+                s.block_start = s.pos
+                s.block_bytes = 0
+            }
+        }
+    })
+
+    const has_tail_match = main.prev_len >= min_match_len
+
+    const tail_seqs = match {
+        has_tail_match => main.seqs.appendAssumeCapacity(
+            (main.prev_len & 0xffff).tryU32.orZero |
+                (((main.prev_dist & 0xffff).tryU32.orZero) << 16)
+        ),
+        _ => main.seqs
+    }
+
+    const final_bw = match {
+        tail_seqs.isNotEmpty || main.block_start < in.src.length => emitBlock({
+            bw: main.bw,
+            scratch: main.scratch,
+            block_slice: in.src.slice(main.block_start, in.src.length),
+            seqs: tail_seqs,
+            is_final: true
+        }).bw,
+        _ => main.bw
+    }
+
+    return flushToByte(final_bw)
+}
+
+function probeNext(args: ProbeArgs): ProbeOutput {
+    const budget = match {
+        args.prev_len >= 12 && args.cfg.max_chain >= 4 => args.cfg.max_chain >> 2,
+        args.prev_len >= 6 && args.cfg.max_chain >= 2 => args.cfg.max_chain >> 1,
+        _ => args.cfg.max_chain
+    }
+
+    return findBestMatch({
+        src: args.src,
+        pos: args.pos,
+        base_pos: args.base_pos,
+        head: args.head,
+        head3: args.head3,
+        prev: args.prev,
+        max_chain: budget,
+        nice_len: args.cfg.nice_len
+    })
+}

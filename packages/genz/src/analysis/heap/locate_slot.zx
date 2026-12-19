@@ -1,0 +1,75 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import countSlots from "./slot_count"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    type_id: u32,
+    slot: u32
+}
+
+export type Output = {
+    index: u32,
+    inner: u32
+}?
+
+export default function (in: Input): Output {
+    const type_idx: u64 = in.type_id
+
+    if (type_idx >= in.types.kinds.length) {
+        return null
+    }
+
+    const t_kind = kind(in.types.kinds[type_idx])
+    const is_composite = t_kind == Kind.Object || t_kind == Kind.Tuple
+
+    if (!is_composite) {
+        return null
+    }
+
+    const count: u64 = in.types.second[type_idx]
+    const base: u64 = in.types.first[type_idx]
+    const target_slot: u64 = in.slot
+    const zero: u64 = 0
+    const zero_u32: u32 = 0
+
+    const res = loop({
+        offset: zero,
+        k: zero,
+        found: false,
+        index: zero_u32,
+        inner: zero_u32
+    }, {
+        while: s => !s.found && s.k < count,
+        next: s => {
+            const pos = base + s.k
+            const child = match t_kind {
+                Kind.Object => in.types.field_types[pos],
+                _ => in.types.children[pos]
+            }
+            const c = countSlots({ types: in.types, type_id: child })
+
+            if (target_slot < s.offset + c) {
+                s.found = true
+                s.index = integers.narrow(s.k)
+                s.inner = integers.narrow(target_slot - s.offset)
+            } else {
+                s.offset += c
+                s.k += 1
+            }
+        }
+    })
+
+    if (!res.found) {
+        return null
+    }
+
+    return {
+        index: res.index,
+        inner: res.inner
+    }
+}

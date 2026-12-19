@@ -1,0 +1,20 @@
+import { Container } from "../model"
+
+import type { BoundInput } from "../model"
+
+export type Input = BoundInput
+
+export type Output = u64
+
+export default function compressBound(in: Input): Output {
+    const max_blocks = in.length / 8000 + 1
+    const deflate_bound = in.length + max_blocks * 5 + 16
+
+    const overhead: u64 = match in.container {
+        Container.Raw => 0,
+        Container.Zlib => 6,
+        _ => 18
+    }
+
+    return deflate_bound + overhead
+}

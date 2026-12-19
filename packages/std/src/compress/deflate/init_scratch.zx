@@ -1,0 +1,31 @@
+import type { EmitScratch, HuffmanNode } from "./model"
+
+export type Input = {}
+
+export type Output = EmitScratch
+
+export default function initScratch(in: Input): Output {
+    const z8: u8 = 0
+    const z16: u16 = 0
+    const z32: u32 = 0
+    const z64: u64 = 0
+    const empty_node: HuffmanNode = { freq: 0, parent: 0, depth: 0 }
+
+    return {
+        litlen_freqs: Array.filled(286, z32),
+        dist_freqs: Array.filled(30, z32),
+        litlen_lens: Array.filled(288, z8),
+        litlen_cw: Array.filled(288, z16),
+        dist_lens: Array.filled(32, z8),
+        dist_cw: Array.filled(32, z16),
+        precode_freqs: Array.filled(19, z32),
+        precode_lens: Array.filled(19, z8),
+        precode_cw: Array.filled(19, z16),
+        rle_items: Array.filled(320, z16),
+        combined: Array.filled(316, z8),
+        packed_syms: Array.filled(288, z64),
+        nodes: Array.filled(576, empty_node),
+        bl_count: Array.filled(16, z16),
+        next_code: Array.filled(16, z16)
+    }
+}

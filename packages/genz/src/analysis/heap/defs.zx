@@ -1,0 +1,340 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Definition } from "../uniqueness/order"
+
+import type { Program } from "../model"
+import type {
+    Defs,
+    ProgramDefs,
+    ScanCallsInput,
+    UnitDefsInput
+} from "./model"
+
+export type Input = {
+    program: Program,
+    local: bool[],
+    values: bool[],
+    entry_value: bool
+}
+
+export type Output = ProgramDefs
+
+export default function (in: Input): Output {
+    const { program, local, values } = in
+
+    const n = program.functions.expressions.length
+
+    const root_defs = collectUnitDefs({
+        control: program.control,
+        expressions: program.expressions,
+        sym_count: program.symbols.names.length
+    })
+
+    const fn_defs = program.functions.expressions.map((exprs, f) =>
+        collectUnitDefs({
+            control: program.functions.control[f],
+            expressions: exprs,
+            sym_count: program.functions.symbols[f].names.length
+        })
+    ).value
+
+    const init_called = program.functions.expressions.map(e => false).value
+    const init_poisoned = program.functions.expressions.map(e => false).value
+
+    const root_scan = scanExprCalls({
+        exprs: program.expressions,
+        n,
+        poison: !in.entry_value,
+        called: init_called,
+        poisoned: init_poisoned
+    })
+
+    const root_contracts = loop({
+        called: root_scan.called,
+        poisoned: root_scan.poisoned,
+        c: 0
+    }, {
+        while: s => s.c < program.contracts.expressions.length,
+        next: s => {
+            const next = scanExprCalls({
+                exprs: program.contracts.expressions[s.c],
+                n,
+                poison: true,
+                called: s.called,
+                poisoned: s.poisoned
+            })
+
+            s.called = next.called
+            s.poisoned = next.poisoned
+            s.c += 1
+        }
+    })
+
+    const fn_scan = loop({
+        called: root_contracts.called,
+        poisoned: root_contracts.poisoned,
+        f: 0
+    }, {
+        while: s => s.f < n,
+        next: s => {
+            const f = s.f
+            const external = program.functions.externals[f].isNotNull
+            const caller_ok = local[f] && values[f] && !external
+
+            const body_scan = scanExprCalls({
+                exprs: program.functions.expressions[f],
+                n,
+                poison: !caller_ok,
+                called: s.called,
+                poisoned: s.poisoned
+            })
+
+            const c_exprs = program.functions.contracts[f].expressions
+
+            const c_scan = loop({
+                called: body_scan.called,
+                poisoned: body_scan.poisoned,
+                c: 0
+            }, {
+                while: cs => cs.c < c_exprs.length,
+                next: cs => {
+                    const next = scanExprCalls({
+                        exprs: c_exprs[cs.c],
+                        n,
+                        poison: true,
+                        called: cs.called,
+                        poisoned: cs.poisoned
+                    })
+
+                    cs.called = next.called
+                    cs.poisoned = next.poisoned
+                    cs.c += 1
+                }
+            })
+
+            s.called = c_scan.called
+            s.poisoned = c_scan.poisoned
+            s.f += 1
+        }
+    })
+
+    return {
+        root_defs,
+        fn_defs,
+        called: fn_scan.called,
+        poisoned: fn_scan.poisoned
+    }
+}
+
+function scanExprCalls(arg: ScanCallsInput): {
+    called: bool[],
+    poisoned: bool[]
+} {
+    return loop({
+        called: arg.called,
+        poisoned: arg.poisoned,
+        r: 0
+    }, {
+        while: s => s.r < arg.exprs.kinds.length,
+        next: s => {
+            if (arg.exprs.kinds[s.r] == ExpressionKind.Call) {
+                const callee: u64 = arg.exprs.extra[arg.exprs.lhs[s.r]]
+
+                if (callee < arg.n) {
+                    s.called[callee] = true
+
+                    if (arg.poison) {
+                        s.poisoned[callee] = true
+                    }
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => ({
+            called: s.called,
+            poisoned: s.poisoned
+        })
+    })
+}
+
+function collectUnitDefs(arg: UnitDefsInput): Defs {
+    const empty_kind: Definition[] = []
+    const empty_u32: u32[] = []
+    const empty_seen: bool[] = []
+
+    const init = loop({
+        def_kind: empty_kind,
+        def_value: empty_u32,
+        def_index: empty_u32,
+        seen: empty_seen,
+        pos: 0
+    }, {
+        while: s => s.pos < arg.sym_count,
+        next: s => {
+            const first = s.pos.isZero
+
+            s.def_kind =
+                s.def_kind.push(first ? Definition.Input : Definition.Unknown).value
+            s.def_value = s.def_value.push(0).value
+            s.def_index = s.def_index.push(0).value
+            s.seen = s.seen.push(first).value
+            s.pos += 1
+        }
+    })
+
+    const returns: u32[] = []
+
+    const stmts = loop({
+        def_kind: init.def_kind,
+        def_value: init.def_value,
+        def_index: init.def_index,
+        seen: init.seen,
+        returns,
+        pos: 0
+    }, {
+        while: s => s.pos < arg.control.statement_kinds.length,
+        next: s => {
+            const sk = arg.control.statement_kinds[s.pos]
+            const p: u64 = arg.control.statement_payloads[s.pos]
+
+            if (sk == StatementKind.Constant) {
+                const sym: u64 = arg.control.constant_symbols[p]
+
+                if (sym < s.def_kind.length) {
+                    if (!s.seen[sym]) {
+                        s.seen[sym] = true
+                        s.def_kind[sym] = Definition.Value
+                        s.def_value[sym] = arg.control.constant_values[p]
+                    } else {
+                        s.def_kind[sym] = Definition.Unknown
+                    }
+                }
+            } else if (sk == StatementKind.Destructure) {
+                const first: u64 = arg.control.destructure_first[p]
+                const count: u64 = arg.control.destructure_count[p]
+                const val = arg.control.destructure_values[p]
+
+                const parts = loop({
+                    def_kind: s.def_kind,
+                    def_value: s.def_value,
+                    def_index: s.def_index,
+                    seen: s.seen,
+                    i: 0
+                }, {
+                    while: d => d.i < count,
+                    next: d => {
+                        const sym_opt = arg.control.destructure_symbols[first + d.i]
+
+                        if (sym_opt.isNotNull) {
+                            const sym: u64 = sym_opt
+
+                            if (sym < d.def_kind.length) {
+                                if (!d.seen[sym]) {
+                                    d.seen[sym] = true
+                                    d.def_kind[sym] = Definition.Part
+                                    d.def_value[sym] = val
+                                    d.def_index[sym] = integers.narrow(d.i)
+                                } else {
+                                    d.def_kind[sym] = Definition.Unknown
+                                }
+                            }
+                        }
+
+                        d.i += 1
+                    }
+                })
+
+                s.def_kind = parts.def_kind
+                s.def_value = parts.def_value
+                s.def_index = parts.def_index
+                s.seen = parts.seen
+            } else if (sk == StatementKind.Result) {
+                const res = arg.control.results[p]
+
+                if (res.isNotNull) {
+                    s.returns = s.returns.push(res).value
+                }
+            }
+
+            s.pos += 1
+        }
+    })
+
+    const exprs = loop({
+        def_kind: stmts.def_kind,
+        def_value: stmts.def_value,
+        def_index: stmts.def_index,
+        seen: stmts.seen,
+        e: 0
+    }, {
+        while: s => s.e < arg.expressions.kinds.length,
+        next: s => {
+            const ek = arg.expressions.kinds[s.e]
+
+            if (ek == ExpressionKind.Scope) {
+                const first: u64 = arg.expressions.lhs[s.e]
+                const count: u64 = arg.expressions.rhs[s.e]
+
+                const bound = loop({
+                    def_kind: s.def_kind,
+                    def_value: s.def_value,
+                    seen: s.seen,
+                    i: 0
+                }, {
+                    while: b => b.i < count,
+                    next: b => {
+                        const sym_opt =
+                            decodeOptional(arg.expressions.extra[first + 1 + b.i])
+
+                        if (sym_opt.isNotNull) {
+                            const sym: u64 = sym_opt
+
+                            if (sym < b.def_kind.length) {
+                                if (!b.seen[sym]) {
+                                    b.seen[sym] = true
+                                    b.def_kind[sym] = Definition.Value
+                                    b.def_value[sym] =
+                                        arg.expressions.extra[first + 1 + count + b.i]
+                                } else {
+                                    b.def_kind[sym] = Definition.Unknown
+                                }
+                            }
+                        }
+
+                        b.i += 1
+                    }
+                })
+
+                s.def_kind = bound.def_kind
+                s.def_value = bound.def_value
+                s.seen = bound.seen
+            } else if (ek == ExpressionKind.Iteration) {
+                const first: u64 = arg.expressions.lhs[s.e]
+                const param: u64 = arg.expressions.extra[first + 2]
+
+                if (param < s.def_kind.length) {
+                    if (!s.seen[param]) {
+                        s.seen[param] = true
+                        s.def_kind[param] = Definition.Carried
+                        s.def_value[param] = integers.narrow(s.e)
+                    } else {
+                        s.def_kind[param] = Definition.Unknown
+                    }
+                }
+            }
+
+            s.e += 1
+        }
+    })
+
+    return {
+        def_kind: exprs.def_kind,
+        def_value: exprs.def_value,
+        def_index: exprs.def_index,
+        returns: stmts.returns
+    }
+}

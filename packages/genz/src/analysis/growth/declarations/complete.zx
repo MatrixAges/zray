@@ -18,7 +18,8 @@ import {
     copy_fields_name,
     copy_union_name,
     copy_map_name,
-    copy_name
+    copy_name,
+    duplicate_name
 } from "../const"
 import { Method } from "./model"
 import makeParameters from "./parameters"
@@ -41,6 +42,7 @@ export default function (in: Input): Output {
         Method.Reserve => reserve_name,
         Method.ReserveExclusiveRaw => reserve_exclusive_raw_name,
         Method.ReserveExclusive => reserve_exclusive_name,
+        Method.Duplicate => duplicate_name,
         Method.Allocate => allocate_name,
         Method.SliceType => slice_type,
         Method.ConvertFields => convert_fields_name,
@@ -68,6 +70,7 @@ export default function (in: Input): Output {
     const no_inline = match in.method {
         Method.ReserveExclusive => true,
         Method.ReserveExclusiveRaw => true,
+        Method.Duplicate => true,
         _ => false
     }
 

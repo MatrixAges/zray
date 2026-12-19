@@ -1,0 +1,33 @@
+import { emitStoredBlock } from "./bitwriter"
+
+import type { BitWriter } from "./model"
+
+export type Input = {
+    bw: BitWriter,
+    src: u8[]
+}
+
+export type Output = BitWriter
+
+export default function compressLevel0(in: Input): Output {
+    if (in.src.isEmpty) {
+        return emitStoredBlock({ bw: in.bw, data: in.src, is_final: true })
+    }
+
+    return loop({ pos: 0, bw: in.bw }, {
+        while: s => s.pos < in.src.length,
+        next: s => {
+            const rem = in.src.length - s.pos
+            const chunk = rem > 65535 ? 65535 : rem
+            const end = s.pos + chunk
+
+            s.bw = emitStoredBlock({
+                bw: s.bw,
+                data: in.src.slice(s.pos, end),
+                is_final: end == in.src.length
+            })
+            s.pos = end
+        },
+        return: s => s.bw
+    })
+}

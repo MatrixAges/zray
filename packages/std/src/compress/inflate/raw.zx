@@ -1,0 +1,15 @@
+import decompressRawStep from "./raw_step"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function decompressRaw(in: Input): Output {
+    const res = decompressRawStep({ data: in, offset: 0, size_hint: 0 })
+
+    if (res.consumed != in.length) {
+        throw error.TrailingData
+    }
+
+    return res.bytes
+}

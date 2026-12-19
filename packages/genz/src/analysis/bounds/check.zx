@@ -37,25 +37,32 @@ export type Output = bool
 export default function (in: Input): Output {
     const { expressions, aliases, facts, id } = in
 
+    const update = expressions.kinds[id] == ExpressionKind.ListUpdate
     const slice = expressions.kinds[id] == ExpressionKind.ListOperation
     const vector = expressions.kinds[id] == ExpressionKind.Call
     const first: u64 = expressions.lhs[id]
     const indirect = vector || slice
     const operand = indirect ? expressions.extra[first + 1] : expressions.lhs[id]
 
-    const pair = expressions.kinds[operand] == ExpressionKind.Tuple &&
+    const pair = vector && expressions.kinds[operand] == ExpressionKind.Tuple &&
         expressions.rhs[operand] == 2
 
     if (vector && !pair) {
         return false
     }
 
-    const items: u64 = expressions.lhs[operand]
-    const target_id = vector ? expressions.extra[items] : operand
+    const items: u64 = vector ? expressions.lhs[operand] : 0
+
+    const target_id = match {
+        update => expressions.rhs[id],
+        vector => expressions.extra[items],
+        _ => operand
+    }
 
     const idx_id = match {
         vector => expressions.extra[items + 1],
         slice => expressions.extra[first + 3],
+        update => expressions.extra[first],
         _ => expressions.rhs[id]
     }
 
@@ -100,8 +107,8 @@ export default function (in: Input): Output {
         id: index.value
     })
 
-    const previous = expressions.kinds[id] == ExpressionKind.Index &&
-        sub.isNotNull && sub.amount == 1
+    const single = expressions.kinds[id] == ExpressionKind.Index || update
+    const previous = single && sub.isNotNull && sub.amount == 1
 
     const parent = sub.isNotNull && previous && minimum({
         facts,
@@ -205,23 +212,20 @@ export default function (in: Input): Output {
 
             const required: u64 = direct ? width : needed
 
-            if (
-                fact.kind == FactKind.StaticLength || fact.kind == FactKind.NonEmpty
-            ) {
-                if (sameKey({
-                    a: fact.arr,
-                    b: target_key
-                })) {
-                    if (fact.kind == FactKind.StaticLength) {
+            const length_fact = fact.kind == FactKind.StaticLength ||
+                fact.kind == FactKind.NonEmpty
+
+            if (length_fact && sameKey({ a: fact.arr, b: target_key })) {
+                if (fact.kind == FactKind.StaticLength) {
+                    s.length = fact.len
+                } else {
+                    if (fact.len > s.length) {
                         s.length = fact.len
-                    } else {
-                        s.proven = !vector && !slice && edge
                     }
+
+                    s.proven = !vector && !slice && edge
                 }
-            } else if (direct || sameKey({
-                a: fact.idx,
-                b: idx_key
-            })) {
+            } else if (direct || sameKey({ a: fact.idx, b: idx_key })) {
                 if (fact.kind == FactKind.LessConst) {
                     s.bounded = true
 
@@ -292,15 +296,8 @@ function withinLength(facts: Fact[], via: Fact, access: Access): bool {
                 fact.kind == FactKind.LessEqLen || fact.kind == FactKind.UpperBound
 
             if (bound && fact.len >= needed) {
-                const matches = sameKey({
-                    a: fact.idx,
-                    b: limit
-                })
-
-                s.found = matches && sameKey({
-                    a: fact.arr,
-                    b: target
-                })
+                s.found = sameKey({ a: fact.idx, b: limit }) &&
+                    sameKey({ a: fact.arr, b: target })
             }
         },
         return: s => s.found

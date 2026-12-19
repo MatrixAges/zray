@@ -1,0 +1,24 @@
+import { none_u32 } from "../const"
+
+export type Input = {
+    table: u32[],
+    shift32: u32
+}
+
+export type Output = u32[]
+
+export default function rebaseTable(in: Input): Output {
+    return loop({ idx: 0, table: in.table }, {
+        while: s => s.idx < s.table.length,
+        next: s => {
+            const v = s.table[s.idx]
+
+            if (v != none_u32) {
+                s.table[s.idx] = v >= in.shift32 ? v - in.shift32 : none_u32
+            }
+
+            s.idx += 1
+        },
+        return: s => s.table
+    })
+}

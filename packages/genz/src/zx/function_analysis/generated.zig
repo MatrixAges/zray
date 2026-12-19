@@ -57,6 +57,8 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
         .identity_free = retained.identity_free,
         .fresh_outputs = retained.fresh_outputs,
         .constructed_outputs = retained.constructed_outputs,
+        .heap_first = retained.heap_first,
+        .heap_flags = retained.heap_flags,
         .grows = retained.grows,
         .uniqueness = undefined,
         .basis = undefined,

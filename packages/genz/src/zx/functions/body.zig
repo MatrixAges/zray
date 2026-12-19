@@ -62,6 +62,9 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .function_errors = self.function_errors,
         .tasks = self.entry_flags.tasks,
         .functions = zx.facade.ref(@FieldType(Placement, "functions"), &functions),
+        .current_fn = null,
+        .heap_first = self.heap_first,
+        .heap_flags = self.heap_flags,
     };
 
     const contracts_val: Contracts = .{

@@ -1,0 +1,198 @@
+import bytes from "std:bytes"
+
+import { max_match_len, window_size } from "../const"
+import { flushToByte } from "./bitwriter"
+import {
+    block_flush_bytes,
+    hash_mult,
+    hash_shift,
+    hash_size,
+    none_u32,
+    rebase_limit,
+    seq_buf_cap,
+    seq_flush_thresh
+} from "./const"
+import emitBlock from "./emit_block"
+import initScratch from "./init_scratch"
+import { hash4, matchLength, maybeRebaseHead } from "./match"
+
+import type { BitWriter } from "./model"
+
+export type Input = {
+    bw: BitWriter,
+    src: u8[]
+}
+
+export type Output = BitWriter
+
+export default function compressLevel1(in: Input): Output {
+    const init_head = Array.filled(hash_size, none_u32)
+    const init_seqs: u32[] = Array.withCapacity(seq_buf_cap)
+    const init_scratch = initScratch({})
+    const can_rebase = in.src.length >= rebase_limit
+    const win32 = window_size.tryU32.orZero
+
+    const main = loop({
+        bw: in.bw,
+        head: init_head,
+        seqs: init_seqs,
+        scratch: init_scratch,
+        block_start: 0,
+        block_bytes: 0,
+        base_pos: 0,
+        pos: 0,
+        miss: 0
+    }, {
+        while: s => s.pos + 4 <= in.src.length,
+        next: s => {
+            if (can_rebase) {
+                const rb = maybeRebaseHead({
+                    pos: s.pos,
+                    base_pos: s.base_pos,
+                    head: s.head
+                })
+
+                s.base_pos = rb.base_pos
+                s.head = rb.head
+            }
+
+            const rel_pos = ((s.pos - s.base_pos) & 0xffffffff).tryU32.orZero
+            const v4 = bytes.readU32LeOrZero(in.src, s.pos)
+            const h: u64 = (v4 *% hash_mult) >> hash_shift
+            const cur_rel = s.head[h]
+
+            s.head[h] = rel_pos
+
+            const in_win =
+                cur_rel != none_u32 && cur_rel < rel_pos && rel_pos - cur_rel <= win32
+            const cur = in_win ? s.base_pos + cur_rel : 0
+
+            const matched = in_win && bytes.readU32LeOrZero(in.src, cur) == v4
+
+            if (matched) {
+                const avail = in.src.length - s.pos
+                const max_len = avail < max_match_len ? avail : max_match_len
+
+                const mlen = 4 + matchLength({
+                    src: in.src,
+                    a: cur + 4,
+                    b: s.pos + 4,
+                    max_len: max_len - 4
+                })
+
+                const dist = s.pos - cur
+                const packed = (mlen & 0xffff).tryU32.orZero |
+                    (((dist & 0xffff).tryU32.orZero) << 16)
+
+                s.seqs = s.seqs.appendAssumeCapacity(packed)
+                s.block_bytes += mlen
+                s.pos += mlen
+                s.miss = 0
+
+                if (s.pos + 3 <= in.src.length) {
+                    const tail_pos = s.pos - 1
+
+                    if (can_rebase) {
+                        const rb2 = maybeRebaseHead({
+                            pos: tail_pos,
+                            base_pos: s.base_pos,
+                            head: s.head
+                        })
+
+                        s.base_pos = rb2.base_pos
+                        s.head = rb2.head
+                    }
+
+                    const th = hash4({ src: in.src, pos: tail_pos })
+
+                    s.head[th] = ((tail_pos - s.base_pos) & 0xffffffff).tryU32.orZero
+                }
+            } else {
+                const lit: u32 = in.src[s.pos]
+
+                s.seqs = s.seqs.appendAssumeCapacity(lit)
+                s.block_bytes += 1
+                s.pos += 1
+                s.miss += 1
+
+                if (s.miss >= 32) {
+                    const avail_src = in.src.length - s.pos
+                    const avail_seq = seq_flush_thresh -| s.seqs.length
+                    const avail_blk = block_flush_bytes -| s.block_bytes
+                    const step = (s.miss - 32) >> 5
+                    const lim1 = avail_seq < avail_blk ? avail_seq : avail_blk
+                    const lim2 = avail_src < lim1 ? avail_src : lim1
+                    const cap15 = lim2 < 15 ? lim2 : 15
+                    const skip = step < cap15 ? step : cap15
+
+                    const skipped = loop({
+                        k: 0,
+                        pos: s.pos,
+                        block_bytes: s.block_bytes,
+                        seqs: s.seqs
+                    }, {
+                        while: w => w.k < skip,
+                        next: w => {
+                            const b: u32 = in.src[w.pos]
+
+                            w.seqs = w.seqs.appendAssumeCapacity(b)
+                            w.block_bytes += 1
+                            w.pos += 1
+                            w.k += 1
+                        }
+                    })
+
+                    s.pos = skipped.pos
+                    s.block_bytes = skipped.block_bytes
+                    s.seqs = skipped.seqs
+                }
+            }
+
+            if (
+                s.seqs.length >= seq_flush_thresh || s.block_bytes >= block_flush_bytes
+            ) {
+                const is_final = s.pos == in.src.length
+
+                const emitted = emitBlock({
+                    bw: s.bw,
+                    scratch: s.scratch,
+                    block_slice: in.src.slice(s.block_start, s.pos),
+                    seqs: s.seqs,
+                    is_final
+                })
+
+                s.bw = emitted.bw
+                s.scratch = emitted.scratch
+                s.seqs = s.seqs.assumeCapacitySlice(0)
+                s.block_start = s.pos
+                s.block_bytes = 0
+            }
+        }
+    })
+
+    const tail = loop({
+        pos: main.pos,
+        seqs: main.seqs
+    }, {
+        while: s => s.pos < in.src.length,
+        next: s => {
+            const lit: u32 = in.src[s.pos]
+
+            s.seqs = s.seqs.appendAssumeCapacity(lit)
+            s.pos += 1
+        }
+    })
+
+    const final_bw = match {
+        tail.seqs.isNotEmpty || main.block_start < in.src.length => emitBlock({
+            bw: main.bw,
+            scratch: main.scratch,
+            block_slice: in.src.slice(main.block_start, in.src.length),
+            seqs: tail.seqs,
+            is_final: true
+        }).bw,
+        _ => main.bw
+    }
+
+    return flushToByte(final_bw)
+}

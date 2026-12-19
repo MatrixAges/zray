@@ -1,0 +1,81 @@
+export enum Container {
+    Raw,
+    Zlib,
+    Gzip
+}
+
+export type ChecksumInput = {
+    init: u32,
+    data: u8[]
+}
+
+export type BoundInput = {
+    container: Container,
+    length: u64
+}
+
+export type CompressLevelInput = {
+    data: u8[],
+    level: i32
+}
+
+export type CompressInput = {
+    container: Container,
+    data: u8[],
+    level: i32
+}
+
+export type DecompressInput = {
+    container: Container,
+    data: u8[]
+}
+
+export type RawStepInput = {
+    data: u8[],
+    offset: u64,
+    size_hint: u64
+}
+
+export type RawStepOutput = {
+    bytes: u8[],
+    consumed: u64
+}
+
+export type ZlibHeader = {
+    payload_offset: u64,
+    payload_end: u64,
+    expected_adler: u32
+}
+
+export type ZlibVerifyInput = {
+    bytes: u8[],
+    expected_adler: u32
+}
+
+export type GzipHeaderInput = {
+    data: u8[],
+    offset: u64
+}
+
+export type GzipHeader = {
+    payload_offset: u64
+}
+
+export type GzipVerifyInput = {
+    data: u8[],
+    trailer_offset: u64,
+    bytes: u8[]
+}
+
+export type WrapZlibInput = {
+    raw: u8[],
+    adler: u32,
+    level: i32
+}
+
+export type WrapGzipInput = {
+    raw: u8[],
+    crc: u32,
+    size: u32,
+    level: i32
+}

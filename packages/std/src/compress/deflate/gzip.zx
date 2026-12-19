@@ -1,0 +1,50 @@
+import simd from "std:simd"
+
+import { crc32 } from "../checksum"
+import { compressBound } from "../framing"
+import { Container } from "../model"
+import compressPayload from "./compress_payload"
+
+import type { CompressLevelInput } from "../model"
+
+export type Input = CompressLevelInput
+
+export type Output = u8[]
+
+export default function compressGzip(in: Input): Output {
+    if (in.level < -1 || in.level > 12) {
+        throw error.InvalidCompressionLevel
+    }
+
+    const level: u64 = in.level == -1 ? 6 : in.level.tryU32.orZero
+    const bound = compressBound({ container: Container.Gzip, length: in.data.length })
+    const out: u8[] = Array.withCapacity(bound)
+
+    const hdr: u8[] = match {
+        level >= 9 => [
+            31, 139, 8, 0, 0, 0, 0, 0, 2, 255
+        ],
+        level == 1 => [
+            31, 139, 8, 0, 0, 0, 0, 0, 4, 255
+        ],
+        _ => [
+            31, 139, 8, 0, 0, 0, 0, 0, 0, 255
+        ]
+    }
+
+    const with_hdr = out.appendSliceAssumeCapacity(hdr)
+    const compressed = compressPayload({ data: in.data, out: with_hdr, level })
+    const crc = crc32(in.data)
+    const isize = (in.data.length & 0xffffffff).tryU32.orZero
+
+    return compressed.appendSliceAssumeCapacity(
+        simd.u32ToBytesLe(
+            crc
+        )
+    )
+        .appendSliceAssumeCapacity(
+            simd.u32ToBytesLe(
+                isize
+            )
+        )
+}

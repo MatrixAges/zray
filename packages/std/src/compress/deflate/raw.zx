@@ -1,0 +1,21 @@
+import { compressBound } from "../framing"
+import { Container } from "../model"
+import compressPayload from "./compress_payload"
+
+import type { CompressLevelInput } from "../model"
+
+export type Input = CompressLevelInput
+
+export type Output = u8[]
+
+export default function compressRaw(in: Input): Output {
+    if (in.level < -1 || in.level > 12) {
+        throw error.InvalidCompressionLevel
+    }
+
+    const level: u64 = in.level == -1 ? 6 : in.level.tryU32.orZero
+    const bound = compressBound({ container: Container.Raw, length: in.data.length })
+    const out: u8[] = Array.withCapacity(bound)
+
+    return compressPayload({ data: in.data, out, level })
+}

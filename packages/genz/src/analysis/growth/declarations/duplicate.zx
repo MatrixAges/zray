@@ -1,0 +1,40 @@
+import { call, field } from "@/ast/context"
+import { result } from "@/ast/statements/builder"
+
+import complete from "./complete"
+import { dupe_name } from "./const"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const dupe = field({
+        state: in.context,
+        target: symbols.allocator,
+        name: dupe_name.bytes
+    })
+
+    const called = call({
+        state: dupe.state,
+        callee: dupe.id,
+        arguments: [
+            symbols.element,
+            symbols.items
+        ],
+        fallible: false
+    })
+
+    return complete({
+        state: {
+            ...in,
+            context: called.state,
+            statements: result({
+                state: in.statements,
+                value: called.id
+            })
+        },
+        method: Method.Duplicate
+    })
+}

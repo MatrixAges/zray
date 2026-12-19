@@ -1,0 +1,175 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Functions } from "../model"
+
+export type Input = {
+    functions: Functions,
+    root: Expressions,
+    mut_mode: bool
+}
+
+export type Output = {
+    fn_flags: bool[],
+    root: bool
+}
+
+export default function (in: Input): Output {
+    const empty_flags: bool[] = []
+
+    const pass0 = loop({
+        flags: empty_flags,
+        any_set: false,
+        f: 0
+    }, {
+        while: s => s.f < in.functions.expressions.length,
+        next: s => {
+            const is_local = in.functions.externals[s.f].isNull
+            const hit =
+                is_local &&
+                exprDirectMatches(in.functions.expressions[s.f], in.mut_mode)
+
+            s.flags = s.flags.push(hit).value
+            if (hit) {
+                s.any_set = true
+            }
+            s.f += 1
+        },
+        return: s => s
+    })
+
+    if (!pass0.any_set) {
+        return {
+            fn_flags: pass0.flags,
+            root: exprDirectMatches(in.root, in.mut_mode)
+        }
+    }
+
+    const fn_flags = loop({
+        flags: pass0.flags,
+        pass: 0,
+        changed: true
+    }, {
+        while: p => p.changed && p.pass < 64,
+        next: p => {
+            const empty_new: u32[] = []
+            const newly_set = loop({
+                f: 0,
+                list: empty_new
+            }, {
+                while: s => s.f < in.functions.expressions.length,
+                next: s => {
+                    if (!p.flags[s.f] && in.functions.externals[s.f].isNull) {
+                        if (
+                            exprCallsFlagged(
+                                in.functions.expressions[s.f],
+                                p.flags
+                            )
+                        ) {
+                            s.list = s.list.push(integers.narrow(s.f)).value
+                        }
+                    }
+                    s.f += 1
+                },
+                return: s => s.list
+            })
+
+            p.flags = loop({
+                i: 0,
+                flags: p.flags
+            }, {
+                while: a => a.i < newly_set.length,
+                next: a => {
+                    a.flags[newly_set[a.i]] = true
+                    a.i += 1
+                },
+                return: a => a.flags
+            })
+
+            p.changed = newly_set.isNotEmpty
+            p.pass += 1
+        },
+        return: p => p.flags
+    })
+
+    const root =
+        exprDirectMatches(in.root, in.mut_mode) ||
+        exprCallsFlagged(in.root, fn_flags)
+
+    return { fn_flags, root }
+}
+
+function exprDirectMatches(expressions: Expressions, mut_mode: bool): bool {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.row < expressions.kinds.length,
+        next: s => {
+            const ek = expressions.kinds[s.row]
+
+            if (ek == ExpressionKind.ListUpdate) {
+                s.found = mut_mode
+            } else if (ek == ExpressionKind.ListOperation) {
+                const first: u64 = expressions.lhs[s.row]
+                const op = decodeCollectionKind(expressions.extra[first])
+                const is_cap_op = match op {
+                    CollectionKind.AppendAssumeCapacity => true,
+                    CollectionKind.AppendSliceAssumeCapacity => true,
+                    CollectionKind.AssumeCapacitySlice => true,
+                    _ => false
+                }
+                const is_mut_op = match op {
+                    CollectionKind.Push => true,
+                    CollectionKind.Pop => true,
+                    CollectionKind.Sort => true,
+                    CollectionKind.Reverse => true,
+                    CollectionKind.Splice => true,
+                    CollectionKind.Concat => true,
+                    CollectionKind.Append => true,
+                    _ => false
+                }
+
+                s.found = is_cap_op || (mut_mode && is_mut_op)
+            } else if (ek == ExpressionKind.Unary) {
+                s.found = decodeUnaryOperator(expressions.rhs[s.row]) ==
+                    UnaryOperator.ArrayWithCapacity
+            } else if (ek == ExpressionKind.Binary) {
+                s.found = decodeBinaryOperator(expressions.rhs[s.row]) ==
+                    BinaryOperator.ArrayFilled
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+}
+
+function exprCallsFlagged(expressions: Expressions, fn_flags: bool[]): bool {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.row < expressions.kinds.length,
+        next: s => {
+            if (expressions.kinds[s.row] == ExpressionKind.Call) {
+                const first: u64 = expressions.lhs[s.row]
+                const callee: u64 = expressions.extra[first]
+
+                s.found = callee < fn_flags.length && fn_flags[callee]
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+}

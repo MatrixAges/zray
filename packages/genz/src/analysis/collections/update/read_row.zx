@@ -7,6 +7,7 @@ export type Input = Update.Pick("ast", "shared") & {
     id: u32,
     may_grow: bool,
     flags: u8[],
+    proven_bounds: bool[],
     buffer: Buffer.Omit("types", "in_place", "grow")
 }
 
@@ -25,6 +26,8 @@ export default function (in: Input): Output {
         flags: in.flags
     })
 
+    const id_row: u64 = in.id
+    const proven = id_row < in.proven_bounds.length && in.proven_bounds[id_row]
     const base: u64 = expressions.lhs[in.id]
 
     return {
@@ -36,6 +39,7 @@ export default function (in: Input): Output {
         }),
         exact: !in.may_grow,
         shared: in.shared,
+        proven,
         source_type,
         target,
         index: expressions.extra[base],

@@ -1,0 +1,94 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Boundaries, Program } from "../model"
+import type { Definition } from "../uniqueness/order"
+
+export type HeapProvenance = {
+    heap_first: u32[],
+    heap_flags: bool[]
+}
+
+export type Defs = {
+    def_kind: Definition[],
+    def_value: u32[],
+    def_index: u32[],
+    returns: u32[]
+}
+
+export type ProgramDefs = {
+    root_defs: Defs,
+    fn_defs: Defs[],
+    called: bool[],
+    poisoned: bool[]
+}
+
+export type ProvenanceInput = {
+    program: Program,
+    boundaries: Boundaries,
+    local: bool[],
+    selected: bool[],
+    values: bool[],
+    entry_value: bool
+}
+
+export type SlotLookup = {
+    first: u32[],
+    flags: bool[],
+    row: u64,
+    slot: u32
+}
+
+export type ExprQuery = {
+    table: Expressions,
+    types: Table,
+    def_kind: Definition[],
+    def_value: u32[],
+    def_index: u32[],
+    input_types: u32[],
+    output_types: u32[],
+    heap_first: u32[],
+    heap_flags: bool[],
+    current_fn?: u32,
+    target: u32,
+    slot: u32
+}
+
+export type ExprPath = {
+    id: u32,
+    slot: u32
+}
+
+export type UnitDefsInput = {
+    control: Control,
+    expressions: Expressions,
+    sym_count: u64
+}
+
+export type ScanCallsInput = {
+    exprs: Expressions,
+    n: u64,
+    poison: bool,
+    called: bool[],
+    poisoned: bool[]
+}
+
+export type PushSlotsInput = {
+    types: Table,
+    type_id: u32,
+    ok_fn: bool,
+    selected: bool[],
+    alloc_types: bool[],
+    depth: u32
+}
+
+export type CheckUnitInput = {
+    program: Program,
+    exprs: Expressions,
+    fdefs: Defs,
+    current_fn?: u32,
+    out_slot_fn?: u64,
+    enabled: bool,
+    heap_first: u32[],
+    flags: bool[]
+}

@@ -1,0 +1,117 @@
+<Module>
+    <Args in={{ mode: string, data: u8[], level: i32 }} out={u8[]} />
+
+    <Switch on={$in.mode}>
+        <Case value="compress_zlib_pipeline">
+            <Parallel>
+                <Call
+                    fn="run.compressRaw"
+                    in={{ data: $in.data, level: $in.level }}
+                />
+
+                <Call fn="run.adler32" in={$in.data} />
+            </Parallel>
+
+            <Call
+                fn="run.wrapZlib"
+                in={{
+                    raw: $ctx.compressRaw,
+                    adler: $ctx.adler32,
+                    level: $in.level
+                }}
+            />
+
+            <Return value={$ctx.wrapZlib} />
+        </Case>
+
+        <Case value="decompress_zlib_pipeline">
+            <Call fn="run.parseZlibHeader" in={$in.data} />
+
+            <Call
+                fn="run.decompressRawStep"
+                in={{
+                    data: $in.data,
+                    offset: $ctx.parseZlibHeader.payload_offset,
+                    size_hint: 0
+                }}
+            />
+
+            <Call
+                fn="run.verifyZlibTrailer"
+                in={{
+                    bytes: $ctx.decompressRawStep.bytes,
+                    expected_adler: $ctx.parseZlibHeader.expected_adler
+                }}
+            />
+
+            <Return value={$ctx.verifyZlibTrailer} />
+        </Case>
+
+        <Case value="compress_gzip_pipeline">
+            <Parallel>
+                <Call
+                    fn="run.compressRaw"
+                    in={{ data: $in.data, level: $in.level }}
+                />
+
+                <Call fn="run.crc32" in={$in.data} />
+            </Parallel>
+
+            <Call
+                fn="run.wrapGzip"
+                in={{
+                    raw: $ctx.compressRaw,
+                    crc: $ctx.crc32,
+                    size: $in.data.length.tryU32.orZero,
+                    level: $in.level
+                }}
+            />
+
+            <Return value={$ctx.wrapGzip} />
+        </Case>
+
+        <Case value="decompress_gzip_pipeline">
+            <Call
+                fn="run.parseGzipHeader"
+                in={{ data: $in.data, offset: 0 }}
+            />
+
+            <Call
+                fn="run.decompressRawStep"
+                in={{
+                    data: $in.data,
+                    offset: $ctx.parseGzipHeader.payload_offset,
+                    size_hint: 0
+                }}
+            />
+
+            <Call
+                fn="run.verifyGzipTrailer"
+                in={{
+                    data: $in.data,
+                    trailer_offset:
+                        $ctx.parseGzipHeader.payload_offset +
+                        $ctx.decompressRawStep.consumed,
+                    bytes: $ctx.decompressRawStep.bytes
+                }}
+            />
+
+            <Return value={$ctx.decompressRawStep.bytes} />
+        </Case>
+
+        <Default>
+            <Call
+                fn="run"
+                in={{
+                    op: $in.mode,
+                    data: $in.data,
+                    extra: [],
+                    level: $in.level,
+                    init_check: 0
+                }}
+            />
+
+            <Return value={$ctx.run.bytes} />
+        </Default>
+    </Switch>
+</Module>

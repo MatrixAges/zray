@@ -47,7 +47,13 @@ export default function (in: Input): Output {
                 if (!s.flags[target] && !s.flags[index]) {
                     s.flags[index] = heapBuffer({
                         table,
+                        types: in.source.types,
                         definitions: in.order.graph.definitions,
+                        input_types: in.source.functions.input_types,
+                        output_types: in.source.functions.output_types,
+                        heap_first: in.source.heap_first,
+                        heap_flags: in.source.heap_flags,
+                        current_fn: in.source.current_fn,
                         target
                     })
                 }

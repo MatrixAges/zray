@@ -63,6 +63,28 @@
             }}
         />
 
+        <If on={$in.cursor.source.proven}>
+            <Return
+                value={{
+                    cursor: {
+                        ...$in.cursor.omit("target", "index"),
+                        target: {
+                            ...$in.cursor.target.omit("spans"),
+                            spans: {
+                                parts: [],
+                                last: 0
+                            }
+                        },
+                        index: {
+                            root: $ctx.bind_operand.root,
+                            spans: $ctx.bind_operand.spans
+                        }
+                    },
+                    child: $in.cursor.source.value
+                }}
+            />
+        </If>
+
         <Call
             fn="../../statements/rows.readAstOrigin"
             in={$in.cursor.source.ast.writer}

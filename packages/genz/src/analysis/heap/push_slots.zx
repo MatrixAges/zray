@@ -1,0 +1,127 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { PushSlotsInput } from "./model"
+
+export type Input = PushSlotsInput
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    if (!in.ok_fn || in.depth >= 8) {
+        return []
+    }
+
+    const root_idx: u64 = in.type_id
+
+    if (root_idx >= in.types.kinds.length) {
+        return []
+    }
+
+    const root_kind = kind(in.types.kinds[root_idx])
+
+    if (root_kind == Kind.List) {
+        const is_sel = root_idx < in.selected.length && in.selected[root_idx]
+
+        const is_alloc =
+            root_idx < in.alloc_types.length && in.alloc_types[root_idx]
+
+        if (is_sel && is_alloc) {
+            return [true]
+        }
+
+        return []
+    }
+
+    if (root_kind != Kind.Object && root_kind != Kind.Tuple) {
+        return []
+    }
+
+    const empty_ret: bool[] = []
+
+    const ids_init: u32[] = [in.type_id]
+    const depths_init: u32[] = [in.depth]
+    const oks_init: bool[] = [in.ok_fn]
+    const flags_init: bool[] = []
+
+    const res = loop({
+        flags: flags_init,
+        ids: ids_init,
+        depths: depths_init,
+        oks: oks_init,
+        overflow: false,
+        any_true: false
+    }, {
+        while: s => !s.overflow && s.ids.isNotEmpty,
+        next: s => {
+            const popped_id = s.ids.pop()
+            const popped_d = s.depths.pop()
+            const popped_ok = s.oks.pop()
+            const cur_id = popped_id[1]
+            const cur_d = popped_d[1]
+            const cur_ok = popped_ok[1]
+
+            s.ids = popped_id[0]
+            s.depths = popped_d[0]
+            s.oks = popped_ok[0]
+
+            const have_ok = cur_id.isNotNull && cur_d.isNotNull
+
+            if (have_ok && cur_ok.isNotNull) {
+                const idx: u64 = cur_id
+
+                if (cur_d < 8 && idx < in.types.kinds.length) {
+                    const t_kind = kind(in.types.kinds[idx])
+                    const is_sel = idx < in.selected.length && in.selected[idx]
+                    const next_ok = cur_ok && is_sel
+
+                    if (t_kind == Kind.List) {
+                        if (s.flags.length >= 128) {
+                            s.overflow = true
+                        } else {
+                            const is_alloc =
+                                idx < in.alloc_types.length && in.alloc_types[idx]
+                            const slot_ok = next_ok && is_alloc
+
+                            s.flags = s.flags.push(slot_ok).value
+
+                            if (slot_ok) {
+                                s.any_true = true
+                            }
+                        }
+                    } else if (t_kind == Kind.Object || t_kind == Kind.Tuple) {
+                        const count: u64 = in.types.second[idx]
+                        const base_pos: u64 = in.types.first[idx]
+
+                        const pushed = loop({
+                            ids: s.ids,
+                            depths: s.depths,
+                            oks: s.oks,
+                            k: count
+                        }, {
+                            while: p => p.k.isPositive,
+                            next: p => {
+                                p.k -= 1
+                                const pos = base_pos + p.k
+                                const elem_id = match t_kind {
+                                    Kind.Object => in.types.field_types[pos],
+                                    _ => in.types.children[pos]
+                                }
+
+                                p.ids = p.ids.push(elem_id).value
+                                p.depths = p.depths.push(cur_d + 1).value
+                                p.oks = p.oks.push(next_ok).value
+                            }
+                        })
+
+                        s.ids = pushed.ids
+                        s.depths = pushed.depths
+                        s.oks = pushed.oks
+                    }
+                }
+            }
+        }
+    })
+
+    return res.overflow || !res.any_true ? empty_ret : res.flags
+}

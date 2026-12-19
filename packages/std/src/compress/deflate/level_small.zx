@@ -1,0 +1,37 @@
+import { flushToByte } from "./bitwriter"
+import emitBlock from "./emit_block"
+import initScratch from "./init_scratch"
+
+import type { BitWriter } from "./model"
+
+export type Input = {
+    bw: BitWriter,
+    src: u8[]
+}
+
+export type Output = BitWriter
+
+export default function compressSmall(in: Input): Output {
+    const empty: u32[] = Array.withCapacity(4)
+
+    const seqs = loop({ i: 0, out: empty }, {
+        while: s => s.i < in.src.length,
+        next: s => {
+            const lit: u32 = in.src[s.i]
+
+            s.out = s.out.appendAssumeCapacity(lit)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const emitted = emitBlock({
+        bw: in.bw,
+        scratch: initScratch({}),
+        block_slice: in.src,
+        seqs,
+        is_final: true
+    })
+
+    return flushToByte(emitted.bw)
+}

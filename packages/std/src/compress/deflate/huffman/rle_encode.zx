@@ -1,0 +1,154 @@
+export type Input = {
+    combined: u8[],
+    total_len: u64,
+    rle_items: u16[],
+    precode_freqs: u32[]
+}
+
+export type Output = {
+    rle_items: u16[],
+    precode_freqs: u32[],
+    num_rle: u64,
+    rle_extra_bits: u64
+}
+
+export default function rleEncodeCodeLens(in: Input): Output {
+    const zero_freqs = loop({ idx: 0, freqs: in.precode_freqs }, {
+        while: s => s.idx < 19,
+        next: s => {
+            s.freqs[s.idx] = 0
+            s.idx += 1
+        },
+        return: s => s.freqs
+    })
+
+    return loop({
+        i: 0,
+        count: 0,
+        extra_bits: 0,
+        rle_items: in.rle_items,
+        precode_freqs: zero_freqs
+    }, {
+        while: s => s.i < in.total_len,
+        next: s => {
+            const val = in.combined[s.i]
+
+            if (val.isZero) {
+                const run = loop({ r: 1 }, {
+                    while: w => {
+                        const in_bounds = s.i + w.r < in.total_len
+
+                        return in_bounds && w.r < 138 && in.combined[s.i + w.r].isZero
+                    },
+                    next: w => {
+                        w.r += 1
+                    },
+                    return: w => w.r
+                })
+
+                if (run >= 11) {
+                    const extra = (run - 11).tryU16.orZero
+
+                    s.rle_items[s.count] = 18 | (extra << 8)
+                    s.count += 1
+                    s.precode_freqs[18] += 1
+                    s.extra_bits += 7
+                } else if (run >= 3) {
+                    const extra = (run - 3).tryU16.orZero
+
+                    s.rle_items[s.count] = 17 | (extra << 8)
+                    s.count += 1
+                    s.precode_freqs[17] += 1
+                    s.extra_bits += 3
+                } else {
+                    const zres = loop({
+                        k: 0,
+                        count: s.count,
+                        rle_items: s.rle_items,
+                        precode_freqs: s.precode_freqs
+                    }, {
+                        while: w => w.k < run,
+                        next: w => {
+                            w.rle_items[w.count] = 0
+                            w.count += 1
+                            w.precode_freqs[0] += 1
+                            w.k += 1
+                        }
+                    })
+
+                    s.count = zres.count
+                    s.rle_items = zres.rle_items
+                    s.precode_freqs = zres.precode_freqs
+                }
+
+                s.i += run
+            } else {
+                const val16: u16 = val
+
+                s.rle_items[s.count] = val16
+                s.count += 1
+                s.precode_freqs[val] += 1
+                s.i += 1
+
+                const rep = loop({ r: 0 }, {
+                    while: w => s.i + w.r < in.total_len && in.combined[s.i + w.r] == val,
+                    next: w => {
+                        w.r += 1
+                    },
+                    return: w => w.r
+                })
+
+                const rep16 = loop({
+                    rem: rep,
+                    i: s.i,
+                    count: s.count,
+                    extra_bits: s.extra_bits,
+                    rle_items: s.rle_items,
+                    precode_freqs: s.precode_freqs
+                }, {
+                    while: w => w.rem >= 3,
+                    next: w => {
+                        const take = w.rem > 6 ? 6 : w.rem
+                        const extra = (take - 3).tryU16.orZero
+
+                        w.rle_items[w.count] = 16 | (extra << 8)
+                        w.count += 1
+                        w.precode_freqs[16] += 1
+                        w.extra_bits += 2
+                        w.rem -= take
+                        w.i += take
+                    }
+                })
+
+                const rep_tail = loop({
+                    rem: rep16.rem,
+                    i: rep16.i,
+                    count: rep16.count,
+                    rle_items: rep16.rle_items,
+                    precode_freqs: rep16.precode_freqs
+                }, {
+                    while: w => w.rem.isNotZero,
+                    next: w => {
+                        w.rle_items[w.count] = val16
+                        w.count += 1
+                        w.precode_freqs[val] += 1
+                        w.rem -= 1
+                        w.i += 1
+                    }
+                })
+
+                s.i = rep_tail.i
+                s.count = rep_tail.count
+                s.extra_bits = rep16.extra_bits
+                s.rle_items = rep_tail.rle_items
+                s.precode_freqs = rep_tail.precode_freqs
+            }
+        },
+        return: s => ({
+            rle_items: s.rle_items,
+            precode_freqs: s.precode_freqs,
+            num_rle: s.count,
+            rle_extra_bits: s.extra_bits
+        })
+    })
+}

@@ -65,6 +65,8 @@ identity_free: []const bool = &.{},
 /// The functions whose output holds no part of their input.
 fresh_outputs: []const bool = &.{},
 constructed_outputs: []const bool = &.{},
+heap_first: []const u32 = &.{},
+heap_flags: []const bool = &.{},
 grows: []const bool = &.{},
 uniqueness: Uniqueness.Result,
 basis: *const Uniqueness.Basis,

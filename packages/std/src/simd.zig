@@ -486,8 +486,14 @@ pub inline fn tableLookup64Raw(t0: Vec16, t1: Vec16, t2: Vec16, t3: Vec16, idx: 
 }
 
 pub inline fn tableLookup128Raw(
-    lo0: Vec16, lo1: Vec16, lo2: Vec16, lo3: Vec16,
-    hi0: Vec16, hi1: Vec16, hi2: Vec16, hi3: Vec16,
+    lo0: Vec16,
+    lo1: Vec16,
+    lo2: Vec16,
+    lo3: Vec16,
+    hi0: Vec16,
+    hi1: Vec16,
+    hi2: Vec16,
+    hi3: Vec16,
     idx: Vec16,
 ) Vec16 {
     if (comptime neon) {
@@ -531,8 +537,14 @@ pub inline fn tableLookup64(t0: Vec16, t1: Vec16, t2: Vec16, t3: Vec16, idx: Vec
 }
 
 pub inline fn tableLookup128(
-    lo0: Vec16, lo1: Vec16, lo2: Vec16, lo3: Vec16,
-    hi0: Vec16, hi1: Vec16, hi2: Vec16, hi3: Vec16,
+    lo0: Vec16,
+    lo1: Vec16,
+    lo2: Vec16,
+    lo3: Vec16,
+    hi0: Vec16,
+    hi1: Vec16,
+    hi2: Vec16,
+    hi3: Vec16,
     idx: Vec16,
 ) Vec16 {
     return tableLookup128Raw(lo0, lo1, lo2, lo3, hi0, hi1, hi2, hi3, idx);
@@ -573,8 +585,7 @@ pub inline fn loadDeinterleave3Raw(ptr: [*]const u8) Lanes3 {
               [b] "={v1}" (b),
               [c] "={v2}" (c),
             : [ptr] "r" (ptr),
-            : .{ .memory = true }
-        );
+            : .{ .memory = true });
 
         return .{ .a = a, .b = b, .c = c };
     }
@@ -601,8 +612,7 @@ pub inline fn loadDeinterleave3Low8Raw(ptr: [*]const u8) Lanes3Low8 {
               [b] "={v1}" (b),
               [c] "={v2}" (c),
             : [ptr] "r" (ptr),
-            : .{ .memory = true }
-        );
+            : .{ .memory = true });
 
         return .{ .a = low8(a), .b = low8(b), .c = low8(c) };
     }
@@ -633,8 +643,7 @@ pub inline fn loadDeinterleave4Raw(ptr: [*]const u8) Lanes4 {
               [c] "={v2}" (c),
               [d] "={v3}" (d),
             : [ptr] "r" (ptr),
-            : .{ .memory = true }
-        );
+            : .{ .memory = true });
 
         return .{ .a = a, .b = b, .c = c, .d = d };
     }
@@ -805,4 +814,202 @@ pub inline fn u64x4ToBytesLe(v: Vec(4, u64)) Vec(32, u8) {
     }
 
     return out;
+}
+
+pub inline fn widenU16ToU32Vec16(v: Vec(16, u16)) Vec(16, u32) {
+    if (comptime llvm) return @intCast(v);
+
+    var result: [16]u32 = undefined;
+
+    for (v, 0..) |word, i| result[i] = word;
+
+    return result;
+}
+
+pub inline fn u32ToBytesLe(v: u32) Vec(4, u8) {
+    if (comptime llvm and builtin.cpu.arch.endian() == .little) return @bitCast(v);
+
+    var out: [4]u8 = undefined;
+
+    std.mem.writeInt(u32, &out, v, .little);
+
+    return out;
+}
+
+pub inline fn u64ToBytesLe(v: u64) Vec(8, u8) {
+    if (comptime llvm and builtin.cpu.arch.endian() == .little) return @bitCast(v);
+
+    var out: [8]u8 = undefined;
+
+    std.mem.writeInt(u64, &out, v, .little);
+
+    return out;
+}
+
+pub inline fn loadVec8(source: []const u8, offset: u64) Vec(8, u8) {
+    return load(8, false, source, offset);
+}
+
+pub inline fn loadVec2U64FromBytes(source: []const u8, offset: u64) Vec(2, u64) {
+    if (comptime llvm and builtin.cpu.arch.endian() == .little) {
+        return @bitCast(load(16, false, source, offset));
+    }
+
+    if (source.len >= 16 and offset <= source.len - 16) {
+        @branchHint(.likely);
+
+        const off: usize = @intCast(offset);
+
+        return .{
+            std.mem.readInt(u64, source[off..][0..8], .little),
+            std.mem.readInt(u64, source[off + 8 ..][0..8], .little),
+        };
+    }
+
+    return @splat(0);
+}
+
+pub inline fn hasHardwareClmul() bool {
+    return comptime llvm and
+        ((builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .aes)) or
+            (builtin.cpu.arch == .x86_64 and builtin.cpu.has(.x86, .pclmul)));
+}
+
+pub inline fn hasHardwareCrc32() bool {
+    return comptime llvm and builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .crc);
+}
+
+inline fn gf2Mul64(x: u64, y: u64) Vec(2, u64) {
+    var lo: u64 = 0;
+    var hi: u64 = 0;
+
+    for (0..64) |i| {
+        if (((x >> @intCast(i)) & 1) != 0) {
+            if (i == 0) {
+                lo ^= y;
+            } else {
+                lo ^= y << @intCast(i);
+                hi ^= y >> @intCast(64 - i);
+            }
+        }
+    }
+
+    return .{ lo, hi };
+}
+
+pub inline fn clmulLoLo(a: Vec(2, u64), b: Vec(2, u64)) Vec(2, u64) {
+    if (comptime llvm and builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .aes)) {
+        return asm (
+            \\pmull %[ret].1q, %[a].1d, %[b].1d
+            : [ret] "=w" (-> Vec(2, u64)),
+            : [a] "w" (a),
+              [b] "w" (b),
+        );
+    }
+
+    if (comptime llvm and builtin.cpu.arch == .x86_64 and builtin.cpu.has(.x86, .pclmul)) {
+        return asm (
+            \\pclmulqdq $0x00, %[b], %[a]
+            : [a] "=x" (-> Vec(2, u64)),
+            : [b] "x" (b),
+              [_] "0" (a),
+        );
+    }
+
+    return gf2Mul64(a[0], b[0]);
+}
+
+pub inline fn clmulHiHi(a: Vec(2, u64), b: Vec(2, u64)) Vec(2, u64) {
+    if (comptime llvm and builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .aes)) {
+        return asm (
+            \\pmull2 %[ret].1q, %[a].2d, %[b].2d
+            : [ret] "=w" (-> Vec(2, u64)),
+            : [a] "w" (a),
+              [b] "w" (b),
+        );
+    }
+
+    if (comptime llvm and builtin.cpu.arch == .x86_64 and builtin.cpu.has(.x86, .pclmul)) {
+        return asm (
+            \\pclmulqdq $0x11, %[b], %[a]
+            : [a] "=x" (-> Vec(2, u64)),
+            : [b] "x" (b),
+              [_] "0" (a),
+        );
+    }
+
+    return gf2Mul64(a[1], b[1]);
+}
+
+pub inline fn crc32Hw(crc: u32, source: []const u8, offset: u64) u32 {
+    if (offset >= source.len) return crc;
+
+    const slice = source[@intCast(offset)..];
+
+    if (comptime llvm and builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .crc)) {
+        var c = crc;
+        var i: usize = 0;
+
+        while (i + 8 <= slice.len) : (i += 8) {
+            const val = std.mem.readInt(u64, slice[i..][0..8], .little);
+
+            c = asm (
+                \\crc32x %[ret:w], %[crc:w], %[val:x]
+                : [ret] "=r" (-> u32),
+                : [crc] "r" (c),
+                  [val] "r" (val),
+            );
+        }
+
+        if (i + 4 <= slice.len) {
+            const val = std.mem.readInt(u32, slice[i..][0..4], .little);
+
+            c = asm (
+                \\crc32w %[ret:w], %[crc:w], %[val:w]
+                : [ret] "=r" (-> u32),
+                : [crc] "r" (c),
+                  [val] "r" (val),
+            );
+
+            i += 4;
+        }
+
+        if (i + 2 <= slice.len) {
+            const val: u32 = std.mem.readInt(u16, slice[i..][0..2], .little);
+
+            c = asm (
+                \\crc32h %[ret:w], %[crc:w], %[val:w]
+                : [ret] "=r" (-> u32),
+                : [crc] "r" (c),
+                  [val] "r" (val),
+            );
+
+            i += 2;
+        }
+
+        if (i < slice.len) {
+            const val: u32 = slice[i];
+
+            c = asm (
+                \\crc32b %[ret:w], %[crc:w], %[val:w]
+                : [ret] "=r" (-> u32),
+                : [crc] "r" (c),
+                  [val] "r" (val),
+            );
+        }
+
+        return c;
+    }
+
+    var c = crc;
+
+    for (slice) |byte| {
+        c ^= byte;
+
+        for (0..8) |_| {
+            c = (c >> 1) ^ ((c & 1) * 0xEDB88320);
+        }
+    }
+
+    return c;
 }

@@ -1,0 +1,175 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
+
+import { crc32_tables } from "./crc32_tables.const"
+
+import type { ChecksumInput } from "../model"
+
+export type Input = ChecksumInput
+
+export type Output = u32
+
+export type FoldState = {
+    x: Vec<u64, 2>,
+    pos: u64
+}
+
+export default function crc32Update(in: Input): Output {
+    const data = in.data
+    const init_crc = ~in.init
+
+    if (simd.hasHardwareClmul()) {
+        return ~crc32Clmul(init_crc, data)
+    }
+
+    if (simd.hasHardwareCrc32()) {
+        return ~simd.crc32Hw(init_crc, data, 0)
+    }
+
+    return ~crc32Slice8(init_crc, data, 0)
+}
+
+function foldVec(v: Vec<u64, 2>, k: Vec<u64, 2>): Vec<u64, 2> {
+    return simd.clmulLoLo(v, k) ^ simd.clmulHiHi(v, k)
+}
+
+function fold128To32(x: Vec<u64, 2>): u32 {
+    const k_rk4: Vec<u64, 2> = [0x0ccaa009e, 0]
+    const k_rk5: Vec<u64, 2> = [0x163cd6124, 0]
+    const k_mu: Vec<u64, 2> = [0x1f7011641, 0]
+    const k_poly: Vec<u64, 2> = [0x1db710641, 0]
+    const mask32: Vec<u64, 2> = [4294967295, 0]
+
+    const t0 = simd.clmulLoLo(x, k_rk4)
+    const hi_in_lo: Vec<u64, 2> = [x[1], 0]
+    const xmm0 = t0 ^ hi_in_lo
+
+    const shifted0: Vec<u64, 2> = [
+        (xmm0[0] >> 32) | ((xmm0[1] & 4294967295) << 32),
+        xmm0[1] >> 32
+    ]
+
+    const xmm1 = shifted0 ^ simd.clmulLoLo(xmm0 & mask32, k_rk5)
+    const t1 = simd.clmulLoLo(xmm1 & mask32, k_mu)
+    const t2 = simd.clmulLoLo(t1 & mask32, k_poly)
+    const res = xmm1 ^ t2
+
+    return (res[0] >> 32).tryU32.orZero
+}
+
+function fold64Blocks(init_vec: Vec<u64, 2>, data: u8[]): FoldState {
+    const k512: Vec<u64, 2> = [0x154442bd4, 0x1c6e41596]
+    const k256: Vec<u64, 2> = [0x0f1da05aa, 0x15a546366]
+    const k128: Vec<u64, 2> = [0x1751997d0, 0x0ccaa009e]
+
+    const folded = loop({
+        v0: simd.loadVec2U64FromBytes(data, 0) ^ init_vec,
+        v1: simd.loadVec2U64FromBytes(data, 16),
+        v2: simd.loadVec2U64FromBytes(data, 32),
+        v3: simd.loadVec2U64FromBytes(data, 48),
+        pos: 64
+    }, {
+        while: s => s.pos + 64 <= data.length,
+        next: s => {
+            s.v0 = foldVec(s.v0, k512) ^ simd.loadVec2U64FromBytes(data, s.pos)
+            s.v1 = foldVec(s.v1, k512) ^ simd.loadVec2U64FromBytes(data, s.pos + 16)
+            s.v2 = foldVec(s.v2, k512) ^ simd.loadVec2U64FromBytes(data, s.pos + 32)
+            s.v3 = foldVec(s.v3, k512) ^ simd.loadVec2U64FromBytes(data, s.pos + 48)
+            s.pos += 64
+        },
+        return: s => s
+    })
+
+    const f2 = folded.v2 ^ foldVec(folded.v0, k256)
+    const f3 = folded.v3 ^ foldVec(folded.v1, k256)
+
+    return {
+        x: f3 ^ foldVec(f2, k128),
+        pos: folded.pos
+    }
+}
+
+function crc32Clmul(init_crc: u32, data: u8[]): u32 {
+    if (simd.hasHardwareCrc32() && data.length < 64) {
+        return simd.crc32Hw(init_crc, data, 0)
+    }
+
+    if (data.length < 16) {
+        return crc32Tail(init_crc, data, 0)
+    }
+
+    const k128: Vec<u64, 2> = [0x1751997d0, 0x0ccaa009e]
+    const crc64: u64 = init_crc
+    const init_vec: Vec<u64, 2> = [crc64, 0]
+
+    const start_state: FoldState = match {
+        data.length >= 64 => fold64Blocks(init_vec, data),
+        _ => {
+            x: simd.loadVec2U64FromBytes(data, 0) ^ init_vec,
+            pos: 16
+        }
+    }
+
+    const rem16 = loop(start_state, {
+        while: s => s.pos + 16 <= data.length,
+        next: s => {
+            s.x = foldVec(s.x, k128) ^ simd.loadVec2U64FromBytes(data, s.pos)
+            s.pos += 16
+        },
+        return: s => s
+    })
+
+    const crc_folded = fold128To32(rem16.x)
+
+    if (rem16.pos < data.length) {
+        return crc32Tail(crc_folded, data, rem16.pos)
+    }
+
+    return crc_folded
+}
+
+function crc32Tail(crc: u32, data: u8[], offset: u64): u32 {
+    if (simd.hasHardwareCrc32()) {
+        return simd.crc32Hw(crc, data, offset)
+    }
+
+    return crc32Slice8(crc, data, offset)
+}
+
+function crc32Slice8(init_crc: u32, data: u8[], offset: u64): u32 {
+    const blocks = loop({
+        crc: init_crc,
+        pos: offset
+    }, {
+        while: s => s.pos + 8 <= data.length,
+        next: s => {
+            const w = bytes.readU64LeOrZero(data, s.pos)
+            const lo = (w & 4294967295).tryU32.orZero
+            const hi = (w >> 32).tryU32.orZero
+            const c = s.crc ^ lo
+            const t7 = crc32_tables[1792 + (c & 255)]
+            const t6 = crc32_tables[1536 + ((c >> 8) & 255)]
+            const t5 = crc32_tables[1280 + ((c >> 16) & 255)]
+            const t4 = crc32_tables[1024 + ((c >> 24) & 255)]
+            const t3 = crc32_tables[768 + (hi & 255)]
+            const t2 = crc32_tables[512 + ((hi >> 8) & 255)]
+            const t1 = crc32_tables[256 + ((hi >> 16) & 255)]
+            const t0 = crc32_tables[(hi >> 24) & 255]
+
+            s.crc = (t7 ^ t6 ^ t5 ^ t4) ^ (t3 ^ t2 ^ t1 ^ t0)
+            s.pos += 8
+        },
+        return: s => s
+    })
+
+    return loop(blocks, {
+        while: s => s.pos < data.length,
+        next: s => {
+            const b32: u32 = data[s.pos]
+
+            s.crc = crc32_tables[(s.crc ^ b32) & 255] ^ (s.crc >> 8)
+            s.pos += 1
+        },
+        return: s => s.crc
+    })
+}

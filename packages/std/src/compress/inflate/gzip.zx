@@ -1,0 +1,61 @@
+import bytes from "std:bytes"
+
+import { parseGzipHeader, verifyGzipTrailer } from "../framing"
+import decompressRawStep from "./raw_step"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function decompressGzip(in: Input): Output {
+    if (in.isEmpty) {
+        throw error.TruncatedInput
+    }
+
+    const hdr0 = parseGzipHeader({ data: in, offset: 0 })
+
+    const step0 = decompressRawStep({
+        data: in,
+        offset: hdr0.payload_offset,
+        size_hint: 0
+    })
+
+    const next0 = verifyGzipTrailer({
+        data: in,
+        trailer_offset: hdr0.payload_offset + step0.consumed,
+        bytes: step0.bytes
+    })
+
+    if (next0 == in.length) {
+        return step0.bytes
+    }
+
+    const empty_chunks: u8[][] = []
+    const init_chunks = empty_chunks.push(step0.bytes).value
+
+    const multi = loop({
+        pos: next0,
+        chunks: init_chunks
+    }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const hdr = parseGzipHeader({ data: in, offset: s.pos })
+            const step = decompressRawStep({
+                data: in,
+                offset: hdr.payload_offset,
+                size_hint: 0
+            })
+            const next = verifyGzipTrailer({
+                data: in,
+                trailer_offset: hdr.payload_offset + step.consumed,
+                bytes: step.bytes
+            })
+
+            s.chunks = s.chunks.push(step.bytes).value
+            s.pos = next
+        },
+        return: s => s.chunks
+    })
+
+    return bytes.concatAll(multi)
+}

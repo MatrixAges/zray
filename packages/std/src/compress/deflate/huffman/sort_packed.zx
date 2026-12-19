@@ -1,0 +1,43 @@
+export type Input = {
+    items: u64[],
+    count: u64
+}
+
+export type Output = u64[]
+
+export default function sortPackedAsc(in: Input): Output {
+    const gaps: u64[] = [
+        132, 57, 23, 10, 4, 1
+    ]
+
+    return loop({ g: 0, items: in.items }, {
+        while: outer => outer.g < gaps.length,
+        next: outer => {
+            const gap = gaps[outer.g]
+
+            if (gap < in.count) {
+                outer.items = loop({ i: gap, items: outer.items }, {
+                    while: s => s.i < in.count,
+                    next: s => {
+                        const key = s.items[s.i]
+
+                        const shifted = loop({ j: s.i, items: s.items }, {
+                            while: w => w.j >= gap && w.items[w.j - gap] > key,
+                            next: w => {
+                                w.items[w.j] = w.items[w.j - gap]
+                                w.j -= gap
+                            }
+                        })
+
+                        s.items = shifted.items.with(shifted.j, key)
+                        s.i += 1
+                    },
+                    return: s => s.items
+                })
+            }
+
+            outer.g += 1
+        },
+        return: outer => outer.items
+    })
+}

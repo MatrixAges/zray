@@ -1,0 +1,348 @@
+import {
+    dist_big,
+    dist_extra,
+    dist_small,
+    fixed_dist_lens,
+    fixed_litlen_lens,
+    len_extra,
+    len_to_slot,
+    precode_order
+} from "../tables.const"
+import { emitStoredBlock, putBits } from "./bitwriter"
+import { max_u64 } from "./const"
+import emitSequences from "./emit_sequences"
+import { buildHuffmanCode, rleEncodeCodeLens } from "./huffman"
+import { static_dist_cw, static_litlen_cw } from "./static_tables.const"
+
+import type { BitWriter, EmitScratch } from "./model"
+
+export type Input = {
+    bw: BitWriter,
+    scratch: EmitScratch,
+    block_slice: u8[],
+    seqs: u32[],
+    is_final: bool
+}
+
+export type Output = {
+    bw: BitWriter,
+    scratch: EmitScratch
+}
+
+export default function emitBlock(in: Input): Output {
+    const bad_freqs =
+        in.scratch.litlen_freqs.length < 286 || in.scratch.dist_freqs.length < 30
+
+    if (bad_freqs) {
+        return {
+            bw: in.bw,
+            scratch: in.scratch
+        }
+    }
+
+    const clean_lit_freqs = loop({ idx: 0, arr: in.scratch.litlen_freqs }, {
+        while: s => s.idx < 286,
+        next: s => {
+            s.arr[s.idx] = 0
+            s.idx += 1
+        },
+        return: s => s.arr
+    })
+
+    const clean_dist_freqs = loop({ idx: 0, arr: in.scratch.dist_freqs }, {
+        while: s => s.idx < 30,
+        next: s => {
+            s.arr[s.idx] = 0
+            s.idx += 1
+        },
+        return: s => s.arr
+    })
+
+    const counted = loop({
+        i: 0,
+        litlen_freqs: clean_lit_freqs,
+        dist_freqs: clean_dist_freqs,
+        extra_bits: 0
+    }, {
+        while: s => s.i < in.seqs.length,
+        next: s => {
+            const seq = in.seqs[s.i]
+            const dist = seq >> 16
+
+            if (dist.isZero) {
+                s.litlen_freqs[seq & 255] += 1
+            } else {
+                const raw_len = seq & 0xffff
+                const litlen = raw_len <= 258 ? raw_len : 258
+                const raw_lslot: u64 = len_to_slot[litlen]
+                const lslot = raw_lslot < 29 ? raw_lslot : 28
+                const dist_m1 = dist - 1
+                const ds_idx = dist_m1 & 255
+                const db_idx = (dist_m1 >> 7) & 255
+                const raw_dslot: u64 = dist <= 256 ? dist_small[ds_idx] : dist_big[db_idx]
+                const dslot = raw_dslot < 30 ? raw_dslot : 29
+                const le: u64 = len_extra[lslot]
+                const de: u64 = dist_extra[dslot]
+
+                s.litlen_freqs[257 + lslot] += 1
+                s.dist_freqs[dslot] += 1
+                s.extra_bits += le + de
+            }
+
+            s.i += 1
+        }
+    })
+
+    const litlen_freqs = counted.litlen_freqs.with(256, counted.litlen_freqs[256] + 1)
+    const dist_freqs = counted.dist_freqs
+    const extra_bits_total = counted.extra_bits
+
+    const static_bits = 3 + extra_bits_total +
+        sumCost(litlen_freqs, fixed_litlen_lens, 286) +
+        sumCost(dist_freqs, fixed_dist_lens, 30)
+
+    const bc64: u64 = in.bw.bitcount
+    const pad_bits = (8 - ((bc64 + 3) & 7)) & 7
+
+    const stored_bits = match {
+        in.block_slice.length <= 65535 =>
+            3 + pad_bits + 32 + in.block_slice.length * 8,
+        _ => max_u64
+    }
+
+    const final_bit: u64 = in.is_final ? 1 : 0
+
+    if (in.block_slice.length < 16) {
+        const next_bw = match {
+            stored_bits <= static_bits => emitStoredBlock({
+                bw: in.bw,
+                data: in.block_slice,
+                is_final: in.is_final
+            }),
+            _ => emitStatic(in.bw, in.seqs, final_bit)
+        }
+
+        return {
+            bw: next_bw,
+            scratch: {
+                ...in.scratch,
+                litlen_freqs,
+                dist_freqs
+            }
+        }
+    }
+
+    const hlit = buildHuffmanCode({
+        freqs: litlen_freqs,
+        num_syms: 286,
+        max_bits: 15,
+        lens: in.scratch.litlen_lens,
+        cw: in.scratch.litlen_cw,
+        packed_syms: in.scratch.packed_syms,
+        nodes: in.scratch.nodes,
+        bl_count: in.scratch.bl_count,
+        next_code: in.scratch.next_code
+    })
+
+    const hdist = buildHuffmanCode({
+        freqs: dist_freqs,
+        num_syms: 30,
+        max_bits: 15,
+        lens: in.scratch.dist_lens,
+        cw: in.scratch.dist_cw,
+        packed_syms: hlit.packed_syms,
+        nodes: hlit.nodes,
+        bl_count: hlit.bl_count,
+        next_code: hlit.next_code
+    })
+
+    const hlit_count = loop({ c: 286 }, {
+        while: s => s.c > 257 && hlit.lens[s.c - 1].isZero,
+        next: s => {
+            s.c -= 1
+        },
+        return: s => s.c
+    })
+
+    const hdist_count = loop({ c: 30 }, {
+        while: s => s.c > 1 && hdist.lens[s.c - 1].isZero,
+        next: s => {
+            s.c -= 1
+        },
+        return: s => s.c
+    })
+
+    const combined1 = loop({ idx: 0, combined: in.scratch.combined }, {
+        while: s => s.idx < hlit_count,
+        next: s => {
+            s.combined[s.idx] = hlit.lens[s.idx]
+            s.idx += 1
+        },
+        return: s => s.combined
+    })
+
+    const combined2 = loop({ idx: 0, combined: combined1 }, {
+        while: s => s.idx < hdist_count,
+        next: s => {
+            s.combined[hlit_count + s.idx] = hdist.lens[s.idx]
+            s.idx += 1
+        },
+        return: s => s.combined
+    })
+
+    const rle = rleEncodeCodeLens({
+        combined: combined2,
+        total_len: hlit_count + hdist_count,
+        rle_items: in.scratch.rle_items,
+        precode_freqs: in.scratch.precode_freqs
+    })
+
+    const hpre = buildHuffmanCode({
+        freqs: rle.precode_freqs,
+        num_syms: 19,
+        max_bits: 7,
+        lens: in.scratch.precode_lens,
+        cw: in.scratch.precode_cw,
+        packed_syms: hdist.packed_syms,
+        nodes: hdist.nodes,
+        bl_count: hdist.bl_count,
+        next_code: hdist.next_code
+    })
+
+    const hclen_count = loop({ c: 19 }, {
+        while: s => s.c > 4 && hpre.lens[precode_order[s.c - 1]].isZero,
+        next: s => {
+            s.c -= 1
+        },
+        return: s => s.c
+    })
+
+    const dynamic_bits = 17 + 3 * hclen_count + extra_bits_total +
+        rle.rle_extra_bits +
+        sumCost(rle.precode_freqs, hpre.lens, 19) +
+        sumCost(litlen_freqs, hlit.lens, 286) +
+        sumCost(dist_freqs, hdist.lens, 30)
+
+    const next_scratch: EmitScratch = {
+        litlen_freqs,
+        dist_freqs,
+        litlen_lens: hlit.lens,
+        litlen_cw: hlit.cw,
+        dist_lens: hdist.lens,
+        dist_cw: hdist.cw,
+        precode_freqs: rle.precode_freqs,
+        precode_lens: hpre.lens,
+        precode_cw: hpre.cw,
+        rle_items: rle.rle_items,
+        combined: combined2,
+        packed_syms: hpre.packed_syms,
+        nodes: hpre.nodes,
+        bl_count: hpre.bl_count,
+        next_code: hpre.next_code
+    }
+
+    if (stored_bits <= static_bits && stored_bits <= dynamic_bits) {
+        return {
+            bw: emitStoredBlock({
+                bw: in.bw,
+                data: in.block_slice,
+                is_final: in.is_final
+            }),
+            scratch: next_scratch
+        }
+    }
+
+    if (static_bits <= dynamic_bits) {
+        return {
+            bw: emitStatic(in.bw, in.seqs, final_bit),
+            scratch: next_scratch
+        }
+    }
+
+    const bw0 = putBits({ bw: in.bw, val: final_bit | 4, nbits: 3 })
+    const bw1 = putBits({ bw: bw0, val: hlit_count - 257, nbits: 5 })
+    const bw2 = putBits({ bw: bw1, val: hdist_count - 1, nbits: 5 })
+    const bw3 = putBits({ bw: bw2, val: hclen_count - 4, nbits: 4 })
+
+    const bw_pre = loop({ idx: 0, bw: bw3 }, {
+        while: s => s.idx < hclen_count,
+        next: s => {
+            const pval: u64 = hpre.lens[precode_order[s.idx]]
+
+            s.bw = putBits({ bw: s.bw, val: pval, nbits: 3 })
+            s.idx += 1
+        },
+        return: s => s.bw
+    })
+
+    const bw_rle = loop({ idx: 0, bw: bw_pre }, {
+        while: s => s.idx < rle.num_rle,
+        next: s => {
+            const packed = rle.rle_items[s.idx]
+            const p: u64 = packed & 255
+            const extra: u64 = packed >> 8
+            const plen: u32 = hpre.lens[p]
+            const pcw: u64 = hpre.cw[p]
+
+            const ebits: u32 = match p {
+                16 => 2,
+                17 => 3,
+                18 => 7,
+                _ => 0
+            }
+
+            s.bw = putBits({
+                bw: s.bw,
+                val: pcw | (extra << (plen & 63)),
+                nbits: plen + ebits
+            })
+            s.idx += 1
+        },
+        return: s => s.bw
+    })
+
+    const bw_done = emitSequences({
+        bw: bw_rle,
+        seqs: in.seqs,
+        litlen_cw: hlit.cw,
+        litlen_lens: hlit.lens,
+        dist_cw: hdist.cw,
+        dist_lens: hdist.lens
+    })
+
+    return {
+        bw: bw_done,
+        scratch: next_scratch
+    }
+}
+
+function sumCost(freqs: u32[], lens: u8[], count: u64): u64 {
+    return loop({ idx: 0, total: 0 }, {
+        while: s => s.idx < count,
+        next: s => {
+            const f: u64 = freqs[s.idx]
+
+            if (f.isNotZero) {
+                const l: u64 = lens[s.idx]
+
+                s.total += f * l
+            }
+
+            s.idx += 1
+        },
+        return: s => s.total
+    })
+}
+
+function emitStatic(bw: BitWriter, seqs: u32[], final_bit: u64): BitWriter {
+    const bw1 = putBits({ bw, val: final_bit | 2, nbits: 3 })
+
+    return emitSequences({
+        bw: bw1,
+        seqs,
+        litlen_cw: static_litlen_cw,
+        litlen_lens: fixed_litlen_lens,
+        dist_cw: static_dist_cw,
+        dist_lens: fixed_dist_lens
+    })
+}

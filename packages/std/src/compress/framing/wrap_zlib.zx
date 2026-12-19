@@ -1,0 +1,49 @@
+import type { WrapZlibInput } from "../model"
+
+export type Input = WrapZlibInput
+
+export type Output = u8[]
+
+export default function wrapZlib(in: Input): Output {
+    const lvl = in.level == -1 ? 6 : in.level
+    const cmf: u8 = 120
+
+    const flevel: u16 = match {
+        lvl <= 1 => 0,
+        lvl <= 5 => 1,
+        lvl == 6 => 2,
+        _ => 3
+    }
+
+    const flg_base: u16 = flevel << 6
+    const cmf16: u16 = cmf
+    const fcheck: u16 = (31 - ((cmf16 * 256 + flg_base) % 31)) % 31
+    const flg = (flg_base | fcheck).tryU8.orZero
+
+    const a0 = ((in.adler >> 24) & 255).tryU8.orZero
+    const a1 = ((in.adler >> 16) & 255).tryU8.orZero
+    const a2 = ((in.adler >> 8) & 255).tryU8.orZero
+    const a3 = (in.adler & 255).tryU8.orZero
+
+    const out: u8[] = Array.withCapacity(in.raw.length + 6)
+
+    return out.appendAssumeCapacity(cmf)
+        .appendAssumeCapacity(
+            flg
+        )
+        .appendSliceAssumeCapacity(
+            in.raw
+        )
+        .appendAssumeCapacity(
+            a0
+        )
+        .appendAssumeCapacity(
+            a1
+        )
+        .appendAssumeCapacity(
+            a2
+        )
+        .appendAssumeCapacity(
+            a3
+        )
+}

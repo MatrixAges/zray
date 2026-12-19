@@ -397,6 +397,8 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
         .local_functions = facts.value.local,
         .fresh_outputs = facts.fresh_outputs,
         .constructed_outputs = facts.constructed_outputs,
+        .heap_first = facts.heap_first,
+        .heap_flags = facts.heap_flags,
         .plans = facts.uniqueness.functions,
         .plan = facts.uniqueness.entry,
     };

@@ -132,6 +132,18 @@
         }}
     />
 
+    <Call
+        fn="../heap/provenance"
+        in={{
+            program: $in.program,
+            boundaries: $in.boundaries,
+            local: $ctx.summary.local,
+            selected: $ctx.select.selected,
+            values: $ctx.summary.values,
+            entry_value: $ctx.analyze.value
+        }}
+    />
+
     <Return
         value={{
             ...$ctx.summary,
@@ -146,7 +158,9 @@
             constructed_outputs: $ctx.constructed_outputs,
             identity_free: $ctx.free,
             ...$ctx.function_errors,
-            entry_flags: $ctx.analyze
+            entry_flags: $ctx.analyze,
+            heap_first: $ctx.provenance.heap_first,
+            heap_flags: $ctx.provenance.heap_flags
         }}
     />
 </Module>

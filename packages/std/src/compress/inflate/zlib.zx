@@ -1,0 +1,26 @@
+import { parseZlibHeader, verifyZlibTrailer } from "../framing"
+import decompressRawStep from "./raw_step"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function decompressZlib(in: Input): Output {
+    const hdr = parseZlibHeader(in)
+    const payload = in.slice(0, hdr.payload_end)
+
+    const res = decompressRawStep({
+        data: payload,
+        offset: hdr.payload_offset,
+        size_hint: 0
+    })
+
+    if (hdr.payload_offset + res.consumed != hdr.payload_end) {
+        throw error.TrailingData
+    }
+
+    return verifyZlibTrailer({
+        bytes: res.bytes,
+        expected_adler: hdr.expected_adler
+    })
+}

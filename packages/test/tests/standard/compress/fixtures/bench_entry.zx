@@ -1,0 +1,69 @@
+import compress from "std:compress"
+
+export type Input = {
+    op: u8,
+    data: u8[],
+    level: i32
+}
+
+export enum Output {
+    Checksum(u32),
+    Bytes(u8[])
+}
+
+export default function (in: Input): Output {
+    if (in.op.isZero) {
+        return Output.Checksum(compress.adler32(in.data))
+    }
+
+    if (in.op == 1) {
+        return Output.Checksum(compress.crc32(in.data))
+    }
+
+    if (in.op == 2) {
+        return Output.Bytes(compress.decompressRaw(in.data))
+    }
+
+    if (in.op == 3) {
+        return Output.Bytes(compress.decompressZlib(in.data))
+    }
+
+    if (in.op == 4) {
+        return Output.Bytes(compress.decompressGzip(in.data))
+    }
+
+    if (in.op == 5) {
+        return Output.Bytes(
+            compress.compressRaw(
+                {
+                    data: in.data,
+                    level: in.level
+                }
+            )
+        )
+    }
+
+    if (in.op == 6) {
+        return Output.Bytes(
+            compress.compressZlib(
+                {
+                    data: in.data,
+                    level: in.level
+                }
+            )
+        )
+    }
+
+    if (in.op == 7) {
+        return Output.Bytes(
+            compress.compressGzip(
+                {
+                    data: in.data,
+                    level: in.level
+                }
+            )
+        )
+    }
+
+    throw error.InvalidBenchOperation
+}

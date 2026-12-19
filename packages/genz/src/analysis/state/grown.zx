@@ -2,6 +2,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import shared from "../value/shares_aggregate"
+import collectGrownCalls from "./grown_calls"
 import scanTable from "./grown_table"
 
 import type { Boundaries, Program } from "../model"
@@ -17,6 +18,18 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const initial: bool[] = in.program.types.kinds.map(value => false).value
+
+    const cap_calls = collectGrownCalls({
+        functions: in.program.functions,
+        root: in.program.expressions,
+        mut_mode: false
+    })
+
+    const mut_calls = collectGrownCalls({
+        functions: in.program.functions,
+        root: in.program.expressions,
+        mut_mode: true
+    })
 
     const root_tables =
         [in.program.expressions].concat(in.program.contracts.expressions).value
@@ -43,6 +56,7 @@ export default function (in: Input): Output {
         inputs: in.program.functions.input_types,
         outputs: in.program.functions.output_types,
         built: in.built,
+        has_list: in.has_list,
         grown: from_root,
         index: 0
     }, {
@@ -58,6 +72,38 @@ export default function (in: Input): Output {
             }
             const in_row: u64 = input_id
             const out_row: u64 = output_id
+            const uses_cap = match state.index {
+                0 => cap_calls.root,
+                _ => match {
+                    state.exported[state.index - 1] < cap_calls.fn_flags.length =>
+                        cap_calls.fn_flags[state.exported[state.index - 1]],
+                    _ => false
+                }
+            }
+            const mutates = match state.index {
+                0 => mut_calls.root,
+                _ => match {
+                    state.exported[state.index - 1] <
+                        mut_calls.fn_flags.length =>
+                        mut_calls.fn_flags[state.exported[state.index - 1]],
+                    _ => false
+                }
+            }
+            const in_object = kind(in.program.types.kinds[in_row]) == Kind.Object
+            const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
+
+            const in_need = uses_cap || (mutates && state.has_list[out_row])
+            const out_need = uses_cap || mutates
+            const has_cap_list = in_need && state.has_list[in_row]
+            const out_cap_list = out_need && state.has_list[out_row]
+
+            if (has_cap_list && in_object) {
+                state.grown[in_row] = true
+            }
+
+            if (out_cap_list && out_object) {
+                state.grown[out_row] = true
+            }
 
             if (state.built[in_row]) {
                 state.grown[in_row] = true
@@ -129,9 +175,18 @@ export default function (in: Input): Output {
             const input_id = state.functions.input_types[pos]
             const output_id = state.functions.output_types[pos]
             const row: u64 = input_id
+            const out_row: u64 = output_id
 
             const local = state.functions.externals[pos].isNull
             const is_object = kind(in.program.types.kinds[row]) == Kind.Object
+            const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
+            const fn_cap =
+                pos < cap_calls.fn_flags.length && cap_calls.fn_flags[pos]
+            const fn_mut =
+                pos < mut_calls.fn_flags.length && mut_calls.fn_flags[pos]
+            const mut_threaded = fn_mut && in.has_list[out_row]
+            const in_active = fn_cap || mut_threaded
+            const out_active = fn_cap || fn_mut
 
             const threaded = (
                 - local
@@ -139,15 +194,22 @@ export default function (in: Input): Output {
                 - and is_object
             )
 
-            if (
-                threaded &&
-                    shared({
-                        types: in.program.types,
-                        input: input_id,
-                        output: output_id
-                    })
-            ) {
+            const needs_state =
+                in_active ||
+                shared({
+                    types: in.program.types,
+                    input: input_id,
+                    output: output_id
+                })
+
+            if (threaded && needs_state) {
                 state.grown[row] = true
+            }
+
+            const out_needs_state = local && out_active && in.has_list[out_row]
+
+            if (out_needs_state && out_object) {
+                state.grown[out_row] = true
             }
 
             state.grown = scanTable({

@@ -1,0 +1,16 @@
+import bytes from "std:bytes"
+
+import { hash_mult, hash_shift } from "../const"
+
+export type Input = {
+    src: u8[],
+    pos: u64
+}
+
+export type Output = u64
+
+export default function hash4(in: Input): Output {
+    const v = bytes.readU32LeOrZero(in.src, in.pos)
+
+    return (v *% hash_mult) >> hash_shift
+}

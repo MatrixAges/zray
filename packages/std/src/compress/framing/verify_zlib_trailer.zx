@@ -1,0 +1,15 @@
+import { adler32 } from "../checksum"
+
+import type { ZlibVerifyInput } from "../model"
+
+export type Input = ZlibVerifyInput
+
+export type Output = u8[]
+
+export default function verifyZlibTrailer(in: Input): Output {
+    if (adler32(in.bytes) != in.expected_adler) {
+        throw error.InvalidChecksum
+    }
+
+    return in.bytes
+}

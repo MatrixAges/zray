@@ -1,0 +1,39 @@
+import { crc32 } from "../checksum"
+
+import type { GzipVerifyInput } from "../model"
+
+export type Input = GzipVerifyInput
+
+export type Output = u64
+
+export default function verifyGzipTrailer(in: Input): Output {
+    const data = in.data
+    const t = in.trailer_offset
+
+    if (t > data.length || data.length - t < 8) {
+        throw error.TruncatedInput
+    }
+
+    const c0: u32 = data[t]
+    const c1: u32 = data[t + 1]
+    const c2: u32 = data[t + 2]
+    const c3: u32 = data[t + 3]
+    const expected_crc = c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+
+    if (crc32(in.bytes) != expected_crc) {
+        throw error.InvalidChecksum
+    }
+
+    const s0: u32 = data[t + 4]
+    const s1: u32 = data[t + 5]
+    const s2: u32 = data[t + 6]
+    const s3: u32 = data[t + 7]
+    const expected_isize = s0 | (s1 << 8) | (s2 << 16) | (s3 << 24)
+    const actual_isize = (in.bytes.length & 4294967295).tryU32.orZero
+
+    if (actual_isize != expected_isize) {
+        throw error.InvalidLength
+    }
+
+    return t + 8
+}

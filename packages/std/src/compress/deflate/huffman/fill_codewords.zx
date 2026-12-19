@@ -1,0 +1,89 @@
+export type Input = {
+    num_syms: u64,
+    lens: u8[],
+    cw: u16[],
+    max_bits: u64,
+    bl_count: u16[],
+    next_code: u16[]
+}
+
+export type Output = {
+    cw: u16[],
+    bl_count: u16[],
+    next_code: u16[]
+}
+
+export default function fillCanonicalCodewords(in: Input): Output {
+    const zero_bl = loop({ idx: 0, bl_count: in.bl_count }, {
+        while: s => s.idx <= in.max_bits,
+        next: s => {
+            s.bl_count[s.idx] = 0
+            s.idx += 1
+        },
+        return: s => s.bl_count
+    })
+
+    const counted_bl = loop({ idx: 0, bl_count: zero_bl }, {
+        while: s => s.idx < in.num_syms,
+        next: s => {
+            const l: u64 = in.lens[s.idx]
+
+            if (l.isNotZero) {
+                s.bl_count[l] += 1
+            }
+
+            s.idx += 1
+        },
+        return: s => s.bl_count
+    })
+
+    const zero32: u32 = 0
+
+    const built_next = loop({
+        bits: 1,
+        code: zero32,
+        next_code: in.next_code
+    }, {
+        while: s => s.bits <= in.max_bits,
+        next: s => {
+            const prev_cnt: u32 = counted_bl[s.bits - 1]
+            const next_c: u32 = (s.code + prev_cnt) << 1
+
+            s.next_code[s.bits] = (next_c & 0xffff).tryU16.orZero
+            s.code = next_c
+            s.bits += 1
+        },
+        return: s => s.next_code
+    })
+
+    return loop({
+        sym: 0,
+        cw: in.cw,
+        next_code: built_next
+    }, {
+        while: s => s.sym < in.cw.length,
+        next: s => {
+            if (s.sym < in.num_syms) {
+                const l: u64 = in.lens[s.sym]
+
+                if (l.isNotZero) {
+                    const c = s.next_code[l]
+
+                    s.next_code[l] = c + 1
+                    s.cw[s.sym] = c.bitReverse >> ((16 - l) & 15)
+                } else {
+                    s.cw[s.sym] = 0
+                }
+            } else {
+                s.cw[s.sym] = 0
+            }
+
+            s.sym += 1
+        },
+        return: s => ({
+            cw: s.cw,
+            bl_count: counted_bl,
+            next_code: s.next_code
+        })
+    })
+}

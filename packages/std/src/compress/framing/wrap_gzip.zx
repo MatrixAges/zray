@@ -1,0 +1,47 @@
+import simd from "std:simd"
+
+import type { WrapGzipInput } from "../model"
+
+export type Input = WrapGzipInput
+
+export type Output = u8[]
+
+export default function wrapGzip(in: Input): Output {
+    const lvl = in.level == -1 ? 6 : in.level
+
+    const xfl: u8 = match {
+        lvl >= 9 => 2,
+        lvl == 1 => 4,
+        _ => 0
+    }
+
+    const hdr: u8[] = [
+        31,
+        139,
+        8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        xfl,
+        255
+    ]
+
+    const out: u8[] = Array.withCapacity(in.raw.length + 18)
+
+    return out.appendSliceAssumeCapacity(hdr)
+        .appendSliceAssumeCapacity(
+            in.raw
+        )
+        .appendSliceAssumeCapacity(
+            simd.u32ToBytesLe(
+                in.crc
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u32ToBytesLe(
+                in.size
+            )
+        )
+}

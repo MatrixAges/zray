@@ -1,0 +1,90 @@
+import {
+    err_incomplete_huffman_tree,
+    err_invalid_block_type,
+    err_invalid_checksum,
+    err_invalid_code,
+    err_invalid_dynamic_block_header,
+    err_invalid_header,
+    err_invalid_header_checksum,
+    err_invalid_length,
+    err_invalid_match,
+    err_missing_end_of_block_code,
+    err_none,
+    err_oversubscribed_huffman_tree,
+    err_trailing_data,
+    err_truncated_input,
+    err_unsupported_dictionary,
+    err_wrong_stored_block_nlen
+} from "./const"
+
+export type Input = u8
+
+export type Output = void
+
+export default function raise(in: Input): Output {
+    if (in == err_none) {
+        return
+    }
+
+    if (in == err_truncated_input) {
+        throw error.TruncatedInput
+    }
+
+    if (in == err_invalid_header) {
+        throw error.InvalidHeader
+    }
+
+    if (in == err_invalid_header_checksum) {
+        throw error.InvalidHeaderChecksum
+    }
+
+    if (in == err_unsupported_dictionary) {
+        throw error.UnsupportedDictionary
+    }
+
+    if (in == err_invalid_block_type) {
+        throw error.InvalidBlockType
+    }
+
+    if (in == err_wrong_stored_block_nlen) {
+        throw error.WrongStoredBlockNlen
+    }
+
+    if (in == err_invalid_dynamic_block_header) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    if (in == err_oversubscribed_huffman_tree) {
+        throw error.OversubscribedHuffmanTree
+    }
+
+    if (in == err_incomplete_huffman_tree) {
+        throw error.IncompleteHuffmanTree
+    }
+
+    if (in == err_missing_end_of_block_code) {
+        throw error.MissingEndOfBlockCode
+    }
+
+    if (in == err_invalid_code) {
+        throw error.InvalidCode
+    }
+
+    if (in == err_invalid_match) {
+        throw error.InvalidMatch
+    }
+
+    if (in == err_invalid_checksum) {
+        throw error.InvalidChecksum
+    }
+
+    if (in == err_invalid_length) {
+        throw error.InvalidLength
+    }
+
+    if (in == err_trailing_data) {
+        throw error.TrailingData
+    }
+
+    throw error.InvalidCode
+}

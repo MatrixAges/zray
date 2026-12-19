@@ -1,0 +1,224 @@
+import refillSlow from "./bitreader"
+import inflateBlockFast from "./block_fast"
+import inflateBlockTail from "./block_tail"
+import {
+    err_invalid_block_type,
+    err_none,
+    err_truncated_input,
+    err_wrong_stored_block_nlen
+} from "./const"
+import decodeDynamicHeader from "./dynamic_header"
+import { fixed_dist_table, fixed_litlen_table } from "./fixed_tables.const"
+import raise from "./raise"
+
+import type { RawStepInput, RawStepOutput } from "../model"
+import type { BlockTailOutput } from "./model"
+
+export type Input = RawStepInput
+
+export type Output = RawStepOutput
+
+export default function decompressRawStep(in: Input): Output {
+    const src = in.data
+
+    if (in.offset > src.length) {
+        throw error.TruncatedInput
+    }
+
+    const rem_in = src.length - in.offset
+    const max_init: u64 = 67108864
+    const scaled = rem_in < 8388608 ? rem_in * 8 : max_init
+    const est = scaled > 512 ? scaled : 512
+    const base_cap = in.size_hint > est ? in.size_hint : est
+    const init_cap = base_cap + 274
+    const init_out: u8[] = Array.withCapacity(init_cap)
+    const empty_table: u32[] = []
+
+    const res = loop({
+        in_pos: in.offset,
+        bitbuf: 0,
+        bitsleft: 0,
+        out: init_out,
+        cap: init_cap,
+        precode_table: empty_table,
+        litlen_table: empty_table,
+        dist_table: empty_table,
+        bfinal: false,
+        err: err_none
+    }, {
+        while: s => !s.bfinal && s.err == err_none,
+        next: s => {
+            const br = refillSlow({
+                src,
+                in_pos: s.in_pos,
+                bitbuf: s.bitbuf,
+                bitsleft: s.bitsleft
+            })
+
+            s.in_pos = br.in_pos
+            s.bitbuf = br.bitbuf
+            s.bitsleft = br.bitsleft
+
+            if (s.bitsleft < 3) {
+                s.err = err_truncated_input
+            } else {
+                const bfinal = (s.bitbuf & 1).isNotZero
+                const btype = (s.bitbuf >> 1) & 3
+
+                s.bitbuf = s.bitbuf >> 3
+                s.bitsleft -= 3
+                s.bfinal = bfinal
+
+                if (btype.isZero) {
+                    const aligned = s.in_pos - (s.bitsleft >> 3)
+
+                    s.bitbuf = 0
+                    s.bitsleft = 0
+
+                    if (src.length - aligned < 4) {
+                        s.err = err_truncated_input
+                    } else {
+                        const lo0: u64 = src[aligned]
+                        const hi0: u64 = src[aligned + 1]
+                        const len = lo0 | (hi0 << 8)
+                        const lo1: u64 = src[aligned + 2]
+                        const hi1: u64 = src[aligned + 3]
+                        const nlen = lo1 | (hi1 << 8)
+                        const payload_pos = aligned + 4
+
+                        if (len != (nlen ^ 65535)) {
+                            s.err = err_wrong_stored_block_nlen
+                        } else if (src.length - payload_pos < len) {
+                            s.err = err_truncated_input
+                        } else {
+                            if (s.out.length + len > s.cap) {
+                                const min_cap = s.out.length + len + 274
+                                const doubled = s.cap * 2
+                                const next_cap = match {
+                                    doubled > min_cap => doubled,
+                                    _ => min_cap
+                                }
+                                const larger: u8[] = Array.withCapacity(next_cap)
+
+                                s.out = larger.appendSliceAssumeCapacity(s.out)
+                                s.cap = next_cap
+                            }
+
+                            const end_pos = payload_pos + len
+
+                            s.out = s.out.appendSliceAssumeCapacity(src.slice(
+                                payload_pos,
+                                end_pos
+                            ))
+                            s.in_pos = end_pos
+                        }
+                    }
+                } else if (btype == 1) {
+                    const blk = inflateBlock({
+                        src,
+                        in_pos: s.in_pos,
+                        bitbuf: s.bitbuf,
+                        bitsleft: s.bitsleft,
+                        out: s.out,
+                        cap: s.cap,
+                        litlen_table: fixed_litlen_table,
+                        dist_table: fixed_dist_table
+                    })
+
+                    s.in_pos = blk.in_pos
+                    s.bitbuf = blk.bitbuf
+                    s.bitsleft = blk.bitsleft
+                    s.out = blk.out
+                    s.cap = blk.cap
+                } else if (btype == 2) {
+                    const dyn = decodeDynamicHeader({
+                        src,
+                        in_pos: s.in_pos,
+                        bitbuf: s.bitbuf,
+                        bitsleft: s.bitsleft,
+                        precode_table: s.precode_table,
+                        litlen_table: s.litlen_table,
+                        dist_table: s.dist_table
+                    })
+                    const blk = inflateBlock({
+                        src,
+                        in_pos: dyn.in_pos,
+                        bitbuf: dyn.bitbuf,
+                        bitsleft: dyn.bitsleft,
+                        out: s.out,
+                        cap: s.cap,
+                        litlen_table: dyn.litlen_table,
+                        dist_table: dyn.dist_table
+                    })
+
+                    s.precode_table = dyn.precode_table
+                    s.litlen_table = dyn.litlen_table
+                    s.dist_table = dyn.dist_table
+                    s.in_pos = blk.in_pos
+                    s.bitbuf = blk.bitbuf
+                    s.bitsleft = blk.bitsleft
+                    s.out = blk.out
+                    s.cap = blk.cap
+                } else {
+                    s.err = err_invalid_block_type
+                }
+            }
+        }
+    })
+
+    if (res.err != err_none) {
+        raise(res.err)
+    }
+
+    const final_pos = res.in_pos - (res.bitsleft >> 3)
+
+    return {
+        bytes: res.out,
+        consumed: final_pos - in.offset
+    }
+}
+
+function inflateBlock(req: {
+    src: u8[],
+    in_pos: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    out: u8[],
+    cap: u64,
+    litlen_table: u32[],
+    dist_table: u32[]
+}): BlockTailOutput {
+    const { src, litlen_table, dist_table } = req
+
+    const fast = inflateBlockFast({
+        src,
+        in_pos: req.in_pos,
+        bitbuf: req.bitbuf,
+        bitsleft: req.bitsleft,
+        out: req.out,
+        cap: req.cap,
+        litlen_table,
+        dist_table
+    })
+
+    if (fast.done) {
+        return {
+            in_pos: fast.in_pos,
+            bitbuf: fast.bitbuf,
+            bitsleft: fast.bitsleft,
+            out: fast.out,
+            cap: fast.cap
+        }
+    }
+
+    return inflateBlockTail({
+        src,
+        in_pos: fast.in_pos,
+        bitbuf: fast.bitbuf,
+        bitsleft: fast.bitsleft,
+        out: fast.out,
+        cap: fast.cap,
+        litlen_table,
+        dist_table
+    })
+}

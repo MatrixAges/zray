@@ -156,3 +156,36 @@ export declare function interleave3Low8(
 ): Vec24 concurrent
 
 export declare function u64x4ToBytesLe(v: Vec<u64, 4>): Vec<u8, 32> concurrent
+
+export declare function widenU16ToU32Vec16(v: Vec<u16, 16>): Vec<u32, 16> concurrent
+
+export declare function u32ToBytesLe(v: u32): Vec<u8, 4> concurrent
+
+export declare function u64ToBytesLe(v: u64): Vec<u8, 8> concurrent
+
+export declare function loadVec8(source: u8[], offset: u64): Vec<u8, 8> concurrent
+
+export declare function loadVec2U64FromBytes(
+    source: u8[],
+    offset: u64
+): Vec<u64, 2> concurrent
+
+export declare function hasHardwareClmul(): bool concurrent
+
+export declare function hasHardwareCrc32(): bool concurrent
+
+export declare function clmulLoLo(
+    a: Vec<u64, 2>,
+    b: Vec<u64, 2>
+): Vec<u64, 2> concurrent
+
+export declare function clmulHiHi(
+    a: Vec<u64, 2>,
+    b: Vec<u64, 2>
+): Vec<u64, 2> concurrent
+
+export declare function crc32Hw(
+    crc: u32,
+    source: u8[],
+    offset: u64
+): u32 concurrent

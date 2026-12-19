@@ -1,0 +1,40 @@
+import bytes from "std:bytes"
+
+import { window_mask, window_size } from "../../const"
+import { hash3_shift, hash_mult, hash_shift, none_u32 } from "../const"
+
+export type Input = {
+    src: u8[],
+    pos: u64,
+    base_pos: u64,
+    head: u32[],
+    head3: u32[],
+    prev: u16[]
+}
+
+export type Output = {
+    head: u32[],
+    head3: u32[],
+    prev: u16[]
+}
+
+export default function insertHashOnly(in: Input): Output {
+    const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).tryU32.orZero
+    const v4 = bytes.readU32LeOrZero(in.src, in.pos)
+    const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
+    const next_head3 = in.head3.with(h3, rel_pos)
+
+    const h: u64 = (v4 *% hash_mult) >> hash_shift
+    const old_head = in.head[h]
+    const win32 = window_size.tryU32.orZero
+    const has_prev = old_head != none_u32 && rel_pos - old_head <= win32
+    const delta = has_prev ? ((rel_pos - old_head) & 0xffff).tryU16.orZero : 0
+    const next_prev = in.prev.with(in.pos & window_mask, delta)
+    const next_head = in.head.with(h, rel_pos)
+
+    return {
+        head: next_head,
+        head3: next_head3,
+        prev: next_prev
+    }
+}

@@ -1,0 +1,135 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import heapSource from "../collections/update/heap_source"
+import { Definition } from "../uniqueness/order"
+
+import type { ExprQuery, SlotLookup } from "./model"
+
+export type Input = ExprQuery
+
+export type Output = bool?
+
+export default function (in: Input): Output {
+    const row0: u64 = in.target
+
+    if (row0 >= in.table.kinds.length) {
+        return false
+    }
+
+    const k0 = in.table.kinds[row0]
+
+    if (!isTracingKind(k0)) {
+        return false
+    }
+
+    const base0: u64 = in.table.lhs[row0]
+
+    if (k0 == ExpressionKind.Call) {
+        const callee: u64 = in.table.extra[base0]
+        const n: u64 = in.output_types.length
+
+        return callee < n &&
+            lookupHeapSlot({
+                first: in.heap_first,
+                flags: in.heap_flags,
+                row: n + callee,
+                slot: in.slot
+            })
+    }
+
+    if (k0 == ExpressionKind.Unary || k0 == ExpressionKind.Binary) {
+        if (!in.slot.isZero || row0 >= in.table.types.length) {
+            return false
+        }
+
+        const type_idx: u64 = in.table.types[row0]
+
+        if (type_idx >= in.types.kinds.length) {
+            return false
+        }
+
+        if (kind(in.types.kinds[type_idx]) != Kind.List) {
+            return false
+        }
+
+        const source = heapSource([
+            in.table.pick(
+                "kinds",
+                "types",
+                "lhs",
+                "rhs",
+                "extra"
+            ),
+            in.target
+        ])
+
+        return source.allocated
+    }
+
+    if (k0 == ExpressionKind.Reference) {
+        if (base0 >= in.def_kind.length) {
+            return false
+        }
+
+        const dk = in.def_kind[base0]
+
+        if (dk == Definition.Unknown) {
+            return false
+        }
+
+        if (dk == Definition.Input) {
+            if (in.current_fn.isNull) {
+                return false
+            }
+
+            const fn_idx: u64 = in.current_fn
+
+            return fn_idx < in.input_types.length &&
+                lookupHeapSlot({
+                    first: in.heap_first,
+                    flags: in.heap_flags,
+                    row: fn_idx,
+                    slot: in.slot
+                })
+        }
+    }
+
+    return null
+}
+
+function isTracingKind(k: ExpressionKind): bool {
+    return match k {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Scope => true,
+        ExpressionKind.Capture => true,
+        ExpressionKind.Iteration => true,
+        ExpressionKind.Conditional => true,
+        ExpressionKind.Match => true,
+        ExpressionKind.UnionMatch => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Call => true,
+        ExpressionKind.ListUpdate => true,
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.Unary => true,
+        ExpressionKind.Binary => true,
+        _ => false
+    }
+}
+
+function lookupHeapSlot(arg: SlotLookup): bool {
+    if (arg.row + 1 >= arg.first.length) {
+        return false
+    }
+
+    const offset: u64 = arg.slot
+    const slot_idx: u64 = arg.first[arg.row] + offset
+
+    return slot_idx < arg.first[arg.row + 1] &&
+        slot_idx < arg.flags.length &&
+        arg.flags[slot_idx]
+}

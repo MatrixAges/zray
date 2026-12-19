@@ -1,0 +1,79 @@
+import bytes from "std:bytes"
+import compress from "std:compress"
+import { Container } from "std:compress"
+
+export type Input = {
+    mode: string,
+    original: u8[],
+    compressed: u8[],
+    raw: u8[],
+    adler: u32,
+    crc: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.mode == "zlib") {
+        const plain = compress.decompressZlib(in.compressed)
+
+        const wrapped = compress.wrapZlib({
+            raw: in.raw,
+            adler: in.adler,
+            level: 6
+        })
+
+        const unwrapped = compress.decompressZlib(wrapped)
+        const hdr = compress.parseZlibHeader(in.compressed)
+
+        const bound = compress.compressBound({
+            container: Container.Zlib,
+            length: in.original.length
+        })
+
+        const ok_plain = bytes.equals(plain, in.original)
+        const ok_wrap = bytes.equals(unwrapped, in.original)
+        const ok_hdr = hdr.expected_adler == in.adler
+        const ok_bound = bound >= in.compressed.length
+
+        const ok_data = ok_plain && ok_wrap
+        const ok_meta = ok_hdr && ok_bound
+
+        return ok_data && ok_meta
+    }
+
+    if (in.mode == "gzip") {
+        const plain = compress.decompressGzip(in.compressed)
+
+        const wrapped = compress.wrapGzip({
+            raw: in.raw,
+            crc: in.crc,
+            size: in.original.length.tryU32.orZero,
+            level: 6
+        })
+
+        const unwrapped = compress.decompressGzip(wrapped)
+
+        const hdr = compress.parseGzipHeader({
+            data: in.compressed,
+            offset: 0
+        })
+
+        const bound = compress.compressBound({
+            container: Container.Gzip,
+            length: in.original.length
+        })
+
+        const ok_plain = bytes.equals(plain, in.original)
+        const ok_wrap = bytes.equals(unwrapped, in.original)
+        const ok_hdr = hdr.payload_offset == 10
+        const ok_bound = bound >= in.compressed.length
+
+        const ok_data = ok_plain && ok_wrap
+        const ok_meta = ok_hdr && ok_bound
+
+        return ok_data && ok_meta
+    }
+
+    return false
+}

@@ -1,0 +1,119 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Program } from "../model"
+
+export type Input = { program: Program }
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { program } = in
+
+    const fns = program.functions.expressions
+    const flags_init: bool[] = program.types.kinds.map(k => false).value
+
+    const alloc_res = loop({ flags: flags_init, any_alloc: false, u: 0 }, {
+        while: us => us.u <= fns.length,
+        next: us => {
+            const exprs = match {
+                us.u.isZero => program.expressions,
+                _ => fns[us.u - 1]
+            }
+
+            const inner = loop({
+                flags: us.flags,
+                any_alloc: us.any_alloc,
+                i: 0
+            }, {
+                while: s => s.i < exprs.kinds.length,
+                next: s => {
+                    if (isAllocExpr(exprs, s.i) && s.i < exprs.types.length) {
+                        const tid: u64 = exprs.types[s.i]
+
+                        if (tid < s.flags.length) {
+                            s.flags[tid] = true
+                            s.any_alloc = true
+                        }
+                    }
+
+                    s.i += 1
+                }
+            })
+
+            us.flags = inner.flags
+            us.any_alloc = inner.any_alloc
+            us.u += 1
+        }
+    })
+
+    if (!alloc_res.any_alloc) {
+        return []
+    }
+
+    const flags = alloc_res.flags
+
+    if (hasUpdateTarget(program.expressions, flags)) {
+        return flags
+    }
+
+    const found = loop({ hit: false, f: 0 }, {
+        while: s => !s.hit && s.f < fns.length,
+        next: s => {
+            if (hasUpdateTarget(fns[s.f], flags)) {
+                s.hit = true
+            }
+
+            s.f += 1
+        },
+        return: s => s.hit
+    })
+
+    if (!found) {
+        return []
+    }
+
+    return flags
+}
+
+function isAllocExpr(exprs: Expressions, idx: u64): bool {
+    const k = exprs.kinds[idx]
+
+    if (k == ExpressionKind.Unary) {
+        return decodeUnaryOperator(exprs.rhs[idx]) == UnaryOperator.ArrayWithCapacity
+    }
+
+    if (k == ExpressionKind.Binary) {
+        return decodeBinaryOperator(exprs.rhs[idx]) == BinaryOperator.ArrayFilled
+    }
+
+    return false
+}
+
+function hasUpdateTarget(exprs: Expressions, flags: bool[]): bool {
+    return loop({ found: false, i: 0 }, {
+        while: s => !s.found && s.i < exprs.kinds.length,
+        next: s => {
+            if (exprs.kinds[s.i] == ExpressionKind.ListUpdate) {
+                const target: u64 = exprs.rhs[s.i]
+
+                if (target < exprs.types.length) {
+                    const tid: u64 = exprs.types[target]
+
+                    if (tid < flags.length && flags[tid]) {
+                        s.found = true
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

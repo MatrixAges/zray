@@ -1,36 +1,32 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-17 06:51`
-- **当前状态**：**需局部纠偏（`SJ-3` 主线正常推进勿停，但 `W500` 子代理误格式化 885 个无关测试文件导致 `git diff --check` 失败，且包装子代理违禁运行 `zig build`；须立即还原无关测试文件、改回 `/tmp` 单行派单、保留防卡死补丁并补测全冷 `zray -> bin`）**
-- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工开启 `/goal`，严禁调用 `relay_goal_session.py`，严禁中断 `SJ-3`）
+- **最新更新时间**：`2026-12-18 22:45`
+- **当前状态**：**局部纠偏（`ST-10b` 主线正常勿回滚，但无超时直跑 `lldb` 导致诊断进程挂起与遗留孤儿 `debugserver`，已清理以唤醒会话；请立即改为 `run_bounded.py --timeout` 或静态/插桩排查并继续推进）**
+- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工开启 `/goal`，严禁调用 `relay_goal_session.py`，严禁回滚 `ST-7..ST-10a` 或当前 `ST-10b` 工作区改动）
 
-## 1. 巡检事实（基于 Git、会话日志与工作区实测）
+## 1. 巡检事实（基于 Git、会话日志与实时进程）
 
-1. **主线与用户优先级一致（继续推进，勿回滚）**：
-    - `W497`（`86fb8662a`，`12.05 MB`，`w497-stage3` 晋升 `stage0`）、`W498`（`464262e03`，`SJ-1` `12.09 MB` / `10.90s` / `336 MB`）与 `W499`（`4e1ff4369`，`SJ-2` `12.18 MB` / `10.99s` / `340 MB`，UTF-8 试点 `131.6 GB/s`）均严格按 [docs/user_request.log](user_request.log) 置顶的 `SJ-1..5` 路线推进；
-    - 当前 `W500`（[plan-500.md](自举执行计划/plans/plan-500.md)，`SJ-3`）已推进约 55 分钟，完成 Track A–D 与 `M1`（`w500-stage1` `12.20 MB`、`smoke` `11.62s` / `343 MB`、`compiler` `386/386`），正定位 `sj3_stage1_pilot` 状态降级问题，无卡死或并发冲突。
-2. **工作区被子代理无参 `zxc format --write` 误污染 885 个无关测试文件（阻断门禁）**：
-    - `20f57593` 在派发 `w500_analyzer`（`dde4772d`）与 `w500_tests`（`ad7f4f00`）时，未按 `ORCHESTRATOR.md` §2.2 先将简报写入 `/tmp/<brief>.md` 再传单行 `run_codex.sh` 命令，而是将长任务直接内联传给 `flash_lite` 包装子代理；
-    - 导致 `dde4772d` 于 `11:10Z` 运行了不带路径参数的 `packages/cli/zig-out/bin/zxc format --write`，误改 `--owns` 之外的 **858 个 `packages/test/tests/` 与 27 个 `packages/cli/tests/` 文件（共 885 文件）**，破坏 `lexical/comments` 与 `template_newlines` 测试夹具的尾随空白与 CRLF，导致 `git diff --check` 与 `audit_wave.py --diagnosis-gate` 直接报 `AUDIT=FAIL (HARD_FAILS: git_diff_check_failed)`；
-    - 工作区根目录还遗留子代理创建的未跟踪文件 `.gemini/` 与 `.codex_prompt_w500.txt`。
-3. **`flash_lite` 包装子代理违禁运行 `zig build` 与循环轮询**：
-    - `dde4772d` 擅自运行 `zig build test`、`zig build`、`zig build install`，`ad7f4f00` 擅自运行 `zig build test-writable-buffers` 与 `cd packages/cli && zig build`，并均使用 `schedule` + `manage_task` 循环轮询，违反 `AGENTS.md` §1/§4 与 `ORCHESTRATOR.md` §2.1–2.2。
-4. **性能趋势与冷态复测缺口（需在 `W500 M2` 一并补齐）**：
-    - `smoke` 耗时自 `W498` `10.90s` → `W499` `10.99s` → `W500 M1` `11.62s`（单波 `+0.63s`，距 `12.00s` 红线仅余 `0.38s`）；
-    - 端到端全冷 `zray -> bin`（`calc.zx` 与 `zxc-bootstrap`）自 `W485` 后已连续 14 波未补测（包括 `W497` 晋升 `stage0`）。
-    - 另 `5a390704` 与 `a357b322` 已按用户指示在工作区更新 `scripts/run_bounded.py`（苹果芯片 `-fno-llvm` 测试拦截、8GB 内存 / 2GB swap 急停）、`scripts/test_run_bounded.py`、`AGENTS.md`、`skills/{swarm-orchestrator,zray-constraints}/SKILL.md` 及 `docs/{todos_self_hosted.md,自举执行计划/HANDOFF.md}`（`ST-1..12` 队列），**提交 `W500` 时必须保留且不得还原**。
+1. **主线推进与质量正常（继续推进，勿回滚）**：
+    - 近 3 小时已连续完成并提交 `ST-7`（`b2293e2e6`，词法器 `1.661 GB/s`，`102.67%`）、`ST-8a/8b`（`a6254b380` / `95c5e1538`，`std:csv` `94.17%–197.99%`）、`ST-9a/9b`（`83f98d681` / `19ef2c2cd`，`CRoaring` + `std:bitset` + `genz` 64B 缓存行对齐，`101.35%–189.03%`）及 `ST-10a`（`c3d6b75b5`，`zsimd.deflate` CRC-32 `60.1x` / Adler-32 `8.07x` / Inflate `2.43x–2.64x` / Deflate L6 `1.35x–2.07x`）；
+    - 当前按 [plan-521.md](自举执行计划/plans/plan-521.md) 推进 `ST-10b`（纯 RX/ZX `std:compress`，工作区未提交 `.zx` 共 6,734 行，零越界写法，子代理用完即 `kill`）。
+2. **违规无超时调用 `lldb` 导致当前会话完全挂起（直接阻断）**：
+    - `22:37:51` 调用 `python3 -c 'subprocess.run(["lldb", ...], timeout=15)'` 超时后未回收进程组，遗留 PPID=1 的孤儿 `debugserver`（PID `10732`，已滞留 6m+）；
+    - `22:39:12` 再次直跑无超时 `lldb --batch -o 'run "zlib"' -o 'bt' packages/test/.zig-cache/o/44082b22b9407b186fdfdb5f163c3000/compress-app`（`task-65903`，未包 `scripts/run_bounded.py --timeout` 也未设 `NotificationTimeoutSeconds`），导致 `zsh`(PID `10789`) → `lldb`(PID `10791`, `S+`, `0.15s` CPU) → `compress-app`(PID `10794`, `T`) + `debugserver`(PID `10795`) **完全挂起超 5 分钟**，主会话停留在“等待 `lldb` 打印崩溃调用栈”；
+    - 直接违反 [docs/user_request.log](user_request.log) 第 310 行（`启动诊断时要设置超时时间，避免卡住了你不知道`）及 [HANDOFF.md](自举执行计划/HANDOFF.md)（`所有诊断/调试命令强制 run_bounded.py --timeout 双重超时`）。
+3. **两项非阻断提醒**：
+    - **模型配置提醒**：[docs/user_request.log](user_request.log) 第 312 行要求子代理与执行者模型切换为 `helium high`；当前 `20f57593` 及近期 `Model="inherit"` 子代理（`9ed9ca29` / `fb58e889` / `fd21de78`）仍绑定在旧会话的 `gemini-4-hydrogen-high`（无法由会话自行热切，仅作记录提醒）。
+    - **文档状态小滞后**：[docs/todos_self_hosted.md](todos_self_hosted.md) 总览表第 81 行 `CT-1..3` 仍显示 `[ ]`，但明细第 155–158 行已全部 `[x]`，收口 `ST-10b` 时请顺带同步。
 
 ## 2. 对目标会话（`20f57593-2467-48bc-bb59-06839382d6dc`）的明确纠偏指令
 
-1. **继续推进 `SJ-3`（`W500`），严禁还原已授权规则与队列改动**：
-    - 保留 `W500` 在 `core`/`compiler`/`genz`/`lint`/`std`/`test/writable_buffers` 的有效改动，同时保留工作区中用户批准的防卡死与排队更新（`scripts/run_bounded.py`、`scripts/test_run_bounded.py`、`AGENTS.md`、`skills/swarm-orchestrator/SKILL.md`、`skills/zray-constraints/SKILL.md`、`docs/todos_self_hosted.md`、`docs/自举执行计划/HANDOFF.md`），随 `W500` 一并验证（`npm run test:rules`）并纳入提交。
-2. **立即清理 885 个误格式化测试文件与临时残留**：
-    - 保留 `packages/test/build.zig`、`packages/test/build/writable_buffers.zig`、`packages/test/tests/expressions/writable_buffers_test.zig` 与 `packages/test/tests/expressions/sj3_stage1_pilot/`；
-    - 立即还原被 `dde4772d` 误格式化的 `packages/cli/tests/`（27 文件）与 `packages/test/tests/` 中其余 858 个无关测试文件，并删除仓库根目录的 `.gemini/` 与 `.codex_prompt_w500.txt`；随后复核 `git diff --check` 与 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve` 恢复 `AUDIT=PASS`。
-3. **立即改回标准 `codex-worker` 派发方式**：
-    - 后续再派任何 `codex-worker` 前，主控必须先用 `write_file` 将简报写入 `/tmp/<brief>.md`，只向 `flash_lite` 包装子代理传单行 `export ZXC_RESIDENT_GENERATOR=0 && skills/codex-executor/scripts/run_codex.sh ... -p /tmp/<brief>.md` 命令，并在子代理系统提示词中重申：严禁运行无路径 `zxc format --write`、严禁运行 `zig build`/`zig test`、严禁轮询或在仓库内创建 `.gemini/`。
-4. **`W500 M2` 晋升 `stage0` 时补齐冷态 `zray -> bin` 实测并盯紧 `12.00s` 红线**：
-    - 在 `W500 M2` 按 `plan-500.md` 完成 Stage 1 扫描试点（`>= 11.0 GB/s`）与 Tier 2 三阶段不动点晋升新 `stage0` 时，同步补测 `calc.zx` 与 `zxc-bootstrap` 全冷端到端 `zray -> bin` 耗时与峰值 RSS，并确认 `smoke` 耗时稳妥低于 `12.00s`；若仍贴近红线，在下波单独定位耗时增量。
+1. **禁止再次无超时直跑 `lldb` 或裸诊断命令**：
+    - 本次巡检已代为终止挂起的 `lldb`/`compress-app` 与孤儿 `debugserver`（PID `10732` / `10789` / `10791` / `10794` / `10795`）以解除死锁；
+    - 后续任何 `lldb`、`atos`、崩溃复现或诊断脚本，**一律强制走 `python3 scripts/run_bounded.py --timeout <秒>` 并显式配置 `NotificationTimeoutSeconds`**；若 macOS `lldb --batch` 在该环境继续挂起，直接改用 `xcrun atos` / 阅读生成的 `.zig` 代码 / 最小复现单测定位 `compress-app zlib` 的 `reached unreachable code` panic，严禁重复试跑裸 `lldb`。
+2. **保留工作区并继续按 [plan-521.md](自举执行计划/plans/plan-521.md) 完成 `ST-10b`**：
+    - 不要回滚已完成的 `std:simd`、`packages/std/src/compress/**` 与 `packages/test/tests/standard/compress/**` 改动；修完解压 panic 后按计划完成 `test-standard-compress`、隔离基准 `bench-st10-compress`（相对同机 `zsimd.deflate` `>= 94%`）及 scoped 验收；
+    - 提交前顺带把 [docs/todos_self_hosted.md](todos_self_hosted.md) 总览表第 81 行 `CT-1..3` 同步为 `[x]`。
+3. **清理完本轮诊断后若涉及编译器/生成物变更，注意补测 `smoke`**：
+    - 当前 `w515-stage1` 仍为最新编译器冒烟基线（`11.43s / 323MB / 12.51MB`）；若后续 `ST-11` / `ST-12` 改动 `compiler` 或 `genz`，提交前按规跑隔离 `smoke_stage1.py`（不得调宽 `1200MB/12s/13MB` 或使用 `--allow-perf-regression`）。
 
 ## 3. 使用说明
 

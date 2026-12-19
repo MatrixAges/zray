@@ -1,0 +1,327 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import heapSource from "../collections/update/heap_source"
+import { objectMember } from "../uniqueness/function/levels"
+import { Definition } from "../uniqueness/order"
+import locateSlot from "./locate_slot"
+import fastHeapExpr from "./slot_fast"
+import fieldSlotOffset from "./slot_offset"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { ExprPath, ExprQuery, SlotLookup } from "./model"
+
+export type Input = ExprQuery
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const fast = fastHeapExpr(in)
+
+    if (fast.isNotNull) {
+        return fast
+    }
+
+    const { table } = in
+
+    const seen: ExprPath[] = []
+    const start: ExprPath = { id: in.target, slot: in.slot }
+
+    return loop({
+        pending: [start],
+        seen,
+        steps: 0,
+        valid: true,
+        allocated: false
+    }, {
+        while: s => s.valid && s.pending.isNotEmpty && s.steps < 2048,
+        next: s => {
+            const popped = s.pending.pop()
+            const last = popped[1]
+
+            s.pending = popped[0]
+
+            if (last.isNotNull) {
+                const id = last.id
+                const slot = last.slot
+                const row: u64 = id
+
+                if (row >= table.kinds.length) {
+                    s.valid = false
+                } else if (!s.seen.some(p => p.id == id && p.slot == slot)) {
+                    s.seen = s.seen.push(last).value
+                    s.steps += 1
+
+                    const e_kind = table.kinds[row]
+                    const lhs = table.lhs[row]
+                    const rhs = table.rhs[row]
+                    const base: u64 = lhs
+
+                    if (e_kind == ExpressionKind.Reference) {
+                        if (base >= in.def_kind.length) {
+                            s.valid = false
+                        } else {
+                            const dk = in.def_kind[base]
+                            const dv = in.def_value[base]
+                            const is_iter =
+                                dv < table.kinds.length && isIterExpr(table, dv)
+                            const carried = dk == Definition.Carried && is_iter
+
+                            if (dk == Definition.Value) {
+                                s.pending = pushPath(s.pending, dv, slot)
+                            } else if (dk == Definition.Part) {
+                                const dv_idx: u64 = dv
+
+                                if (dv_idx < table.types.length) {
+                                    const off = fieldSlotOffset({
+                                        types: in.types,
+                                        type_id: table.types[dv],
+                                        index: in.def_index[base],
+                                        inner: slot
+                                    })
+
+                                    if (off.isNotNull) {
+                                        s.pending = pushPath(s.pending, dv, off)
+                                    } else {
+                                        s.valid = false
+                                    }
+                                } else {
+                                    s.valid = false
+                                }
+                            } else if (carried) {
+                                const first: u64 = table.lhs[dv]
+
+                                s.pending = pushPath(s.pending, table.extra[first], slot)
+                                s.pending =
+                                    pushPath(s.pending, table.extra[first + 5], slot)
+                            } else if (
+                                dk == Definition.Input && in.current_fn.isNotNull
+                            ) {
+                                const fn_idx: u64 = in.current_fn
+                                const is_heap_input = fn_idx < in.input_types.length &&
+                                    lookupHeapSlot({
+                                        first: in.heap_first,
+                                        flags: in.heap_flags,
+                                        row: fn_idx,
+                                        slot
+                                    })
+
+                                if (is_heap_input) {
+                                    s.allocated = true
+                                } else {
+                                    s.valid = false
+                                }
+                            } else {
+                                s.valid = false
+                            }
+                        }
+                    } else if (e_kind == ExpressionKind.Scope) {
+                        s.pending = pushPath(s.pending, table.extra[base], slot)
+                    } else if (e_kind == ExpressionKind.Capture) {
+                        s.pending = pushPath(s.pending, lhs, slot)
+                    } else if (e_kind == ExpressionKind.Iteration) {
+                        s.pending = pushPath(s.pending, table.extra[base], slot)
+                        s.pending = pushPath(s.pending, table.extra[base + 5], slot)
+                    } else if (e_kind == ExpressionKind.Conditional) {
+                        s.pending = pushPath(s.pending, table.extra[base], slot)
+                        s.pending = pushPath(s.pending, table.extra[base + 1], slot)
+                    } else if (
+                        e_kind == ExpressionKind.Match ||
+                            e_kind == ExpressionKind.UnionMatch
+                    ) {
+                        const count: u64 = rhs
+                        const first = match e_kind {
+                            ExpressionKind.UnionMatch => base + 2 + 2 * count,
+                            _ => base + 2 + count
+                        }
+                        const fallback = decodeOptional(table.extra[base + 1])
+
+                        if (count.isZero && fallback.isNull) {
+                            s.valid = false
+                        } else {
+                            const pushed = loop({ pending: s.pending, i: 0 }, {
+                                while: m => m.i < count,
+                                next: m => {
+                                    m.pending =
+                                        pushPath(
+                                            m.pending,
+                                            table.extra[first + m.i],
+                                            slot
+                                        )
+                                    m.i += 1
+                                }
+                            })
+
+                            s.pending = pushed.pending
+
+                            if (fallback.isNotNull) {
+                                s.pending = pushPath(s.pending, fallback, slot)
+                            }
+                        }
+                    } else if (isProjection(e_kind)) {
+                        const lhs_idx: u64 = lhs
+
+                        if (lhs_idx < table.types.length) {
+                            const off = fieldSlotOffset({
+                                types: in.types,
+                                type_id: table.types[lhs],
+                                index: rhs,
+                                inner: slot
+                            })
+
+                            if (off.isNotNull) {
+                                s.pending = pushPath(s.pending, lhs, off)
+                            } else {
+                                s.valid = false
+                            }
+                        } else {
+                            s.valid = false
+                        }
+                    } else if (e_kind == ExpressionKind.Object) {
+                        if (row >= table.types.length) {
+                            s.valid = false
+                        } else {
+                            const loc = locateSlot({
+                                types: in.types,
+                                type_id: table.types[row],
+                                slot
+                            })
+
+                            if (loc.isNull) {
+                                s.valid = false
+                            } else {
+                                const member = objectMember({
+                                    expressions: table,
+                                    first: lhs + 1,
+                                    count: rhs,
+                                    index: loc.index
+                                })
+
+                                if (member.isNotNull) {
+                                    s.pending = pushPath(s.pending, member, loc.inner)
+                                } else {
+                                    const spreads: u64 = table.extra[base]
+
+                                    if (spreads == 1) {
+                                        const spread_id = table.extra[base + 1 + 2 * rhs]
+                                        const spread_idx: u64 = spread_id
+                                        const same_type =
+                                            spread_idx < table.types.length &&
+                                            table.types[spread_idx] == table.types[row]
+
+                                        if (same_type) {
+                                            s.pending =
+                                                pushPath(s.pending, spread_id, slot)
+                                        } else {
+                                            s.valid = false
+                                        }
+                                    } else {
+                                        s.valid = false
+                                    }
+                                }
+                            }
+                        }
+                    } else if (e_kind == ExpressionKind.Tuple) {
+                        if (row >= table.types.length) {
+                            s.valid = false
+                        } else {
+                            const loc = locateSlot({
+                                types: in.types,
+                                type_id: table.types[row],
+                                slot
+                            })
+
+                            if (loc.isNotNull && loc.index < rhs) {
+                                s.pending = pushPath(
+                                    s.pending,
+                                    table.extra[base + loc.index],
+                                    loc.inner
+                                )
+                            } else {
+                                s.valid = false
+                            }
+                        }
+                    } else if (e_kind == ExpressionKind.Call) {
+                        const callee: u64 = table.extra[base]
+                        const n: u64 = in.output_types.length
+                        const is_heap_call = callee < n &&
+                            lookupHeapSlot({
+                                first: in.heap_first,
+                                flags: in.heap_flags,
+                                row: n + callee,
+                                slot
+                            })
+
+                        if (is_heap_call) {
+                            s.allocated = true
+                        } else {
+                            s.valid = false
+                        }
+                    } else {
+                        const is_leaf_list = slot.isZero &&
+                            row < table.types.length &&
+                            isListType(in.types, table.types[row])
+
+                        if (is_leaf_list) {
+                            const source = heapSource([
+                                table.pick(
+                                    "kinds",
+                                    "types",
+                                    "lhs",
+                                    "rhs",
+                                    "extra"
+                                ),
+                                id
+                            ])
+                            const previous = source.previous
+
+                            if (previous.isNotNull) {
+                                s.pending = pushPath(s.pending, previous, slot)
+                            } else {
+                                s.valid = source.allocated
+                                s.allocated = s.allocated || source.allocated
+                            }
+                        } else {
+                            s.valid = false
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.valid && s.allocated && s.pending.isEmpty
+    })
+}
+
+function pushPath(pending: ExprPath[], id: u32, slot: u32): ExprPath[] {
+    return pending.push({ id, slot }).value
+}
+
+function lookupHeapSlot(arg: SlotLookup): bool {
+    if (arg.row + 1 >= arg.first.length) {
+        return false
+    }
+
+    const offset: u64 = arg.slot
+    const slot_idx: u64 = arg.first[arg.row] + offset
+
+    return slot_idx < arg.first[arg.row + 1] &&
+        slot_idx < arg.flags.length &&
+        arg.flags[slot_idx]
+}
+
+function isListType(types: Table, type_id: u32): bool {
+    const idx: u64 = type_id
+
+    return idx < types.kinds.length && kind(types.kinds[idx]) == Kind.List
+}
+
+function isIterExpr(table: Expressions, id: u32): bool {
+    return table.kinds[id] == ExpressionKind.Iteration
+}
+
+function isProjection(k: ExpressionKind): bool {
+    return k == ExpressionKind.Field || k == ExpressionKind.TupleField
+}

@@ -1,0 +1,18 @@
+import { Container } from "../model"
+import decompressGzip from "./gzip"
+import decompressRaw from "./raw"
+import decompressZlib from "./zlib"
+
+import type { DecompressInput } from "../model"
+
+export type Input = DecompressInput
+
+export type Output = u8[]
+
+export default function decompress(in: Input): Output {
+    return match in.container {
+        Container.Raw => decompressRaw(in.data),
+        Container.Zlib => decompressZlib(in.data),
+        _ => decompressGzip(in.data)
+    }
+}

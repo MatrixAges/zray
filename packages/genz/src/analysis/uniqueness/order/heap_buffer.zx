@@ -1,149 +1,36 @@
-import { max_u32 } from "core/const"
-import { ExpressionKind } from "core/expression_table/kinds"
-
-import heapSource from "../../collections/update/heap_source"
-import { objectMember } from "../function/levels"
-import { Definition } from "./model"
+import { isHeapExpr } from "../../heap"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { Definitions } from "./plan"
 
 export type Input = {
     table: Expressions,
+    types: Table,
     definitions: Definitions,
+    input_types: u32[],
+    output_types: u32[],
+    heap_first: u32[],
+    heap_flags: bool[],
+    current_fn?: u32,
     target: u32
 }
 
 export type Output = bool
 
-export type Path = {
-    id: u32,
-    field: u32
-}
-
 export default function (in: Input): Output {
-    const { table, definitions } = in
-
-    const seen: Path[] = []
-
-    const start: Path = {
-        id: in.target,
-        field: max_u32
-    }
-
-    return loop({
-        pending: [start],
-        seen,
-        valid: true,
-        allocated: false
-    }, {
-        while: s => s.valid && s.pending.isNotEmpty,
-        next: s => {
-            const popped = s.pending.pop()
-            const last = popped[1]
-
-            s.pending = popped[0]
-
-            if (last.isNotNull) {
-                const id = last.id
-                const field = last.field
-                const row: u64 = id
-                const kind = table.kinds[row]
-                const lhs = table.lhs[row]
-                const base: u64 = lhs
-
-                if (!s.seen.some(path => path.id == id && path.field == field)) {
-                    s.seen = s.seen.push(last).value
-
-                    if (kind == ExpressionKind.Reference) {
-                        const definition = definitions.kind[base]
-                        const value = definitions.value[base]
-
-                        if (definition == Definition.Value) {
-                            s.pending = s.pending.push({
-                                id: value,
-                                field
-                            }).value
-                        } else if (
-                            definition == Definition.Carried &&
-                                table.kinds[value] == ExpressionKind.Iteration
-                        ) {
-                            const first: u64 = table.lhs[value]
-
-                            s.pending = s.pending.push({
-                                id: table.extra[first],
-                                field
-                            }).value
-                            s.pending = s.pending.push({
-                                id: table.extra[first + 5],
-                                field
-                            }).value
-                        } else {
-                            s.valid = false
-                        }
-                    } else if (kind == ExpressionKind.Scope) {
-                        s.pending = s.pending.push({
-                            id: table.extra[base],
-                            field
-                        }).value
-                    } else if (kind == ExpressionKind.Conditional) {
-                        s.pending = s.pending.push({
-                            id: table.extra[base],
-                            field
-                        }).value
-                        s.pending = s.pending.push({
-                            id: table.extra[base + 1],
-                            field
-                        }).value
-                    } else if (kind == ExpressionKind.Field && field == max_u32) {
-                        s.pending = s.pending.push({
-                            id: lhs,
-                            field: table.rhs[row]
-                        }).value
-                    } else if (kind == ExpressionKind.Object && field != max_u32) {
-                        const member = objectMember({
-                            expressions: table,
-                            first: lhs + 1,
-                            count: table.rhs[row],
-                            index: field
-                        })
-
-                        if (member.isNotNull) {
-                            s.pending = s.pending.push({
-                                id: member,
-                                field: max_u32
-                            }).value
-                        } else {
-                            s.valid = false
-                        }
-                    } else if (field == max_u32) {
-                        const source = heapSource([
-                            table.pick(
-                                "kinds",
-                                "types",
-                                "lhs",
-                                "rhs",
-                                "extra"
-                            ),
-                            id
-                        ])
-                        const previous = source.previous
-
-                        if (previous.isNotNull) {
-                            s.pending = s.pending.push({
-                                id: previous,
-                                field
-                            }).value
-                        } else {
-                            s.valid = source.allocated
-                            s.allocated = s.allocated || source.allocated
-                        }
-                    } else {
-                        s.valid = false
-                    }
-                }
-            }
-        },
-        return: s => s.valid && s.allocated
+    return isHeapExpr({
+        table: in.table,
+        types: in.types,
+        def_kind: in.definitions.kind,
+        def_value: in.definitions.value,
+        def_index: in.definitions.index,
+        input_types: in.input_types,
+        output_types: in.output_types,
+        heap_first: in.heap_first,
+        heap_flags: in.heap_flags,
+        current_fn: in.current_fn,
+        target: in.target,
+        slot: 0
     })
 }

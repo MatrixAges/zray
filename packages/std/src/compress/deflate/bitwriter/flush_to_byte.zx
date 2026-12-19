@@ -1,0 +1,27 @@
+import flushBits from "./flush_bits"
+
+import type { BitWriter } from "../model"
+
+export type Input = BitWriter
+
+export type Output = BitWriter
+
+export default function flushToByte(in: Input): Output {
+    const flushed = flushBits(in)
+
+    if (flushed.bitcount.isNotZero) {
+        const last = (flushed.bitbuf & 255).tryU8.orZero
+
+        return {
+            out: flushed.out.appendAssumeCapacity(last),
+            bitbuf: 0,
+            bitcount: 0
+        }
+    }
+
+    return {
+        out: flushed.out,
+        bitbuf: 0,
+        bitcount: 0
+    }
+}

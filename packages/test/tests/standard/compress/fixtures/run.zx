@@ -1,0 +1,283 @@
+import compress from "std:compress"
+import { Container } from "std:compress"
+
+export {
+    adler32,
+    compressRaw,
+    crc32,
+    decompressRawStep,
+    parseGzipHeader,
+    parseZlibHeader,
+    verifyGzipTrailer,
+    verifyZlibTrailer,
+    wrapGzip,
+    wrapZlib
+} from "std:compress"
+
+export type Input = {
+    op: string,
+    data: u8[],
+    extra: u8[],
+    level: i32,
+    init_check: u32
+}
+
+export type Output = {
+    bytes: u8[],
+    checksum: u32,
+    bound: u64,
+    next_offset: u64
+}
+
+export default function (in: Input): Output {
+    if (in.op == "adler32") {
+        return resultChecksum(compress.adler32(in.data))
+    }
+
+    if (in.op == "adler32Update") {
+        return resultChecksum(
+            compress.adler32Update(
+                {
+                    init: in.init_check,
+                    data: in.data
+                }
+            )
+        )
+    }
+
+    if (in.op == "crc32") {
+        return resultChecksum(compress.crc32(in.data))
+    }
+
+    if (in.op == "crc32Update") {
+        return resultChecksum(
+            compress.crc32Update(
+                {
+                    init: in.init_check,
+                    data: in.data
+                }
+            )
+        )
+    }
+
+    if (in.op == "compressBoundRaw") {
+        return resultBound(
+            compress.compressBound({
+                container: Container.Raw,
+                length: in.data.length
+            })
+        )
+    }
+
+    if (in.op == "compressBoundZlib") {
+        return resultBound(
+            compress.compressBound({
+                container: Container.Zlib,
+                length: in.data.length
+            })
+        )
+    }
+
+    if (in.op == "compressBoundGzip") {
+        return resultBound(
+            compress.compressBound({
+                container: Container.Gzip,
+                length: in.data.length
+            })
+        )
+    }
+
+    if (in.op == "compressRaw") {
+        return resultBytes(
+            compress.compressRaw(
+                {
+                    data: in.data,
+                    level: in.level
+                }
+            )
+        )
+    }
+
+    if (in.op == "compressZlib") {
+        return resultBytes(
+            compress.compressZlib(
+                {
+                    data: in.data,
+                    level: in.level
+                }
+            )
+        )
+    }
+
+    if (in.op == "compressGzip") {
+        return resultBytes(
+            compress.compressGzip(
+                {
+                    data: in.data,
+                    level: in.level
+                }
+            )
+        )
+    }
+
+    if (in.op == "decompressRaw") {
+        return resultBytes(compress.decompressRaw(in.data))
+    }
+
+    if (in.op == "decompressZlib") {
+        return resultBytes(compress.decompressZlib(in.data))
+    }
+
+    if (in.op == "decompressGzip") {
+        return resultBytes(compress.decompressGzip(in.data))
+    }
+
+    if (in.op == "roundtripRaw") {
+        const packed = compress.compress({
+            container: Container.Raw,
+            data: in.data,
+            level: in.level
+        })
+
+        return resultBytes(
+            compress.decompress(
+                {
+                    container: Container.Raw,
+                    data: packed
+                }
+            )
+        )
+    }
+
+    if (in.op == "roundtripZlib") {
+        const packed = compress.compress({
+            container: Container.Zlib,
+            data: in.data,
+            level: in.level
+        })
+
+        return resultBytes(
+            compress.decompress(
+                {
+                    container: Container.Zlib,
+                    data: packed
+                }
+            )
+        )
+    }
+
+    if (in.op == "roundtripGzip") {
+        const packed = compress.compress({
+            container: Container.Gzip,
+            data: in.data,
+            level: in.level
+        })
+
+        return resultBytes(
+            compress.decompress(
+                {
+                    container: Container.Gzip,
+                    data: packed
+                }
+            )
+        )
+    }
+
+    if (in.op == "wrapZlib") {
+        return resultBytes(
+            compress.wrapZlib({
+                raw: in.data,
+                adler: in.init_check,
+                level: in.level
+            })
+        )
+    }
+
+    if (in.op == "wrapGzip") {
+        return resultBytes(
+            compress.wrapGzip({
+                raw: in.data,
+                crc: in.init_check,
+                size: in.extra.length.tryU32.orZero,
+                level: in.level
+            })
+        )
+    }
+
+    if (in.op == "verifyGzipTrailer") {
+        const trailer_offset: u64 = in.init_check
+
+        return resultOffset(
+            compress.verifyGzipTrailer({
+                data: in.data,
+                trailer_offset,
+                bytes: in.extra
+            })
+        )
+    }
+
+    if (in.op == "parseZlibHeader") {
+        const hdr = compress.parseZlibHeader(in.data)
+
+        return {
+            bytes: [],
+            checksum: hdr.expected_adler,
+            bound: hdr.payload_offset,
+            next_offset: hdr.payload_end
+        }
+    }
+
+    if (in.op == "parseGzipHeader") {
+        const offset: u64 = in.init_check
+        const hdr = compress.parseGzipHeader({ data: in.data, offset })
+
+        return resultOffset(hdr.payload_offset)
+    }
+
+    if (in.op == "verifyZlibTrailer") {
+        return resultBytes(
+            compress.verifyZlibTrailer({
+                bytes: in.data,
+                expected_adler: in.init_check
+            })
+        )
+    }
+
+    throw error.InvalidOperation
+}
+
+function resultBytes(bytes: u8[]): Output {
+    return {
+        bytes,
+        checksum: 0,
+        bound: 0,
+        next_offset: 0
+    }
+}
+
+function resultChecksum(checksum: u32): Output {
+    return {
+        bytes: [],
+        checksum,
+        bound: 0,
+        next_offset: 0
+    }
+}
+
+function resultBound(bound: u64): Output {
+    return {
+        bytes: [],
+        checksum: 0,
+        bound,
+        next_offset: 0
+    }
+}
+
+function resultOffset(next_offset: u64): Output {
+    return {
+        bytes: [],
+        checksum: 0,
+        bound: 0,
+        next_offset
+    }
+}

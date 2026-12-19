@@ -48,7 +48,9 @@ export default function (in: Input): Output {
 
     const in_place = in.in_place || fresh
     const transferred = in_place && transfer && in.represented
-    const direct = transferred && heap
+    const can_direct = in_place && in.represented && heap
+    const direct_ready = !deferred || transfer
+    const direct = can_direct && direct_ready
 
     return {
         deferred: deferred && !fresh && !direct,

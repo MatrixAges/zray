@@ -35,6 +35,7 @@ export default function (in: Input): Output {
     const has_access = in.expressions.kinds.some(
         (kind, row) => match kind {
             ExpressionKind.Index => true,
+            ExpressionKind.ListUpdate => true,
             ExpressionKind.ListOperation => isSlice(in.expressions, row),
             ExpressionKind.Call => isPairIndexCall(in.expressions, row),
             _ => false
@@ -137,8 +138,16 @@ export default function (in: Input): Output {
                         id: top.a
                     })
 
-                    const access = ex.is_index || isSlice(expressions, top.a) ||
-                        expressions.kinds[top.a] == ExpressionKind.Call
+                    const ek = expressions.kinds[top.a]
+                    const is_call = ek == ExpressionKind.Call
+                    const is_update = ek == ExpressionKind.ListUpdate
+
+                    const access = (
+                        - ex.is_index
+                        - or isSlice(expressions, top.a)
+                        - or is_call
+                        - or is_update
+                    )
 
                     if (access) {
                         const ok = check({
