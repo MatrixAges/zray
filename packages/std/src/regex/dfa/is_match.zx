@@ -1,0 +1,305 @@
+import { pf_inner_literal, pf_none, unbounded } from "../const"
+import { findNext, singleLiteral } from "../teddy"
+import windowStart from "./window_start"
+
+import type { DenseDfa, Prefilter } from "../model"
+
+export type Input = {
+    dfa: DenseDfa,
+    pf: Prefilter,
+    text: u8[]
+}
+
+export type Output = bool
+
+export default function isMatch(in: Input): Output {
+    if (in.dfa.unanchored_accept[0]) {
+        return true
+    }
+
+    if (in.pf.kind == pf_none) {
+        return isMatchUnfiltered(in.dfa, in.text)
+    }
+
+    if (in.pf.kind == pf_inner_literal) {
+        return isMatchInner(in.dfa, in.pf, in.text)
+    }
+
+    return isMatchStartOnly(in.dfa, in.pf, in.text)
+}
+
+function isMatchUnfiltered(dfa: DenseDfa, text: u8[]): bool {
+    const stride = dfa.num_classes
+    const trans = dfa.unanchored_trans
+    const acc = dfa.unanchored_accept
+    const bc = dfa.byte_class
+    const init_st: u16 = 0
+
+    const fast = loop({
+        st: init_st,
+        i: 0,
+        matched: false
+    }, {
+        while: s => s.i + 4 <= text.length && !s.matched,
+        next: s => {
+            const st0: u64 = s.st
+            const s1 = trans[st0 * stride + bc[text[s.i]]]
+            const st1: u64 = s1
+            const s2 = trans[st1 * stride + bc[text[s.i + 1]]]
+            const st2: u64 = s2
+            const s3 = trans[st2 * stride + bc[text[s.i + 2]]]
+            const st3: u64 = s3
+            const s4 = trans[st3 * stride + bc[text[s.i + 3]]]
+            const hit_lo = acc[s1] || acc[s2]
+            const hit_hi = acc[s3] || acc[s4]
+
+            if (hit_lo || hit_hi) {
+                s.matched = true
+            } else {
+                s.st = s4
+                s.i += 4
+            }
+        }
+    })
+
+    if (fast.matched) {
+        return true
+    }
+
+    return loop({
+        st: fast.st,
+        i: fast.i,
+        matched: false
+    }, {
+        while: s => s.i < text.length && !s.matched,
+        next: s => {
+            const st0: u64 = s.st
+            const next_st = trans[st0 * stride + bc[text[s.i]]]
+
+            if (acc[next_st]) {
+                s.matched = true
+            } else {
+                s.st = next_st
+                s.i += 1
+            }
+        },
+        return: s => s.matched
+    })
+}
+
+function isMatchStartOnly(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
+    const stride = dfa.num_classes
+    const trans = dfa.unanchored_trans
+    const acc = dfa.unanchored_accept
+    const bc = dfa.byte_class
+    const init_st: u16 = 0
+
+    return loop({
+        st: init_st,
+        i: 0,
+        matched: false,
+        done: false
+    }, {
+        while: s => s.i < text.length && !s.matched && !s.done,
+        next: s => {
+            if (s.st.isZero) {
+                const cand = findNext({ pf, haystack: text, start: s.i })
+
+                if (cand.isNull) {
+                    s.done = true
+                } else {
+                    s.i = cand
+                }
+            }
+
+            if (!s.done) {
+                const fast = loop({
+                    st: s.st,
+                    i: s.i,
+                    matched: false,
+                    reset: false
+                }, {
+                    while: ws => ws.i + 4 <= text.length && !ws.matched && !ws.reset,
+                    next: ws => {
+                        const st0: u64 = ws.st
+                        const s1 = trans[st0 * stride + bc[text[ws.i]]]
+                        const st1: u64 = s1
+                        const s2 = trans[st1 * stride + bc[text[ws.i + 1]]]
+                        const st2: u64 = s2
+                        const s3 = trans[st2 * stride + bc[text[ws.i + 2]]]
+                        const st3: u64 = s3
+                        const s4 = trans[st3 * stride + bc[text[ws.i + 3]]]
+                        const hit_lo = acc[s1] || acc[s2]
+                        const hit_hi = acc[s3] || acc[s4]
+
+                        if (hit_lo || hit_hi) {
+                            ws.matched = true
+                        } else {
+                            ws.st = s4
+                            ws.i += 4
+
+                            if (s4.isZero) {
+                                ws.reset = true
+                            }
+                        }
+                    }
+                })
+
+                if (fast.matched) {
+                    s.matched = true
+                } else {
+                    const tail = loop({
+                        st: fast.st,
+                        i: fast.i,
+                        matched: false
+                    }, {
+                        while: ts => ts.i < text.length && ts.st.isNotZero && !ts.matched,
+                        next: ts => {
+                            const st0: u64 = ts.st
+                            const next_st = trans[st0 * stride + bc[text[ts.i]]]
+
+                            if (acc[next_st]) {
+                                ts.matched = true
+                            } else {
+                                ts.st = next_st
+                                ts.i += 1
+                            }
+                        }
+                    })
+
+                    if (tail.matched) {
+                        s.matched = true
+                    } else if (tail.i < text.length && tail.st.isZero) {
+                        const next_st = trans[bc[text[tail.i]]]
+
+                        if (acc[next_st]) {
+                            s.matched = true
+                        } else {
+                            s.st = next_st
+                            s.i = tail.i + 1
+                        }
+                    } else {
+                        s.st = tail.st
+                        s.i = tail.i
+                    }
+                }
+            }
+        },
+        return: s => s.matched
+    })
+}
+
+function isMatchInner(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
+    const stride = dfa.num_classes
+    const trans = dfa.unanchored_trans
+    const acc = dfa.unanchored_accept
+    const bc = dfa.byte_class
+    const reset_classes = dfa.reset_classes
+    const has_reset = dfa.has_reset_bytes
+    const lit = pf.literal
+    const min_prefix = pf.min_prefix
+    const max_prefix = pf.max_prefix
+    const zero_st: u16 = 0
+
+    return loop({
+        i: 0,
+        matched: false,
+        done: false
+    }, {
+        while: s => s.i <= text.length && !s.matched && !s.done,
+        next: s => {
+            const lit_pos = singleLiteral({
+                piece: lit,
+                haystack: text,
+                start: s.i + min_prefix
+            })
+
+            if (lit_pos.isNull) {
+                s.done = true
+            } else {
+                const back = lit_pos >= max_prefix ? lit_pos - max_prefix : 0
+                const bounded_start = back > s.i ? back : s.i
+                const win_start = match {
+                    max_prefix != unbounded => bounded_start,
+                    !has_reset => s.i,
+                    _ => windowStart({
+                        byte_class: bc,
+                        reset_classes,
+                        text,
+                        floor: s.i,
+                        lit_pos
+                    })
+                }
+
+                const fast = loop({
+                    st: zero_st,
+                    w: win_start,
+                    matched: false,
+                    stop: false
+                }, {
+                    while: ws => ws.w + 4 <= text.length && !ws.matched && !ws.stop,
+                    next: ws => {
+                        const st0: u64 = ws.st
+                        const s1 = trans[st0 * stride + bc[text[ws.w]]]
+                        const st1: u64 = s1
+                        const s2 = trans[st1 * stride + bc[text[ws.w + 1]]]
+                        const st2: u64 = s2
+                        const s3 = trans[st2 * stride + bc[text[ws.w + 2]]]
+                        const st3: u64 = s3
+                        const s4 = trans[st3 * stride + bc[text[ws.w + 3]]]
+                        const hit_lo = acc[s1] || acc[s2]
+                        const hit_hi = acc[s3] || acc[s4]
+
+                        if (hit_lo || hit_hi) {
+                            ws.matched = true
+                        } else {
+                            ws.st = s4
+                            ws.w += 4
+
+                            if (s4.isZero && ws.w > lit_pos) {
+                                ws.stop = true
+                            }
+                        }
+                    }
+                })
+
+                if (fast.matched) {
+                    s.matched = true
+                } else {
+                    const tail = loop({
+                        st: fast.st,
+                        w: fast.w,
+                        matched: false,
+                        stop: fast.stop
+                    }, {
+                        while: ts => ts.w < text.length && !ts.matched && !ts.stop,
+                        next: ts => {
+                            if (ts.st.isZero && ts.w > lit_pos) {
+                                ts.stop = true
+                            } else {
+                                const st0: u64 = ts.st
+                                const next_st = trans[st0 * stride + bc[text[ts.w]]]
+
+                                if (acc[next_st]) {
+                                    ts.matched = true
+                                } else {
+                                    ts.st = next_st
+                                    ts.w += 1
+                                }
+                            }
+                        }
+                    })
+
+                    if (tail.matched) {
+                        s.matched = true
+                    } else {
+                        const next_min = lit_pos + 1
+
+                        s.i = tail.w > next_min ? tail.w : next_min
+                    }
+                }
+            }
+        },
+        return: s => s.matched
+    })
+}

@@ -1,0 +1,283 @@
+import regex from "std:regex"
+import { EngineKind } from "std:regex"
+
+import makeFlags from "./decode_flags"
+
+import type { SetMatch } from "std:regex"
+
+export {
+    compile,
+    compileSet,
+    countMatches,
+    find,
+    findAll,
+    findAt,
+    finishStream,
+    initStream,
+    isMatch,
+    isMatchAny,
+    scanSet,
+    scanStream
+} from "std:regex"
+
+export type Input = {
+    op: string,
+    pattern: u8[],
+    patterns: u8[][],
+    text: u8[],
+    flags_mask: u8,
+    start: u64,
+    chunk_size: u64
+}
+
+export type Output = {
+    matched: bool,
+    found: bool,
+    start: u64,
+    end: u64,
+    count: u64,
+    engine: u8,
+    match_starts: u64[],
+    match_ends: u64[],
+    set_pat_ids: u32[],
+    set_ends: u64[]
+}
+
+export default function (in: Input): Output {
+    const flags = makeFlags(in.flags_mask)
+
+    if (in.op == "isMatch") {
+        const compiled = regex.compile({ pattern: in.pattern, flags })
+        const matched = regex.isMatch({ regex: compiled, text: in.text })
+
+        return emptyOutput(matched)
+    }
+
+    if (in.op == "find") {
+        const compiled = regex.compile({ pattern: in.pattern, flags })
+        const m = regex.find({ regex: compiled, text: in.text })
+
+        if (m.isNull) {
+            return emptyOutput(false)
+        }
+
+        return {
+            ...emptyOutput(true),
+            found: true,
+            start: m.start,
+            end: m.end
+        }
+    }
+
+    if (in.op == "findAt") {
+        const compiled = regex.compile({ pattern: in.pattern, flags })
+
+        const m = regex.findAt({
+            regex: compiled,
+            text: in.text,
+            start: in.start
+        })
+
+        if (m.isNull) {
+            return emptyOutput(false)
+        }
+
+        return {
+            ...emptyOutput(true),
+            found: true,
+            start: m.start,
+            end: m.end
+        }
+    }
+
+    if (in.op == "findAll") {
+        const compiled = regex.compile({ pattern: in.pattern, flags })
+        const matches = regex.findAll({ regex: compiled, text: in.text })
+        const init_starts: u64[] = Array.withCapacity(matches.length)
+        const init_ends: u64[] = Array.withCapacity(matches.length)
+
+        const collected = loop({
+            i: 0,
+            starts: init_starts,
+            ends: init_ends
+        }, {
+            while: s => s.i < matches.length,
+            next: s => {
+                const m = matches[s.i]
+
+                s.starts = s.starts.appendAssumeCapacity(m.start)
+                s.ends = s.ends.appendAssumeCapacity(m.end)
+                s.i += 1
+            }
+        })
+
+        return {
+            ...emptyOutput(matches.isNotEmpty),
+            found: matches.isNotEmpty,
+            count: matches.length,
+            match_starts: collected.starts,
+            match_ends: collected.ends
+        }
+    }
+
+    if (in.op == "countMatches") {
+        const compiled = regex.compile({ pattern: in.pattern, flags })
+        const count = regex.countMatches({ regex: compiled, text: in.text })
+
+        return { ...emptyOutput(count.isPositive), count }
+    }
+
+    if (in.op == "engineKind") {
+        const compiled = regex.compile({ pattern: in.pattern, flags })
+
+        return { ...emptyOutput(false), engine: engineToU8(compiled.kind) }
+    }
+
+    if (in.op == "isMatchAny") {
+        const compiled = regex.compileSet({ patterns: in.patterns, flags })
+        const matched = regex.isMatchAny({ set: compiled, text: in.text })
+
+        return emptyOutput(matched)
+    }
+
+    if (in.op == "scanSet") {
+        const compiled = regex.compileSet({ patterns: in.patterns, flags })
+        const matches = regex.scanSet({ set: compiled, text: in.text })
+        const init_ids: u32[] = []
+        const init_ends: u64[] = []
+
+        const collected = appendSetMatches({
+            pat_ids: init_ids,
+            ends: init_ends,
+            matches
+        })
+
+        return {
+            ...emptyOutput(matches.isNotEmpty),
+            count: matches.length,
+            set_pat_ids: collected.pat_ids,
+            set_ends: collected.ends
+        }
+    }
+
+    if (in.op == "setEngineKind") {
+        const compiled = regex.compileSet({ patterns: in.patterns, flags })
+
+        const code: u8 = match {
+            in.patterns.isEmpty => 6,
+            compiled.teddy.isNotNull => 5,
+            _ => engineToU8(compiled.kind)
+        }
+
+        return { ...emptyOutput(false), engine: code }
+    }
+
+    if (in.op == "streamScan") {
+        const compiled = regex.compileSet({ patterns: in.patterns, flags })
+        const step_size: u64 = in.chunk_size.isPositive ? in.chunk_size : 4096
+        const init_ids: u32[] = []
+        const init_ends: u64[] = []
+        const init_state = regex.initStream(compiled)
+
+        const streamed = loop({
+            pos: 0,
+            state: init_state,
+            pat_ids: init_ids,
+            ends: init_ends
+        }, {
+            while: s => s.pos < in.text.length,
+            next: s => {
+                const rem = in.text.length - s.pos
+                const take = rem < step_size ? rem : step_size
+                const end = s.pos + take
+                const chunk = in.text.slice(s.pos, end)
+                const step = regex.scanStream({
+                    set: compiled,
+                    state: s.state,
+                    chunk
+                })
+
+                const appended = appendSetMatches({
+                    pat_ids: s.pat_ids,
+                    ends: s.ends,
+                    matches: step.matches
+                })
+
+                s.state = step.state
+                s.pat_ids = appended.pat_ids
+                s.ends = appended.ends
+                s.pos = end
+            }
+        })
+
+        const fin = regex.finishStream({
+            set: compiled,
+            state: streamed.state
+        })
+
+        const final_out = appendSetMatches({
+            pat_ids: streamed.pat_ids,
+            ends: streamed.ends,
+            matches: fin.matches
+        })
+
+        return {
+            ...emptyOutput(final_out.pat_ids.isNotEmpty),
+            count: final_out.pat_ids.length,
+            set_pat_ids: final_out.pat_ids,
+            set_ends: final_out.ends
+        }
+    }
+
+    throw error.InvalidOperation
+}
+
+function engineToU8(kind: EngineKind): u8 {
+    return match kind {
+        EngineKind.Literal => 0,
+        EngineKind.DenseDfa => 1,
+        EngineKind.LimEx64 => 2,
+        EngineKind.LimEx128 => 3,
+        _ => 4
+    }
+}
+
+function appendSetMatches(args: {
+    pat_ids: u32[],
+    ends: u64[],
+    matches: SetMatch[]
+}): { pat_ids: u32[], ends: u64[] } {
+    return loop({
+        i: 0,
+        pat_ids: args.pat_ids,
+        ends: args.ends
+    }, {
+        while: s => s.i < args.matches.length,
+        next: s => {
+            const m = args.matches[s.i]
+
+            s.pat_ids = s.pat_ids.push(m.pattern_id).value
+            s.ends = s.ends.push(m.end).value
+            s.i += 1
+        },
+        return: s => {
+            pat_ids: s.pat_ids,
+            ends: s.ends
+        }
+    })
+}
+
+function emptyOutput(matched: bool): Output {
+    return {
+        matched,
+        found: false,
+        start: 0,
+        end: 0,
+        count: 0,
+        engine: 0,
+        match_starts: [],
+        match_ends: [],
+        set_pat_ids: [],
+        set_ends: []
+    }
+}

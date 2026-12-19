@@ -1,0 +1,242 @@
+import { inspect } from "../char_class"
+import {
+    ast_alt,
+    ast_concat,
+    ast_empty,
+    hint_exact_literal,
+    hint_multi_prefix,
+    hint_none,
+    hint_prefix_literal,
+    hint_start_class
+} from "../const"
+import extractLiteral from "./hint_atoms"
+import extractInnerLiteral from "./hint_inner"
+import computeLeadingClass from "./hint_leading"
+import { mode_exact, mode_prefix } from "./parser_const"
+
+import type { CharClass, LiteralPiece, ParsedAst, PrefilterHint } from "../model"
+
+export type Input = ParsedAst
+
+export type Output = PrefilterHint
+
+export default function extractHint(in: Input): Output {
+    const empty_cc: CharClass = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0
+    }
+
+    const empty_lit: LiteralPiece = { bytes: [], case_insensitive: false }
+    const empty_multi: LiteralPiece[] = []
+
+    const exact = extractLiteral({ ast: in, node_id: in.root, mode: mode_exact })
+
+    if (exact.isNotNull) {
+        return {
+            kind: hint_exact_literal,
+            literal: exact,
+            min_prefix: 0,
+            max_prefix: 0,
+            start_class: empty_cc,
+            multi_items: empty_multi,
+            all_exact: false
+        }
+    }
+
+    const root_kind = in.node_kind[in.root]
+
+    if (root_kind == ast_alt) {
+        const mp = tryExtractMultiPrefix(in, in.root, true)
+
+        if (mp.isNotNull) {
+            return mp
+        }
+    } else if (root_kind == ast_concat) {
+        const first = firstNonEmptyChild(in, in.root)
+
+        if (first.isNotNull && in.node_kind[first.node_id] == ast_alt) {
+            const mp = tryExtractMultiPrefix(in, first.node_id, !first.has_trailing)
+
+            if (mp.isNotNull) {
+                return mp
+            }
+        }
+    }
+
+    const prefix = extractLiteral({ ast: in, node_id: in.root, mode: mode_prefix })
+
+    if (prefix.isNotNull) {
+        return {
+            kind: hint_prefix_literal,
+            literal: prefix,
+            min_prefix: 0,
+            max_prefix: 0,
+            start_class: empty_cc,
+            multi_items: empty_multi,
+            all_exact: false
+        }
+    }
+
+    const inner = extractInnerLiteral(in)
+
+    if (inner.isNotNull) {
+        return inner
+    }
+
+    const lead = computeLeadingClass(in)
+    const lead_info = inspect(lead.cls)
+    const has_small_start = !lead.nullable && !lead_info.is_empty && lead_info.count < 128
+
+    if (has_small_start) {
+        return {
+            kind: hint_start_class,
+            literal: empty_lit,
+            min_prefix: 0,
+            max_prefix: 0,
+            start_class: lead.cls,
+            multi_items: empty_multi,
+            all_exact: false
+        }
+    }
+
+    return {
+        kind: hint_none,
+        literal: empty_lit,
+        min_prefix: 0,
+        max_prefix: 0,
+        start_class: empty_cc,
+        multi_items: empty_multi,
+        all_exact: false
+    }
+}
+
+function tryExtractMultiPrefix(ast: ParsedAst, alt_id: u32, allow_all_exact: bool):
+    PrefilterHint? {
+        if (ast.node_kind[alt_id] != ast_alt) {
+            return null
+        }
+
+        const start = ast.node_a[alt_id]
+        const len = ast.node_b[alt_id]
+
+        if (len.isZero) {
+            return null
+        }
+
+        const empty_items: LiteralPiece[] = []
+
+        const res = loop({
+            idx: 0,
+            items: empty_items,
+            all_exact: allow_all_exact,
+            failed: false
+        }, {
+            while: w => !w.failed && w.idx < len,
+            next: w => {
+                const bid = ast.children[start + w.idx]
+
+                if (w.all_exact) {
+                    const exact_p = extractLiteral(
+                        { ast, node_id: bid, mode: mode_exact }
+                    )
+
+                    if (exact_p.isNotNull) {
+                        w.items = w.items.push(exact_p).value
+                        w.idx += 1
+                    } else {
+                        w.all_exact = false
+                        const pref_p = extractLiteral(
+                            { ast, node_id: bid, mode: mode_prefix }
+                        )
+
+                        if (pref_p.isNull) {
+                            w.failed = true
+                        } else {
+                            w.items = w.items.push(pref_p).value
+                            w.idx += 1
+                        }
+                    }
+                } else {
+                    const pref_p = extractLiteral(
+                        { ast, node_id: bid, mode: mode_prefix }
+                    )
+
+                    if (pref_p.isNull) {
+                        w.failed = true
+                    } else {
+                        w.items = w.items.push(pref_p).value
+                        w.idx += 1
+                    }
+                }
+            }
+        })
+
+        if (res.failed) {
+            return null
+        }
+
+        const empty_cc: CharClass = {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0
+        }
+
+        const empty_lit: LiteralPiece = { bytes: [], case_insensitive: false }
+
+        return {
+            kind: hint_multi_prefix,
+            literal: empty_lit,
+            min_prefix: 0,
+            max_prefix: 0,
+            start_class: empty_cc,
+            multi_items: res.items,
+            all_exact: res.all_exact
+        }
+    }
+
+function firstNonEmptyChild(ast: ParsedAst, cat_id: u32): {
+    node_id: u32,
+    has_trailing: bool
+}? {
+    if (ast.node_kind[cat_id] != ast_concat) {
+        return null
+    }
+
+    const start = ast.node_a[cat_id]
+    const len = ast.node_b[cat_id]
+
+    const first_idx = loop({ idx: 0, found: false }, {
+        while: w => !w.found && w.idx < len,
+        next: w => {
+            if (ast.node_kind[ast.children[start + w.idx]] != ast_empty) {
+                w.found = true
+            } else {
+                w.idx += 1
+            }
+        }
+    })
+
+    if (!first_idx.found) {
+        return null
+    }
+
+    const trailing = loop({ j: first_idx.idx + 1, has_trailing: false }, {
+        while: w => !w.has_trailing && w.j < len,
+        next: w => {
+            if (ast.node_kind[ast.children[start + w.j]] != ast_empty) {
+                w.has_trailing = true
+            } else {
+                w.j += 1
+            }
+        },
+        return: w => w.has_trailing
+    })
+
+    return {
+        node_id: ast.children[start + first_idx.idx],
+        has_trailing: trailing
+    }
+}

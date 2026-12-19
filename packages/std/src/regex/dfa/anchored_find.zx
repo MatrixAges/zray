@@ -1,0 +1,70 @@
+import { dead_state } from "../const"
+
+export type Input = {
+    num_classes: u64,
+    trans: u16[],
+    accept: bool[],
+    byte_class: u8[],
+    text: u8[],
+    start: u64
+}
+
+export type Output = {
+    end?: u64,
+    steps: u64
+}
+
+export default function anchoredFindEnd(in: Input): Output {
+    const stride = in.num_classes
+    const trans = in.trans
+    const acc = in.accept
+    const bc = in.byte_class
+    const text = in.text
+    const start = in.start
+
+    if (start > text.length || bc.length < 256) {
+        return { end: null, steps: 0 }
+    }
+
+    if (acc.isEmpty) {
+        return { end: null, steps: 0 }
+    }
+
+    const init_accept: u64? = acc[0] ? start : null
+    const init_st: u16 = 0
+
+    const res = loop({
+        st: init_st,
+        last_accept: init_accept,
+        i: start,
+        steps: 0,
+        done: false
+    }, {
+        while: s => s.i < text.length && !s.done,
+        next: s => {
+            const st64: u64 = s.st
+            const cls64: u64 = bc[text[s.i]]
+            const next_st = trans[st64 * stride + cls64]
+
+            if (next_st == dead_state) {
+                s.steps = s.i - start + 1
+                s.done = true
+            } else {
+                s.st = next_st
+
+                if (acc[next_st]) {
+                    s.last_accept = s.i + 1
+                }
+
+                s.i += 1
+            }
+        }
+    })
+
+    const steps = res.done ? res.steps : text.length - start
+
+    return {
+        end: res.last_accept,
+        steps
+    }
+}

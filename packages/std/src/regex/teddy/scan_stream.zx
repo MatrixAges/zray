@@ -1,0 +1,351 @@
+import integer from "std:integer"
+
+import type { LiteralPiece, SetMatch, StreamState, Teddy8 } from "../model"
+
+export type Input = {
+    teddy: Teddy8,
+    state: StreamState,
+    chunk: u8[]
+}
+
+export type Output = {
+    matches: SetMatch[],
+    next_tail: u32[],
+    next_tail_len: u64,
+    next_tail_word: u64
+}
+
+export default function scanStreamBoundary(in: Input): Output {
+    const teddy = in.teddy
+    const chunk = in.chunk
+    const base_offset = in.state.offset
+    const init_matches: SetMatch[] = []
+    const empty_u32: u32[] = []
+    const max_keep: u64 = teddy.max_len > 1 ? teddy.max_len - 1 : 0
+    const keep_cap: u64 = max_keep < 63 ? max_keep : 63
+    const is_packed = keep_cap <= 8
+    const raw_tail = in.state.curr_states
+    const tail_word = in.state.mask128_lo
+
+    const tail_len: u64 = match is_packed {
+        true => in.state.mask64 < 8 ? in.state.mask64 : 8,
+        _ => raw_tail.length < 63 ? raw_tail.length : 63
+    }
+
+    const tail = { packed: is_packed, word: tail_word, raw: raw_tail }
+    const has_boundary = tail_len.isNotZero && chunk.isNotEmpty
+
+    const boundary: SetMatch[] = match has_boundary {
+        true => collectBoundary(teddy, tail, {
+            chunk,
+            tail_len,
+            base_offset,
+            matches: init_matches
+        }),
+        _ => init_matches
+    }
+
+    const avail = tail_len + chunk.length
+    const keep = keep_cap < avail ? keep_cap : avail
+
+    if (keep.isZero) {
+        return {
+            matches: boundary,
+            next_tail: empty_u32,
+            next_tail_len: 0,
+            next_tail_word: 0
+        }
+    }
+
+    if (is_packed) {
+        return buildPackedTail(boundary, tail, { chunk, tail_len, keep })
+    }
+
+    return buildRawTail(boundary, tail, { chunk, tail_len, keep })
+}
+
+function buildPackedTail(
+    boundary: SetMatch[],
+    tail: { packed: bool, word: u64, raw: u32[] },
+    next: { chunk: u8[], tail_len: u64, keep: u64 }
+): Output {
+    const chunk = next.chunk
+    const keep = next.keep
+    const empty_u32: u32[] = []
+    const zero64: u64 = 0
+
+    if (chunk.length >= keep) {
+        const src_start = chunk.length - keep
+
+        const next_word = loop({ i: 0, word: zero64 }, {
+            while: s => s.i < keep,
+            next: s => {
+                const b: u64 = chunk[src_start + s.i]
+
+                s.word = s.word | (b << (s.i * 8))
+                s.i += 1
+            },
+            return: s => s.word
+        })
+
+        return {
+            matches: boundary,
+            next_tail: empty_u32,
+            next_tail_len: keep,
+            next_tail_word: next_word
+        }
+    }
+
+    if (chunk.isEmpty) {
+        return {
+            matches: boundary,
+            next_tail: empty_u32,
+            next_tail_len: next.tail_len,
+            next_tail_word: tail.word
+        }
+    }
+
+    const from_tail = keep - chunk.length
+    const tail_src = next.tail_len - from_tail
+    const one64: u64 = 1
+    const keep_mask = (one64 << (from_tail * 8)) - 1
+    const base_word = (tail.word >> (tail_src * 8)) & keep_mask
+
+    const next_word = loop({ i: 0, word: base_word }, {
+        while: s => s.i < chunk.length,
+        next: s => {
+            const b: u64 = chunk[s.i]
+
+            s.word = s.word | (b << ((from_tail + s.i) * 8))
+            s.i += 1
+        },
+        return: s => s.word
+    })
+
+    return {
+        matches: boundary,
+        next_tail: empty_u32,
+        next_tail_len: keep,
+        next_tail_word: next_word
+    }
+}
+
+function buildRawTail(
+    boundary: SetMatch[],
+    tail: { packed: bool, word: u64, raw: u32[] },
+    next: { chunk: u8[], tail_len: u64, keep: u64 }
+): Output {
+    const chunk = next.chunk
+    const keep = next.keep
+    const raw_tail = tail.raw
+    const zero32: u32 = 0
+    const next_tail: u32[] = Array.filled(keep, zero32)
+
+    if (chunk.length >= keep) {
+        const src_start = chunk.length - keep
+
+        const filled = loop({ i: 0, out: next_tail }, {
+            while: s => s.i < keep,
+            next: s => {
+                s.out[s.i] = chunk[src_start + s.i]
+                s.i += 1
+            },
+            return: s => s.out
+        })
+
+        return {
+            matches: boundary,
+            next_tail: filled,
+            next_tail_len: 0,
+            next_tail_word: 0
+        }
+    }
+
+    const from_tail = keep - chunk.length
+    const tail_src = next.tail_len - from_tail
+
+    const with_tail = loop({ i: 0, out: next_tail }, {
+        while: s => s.i < from_tail,
+        next: s => {
+            s.out[s.i] = raw_tail[tail_src + s.i]
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const with_chunk = loop({ i: 0, out: with_tail }, {
+        while: s => s.i < chunk.length,
+        next: s => {
+            s.out[from_tail + s.i] = chunk[s.i]
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return {
+        matches: boundary,
+        next_tail: with_chunk,
+        next_tail_len: 0,
+        next_tail_word: 0
+    }
+}
+
+function collectBoundary(
+    teddy: Teddy8,
+    tail: { packed: bool, word: u64, raw: u32[] },
+    scan: {
+        chunk: u8[],
+        tail_len: u64,
+        base_offset: u64,
+        matches: SetMatch[]
+    }
+): SetMatch[] {
+    const patterns = teddy.patterns
+    const any_ci = teddy.any_ci
+    const lo0 = teddy.lo0
+    const hi0 = teddy.hi0
+    const one8: u8 = 1
+    const chunk = scan.chunk
+    const chunk_len = chunk.length
+    const tail_len = scan.tail_len
+    const base_offset = scan.base_offset
+
+    return loop({ t: 0, out: scan.matches }, {
+        while: s => s.t < tail_len,
+        next: s => {
+            const rem_tail = tail_len - s.t
+            const b0 = tailByteAt(tail, s.t)
+            const bmask = lo0[b0 & 15] & hi0[b0 >> 4]
+
+            if (bmask.isNotZero) {
+                s.out = loop({ pid: 0, out: s.out }, {
+                    while: w => w.pid < patterns.length,
+                    next: w => {
+                        const bucket_bit = one8 << integer.narrowByte(w.pid & 7)
+
+                        if ((bmask & bucket_bit).isNotZero) {
+                            const piece = patterns[w.pid]
+                            const plen = piece.bytes.length
+
+                            if (
+                                plen > rem_tail && plen <= rem_tail + chunk_len
+                            ) {
+                                const ci = any_ci && piece.case_insensitive
+
+                                if (byteMatches(b0, piece.bytes[0], ci)) {
+                                    const chunk_need = plen - rem_tail
+
+                                    const ok_tail = matchTailSlice(tail, piece, {
+                                        start: s.t,
+                                        rem_tail,
+                                        ci
+                                    })
+
+                                    if (
+                                        ok_tail &&
+                                            matchChunkSlice(chunk, piece, {
+                                                chunk_need,
+                                                rem_tail,
+                                                ci
+                                            })
+                                    ) {
+                                        w.out = w.out.push({
+                                            pattern_id: integer.narrow(w.pid),
+                                            end: base_offset + chunk_need
+                                        }).value
+                                    }
+                                }
+                            }
+                        }
+
+                        w.pid += 1
+                    },
+                    return: w => w.out
+                })
+            }
+
+            s.t += 1
+        },
+        return: s => s.out
+    })
+}
+
+function matchTailSlice(
+    tail: { packed: bool, word: u64, raw: u32[] },
+    piece: LiteralPiece,
+    slice: { start: u64, rem_tail: u64, ci: bool }
+): bool {
+    const rem_tail = slice.rem_tail
+
+    if (rem_tail <= 1) {
+        return true
+    }
+
+    const tail_start = slice.start
+    const pbytes = piece.bytes
+    const ci = slice.ci
+
+    return loop({ i: 1, ok: true }, {
+        while: s => s.i < rem_tail && s.ok,
+        next: s => {
+            const ca = tailByteAt(tail, tail_start + s.i)
+
+            if (!byteMatches(ca, pbytes[s.i], ci)) {
+                s.ok = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function tailByteAt(
+    tail: { packed: bool, word: u64, raw: u32[] },
+    idx: u64
+): u8 {
+    if (tail.packed) {
+        return integer.narrowByte((tail.word >> (idx * 8)) & 255)
+    }
+
+    return integer.narrowByte(tail.raw[idx])
+}
+
+function matchChunkSlice(
+    chunk: u8[],
+    piece: LiteralPiece,
+    slice: { chunk_need: u64, rem_tail: u64, ci: bool }
+): bool {
+    const chunk_need = slice.chunk_need
+    const rem_tail = slice.rem_tail
+    const pbytes = piece.bytes
+    const ci = slice.ci
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.i < chunk_need && s.ok,
+        next: s => {
+            if (!byteMatches(chunk[s.i], pbytes[rem_tail + s.i], ci)) {
+                s.ok = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function byteMatches(ca: u8, cb: u8, ci: bool): bool {
+    if (ca == cb) {
+        return true
+    }
+
+    if (!ci) {
+        return false
+    }
+
+    const is_lower = cb >= 'a' && cb <= 'z'
+    const is_upper = cb >= 'A' && cb <= 'Z'
+    const is_alpha = is_lower || is_upper
+
+    return is_alpha && (ca | 32) == (cb | 32)
+}

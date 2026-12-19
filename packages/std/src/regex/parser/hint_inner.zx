@@ -1,0 +1,298 @@
+import { ast_concat, ast_empty, hint_inner_literal, unbounded } from "../const"
+import nodeAsAtomChar from "./node_atom_char"
+import nodeLenBounds from "./node_len_bounds"
+
+import type { CharClass, LiteralPiece, ParsedAst, PrefilterHint } from "../model"
+import type { AtomChar } from "./parser_model"
+
+export type Input = ParsedAst
+
+export type Output = PrefilterHint?
+
+export default function extractInnerLiteral(in: Input): Output {
+    if (in.node_kind[in.root] != ast_concat) {
+        return null
+    }
+
+    const flat = flattenConcat(in, in.root)
+    const empty_atoms: AtomChar[] = []
+    const zero32: u32 = 0
+
+    const scan = loop({
+        i: 0,
+        all_atoms: empty_atoms,
+        prefix_min: 0,
+        prefix_max: 0,
+        has_best: false,
+        best_len: 0,
+        best_rarity: zero32,
+        best_min_prefix: 0,
+        best_max_prefix: 0,
+        best_ci: false,
+        best_start: 0
+    }, {
+        while: w => w.i < flat.length,
+        next: w => {
+            const nid = flat[w.i]
+            const ac0 = nodeAsAtomChar({ ast: in, nid })
+
+            if (ac0.isNotNull) {
+                const run_min = w.prefix_min
+                const run_max = w.prefix_max
+                const run_start = w.all_atoms.length
+
+                const run = loop({
+                    idx: w.i,
+                    atoms: w.all_atoms,
+                    pmin: w.prefix_min,
+                    pmax: w.prefix_max,
+                    seen_ci: false,
+                    seen_cs: false,
+                    done: false
+                }, {
+                    while: r => !r.done && r.idx < flat.length,
+                    next: r => {
+                        const ac = nodeAsAtomChar({ ast: in, nid: flat[r.idx] })
+
+                        if (ac.isNull) {
+                            r.done = true
+                        } else if (ac.is_ci_pair && r.seen_cs) {
+                            r.done = true
+                        } else {
+                            const cs_after_ci = ac.is_alpha && !ac.is_ci_pair && r.seen_ci
+
+                            if (cs_after_ci) {
+                                r.done = true
+                            } else {
+                                if (ac.is_ci_pair) {
+                                    r.seen_ci = true
+                                }
+
+                                if (ac.is_alpha && !ac.is_ci_pair) {
+                                    r.seen_cs = true
+                                }
+
+                                r.atoms = r.atoms.push(ac).value
+                                r.pmin = addBounds(r.pmin, 1)
+                                r.pmax = addBounds(r.pmax, 1)
+                                r.idx += 1
+                            }
+                        }
+                    }
+                })
+
+                w.all_atoms = run.atoms
+                w.prefix_min = run.pmin
+                w.prefix_max = run.pmax
+                w.i = run.idx
+
+                const run_len = w.all_atoms.length - run_start
+                const ci = run.seen_ci && !run.seen_cs
+                const rarity = runRarityScore({
+                    atoms: w.all_atoms,
+                    start: run_start,
+                    len: run_len,
+                    ci
+                })
+                const better = isBetterCandidate({
+                    has_best: w.has_best,
+                    best_len: w.best_len,
+                    best_rarity: w.best_rarity,
+                    best_ci: w.best_ci,
+                    run_len,
+                    rarity,
+                    ci
+                })
+
+                if (better && run_len.isPositive) {
+                    w.has_best = true
+                    w.best_len = run_len
+                    w.best_rarity = rarity
+                    w.best_min_prefix = run_min
+                    w.best_max_prefix = run_max
+                    w.best_ci = ci
+                    w.best_start = run_start
+                }
+            } else {
+                const b = nodeLenBounds({ ast: in, root_id: nid })
+
+                w.prefix_min = addBounds(w.prefix_min, b.min)
+                w.prefix_max = addBounds(w.prefix_max, b.max)
+                w.i += 1
+            }
+        }
+    })
+
+    if (!scan.has_best) {
+        return null
+    }
+
+    const init_buf: u8[] = Array.withCapacity(scan.best_len)
+
+    const buf = loop({ idx: 0, out: init_buf }, {
+        while: w => w.idx < scan.best_len,
+        next: w => {
+            w.out =
+                w.out.appendAssumeCapacity(scan.all_atoms[scan.best_start + w.idx].byte)
+            w.idx += 1
+        },
+        return: w => w.out
+    })
+
+    const empty_cc: CharClass = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0
+    }
+
+    const empty_multi: LiteralPiece[] = []
+
+    return {
+        kind: hint_inner_literal,
+        literal: { bytes: buf, case_insensitive: scan.best_ci },
+        min_prefix: scan.best_min_prefix,
+        max_prefix: scan.best_max_prefix,
+        start_class: empty_cc,
+        multi_items: empty_multi,
+        all_exact: false
+    }
+}
+
+function isBetterCandidate(req: {
+    has_best: bool,
+    best_len: u64,
+    best_rarity: u32,
+    best_ci: bool,
+    run_len: u64,
+    rarity: u32,
+    ci: bool
+}): bool {
+    if (!req.has_best) {
+        return true
+    }
+
+    if (req.run_len != req.best_len) {
+        return req.run_len > req.best_len
+    }
+
+    if (req.rarity != req.best_rarity) {
+        return req.rarity > req.best_rarity
+    }
+
+    return !req.ci && req.best_ci
+}
+
+function flattenConcat(ast: ParsedAst, root_id: u32): u32[] {
+    const empty_u32: u32[] = []
+    const init_stack: u32[] = [root_id]
+
+    return loop({ stack: init_stack, out: empty_u32 }, {
+        while: s => s.stack.isNotEmpty,
+        next: s => {
+            const nid = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop().value
+
+            const kind = ast.node_kind[nid]
+
+            if (kind == ast_empty) {
+                s.out = s.out
+            } else if (kind == ast_concat) {
+                const start = ast.node_a[nid]
+                const len = ast.node_b[nid]
+
+                s.stack = loop({ rem: len, st: s.stack }, {
+                    while: w => w.rem.isPositive,
+                    next: w => {
+                        w.rem -= 1
+                        w.st = w.st.push(ast.children[start + w.rem]).value
+                    },
+                    return: w => w.st
+                })
+            } else {
+                s.out = s.out.push(nid).value
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function addBounds(a: u64, b: u64): u64 {
+    const unb: u64 = unbounded
+
+    if (a >= unb || b >= unb) {
+        return unb
+    }
+
+    const sum = a + b
+
+    return sum >= unb ? unb : sum
+}
+
+function runRarityScore(req: {
+    atoms: AtomChar[],
+    start: u64,
+    len: u64,
+    ci: bool
+}): u32 {
+    const zero32: u32 = 0
+
+    return loop({ idx: 0, score: zero32 }, {
+        while: w => w.idx < req.len,
+        next: w => {
+            const a = req.atoms[req.start + w.idx]
+
+            if (req.ci && a.is_alpha) {
+                w.score += 1
+            } else {
+                w.score += byteRarityScore(a.byte)
+            }
+
+            w.idx += 1
+        },
+        return: w => w.score
+    })
+}
+
+function byteRarityScore(b: u8): u32 {
+    if (b >= 'a' && b <= 'z') {
+        return 1
+    }
+
+    if (b >= 'A' && b <= 'Z') {
+        return 2
+    }
+
+    if (b >= '0' && b <= '9') {
+        return 3
+    }
+
+    const is_ws = b == ' ' || b == '\t'
+    const is_nl = b == '\n' || b == '\r'
+
+    if (is_ws || is_nl) {
+        return 2
+    }
+
+    return isRarePunct(b) ? 10 : 6
+}
+
+function isRarePunct(b: u8): bool {
+    const p1 = b == '@' || b == '$'
+    const p2 = b == '#' || b == '%'
+    const p3 = b == '&' || b == '*'
+    const p4 = b == '!' || b == '?'
+    const p5 = b == '=' || b == '+'
+    const p6 = b == '~' || b == '^'
+    const p7 = b == '\\' || b == '|'
+    const p8 = b == '<' || b == '>'
+    const g1 = p1 || p2
+    const g2 = p3 || p4
+    const g3 = p5 || p6
+    const g4 = p7 || p8
+    const h1 = g1 || g2
+    const h2 = g3 || g4
+
+    return h1 || h2
+}

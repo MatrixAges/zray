@@ -1,0 +1,134 @@
+<Module>
+    <Args
+        in={{
+            mode: string,
+            pattern: u8[],
+            patterns: u8[][],
+            text: u8[],
+            flags_mask: u8
+        }}
+        out={{
+            matched: bool,
+            count: u64,
+            first_start: u64,
+            first_end: u64
+        }}
+    />
+
+    <Switch on={$in.mode}>
+        <Case value="single_pipeline">
+            <Call fn="decode_flags" in={$in.flags_mask} />
+
+            <Call
+                fn="run.compile"
+                in={{ pattern: $in.pattern, flags: $ctx.decode_flags }}
+            />
+
+            <Parallel>
+                <Call
+                    fn="run.isMatch"
+                    in={{ regex: $ctx.compile, text: $in.text }}
+                />
+
+                <Call
+                    fn="run.countMatches"
+                    in={{ regex: $ctx.compile, text: $in.text }}
+                />
+
+                <Call
+                    fn="run.find"
+                    in={{ regex: $ctx.compile, text: $in.text }}
+                />
+            </Parallel>
+
+            <If on={$ctx.find.isNotNull}>
+                <Return
+                    value={{
+                        matched: $ctx.isMatch,
+                        count: $ctx.countMatches,
+                        first_start: $ctx.find.start,
+                        first_end: $ctx.find.end
+                    }}
+                />
+
+                <Else>
+                    <Return
+                        value={{
+                            matched: $ctx.isMatch,
+                            count: $ctx.countMatches,
+                            first_start: 0,
+                            first_end: 0
+                        }}
+                    />
+                </Else>
+            </If>
+        </Case>
+
+        <Case value="set_pipeline">
+            <Call fn="decode_flags" in={$in.flags_mask} />
+
+            <Call
+                fn="run.compileSet"
+                in={{ patterns: $in.patterns, flags: $ctx.decode_flags }}
+            />
+
+            <Parallel>
+                <Call
+                    fn="run.isMatchAny"
+                    in={{ set: $ctx.compileSet, text: $in.text }}
+                />
+
+                <Call
+                    fn="run.scanSet"
+                    in={{ set: $ctx.compileSet, text: $in.text }}
+                />
+            </Parallel>
+
+            <If on={$ctx.scanSet.isNotEmpty}>
+                <Return
+                    value={{
+                        matched: $ctx.isMatchAny,
+                        count: $ctx.scanSet.length,
+                        first_start: 0,
+                        first_end: $ctx.scanSet[0].end
+                    }}
+                />
+
+                <Else>
+                    <Return
+                        value={{
+                            matched: $ctx.isMatchAny,
+                            count: $ctx.scanSet.length,
+                            first_start: 0,
+                            first_end: 0
+                        }}
+                    />
+                </Else>
+            </If>
+        </Case>
+
+        <Default>
+            <Call
+                fn="run"
+                in={{
+                    op: $in.mode,
+                    pattern: $in.pattern,
+                    patterns: $in.patterns,
+                    text: $in.text,
+                    flags_mask: $in.flags_mask,
+                    start: 0,
+                    chunk_size: 0
+                }}
+            />
+
+            <Return
+                value={{
+                    matched: $ctx.run.matched,
+                    count: $ctx.run.count,
+                    first_start: $ctx.run.start,
+                    first_end: $ctx.run.end
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

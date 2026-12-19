@@ -1,0 +1,323 @@
+import { indexOfScalar } from "std:bytes/scan"
+
+import { anti_redos_budget, pf_inner_literal, pf_teddy, unbounded } from "../const"
+import { findTeddyFirst } from "../teddy"
+import anchoredFindEnd from "./anchored_find"
+import unanchoredFallbackFind from "./fallback_find"
+import findAt from "./find_at"
+import isMatch from "./is_match"
+import windowStart from "./window_start"
+
+import type { DenseDfa, Match, Prefilter } from "../model"
+
+export type Input = {
+    dfa: DenseDfa,
+    pf: Prefilter,
+    mode: u8,
+    text: u8[],
+    start: u64
+}
+
+export type Output = {
+    matched: bool,
+    match?: Match,
+    count: u64
+}
+
+export default function exec(in: Input): Output {
+    if (in.mode.isZero) {
+        const hit = isMatch({
+            dfa: in.dfa,
+            pf: in.pf,
+            text: in.text
+        })
+
+        return {
+            matched: hit,
+            match: null,
+            count: hit ? 1 : 0
+        }
+    }
+
+    if (in.mode == 1) {
+        const m = findAt({
+            dfa: in.dfa,
+            pf: in.pf,
+            text: in.text,
+            start: in.start
+        })
+
+        return {
+            matched: m.isNotNull,
+            match: m,
+            count: m.isNotNull ? 1 : 0
+        }
+    }
+
+    const dfa = in.dfa
+    const pf = in.pf
+    const text = in.text
+
+    const no_empty = dfa.anchored_accept.isNotEmpty && !dfa.anchored_accept[0]
+
+    const is_single_inner = pf.kind == pf_inner_literal &&
+        pf.literal.bytes.isSingle &&
+        !pf.literal.case_insensitive
+
+    if (no_empty && is_single_inner) {
+        const cnt = countMatchesInner(dfa, pf, { text, start: in.start })
+
+        return {
+            matched: cnt.isPositive,
+            match: null,
+            count: cnt
+        }
+    }
+
+    if (no_empty && pf.kind == pf_teddy) {
+        const cnt = countMatchesTeddy(dfa, pf, { text, start: in.start })
+
+        return {
+            matched: cnt.isPositive,
+            match: null,
+            count: cnt
+        }
+    }
+
+    const cnt = loop({
+        pos: in.start,
+        count: 0,
+        done: false
+    }, {
+        while: s => s.pos <= text.length && !s.done,
+        next: s => {
+            const m = findAt({
+                dfa,
+                pf,
+                text,
+                start: s.pos
+            })
+
+            if (m.isNull) {
+                s.done = true
+            } else {
+                s.count += 1
+                s.pos = m.end > m.start ? m.end : m.end + 1
+            }
+        },
+        return: s => s.count
+    })
+
+    return {
+        matched: cnt.isPositive,
+        match: null,
+        count: cnt
+    }
+}
+
+function countMatchesInner(
+    dfa: DenseDfa,
+    pf: Prefilter,
+    args: { text: u8[], start: u64 }
+): u64 {
+    const { text, start } = args
+
+    const ut = dfa.unanchored_trans
+    const bc = dfa.byte_class
+    const has_bc = bc.length >= 256
+    const has_reset = dfa.has_reset_bytes
+    const resets = dfa.reset_classes
+    const num_classes = dfa.num_classes
+    const anch_trans = dfa.anchored_trans
+    const anch_acc = dfa.anchored_accept
+    const single_b = pf.literal.bytes[0]
+    const min_p = pf.min_prefix
+    const max_p = pf.max_prefix
+
+    return loop({
+        pos: start,
+        count: 0,
+        failed: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const lit_pos = indexOfScalar({
+                haystack: text,
+                start: s.pos + min_p,
+                needle: single_b
+            })
+
+            if (lit_pos.isNull) {
+                s.done = true
+            } else {
+                const back = lit_pos >= max_p ? lit_pos - max_p : 0
+                const bounded = back > s.pos ? back : s.pos
+                const win_start = match {
+                    max_p != unbounded => bounded,
+                    !has_reset => s.pos,
+                    _ => windowStart({
+                        byte_class: bc,
+                        reset_classes: resets,
+                        text,
+                        floor: s.pos,
+                        lit_pos
+                    })
+                }
+
+                const max_cand = lit_pos >= min_p ? lit_pos - min_p : 0
+                const limit = max_cand + 1 < text.length ? max_cand + 1 : text.length
+
+                const win = loop({
+                    pos: win_start,
+                    failed: s.failed,
+                    matched: false,
+                    m_start: 0,
+                    m_end: 0,
+                    budget_hit: false,
+                    done: false
+                }, {
+                    while: ws => ws.pos < limit && !ws.done,
+                    next: ws => {
+                        const cand = match {
+                            has_bc => loop(ws.pos, {
+                                while: c => c < limit && ut[bc[text[c]]].isZero,
+                                next: c => {
+                                    c += 1
+                                }
+                            }),
+                            _ => ws.pos
+                        }
+
+                        if (cand >= limit) {
+                            ws.pos = cand
+                        } else {
+                            const anch = anchoredFindEnd({
+                                num_classes,
+                                trans: anch_trans,
+                                accept: anch_acc,
+                                byte_class: bc,
+                                text,
+                                start: cand
+                            })
+
+                            if (anch.end.isNotNull) {
+                                ws.matched = true
+                                ws.m_start = cand
+                                ws.m_end = anch.end
+                                ws.done = true
+                            } else {
+                                const next_failed = ws.failed + anch.steps
+
+                                ws.pos = cand + 1
+                                ws.failed = next_failed
+
+                                if (next_failed > anti_redos_budget) {
+                                    ws.budget_hit = true
+                                    ws.done = true
+                                }
+                            }
+                        }
+                    }
+                })
+
+                if (win.matched) {
+                    s.count += 1
+                    s.pos = win.m_end > win.m_start ? win.m_end : win.m_end + 1
+                    s.failed = 0
+                } else if (win.budget_hit) {
+                    const fb = unanchoredFallbackFind({
+                        dfa,
+                        text,
+                        start: win.pos
+                    })
+
+                    if (fb.isNull) {
+                        s.done = true
+                    } else {
+                        s.count += 1
+                        s.pos = fb.end > fb.start ? fb.end : fb.end + 1
+                        s.failed = 0
+                    }
+                } else {
+                    const next_min = lit_pos + 1
+
+                    s.failed = win.failed
+                    s.pos = win.pos > next_min ? win.pos : next_min
+                }
+            }
+        },
+        return: s => s.count
+    })
+}
+
+function countMatchesTeddy(
+    dfa: DenseDfa,
+    pf: Prefilter,
+    args: { text: u8[], start: u64 }
+): u64 {
+    const { text, start } = args
+
+    if (start > text.length) {
+        return 0
+    }
+
+    const num_classes = dfa.num_classes
+    const trans = dfa.anchored_trans
+    const accept = dfa.anchored_accept
+    const byte_class = dfa.byte_class
+    const teddy = pf.teddy
+
+    return loop({
+        pos: start,
+        failed: 0,
+        count: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const cand = findTeddyFirst({ teddy, haystack: text, start: s.pos })
+
+            if (cand.isNull) {
+                s.done = true
+            } else {
+                const anch = anchoredFindEnd({
+                    num_classes,
+                    trans,
+                    accept,
+                    byte_class,
+                    text,
+                    start: cand
+                })
+
+                if (anch.end.isNotNull) {
+                    s.count += 1
+                    s.pos = anch.end > cand ? anch.end : anch.end + 1
+                    s.failed = 0
+                } else {
+                    const next_failed = s.failed + anch.steps
+
+                    if (next_failed > anti_redos_budget) {
+                        const fb = unanchoredFallbackFind({
+                            dfa,
+                            text,
+                            start: cand + 1
+                        })
+
+                        if (fb.isNotNull) {
+                            s.count += 1
+                            s.pos = fb.end > fb.start ? fb.end : fb.end + 1
+                            s.failed = 0
+                        } else {
+                            s.done = true
+                        }
+                    } else {
+                        s.pos = cand + 1
+                        s.failed = next_failed
+                    }
+                }
+            }
+        },
+        return: s => s.count
+    })
+}

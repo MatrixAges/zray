@@ -1,0 +1,67 @@
+export type Input = {
+    mode: string,
+    single_count: u64,
+    single_all_len: u64,
+    first_start: u64,
+    first_end: u64,
+    set_is_teddy: bool,
+    set_count: u64,
+    stream_count: u64,
+    redos_matched: bool,
+    redos_hit: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.mode == "single") {
+        if (!checkSingle(in)) {
+            throw error.SingleRegexMismatch
+        }
+
+        return true
+    }
+
+    if (in.mode == "set") {
+        if (!checkSet(in)) {
+            throw error.SetStreamMismatch
+        }
+
+        return true
+    }
+
+    if (in.mode == "redos") {
+        if (!checkRedos(in)) {
+            throw error.RedosMismatch
+        }
+
+        return true
+    }
+
+    if (in.mode == "all") {
+        const all_ok = checkSingle(in) && checkSet(in) && checkRedos(in)
+
+        if (!all_ok) {
+            throw error.RegexE2eFailed
+        }
+
+        return true
+    }
+
+    throw error.InvalidAppMode
+}
+
+function checkSingle(req: Input): bool {
+    const counts_ok = req.single_count == 3 && req.single_all_len == 3
+    const bounds_ok = req.first_start == 3 && req.first_end == 6
+
+    return counts_ok && bounds_ok
+}
+
+function checkSet(req: Input): bool {
+    return req.set_is_teddy && req.set_count == 6 && req.stream_count == 6
+}
+
+function checkRedos(req: Input): bool {
+    return !req.redos_matched && req.redos_hit
+}

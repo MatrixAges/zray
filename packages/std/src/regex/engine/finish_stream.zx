@@ -1,0 +1,279 @@
+import {
+    anchor_end_line,
+    anchor_end_text,
+    anchor_not_word_boundary,
+    anchor_start_line,
+    anchor_start_text,
+    anchor_word_boundary,
+    nfa_anchor,
+    nfa_match,
+    nfa_split,
+    no_state
+} from "../const"
+import { EngineKind } from "../model"
+
+import type { Nfa, SetMatch, StreamFinishInput, StreamStep } from "../model"
+
+export type Input = StreamFinishInput
+
+export type Output = StreamStep
+
+export default function finishStream(in: Input): Output {
+    const empty: SetMatch[] = []
+
+    if (in.set.kind != EngineKind.ThompsonNfa || in.set.multi_nfa.isNull) {
+        return { state: in.state, matches: empty }
+    }
+
+    const mn = in.set.multi_nfa
+
+    if (!mn.has_anchors || mn.op_kind.isEmpty) {
+        return { state: in.state, matches: empty }
+    }
+
+    const n_states = mn.op_kind.length
+    const num_words = (n_states + 63) / 64
+    const zero64: u64 = 0
+    const zero32: u32 = 0
+    const one64: u64 = 1
+    const init_vis = Array.filled(num_words, zero64)
+    const init_stk = Array.filled(n_states, zero32)
+
+    const seeded = seedInitial({
+        mn,
+        visited: init_vis,
+        stack: init_stk,
+        started: in.state.started,
+        offset: in.state.offset,
+        curr_states: in.state.curr_states,
+        one64
+    })
+
+    const at_start = in.state.offset.isZero
+    const prev_b = in.state.prev_byte
+
+    const res = loop({
+        visited: seeded.visited,
+        stack: seeded.stack,
+        sp: seeded.sp,
+        emitted_mask: zero64,
+        matches: empty
+    }, {
+        while: s => s.sp.isNotZero,
+        next: s => {
+            s.sp -= 1
+
+            const st_id = s.stack[s.sp]
+            const kind = mn.op_kind[st_id]
+
+            if (kind == nfa_split) {
+                const a = mn.op_a[st_id]
+                const b = mn.op_b[st_id]
+
+                const p1 = pushIfUnvisited({
+                    target: a,
+                    n_states,
+                    visited: s.visited,
+                    stack: s.stack,
+                    sp: s.sp,
+                    one64
+                })
+
+                const p2 = pushIfUnvisited({
+                    target: b,
+                    n_states,
+                    visited: p1.visited,
+                    stack: p1.stack,
+                    sp: p1.sp,
+                    one64
+                })
+
+                s.visited = p2.visited
+                s.stack = p2.stack
+                s.sp = p2.sp
+            } else if (kind == nfa_anchor) {
+                const ok = evalAnchor(mn.op_a[st_id], at_start, prev_b)
+
+                if (ok) {
+                    const p = pushIfUnvisited({
+                        target: mn.next[st_id],
+                        n_states,
+                        visited: s.visited,
+                        stack: s.stack,
+                        sp: s.sp,
+                        one64
+                    })
+
+                    s.visited = p.visited
+                    s.stack = p.stack
+                    s.sp = p.sp
+                }
+            } else if (kind == nfa_match) {
+                const pat_id = mn.op_a[st_id]
+
+                if (pat_id < 64) {
+                    const pbit = one64 << pat_id
+
+                    if ((s.emitted_mask & pbit).isZero) {
+                        s.emitted_mask = s.emitted_mask | pbit
+                        s.matches = s.matches.push({
+                            pattern_id: pat_id,
+                            end: in.state.offset
+                        }).value
+                    }
+                } else {
+                    s.matches = s.matches.push({
+                        pattern_id: pat_id,
+                        end: in.state.offset
+                    }).value
+                }
+            }
+        },
+        return: s => s.matches
+    })
+
+    return {
+        state: in.state,
+        matches: res
+    }
+}
+
+function seedInitial(args: {
+    mn: Nfa,
+    visited: u64[],
+    stack: u32[],
+    started: bool,
+    offset: u64,
+    curr_states: u32[],
+    one64: u64
+}): { visited: u64[], stack: u32[], sp: u64 } {
+    const n_states = args.mn.op_kind.length
+
+    if (!args.started && args.offset.isZero) {
+        return pushIfUnvisited({
+            target: args.mn.start,
+            n_states,
+            visited: args.visited,
+            stack: args.stack,
+            sp: 0,
+            one64: args.one64
+        })
+    }
+
+    return loop({
+        i: 0,
+        visited: args.visited,
+        stack: args.stack,
+        sp: 0
+    }, {
+        while: s => s.i < args.curr_states.length,
+        next: s => {
+            const p = pushIfUnvisited({
+                target: args.curr_states[s.i],
+                n_states,
+                visited: s.visited,
+                stack: s.stack,
+                sp: s.sp,
+                one64: args.one64
+            })
+
+            s.visited = p.visited
+            s.stack = p.stack
+            s.sp = p.sp
+            s.i += 1
+        },
+        return: s => {
+            visited: s.visited,
+            stack: s.stack,
+            sp: s.sp
+        }
+    })
+}
+
+function pushIfUnvisited(args: {
+    target: u32,
+    n_states: u64,
+    visited: u64[],
+    stack: u32[],
+    sp: u64,
+    one64: u64
+}): { visited: u64[], stack: u32[], sp: u64 } {
+    const nxt = args.target
+
+    if (nxt == no_state || nxt >= args.n_states) {
+        return {
+            visited: args.visited,
+            stack: args.stack,
+            sp: args.sp
+        }
+    }
+
+    const w = nxt >> 6
+    const bit = args.one64 << (nxt & 63)
+
+    if ((args.visited[w] & bit).isNotZero || args.sp >= args.stack.length) {
+        return {
+            visited: args.visited,
+            stack: args.stack,
+            sp: args.sp
+        }
+    }
+
+    return loop({
+        visited: args.visited,
+        stack: args.stack,
+        sp: args.sp,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            s.visited[w] = s.visited[w] | bit
+            s.stack[s.sp] = nxt
+            s.sp += 1
+            s.done = true
+        },
+        return: s => {
+            visited: s.visited,
+            stack: s.stack,
+            sp: s.sp
+        }
+    })
+}
+
+function evalAnchor(raw_kind: u32, at_start: bool, prev_b: u8?): bool {
+    const ak = raw_kind.tryU8.orZero
+
+    if (ak == anchor_start_text) {
+        return at_start
+    }
+
+    if (ak == anchor_end_text || ak == anchor_end_line) {
+        return true
+    }
+
+    if (ak == anchor_start_line) {
+        return at_start || (prev_b.isNotNull && prev_b == '\n')
+    }
+
+    if (ak == anchor_word_boundary) {
+        return prev_b.isNotNull && isWordByte(prev_b)
+    }
+
+    if (ak == anchor_not_word_boundary) {
+        return prev_b.isNull || !isWordByte(prev_b)
+    }
+
+    return false
+}
+
+function isWordByte(b: u8): bool {
+    const is_digit = b >= '0' && b <= '9'
+    const is_upper = b >= 'A' && b <= 'Z'
+    const is_lower = b >= 'a' && b <= 'z'
+
+    if (is_digit || is_upper) {
+        return true
+    }
+
+    return is_lower || b == '_'
+}

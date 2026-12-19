@@ -1,0 +1,83 @@
+import integer from "std:integer"
+
+import { no_state } from "../const"
+
+export type Input = {
+    state_bits: u64[],
+    ht_buckets: u32[],
+    ht_cap: u64,
+    num_words: u64,
+    work_bits: u64[]
+}
+
+export type Output = {
+    slot: u64,
+    found_id: u32
+}
+
+export default function probeState(in: Input): Output {
+    const h = hashWords(in.work_bits, 0, in.num_words)
+    const mask = in.ht_cap - 1
+
+    return loop({
+        slot: h & mask,
+        found_id: no_state,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const cand = in.ht_buckets[s.slot]
+
+            if (cand == no_state) {
+                s.done = true
+            } else {
+                const same = wordsEqual({
+                    a: in.state_bits,
+                    a_off: cand * in.num_words,
+                    b: in.work_bits,
+                    len: in.num_words
+                })
+
+                if (same) {
+                    s.found_id = cand
+                    s.done = true
+                } else {
+                    s.slot = (s.slot + 1) & mask
+                }
+            }
+        },
+        return: s => { slot: s.slot, found_id: s.found_id }
+    })
+}
+
+function hashWords(words: u64[], offset: u64, len: u64): u64 {
+    const seed: u64 = 11400714819323198485
+
+    return loop({ i: 0, h: seed ^ len }, {
+        while: s => s.i < len,
+        next: s => {
+            s.h = integer.mix64(s.h ^ words[offset + s.i])
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}
+
+function wordsEqual(args: {
+    a: u64[],
+    a_off: u64,
+    b: u64[],
+    len: u64
+}): bool {
+    return loop({ i: 0, eq: true }, {
+        while: s => s.i < args.len && s.eq,
+        next: s => {
+            if (args.a[args.a_off + s.i] != args.b[s.i]) {
+                s.eq = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.eq
+    })
+}

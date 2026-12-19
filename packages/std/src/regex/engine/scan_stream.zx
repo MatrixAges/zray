@@ -1,0 +1,58 @@
+import { EngineKind } from "../model"
+import { thompsonScanSet } from "../nfa"
+import { exec128, exec64 } from "../shift_mask"
+import { execTeddy } from "../teddy"
+
+import type { StreamScanInput, StreamStep } from "../model"
+
+export type Input = StreamScanInput
+
+export type Output = StreamStep
+
+export default function scanStream(in: Input): Output {
+    const s = in.set
+
+    if (s.kind == EngineKind.Literal && s.teddy.isNotNull) {
+        return execTeddy({
+            teddy: s.teddy,
+            mode: 3,
+            state: in.state,
+            haystack: in.chunk,
+            start: 0
+        }).step
+    }
+
+    if (s.kind == EngineKind.LimEx64 && s.limex64.isNotNull) {
+        return exec64({
+            limex: s.limex64,
+            mode: 2,
+            state: in.state,
+            text: in.chunk,
+            start: 0
+        }).step
+    }
+
+    if (s.kind == EngineKind.LimEx128 && s.limex128.isNotNull) {
+        return exec128({
+            limex: s.limex128,
+            mode: 2,
+            state: in.state,
+            text: in.chunk,
+            start: 0
+        }).step
+    }
+
+    if (s.kind == EngineKind.ThompsonNfa && s.multi_nfa.isNotNull) {
+        return thompsonScanSet({
+            nfa: s.multi_nfa,
+            state: in.state,
+            chunk: in.chunk,
+            is_final: false
+        })
+    }
+
+    return {
+        state: in.state,
+        matches: []
+    }
+}

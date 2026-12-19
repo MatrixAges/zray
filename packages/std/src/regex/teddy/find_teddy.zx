@@ -1,0 +1,150 @@
+import matchBucket from "./match_piece"
+import scanFirstFp3 from "./scan_first_fp3"
+import scanFp1 from "./scan_fp1"
+import scanFp2 from "./scan_fp2"
+
+import type { SetMatch, Teddy8 } from "../model"
+import type { ScanCfg, ScanState } from "./scan_lane"
+
+export type Input = {
+    teddy: Teddy8,
+    haystack: u8[],
+    start: u64
+}
+
+export type Output = u64?
+
+export default function findTeddyFirst(in: Input): Output {
+    const teddy = in.teddy
+    const haystack = in.haystack
+    const start = in.start
+
+    if (start >= haystack.length || haystack.length - start < teddy.min_len) {
+        return null
+    }
+
+    if (teddy.fp_len >= 3) {
+        return scanFirstFp3({ teddy, haystack, start })
+    }
+
+    const empty_matches: SetMatch[] = []
+    const zero_vec: Vec<u8, 16> = Vec.splat(0)
+
+    const cfg: ScanCfg = {
+        teddy,
+        haystack,
+        start,
+        op_mode: 0,
+        base_offset: 0,
+        init_matches: empty_matches
+    }
+
+    const init: ScanState = {
+        pos: start,
+        stopped: false,
+        cand: null,
+        count: 0,
+        matches: empty_matches,
+        prev_m0: zero_vec,
+        prev_m1: zero_vec
+    }
+
+    const simd_res = match teddy.fp_len {
+        1 => scanFp1({ cfg, init }),
+        _ => scanFp2({ cfg, init })
+    }
+
+    if (simd_res.stopped) {
+        return simd_res.cand
+    }
+
+    return scanTailFirst({
+        teddy,
+        haystack,
+        start,
+        simd_pos: simd_res.pos,
+        empty_matches
+    })
+}
+
+function scanTailFirst(args: {
+    teddy: Teddy8,
+    haystack: u8[],
+    start: u64,
+    simd_pos: u64,
+    empty_matches: SetMatch[]
+}): u64? {
+    const teddy = args.teddy
+    const haystack = args.haystack
+    const start = args.start
+    const fp = teddy.fp_len
+    const fp_minus1: u64 = fp - 1
+    const tail_pos = args.simd_pos > start + fp_minus1 ? args.simd_pos - fp_minus1 : start
+    const min_len = teddy.min_len
+    const lo0 = teddy.lo0
+    const hi0 = teddy.hi0
+    const lo1 = teddy.lo1
+    const hi1 = teddy.hi1
+    const lo2 = teddy.lo2
+    const hi2 = teddy.hi2
+    const patterns = teddy.patterns
+    const bucket_starts = teddy.bucket_starts
+    const bucket_ids = teddy.bucket_ids
+    const empty_matches = args.empty_matches
+
+    const init_tail: {
+        pos: u64,
+        cand?: u64,
+        stopped: bool,
+        matches: SetMatch[]
+    } = {
+        pos: tail_pos,
+        cand: null,
+        stopped: false,
+        matches: empty_matches
+    }
+
+    return loop(init_tail, {
+        while: s => s.pos + min_len <= haystack.length && !s.stopped,
+        next: s => {
+            const b0 = haystack[s.pos]
+            const m0 = lo0[b0 & 15] & hi0[b0 >> 4]
+
+            const m1: u8 = match fp >= 2 {
+                true => lo1[haystack[s.pos + 1] & 15] & hi1[haystack[s.pos + 1] >> 4],
+                _ => 255
+            }
+
+            const m2: u8 = match fp >= 3 {
+                true => lo2[haystack[s.pos + 2] & 15] & hi2[haystack[s.pos + 2] >> 4],
+                _ => 255
+            }
+
+            const bmask = m0 & m1 & m2
+
+            if (bmask.isNotZero) {
+                const hit = matchBucket({
+                    patterns,
+                    bucket_starts,
+                    bucket_ids,
+                    haystack,
+                    cand_start: s.pos,
+                    bucket_mask: bmask,
+                    mode: 0,
+                    base_offset: 0,
+                    matches: s.matches
+                })
+
+                s.matches = hit.matches
+
+                if (hit.matched) {
+                    s.cand = s.pos
+                    s.stopped = true
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.cand
+    })
+}

@@ -150,7 +150,7 @@ flowchart TD
     - [x] `ST-8`（`std:csv` `simdcsv` 解析器）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（复用 `SJ-2` `pclmulqdq`/`pmull` 引号奇偶掩码与结构逗号索引），再按完整子系统通过 RX/ZX 实现高速 RFC 4180 CSV 读取
     - [x] `ST-9`（Roaring 三容器压缩位图）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++ `CRoaring`，再按完整子系统通过 RX/ZX 在 `packages/simd/src/bitset.zig` 与编译器数据流/干涉图分析接入 Array / Bitmap / Run 三容器结构与 NEON/AVX2 集合运算
     - [x] `ST-10`（`std:compress` `libdeflate` SIMD DEFLATE/Zlib/Gzip）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（SIMD 最长匹配查找与多路并行哈夫曼解码，或先期受控静态基准对比后确定纯 ZX 移植路径），再按完整子系统通过 RX/ZX 接入
-    - [ ] `ST-11`（`std:regex` Vectorscan 移位掩码 SIMD NFA/DFA 与防 ReDoS）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（基于 `tbl`/`pshufb` 的向量移位掩码多模式流式匹配），再按完整子系统通过 RX/ZX 接入，排在主体与第二批收口后独立推进
+    - [x] `ST-11`（`std:regex` Vectorscan 移位掩码 SIMD NFA/DFA 与防 ReDoS）：先以独立纯 Zig 基准验证吞吐持平上游 C/C++（基于 `tbl`/`pshufb` 的向量移位掩码多模式流式匹配），再按完整子系统通过 RX/ZX 接入，排在主体与第二批收口后独立推进
     - [ ] `ST-12`（`genz` 内建 `memcpy`/`memcmp` 尺寸分级向量化降级）：在 `genz` 对定长/可静态界定字节复制与比较按阈值自动展开为单指令向量移动或大块非临时流循环，排在主体与第二批收口后独立推进
 - [x] **ZX 常量表语言/排版能力补齐与 `std:float/codec` 查表去重压缩（`CT-1..3`；排期：紧随当前在途任务之后、先于剩余 `SH-0`..`SH-6`；与性能及删 Zig 任务分离，自举源码使用新语法前需晋升引导器）**
     - [x] `CT-1`（十六进制整数字面量 `0x...` 与顶层常量数组 `export const`）：扩展 ZX 词法/语法、常量求值（解除 `packages/compiler/src/zx/analysis/constants/closure.zx` 仅允许标量的限制）与类型检查，支持 `0x...` 十六进制整数字面量及模块级静态只读标量常量数组 `export const table: T[] = [...]`，在 `packages/genz` 复用静态只读常量区发射路径（零运行时分配/拷贝）并补齐正反例单测

@@ -1,0 +1,181 @@
+import { dead_state } from "../const"
+import anchoredFindEnd from "./anchored_find"
+
+import type { DenseDfa, Match } from "../model"
+
+export type Input = {
+    dfa: DenseDfa,
+    text: u8[],
+    start: u64
+}
+
+export type Output = Match?
+
+export default function unanchoredFallbackFind(in: Input): Output {
+    const first_end = unanchoredFindFirstEnd(in.dfa, in.text, in.start)
+
+    if (first_end.isNull) {
+        return null
+    }
+
+    if (in.dfa.has_rev) {
+        const s_rev = revFindStart({
+            dfa: in.dfa,
+            text: in.text,
+            min_bound: in.start,
+            end: first_end
+        })
+
+        if (s_rev.isNotNull) {
+            const anch = anchoredFindEnd({
+                num_classes: in.dfa.num_classes,
+                trans: in.dfa.anchored_trans,
+                accept: in.dfa.anchored_accept,
+                byte_class: in.dfa.byte_class,
+                text: in.text,
+                start: s_rev
+            })
+
+            const anch_end = anch.end
+
+            const real_end: u64 = match {
+                anch_end.isNotNull => anch_end,
+                _ => first_end
+            }
+
+            return {
+                start: s_rev,
+                end: real_end
+            }
+        }
+    }
+
+    return {
+        start: in.start,
+        end: first_end
+    }
+}
+
+function unanchoredFindFirstEnd(dfa: DenseDfa, text: u8[], start: u64): u64? {
+    const acc = dfa.unanchored_accept
+
+    if (acc[0]) {
+        return start
+    }
+
+    const stride = dfa.num_classes
+    const trans = dfa.unanchored_trans
+    const bc = dfa.byte_class
+    const init_st: u16 = 0
+    const none: u64? = null
+
+    const fast = loop({
+        st: init_st,
+        i: start,
+        found: none
+    }, {
+        while: s => s.i + 4 <= text.length && s.found.isNull,
+        next: s => {
+            const st0: u64 = s.st
+            const c0: u64 = bc[text[s.i]]
+            const s1 = trans[st0 * stride + c0]
+
+            if (acc[s1]) {
+                s.found = s.i + 1
+            } else {
+                const st1: u64 = s1
+                const c1: u64 = bc[text[s.i + 1]]
+                const s2 = trans[st1 * stride + c1]
+
+                if (acc[s2]) {
+                    s.found = s.i + 2
+                } else {
+                    const st2: u64 = s2
+                    const c2: u64 = bc[text[s.i + 2]]
+                    const s3 = trans[st2 * stride + c2]
+
+                    if (acc[s3]) {
+                        s.found = s.i + 3
+                    } else {
+                        const st3: u64 = s3
+                        const c3: u64 = bc[text[s.i + 3]]
+                        const s4 = trans[st3 * stride + c3]
+
+                        if (acc[s4]) {
+                            s.found = s.i + 4
+                        } else {
+                            s.st = s4
+                            s.i += 4
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    if (fast.found.isNotNull) {
+        return fast.found
+    }
+
+    return loop({
+        st: fast.st,
+        i: fast.i,
+        found: none
+    }, {
+        while: s => s.i < text.length && s.found.isNull,
+        next: s => {
+            const st0: u64 = s.st
+            const c0: u64 = bc[text[s.i]]
+            const next_st = trans[st0 * stride + c0]
+
+            if (acc[next_st]) {
+                s.found = s.i + 1
+            } else {
+                s.st = next_st
+                s.i += 1
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function revFindStart(args: {
+    dfa: DenseDfa,
+    text: u8[],
+    min_bound: u64,
+    end: u64
+}): u64? {
+    const stride = args.dfa.num_classes
+    const trans = args.dfa.rev_trans
+    const acc = args.dfa.rev_accept
+    const bc = args.dfa.byte_class
+    const init_best: u64? = acc[0] ? args.end : null
+    const init_st: u16 = 0
+
+    return loop({
+        st: init_st,
+        best_start: init_best,
+        i: args.end,
+        done: false
+    }, {
+        while: s => s.i > args.min_bound && !s.done,
+        next: s => {
+            s.i -= 1
+
+            const st64: u64 = s.st
+            const cls64: u64 = bc[args.text[s.i]]
+            const next_st = trans[st64 * stride + cls64]
+
+            if (next_st == dead_state) {
+                s.done = true
+            } else {
+                s.st = next_st
+
+                if (acc[next_st]) {
+                    s.best_start = s.i
+                }
+            }
+        },
+        return: s => s.best_start
+    })
+}

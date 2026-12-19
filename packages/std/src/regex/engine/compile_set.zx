@@ -1,0 +1,118 @@
+import { err_empty_pattern_set, hint_exact_literal } from "../const"
+import { EngineKind } from "../model"
+import { compileMulti } from "../nfa"
+import { extractHint, parse } from "../parser"
+import raise from "../raise"
+import { compile128, compile64 } from "../shift_mask"
+import { buildTeddy } from "../teddy"
+
+import type {
+    CompileSetInput,
+    CompiledRegexSet,
+    LiteralPiece,
+    ParsedAst
+} from "../model"
+
+export type Input = CompileSetInput
+
+export type Output = CompiledRegexSet
+
+export default function compileSet(in: Input): Output {
+    if (in.patterns.isEmpty) {
+        raise(err_empty_pattern_set)
+
+        return {
+            kind: EngineKind.ThompsonNfa,
+            teddy: null,
+            multi_nfa: null,
+            limex64: null,
+            limex128: null
+        }
+    }
+
+    const empty_asts: ParsedAst[] = []
+    const empty_pieces: LiteralPiece[] = []
+
+    const parsed = loop({
+        idx: 0,
+        asts: empty_asts,
+        pieces: empty_pieces,
+        all_exact: in.patterns.length <= 64
+    }, {
+        while: s => s.idx < in.patterns.length,
+        next: s => {
+            const ast = parse({
+                pattern: in.patterns[s.idx],
+                flags: in.flags
+            })
+
+            const hint = extractHint(ast)
+
+            s.asts = s.asts.push(ast).value
+
+            if (ast.has_anchors || hint.kind != hint_exact_literal) {
+                s.all_exact = false
+            } else {
+                const plen = hint.literal.bytes.length
+
+                if (plen.isZero || plen > 64) {
+                    s.all_exact = false
+                } else {
+                    s.pieces = s.pieces.push(hint.literal).value
+                }
+            }
+
+            s.idx += 1
+        }
+    })
+
+    if (parsed.all_exact && parsed.pieces.length <= 64) {
+        const td = buildTeddy(parsed.pieces)
+
+        if (td.isNotNull) {
+            return {
+                kind: EngineKind.Literal,
+                teddy: td,
+                multi_nfa: null,
+                limex64: null,
+                limex128: null
+            }
+        }
+    }
+
+    const multi_nfa = compileMulti(parsed.asts)
+
+    if (!multi_nfa.has_anchors) {
+        const l64 = compile64(multi_nfa)
+
+        if (l64.isNotNull) {
+            return {
+                kind: EngineKind.LimEx64,
+                teddy: null,
+                multi_nfa,
+                limex64: l64,
+                limex128: null
+            }
+        }
+
+        const l128 = compile128(multi_nfa)
+
+        if (l128.isNotNull) {
+            return {
+                kind: EngineKind.LimEx128,
+                teddy: null,
+                multi_nfa,
+                limex64: null,
+                limex128: l128
+            }
+        }
+    }
+
+    return {
+        kind: EngineKind.ThompsonNfa,
+        teddy: null,
+        multi_nfa,
+        limex64: null,
+        limex128: null
+    }
+}

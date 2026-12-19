@@ -1,0 +1,21 @@
+import type { StreamState } from "../model"
+
+export type Input = {}
+
+export type Output = StreamState
+
+export default function emptyStream(in: Input): Output {
+    const empty_u32: u32[] = []
+    const empty_u64: u64[] = []
+
+    return {
+        mask64: 0,
+        mask128_lo: 0,
+        mask128_hi: 0,
+        offset: 0,
+        prev_byte: null,
+        started: false,
+        curr_states: empty_u32,
+        bank_masks: empty_u64
+    }
+}

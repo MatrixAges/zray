@@ -1,0 +1,129 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
+
+import eqlIgnoreAsciiCase from "./eql_ignore_case"
+
+import type { LiteralPiece } from "../model"
+
+export type Input = {
+    patterns: LiteralPiece[],
+    bucket_starts: u32[],
+    bucket_ids: u32[],
+    haystack: u8[],
+    fp_len: u8,
+    c0: Vec<u8, 16>,
+    c1: Vec<u8, 16>,
+    c2: Vec<u8, 16>,
+    c3: Vec<u8, 16>,
+    block_pos: u64
+}
+
+export type Output = u64?
+
+export default function verifyFirstBlock(in: Input): Output {
+    const zero: Vec<u8, 16> = Vec.splat(0)
+
+    const mask64 = simd.boolMaskBulk64(
+        in.c0.ne(zero),
+        in.c1.ne(zero),
+        in.c2.ne(zero),
+        in.c3.ne(zero)
+    )
+
+    if (mask64.isZero) {
+        return null
+    }
+
+    const fp_minus1 = in.fp_len - 1
+    const block_pos = in.block_pos
+    const init_found: u64? = null
+
+    const bcfg = {
+        patterns: in.patterns,
+        bucket_starts: in.bucket_starts,
+        bucket_ids: in.bucket_ids,
+        haystack: in.haystack
+    }
+
+    return loop({ mask: mask64, found: init_found }, {
+        while: w => w.mask.isNotZero && w.found.isNull,
+        next: w => {
+            const bi = w.mask.trailingZeros
+            const lane = bi >> 4
+            const off = bi & 15
+
+            const bmask: u8 = match lane {
+                0 => in.c0[off],
+                1 => in.c1[off],
+                2 => in.c2[off],
+                _ => in.c3[off]
+            }
+
+            const cand_start = block_pos + bi - fp_minus1
+
+            if (anyBucketMatchesAt(bcfg, cand_start, bmask)) {
+                w.found = cand_start
+            }
+
+            w.mask = w.mask & (w.mask - 1)
+        },
+        return: w => w.found
+    })
+}
+
+function anyBucketMatchesAt(
+    cfg: {
+        patterns: LiteralPiece[],
+        bucket_starts: u32[],
+        bucket_ids: u32[],
+        haystack: u8[]
+    },
+    cand_start: u64,
+    bucket_mask: u8
+): bool {
+    const patterns = cfg.patterns
+    const bucket_starts = cfg.bucket_starts
+    const bucket_ids = cfg.bucket_ids
+    const haystack = cfg.haystack
+
+    return loop({ bm: bucket_mask, matched: false }, {
+        while: s => s.bm.isNotZero && !s.matched,
+        next: s => {
+            const b = s.bm.trailingZeros
+            const start_idx = bucket_starts[b]
+            const end_idx = bucket_starts[b + 1]
+
+            s.matched = loop({ k: start_idx, hit: false }, {
+                while: r => r.k < end_idx && !r.hit,
+                next: r => {
+                    const pat_id = bucket_ids[r.k]
+                    const piece = patterns[pat_id]
+
+                    if (pieceMatchesAt(piece, haystack, cand_start)) {
+                        r.hit = true
+                    }
+
+                    r.k += 1
+                },
+                return: r => r.hit
+            })
+
+            s.bm = s.bm & (s.bm - 1)
+        },
+        return: s => s.matched
+    })
+}
+
+function pieceMatchesAt(piece: LiteralPiece, haystack: u8[], start: u64): bool {
+    const len = piece.bytes.length
+
+    if (start + len > haystack.length) {
+        return false
+    }
+
+    if (!piece.case_insensitive) {
+        return bytes.startsWith(haystack, start, piece.bytes)
+    }
+
+    return eqlIgnoreAsciiCase({ haystack, start, needle: piece.bytes })
+}

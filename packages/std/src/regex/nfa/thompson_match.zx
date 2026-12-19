@@ -1,0 +1,60 @@
+import findAt from "./find_at"
+
+import type { Match, Nfa } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    text: u8[],
+    start: u64,
+    count_only: bool
+}
+
+export type Output = {
+    matched: bool,
+    first?: Match,
+    count: u64
+}
+
+export default function thompsonMatch(in: Input): Output {
+    if (!in.count_only) {
+        const m = findAt({ nfa: in.nfa, text: in.text, start: in.start })
+
+        return {
+            matched: m.isNotNull,
+            first: m,
+            count: m.isNotNull ? 1 : 0
+        }
+    }
+
+    const none_match: Match? = null
+
+    return loop({
+        pos: in.start,
+        count: 0,
+        first: none_match,
+        done: false
+    }, {
+        while: w => !w.done && w.pos <= in.text.length,
+        next: w => {
+            const m = findAt({ nfa: in.nfa, text: in.text, start: w.pos })
+
+            if (m.isNull) {
+                w.done = true
+            } else {
+                if (w.first.isNull) {
+                    w.first = m
+                }
+
+                w.count += 1
+                w.pos = m.end > w.pos ? m.end : w.pos + 1
+            }
+        },
+        return: w => {
+            return {
+                matched: w.count.isPositive,
+                first: w.first,
+                count: w.count
+            }
+        }
+    })
+}

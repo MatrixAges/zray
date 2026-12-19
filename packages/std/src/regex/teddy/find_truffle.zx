@@ -1,0 +1,104 @@
+import { contains } from "std:bytes/scan"
+import simd from "std:simd"
+
+import type { ByteSet } from "std:bytes/scan"
+
+export type Input = {
+    haystack: u8[],
+    start: u64,
+    set: ByteSet
+}
+
+export type Output = u64?
+
+export type TruffleConsts = {
+    lo_lut: Vec<u8, 16>,
+    hi_lut: Vec<u8, 16>,
+    bit_pos_lut: Vec<u8, 16>,
+    sixteen: Vec<u8, 16>,
+    mask7: Vec<u8, 16>,
+    zero: Vec<u8, 16>
+}
+
+export default function findTruffle(in: Input): Output {
+    const haystack = in.haystack
+    const s = in.start
+
+    if (s >= haystack.length) {
+        return null
+    }
+
+    const bit_pos_lut: Vec<u8, 16> = [
+        1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128
+    ]
+
+    const consts: TruffleConsts = {
+        lo_lut: in.set.lo_lut,
+        hi_lut: in.set.hi_lut,
+        bit_pos_lut,
+        sixteen: Vec.splat(16),
+        mask7: Vec.splat(7),
+        zero: Vec.splat(0)
+    }
+
+    const found: u64? = null
+
+    const blocks = loop({ pos: s, found }, {
+        while: st => haystack.length - st.pos >= 64 && st.found.isNull,
+        next: st => {
+            const h0 = truffleLane(simd.loadVec16(haystack, st.pos), consts)
+            const h1 = truffleLane(simd.loadVec16(haystack, st.pos + 16), consts)
+            const h2 = truffleLane(simd.loadVec16(haystack, st.pos + 32), consts)
+            const h3 = truffleLane(simd.loadVec16(haystack, st.pos + 48), consts)
+
+            if (((h0 | h1) | (h2 | h3)).reduceOr) {
+                const bits = simd.boolMaskBulk64(
+                    h0,
+                    h1,
+                    h2,
+                    h3
+                )
+
+                st.found = st.pos + bits.trailingZeros
+            }
+
+            st.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: st => haystack.length - st.pos >= 16 && st.found.isNull,
+        next: st => {
+            const hits = truffleLane(simd.loadVec16(haystack, st.pos), consts)
+
+            if (hits.reduceOr) {
+                st.found = st.pos + simd.boolMask16(hits).trailingZeros
+            }
+
+            st.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: st => st.pos < haystack.length && st.found.isNull,
+        next: st => {
+            if (contains({ set: in.set, byte: haystack[st.pos] })) {
+                st.found = st.pos
+            }
+
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+}
+
+function truffleLane(v: Vec<u8, 16>, c: TruffleConsts): Vec<bool, 16> {
+    const row = v >> 3
+
+    const group = simd.tableLookup16(c.lo_lut, row) |
+        simd.tableLookup16(c.hi_lut, row -% c.sixteen)
+
+    const bits = simd.tableLookup16(c.bit_pos_lut, v & c.mask7)
+
+    return (group & bits).ne(c.zero)
+}

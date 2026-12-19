@@ -1,0 +1,45 @@
+import {
+    err_empty_pattern_set,
+    err_invalid_escape,
+    err_invalid_quantifier,
+    err_none,
+    err_pattern_too_large,
+    err_unclosed_class,
+    err_unclosed_group
+} from "./const"
+
+export type Input = u8
+
+export type Output = void
+
+export default function raise(in: Input): Output {
+    if (in == err_none) {
+        return
+    }
+
+    if (in == err_unclosed_group) {
+        throw error.UnclosedGroup
+    }
+
+    if (in == err_unclosed_class) {
+        throw error.UnclosedClass
+    }
+
+    if (in == err_invalid_quantifier) {
+        throw error.InvalidQuantifier
+    }
+
+    if (in == err_invalid_escape) {
+        throw error.InvalidEscape
+    }
+
+    if (in == err_pattern_too_large) {
+        throw error.PatternTooLarge
+    }
+
+    if (in == err_empty_pattern_set) {
+        throw error.EmptyPatternSet
+    }
+
+    throw error.SyntaxError
+}

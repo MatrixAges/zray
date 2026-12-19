@@ -1,0 +1,38 @@
+import findAt from "./find_at"
+
+import type { Match, Nfa } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    text: u8[],
+    max_out: u64
+}
+
+export type Output = Match[]
+
+export default function thompsonFindAll(in: Input): Output {
+    if (in.max_out.isZero) {
+        return []
+    }
+
+    const empty_matches: Match[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_matches,
+        done: false
+    }, {
+        while: w => !w.done && w.pos <= in.text.length && w.out.length < in.max_out,
+        next: w => {
+            const m = findAt({ nfa: in.nfa, text: in.text, start: w.pos })
+
+            if (m.isNull) {
+                w.done = true
+            } else {
+                w.out = w.out.push(m).value
+                w.pos = m.end > w.pos ? m.end : w.pos + 1
+            }
+        },
+        return: w => w.out
+    })
+}

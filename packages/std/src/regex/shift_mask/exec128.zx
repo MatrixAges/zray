@@ -1,0 +1,313 @@
+import type { LimEx128, SetMatch, StreamState, StreamStep } from "../model"
+
+export type Input = {
+    limex: LimEx128,
+    mode: u8,
+    state: StreamState,
+    text: u8[],
+    start: u64
+}
+
+export type Output = {
+    matched: bool,
+    end?: u64,
+    steps: u64,
+    step: StreamStep
+}
+
+export default function exec128(in: Input): Output {
+    if (in.mode.isZero) {
+        return runIsMatch(in)
+    }
+
+    if (in.mode == 1) {
+        return runAnchoredEnd(in)
+    }
+
+    return runScan(in)
+}
+
+function stepByte128(args: {
+    limex: LimEx128,
+    lo: u64,
+    hi: u64,
+    byte: u8
+}): { lo: u64, hi: u64 } {
+    const limex = args.limex
+    const lo = args.lo
+    const hi = args.hi
+    const byte = args.byte
+    const s_lo = lo & limex.shift_lo
+    const s_hi = hi & limex.shift_hi
+    const base_lo = (s_lo << 1) | (lo & limex.self_lo) | limex.init_lo
+    const base_hi = ((s_hi << 1) | (s_lo >> 63)) | (hi & limex.self_hi) | limex.init_hi
+    const hit_extra = ((lo & limex.extra_src_lo) | (hi & limex.extra_src_hi)).isNotZero
+
+    if (limex.is_pure_shift || !hit_extra) {
+        return {
+            lo: base_lo & limex.reach_lo[byte],
+            hi: base_hi & limex.reach_hi[byte]
+        }
+    }
+
+    const one: u64 = 1
+
+    const succ = loop({ k: 0, acc_lo: base_lo, acc_hi: base_hi }, {
+        while: s => s.k < limex.extra_src_bit.length,
+        next: s => {
+            const bit = limex.extra_src_bit[s.k]
+
+            const active = match {
+                (bit >> 6).isZero => (lo & (one << bit)).isNotZero,
+                _ => (hi & (one << (bit - 64))).isNotZero
+            }
+
+            if (active) {
+                s.acc_lo = s.acc_lo | limex.extra_dst_lo[s.k]
+                s.acc_hi = s.acc_hi | limex.extra_dst_hi[s.k]
+            }
+
+            s.k += 1
+        }
+    })
+
+    return {
+        lo: succ.acc_lo & limex.reach_lo[byte],
+        hi: succ.acc_hi & limex.reach_hi[byte]
+    }
+}
+
+function runIsMatch(args: Input): Output {
+    const empty_matches: SetMatch[] = []
+    const no_step: StreamStep = { state: args.state, matches: empty_matches }
+
+    if (args.limex.nullable) {
+        return {
+            matched: true,
+            end: null,
+            steps: 0,
+            step: no_step
+        }
+    }
+
+    if (args.start >= args.text.length) {
+        return {
+            matched: false,
+            end: null,
+            steps: 0,
+            step: no_step
+        }
+    }
+
+    const zero64: u64 = 0
+
+    const res = loop({
+        i: args.start,
+        lo: zero64,
+        hi: zero64,
+        matched: false
+    }, {
+        while: s => s.i < args.text.length && !s.matched,
+        next: s => {
+            const nxt = stepByte128({
+                limex: args.limex,
+                lo: s.lo,
+                hi: s.hi,
+                byte: args.text[s.i]
+            })
+
+            s.lo = nxt.lo
+            s.hi = nxt.hi
+
+            if (
+                (
+                    (s.lo & args.limex.accept_lo) |
+                        (s.hi & args.limex.accept_hi)
+                ).isNotZero
+            ) {
+                s.matched = true
+            }
+
+            s.i += 1
+        }
+    })
+
+    return {
+        matched: res.matched,
+        end: null,
+        steps: res.i - args.start,
+        step: no_step
+    }
+}
+
+function runAnchoredEnd(args: Input): Output {
+    const empty_matches: SetMatch[] = []
+    const no_step: StreamStep = { state: args.state, matches: empty_matches }
+
+    if (args.start > args.text.length) {
+        return {
+            matched: false,
+            end: null,
+            steps: 0,
+            step: no_step
+        }
+    }
+
+    const init_lo = args.limex.init_lo
+    const init_hi = args.limex.init_hi
+
+    const init_hit =
+        ((init_lo & args.limex.accept_lo) | (init_hi & args.limex.accept_hi)).isNotZero
+
+    const init_end: u64? = init_hit ? args.start : null
+
+    const res = loop({
+        i: args.start,
+        lo: init_lo,
+        hi: init_hi,
+        last_accept: init_end
+    }, {
+        while: s => s.i < args.text.length && (s.lo | s.hi).isNotZero,
+        next: s => {
+            const nxt = stepByte128({
+                limex: args.limex,
+                lo: s.lo,
+                hi: s.hi,
+                byte: args.text[s.i]
+            })
+
+            s.lo = nxt.lo
+            s.hi = nxt.hi
+
+            if (
+                (
+                    (s.lo & args.limex.accept_lo) |
+                        (s.hi & args.limex.accept_hi)
+                ).isNotZero
+            ) {
+                s.last_accept = s.i + 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    return {
+        matched: res.last_accept.isNotNull,
+        end: res.last_accept,
+        steps: res.i - args.start,
+        step: no_step
+    }
+}
+
+function runScan(args: Input): Output {
+    const init_matches: SetMatch[] = []
+    const base_offset = args.state.offset
+
+    const start_matches = match args.state.started {
+        true => init_matches,
+        _ => emitInitMatches(args.limex.init_accept_patterns, base_offset, init_matches)
+    }
+
+    const scan = loop({
+        i: 0,
+        lo: args.state.mask128_lo,
+        hi: args.state.mask128_hi,
+        matches: start_matches
+    }, {
+        while: s => s.i < args.text.length,
+        next: s => {
+            const nxt = stepByte128({
+                limex: args.limex,
+                lo: s.lo,
+                hi: s.hi,
+                byte: args.text[s.i]
+            })
+
+            s.lo = nxt.lo
+            s.hi = nxt.hi
+            const hits_lo = s.lo & args.limex.accept_lo
+            const hits_hi = s.hi & args.limex.accept_hi
+            const end = base_offset + s.i + 1
+
+            if (hits_lo.isNotZero) {
+                s.matches = drainHits({
+                    accept_patterns: args.limex.accept_patterns,
+                    hits: hits_lo,
+                    base_bit: 0,
+                    end,
+                    matches: s.matches
+                })
+            }
+
+            if (hits_hi.isNotZero) {
+                s.matches = drainHits({
+                    accept_patterns: args.limex.accept_patterns,
+                    hits: hits_hi,
+                    base_bit: 64,
+                    end,
+                    matches: s.matches
+                })
+            }
+
+            s.i += 1
+        }
+    })
+
+    const next_state: StreamState = {
+        mask64: args.state.mask64,
+        mask128_lo: scan.lo,
+        mask128_hi: scan.hi,
+        offset: base_offset + args.text.length,
+        prev_byte: args.state.prev_byte,
+        started: true,
+        curr_states: args.state.curr_states,
+        bank_masks: args.state.bank_masks
+    }
+
+    return {
+        matched: scan.matches.isNotEmpty,
+        end: null,
+        steps: args.text.length,
+        step: { state: next_state, matches: scan.matches }
+    }
+}
+
+function emitInitMatches(
+    pats: u32[],
+    offset: u64,
+    matches: SetMatch[]
+): SetMatch[] {
+    return loop({ k: 0, out: matches }, {
+        while: s => s.k < pats.length,
+        next: s => {
+            s.out = s.out.push({ pattern_id: pats[s.k], end: offset }).value
+            s.k += 1
+        },
+        return: s => s.out
+    })
+}
+
+function drainHits(args: {
+    accept_patterns: u32[],
+    hits: u64,
+    base_bit: u64,
+    end: u64,
+    matches: SetMatch[]
+}): SetMatch[] {
+    return loop({ h: args.hits, out: args.matches }, {
+        while: s => s.h.isNotZero,
+        next: s => {
+            const bit = args.base_bit + s.h.trailingZeros
+
+            s.out = s.out.push(
+                {
+                    pattern_id: args.accept_patterns[bit],
+                    end: args.end
+                }
+            ).value
+            s.h = s.h & (s.h - 1)
+        },
+        return: s => s.out
+    })
+}

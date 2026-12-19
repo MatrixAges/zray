@@ -1,0 +1,315 @@
+import { contains } from "../char_class"
+import {
+    nfa_anchor,
+    nfa_byte,
+    nfa_class,
+    nfa_match,
+    nfa_split,
+    no_state
+} from "../const"
+import evalAnchor from "./anchor_eval"
+
+import type { Match, Nfa } from "../model"
+import type { Thread } from "./nfa_model"
+
+export type Input = {
+    nfa: Nfa,
+    text: u8[],
+    start: u64
+}
+
+export type Output = Match?
+
+export default function findAt(in: Input): Output {
+    const n = in.nfa.op_kind.length
+
+    if (in.start > in.text.length || n.isZero) {
+        return null
+    }
+
+    const zero32: u32 = 0
+    const one32: u32 = 1
+    const empty_threads: Thread[] = []
+    const none_match: Match? = null
+
+    return loop({
+        pos: in.start,
+        curr: empty_threads,
+        visited: Array.filled(n, zero32),
+        gen: one32,
+        best: none_match,
+        done: false
+    }, {
+        while: w => !w.done && w.pos <= in.text.length,
+        next: w => {
+            if (w.best.isNotNull && w.curr.isEmpty) {
+                w.done = true
+            } else {
+                if (w.gen == no_state) {
+                    w.visited = resetZero(w.visited)
+                    w.gen = one32
+                } else {
+                    w.gen += 1
+                }
+
+                const exp_curr = expandExisting({
+                    nfa: in.nfa,
+                    text: in.text,
+                    pos: w.pos,
+                    curr: w.curr,
+                    visited: w.visited,
+                    gen: w.gen,
+                    best: w.best
+                })
+
+                w.visited = exp_curr.visited
+
+                const expanded = maybeExpandStart({
+                    nfa: in.nfa,
+                    text: in.text,
+                    pos: w.pos,
+                    visited: w.visited,
+                    gen: w.gen,
+                    expanded: exp_curr.expanded,
+                    has_best: w.best.isNotNull
+                })
+
+                w.visited = expanded.visited
+
+                const stepped = stepExpanded({
+                    nfa: in.nfa,
+                    text: in.text,
+                    pos: w.pos,
+                    expanded: expanded.expanded,
+                    best: w.best
+                })
+
+                w.best = stepped.best
+
+                if (w.pos == in.text.length) {
+                    w.done = true
+                } else {
+                    w.curr = stepped.next
+                    w.pos += 1
+                }
+            }
+        },
+        return: w => w.best
+    })
+}
+
+function maybeExpandStart(req: {
+    nfa: Nfa,
+    text: u8[],
+    pos: u64,
+    visited: u32[],
+    gen: u32,
+    expanded: Thread[],
+    has_best: bool
+}): { expanded: Thread[], visited: u32[] } {
+    if (req.has_best) {
+        return { expanded: req.expanded, visited: req.visited }
+    }
+
+    return expandOne({
+        nfa: req.nfa,
+        text: req.text,
+        pos: req.pos,
+        init_state: req.nfa.start,
+        start_pos: req.pos,
+        visited: req.visited,
+        gen: req.gen,
+        expanded: req.expanded
+    })
+}
+
+function expandExisting(req: {
+    nfa: Nfa,
+    text: u8[],
+    pos: u64,
+    curr: Thread[],
+    visited: u32[],
+    gen: u32,
+    best: Match?
+}): { expanded: Thread[], visited: u32[] } {
+    const empty_threads: Thread[] = []
+
+    return loop({
+        idx: 0,
+        expanded: empty_threads,
+        visited: req.visited,
+        stop: false
+    }, {
+        while: w => !w.stop && w.idx < req.curr.length,
+        next: w => {
+            const t = req.curr[w.idx]
+
+            if (req.best.isNotNull && t.start > req.best.start) {
+                w.stop = true
+            } else {
+                const res = expandOne({
+                    nfa: req.nfa,
+                    text: req.text,
+                    pos: req.pos,
+                    init_state: t.state,
+                    start_pos: t.start,
+                    visited: w.visited,
+                    gen: req.gen,
+                    expanded: w.expanded
+                })
+
+                w.expanded = res.expanded
+                w.visited = res.visited
+                w.idx += 1
+            }
+        },
+        return: w => {
+            return { expanded: w.expanded, visited: w.visited }
+        }
+    })
+}
+
+function expandOne(req: {
+    nfa: Nfa,
+    text: u8[],
+    pos: u64,
+    init_state: u32,
+    start_pos: u64,
+    visited: u32[],
+    gen: u32,
+    expanded: Thread[]
+}): { expanded: Thread[], visited: u32[] } {
+    const n = req.nfa.op_kind.length
+    const prev_b: u8? = req.pos.isPositive ? req.text[req.pos - 1] : null
+    const next_b: u8? = req.pos < req.text.length ? req.text[req.pos] : null
+    const at_start = req.pos.isZero
+    const at_eof = req.pos == req.text.length
+
+    return loop({
+        dfs: [req.init_state],
+        visited: req.visited,
+        expanded: req.expanded
+    }, {
+        while: w => w.dfs.isNotEmpty,
+        next: w => {
+            const s = w.dfs[w.dfs.length - 1]
+
+            w.dfs = w.dfs.pop().value
+
+            const valid_s = s != no_state && s < n
+
+            if (valid_s && w.visited[s] != req.gen) {
+                w.visited[s] = req.gen
+
+                const kind = req.nfa.op_kind[s]
+
+                if (kind == nfa_split) {
+                    w.dfs = w.dfs.push(req.nfa.op_b[s]).value
+                    w.dfs = w.dfs.push(req.nfa.op_a[s]).value
+                } else if (kind == nfa_anchor) {
+                    const ok = evalAnchor({
+                        kind: req.nfa.op_a[s],
+                        at_start,
+                        at_eof,
+                        prev_b,
+                        next_b
+                    })
+
+                    if (ok) {
+                        w.dfs = w.dfs.push(req.nfa.next[s]).value
+                    }
+                } else {
+                    w.expanded = w.expanded.push(
+                        {
+                            state: s,
+                            start: req.start_pos
+                        }
+                    ).value
+                }
+            }
+        },
+        return: w => {
+            return { expanded: w.expanded, visited: w.visited }
+        }
+    })
+}
+
+function stepExpanded(req: {
+    nfa: Nfa,
+    text: u8[],
+    pos: u64,
+    expanded: Thread[],
+    best: Match?
+}): { next: Thread[], best: Match? } {
+    const empty_threads: Thread[] = []
+
+    return loop({
+        idx: 0,
+        next: empty_threads,
+        best: req.best,
+        stop: false
+    }, {
+        while: w => !w.stop && w.idx < req.expanded.length,
+        next: w => {
+            const t = req.expanded[w.idx]
+
+            if (w.best.isNotNull && t.start > w.best.start) {
+                w.stop = true
+            } else {
+                const kind = req.nfa.op_kind[t.state]
+
+                if (kind == nfa_match) {
+                    w.best = { start: t.start, end: req.pos }
+                    w.stop = true
+                } else if (kind == nfa_byte) {
+                    const nxt = req.nfa.next[t.state]
+                    const has_byte =
+                        req.pos < req.text.length &&
+                        req.text[req.pos] == req.nfa.op_a[t.state]
+
+                    if (has_byte && nxt != no_state) {
+                        w.next = w.next.push({ state: nxt, start: t.start }).value
+                    }
+
+                    w.idx += 1
+                } else if (kind == nfa_class) {
+                    const nxt = req.nfa.next[t.state]
+
+                    if (req.pos < req.text.length && nxt != no_state) {
+                        const cls = req.nfa.classes[req.nfa.op_a[t.state]]
+
+                        if (contains({
+                            cc: cls,
+                            byte: req.text[req.pos]
+                        })) {
+                            w.next = w.next.push(
+                                {
+                                    state: nxt,
+                                    start: t.start
+                                }
+                            ).value
+                        }
+                    }
+
+                    w.idx += 1
+                } else {
+                    w.idx += 1
+                }
+            }
+        },
+        return: w => {
+            return { next: w.next, best: w.best }
+        }
+    })
+}
+
+function resetZero(arr: u32[]): u32[] {
+    return loop({ i: 0, items: arr }, {
+        while: w => w.i < w.items.length,
+        next: w => {
+            w.items[w.i] = 0
+            w.i += 1
+        },
+        return: w => w.items
+    })
+}

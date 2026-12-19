@@ -1,0 +1,134 @@
+import { max_nfa_states } from "../const"
+import equivClasses from "./equiv_classes"
+import subset from "./subset"
+
+import type { DenseDfa, Nfa } from "../model"
+
+export type Input = {
+    fwd_nfa: Nfa,
+    rev_nfa?: Nfa
+}
+
+export type Output = DenseDfa?
+
+export default function compile(in: Input): Output {
+    const fwd = in.fwd_nfa
+
+    if (fwd.has_anchors || fwd.op_kind.length > max_nfa_states) {
+        return null
+    }
+
+    if (in.rev_nfa.isNotNull) {
+        if (in.rev_nfa.has_anchors || in.rev_nfa.op_kind.length > max_nfa_states) {
+            return null
+        }
+    }
+
+    const eq = equivClasses({
+        fwd_nfa: fwd,
+        rev_nfa: in.rev_nfa
+    })
+
+    const unanchored_tbl = subset({
+        nfa: fwd,
+        num_classes: eq.num_classes,
+        class_rep: eq.class_rep,
+        unanchored: true
+    })
+
+    if (unanchored_tbl.isNull) {
+        return null
+    }
+
+    const anchored_tbl = subset({
+        nfa: fwd,
+        num_classes: eq.num_classes,
+        class_rep: eq.class_rep,
+        unanchored: false
+    })
+
+    if (anchored_tbl.isNull) {
+        return null
+    }
+
+    const empty_trans: u16[] = []
+    const empty_acc: bool[] = []
+
+    const rev_tbl = match {
+        in.rev_nfa.isNotNull => subset({
+            nfa: in.rev_nfa,
+            num_classes: eq.num_classes,
+            class_rep: eq.class_rep,
+            unanchored: false
+        }),
+        _ => { trans: empty_trans, accept: empty_acc, num_states: 0 }
+    }
+
+    if (rev_tbl.isNull) {
+        return null
+    }
+
+    const rev_trans = in.rev_nfa.isNotNull ? rev_tbl.trans : empty_trans
+    const rev_accept = in.rev_nfa.isNotNull ? rev_tbl.accept : empty_acc
+    const has_rev = in.rev_nfa.isNotNull
+
+    const reset_classes = computeResetClasses(
+        unanchored_tbl.trans,
+        unanchored_tbl.accept,
+        eq.num_classes
+    )
+
+    const has_reset_bytes = reset_classes.some(b => b)
+
+    return {
+        byte_class: eq.byte_class,
+        num_classes: eq.num_classes,
+        unanchored_trans: unanchored_tbl.trans,
+        unanchored_accept: unanchored_tbl.accept,
+        anchored_trans: anchored_tbl.trans,
+        anchored_accept: anchored_tbl.accept,
+        rev_trans,
+        rev_accept,
+        has_rev,
+        reset_classes,
+        has_reset_bytes
+    }
+}
+
+function computeResetClasses(
+    trans: u16[],
+    accept: bool[],
+    num_classes: u64
+): bool[] {
+    const init = Array.filled(num_classes, false)
+
+    if (accept[0]) {
+        return init
+    }
+
+    const num_states = accept.length
+
+    return loop({ c: 0, rc: init }, {
+        while: s => s.c < num_classes,
+        next: s => {
+            const all_zero = loop({ st: 0, ok: true }, {
+                while: ps => ps.st < num_states && ps.ok,
+                next: ps => {
+                    if (trans[ps.st * num_classes + s.c].isNotZero) {
+                        ps.ok = false
+                    }
+
+                    ps.st += 1
+                },
+                return: ps => ps.ok
+            })
+
+            if (all_zero) {
+                s.rc[s.c] = true
+            }
+
+            s.c += 1
+        },
+        return: s => s.rc
+    })
+}

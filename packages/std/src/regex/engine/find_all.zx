@@ -1,0 +1,44 @@
+import { EngineKind } from "../model"
+import { thompsonFindAll } from "../nfa"
+import findAt from "./find_at"
+
+import type { Match, MatchInput } from "../model"
+
+export type Input = MatchInput
+
+export type Output = Match[]
+
+export default function findAll(in: Input): Output {
+    if (in.regex.kind == EngineKind.ThompsonNfa && in.regex.fwd_nfa.isNotNull) {
+        return thompsonFindAll({
+            nfa: in.regex.fwd_nfa,
+            text: in.text,
+            max_out: in.text.length + 1
+        })
+    }
+
+    const empty: Match[] = []
+
+    return loop({
+        pos: 0,
+        out: empty,
+        done: false
+    }, {
+        while: s => s.pos <= in.text.length && !s.done,
+        next: s => {
+            const m = findAt({
+                regex: in.regex,
+                text: in.text,
+                start: s.pos
+            })
+
+            if (m.isNull) {
+                s.done = true
+            } else {
+                s.out = s.out.push(m).value
+                s.pos = m.end > m.start ? m.end : m.end + 1
+            }
+        },
+        return: s => s.out
+    })
+}

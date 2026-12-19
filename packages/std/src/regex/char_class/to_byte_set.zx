@@ -1,0 +1,59 @@
+import integers from "std:integer"
+import simd from "std:simd"
+
+import type { ByteSet } from "std:bytes/scan"
+import type { CharClass } from "../model"
+
+export type Input = CharClass
+
+export type Output = ByteSet
+
+export default function toByteSet(in: Input): Output {
+    const one_u8: u8 = 1
+    const zero: u8 = 0
+    const lut: u8[] = Array.filled(32, zero)
+
+    const lo_built = loop({ buf: lut, pos: 0 }, {
+        while: s => s.pos < 128,
+        next: s => {
+            const word = s.pos < 64 ? in.w0 : in.w1
+            const one: u64 = 1
+
+            if ((word & (one << (s.pos & 63))).isNotZero) {
+                const row = s.pos >> 3
+                const bit = one_u8 << integers.narrow(s.pos & 7)
+
+                s.buf[row] = s.buf[row] | bit
+            }
+
+            s.pos += 1
+        }
+    })
+
+    const hi_built = loop({ buf: lo_built.buf, pos: 128 }, {
+        while: s => s.pos < 256,
+        next: s => {
+            const word = s.pos < 192 ? in.w2 : in.w3
+            const one: u64 = 1
+
+            if ((word & (one << (s.pos & 63))).isNotZero) {
+                const row = s.pos >> 3
+                const bit = one_u8 << integers.narrow(s.pos & 7)
+
+                s.buf[row] = s.buf[row] | bit
+            }
+
+            s.pos += 1
+        },
+        return: s => s.buf
+    })
+
+    return {
+        lo_lut: simd.loadVec16(hi_built, 0),
+        hi_lut: simd.loadVec16(hi_built, 16),
+        m0: in.w0,
+        m1: in.w1,
+        m2: in.w2,
+        m3: in.w3
+    }
+}

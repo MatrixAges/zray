@@ -1,0 +1,161 @@
+import { mutate } from "../char_class"
+import { err_none, err_syntax, err_unclosed_class } from "../const"
+import parseEscape from "./parse_escape"
+import { esc_class } from "./parser_const"
+
+import type { CharClass } from "../model"
+import type { ClassItem } from "./parser_model"
+
+export type Input = {
+    pattern: u8[],
+    pos: u64,
+    case_insensitive: bool
+}
+
+export type Output = {
+    cls: CharClass,
+    pos: u64,
+    err: u8
+}
+
+export default function parseClass(in: Input): Output {
+    const empty_cc: CharClass = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0
+    }
+
+    const start0 = in.pos + 1
+
+    if (start0 >= in.pattern.length) {
+        return { cls: empty_cc, pos: start0, err: err_unclosed_class }
+    }
+
+    const negated = in.pattern[start0] == '^'
+    const start_pos = negated ? start0 + 1 : start0
+
+    const res = loop({
+        pos: start_pos,
+        cls: empty_cc,
+        first: true,
+        closed: false,
+        err: err_none
+    }, {
+        while: s => s.err == err_none && !s.closed && s.pos < in.pattern.length,
+        next: s => {
+            if (!s.first && in.pattern[s.pos] == ']') {
+                s.pos += 1
+                s.closed = true
+            } else {
+                s.first = false
+                const item = parseClassItem(in.pattern, s.pos, empty_cc)
+
+                if (item.err != err_none) {
+                    s.err = item.err
+                } else if (item.is_class) {
+                    s.pos = item.pos
+                    s.cls = mutate({
+                        preset: 0,
+                        case_insensitive: false,
+                        invert: false,
+                        base: s.cls,
+                        merge: item.cls,
+                        fold_ascii: false
+                    })
+                } else {
+                    s.pos = item.pos
+                    const has_dash =
+                        s.pos + 1 < in.pattern.length && in.pattern[s.pos] == '-'
+
+                    if (has_dash && in.pattern[s.pos + 1] != ']') {
+                        const end_item = parseClassItem(in.pattern, s.pos + 1, empty_cc)
+
+                        if (end_item.err != err_none) {
+                            s.err = end_item.err
+                        } else if (end_item.is_class || item.byte > end_item.byte) {
+                            s.err = err_syntax
+                        } else {
+                            s.pos = end_item.pos
+                            s.cls = mutate({
+                                preset: 0,
+                                case_insensitive: false,
+                                invert: false,
+                                base: s.cls,
+                                range_lo: item.byte,
+                                range_hi: end_item.byte,
+                                fold_ascii: false
+                            })
+                        }
+                    } else {
+                        s.cls = mutate({
+                            preset: 0,
+                            case_insensitive: false,
+                            invert: false,
+                            base: s.cls,
+                            extra_byte: item.byte,
+                            fold_ascii: false
+                        })
+                    }
+                }
+            }
+        }
+    })
+
+    if (res.err != err_none) {
+        return { cls: empty_cc, pos: res.pos, err: res.err }
+    }
+
+    if (!res.closed) {
+        return { cls: empty_cc, pos: res.pos, err: err_unclosed_class }
+    }
+
+    const final_cls = mutate({
+        preset: 0,
+        case_insensitive: false,
+        invert: negated,
+        base: res.cls,
+        fold_ascii: in.case_insensitive
+    })
+
+    return { cls: final_cls, pos: res.pos, err: err_none }
+}
+
+function parseClassItem(pattern: u8[], pos: u64, empty_cc: CharClass): ClassItem {
+    const c = pattern[pos]
+
+    if (c != '\\') {
+        return {
+            is_class: false,
+            byte: c,
+            cls: empty_cc,
+            pos: pos + 1,
+            err: err_none
+        }
+    }
+
+    const esc = parseEscape({
+        pattern,
+        pos,
+        in_class: true,
+        case_insensitive: false
+    })
+
+    if (esc.err != err_none) {
+        return {
+            is_class: false,
+            byte: 0,
+            cls: empty_cc,
+            pos: esc.pos,
+            err: esc.err
+        }
+    }
+
+    return {
+        is_class: esc.kind == esc_class,
+        byte: esc.byte,
+        cls: esc.cls,
+        pos: esc.pos,
+        err: err_none
+    }
+}

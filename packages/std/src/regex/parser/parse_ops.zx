@@ -1,0 +1,263 @@
+import {
+    err_invalid_quantifier,
+    err_none,
+    err_syntax,
+    err_unclosed_group
+} from "../const"
+import handleAtomOrQuote from "./parse_atom"
+import stepGroup from "./parse_group"
+import {
+    grp_pipe,
+    grp_rparen,
+    op_lparen,
+    op_pipe,
+    op_quote,
+    op_rparen
+} from "./parser_const"
+import applyQuantifier from "./push_quantified"
+
+import type { Flags } from "../model"
+import type { ParserState } from "./parser_model"
+
+export type Input = {
+    pattern: u8[],
+    state: ParserState,
+    op: u8
+}
+
+export type Output = ParserState
+
+export default function stepParser(in: Input): Output {
+    if (in.op == op_pipe) {
+        return stepGroup({ op: grp_pipe, state: in.state }).st
+    }
+
+    if (in.op == op_rparen) {
+        const res = stepGroup({ op: grp_rparen, state: in.state })
+
+        if (res.st.err != err_none) {
+            return res.st
+        }
+
+        return applyQuantifier(
+            {
+                pattern: in.pattern,
+                state: res.st,
+                child: res.root_id
+            }
+        )
+    }
+
+    if (in.op == op_lparen) {
+        return handleLparen(in.pattern, in.state)
+    }
+
+    return handleAtomOrQuote({
+        pattern: in.pattern,
+        state: in.state,
+        quoted: in.op == op_quote
+    })
+}
+
+function handleLparen(pattern: u8[], st: ParserState): ParserState {
+    const pos1 = st.pos + 1
+
+    if (pos1 >= pattern.length) {
+        return setPosErr(st, pos1, err_unclosed_group)
+    }
+
+    if (pattern[pos1] != '?') {
+        return pushGroupFrame(
+            st,
+            { pos: pos1, saved_flags: st.flags, inner_flags: st.flags }
+        )
+    }
+
+    const pos2 = pos1 + 1
+
+    if (pos2 >= pattern.length) {
+        return setPosErr(st, pos2, err_unclosed_group)
+    }
+
+    if (pattern[pos2] == ':') {
+        return pushGroupFrame(
+            st,
+            { pos: pos2 + 1, saved_flags: st.flags, inner_flags: st.flags }
+        )
+    }
+
+    const fl = parseInlineFlags(pattern, pos2, st.flags)
+
+    if (fl.err != err_none) {
+        return setPosErr(st, fl.pos, fl.err)
+    }
+
+    if (fl.is_directive) {
+        const next_is_q = fl.pos < pattern.length && isQuantifierStart(pattern[fl.pos])
+
+        if (next_is_q) {
+            return setPosErr(st, fl.pos, err_invalid_quantifier)
+        }
+
+        return {
+            pos: fl.pos,
+            flags: fl.next_flags,
+            has_anchors: st.has_anchors,
+            has_lazy: st.has_lazy,
+            budget: st.budget,
+            err: err_none,
+            ast: st.ast,
+            stacks: st.stacks
+        }
+    }
+
+    return pushGroupFrame(
+        st,
+        { pos: fl.pos, saved_flags: st.flags, inner_flags: fl.next_flags }
+    )
+}
+
+function pushGroupFrame(
+    st: ParserState,
+    arg: { pos: u64, saved_flags: Flags, inner_flags: Flags }
+): ParserState {
+    const b_start = st.stacks.branch_stack.length
+    const i_start = st.stacks.item_stack.length
+
+    return {
+        pos: arg.pos,
+        flags: arg.inner_flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err: st.err,
+        ast: st.ast,
+        stacks: {
+            frame_flags: st.stacks.frame_flags.push(arg.saved_flags).value,
+            frame_branch_start: st.stacks.frame_branch_start.push(b_start).value,
+            frame_item_start: st.stacks.frame_item_start.push(i_start).value,
+            branch_stack: st.stacks.branch_stack,
+            item_stack: st.stacks.item_stack
+        }
+    }
+}
+
+function parseInlineFlags(pattern: u8[], pos: u64, base: Flags): {
+    next_flags: Flags,
+    pos: u64,
+    is_directive: bool,
+    err: u8
+} {
+    const res = loop({
+        pos,
+        next_flags: base,
+        setting: true,
+        saw_flag: false,
+        saw_dash: false,
+        done: false,
+        err: err_none
+    }, {
+        while: w => w.err == err_none && !w.done && w.pos < pattern.length,
+        next: w => {
+            const fc = pattern[w.pos]
+
+            if (fc == ')' || fc == ':') {
+                w.done = true
+            } else if (fc == 'i') {
+                w.next_flags.case_insensitive = w.setting
+                w.saw_flag = true
+                w.pos += 1
+            } else if (fc == 'm') {
+                w.next_flags.multiline = w.setting
+                w.saw_flag = true
+                w.pos += 1
+            } else if (fc == 's') {
+                w.next_flags.dot_all = w.setting
+                w.saw_flag = true
+                w.pos += 1
+            } else if (fc == '-') {
+                if (w.saw_dash) {
+                    w.err = err_syntax
+                } else {
+                    w.saw_dash = true
+                    w.setting = false
+                    w.pos += 1
+                }
+            } else {
+                w.err = err_syntax
+            }
+        }
+    })
+
+    if (res.err != err_none) {
+        return {
+            next_flags: base,
+            pos: res.pos,
+            is_directive: false,
+            err: res.err
+        }
+    }
+
+    if (res.pos >= pattern.length) {
+        return {
+            next_flags: base,
+            pos: res.pos,
+            is_directive: false,
+            err: err_unclosed_group
+        }
+    }
+
+    if (!res.saw_flag) {
+        return {
+            next_flags: base,
+            pos: res.pos,
+            is_directive: false,
+            err: err_syntax
+        }
+    }
+
+    if (pattern[res.pos] == ')') {
+        return {
+            next_flags: res.next_flags,
+            pos: res.pos + 1,
+            is_directive: true,
+            err: err_none
+        }
+    }
+
+    if (pattern[res.pos] == ':') {
+        return {
+            next_flags: res.next_flags,
+            pos: res.pos + 1,
+            is_directive: false,
+            err: err_none
+        }
+    }
+
+    return {
+        next_flags: base,
+        pos: res.pos,
+        is_directive: false,
+        err: err_syntax
+    }
+}
+
+function setPosErr(st: ParserState, pos: u64, err: u8): ParserState {
+    return {
+        pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err,
+        ast: st.ast,
+        stacks: st.stacks
+    }
+}
+
+function isQuantifierStart(c: u8): bool {
+    const star_plus = c == '*' || c == '+'
+    const q_brace = c == '?' || c == '{'
+
+    return star_plus || q_brace
+}

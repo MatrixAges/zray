@@ -1,0 +1,55 @@
+import type { CharClass, Flags } from "../model"
+
+export type AstAcc = {
+    node_kind: u8[],
+    node_a: u32[],
+    node_b: u32[],
+    node_c: u32[],
+    classes: CharClass[],
+    children: u32[]
+}
+
+export type ParseStacks = {
+    frame_flags: Flags[],
+    frame_branch_start: u64[],
+    frame_item_start: u64[],
+    branch_stack: u32[],
+    item_stack: u32[]
+}
+
+export type ParserState = {
+    pos: u64,
+    flags: Flags,
+    has_anchors: bool,
+    has_lazy: bool,
+    budget: u64,
+    err: u8,
+    ast: AstAcc,
+    stacks: ParseStacks
+}
+
+export type NodeAdded = {
+    st: ParserState,
+    id: u32
+}
+
+export type ClassItem = {
+    is_class: bool,
+    byte: u8,
+    cls: CharClass,
+    pos: u64,
+    err: u8
+}
+
+export type AtomChar = {
+    byte: u8,
+    is_alpha: bool,
+    is_ci_pair: bool
+}
+
+export type ExactFrame = {
+    is_end: bool,
+    node_id: u32,
+    start_len: u64,
+    min: u32
+}

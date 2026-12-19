@@ -1,0 +1,190 @@
+import { cc_digit, cc_dot, cc_dot_all, cc_full, cc_space, cc_word } from "../const"
+
+import type { CharClass } from "../model"
+
+export type Input = {
+    preset: u8,
+    case_insensitive: bool,
+    invert: bool,
+    base: CharClass,
+    extra_byte?: u8,
+    range_lo?: u8,
+    range_hi?: u8,
+    merge?: CharClass,
+    fold_ascii: bool
+}
+
+export type Output = CharClass
+
+export default function mutate(in: Input): Output {
+    const start = applyPreset(in.base, in.preset)
+
+    const with_byte = match {
+        in.extra_byte.isNotNull => setByteRange(start, in.extra_byte, in.extra_byte),
+        _ => start
+    }
+
+    const with_fold_byte = match {
+        in.case_insensitive && in.extra_byte.isNotNull =>
+            foldSingleByte(with_byte, in.extra_byte),
+        _ => with_byte
+    }
+
+    const with_range = match {
+        in.range_lo.isNotNull && in.range_hi.isNotNull =>
+            setByteRange(with_fold_byte, in.range_lo, in.range_hi),
+        _ => with_fold_byte
+    }
+
+    const with_merge = match {
+        in.merge.isNotNull => {
+            w0: with_range.w0 | in.merge.w0,
+            w1: with_range.w1 | in.merge.w1,
+            w2: with_range.w2 | in.merge.w2,
+            w3: with_range.w3 | in.merge.w3
+        },
+        _ => with_range
+    }
+
+    const folded = in.fold_ascii ? foldAsciiClass(with_merge) : with_merge
+
+    if (in.invert) {
+        return {
+            w0: ~folded.w0,
+            w1: ~folded.w1,
+            w2: ~folded.w2,
+            w3: ~folded.w3
+        }
+    }
+
+    return folded
+}
+
+function applyPreset(base: CharClass, preset: u8): CharClass {
+    if (preset == cc_full) {
+        const zero: u64 = 0
+        const all = ~zero
+
+        return {
+            w0: all,
+            w1: all,
+            w2: all,
+            w3: all
+        }
+    }
+
+    if (preset == cc_dot) {
+        const zero: u64 = 0
+        const one: u64 = 1
+        const all = ~zero
+        const nl_bit = one << 10
+
+        return {
+            w0: all & ~nl_bit,
+            w1: all,
+            w2: all,
+            w3: all
+        }
+    }
+
+    if (preset == cc_dot_all) {
+        const zero: u64 = 0
+        const all = ~zero
+
+        return {
+            w0: all,
+            w1: all,
+            w2: all,
+            w3: all
+        }
+    }
+
+    if (preset == cc_digit) {
+        return setByteRange(base, '0', '9')
+    }
+
+    if (preset == cc_word) {
+        const d = setByteRange(base, '0', '9')
+        const u = setByteRange(d, 'A', 'Z')
+        const l = setByteRange(u, 'a', 'z')
+
+        return setByteRange(l, '_', '_')
+    }
+
+    if (preset == cc_space) {
+        const s0 = setByteRange(base, ' ', ' ')
+        const s1 = setByteRange(s0, '\t', '\r')
+
+        return s1
+    }
+
+    return base
+}
+
+function setByteRange(cc: CharClass, lo: u8, hi: u8): CharClass {
+    if (lo > hi) {
+        return cc
+    }
+
+    return loop({ res: cc, b: lo, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const one: u64 = 1
+            const bit = one << (s.b & 63)
+            const word = s.b >> 6
+
+            if (word.isZero) {
+                s.res.w0 = s.res.w0 | bit
+            } else if (word == 1) {
+                s.res.w1 = s.res.w1 | bit
+            } else if (word == 2) {
+                s.res.w2 = s.res.w2 | bit
+            } else {
+                s.res.w3 = s.res.w3 | bit
+            }
+
+            if (s.b == hi) {
+                s.done = true
+            } else {
+                s.b += 1
+            }
+        },
+        return: s => s.res
+    })
+}
+
+function foldSingleByte(cc: CharClass, b: u8): CharClass {
+    if (b >= 'a' && b <= 'z') {
+        return setByteRange(cc, b - 32, b - 32)
+    }
+
+    if (b >= 'A' && b <= 'Z') {
+        return setByteRange(cc, b + 32, b + 32)
+    }
+
+    return cc
+}
+
+function foldAsciiClass(cc: CharClass): CharClass {
+    return loop({ res: cc, b: 'a', done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const upper = s.b - 32
+            const one: u64 = 1
+            const l_bit = one << (s.b & 63)
+            const u_bit = one << (upper & 63)
+            const has_either = (s.res.w1 & (l_bit | u_bit)).isNotZero
+
+            if (has_either) {
+                s.res.w1 = s.res.w1 | l_bit | u_bit
+            }
+
+            if (s.b == 'z') {
+                s.done = true
+            } else {
+                s.b += 1
+            }
+        },
+        return: s => s.res
+    })
+}

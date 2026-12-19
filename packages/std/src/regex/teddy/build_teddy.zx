@@ -1,0 +1,164 @@
+import integer from "std:integer"
+import simd from "std:simd"
+
+import type { LiteralPiece, Teddy8 } from "../model"
+
+export type Input = LiteralPiece[]
+
+export type Output = Teddy8?
+
+export default function buildTeddy(in: Input): Output {
+    if (in.length.isZero || in.length > 64) {
+        return null
+    }
+
+    const first_len = in[0].bytes.length
+
+    const stats = loop({
+        i: 0,
+        min_len: first_len,
+        max_len: first_len,
+        any_ci: false,
+        valid: true
+    }, {
+        while: s => s.i < in.length && s.valid,
+        next: s => {
+            const p = in[s.i]
+            const plen = p.bytes.length
+
+            if (plen.isZero) {
+                s.valid = false
+            } else {
+                if (plen < s.min_len) {
+                    s.min_len = plen
+                }
+
+                if (plen > s.max_len) {
+                    s.max_len = plen
+                }
+
+                if (p.case_insensitive) {
+                    s.any_ci = true
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (!stats.valid) {
+        return null
+    }
+
+    const fp_len: u8 = stats.min_len >= 3 ? 3 : integer.narrowByte(stats.min_len)
+    const zero8: u8 = 0
+    const zero32: u32 = 0
+    const counts: u32[] = Array.filled(8, zero32)
+
+    const counted = loop({ i: 0, counts }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const b = s.i & 7
+
+            s.counts[b] = s.counts[b] + 1
+            s.i += 1
+        },
+        return: s => s.counts
+    })
+
+    const bucket_starts: u32[] = Array.filled(9, zero32)
+
+    const starts = loop({ b: 0, acc: zero32, arr: bucket_starts }, {
+        while: s => s.b <= 8,
+        next: s => {
+            s.arr[s.b] = s.acc
+
+            if (s.b < 8) {
+                s.acc += counted[s.b]
+            }
+
+            s.b += 1
+        },
+        return: s => s.arr
+    })
+
+    const bucket_ids: u32[] = Array.filled(in.length, zero32)
+    const cursors: u32[] = Array.filled(8, zero32)
+
+    const init_cursors = loop({ b: 0, cur: cursors }, {
+        while: s => s.b < 8,
+        next: s => {
+            s.cur[s.b] = starts[s.b]
+            s.b += 1
+        },
+        return: s => s.cur
+    })
+
+    const lut_init: u8[] = Array.filled(96, zero8)
+    const one8: u8 = 1
+
+    const built = loop({
+        idx: 0,
+        ids: bucket_ids,
+        cur: init_cursors,
+        lut: lut_init
+    }, {
+        while: s => s.idx < in.length,
+        next: s => {
+            const bucket = s.idx & 7
+            const bit = one8 << integer.narrowByte(bucket)
+            const slot = s.cur[bucket]
+
+            s.ids[slot] = integer.narrow(s.idx)
+            s.cur[bucket] = slot + 1
+            const piece = in[s.idx]
+
+            s.lut = loop({ f: 0, lut: s.lut }, {
+                while: w => w.f < fp_len,
+                next: w => {
+                    const b = piece.bytes[w.f]
+                    const lo_off = w.f * 32
+                    const hi_off = lo_off + 16
+
+                    w.lut[lo_off + (b & 15)] = w.lut[lo_off + (b & 15)] | bit
+                    w.lut[hi_off + (b >> 4)] = w.lut[hi_off + (b >> 4)] | bit
+
+                    if (piece.case_insensitive && isAsciiAlpha(b)) {
+                        const fb = b ^ 32
+
+                        w.lut[lo_off + (fb & 15)] = w.lut[lo_off + (fb & 15)] | bit
+                        w.lut[hi_off + (fb >> 4)] = w.lut[hi_off + (fb >> 4)] | bit
+                    }
+
+                    w.f += 1
+                },
+                return: w => w.lut
+            })
+
+            s.idx += 1
+        }
+    })
+
+    return {
+        fp_len,
+        lo0: simd.loadVec16(built.lut, 0),
+        hi0: simd.loadVec16(built.lut, 16),
+        lo1: simd.loadVec16(built.lut, 32),
+        hi1: simd.loadVec16(built.lut, 48),
+        lo2: simd.loadVec16(built.lut, 64),
+        hi2: simd.loadVec16(built.lut, 80),
+        patterns: in,
+        bucket_starts: starts,
+        bucket_ids: built.ids,
+        max_len: stats.max_len,
+        min_len: stats.min_len,
+        any_ci: stats.any_ci
+    }
+}
+
+function isAsciiAlpha(b: u8): bool {
+    const is_lower = b >= 'a' && b <= 'z'
+    const is_upper = b >= 'A' && b <= 'Z'
+
+    return is_lower || is_upper
+}

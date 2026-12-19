@@ -1,0 +1,230 @@
+import type { ByteSet } from "std:bytes/scan"
+
+export enum EngineKind {
+    Literal,
+    DenseDfa,
+    LimEx64,
+    LimEx128,
+    ThompsonNfa
+}
+
+export type Flags = {
+    case_insensitive: bool,
+    multiline: bool,
+    dot_all: bool
+}
+
+export type Match = {
+    start: u64,
+    end: u64
+}
+
+export type SetMatch = {
+    pattern_id: u32,
+    end: u64
+}
+
+export type CharClass = {
+    w0: u64,
+    w1: u64,
+    w2: u64,
+    w3: u64
+}
+
+export type CharClassInfo = {
+    count: u16,
+    first_byte?: u8,
+    single_byte?: u8,
+    case_fold_pair?: u8,
+    is_empty: bool,
+    is_full: bool
+}
+
+export type ParsedAst = {
+    node_kind: u8[],
+    node_a: u32[],
+    node_b: u32[],
+    node_c: u32[],
+    classes: CharClass[],
+    children: u32[],
+    root: u32,
+    flags: Flags,
+    has_anchors: bool,
+    has_lazy: bool
+}
+
+export type Nfa = {
+    op_kind: u8[],
+    op_a: u32[],
+    op_b: u32[],
+    next: u32[],
+    classes: CharClass[],
+    start: u32,
+    has_anchors: bool,
+    pattern_count: u32
+}
+
+export type LiteralPiece = {
+    bytes: u8[],
+    case_insensitive: bool
+}
+
+export type PrefilterHint = {
+    kind: u8,
+    literal: LiteralPiece,
+    min_prefix: u64,
+    max_prefix: u64,
+    start_class: CharClass,
+    multi_items: LiteralPiece[],
+    all_exact: bool
+}
+
+export type Teddy8 = {
+    fp_len: u8,
+    lo0: Vec<u8, 16>,
+    hi0: Vec<u8, 16>,
+    lo1: Vec<u8, 16>,
+    hi1: Vec<u8, 16>,
+    lo2: Vec<u8, 16>,
+    hi2: Vec<u8, 16>,
+    patterns: LiteralPiece[],
+    bucket_starts: u32[],
+    bucket_ids: u32[],
+    max_len: u64,
+    min_len: u64,
+    any_ci: bool
+}
+
+export type Prefilter = {
+    kind: u8,
+    single_byte: u8,
+    literal: LiteralPiece,
+    min_prefix: u64,
+    max_prefix: u64,
+    truffle: ByteSet,
+    teddy: Teddy8
+}
+
+export type DenseDfa = {
+    byte_class: u8[],
+    num_classes: u64,
+    unanchored_trans: u16[],
+    unanchored_accept: bool[],
+    anchored_trans: u16[],
+    anchored_accept: bool[],
+    rev_trans: u16[],
+    rev_accept: bool[],
+    has_rev: bool,
+    reset_classes: bool[],
+    has_reset_bytes: bool
+}
+
+export type LimEx64 = {
+    init_mask: u64,
+    accept_mask: u64,
+    shift_mask: u64,
+    self_loop_mask: u64,
+    reach: u64[],
+    extra_src_mask: u64,
+    extra_src_bit: u8[],
+    extra_dst: u64[],
+    is_pure_shift: bool,
+    accept_patterns: u32[],
+    num_states: u8,
+    nullable: bool,
+    init_accept_patterns: u32[]
+}
+
+export type LimEx128 = {
+    init_lo: u64,
+    init_hi: u64,
+    accept_lo: u64,
+    accept_hi: u64,
+    shift_lo: u64,
+    shift_hi: u64,
+    self_lo: u64,
+    self_hi: u64,
+    reach_lo: u64[],
+    reach_hi: u64[],
+    extra_src_lo: u64,
+    extra_src_hi: u64,
+    extra_src_bit: u8[],
+    extra_dst_lo: u64[],
+    extra_dst_hi: u64[],
+    is_pure_shift: bool,
+    accept_patterns: u32[],
+    num_states: u8,
+    nullable: bool,
+    init_accept_patterns: u32[]
+}
+
+export type CompiledRegex = {
+    kind: EngineKind,
+    prefilter: Prefilter,
+    exact_len: u64,
+    fwd_nfa?: Nfa,
+    dfa?: DenseDfa,
+    limex64?: LimEx64,
+    limex128?: LimEx128
+}
+
+export type CompiledRegexSet = {
+    kind: EngineKind,
+    teddy?: Teddy8,
+    multi_nfa?: Nfa,
+    limex64?: LimEx64,
+    limex128?: LimEx128
+}
+
+export type StreamState = {
+    mask64: u64,
+    mask128_lo: u64,
+    mask128_hi: u64,
+    offset: u64,
+    prev_byte?: u8,
+    started: bool,
+    curr_states: u32[],
+    bank_masks: u64[]
+}
+
+export type StreamStep = {
+    state: StreamState,
+    matches: SetMatch[]
+}
+
+export type CompileInput = {
+    pattern: u8[],
+    flags: Flags
+}
+
+export type CompileSetInput = {
+    patterns: u8[][],
+    flags: Flags
+}
+
+export type MatchInput = {
+    regex: CompiledRegex,
+    text: u8[]
+}
+
+export type FindAtInput = {
+    regex: CompiledRegex,
+    text: u8[],
+    start: u64
+}
+
+export type SetMatchInput = {
+    set: CompiledRegexSet,
+    text: u8[]
+}
+
+export type StreamScanInput = {
+    set: CompiledRegexSet,
+    state: StreamState,
+    chunk: u8[]
+}
+
+export type StreamFinishInput = {
+    set: CompiledRegexSet,
+    state: StreamState
+}

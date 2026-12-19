@@ -1,0 +1,25 @@
+export type Input = {
+    byte_class: u8[],
+    reset_classes: bool[],
+    text: u8[],
+    floor: u64,
+    lit_pos: u64
+}
+
+export type Output = u64
+
+export default function windowStart(in: Input): Output {
+    return loop({ scan: in.lit_pos, stop: false }, {
+        while: rs => rs.scan > in.floor && !rs.stop,
+        next: rs => {
+            const cls = in.byte_class[in.text[rs.scan - 1]]
+
+            if (in.reset_classes[cls]) {
+                rs.stop = true
+            } else {
+                rs.scan -= 1
+            }
+        },
+        return: rs => rs.scan
+    })
+}

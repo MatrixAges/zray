@@ -1,0 +1,90 @@
+import { contains } from "../char_class"
+import { nfa_byte, nfa_class, no_state } from "../const"
+
+import type { Nfa } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    state_bits: u64[],
+    q_off: u64,
+    num_words: u64,
+    rep_b: u8,
+    work_bits: u64[],
+    stack: u32[],
+    one: u64
+}
+
+export type Output = {
+    bits: u64[],
+    stack: u32[],
+    sp: u64
+}
+
+export default function stepActiveWords(in: Input): Output {
+    const n_states = in.nfa.op_kind.length
+
+    return loop({
+        wi: 0,
+        bits: in.work_bits,
+        stack: in.stack,
+        sp: 0
+    }, {
+        while: s => s.wi < in.num_words,
+        next: s => {
+            const inner = loop({
+                w: in.state_bits[in.q_off + s.wi],
+                bits: s.bits,
+                stack: s.stack,
+                sp: s.sp
+            }, {
+                while: ws => ws.w.isNotZero,
+                next: ws => {
+                    const bit = ws.w.trailingZeros
+
+                    ws.w = ws.w & (ws.w - 1)
+
+                    const st_idx = (s.wi << 6) + bit
+                    const kind = in.nfa.op_kind[st_idx]
+
+                    const matched = match kind {
+                        nfa_byte => in.nfa.op_a[st_idx] == in.rep_b,
+                        nfa_class =>
+                            in.nfa.op_a[st_idx] < in.nfa.classes.length &&
+                            contains(
+                                {
+                                    cc: in.nfa.classes[in.nfa.op_a[st_idx]],
+                                    byte: in.rep_b
+                                }
+                            ),
+                        _ => false
+                    }
+
+                    if (matched) {
+                        const nxt = in.nfa.next[st_idx]
+
+                        if (nxt != no_state && nxt < n_states) {
+                            const nw = nxt >> 6
+                            const nm = in.one << (nxt & 63)
+
+                            if ((ws.bits[nw] & nm).isZero) {
+                                ws.bits[nw] = ws.bits[nw] | nm
+                                ws.stack[ws.sp] = nxt
+                                ws.sp += 1
+                            }
+                        }
+                    }
+                }
+            })
+
+            s.bits = inner.bits
+            s.stack = inner.stack
+            s.sp = inner.sp
+            s.wi += 1
+        },
+        return: s => {
+            bits: s.bits,
+            stack: s.stack,
+            sp: s.sp
+        }
+    })
+}

@@ -1,0 +1,119 @@
+import { err_none, err_unclosed_group } from "../const"
+import raise from "../raise"
+import stepGroup from "./parse_group"
+import stepParser from "./parse_ops"
+import {
+    grp_finish,
+    op_atom,
+    op_lparen,
+    op_pipe,
+    op_quote,
+    op_rparen
+} from "./parser_const"
+
+import type { CharClass, CompileInput, Flags, ParsedAst } from "../model"
+import type { ParserState } from "./parser_model"
+
+export type Input = CompileInput
+
+export type Output = ParsedAst
+
+export default function parse(in: Input): Output {
+    const empty_kind: u8[] = []
+    const empty_a: u32[] = []
+    const empty_b: u32[] = []
+    const empty_c: u32[] = []
+    const empty_cc: CharClass[] = []
+    const empty_children: u32[] = []
+    const init_flags: Flags[] = [in.flags]
+    const init_b_starts: u64[] = [0]
+    const init_i_starts: u64[] = [0]
+    const empty_branches: u32[] = []
+    const empty_items: u32[] = []
+
+    const init_st: ParserState = {
+        pos: 0,
+        flags: in.flags,
+        has_anchors: false,
+        has_lazy: false,
+        budget: 0,
+        err: err_none,
+        ast: {
+            node_kind: empty_kind,
+            node_a: empty_a,
+            node_b: empty_b,
+            node_c: empty_c,
+            classes: empty_cc,
+            children: empty_children
+        },
+        stacks: {
+            frame_flags: init_flags,
+            frame_branch_start: init_b_starts,
+            frame_item_start: init_i_starts,
+            branch_stack: empty_branches,
+            item_stack: empty_items
+        }
+    }
+
+    const res = loop(init_st, {
+        while: st => st.err == err_none && st.pos < in.pattern.length,
+        next: st => {
+            const op = classifyOp(in.pattern, st.pos)
+
+            st = stepParser({
+                pattern: in.pattern,
+                state: st,
+                op
+            })
+        }
+    })
+
+    if (res.err != err_none) {
+        raise(res.err)
+    }
+
+    if (res.stacks.frame_flags.length != 1) {
+        raise(err_unclosed_group)
+    }
+
+    const finished = stepGroup({ op: grp_finish, state: res })
+
+    return {
+        node_kind: finished.st.ast.node_kind,
+        node_a: finished.st.ast.node_a,
+        node_b: finished.st.ast.node_b,
+        node_c: finished.st.ast.node_c,
+        classes: finished.st.ast.classes,
+        children: finished.st.ast.children,
+        root: finished.root_id,
+        flags: in.flags,
+        has_anchors: finished.st.has_anchors,
+        has_lazy: finished.st.has_lazy
+    }
+}
+
+function classifyOp(pattern: u8[], pos: u64): u8 {
+    const c = pattern[pos]
+
+    if (c == '|') {
+        return op_pipe
+    }
+
+    if (c == ')') {
+        return op_rparen
+    }
+
+    if (c == '(') {
+        return op_lparen
+    }
+
+    const is_bs = c == '\\'
+    const has_next = pos + 1 < pattern.length
+    const is_quote = is_bs && has_next && pattern[pos + 1] == 'Q'
+
+    if (is_quote) {
+        return op_quote
+    }
+
+    return op_atom
+}

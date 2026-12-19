@@ -1,0 +1,145 @@
+import {
+    err_empty_pattern_set,
+    err_none,
+    err_pattern_too_large,
+    max_nfa_states,
+    nfa_match,
+    nfa_split,
+    no_state
+} from "../const"
+import raise from "../raise"
+import compileAst from "./compile_ast"
+
+import type { CharClass, Nfa, ParsedAst } from "../model"
+
+export type Input = ParsedAst[]
+
+export type Output = Nfa
+
+export default function compileMulti(in: Input): Output {
+    if (in.isEmpty) {
+        raise(err_empty_pattern_set)
+    }
+
+    const empty_kind: u8[] = []
+    const empty_a: u32[] = []
+    const empty_b: u32[] = []
+    const empty_next: u32[] = []
+    const empty_cc: CharClass[] = []
+    const empty_entries: u32[] = []
+
+    const built = loop({
+        idx: 0,
+        op_kind: empty_kind,
+        op_a: empty_a,
+        op_b: empty_b,
+        next: empty_next,
+        classes: empty_cc,
+        entries: empty_entries,
+        has_anchors: false,
+        err: err_none
+    }, {
+        while: w => w.err == err_none && w.idx < in.length,
+        next: w => {
+            const ast = in[w.idx]
+
+            if (ast.has_anchors) {
+                w.has_anchors = true
+            }
+
+            if (w.op_kind.length >= max_nfa_states) {
+                w.err = err_pattern_too_large
+            } else {
+                const class_offset = w.classes.length.tryU32.orZero
+
+                w.classes = appendClasses(w.classes, ast.classes)
+
+                const match_id = w.op_kind.length.tryU32.orZero
+                const pat_id = w.idx.tryU32.orZero
+
+                w.op_kind = w.op_kind.push(nfa_match).value
+                w.op_a = w.op_a.push(pat_id).value
+                w.op_b = w.op_b.push(0).value
+                w.next = w.next.push(no_state).value
+
+                const sub = compileAst({
+                    ast,
+                    next_id: match_id,
+                    class_offset,
+                    reverse: false,
+                    op_kind: w.op_kind,
+                    op_a: w.op_a,
+                    op_b: w.op_b,
+                    next: w.next
+                })
+
+                w.op_kind = sub.op_kind
+                w.op_a = sub.op_a
+                w.op_b = sub.op_b
+                w.next = sub.next
+                w.err = sub.err
+                w.entries = w.entries.push(sub.entry).value
+                w.idx += 1
+            }
+        }
+    })
+
+    if (built.err != err_none) {
+        raise(built.err)
+    }
+
+    const last_idx = built.entries.length - 1
+
+    const linked = loop({
+        rem: last_idx,
+        start: built.entries[last_idx],
+        op_kind: built.op_kind,
+        op_a: built.op_a,
+        op_b: built.op_b,
+        next: built.next,
+        err: err_none
+    }, {
+        while: w => w.err == err_none && w.rem.isPositive,
+        next: w => {
+            w.rem -= 1
+
+            if (w.op_kind.length >= max_nfa_states) {
+                w.err = err_pattern_too_large
+            } else {
+                const sid = w.op_kind.length.tryU32.orZero
+
+                w.op_kind = w.op_kind.push(nfa_split).value
+                w.op_a = w.op_a.push(built.entries[w.rem]).value
+                w.op_b = w.op_b.push(w.start).value
+                w.next = w.next.push(no_state).value
+                w.start = sid
+            }
+        }
+    })
+
+    if (linked.err != err_none) {
+        raise(linked.err)
+    }
+
+    return {
+        op_kind: linked.op_kind,
+        op_a: linked.op_a,
+        op_b: linked.op_b,
+        next: linked.next,
+        classes: built.classes,
+        start: linked.start,
+        has_anchors: built.has_anchors,
+        pattern_count: in.length.tryU32.orZero
+    }
+}
+
+function appendClasses(dst: CharClass[], src: CharClass[]): CharClass[] {
+    return loop({ idx: 0, out: dst }, {
+        while: w => w.idx < src.length,
+        next: w => {
+            w.out = w.out.push(src[w.idx]).value
+            w.idx += 1
+        },
+        return: w => w.out
+    })
+}

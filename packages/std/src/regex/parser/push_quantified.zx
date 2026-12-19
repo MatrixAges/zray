@@ -1,0 +1,97 @@
+import { ast_repeat, err_none } from "../const"
+import parseQuantifier from "./parse_quantifier"
+import addNode from "./parse_state"
+
+import type { ParserState } from "./parser_model"
+
+export type Input = {
+    pattern: u8[],
+    state: ParserState,
+    child: u32
+}
+
+export type Output = ParserState
+
+export default function applyQuantifier(in: Input): Output {
+    const st = in.state
+
+    const q = parseQuantifier({
+        pattern: in.pattern,
+        pos: st.pos,
+        child: in.child,
+        child_kind: st.ast.node_kind[in.child],
+        budget: st.budget
+    })
+
+    if (q.err != err_none) {
+        return {
+            pos: q.pos,
+            flags: st.flags,
+            has_anchors: st.has_anchors,
+            has_lazy: st.has_lazy,
+            budget: st.budget,
+            err: q.err,
+            ast: st.ast,
+            stacks: st.stacks
+        }
+    }
+
+    if (!q.has_repeat) {
+        return {
+            pos: q.pos,
+            flags: st.flags,
+            has_anchors: st.has_anchors,
+            has_lazy: st.has_lazy,
+            budget: st.budget,
+            err: err_none,
+            ast: st.ast,
+            stacks: {
+                frame_flags: st.stacks.frame_flags,
+                frame_branch_start: st.stacks.frame_branch_start,
+                frame_item_start: st.stacks.frame_item_start,
+                branch_stack: st.stacks.branch_stack,
+                item_stack: st.stacks.item_stack.push(in.child).value
+            }
+        }
+    }
+
+    const greedy_bit: u32 = q.greedy ? 1 : 0
+    const packed_min: u32 = (q.min << 1) | greedy_bit
+    const next_lazy = st.has_lazy || !q.greedy
+
+    const base_st: ParserState = {
+        pos: q.pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: next_lazy,
+        budget: q.budget,
+        err: err_none,
+        ast: st.ast,
+        stacks: st.stacks
+    }
+
+    const rep = addNode({
+        st: base_st,
+        kind: ast_repeat,
+        a: in.child,
+        b: packed_min,
+        c: q.max
+    })
+
+    return {
+        pos: rep.st.pos,
+        flags: rep.st.flags,
+        has_anchors: rep.st.has_anchors,
+        has_lazy: rep.st.has_lazy,
+        budget: rep.st.budget,
+        err: rep.st.err,
+        ast: rep.st.ast,
+        stacks: {
+            frame_flags: rep.st.stacks.frame_flags,
+            frame_branch_start: rep.st.stacks.frame_branch_start,
+            frame_item_start: rep.st.stacks.frame_item_start,
+            branch_stack: rep.st.stacks.branch_stack,
+            item_stack: rep.st.stacks.item_stack.push(rep.id).value
+        }
+    }
+}

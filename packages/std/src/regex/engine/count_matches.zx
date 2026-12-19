@@ -1,0 +1,94 @@
+import scan from "std:bytes/scan"
+
+import { pf_single_byte } from "../const"
+import { exec as dfaExec } from "../dfa"
+import { EngineKind } from "../model"
+import { thompsonMatch } from "../nfa"
+import { findNext } from "../teddy"
+import findAt from "./find_at"
+
+import type { MatchInput } from "../model"
+
+export type Input = MatchInput
+
+export type Output = u64
+
+export default function countMatches(in: Input): Output {
+    const r = in.regex
+
+    if (r.kind == EngineKind.Literal) {
+        if (r.exact_len == 1 && r.prefilter.kind == pf_single_byte) {
+            return scan.countScalar({
+                haystack: in.text,
+                needle: r.prefilter.single_byte
+            })
+        }
+
+        const step = r.exact_len.isPositive ? r.exact_len : 1
+
+        return loop({
+            pos: 0,
+            count: 0,
+            done: false
+        }, {
+            while: s => s.pos <= in.text.length && !s.done,
+            next: s => {
+                const cand = findNext({
+                    pf: r.prefilter,
+                    haystack: in.text,
+                    start: s.pos
+                })
+
+                if (cand.isNull) {
+                    s.done = true
+                } else {
+                    s.count += 1
+                    s.pos = cand + step
+                }
+            },
+            return: s => s.count
+        })
+    }
+
+    if (r.kind == EngineKind.DenseDfa && r.dfa.isNotNull) {
+        return dfaExec({
+            dfa: r.dfa,
+            pf: r.prefilter,
+            mode: 2,
+            text: in.text,
+            start: 0
+        }).count
+    }
+
+    if (r.kind == EngineKind.ThompsonNfa && r.fwd_nfa.isNotNull) {
+        return thompsonMatch({
+            nfa: r.fwd_nfa,
+            text: in.text,
+            start: 0,
+            count_only: true
+        }).count
+    }
+
+    return loop({
+        pos: 0,
+        count: 0,
+        done: false
+    }, {
+        while: s => s.pos <= in.text.length && !s.done,
+        next: s => {
+            const m = findAt({
+                regex: r,
+                text: in.text,
+                start: s.pos
+            })
+
+            if (m.isNull) {
+                s.done = true
+            } else {
+                s.count += 1
+                s.pos = m.end > m.start ? m.end : m.end + 1
+            }
+        },
+        return: s => s.count
+    })
+}

@@ -1,0 +1,301 @@
+import { contains } from "../char_class"
+import {
+    anchor_end_line,
+    anchor_end_text,
+    anchor_start_line,
+    anchor_start_text,
+    nfa_anchor,
+    nfa_byte,
+    nfa_class,
+    nfa_match,
+    nfa_split,
+    no_state
+} from "../const"
+import evalAnchor from "./anchor_eval"
+
+import type { Nfa, SetMatch, StreamState, StreamStep } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    state: StreamState,
+    chunk: u8[],
+    is_final: bool
+}
+
+export type Output = StreamStep
+
+export default function thompsonScanSet(in: Input): Output {
+    const n = in.nfa.op_kind.length
+
+    const next_prev: u8? = match {
+        in.chunk.isNotEmpty => in.chunk[in.chunk.length - 1],
+        _ => in.state.prev_byte
+    }
+
+    const empty_states: u32[] = []
+    const empty_deferred: u32[] = []
+    const empty_matches: SetMatch[] = []
+
+    if (n.isZero) {
+        return {
+            state: {
+                mask64: in.state.mask64,
+                mask128_lo: in.state.mask128_lo,
+                mask128_hi: in.state.mask128_hi,
+                offset: in.state.offset + in.chunk.length,
+                prev_byte: next_prev,
+                started: true,
+                curr_states: empty_states,
+                bank_masks: in.state.bank_masks
+            },
+            matches: empty_matches
+        }
+    }
+
+    const zero32: u32 = 0
+    const one32: u32 = 1
+    const pat_count_u32: u32 = in.nfa.pattern_count.isPositive ? in.nfa.pattern_count : 1
+    const pat_count: u64 = pat_count_u32
+    const init_curr = copyU32(in.state.curr_states)
+
+    const res = loop({
+        pos: 0,
+        curr: init_curr,
+        deferred: empty_deferred,
+        visited: Array.filled(n, zero32),
+        emitted_pat: Array.filled(pat_count, zero32),
+        gen: one32,
+        matches: empty_matches
+    }, {
+        while: w => w.pos <= in.chunk.length,
+        next: w => {
+            if (w.gen == no_state) {
+                w.visited = resetZero(w.visited)
+                w.emitted_pat = resetZero(w.emitted_pat)
+                w.gen = one32
+            } else {
+                w.gen += 1
+            }
+
+            const global_pos = in.state.offset + w.pos
+            const prev_b: u8? = match {
+                w.pos.isPositive => in.chunk[w.pos - 1],
+                _ => in.state.prev_byte
+            }
+            const next_b: u8? = w.pos < in.chunk.length ? in.chunk[w.pos] : null
+            const at_eof = w.pos == in.chunk.length && in.is_final
+            const can_look = next_b.isNotNull || at_eof
+            const seed_dfs =
+                initDfs(w.curr, in.nfa.start, w.pos < in.chunk.length || at_eof)
+
+            const step = stepChunkPos({
+                nfa: in.nfa,
+                chunk: in.chunk,
+                pos: w.pos,
+                global_pos,
+                prev_b,
+                next_b,
+                at_eof,
+                can_look,
+                is_final: in.is_final,
+                dfs: seed_dfs,
+                visited: w.visited,
+                emitted_pat: w.emitted_pat,
+                gen: w.gen,
+                matches: w.matches
+            })
+
+            w.visited = step.visited
+            w.emitted_pat = step.emitted_pat
+            w.matches = step.matches
+            w.deferred = step.deferred
+
+            if (w.pos < in.chunk.length) {
+                w.curr = step.next
+            }
+
+            w.pos += 1
+        }
+    })
+
+    return {
+        state: {
+            mask64: in.state.mask64,
+            mask128_lo: in.state.mask128_lo,
+            mask128_hi: in.state.mask128_hi,
+            offset: in.state.offset + in.chunk.length,
+            prev_byte: next_prev,
+            started: true,
+            curr_states: in.is_final ? empty_states : res.deferred,
+            bank_masks: in.state.bank_masks
+        },
+        matches: res.matches
+    }
+}
+
+function stepChunkPos(req: {
+    nfa: Nfa,
+    chunk: u8[],
+    pos: u64,
+    global_pos: u64,
+    prev_b?: u8,
+    next_b?: u8,
+    at_eof: bool,
+    can_look: bool,
+    is_final: bool,
+    dfs: u32[],
+    visited: u32[],
+    emitted_pat: u32[],
+    gen: u32,
+    matches: SetMatch[]
+}): {
+    next: u32[],
+    deferred: u32[],
+    visited: u32[],
+    emitted_pat: u32[],
+    matches: SetMatch[]
+} {
+    const n = req.nfa.op_kind.length
+    const pat_count = req.emitted_pat.length
+    const empty_next: u32[] = []
+    const empty_deferred: u32[] = []
+
+    return loop({
+        dfs: req.dfs,
+        next: empty_next,
+        deferred: empty_deferred,
+        visited: req.visited,
+        emitted_pat: req.emitted_pat,
+        matches: req.matches
+    }, {
+        while: w => w.dfs.isNotEmpty,
+        next: w => {
+            const s = w.dfs[w.dfs.length - 1]
+
+            w.dfs = w.dfs.pop().value
+
+            const valid_s = s != no_state && s < n
+
+            if (valid_s && w.visited[s] != req.gen) {
+                w.visited[s] = req.gen
+
+                const kind = req.nfa.op_kind[s]
+
+                if (kind == nfa_split) {
+                    w.dfs = w.dfs.push(req.nfa.op_b[s]).value
+                    w.dfs = w.dfs.push(req.nfa.op_a[s]).value
+                } else if (kind == nfa_anchor) {
+                    const ak = req.nfa.op_a[s]
+                    const needs_look = ak != anchor_start_text && ak != anchor_start_line
+
+                    if (needs_look && !req.can_look) {
+                        w.deferred = w.deferred.push(s).value
+                    } else {
+                        const ok = evalAnchor({
+                            kind: ak,
+                            at_start: req.global_pos.isZero,
+                            at_eof: req.at_eof,
+                            prev_b: req.prev_b,
+                            next_b: req.next_b
+                        })
+
+                        if (ok) {
+                            w.dfs = w.dfs.push(req.nfa.next[s]).value
+                        }
+                    }
+                } else if (kind == nfa_match) {
+                    const pat_id = req.nfa.op_a[s]
+                    const pidx: u64 = pat_id
+
+                    if (pidx < pat_count) {
+                        if (w.emitted_pat[pidx] != req.gen) {
+                            w.emitted_pat[pidx] = req.gen
+                            w.matches = w.matches.push(
+                                {
+                                    pattern_id: pat_id,
+                                    end: req.global_pos
+                                }
+                            ).value
+                        }
+                    } else {
+                        w.matches = w.matches.push(
+                            {
+                                pattern_id: pat_id,
+                                end: req.global_pos
+                            }
+                        ).value
+                    }
+                } else if (kind == nfa_byte) {
+                    if (req.pos < req.chunk.length) {
+                        const nxt = req.nfa.next[s]
+                        const match_b = req.chunk[req.pos] == req.nfa.op_a[s]
+
+                        if (match_b && nxt != no_state) {
+                            w.next = w.next.push(nxt).value
+                        }
+                    } else if (!req.is_final) {
+                        w.deferred = w.deferred.push(s).value
+                    }
+                } else if (kind == nfa_class) {
+                    if (req.pos < req.chunk.length) {
+                        const nxt = req.nfa.next[s]
+                        const cls = req.nfa.classes[req.nfa.op_a[s]]
+
+                        if (
+                            nxt != no_state && contains(
+                                { cc: cls, byte: req.chunk[req.pos] }
+                            )
+                        ) {
+                            w.next = w.next.push(nxt).value
+                        }
+                    } else if (!req.is_final) {
+                        w.deferred = w.deferred.push(s).value
+                    }
+                }
+            }
+        },
+        return: w => {
+            return {
+                next: w.next,
+                deferred: w.deferred,
+                visited: w.visited,
+                emitted_pat: w.emitted_pat,
+                matches: w.matches
+            }
+        }
+    })
+}
+
+function initDfs(curr: u32[], start: u32, add_start: bool): u32[] {
+    const base = copyU32(curr)
+
+    if (add_start) {
+        return base.push(start).value
+    }
+
+    return base
+}
+
+function copyU32(src: u32[]): u32[] {
+    const init_out: u32[] = Array.withCapacity(src.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: w => w.i < src.length,
+        next: w => {
+            w.out = w.out.appendAssumeCapacity(src[w.i])
+            w.i += 1
+        },
+        return: w => w.out
+    })
+}
+
+function resetZero(arr: u32[]): u32[] {
+    return loop({ i: 0, items: arr }, {
+        while: w => w.i < w.items.length,
+        next: w => {
+            w.items[w.i] = 0
+            w.i += 1
+        },
+        return: w => w.items
+    })
+}

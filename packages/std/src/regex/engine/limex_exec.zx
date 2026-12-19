@@ -1,0 +1,53 @@
+import { EngineKind } from "../model"
+import { exec128, exec64 } from "../shift_mask"
+import emptyStream from "./empty_stream"
+
+import type { CompiledRegex, StreamStep } from "../model"
+
+export type Input = {
+    regex: CompiledRegex,
+    mode: u8,
+    text: u8[],
+    start: u64
+}
+
+export type Output = {
+    matched: bool,
+    end?: u64,
+    steps: u64,
+    step: StreamStep
+}
+
+export default function runLimEx(in: Input): Output {
+    const empty = emptyStream({})
+
+    if (in.regex.kind == EngineKind.LimEx64 && in.regex.limex64.isNotNull) {
+        return exec64({
+            limex: in.regex.limex64,
+            mode: in.mode,
+            state: empty,
+            text: in.text,
+            start: in.start
+        })
+    }
+
+    if (in.regex.kind == EngineKind.LimEx128 && in.regex.limex128.isNotNull) {
+        return exec128({
+            limex: in.regex.limex128,
+            mode: in.mode,
+            state: empty,
+            text: in.text,
+            start: in.start
+        })
+    }
+
+    return {
+        matched: false,
+        end: null,
+        steps: 0,
+        step: {
+            state: empty,
+            matches: []
+        }
+    }
+}

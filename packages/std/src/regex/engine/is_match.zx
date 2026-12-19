@@ -1,0 +1,212 @@
+import { anti_redos_budget, pf_inner_literal, pf_none, unbounded } from "../const"
+import { isMatch as dfaIsMatch } from "../dfa"
+import { EngineKind } from "../model"
+import { thompsonMatch } from "../nfa"
+import { findNext, findNextInner } from "../teddy"
+import runLimEx from "./limex_exec"
+
+import type { CompiledRegex, MatchInput } from "../model"
+
+export type Input = MatchInput
+
+export type Output = bool
+
+export default function isMatch(in: Input): Output {
+    const r = in.regex
+
+    if (r.kind == EngineKind.Literal) {
+        return findNext({
+            pf: r.prefilter,
+            haystack: in.text,
+            start: 0
+        }).isNotNull
+    }
+
+    if (r.kind == EngineKind.DenseDfa && r.dfa.isNotNull) {
+        return dfaIsMatch({
+            dfa: r.dfa,
+            pf: r.prefilter,
+            text: in.text
+        })
+    }
+
+    if (r.kind == EngineKind.LimEx64 || r.kind == EngineKind.LimEx128) {
+        return isMatchLimEx(r, in.text)
+    }
+
+    if (r.fwd_nfa.isNotNull) {
+        return thompsonMatch({
+            nfa: r.fwd_nfa,
+            text: in.text,
+            start: 0,
+            count_only: false
+        }).matched
+    }
+
+    return false
+}
+
+function isMatchLimEx(r: CompiledRegex, text: u8[]): bool {
+    const is_nullable = match r.kind {
+        EngineKind.LimEx64 => r.limex64.isNotNull && r.limex64.nullable,
+        EngineKind.LimEx128 => r.limex128.isNotNull && r.limex128.nullable,
+        _ => false
+    }
+
+    if (is_nullable) {
+        return true
+    }
+
+    if (r.prefilter.kind == pf_none) {
+        return runLimEx({
+            regex: r,
+            mode: 0,
+            text,
+            start: 0
+        }).matched
+    }
+
+    if (r.prefilter.kind == pf_inner_literal) {
+        return isMatchLimExInner(r, text)
+    }
+
+    return isMatchLimExStartOnly(r, text)
+}
+
+function isMatchLimExStartOnly(r: CompiledRegex, text: u8[]): bool {
+    return loop({
+        pos: 0,
+        failed_bytes: 0,
+        matched: false,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.matched && !s.done,
+        next: s => {
+            const cand = findNext({
+                pf: r.prefilter,
+                haystack: text,
+                start: s.pos
+            })
+
+            if (cand.isNull) {
+                s.done = true
+            } else {
+                const res = runLimEx({
+                    regex: r,
+                    mode: 1,
+                    text,
+                    start: cand
+                })
+
+                if (res.matched) {
+                    s.matched = true
+                    s.done = true
+                } else {
+                    s.failed_bytes += res.steps
+
+                    if (s.failed_bytes > anti_redos_budget) {
+                        s.matched = runLimEx({
+                            regex: r,
+                            mode: 0,
+                            text,
+                            start: cand + 1
+                        }).matched
+                        s.done = true
+                    } else {
+                        s.pos = cand + 1
+                    }
+                }
+            }
+        },
+        return: s => s.matched
+    })
+}
+
+function isMatchLimExInner(r: CompiledRegex, text: u8[]): bool {
+    const pf = r.prefilter
+
+    if (findNextInner({ pf, haystack: text, start: pf.min_prefix }).isNull) {
+        return false
+    }
+
+    if (pf.max_prefix == unbounded) {
+        return runLimEx({
+            regex: r,
+            mode: 0,
+            text,
+            start: 0
+        }).matched
+    }
+
+    return loop({
+        pos: 0,
+        failed_bytes: 0,
+        matched: false,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.matched && !s.done,
+        next: s => {
+            const lit_pos = findNextInner({
+                pf,
+                haystack: text,
+                start: s.pos + pf.min_prefix
+            })
+
+            if (lit_pos.isNull) {
+                s.done = true
+            } else {
+                const back = lit_pos >= pf.max_prefix ? lit_pos - pf.max_prefix : 0
+                const win_start = back > s.pos ? back : s.pos
+                const max_cand = lit_pos >= pf.min_prefix ? lit_pos - pf.min_prefix : 0
+                const limit = max_cand + 1 < text.length ? max_cand + 1 : text.length
+
+                const win = loop({
+                    c: win_start,
+                    failed: s.failed_bytes,
+                    matched: false,
+                    stop: false
+                }, {
+                    while: ws => ws.c < limit && !ws.stop,
+                    next: ws => {
+                        const res = runLimEx({
+                            regex: r,
+                            mode: 1,
+                            text,
+                            start: ws.c
+                        })
+
+                        if (res.matched) {
+                            ws.matched = true
+                            ws.stop = true
+                        } else {
+                            ws.failed += res.steps
+
+                            if (ws.failed > anti_redos_budget) {
+                                ws.matched = runLimEx({
+                                    regex: r,
+                                    mode: 0,
+                                    text,
+                                    start: ws.c + 1
+                                }).matched
+                                ws.stop = true
+                            } else {
+                                ws.c += 1
+                            }
+                        }
+                    }
+                })
+
+                if (win.matched || win.failed > anti_redos_budget) {
+                    s.matched = win.matched
+                    s.done = true
+                } else {
+                    const next_min = lit_pos + 1
+
+                    s.failed_bytes = win.failed
+                    s.pos = win.c > next_min ? win.c : next_min
+                }
+            }
+        },
+        return: s => s.matched
+    })
+}

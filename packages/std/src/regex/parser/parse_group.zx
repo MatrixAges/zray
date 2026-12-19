@@ -1,0 +1,261 @@
+import { ast_alt, ast_concat, ast_empty, err_syntax } from "../const"
+import addNode from "./parse_state"
+import { grp_pipe, grp_rparen } from "./parser_const"
+
+import type { NodeAdded, ParserState } from "./parser_model"
+
+export type Input = {
+    op: u8,
+    state: ParserState
+}
+
+export type Output = {
+    st: ParserState,
+    root_id: u32
+}
+
+export default function stepGroup(in: Input): Output {
+    if (in.op == grp_pipe) {
+        return { st: handlePipe(in.state), root_id: 0 }
+    }
+
+    if (in.op == grp_rparen) {
+        return handleRparen(in.state)
+    }
+
+    return finishRoot(in.state)
+}
+
+function flushConcat(st: ParserState): NodeAdded {
+    const top = st.stacks.frame_item_start.length - 1
+    const start = st.stacks.frame_item_start[top]
+    const count = st.stacks.item_stack.length - start
+
+    if (count.isZero) {
+        return addNode({
+            st,
+            kind: ast_empty,
+            a: 0,
+            b: 0,
+            c: 0
+        })
+    }
+
+    if (count == 1) {
+        const single = st.stacks.item_stack[start]
+
+        return {
+            st: withItemStack(st, st.stacks.item_stack.pop().value),
+            id: single
+        }
+    }
+
+    const res = appendRange(st.stacks.item_stack, st.ast.children, start)
+
+    const with_children = withAstChildren(
+        withItemStack(st, popU32To(res.src, start)),
+        res.dst
+    )
+
+    return addNode({
+        st: with_children,
+        kind: ast_concat,
+        a: res.child_start,
+        b: count.tryU32.orZero,
+        c: 0
+    })
+}
+
+function flushAlt(st: ParserState): NodeAdded {
+    const top = st.stacks.frame_branch_start.length - 1
+    const start = st.stacks.frame_branch_start[top]
+    const count = st.stacks.branch_stack.length - start
+
+    if (count == 1) {
+        const single = st.stacks.branch_stack[start]
+
+        return {
+            st: withBranchStack(st, st.stacks.branch_stack.pop().value),
+            id: single
+        }
+    }
+
+    const res = appendRange(st.stacks.branch_stack, st.ast.children, start)
+
+    const with_children = withAstChildren(
+        withBranchStack(st, popU32To(res.src, start)),
+        res.dst
+    )
+
+    return addNode({
+        st: with_children,
+        kind: ast_alt,
+        a: res.child_start,
+        b: count.tryU32.orZero,
+        c: 0
+    })
+}
+
+function appendRange(src: u32[], dst: u32[], start: u64): {
+    src: u32[],
+    dst: u32[],
+    child_start: u32
+} {
+    const child_start = dst.length.tryU32.orZero
+
+    const pushed = loop({ idx: start, src, dst }, {
+        while: w => w.idx < w.src.length,
+        next: w => {
+            w.dst = w.dst.push(w.src[w.idx]).value
+            w.idx += 1
+        }
+    })
+
+    return { src: pushed.src, dst: pushed.dst, child_start }
+}
+
+function handlePipe(st: ParserState): ParserState {
+    const cat = flushConcat(st)
+
+    return {
+        pos: cat.st.pos + 1,
+        flags: cat.st.flags,
+        has_anchors: cat.st.has_anchors,
+        has_lazy: cat.st.has_lazy,
+        budget: cat.st.budget,
+        err: cat.st.err,
+        ast: cat.st.ast,
+        stacks: {
+            frame_flags: cat.st.stacks.frame_flags,
+            frame_branch_start: cat.st.stacks.frame_branch_start,
+            frame_item_start: cat.st.stacks.frame_item_start,
+            branch_stack: cat.st.stacks.branch_stack.push(cat.id).value,
+            item_stack: cat.st.stacks.item_stack
+        }
+    }
+}
+
+function handleRparen(st: ParserState): Output {
+    if (st.stacks.frame_flags.length <= 1) {
+        return {
+            st: {
+                pos: st.pos,
+                flags: st.flags,
+                has_anchors: st.has_anchors,
+                has_lazy: st.has_lazy,
+                budget: st.budget,
+                err: err_syntax,
+                ast: st.ast,
+                stacks: st.stacks
+            },
+            root_id: 0
+        }
+    }
+
+    const cat = flushConcat(st)
+
+    const with_branch =
+        withBranchStack(cat.st, cat.st.stacks.branch_stack.push(cat.id).value)
+
+    const alt = flushAlt(with_branch)
+    const top = alt.st.stacks.frame_flags.length - 1
+    const restored_flags = alt.st.stacks.frame_flags[top]
+
+    const popped_st: ParserState = {
+        pos: alt.st.pos + 1,
+        flags: restored_flags,
+        has_anchors: alt.st.has_anchors,
+        has_lazy: alt.st.has_lazy,
+        budget: alt.st.budget,
+        err: alt.st.err,
+        ast: alt.st.ast,
+        stacks: {
+            frame_flags: alt.st.stacks.frame_flags.pop().value,
+            frame_branch_start: alt.st.stacks.frame_branch_start.pop().value,
+            frame_item_start: alt.st.stacks.frame_item_start.pop().value,
+            branch_stack: alt.st.stacks.branch_stack,
+            item_stack: alt.st.stacks.item_stack
+        }
+    }
+
+    return { st: popped_st, root_id: alt.id }
+}
+
+function finishRoot(st: ParserState): Output {
+    const cat = flushConcat(st)
+
+    const with_branch =
+        withBranchStack(cat.st, cat.st.stacks.branch_stack.push(cat.id).value)
+
+    const alt = flushAlt(with_branch)
+    const final_st = withItemStack(alt.st, alt.st.stacks.item_stack.push(alt.id).value)
+
+    return { st: final_st, root_id: alt.id }
+}
+
+function withItemStack(st: ParserState, item_stack: u32[]): ParserState {
+    return {
+        pos: st.pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err: st.err,
+        ast: st.ast,
+        stacks: {
+            frame_flags: st.stacks.frame_flags,
+            frame_branch_start: st.stacks.frame_branch_start,
+            frame_item_start: st.stacks.frame_item_start,
+            branch_stack: st.stacks.branch_stack,
+            item_stack
+        }
+    }
+}
+
+function withBranchStack(st: ParserState, branch_stack: u32[]): ParserState {
+    return {
+        pos: st.pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err: st.err,
+        ast: st.ast,
+        stacks: {
+            frame_flags: st.stacks.frame_flags,
+            frame_branch_start: st.stacks.frame_branch_start,
+            frame_item_start: st.stacks.frame_item_start,
+            branch_stack,
+            item_stack: st.stacks.item_stack
+        }
+    }
+}
+
+function withAstChildren(st: ParserState, children: u32[]): ParserState {
+    return {
+        pos: st.pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err: st.err,
+        ast: {
+            node_kind: st.ast.node_kind,
+            node_a: st.ast.node_a,
+            node_b: st.ast.node_b,
+            node_c: st.ast.node_c,
+            classes: st.ast.classes,
+            children
+        },
+        stacks: st.stacks
+    }
+}
+
+function popU32To(arr: u32[], target_len: u64): u32[] {
+    return loop(arr, {
+        while: a => a.length > target_len,
+        next: a => {
+            a = a.pop().value
+        }
+    })
+}

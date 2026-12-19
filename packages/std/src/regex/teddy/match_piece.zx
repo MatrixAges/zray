@@ -1,0 +1,95 @@
+import bytes from "std:bytes"
+
+import eqlIgnoreAsciiCase from "./eql_ignore_case"
+
+import type { LiteralPiece, SetMatch } from "../model"
+
+export type Input = {
+    patterns: LiteralPiece[],
+    bucket_starts: u32[],
+    bucket_ids: u32[],
+    haystack: u8[],
+    cand_start: u64,
+    bucket_mask: u8,
+    mode: u8,
+    base_offset: u64,
+    matches: SetMatch[]
+}
+
+export type Output = {
+    matched: bool,
+    count: u64,
+    matches: SetMatch[]
+}
+
+export default function matchBucket(in: Input): Output {
+    const stop_first = in.mode.isZero
+    const collect = in.mode == 1
+
+    return loop({
+        bm: in.bucket_mask,
+        matched: false,
+        count: 0,
+        matches: in.matches
+    }, {
+        while: s => s.bm.isNotZero && (!stop_first || !s.matched),
+        next: s => {
+            const b = s.bm.trailingZeros
+            const start_idx = in.bucket_starts[b]
+            const end_idx = in.bucket_starts[b + 1]
+
+            const inner = loop({
+                k: start_idx,
+                matched: s.matched,
+                count: s.count,
+                matches: s.matches
+            }, {
+                while: r => r.k < end_idx && (!stop_first || !r.matched),
+                next: r => {
+                    const pat_id = in.bucket_ids[r.k]
+                    const piece = in.patterns[pat_id]
+
+                    if (pieceMatchesAt(piece, in.haystack, in.cand_start)) {
+                        r.matched = true
+                        r.count += 1
+
+                        if (collect) {
+                            r.matches = r.matches.push({
+                                pattern_id: pat_id,
+                                end: in.base_offset + in.cand_start + piece.bytes.length
+                            }).value
+                        }
+                    }
+
+                    r.k += 1
+                }
+            })
+
+            s.matched = inner.matched
+            s.count = inner.count
+            s.matches = inner.matches
+            s.bm = s.bm & (s.bm - 1)
+        },
+        return: s => {
+            return {
+                matched: s.matched,
+                count: s.count,
+                matches: s.matches
+            }
+        }
+    })
+}
+
+function pieceMatchesAt(piece: LiteralPiece, haystack: u8[], start: u64): bool {
+    const len = piece.bytes.length
+
+    if (start + len > haystack.length) {
+        return false
+    }
+
+    if (!piece.case_insensitive) {
+        return bytes.startsWith(haystack, start, piece.bytes)
+    }
+
+    return eqlIgnoreAsciiCase({ haystack, start, needle: piece.bytes })
+}

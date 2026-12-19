@@ -1,0 +1,49 @@
+import integer from "std:integer"
+
+import { no_state } from "../const"
+
+export type Input = {
+    state_bits: u64[],
+    num_states: u64,
+    num_words: u64,
+    new_cap: u64
+}
+
+export type Output = u32[]
+
+export default function rehashTable(in: Input): Output {
+    const mask = in.new_cap - 1
+    const init_buckets = Array.filled(in.new_cap, no_state)
+
+    return loop({ id: 0, buckets: init_buckets }, {
+        while: s => s.id < in.num_states,
+        next: s => {
+            const h = hashWords(in.state_bits, s.id * in.num_words, in.num_words)
+
+            const slot = loop({ p: h & mask }, {
+                while: ps => s.buckets[ps.p] != no_state,
+                next: ps => {
+                    ps.p = (ps.p + 1) & mask
+                },
+                return: ps => ps.p
+            })
+
+            s.buckets[slot] = s.id.tryU32.orZero
+            s.id += 1
+        },
+        return: s => s.buckets
+    })
+}
+
+function hashWords(words: u64[], offset: u64, len: u64): u64 {
+    const seed: u64 = 11400714819323198485
+
+    return loop({ i: 0, h: seed ^ len }, {
+        while: s => s.i < len,
+        next: s => {
+            s.h = integer.mix64(s.h ^ words[offset + s.i])
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}

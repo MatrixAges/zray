@@ -1,0 +1,47 @@
+import { inspect } from "../char_class"
+import { ast_byte, ast_class } from "../const"
+
+import type { ParsedAst } from "../model"
+import type { AtomChar } from "./parser_model"
+
+export type Input = {
+    ast: ParsedAst,
+    nid: u32
+}
+
+export type Output = AtomChar?
+
+export default function nodeAsAtomChar(in: Input): Output {
+    const kind = in.ast.node_kind[in.nid]
+
+    if (kind == ast_byte) {
+        const b = in.ast.node_a[in.nid].tryU8.orZero
+
+        return { byte: b, is_alpha: isAsciiAlpha(b), is_ci_pair: false }
+    }
+
+    if (kind == ast_class) {
+        const info = inspect(in.ast.classes[in.ast.node_a[in.nid]])
+
+        if (info.single_byte.isNotNull) {
+            const b = info.single_byte
+
+            return { byte: b, is_alpha: isAsciiAlpha(b), is_ci_pair: false }
+        }
+
+        if (info.case_fold_pair.isNotNull) {
+            return { byte: info.case_fold_pair, is_alpha: true, is_ci_pair: true }
+        }
+
+        return null
+    }
+
+    return null
+}
+
+function isAsciiAlpha(b: u8): bool {
+    const lower = b >= 'a' && b <= 'z'
+    const upper = b >= 'A' && b <= 'Z'
+
+    return lower || upper
+}

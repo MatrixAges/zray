@@ -1,0 +1,270 @@
+import {
+    ast_anchor,
+    err_invalid_quantifier,
+    err_none,
+    err_pattern_too_large,
+    max_repeat_expansion,
+    unbounded
+} from "../const"
+
+export type Input = {
+    pattern: u8[],
+    pos: u64,
+    child: u32,
+    child_kind: u8,
+    budget: u64
+}
+
+export type Output = {
+    has_repeat: bool,
+    min: u32,
+    max: u32,
+    greedy: bool,
+    pos: u64,
+    budget: u64,
+    err: u8
+}
+
+export default function parseQuantifier(in: Input): Output {
+    if (in.pos >= in.pattern.length) {
+        return noneResult(in.pos, in.budget)
+    }
+
+    const c = in.pattern[in.pos]
+
+    if (!isQuantifierStart(c)) {
+        return noneResult(in.pos, in.budget)
+    }
+
+    if (in.child_kind == ast_anchor) {
+        return errResult(err_invalid_quantifier, in.pos, in.budget)
+    }
+
+    const bounds = readBounds(in.pattern, in.pos, c)
+
+    if (bounds.err != err_none) {
+        return errResult(bounds.err, bounds.pos, in.budget)
+    }
+
+    const raw_cost: u32 = bounds.max == unbounded ? bounds.min : bounds.max
+    const cost: u64 = raw_cost
+    const next_budget = in.budget + cost
+
+    if (next_budget > max_repeat_expansion) {
+        return errResult(err_pattern_too_large, bounds.pos, next_budget)
+    }
+
+    const has_lazy_q = bounds.pos < in.pattern.length && in.pattern[bounds.pos] == '?'
+    const after_pos = has_lazy_q ? bounds.pos + 1 : bounds.pos
+
+    if (after_pos < in.pattern.length && isQuantifierStart(in.pattern[after_pos])) {
+        return errResult(err_invalid_quantifier, after_pos, next_budget)
+    }
+
+    return {
+        has_repeat: true,
+        min: bounds.min,
+        max: bounds.max,
+        greedy: !has_lazy_q,
+        pos: after_pos,
+        budget: next_budget,
+        err: err_none
+    }
+}
+
+function noneResult(pos: u64, budget: u64): Output {
+    return {
+        has_repeat: false,
+        min: 0,
+        max: 0,
+        greedy: true,
+        pos,
+        budget,
+        err: err_none
+    }
+}
+
+function errResult(err: u8, pos: u64, budget: u64): Output {
+    return {
+        has_repeat: false,
+        min: 0,
+        max: 0,
+        greedy: true,
+        pos,
+        budget,
+        err
+    }
+}
+
+function isQuantifierStart(c: u8): bool {
+    const star_plus = c == '*' || c == '+'
+    const q_brace = c == '?' || c == '{'
+
+    return star_plus || q_brace
+}
+
+function readBounds(pattern: u8[], pos: u64, c: u8): {
+    min: u32,
+    max: u32,
+    pos: u64,
+    err: u8
+} {
+    if (c == '*') {
+        return {
+            min: 0,
+            max: unbounded,
+            pos: pos + 1,
+            err: err_none
+        }
+    }
+
+    if (c == '+') {
+        return {
+            min: 1,
+            max: unbounded,
+            pos: pos + 1,
+            err: err_none
+        }
+    }
+
+    if (c == '?') {
+        return {
+            min: 0,
+            max: 1,
+            pos: pos + 1,
+            err: err_none
+        }
+    }
+
+    const min_res = parseRepeatNumber(pattern, pos + 1)
+
+    if (min_res.err != err_none) {
+        return {
+            min: 0,
+            max: 0,
+            pos: min_res.pos,
+            err: min_res.err
+        }
+    }
+
+    if (min_res.pos >= pattern.length) {
+        return {
+            min: 0,
+            max: 0,
+            pos: min_res.pos,
+            err: err_invalid_quantifier
+        }
+    }
+
+    const sep = pattern[min_res.pos]
+
+    if (sep == '}') {
+        return {
+            min: min_res.val,
+            max: min_res.val,
+            pos: min_res.pos + 1,
+            err: err_none
+        }
+    }
+
+    if (sep != ',') {
+        return {
+            min: 0,
+            max: 0,
+            pos: min_res.pos,
+            err: err_invalid_quantifier
+        }
+    }
+
+    const after_comma = min_res.pos + 1
+
+    if (after_comma >= pattern.length) {
+        return {
+            min: 0,
+            max: 0,
+            pos: after_comma,
+            err: err_invalid_quantifier
+        }
+    }
+
+    if (pattern[after_comma] == '}') {
+        return {
+            min: min_res.val,
+            max: unbounded,
+            pos: after_comma + 1,
+            err: err_none
+        }
+    }
+
+    const max_res = parseRepeatNumber(pattern, after_comma)
+
+    if (max_res.err != err_none) {
+        return {
+            min: 0,
+            max: 0,
+            pos: max_res.pos,
+            err: max_res.err
+        }
+    }
+
+    if (max_res.pos >= pattern.length || pattern[max_res.pos] != '}') {
+        return {
+            min: 0,
+            max: 0,
+            pos: max_res.pos,
+            err: err_invalid_quantifier
+        }
+    }
+
+    if (max_res.val < min_res.val) {
+        return {
+            min: 0,
+            max: 0,
+            pos: max_res.pos + 1,
+            err: err_invalid_quantifier
+        }
+    }
+
+    return {
+        min: min_res.val,
+        max: max_res.val,
+        pos: max_res.pos + 1,
+        err: err_none
+    }
+}
+
+function parseRepeatNumber(pattern: u8[], pos: u64): { val: u32, pos: u64, err: u8 } {
+    if (pos >= pattern.length || !isAsciiDigit(pattern[pos])) {
+        return { val: 0, pos, err: err_invalid_quantifier }
+    }
+
+    const res = loop({
+        pos,
+        val: 0,
+        err: err_none
+    }, {
+        while: s =>
+            s.err == err_none && s.pos < pattern.length && isAsciiDigit(pattern[s.pos]),
+        next: s => {
+            const digit: u64 = pattern[s.pos] - '0'
+            const next_val = s.val * 10 + digit
+
+            if (next_val > max_repeat_expansion) {
+                s.err = err_pattern_too_large
+            } else {
+                s.val = next_val
+                s.pos += 1
+            }
+        }
+    })
+
+    if (res.err != err_none) {
+        return { val: 0, pos: res.pos, err: res.err }
+    }
+
+    return { val: res.val.tryU32.orZero, pos: res.pos, err: err_none }
+}
+
+function isAsciiDigit(b: u8): bool {
+    return b >= '0' && b <= '9'
+}

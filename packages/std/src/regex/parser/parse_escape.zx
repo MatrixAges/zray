@@ -1,0 +1,265 @@
+import { mutate } from "../char_class"
+import {
+    anchor_end_text,
+    anchor_not_word_boundary,
+    anchor_start_text,
+    anchor_word_boundary,
+    cc_digit,
+    cc_space,
+    cc_word,
+    err_invalid_escape,
+    err_none
+} from "../const"
+import { esc_anchor, esc_byte, esc_class } from "./parser_const"
+
+import type { CharClass } from "../model"
+
+export type Input = {
+    pattern: u8[],
+    pos: u64,
+    in_class: bool,
+    case_insensitive: bool
+}
+
+export type Output = {
+    kind: u8,
+    byte: u8,
+    cls: CharClass,
+    anchor: u8,
+    pos: u64,
+    err: u8
+}
+
+export default function parseEscape(in: Input): Output {
+    const empty_cc: CharClass = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0
+    }
+
+    const esc_pos = in.pos + 1
+
+    if (esc_pos >= in.pattern.length) {
+        return errEscape(esc_pos, empty_cc)
+    }
+
+    const esc = in.pattern[esc_pos]
+    const next_pos = esc_pos + 1
+
+    if (esc == 'n') {
+        return byteResult('\n', next_pos, empty_cc)
+    }
+
+    if (esc == 'r') {
+        return byteResult('\r', next_pos, empty_cc)
+    }
+
+    if (esc == 't') {
+        return byteResult('\t', next_pos, empty_cc)
+    }
+
+    if (esc == 'f') {
+        return byteResult(12, next_pos, empty_cc)
+    }
+
+    if (esc == 'v') {
+        return byteResult(11, next_pos, empty_cc)
+    }
+
+    if (esc == 'a') {
+        return byteResult(7, next_pos, empty_cc)
+    }
+
+    if (esc == 'e') {
+        return byteResult(27, next_pos, empty_cc)
+    }
+
+    if (esc == '0') {
+        return byteResult(0, next_pos, empty_cc)
+    }
+
+    if (esc == 'd' || esc == 'D') {
+        return classResult(cc_digit, esc == 'D', { pos: next_pos, empty_cc })
+    }
+
+    if (esc == 'w' || esc == 'W') {
+        return classResult(cc_word, esc == 'W', { pos: next_pos, empty_cc })
+    }
+
+    if (esc == 's' || esc == 'S') {
+        return classResult(cc_space, esc == 'S', { pos: next_pos, empty_cc })
+    }
+
+    if (esc == 'x') {
+        return parseHexEscape({
+            pattern: in.pattern,
+            pos: next_pos,
+            fold: !in.in_class && in.case_insensitive,
+            empty_cc
+        })
+    }
+
+    if (esc == 'b') {
+        if (in.in_class) {
+            return byteResult(8, next_pos, empty_cc)
+        }
+
+        return anchorResult(anchor_word_boundary, next_pos, empty_cc)
+    }
+
+    if (!in.in_class) {
+        if (esc == 'A') {
+            return anchorResult(anchor_start_text, next_pos, empty_cc)
+        }
+
+        if (esc == 'z') {
+            return anchorResult(anchor_end_text, next_pos, empty_cc)
+        }
+
+        if (esc == 'B') {
+            return anchorResult(anchor_not_word_boundary, next_pos, empty_cc)
+        }
+    }
+
+    if (isAsciiAlnum(esc)) {
+        return errEscape(next_pos, empty_cc)
+    }
+
+    return emitByteOrCi(
+        esc,
+        next_pos,
+        { fold: !in.in_class && in.case_insensitive, empty_cc }
+    )
+}
+
+function errEscape(pos: u64, empty_cc: CharClass): Output {
+    return {
+        kind: esc_byte,
+        byte: 0,
+        cls: empty_cc,
+        anchor: 0,
+        pos,
+        err: err_invalid_escape
+    }
+}
+
+function byteResult(b: u8, pos: u64, empty_cc: CharClass): Output {
+    return {
+        kind: esc_byte,
+        byte: b,
+        cls: empty_cc,
+        anchor: 0,
+        pos,
+        err: err_none
+    }
+}
+
+function classResult(
+    preset: u8,
+    invert: bool,
+    ctx: { pos: u64, empty_cc: CharClass }
+): Output {
+    const cls = mutate({
+        preset,
+        case_insensitive: false,
+        invert,
+        base: ctx.empty_cc,
+        fold_ascii: false
+    })
+
+    return {
+        kind: esc_class,
+        byte: 0,
+        cls,
+        anchor: 0,
+        pos: ctx.pos,
+        err: err_none
+    }
+}
+
+function anchorResult(kind: u8, pos: u64, empty_cc: CharClass): Output {
+    return {
+        kind: esc_anchor,
+        byte: 0,
+        cls: empty_cc,
+        anchor: kind,
+        pos,
+        err: err_none
+    }
+}
+
+function emitByteOrCi(b: u8, pos: u64, ctx: { fold: bool, empty_cc: CharClass }): Output {
+    if (ctx.fold && isAsciiAlpha(b)) {
+        const cls = mutate({
+            preset: 0,
+            case_insensitive: true,
+            invert: false,
+            base: ctx.empty_cc,
+            extra_byte: b,
+            fold_ascii: false
+        })
+
+        return {
+            kind: esc_class,
+            byte: 0,
+            cls,
+            anchor: 0,
+            pos,
+            err: err_none
+        }
+    }
+
+    return byteResult(b, pos, ctx.empty_cc)
+}
+
+function parseHexEscape(req: {
+    pattern: u8[],
+    pos: u64,
+    fold: bool,
+    empty_cc: CharClass
+}): Output {
+    if (req.pos + 2 > req.pattern.length) {
+        return errEscape(req.pos, req.empty_cc)
+    }
+
+    const hi = hexVal(req.pattern[req.pos])
+    const lo = hexVal(req.pattern[req.pos + 1])
+
+    if (hi.isNull || lo.isNull) {
+        return errEscape(req.pos, req.empty_cc)
+    }
+
+    const val: u8 = (hi << 4) | lo
+
+    return emitByteOrCi(val, req.pos + 2, { fold: req.fold, empty_cc: req.empty_cc })
+}
+
+function hexVal(c: u8): u8? {
+    if (c >= '0' && c <= '9') {
+        return c - '0'
+    }
+
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10
+    }
+
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10
+    }
+
+    return null
+}
+
+function isAsciiAlpha(b: u8): bool {
+    const lower = b >= 'a' && b <= 'z'
+    const upper = b >= 'A' && b <= 'Z'
+
+    return lower || upper
+}
+
+function isAsciiAlnum(b: u8): bool {
+    const digit = b >= '0' && b <= '9'
+
+    return isAsciiAlpha(b) || digit
+}

@@ -1,0 +1,250 @@
+import matchBucket from "./match_piece"
+import scanCollectFp3 from "./scan_collect_fp3"
+import scanFirstFp3 from "./scan_first_fp3"
+import scanFp1 from "./scan_fp1"
+import scanFp2 from "./scan_fp2"
+import scanFp3 from "./scan_fp3"
+import scanStreamBoundary from "./scan_stream"
+
+import type { SetMatch, StreamState, StreamStep, Teddy8 } from "../model"
+import type { ScanCfg, ScanState } from "./scan_lane"
+
+export type Input = {
+    teddy: Teddy8,
+    mode: u8,
+    state: StreamState,
+    haystack: u8[],
+    start: u64
+}
+
+export type Output = {
+    matched: bool,
+    cand?: u64,
+    count: u64,
+    step: StreamStep
+}
+
+export default function execTeddy(in: Input): Output {
+    const empty_matches: SetMatch[] = []
+
+    if (in.mode == 3) {
+        if (in.haystack.isEmpty) {
+            return {
+                matched: false,
+                cand: null,
+                count: 0,
+                step: { state: in.state, matches: empty_matches }
+            }
+        }
+
+        const bound = scanStreamBoundary({
+            teddy: in.teddy,
+            state: in.state,
+            chunk: in.haystack
+        })
+
+        const scanned_matches: SetMatch[] = match in.teddy.fp_len >= 3 {
+            true => scanCollectFp3({
+                teddy: in.teddy,
+                haystack: in.haystack,
+                base_offset: in.state.offset,
+                init_matches: bound.matches
+            }),
+            _ => runScan({
+                teddy: in.teddy,
+                haystack: in.haystack,
+                start: 0,
+                op_mode: 1,
+                base_offset: in.state.offset,
+                init_matches: bound.matches
+            }).matches
+        }
+
+        const next_state: StreamState = {
+            mask64: bound.next_tail_len,
+            mask128_lo: bound.next_tail_word,
+            mask128_hi: in.state.mask128_hi,
+            offset: in.state.offset + in.haystack.length,
+            prev_byte: in.state.prev_byte,
+            started: true,
+            curr_states: bound.next_tail,
+            bank_masks: in.state.bank_masks
+        }
+
+        return {
+            matched: scanned_matches.isNotEmpty,
+            cand: null,
+            count: scanned_matches.length,
+            step: { state: next_state, matches: scanned_matches }
+        }
+    }
+
+    if (in.mode == 2 && in.teddy.fp_len >= 3) {
+        const matches = scanCollectFp3({
+            teddy: in.teddy,
+            haystack: in.haystack,
+            base_offset: 0,
+            init_matches: empty_matches
+        })
+
+        return {
+            matched: matches.isNotEmpty,
+            cand: null,
+            count: matches.length,
+            step: { state: in.state, matches }
+        }
+    }
+
+    if (in.mode.isZero && in.teddy.fp_len >= 3) {
+        const cand = scanFirstFp3({
+            teddy: in.teddy,
+            haystack: in.haystack,
+            start: in.start
+        })
+
+        return {
+            matched: cand.isNotNull,
+            cand,
+            count: 0,
+            step: { state: in.state, matches: empty_matches }
+        }
+    }
+
+    const start = in.mode.isZero ? in.start : 0
+
+    const op_mode: u8 = match in.mode {
+        2 => 1,
+        4 => 2,
+        _ => 0
+    }
+
+    const res = runScan({
+        teddy: in.teddy,
+        haystack: in.haystack,
+        start,
+        op_mode,
+        base_offset: 0,
+        init_matches: empty_matches
+    })
+
+    if (in.mode == 2) {
+        return {
+            matched: res.matches.isNotEmpty,
+            cand: null,
+            count: res.matches.length,
+            step: { state: in.state, matches: res.matches }
+        }
+    }
+
+    return {
+        matched: in.mode == 4 ? res.count.isNotZero : res.cand.isNotNull,
+        cand: res.cand,
+        count: res.count,
+        step: { state: in.state, matches: empty_matches }
+    }
+}
+
+function runScan(cfg: ScanCfg): ScanState {
+    const zero_vec: Vec<u8, 16> = Vec.splat(0)
+
+    const init: ScanState = {
+        pos: cfg.start,
+        stopped: false,
+        cand: null,
+        count: 0,
+        matches: cfg.init_matches,
+        prev_m0: zero_vec,
+        prev_m1: zero_vec
+    }
+
+    const too_short = cfg.start >= cfg.haystack.length ||
+        cfg.haystack.length - cfg.start < cfg.teddy.min_len
+
+    if (too_short) {
+        return init
+    }
+
+    const simd_res = match cfg.teddy.fp_len {
+        1 => scanFp1({ cfg, init }),
+        2 => scanFp2({ cfg, init }),
+        _ => scanFp3({ cfg, init })
+    }
+
+    if (simd_res.stopped) {
+        return simd_res
+    }
+
+    return scanTail(cfg, simd_res)
+}
+
+function scanTail(cfg: ScanCfg, st: ScanState): ScanState {
+    const fp = cfg.teddy.fp_len
+    const fp_minus1: u64 = fp - 1
+    const tail_pos = st.pos > cfg.start + fp_minus1 ? st.pos - fp_minus1 : cfg.start
+
+    if (tail_pos + cfg.teddy.min_len > cfg.haystack.length) {
+        return st
+    }
+
+    const stop_first = cfg.op_mode.isZero
+    const lo0 = cfg.teddy.lo0
+    const hi0 = cfg.teddy.hi0
+    const lo1 = cfg.teddy.lo1
+    const hi1 = cfg.teddy.hi1
+    const lo2 = cfg.teddy.lo2
+    const hi2 = cfg.teddy.hi2
+
+    return loop({
+        pos: tail_pos,
+        stopped: st.stopped,
+        cand: st.cand,
+        count: st.count,
+        matches: st.matches,
+        prev_m0: st.prev_m0,
+        prev_m1: st.prev_m1
+    }, {
+        while: s => s.pos + cfg.teddy.min_len <= cfg.haystack.length && !s.stopped,
+        next: s => {
+            const b0 = cfg.haystack[s.pos]
+            const m0 = lo0[b0 & 15] & hi0[b0 >> 4]
+
+            const m1: u8 = match fp >= 2 {
+                true =>
+                    lo1[cfg.haystack[s.pos + 1] & 15] & hi1[cfg.haystack[s.pos + 1] >> 4],
+                _ => 255
+            }
+
+            const m2: u8 = match fp >= 3 {
+                true =>
+                    lo2[cfg.haystack[s.pos + 2] & 15] & hi2[cfg.haystack[s.pos + 2] >> 4],
+                _ => 255
+            }
+
+            const bmask = m0 & m1 & m2
+
+            if (bmask.isNotZero) {
+                const hit = matchBucket({
+                    patterns: cfg.teddy.patterns,
+                    bucket_starts: cfg.teddy.bucket_starts,
+                    bucket_ids: cfg.teddy.bucket_ids,
+                    haystack: cfg.haystack,
+                    cand_start: s.pos,
+                    bucket_mask: bmask,
+                    mode: cfg.op_mode,
+                    base_offset: cfg.base_offset,
+                    matches: s.matches
+                })
+
+                s.matches = hit.matches
+                s.count += hit.count
+
+                if (stop_first && hit.matched) {
+                    s.cand = s.pos
+                    s.stopped = true
+                }
+            }
+
+            s.pos += 1
+        }
+    })
+}

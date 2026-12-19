@@ -1,0 +1,94 @@
+import { indexOfScalar } from "std:bytes/scan"
+
+import {
+    pf_inner_literal,
+    pf_none,
+    pf_single_byte,
+    pf_single_literal,
+    pf_teddy,
+    pf_truffle,
+    unbounded
+} from "../const"
+import findTeddyFirst from "./find_teddy"
+import findTruffle from "./find_truffle"
+import singleLiteral from "./single_literal"
+
+import type { Prefilter } from "../model"
+
+export type Input = {
+    pf: Prefilter,
+    haystack: u8[],
+    start: u64
+}
+
+export type Output = u64?
+
+export default function findNext(in: Input): Output {
+    if (in.pf.kind == pf_none) {
+        return in.start <= in.haystack.length ? in.start : null
+    }
+
+    if (in.pf.kind == pf_single_byte) {
+        return indexOfScalar({
+            haystack: in.haystack,
+            start: in.start,
+            needle: in.pf.single_byte
+        })
+    }
+
+    if (in.pf.kind == pf_single_literal) {
+        return singleLiteral({
+            piece: in.pf.literal,
+            haystack: in.haystack,
+            start: in.start
+        })
+    }
+
+    if (in.pf.kind == pf_truffle) {
+        return findTruffle({
+            haystack: in.haystack,
+            start: in.start,
+            set: in.pf.truffle
+        })
+    }
+
+    if (in.pf.kind == pf_teddy) {
+        return findTeddyFirst({
+            teddy: in.pf.teddy,
+            haystack: in.haystack,
+            start: in.start
+        })
+    }
+
+    if (in.pf.kind == pf_inner_literal) {
+        if (in.start > in.haystack.length) {
+            return null
+        }
+
+        if (in.pf.min_prefix > in.haystack.length - in.start) {
+            return null
+        }
+
+        const search_from = in.start + in.pf.min_prefix
+
+        const lit_pos = singleLiteral({
+            piece: in.pf.literal,
+            haystack: in.haystack,
+            start: search_from
+        })
+
+        if (lit_pos.isNull) {
+            return null
+        }
+
+        if (in.pf.max_prefix == unbounded) {
+            return in.start
+        }
+
+        const back = lit_pos -| in.pf.max_prefix
+
+        return back > in.start ? back : in.start
+    }
+
+    return null
+}

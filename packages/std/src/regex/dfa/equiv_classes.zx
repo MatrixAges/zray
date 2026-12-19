@@ -1,0 +1,202 @@
+import { contains } from "../char_class"
+import { nfa_byte, nfa_class } from "../const"
+
+import type { CharClass, Nfa } from "../model"
+
+export type Input = {
+    fwd_nfa: Nfa,
+    rev_nfa?: Nfa
+}
+
+export type Output = {
+    byte_class: u8[],
+    class_rep: u8[],
+    num_classes: u64
+}
+
+export default function equivClasses(in: Input): Output {
+    const zero_u8: u8 = 0
+    const init_bc: u8[] = Array.filled(256, zero_u8)
+
+    const after_fwd = refineFromNfa(in.fwd_nfa, init_bc, 1)
+
+    const final_state = match {
+        in.rev_nfa.isNotNull =>
+            refineFromNfa(in.rev_nfa, after_fwd.byte_class, after_fwd.num_classes),
+        _ => after_fwd
+    }
+
+    const class_rep = loop({
+        b: 0,
+        rep: Array.filled(256, zero_u8)
+    }, {
+        while: s => s.b < 256,
+        next: s => {
+            const cls = final_state.byte_class[s.b]
+
+            s.rep[cls] = s.b.tryU8.orZero
+            s.b += 1
+        },
+        return: s => s.rep
+    })
+
+    return {
+        byte_class: final_state.byte_class,
+        class_rep,
+        num_classes: final_state.num_classes
+    }
+}
+
+function refineFromNfa(
+    nfa: Nfa,
+    byte_class: u8[],
+    num_classes: u64
+): { byte_class: u8[], num_classes: u64 } {
+    return loop({
+        idx: 0,
+        byte_class,
+        num_classes
+    }, {
+        while: s => s.idx < nfa.op_kind.length && s.num_classes < 256,
+        next: s => {
+            const kind = nfa.op_kind[s.idx]
+
+            if (kind == nfa_byte) {
+                const target = (nfa.op_a[s.idx] & 255).tryU8.orZero
+                const next = refineByByte(s.byte_class, s.num_classes, target)
+
+                s.byte_class = next.byte_class
+                s.num_classes = next.num_classes
+            } else if (kind == nfa_class) {
+                const cc_idx = nfa.op_a[s.idx]
+
+                if (cc_idx < nfa.classes.length) {
+                    const next =
+                        refineByClass(s.byte_class, s.num_classes, nfa.classes[cc_idx])
+
+                    s.byte_class = next.byte_class
+                    s.num_classes = next.num_classes
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => {
+            byte_class: s.byte_class,
+            num_classes: s.num_classes
+        }
+    })
+}
+
+function refineByByte(
+    byte_class: u8[],
+    num_classes: u64,
+    target: u8
+): { byte_class: u8[], num_classes: u64 } {
+    if (num_classes >= 256) {
+        return { byte_class, num_classes }
+    }
+
+    const c = byte_class[target]
+
+    const has_other = loop({ b: 0, found: false }, {
+        while: s => s.b < 256 && !s.found,
+        next: s => {
+            if (s.b != target && byte_class[s.b] == c) {
+                s.found = true
+            }
+
+            s.b += 1
+        },
+        return: s => s.found
+    })
+
+    if (has_other) {
+        const next_id = num_classes.tryU8.orZero
+
+        return {
+            byte_class: byte_class.with(target, next_id),
+            num_classes: num_classes + 1
+        }
+    }
+
+    return { byte_class, num_classes }
+}
+
+function refineByClass(
+    byte_class: u8[],
+    num_classes: u64,
+    cc: CharClass
+): { byte_class: u8[], num_classes: u64 } {
+    if (num_classes >= 256) {
+        return { byte_class, num_classes }
+    }
+
+    const marks = loop({
+        b: 0,
+        has_in: Array.filled(num_classes, false),
+        has_out: Array.filled(num_classes, false)
+    }, {
+        while: s => s.b < 256,
+        next: s => {
+            const c = byte_class[s.b]
+            const byte = s.b.tryU8.orZero
+
+            if (contains({ cc, byte })) {
+                s.has_in[c] = true
+            } else {
+                s.has_out[c] = true
+            }
+
+            s.b += 1
+        }
+    })
+
+    const zero_u8: u8 = 0
+
+    const remap = loop({
+        c: 0,
+        cur: num_classes,
+        new_id: Array.filled(num_classes, zero_u8)
+    }, {
+        while: s => s.c < num_classes,
+        next: s => {
+            const split = marks.has_in[s.c] && marks.has_out[s.c]
+
+            if (split && s.cur < 256) {
+                s.new_id[s.c] = s.cur.tryU8.orZero
+                s.cur += 1
+            } else {
+                s.new_id[s.c] = s.c.tryU8.orZero
+            }
+
+            s.c += 1
+        }
+    })
+
+    if (remap.cur == num_classes) {
+        return { byte_class, num_classes }
+    }
+
+    const updated = loop({
+        b: 0,
+        bc: byte_class
+    }, {
+        while: s => s.b < 256,
+        next: s => {
+            const byte = s.b.tryU8.orZero
+
+            if (contains({ cc, byte })) {
+                s.bc[s.b] = remap.new_id[s.bc[s.b]]
+            }
+
+            s.b += 1
+        },
+        return: s => s.bc
+    })
+
+    return {
+        byte_class: updated,
+        num_classes: remap.cur
+    }
+}

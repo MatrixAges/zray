@@ -1,0 +1,159 @@
+import integer from "std:integer"
+
+import { contains } from "../char_class"
+import { nfa_byte, nfa_class } from "../const"
+import computeEpsClosure from "./eps_closure"
+import mapPositions from "./map_positions"
+
+import type { LimEx64, Nfa } from "../model"
+
+export type Input = Nfa
+
+export type Output = LimEx64?
+
+export default function compile64(in: Input): Output {
+    const mapped = mapPositions({ nfa: in, max_pos: 64 })
+
+    if (!mapped.ok) {
+        return null
+    }
+
+    const n = in.op_kind.length
+    const zero32: u32 = 0
+    const zero64: u64 = 0
+    const visited: u32[] = Array.filled(n, zero32)
+
+    const init_res = computeEpsClosure({
+        nfa: in,
+        nfa_to_pos: mapped.nfa_to_pos,
+        visited,
+        gen: 1,
+        start_id: in.start
+    })
+
+    const accept_patterns: u32[] = Array.filled(64, zero32)
+    const empty_u8: u8[] = []
+    const empty_u64: u64[] = []
+    const one: u64 = 1
+
+    const trans = loop({
+        p: 0,
+        visited: init_res.visited,
+        gen: init_res.gen,
+        shift_mask: zero64,
+        self_loop_mask: zero64,
+        accept_mask: zero64,
+        extra_src_mask: zero64,
+        accept_patterns,
+        extra_src_bit: empty_u8,
+        extra_dst: empty_u64
+    }, {
+        while: s => s.p < mapped.num_pos,
+        next: s => {
+            const nfa_idx = mapped.pos_to_nfa[s.p]
+            const next_id = in.next[nfa_idx]
+            const p_bit = one << s.p
+
+            const eps = computeEpsClosure({
+                nfa: in,
+                nfa_to_pos: mapped.nfa_to_pos,
+                visited: s.visited,
+                gen: s.gen,
+                start_id: next_id
+            })
+
+            s.visited = eps.visited
+            s.gen = eps.gen
+
+            if (eps.reaches_match && eps.pats.isNotEmpty) {
+                s.accept_mask = s.accept_mask | p_bit
+                s.accept_patterns[s.p] = eps.pats[0]
+            }
+
+            const raw_mask = eps.lo
+            const has_self = (raw_mask & p_bit).isNotZero
+
+            if (has_self) {
+                s.self_loop_mask = s.self_loop_mask | p_bit
+            }
+
+            const no_self = has_self ? raw_mask & ~p_bit : raw_mask
+
+            const has_next = s.p + 1 < mapped.num_pos
+            const shift_bit = has_next ? one << (s.p + 1) : zero64
+            const has_shift = has_next && (no_self & shift_bit).isNotZero
+
+            if (has_shift) {
+                s.shift_mask = s.shift_mask | p_bit
+            }
+
+            const reach_mask = has_shift ? no_self & ~shift_bit : no_self
+
+            if (reach_mask.isNotZero) {
+                s.extra_src_mask = s.extra_src_mask | p_bit
+                s.extra_src_bit = s.extra_src_bit.push(integer.narrowByte(s.p)).value
+                s.extra_dst = s.extra_dst.push(reach_mask).value
+            }
+
+            s.p += 1
+        }
+    })
+
+    const reach = buildReach64(in, mapped.pos_to_nfa, mapped.num_pos)
+
+    return {
+        init_mask: init_res.lo,
+        accept_mask: trans.accept_mask,
+        shift_mask: trans.shift_mask,
+        self_loop_mask: trans.self_loop_mask,
+        reach,
+        extra_src_mask: trans.extra_src_mask,
+        extra_src_bit: trans.extra_src_bit,
+        extra_dst: trans.extra_dst,
+        is_pure_shift: trans.extra_src_bit.isEmpty,
+        accept_patterns: trans.accept_patterns,
+        num_states: integer.narrowByte(mapped.num_pos),
+        nullable: init_res.reaches_match,
+        init_accept_patterns: init_res.pats
+    }
+}
+
+function buildReach64(nfa: Nfa, pos_to_nfa: u32[], num_pos: u64): u64[] {
+    const zero64: u64 = 0
+    const one: u64 = 1
+    const reach: u64[] = Array.filled(256, zero64)
+
+    return loop({ p: 0, reach }, {
+        while: s => s.p < num_pos,
+        next: s => {
+            const p_bit = one << s.p
+            const st_idx = pos_to_nfa[s.p]
+            const kind = nfa.op_kind[st_idx]
+
+            if (kind == nfa_byte) {
+                const b = nfa.op_a[st_idx]
+
+                s.reach[b] = s.reach[b] | p_bit
+            } else if (kind == nfa_class) {
+                const cls = nfa.classes[nfa.op_a[st_idx]]
+
+                s.reach = loop({ b: 0, r: s.reach }, {
+                    while: c => c.b < 256,
+                    next: c => {
+                        const byte = integer.narrowByte(c.b)
+
+                        if (contains({ cc: cls, byte })) {
+                            c.r[c.b] = c.r[c.b] | p_bit
+                        }
+
+                        c.b += 1
+                    },
+                    return: c => c.r
+                })
+            }
+
+            s.p += 1
+        },
+        return: s => s.reach
+    })
+}

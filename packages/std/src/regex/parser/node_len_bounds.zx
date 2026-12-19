@@ -1,0 +1,179 @@
+import {
+    ast_anchor,
+    ast_byte,
+    ast_class,
+    ast_concat,
+    ast_empty,
+    ast_repeat,
+    unbounded
+} from "../const"
+
+import type { ParsedAst } from "../model"
+
+export type Input = {
+    ast: ParsedAst,
+    root_id: u32
+}
+
+export type Output = {
+    min: u64,
+    max: u64
+}
+
+export default function nodeLenBounds(in: Input): Output {
+    const ast = in.ast
+    const empty_vals: Output[] = []
+
+    const res = loop({
+        work: [{ nid: in.root_id, expanded: false }],
+        vals: empty_vals
+    }, {
+        while: s => s.work.isNotEmpty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            const kind = ast.node_kind[top.nid]
+
+            if (!top.expanded) {
+                if (kind == ast_empty || kind == ast_anchor) {
+                    s.vals = s.vals.push({ min: 0, max: 0 }).value
+                } else if (kind == ast_byte || kind == ast_class) {
+                    s.vals = s.vals.push({ min: 1, max: 1 }).value
+                } else if (kind == ast_repeat) {
+                    s.work = s.work.push({ nid: top.nid, expanded: true }).value
+                    s.work = s.work.push(
+                        {
+                            nid: ast.node_a[top.nid],
+                            expanded: false
+                        }
+                    ).value
+                } else {
+                    const start = ast.node_a[top.nid]
+                    const len = ast.node_b[top.nid]
+
+                    s.work = s.work.push({ nid: top.nid, expanded: true }).value
+                    s.work = loop({ rem: len, st: s.work }, {
+                        while: w => w.rem.isPositive,
+                        next: w => {
+                            w.rem -= 1
+                            w.st = w.st.push(
+                                {
+                                    nid: ast.children[start + w.rem],
+                                    expanded: false
+                                }
+                            ).value
+                        },
+                        return: w => w.st
+                    })
+                }
+            } else if (kind == ast_repeat) {
+                const sub = s.vals[s.vals.length - 1]
+
+                s.vals = s.vals.pop().value
+
+                const min = ast.node_b[top.nid] >> 1
+                const max = ast.node_c[top.nid]
+
+                s.vals = s.vals.push({
+                    min: mulBounds(sub.min, min),
+                    max: mulBounds(sub.max, max)
+                }).value
+            } else if (kind == ast_concat) {
+                const len = ast.node_b[top.nid]
+                const acc = loop({
+                    rem: len,
+                    vals: s.vals,
+                    min_s: 0,
+                    max_s: 0
+                }, {
+                    while: w => w.rem.isPositive,
+                    next: w => {
+                        const v = w.vals[w.vals.length - 1]
+
+                        w.vals = w.vals.pop().value
+                        w.min_s = addBounds(w.min_s, v.min)
+                        w.max_s = addBounds(w.max_s, v.max)
+                        w.rem -= 1
+                    }
+                })
+
+                s.vals = acc.vals.push({ min: acc.min_s, max: acc.max_s }).value
+            } else {
+                const len = ast.node_b[top.nid]
+
+                if (len.isZero) {
+                    s.vals = s.vals.push({ min: 0, max: 0 }).value
+                } else {
+                    const unb: u64 = unbounded
+                    const acc = loop({
+                        rem: len,
+                        vals: s.vals,
+                        min_v: unb,
+                        max_v: 0
+                    }, {
+                        while: w => w.rem.isPositive,
+                        next: w => {
+                            const v = w.vals[w.vals.length - 1]
+
+                            w.vals = w.vals.pop().value
+
+                            if (v.min < w.min_v) {
+                                w.min_v = v.min
+                            }
+
+                            if (v.max > w.max_v) {
+                                w.max_v = v.max
+                            }
+
+                            w.rem -= 1
+                        }
+                    })
+
+                    s.vals = acc.vals.push(
+                        {
+                            min: acc.min_v,
+                            max: acc.max_v
+                        }
+                    ).value
+                }
+            }
+        }
+    })
+
+    if (res.vals.isEmpty) {
+        return { min: 0, max: 0 }
+    }
+
+    return res.vals[0]
+}
+
+function addBounds(a: u64, b: u64): u64 {
+    const unb: u64 = unbounded
+
+    if (a >= unb || b >= unb) {
+        return unb
+    }
+
+    const sum = a + b
+
+    return sum >= unb ? unb : sum
+}
+
+function mulBounds(len: u64, mult: u32): u64 {
+    const unb: u64 = unbounded
+
+    if (mult.isZero || len.isZero) {
+        return 0
+    }
+
+    if (mult == unbounded || len >= unb) {
+        return unb
+    }
+
+    const mult_u64: u64 = mult
+    const prod = len * mult_u64
+
+    return prod >= unb ? unb : prod
+}

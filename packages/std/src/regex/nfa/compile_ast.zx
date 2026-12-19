@@ -1,0 +1,342 @@
+import {
+    anchor_end_line,
+    anchor_end_text,
+    anchor_start_line,
+    anchor_start_text,
+    ast_alt,
+    ast_anchor,
+    ast_byte,
+    ast_class,
+    ast_concat,
+    ast_empty,
+    ast_repeat,
+    err_none,
+    err_pattern_too_large,
+    max_nfa_states,
+    nfa_anchor,
+    nfa_byte,
+    nfa_class,
+    nfa_split,
+    no_state,
+    unbounded
+} from "../const"
+import joinAltBranches from "./compile_join"
+import pushTasks from "./compile_tasks"
+import {
+    push_alt,
+    push_bounded,
+    push_concat,
+    push_repeat_copies,
+    task_alt_join,
+    task_alt_push,
+    task_compile,
+    task_opt_wrap,
+    task_save_cur,
+    task_unbounded_patch
+} from "./nfa_const"
+
+import type { ParsedAst } from "../model"
+import type { BuildFrame } from "./nfa_model"
+
+export type Input = {
+    ast: ParsedAst,
+    next_id: u32,
+    class_offset: u32,
+    reverse: bool,
+    op_kind: u8[],
+    op_a: u32[],
+    op_b: u32[],
+    next: u32[]
+}
+
+export type Output = {
+    entry: u32,
+    op_kind: u8[],
+    op_a: u32[],
+    op_b: u32[],
+    next: u32[],
+    err: u8
+}
+
+export default function compileAst(in: Input): Output {
+    const ast = in.ast
+    const empty_alt: u32[] = []
+    const empty_saved: u32[] = []
+
+    const init_frame: BuildFrame = {
+        kind: task_compile,
+        nid: ast.root,
+        use_cur: false,
+        explicit_next: in.next_id,
+        child: 0,
+        min_cnt: 0,
+        greedy: true
+    }
+
+    const res = loop({
+        work: [init_frame],
+        alt_entries: empty_alt,
+        saved_cur: empty_saved,
+        cur_entry: in.next_id,
+        op_kind: in.op_kind,
+        op_a: in.op_a,
+        op_b: in.op_b,
+        next: in.next,
+        err: err_none
+    }, {
+        while: s => s.err == err_none && s.work.isNotEmpty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top.kind == task_alt_push) {
+                s.alt_entries = s.alt_entries.push(s.cur_entry).value
+            } else if (top.kind == task_alt_join) {
+                const joined = joinAltBranches({
+                    count: top.nid,
+                    alt_entries: s.alt_entries,
+                    op_kind: s.op_kind,
+                    op_a: s.op_a,
+                    op_b: s.op_b,
+                    next: s.next
+                })
+
+                s.alt_entries = joined.alt_entries
+                s.op_kind = joined.op_kind
+                s.op_a = joined.op_a
+                s.op_b = joined.op_b
+                s.next = joined.next
+                s.cur_entry = joined.entry
+                s.err = joined.err
+            } else if (top.kind == task_save_cur) {
+                s.saved_cur = s.saved_cur.push(s.cur_entry).value
+            } else if (top.kind == task_opt_wrap) {
+                const prev_cur = s.saved_cur[s.saved_cur.length - 1]
+
+                s.saved_cur = s.saved_cur.pop().value
+
+                if (s.cur_entry != prev_cur) {
+                    if (s.op_kind.length >= max_nfa_states) {
+                        s.err = err_pattern_too_large
+                    } else {
+                        const a_br = top.greedy ? s.cur_entry : prev_cur
+                        const b_br = top.greedy ? prev_cur : s.cur_entry
+                        const sid = s.op_kind.length.tryU32.orZero
+
+                        s.op_kind = s.op_kind.push(nfa_split).value
+                        s.op_a = s.op_a.push(a_br).value
+                        s.op_b = s.op_b.push(b_br).value
+                        s.next = s.next.push(no_state).value
+                        s.cur_entry = sid
+                    }
+                }
+            } else if (top.kind == task_unbounded_patch) {
+                const body_entry = s.cur_entry
+                const loop_split = top.nid
+                const eff_next = top.explicit_next
+
+                if (body_entry == loop_split) {
+                    s.op_a[loop_split] = eff_next
+                    s.op_b[loop_split] = eff_next
+                    s.cur_entry = eff_next
+                } else {
+                    s.op_a[loop_split] = top.greedy ? body_entry : eff_next
+                    s.op_b[loop_split] = top.greedy ? eff_next : body_entry
+
+                    if (top.min_cnt.isZero) {
+                        s.cur_entry = loop_split
+                    } else {
+                        s.cur_entry = body_entry
+
+                        if (top.min_cnt > 1) {
+                            s.work = pushTasks({
+                                op: push_repeat_copies,
+                                work: s.work,
+                                children: ast.children,
+                                start: 0,
+                                len: 0,
+                                eff_next: 0,
+                                reverse: false,
+                                child: top.child,
+                                min: top.min_cnt - 1,
+                                opt_count: 0,
+                                greedy: true
+                            })
+                        }
+                    }
+                }
+            } else {
+                const eff_next = top.use_cur ? s.cur_entry : top.explicit_next
+                const kind = ast.node_kind[top.nid]
+                const is_leaf =
+                    kind == ast_byte || kind == ast_class || kind == ast_anchor
+
+                if (kind == ast_empty) {
+                    s.cur_entry = eff_next
+                } else if (is_leaf) {
+                    if (s.op_kind.length >= max_nfa_states) {
+                        s.err = err_pattern_too_large
+                    } else {
+                        const sid = s.op_kind.length.tryU32.orZero
+                        const st_kind = match {
+                            kind == ast_byte => nfa_byte,
+                            kind == ast_class => nfa_class,
+                            _ => nfa_anchor
+                        }
+                        const ak = mapAnchor(ast.node_a[top.nid], in.reverse)
+                        const st_a = match {
+                            kind == ast_byte => ast.node_a[top.nid],
+                            kind == ast_class => in.class_offset + ast.node_a[top.nid],
+                            _ => ak
+                        }
+
+                        s.op_kind = s.op_kind.push(st_kind).value
+                        s.op_a = s.op_a.push(st_a).value
+                        s.op_b = s.op_b.push(0).value
+                        s.next = s.next.push(eff_next).value
+                        s.cur_entry = sid
+                    }
+                } else if (kind == ast_concat) {
+                    const start = ast.node_a[top.nid]
+                    const len = ast.node_b[top.nid]
+
+                    s.cur_entry = eff_next
+
+                    if (len.isPositive) {
+                        s.work = pushTasks({
+                            op: push_concat,
+                            work: s.work,
+                            children: ast.children,
+                            start,
+                            len,
+                            eff_next: 0,
+                            reverse: in.reverse,
+                            child: 0,
+                            min: 0,
+                            opt_count: 0,
+                            greedy: true
+                        })
+                    }
+                } else if (kind == ast_alt) {
+                    const start = ast.node_a[top.nid]
+                    const len = ast.node_b[top.nid]
+
+                    if (len.isZero) {
+                        s.cur_entry = eff_next
+                    } else if (len == 1) {
+                        s.work = s.work.push({
+                            kind: task_compile,
+                            nid: ast.children[start],
+                            use_cur: false,
+                            explicit_next: eff_next,
+                            child: 0,
+                            min_cnt: 0,
+                            greedy: true
+                        }).value
+                    } else {
+                        s.work = pushTasks({
+                            op: push_alt,
+                            work: s.work,
+                            children: ast.children,
+                            start,
+                            len,
+                            eff_next,
+                            reverse: false,
+                            child: 0,
+                            min: 0,
+                            opt_count: 0,
+                            greedy: true
+                        })
+                    }
+                } else if (kind == ast_repeat) {
+                    const child = ast.node_a[top.nid]
+                    const min = ast.node_b[top.nid] >> 1
+                    const greedy = (ast.node_b[top.nid] & 1) == 1
+                    const max = ast.node_c[top.nid]
+
+                    if (max.isZero) {
+                        s.cur_entry = eff_next
+                    } else if (max == unbounded) {
+                        if (s.op_kind.length >= max_nfa_states) {
+                            s.err = err_pattern_too_large
+                        } else {
+                            const loop_split = s.op_kind.length.tryU32.orZero
+
+                            s.op_kind = s.op_kind.push(nfa_split).value
+                            s.op_a = s.op_a.push(no_state).value
+                            s.op_b = s.op_b.push(no_state).value
+                            s.next = s.next.push(no_state).value
+                            s.work = s.work.push({
+                                kind: task_unbounded_patch,
+                                nid: loop_split,
+                                use_cur: false,
+                                explicit_next: eff_next,
+                                child,
+                                min_cnt: min,
+                                greedy
+                            }).value
+                            s.work = s.work.push({
+                                kind: task_compile,
+                                nid: child,
+                                use_cur: false,
+                                explicit_next: loop_split,
+                                child: 0,
+                                min_cnt: 0,
+                                greedy: true
+                            }).value
+                        }
+                    } else {
+                        s.cur_entry = eff_next
+                        s.work = pushTasks({
+                            op: push_bounded,
+                            work: s.work,
+                            children: ast.children,
+                            start: 0,
+                            len: 0,
+                            eff_next: 0,
+                            reverse: false,
+                            child,
+                            min,
+                            opt_count: max - min,
+                            greedy
+                        })
+                    }
+                }
+            }
+        }
+    })
+
+    return {
+        entry: res.cur_entry,
+        op_kind: res.op_kind,
+        op_a: res.op_a,
+        op_b: res.op_b,
+        next: res.next,
+        err: res.err
+    }
+}
+
+function mapAnchor(kind: u32, reverse: bool): u32 {
+    if (!reverse) {
+        return kind
+    }
+
+    if (kind == anchor_start_text) {
+        return anchor_end_text
+    }
+
+    if (kind == anchor_end_text) {
+        return anchor_start_text
+    }
+
+    if (kind == anchor_start_line) {
+        return anchor_end_line
+    }
+
+    if (kind == anchor_end_line) {
+        return anchor_start_line
+    }
+
+    return kind
+}

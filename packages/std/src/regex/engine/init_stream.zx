@@ -1,0 +1,31 @@
+import { EngineKind } from "../model"
+import emptyStream from "./empty_stream"
+
+import type { CompiledRegexSet, StreamState } from "../model"
+
+export type Input = CompiledRegexSet
+
+export type Output = StreamState
+
+export default function initStream(in: Input): Output {
+    const empty = emptyStream({})
+
+    if (in.kind == EngineKind.LimEx64 && in.limex64.isNotNull) {
+        return {
+            ...empty,
+            mask64: in.limex64.init_mask,
+            started: true
+        }
+    }
+
+    if (in.kind == EngineKind.LimEx128 && in.limex128.isNotNull) {
+        return {
+            ...empty,
+            mask128_lo: in.limex128.init_lo,
+            mask128_hi: in.limex128.init_hi,
+            started: true
+        }
+    }
+
+    return empty
+}

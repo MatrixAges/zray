@@ -1,0 +1,233 @@
+import type { LimEx64, SetMatch, StreamState, StreamStep } from "../model"
+
+export type Input = {
+    limex: LimEx64,
+    mode: u8,
+    state: StreamState,
+    text: u8[],
+    start: u64
+}
+
+export type Output = {
+    matched: bool,
+    end?: u64,
+    steps: u64,
+    step: StreamStep
+}
+
+export default function exec64(in: Input): Output {
+    if (in.mode.isZero) {
+        return runIsMatch(in)
+    }
+
+    if (in.mode == 1) {
+        return runAnchoredEnd(in)
+    }
+
+    return runScan(in)
+}
+
+function stepByte64(limex: LimEx64, state: u64, byte: u8): u64 {
+    const base = ((state & limex.shift_mask) << 1) |
+        (state & limex.self_loop_mask) |
+        limex.init_mask
+
+    const has_extra = !limex.is_pure_shift && (state & limex.extra_src_mask).isNotZero
+
+    if (!has_extra) {
+        return base & limex.reach[byte]
+    }
+
+    const one: u64 = 1
+
+    const succ = loop({ k: 0, acc: base }, {
+        while: s => s.k < limex.extra_src_bit.length,
+        next: s => {
+            const bit = limex.extra_src_bit[s.k]
+
+            if ((state & (one << bit)).isNotZero) {
+                s.acc = s.acc | limex.extra_dst[s.k]
+            }
+
+            s.k += 1
+        },
+        return: s => s.acc
+    })
+
+    return succ & limex.reach[byte]
+}
+
+function runIsMatch(args: Input): Output {
+    const empty_matches: SetMatch[] = []
+    const no_step: StreamStep = { state: args.state, matches: empty_matches }
+
+    if (args.limex.nullable) {
+        return {
+            matched: true,
+            end: null,
+            steps: 0,
+            step: no_step
+        }
+    }
+
+    if (args.start >= args.text.length) {
+        return {
+            matched: false,
+            end: null,
+            steps: 0,
+            step: no_step
+        }
+    }
+
+    const zero64: u64 = 0
+
+    const res = loop({ i: args.start, state: zero64, matched: false }, {
+        while: s => s.i < args.text.length && !s.matched,
+        next: s => {
+            s.state = stepByte64(args.limex, s.state, args.text[s.i])
+
+            if ((s.state & args.limex.accept_mask).isNotZero) {
+                s.matched = true
+            }
+
+            s.i += 1
+        }
+    })
+
+    return {
+        matched: res.matched,
+        end: null,
+        steps: res.i - args.start,
+        step: no_step
+    }
+}
+
+function runAnchoredEnd(args: Input): Output {
+    const empty_matches: SetMatch[] = []
+    const no_step: StreamStep = { state: args.state, matches: empty_matches }
+
+    if (args.start > args.text.length) {
+        return {
+            matched: false,
+            end: null,
+            steps: 0,
+            step: no_step
+        }
+    }
+
+    const init_m = args.limex.init_mask
+    const init_end: u64? = (init_m & args.limex.accept_mask).isNotZero ? args.start : null
+
+    const res = loop({
+        i: args.start,
+        m: init_m,
+        last_accept: init_end
+    }, {
+        while: s => s.i < args.text.length && s.m.isNotZero,
+        next: s => {
+            s.m = stepByte64(args.limex, s.m, args.text[s.i])
+
+            if ((s.m & args.limex.accept_mask).isNotZero) {
+                s.last_accept = s.i + 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    return {
+        matched: res.last_accept.isNotNull,
+        end: res.last_accept,
+        steps: res.i - args.start,
+        step: no_step
+    }
+}
+
+function runScan(args: Input): Output {
+    const init_matches: SetMatch[] = []
+    const base_offset = args.state.offset
+
+    const start_matches = match args.state.started {
+        true => init_matches,
+        _ => emitInitMatches(args.limex.init_accept_patterns, base_offset, init_matches)
+    }
+
+    const scan = loop({
+        i: 0,
+        mask: args.state.mask64,
+        matches: start_matches
+    }, {
+        while: s => s.i < args.text.length,
+        next: s => {
+            s.mask = stepByte64(args.limex, s.mask, args.text[s.i])
+            const hits = s.mask & args.limex.accept_mask
+
+            if (hits.isNotZero) {
+                s.matches = drainHits({
+                    accept_patterns: args.limex.accept_patterns,
+                    hits,
+                    end: base_offset + s.i + 1,
+                    matches: s.matches
+                })
+            }
+
+            s.i += 1
+        }
+    })
+
+    const next_state: StreamState = {
+        mask64: scan.mask,
+        mask128_lo: args.state.mask128_lo,
+        mask128_hi: args.state.mask128_hi,
+        offset: base_offset + args.text.length,
+        prev_byte: args.state.prev_byte,
+        started: true,
+        curr_states: args.state.curr_states,
+        bank_masks: args.state.bank_masks
+    }
+
+    return {
+        matched: scan.matches.isNotEmpty,
+        end: null,
+        steps: args.text.length,
+        step: { state: next_state, matches: scan.matches }
+    }
+}
+
+function emitInitMatches(
+    pats: u32[],
+    offset: u64,
+    matches: SetMatch[]
+): SetMatch[] {
+    return loop({ k: 0, out: matches }, {
+        while: s => s.k < pats.length,
+        next: s => {
+            s.out = s.out.push({ pattern_id: pats[s.k], end: offset }).value
+            s.k += 1
+        },
+        return: s => s.out
+    })
+}
+
+function drainHits(args: {
+    accept_patterns: u32[],
+    hits: u64,
+    end: u64,
+    matches: SetMatch[]
+}): SetMatch[] {
+    return loop({ h: args.hits, out: args.matches }, {
+        while: s => s.h.isNotZero,
+        next: s => {
+            const bit = s.h.trailingZeros
+
+            s.out = s.out.push(
+                {
+                    pattern_id: args.accept_patterns[bit],
+                    end: args.end
+                }
+            ).value
+            s.h = s.h & (s.h - 1)
+        },
+        return: s => s.out
+    })
+}

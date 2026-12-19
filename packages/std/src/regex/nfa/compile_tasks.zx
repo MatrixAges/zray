@@ -1,0 +1,182 @@
+import {
+    err_none,
+    err_pattern_too_large,
+    max_nfa_states,
+    nfa_split,
+    no_state
+} from "../const"
+import {
+    task_alt_join,
+    task_alt_push,
+    task_compile,
+    task_opt_wrap,
+    task_save_cur
+} from "./nfa_const"
+
+import type { BuildFrame } from "./nfa_model"
+
+export type Input = {
+    op: u8,
+    work: BuildFrame[],
+    children: u32[],
+    start: u32,
+    len: u32,
+    eff_next: u32,
+    reverse: bool,
+    child: u32,
+    min: u32,
+    opt_count: u32,
+    greedy: bool
+}
+
+export type Output = BuildFrame[]
+
+export default function pushTasks(in: Input): Output {
+    if (in.op.isZero) {
+        return pushConcatTasks(in)
+    }
+
+    if (in.op == 1) {
+        return pushAltTasks(in)
+    }
+
+    if (in.op == 2) {
+        return pushRepeatCopies(in.work, in.child, in.min)
+    }
+
+    return pushBoundedRepeatTasks(in)
+}
+
+function pushConcatTasks(req: Input): BuildFrame[] {
+    if (!req.reverse) {
+        return loop({ idx: 0, st: req.work }, {
+            while: w => w.idx < req.len,
+            next: w => {
+                w.st = w.st.push({
+                    kind: task_compile,
+                    nid: req.children[req.start + w.idx],
+                    use_cur: true,
+                    explicit_next: 0,
+                    child: 0,
+                    min_cnt: 0,
+                    greedy: true
+                }).value
+                w.idx += 1
+            },
+            return: w => w.st
+        })
+    }
+
+    return loop({ rem: req.len, st: req.work }, {
+        while: w => w.rem.isPositive,
+        next: w => {
+            w.rem -= 1
+            w.st = w.st.push({
+                kind: task_compile,
+                nid: req.children[req.start + w.rem],
+                use_cur: true,
+                explicit_next: 0,
+                child: 0,
+                min_cnt: 0,
+                greedy: true
+            }).value
+        },
+        return: w => w.st
+    })
+}
+
+function pushAltTasks(req: Input): BuildFrame[] {
+    const with_join = req.work.push({
+        kind: task_alt_join,
+        nid: req.len,
+        use_cur: false,
+        explicit_next: 0,
+        child: 0,
+        min_cnt: 0,
+        greedy: true
+    }).value
+
+    return loop({ rem: req.len, st: with_join }, {
+        while: w => w.rem.isPositive,
+        next: w => {
+            w.rem -= 1
+            w.st = w.st.push({
+                kind: task_alt_push,
+                nid: 0,
+                use_cur: false,
+                explicit_next: 0,
+                child: 0,
+                min_cnt: 0,
+                greedy: true
+            }).value
+            w.st = w.st.push({
+                kind: task_compile,
+                nid: req.children[req.start + w.rem],
+                use_cur: false,
+                explicit_next: req.eff_next,
+                child: 0,
+                min_cnt: 0,
+                greedy: true
+            }).value
+        },
+        return: w => w.st
+    })
+}
+
+function pushRepeatCopies(work: BuildFrame[], child: u32, count: u32): BuildFrame[] {
+    return loop({ rem: count, st: work }, {
+        while: w => w.rem.isPositive,
+        next: w => {
+            w.st = w.st.push({
+                kind: task_compile,
+                nid: child,
+                use_cur: true,
+                explicit_next: 0,
+                child: 0,
+                min_cnt: 0,
+                greedy: true
+            }).value
+            w.rem -= 1
+        },
+        return: w => w.st
+    })
+}
+
+function pushBoundedRepeatTasks(req: Input): BuildFrame[] {
+    const with_min = pushRepeatCopies(req.work, req.child, req.min)
+
+    return loop({ rem: req.opt_count, st: with_min }, {
+        while: w => w.rem.isPositive,
+        next: w => {
+            w.st = w.st.push({
+                kind: task_opt_wrap,
+                nid: 0,
+                use_cur: false,
+                explicit_next: 0,
+                child: 0,
+                min_cnt: 0,
+                greedy: req.greedy
+            }).value
+            w.st = w.st.push({
+                kind: task_compile,
+                nid: req.child,
+                use_cur: true,
+                explicit_next: 0,
+                child: 0,
+                min_cnt: 0,
+                greedy: true
+            }).value
+            w.st = w.st.push({
+                kind: task_save_cur,
+                nid: 0,
+                use_cur: false,
+                explicit_next: 0,
+                child: 0,
+                min_cnt: 0,
+                greedy: true
+            }).value
+            w.rem -= 1
+        },
+        return: w => w.st
+    })
+}

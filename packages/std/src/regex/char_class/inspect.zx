@@ -1,0 +1,65 @@
+import type { CharClass, CharClassInfo } from "../model"
+
+export type Input = CharClass
+
+export type Output = CharClassInfo
+
+export default function inspect(in: Input): Output {
+    const c0: u16 = in.w0.onesCount
+    const c1: u16 = in.w1.onesCount
+    const c2: u16 = in.w2.onesCount
+    const c3: u16 = in.w3.onesCount
+    const count_u16 = c0 + c1 + c2 + c3
+    const is_empty = count_u16.isZero
+    const is_full = count_u16 == 256
+    const first = firstInClass(in)
+    const single: u8? = count_u16 == 1 ? first : null
+    const fold_pair = foldPair(in, count_u16, first)
+
+    return {
+        count: count_u16,
+        first_byte: first,
+        single_byte: single,
+        case_fold_pair: fold_pair,
+        is_empty,
+        is_full
+    }
+}
+
+function firstInClass(cc: CharClass): u8? {
+    if (cc.w0.isNotZero) {
+        return cc.w0.trailingZeros
+    }
+
+    if (cc.w1.isNotZero) {
+        return 64 + cc.w1.trailingZeros
+    }
+
+    if (cc.w2.isNotZero) {
+        return 128 + cc.w2.trailingZeros
+    }
+
+    if (cc.w3.isNotZero) {
+        return 192 + cc.w3.trailingZeros
+    }
+
+    return null
+}
+
+function foldPair(cc: CharClass, count: u16, first: u8?): u8? {
+    if (count != 2 || first.isNull) {
+        return null
+    }
+
+    if (first >= 'A' && first <= 'Z') {
+        const low = first + 32
+        const one: u64 = 1
+        const bit = one << (low & 63)
+
+        if ((cc.w1 & bit).isNotZero) {
+            return low
+        }
+    }
+
+    return null
+}

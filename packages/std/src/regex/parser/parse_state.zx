@@ -1,0 +1,36 @@
+import type { NodeAdded, ParserState } from "./parser_model"
+
+export type Input = {
+    st: ParserState,
+    kind: u8,
+    a: u32,
+    b: u32,
+    c: u32
+}
+
+export type Output = NodeAdded
+
+export default function addNode(in: Input): Output {
+    const id = in.st.ast.node_kind.length.tryU32.orZero
+
+    return {
+        st: {
+            pos: in.st.pos,
+            flags: in.st.flags,
+            has_anchors: in.st.has_anchors,
+            has_lazy: in.st.has_lazy,
+            budget: in.st.budget,
+            err: in.st.err,
+            ast: {
+                node_kind: in.st.ast.node_kind.push(in.kind).value,
+                node_a: in.st.ast.node_a.push(in.a).value,
+                node_b: in.st.ast.node_b.push(in.b).value,
+                node_c: in.st.ast.node_c.push(in.c).value,
+                classes: in.st.ast.classes,
+                children: in.st.ast.children
+            },
+            stacks: in.st.stacks
+        },
+        id
+    }
+}

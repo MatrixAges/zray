@@ -1,0 +1,193 @@
+import integer from "std:integer"
+
+import { contains } from "../char_class"
+import { nfa_byte, nfa_class } from "../const"
+import computeEpsClosure from "./eps_closure"
+import mapPositions from "./map_positions"
+
+import type { LimEx128, Nfa } from "../model"
+
+export type Input = Nfa
+
+export type Output = LimEx128?
+
+export default function compile128(in: Input): Output {
+    const mapped = mapPositions({ nfa: in, max_pos: 128 })
+
+    if (!mapped.ok) {
+        return null
+    }
+
+    const n = in.op_kind.length
+    const zero32: u32 = 0
+    const zero64: u64 = 0
+    const visited: u32[] = Array.filled(n, zero32)
+
+    const init_res = computeEpsClosure({
+        nfa: in,
+        nfa_to_pos: mapped.nfa_to_pos,
+        visited,
+        gen: 1,
+        start_id: in.start
+    })
+
+    const accept_patterns: u32[] = Array.filled(128, zero32)
+    const empty_u8: u8[] = []
+    const empty_u64: u64[] = []
+    const one: u64 = 1
+
+    const trans = loop({
+        p: 0,
+        visited: init_res.visited,
+        gen: init_res.gen,
+        shift_lo: zero64,
+        shift_hi: zero64,
+        self_lo: zero64,
+        self_hi: zero64,
+        accept_lo: zero64,
+        accept_hi: zero64,
+        extra_src_lo: zero64,
+        extra_src_hi: zero64,
+        accept_patterns,
+        extra_src_bit: empty_u8,
+        extra_dst_lo: empty_u64,
+        extra_dst_hi: empty_u64
+    }, {
+        while: s => s.p < mapped.num_pos,
+        next: s => {
+            const nfa_idx = mapped.pos_to_nfa[s.p]
+            const next_id = in.next[nfa_idx]
+            const p_lo = s.p < 64 ? one << s.p : zero64
+            const p_hi = s.p >= 64 ? one << (s.p - 64) : zero64
+
+            const eps = computeEpsClosure({
+                nfa: in,
+                nfa_to_pos: mapped.nfa_to_pos,
+                visited: s.visited,
+                gen: s.gen,
+                start_id: next_id
+            })
+
+            s.visited = eps.visited
+            s.gen = eps.gen
+
+            if (eps.reaches_match && eps.pats.isNotEmpty) {
+                s.accept_lo = s.accept_lo | p_lo
+                s.accept_hi = s.accept_hi | p_hi
+                s.accept_patterns[s.p] = eps.pats[0]
+            }
+
+            const has_self = ((eps.lo & p_lo) | (eps.hi & p_hi)).isNotZero
+
+            if (has_self) {
+                s.self_lo = s.self_lo | p_lo
+                s.self_hi = s.self_hi | p_hi
+            }
+
+            const no_self_lo = has_self ? eps.lo & ~p_lo : eps.lo
+            const no_self_hi = has_self ? eps.hi & ~p_hi : eps.hi
+
+            const next_p = s.p + 1
+            const has_next = next_p < mapped.num_pos
+            const s_lo = has_next && next_p < 64 ? one << next_p : zero64
+            const s_hi = has_next && next_p >= 64 ? one << (next_p - 64) : zero64
+            const has_shift =
+                has_next && ((no_self_lo & s_lo) | (no_self_hi & s_hi)).isNotZero
+
+            if (has_shift) {
+                s.shift_lo = s.shift_lo | p_lo
+                s.shift_hi = s.shift_hi | p_hi
+            }
+
+            const r_lo = has_shift ? no_self_lo & ~s_lo : no_self_lo
+            const r_hi = has_shift ? no_self_hi & ~s_hi : no_self_hi
+
+            if ((r_lo | r_hi).isNotZero) {
+                s.extra_src_lo = s.extra_src_lo | p_lo
+                s.extra_src_hi = s.extra_src_hi | p_hi
+                s.extra_src_bit = s.extra_src_bit.push(integer.narrowByte(s.p)).value
+                s.extra_dst_lo = s.extra_dst_lo.push(r_lo).value
+                s.extra_dst_hi = s.extra_dst_hi.push(r_hi).value
+            }
+
+            s.p += 1
+        }
+    })
+
+    const reach = buildReach128(in, mapped.pos_to_nfa, mapped.num_pos)
+
+    return {
+        init_lo: init_res.lo,
+        init_hi: init_res.hi,
+        accept_lo: trans.accept_lo,
+        accept_hi: trans.accept_hi,
+        shift_lo: trans.shift_lo,
+        shift_hi: trans.shift_hi,
+        self_lo: trans.self_lo,
+        self_hi: trans.self_hi,
+        reach_lo: reach.lo,
+        reach_hi: reach.hi,
+        extra_src_lo: trans.extra_src_lo,
+        extra_src_hi: trans.extra_src_hi,
+        extra_src_bit: trans.extra_src_bit,
+        extra_dst_lo: trans.extra_dst_lo,
+        extra_dst_hi: trans.extra_dst_hi,
+        is_pure_shift: trans.extra_src_bit.isEmpty,
+        accept_patterns: trans.accept_patterns,
+        num_states: integer.narrowByte(mapped.num_pos),
+        nullable: init_res.reaches_match,
+        init_accept_patterns: init_res.pats
+    }
+}
+
+function buildReach128(
+    nfa: Nfa,
+    pos_to_nfa: u32[],
+    num_pos: u64
+): { lo: u64[], hi: u64[] } {
+    const zero64: u64 = 0
+    const one: u64 = 1
+    const reach_lo: u64[] = Array.filled(256, zero64)
+    const reach_hi: u64[] = Array.filled(256, zero64)
+
+    return loop({ p: 0, lo: reach_lo, hi: reach_hi }, {
+        while: s => s.p < num_pos,
+        next: s => {
+            const p_lo = s.p < 64 ? one << s.p : zero64
+            const p_hi = s.p >= 64 ? one << (s.p - 64) : zero64
+            const st_idx = pos_to_nfa[s.p]
+            const kind = nfa.op_kind[st_idx]
+
+            if (kind == nfa_byte) {
+                const b = nfa.op_a[st_idx]
+
+                s.lo[b] = s.lo[b] | p_lo
+                s.hi[b] = s.hi[b] | p_hi
+            } else if (kind == nfa_class) {
+                const cls = nfa.classes[nfa.op_a[st_idx]]
+
+                const updated = loop({ b: 0, lo: s.lo, hi: s.hi }, {
+                    while: c => c.b < 256,
+                    next: c => {
+                        const byte = integer.narrowByte(c.b)
+
+                        if (contains({ cc: cls, byte })) {
+                            c.lo[c.b] = c.lo[c.b] | p_lo
+                            c.hi[c.b] = c.hi[c.b] | p_hi
+                        }
+
+                        c.b += 1
+                    }
+                })
+
+                s.lo = updated.lo
+                s.hi = updated.hi
+            }
+
+            s.p += 1
+        },
+        return: s => {
+            return { lo: s.lo, hi: s.hi }
+        }
+    })
+}

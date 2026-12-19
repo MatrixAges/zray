@@ -8,11 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-522.md](waves/wave-522.md)：对照 [plan-522.md](plans/plan-522.md) 完成 `ST-11a`——在 `zsimd` 落地独立纯 Zig 0.17.1 Vectorscan 移位掩码 SIMD 正则引擎（`zsimd.regex`，含 `Teddy8`/`Truffle` 预过滤、前/逆向密集 DFA、`LimEx64`/`LimEx128` 移位掩码、O(N) Thompson PikeVM 与流式 `RegexSet`），通过全测试、`x86_64` 交叉编译、NEON 汇编核查与隔离对比 `PCRE2-JIT`（9 项命中数 100% 相等，复杂正则快达 **3.33x–9.50x**，ReDoS `0.24 us` 对比超限 `463.66 us`）；`todos_self_hosted.md` 暂保持 `[ ] ST-11` 待 `ST-11b` 接入纯 RX/ZX 后勾选。
+- [wave-523.md](waves/wave-523.md)：对照 [plan-523.md](plans/plan-523.md) 完成 `ST-11b` 并勾选 `[x] ST-11`——将 Vectorscan SIMD 正则引擎完整接入纯 RX/ZX `std:regex`（`packages/std/src/regex/**`、`modules.json`），同步补强 `genz` 循环 `Vec<T, N>` 状态原地优化与 `std:simd` 静态查表，全测试/OOM/流式/RX/E2E、`stage1` 冒烟、`x86_64` 交叉编译与隔离对比 `zsimd.regex` 全绿（`MIN_PARITY_RATIO=0.9825`，10 项吞吐中的 8 项反超，11 项命中 100% 相等）。
 
 ## Next Queue
 
-1. **推进 `ST-11b`（将 `zsimd.regex` 接入纯 RX/ZX `std:regex` 并完成隔离对标）**：
-    - 按完整子系统在 `packages/std/src/regex/` 落地纯 ZX 移位掩码正则/流式扫描与 RX 编排管线，隔离实测相对同机 `zsimd.regex` `>= 94%` 后勾选 `[x] ST-11`。
-2. **推进 `ST-12`**（`genz` 内建 `memcpy`/`memcmp` 尺寸分级向量化降级）。
-3. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。
+1. **推进 `ST-12`（`genz` 内建 `memcpy`/`memcmp` 尺寸分级向量化降级）**。
+2. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

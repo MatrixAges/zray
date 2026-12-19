@@ -1,0 +1,68 @@
+import integer from "std:integer"
+
+import { nfa_anchor, nfa_byte, nfa_class, no_state } from "../const"
+
+import type { Nfa } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    max_pos: u64
+}
+
+export type Output = {
+    ok: bool,
+    num_pos: u64,
+    nfa_to_pos: u32[],
+    pos_to_nfa: u32[]
+}
+
+export default function mapPositions(in: Input): Output {
+    const nfa = in.nfa
+    const n = nfa.op_kind.length
+
+    if (nfa.has_anchors || n.isZero) {
+        return {
+            ok: false,
+            num_pos: 0,
+            nfa_to_pos: [],
+            pos_to_nfa: []
+        }
+    }
+
+    const nfa_to_pos: u32[] = Array.filled(n, no_state)
+    const pos_to_nfa: u32[] = Array.filled(in.max_pos, no_state)
+
+    const res = loop({
+        idx: 0,
+        num_pos: 0,
+        ok: true,
+        nfa_to_pos,
+        pos_to_nfa
+    }, {
+        while: s => s.idx < n && s.ok,
+        next: s => {
+            const kind = nfa.op_kind[s.idx]
+
+            if (kind == nfa_anchor) {
+                s.ok = false
+            } else if (kind == nfa_byte || kind == nfa_class) {
+                if (s.num_pos >= in.max_pos) {
+                    s.ok = false
+                } else {
+                    s.pos_to_nfa[s.num_pos] = integer.narrow(s.idx)
+                    s.nfa_to_pos[s.idx] = integer.narrow(s.num_pos)
+                    s.num_pos += 1
+                }
+            }
+
+            s.idx += 1
+        }
+    })
+
+    return {
+        ok: res.ok,
+        num_pos: res.num_pos,
+        nfa_to_pos: res.nfa_to_pos,
+        pos_to_nfa: res.pos_to_nfa
+    }
+}

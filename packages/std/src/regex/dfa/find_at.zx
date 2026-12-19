@@ -1,0 +1,358 @@
+import { indexOfScalar } from "std:bytes/scan"
+
+import {
+    anti_redos_budget,
+    pf_inner_literal,
+    pf_none,
+    pf_single_byte,
+    pf_single_literal,
+    pf_teddy,
+    pf_truffle
+} from "../const"
+import { findTeddyFirst, findTruffle, singleLiteral } from "../teddy"
+import anchoredFindEnd from "./anchored_find"
+import unanchoredFallbackFind from "./fallback_find"
+import findAtInner from "./find_at_inner"
+
+import type { ByteSet } from "std:bytes/scan"
+import type { DenseDfa, LiteralPiece, Match, Prefilter, Teddy8 } from "../model"
+
+export type Input = {
+    dfa: DenseDfa,
+    pf: Prefilter,
+    text: u8[],
+    start: u64
+}
+
+export type Output = Match?
+
+export type DfaCore = {
+    num_classes: u64,
+    trans: u16[],
+    accept: bool[],
+    byte_class: u8[]
+}
+
+export type ScanInput = {
+    text: u8[],
+    start: u64
+}
+
+export type ScanState = {
+    pos: u64,
+    failed: u64,
+    has_match: bool,
+    m_start: u64,
+    m_end: u64,
+    done: bool
+}
+
+export default function findAt(in: Input): Output {
+    const { dfa, pf, text, start } = in
+
+    if (start > text.length) {
+        return null
+    }
+
+    const core: DfaCore = {
+        num_classes: dfa.num_classes,
+        trans: dfa.anchored_trans,
+        accept: dfa.anchored_accept,
+        byte_class: dfa.byte_class
+    }
+
+    if (!core.accept.isEmpty && core.accept[0]) {
+        const anch = anchoredFindEnd({
+            num_classes: core.num_classes,
+            trans: core.trans,
+            accept: core.accept,
+            byte_class: core.byte_class,
+            text,
+            start
+        })
+
+        if (anch.end.isNotNull) {
+            return { start, end: anch.end }
+        }
+    }
+
+    if (pf.kind == pf_none) {
+        return findAtUnfiltered(dfa, core, { text, start })
+    }
+
+    if (pf.kind == pf_inner_literal) {
+        return findAtInner({
+            dfa,
+            pf,
+            text,
+            start
+        })
+    }
+
+    return finishScan(dfa, text, findAtStartOnly(core, pf, { text, start }))
+}
+
+function findAtStartOnly(core: DfaCore, pf: Prefilter, input: ScanInput): ScanState {
+    const kind = pf.kind
+
+    return match {
+        kind == pf_single_byte => scanByte(core, input, pf.single_byte),
+        kind == pf_single_literal => scanLit(core, input, pf.literal),
+        kind == pf_truffle => scanTruffle(core, input, pf.truffle),
+        kind == pf_teddy => scanTeddy(core, input, pf.teddy),
+        _ => {
+            pos: input.start,
+            failed: 0,
+            has_match: false,
+            m_start: 0,
+            m_end: 0,
+            done: true
+        }
+    }
+}
+
+function scanByte(core: DfaCore, input: ScanInput, needle: u8): ScanState {
+    const { text, start } = input
+
+    return loop({
+        pos: start,
+        failed: 0,
+        has_match: false,
+        m_start: 0,
+        m_end: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const cand = indexOfScalar({ haystack: text, start: s.pos, needle })
+
+            if (cand.isNull) {
+                s.done = true
+            } else {
+                const anch = anchoredFindEnd({
+                    num_classes: core.num_classes,
+                    trans: core.trans,
+                    accept: core.accept,
+                    byte_class: core.byte_class,
+                    text,
+                    start: cand
+                })
+
+                if (anch.end.isNotNull) {
+                    s.has_match = true
+                    s.m_start = cand
+                    s.m_end = anch.end
+                    s.done = true
+                } else {
+                    const next_failed = s.failed + anch.steps
+
+                    s.pos = cand + 1
+                    s.failed = next_failed
+                    s.done = next_failed > anti_redos_budget
+                }
+            }
+        }
+    })
+}
+
+function scanLit(core: DfaCore, input: ScanInput, piece: LiteralPiece): ScanState {
+    const { text, start } = input
+
+    return loop({
+        pos: start,
+        failed: 0,
+        has_match: false,
+        m_start: 0,
+        m_end: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const cand = singleLiteral({ piece, haystack: text, start: s.pos })
+
+            if (cand.isNull) {
+                s.done = true
+            } else {
+                const anch = anchoredFindEnd({
+                    num_classes: core.num_classes,
+                    trans: core.trans,
+                    accept: core.accept,
+                    byte_class: core.byte_class,
+                    text,
+                    start: cand
+                })
+
+                if (anch.end.isNotNull) {
+                    s.has_match = true
+                    s.m_start = cand
+                    s.m_end = anch.end
+                    s.done = true
+                } else {
+                    const next_failed = s.failed + anch.steps
+
+                    s.pos = cand + 1
+                    s.failed = next_failed
+                    s.done = next_failed > anti_redos_budget
+                }
+            }
+        }
+    })
+}
+
+function scanTruffle(core: DfaCore, input: ScanInput, set: ByteSet): ScanState {
+    const { text, start } = input
+
+    return loop({
+        pos: start,
+        failed: 0,
+        has_match: false,
+        m_start: 0,
+        m_end: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const cand = findTruffle({ haystack: text, start: s.pos, set })
+
+            if (cand.isNull) {
+                s.done = true
+            } else {
+                const anch = anchoredFindEnd({
+                    num_classes: core.num_classes,
+                    trans: core.trans,
+                    accept: core.accept,
+                    byte_class: core.byte_class,
+                    text,
+                    start: cand
+                })
+
+                if (anch.end.isNotNull) {
+                    s.has_match = true
+                    s.m_start = cand
+                    s.m_end = anch.end
+                    s.done = true
+                } else {
+                    const next_failed = s.failed + anch.steps
+
+                    s.pos = cand + 1
+                    s.failed = next_failed
+                    s.done = next_failed > anti_redos_budget
+                }
+            }
+        }
+    })
+}
+
+function scanTeddy(core: DfaCore, input: ScanInput, teddy: Teddy8): ScanState {
+    const { text, start } = input
+
+    return loop({
+        pos: start,
+        failed: 0,
+        has_match: false,
+        m_start: 0,
+        m_end: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const cand = findTeddyFirst({ teddy, haystack: text, start: s.pos })
+
+            if (cand.isNull) {
+                s.done = true
+            } else {
+                const anch = anchoredFindEnd({
+                    num_classes: core.num_classes,
+                    trans: core.trans,
+                    accept: core.accept,
+                    byte_class: core.byte_class,
+                    text,
+                    start: cand
+                })
+
+                if (anch.end.isNotNull) {
+                    s.has_match = true
+                    s.m_start = cand
+                    s.m_end = anch.end
+                    s.done = true
+                } else {
+                    const next_failed = s.failed + anch.steps
+
+                    s.pos = cand + 1
+                    s.failed = next_failed
+                    s.done = next_failed > anti_redos_budget
+                }
+            }
+        }
+    })
+}
+
+function findAtUnfiltered(dfa: DenseDfa, core: DfaCore, input: ScanInput): Match? {
+    const { text, start } = input
+
+    const ut = dfa.unanchored_trans
+    const bc = core.byte_class
+    const has_bc = bc.length >= 256
+
+    const out = loop({
+        pos: start,
+        failed: 0,
+        has_match: false,
+        m_start: 0,
+        m_end: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const cand = match {
+                has_bc => loop(s.pos, {
+                    while: c => c < text.length && ut[bc[text[c]]].isZero,
+                    next: c => {
+                        c += 1
+                    }
+                }),
+                _ => s.pos
+            }
+
+            if (cand >= text.length) {
+                s.done = true
+            } else {
+                const anch = anchoredFindEnd({
+                    num_classes: core.num_classes,
+                    trans: core.trans,
+                    accept: core.accept,
+                    byte_class: bc,
+                    text,
+                    start: cand
+                })
+
+                if (anch.end.isNotNull) {
+                    s.has_match = true
+                    s.m_start = cand
+                    s.m_end = anch.end
+                    s.done = true
+                } else {
+                    const next_failed = s.failed + anch.steps
+
+                    s.pos = cand + 1
+                    s.failed = next_failed
+                    s.done = next_failed > anti_redos_budget
+                }
+            }
+        }
+    })
+
+    return finishScan(dfa, text, out)
+}
+
+function finishScan(dfa: DenseDfa, text: u8[], out: ScanState): Match? {
+    if (out.has_match) {
+        return { start: out.m_start, end: out.m_end }
+    }
+
+    if (out.failed > anti_redos_budget) {
+        return unanchoredFallbackFind({ dfa, text, start: out.pos })
+    }
+
+    return null
+}

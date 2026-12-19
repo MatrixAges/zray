@@ -1,0 +1,70 @@
+import { nfa_match, nfa_split, no_state } from "../const"
+
+import type { Nfa } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    bits: u64[],
+    stack: u32[],
+    sp: u64
+}
+
+export type Output = {
+    bits: u64[],
+    stack: u32[],
+    is_accept: bool
+}
+
+export default function epsilonClosure(in: Input): Output {
+    const n_states = in.nfa.op_kind.length
+    const one: u64 = 1
+
+    return loop({
+        bits: in.bits,
+        stack: in.stack,
+        sp: in.sp,
+        is_accept: false
+    }, {
+        while: s => s.sp.isNotZero,
+        next: s => {
+            s.sp -= 1
+
+            const st = s.stack[s.sp]
+            const kind = in.nfa.op_kind[st]
+
+            if (kind == nfa_split) {
+                const a = in.nfa.op_a[st]
+                const b = in.nfa.op_b[st]
+
+                if (a != no_state && a < n_states) {
+                    const wa = a >> 6
+                    const ma = one << (a & 63)
+
+                    if ((s.bits[wa] & ma).isZero) {
+                        s.bits[wa] = s.bits[wa] | ma
+                        s.stack[s.sp] = a
+                        s.sp += 1
+                    }
+                }
+
+                if (b != no_state && b < n_states) {
+                    const wb = b >> 6
+                    const mb = one << (b & 63)
+
+                    if ((s.bits[wb] & mb).isZero) {
+                        s.bits[wb] = s.bits[wb] | mb
+                        s.stack[s.sp] = b
+                        s.sp += 1
+                    }
+                }
+            } else if (kind == nfa_match) {
+                s.is_accept = true
+            }
+        },
+        return: s => {
+            bits: s.bits,
+            stack: s.stack,
+            is_accept: s.is_accept
+        }
+    })
+}

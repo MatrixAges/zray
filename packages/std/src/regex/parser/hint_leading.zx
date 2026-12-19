@@ -1,0 +1,176 @@
+import { mutate } from "../char_class"
+import {
+    ast_alt,
+    ast_anchor,
+    ast_byte,
+    ast_class,
+    ast_concat,
+    ast_empty,
+    ast_repeat
+} from "../const"
+
+import type { CharClass, ParsedAst } from "../model"
+
+export type Input = ParsedAst
+
+export type Output = {
+    cls: CharClass,
+    nullable: bool
+}
+
+export default function computeLeadingClass(in: Input): Output {
+    const empty_cc: CharClass = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0
+    }
+
+    const empty_vals: Output[] = []
+
+    const res = loop({
+        work: [{ nid: in.root, expanded: false }],
+        vals: empty_vals
+    }, {
+        while: s => s.work.isNotEmpty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            const kind = in.node_kind[top.nid]
+
+            if (!top.expanded) {
+                if (kind == ast_empty || kind == ast_anchor) {
+                    s.vals = s.vals.push({ cls: empty_cc, nullable: true }).value
+                } else if (kind == ast_byte) {
+                    const b = in.node_a[top.nid].tryU8.orZero
+                    const cls = mutate({
+                        preset: 0,
+                        case_insensitive: false,
+                        invert: false,
+                        base: empty_cc,
+                        extra_byte: b,
+                        fold_ascii: false
+                    })
+
+                    s.vals = s.vals.push({ cls, nullable: false }).value
+                } else if (kind == ast_class) {
+                    s.vals = s.vals.push({
+                        cls: in.classes[in.node_a[top.nid]],
+                        nullable: false
+                    }).value
+                } else if (kind == ast_repeat) {
+                    const max = in.node_c[top.nid]
+
+                    if (max.isZero) {
+                        s.vals = s.vals.push({ cls: empty_cc, nullable: true }).value
+                    } else {
+                        s.work = s.work.push({ nid: top.nid, expanded: true }).value
+                        s.work = s.work.push(
+                            {
+                                nid: in.node_a[top.nid],
+                                expanded: false
+                            }
+                        ).value
+                    }
+                } else {
+                    const start = in.node_a[top.nid]
+                    const len = in.node_b[top.nid]
+
+                    s.work = s.work.push({ nid: top.nid, expanded: true }).value
+                    s.work = loop({ idx: 0, st: s.work }, {
+                        while: w => w.idx < len,
+                        next: w => {
+                            w.st = w.st.push({
+                                nid: in.children[start + w.idx],
+                                expanded: false
+                            }).value
+                            w.idx += 1
+                        },
+                        return: w => w.st
+                    })
+                }
+            } else if (kind == ast_repeat) {
+                const sub = s.vals[s.vals.length - 1]
+
+                s.vals = s.vals.pop().value
+
+                const min = in.node_b[top.nid] >> 1
+
+                s.vals = s.vals.push({
+                    cls: sub.cls,
+                    nullable: min.isZero || sub.nullable
+                }).value
+            } else if (kind == ast_concat) {
+                const len = in.node_b[top.nid]
+                const acc = loop({
+                    rem: len,
+                    vals: s.vals,
+                    cls: empty_cc,
+                    nullable: true
+                }, {
+                    while: w => w.rem.isPositive,
+                    next: w => {
+                        const sub = w.vals[w.vals.length - 1]
+
+                        w.vals = w.vals.pop().value
+
+                        if (w.nullable) {
+                            w.cls = orClasses(w.cls, sub.cls)
+                            w.nullable = sub.nullable
+                        }
+
+                        w.rem -= 1
+                    }
+                })
+
+                s.vals = acc.vals.push({ cls: acc.cls, nullable: acc.nullable }).value
+            } else {
+                const len = in.node_b[top.nid]
+                const acc = loop({
+                    rem: len,
+                    vals: s.vals,
+                    cls: empty_cc,
+                    any_null: false
+                }, {
+                    while: w => w.rem.isPositive,
+                    next: w => {
+                        const sub = w.vals[w.vals.length - 1]
+
+                        w.vals = w.vals.pop().value
+                        w.cls = orClasses(w.cls, sub.cls)
+
+                        if (sub.nullable) {
+                            w.any_null = true
+                        }
+
+                        w.rem -= 1
+                    }
+                })
+
+                s.vals = acc.vals.push(
+                    {
+                        cls: acc.cls,
+                        nullable: acc.any_null
+                    }
+                ).value
+            }
+        }
+    })
+
+    if (res.vals.isEmpty) {
+        return { cls: empty_cc, nullable: true }
+    }
+
+    return res.vals[0]
+}
+
+function orClasses(a: CharClass, b: CharClass): CharClass {
+    return {
+        w0: a.w0 | b.w0,
+        w1: a.w1 | b.w1,
+        w2: a.w2 | b.w2,
+        w3: a.w3 | b.w3
+    }
+}

@@ -1,0 +1,73 @@
+import {
+    err_none,
+    err_pattern_too_large,
+    max_nfa_states,
+    nfa_split,
+    no_state
+} from "../const"
+
+export type Input = {
+    count: u32,
+    alt_entries: u32[],
+    op_kind: u8[],
+    op_a: u32[],
+    op_b: u32[],
+    next: u32[]
+}
+
+export type Output = {
+    entry: u32,
+    alt_entries: u32[],
+    op_kind: u8[],
+    op_a: u32[],
+    op_b: u32[],
+    next: u32[],
+    err: u8
+}
+
+export default function joinAltBranches(in: Input): Output {
+    const last_entry = in.alt_entries[in.alt_entries.length - 1]
+    const init_entries = in.alt_entries.pop().value
+
+    return loop({
+        rem: in.count - 1,
+        cur: last_entry,
+        alt_entries: init_entries,
+        op_kind: in.op_kind,
+        op_a: in.op_a,
+        op_b: in.op_b,
+        next: in.next,
+        err: err_none
+    }, {
+        while: w => w.err == err_none && w.rem.isPositive,
+        next: w => {
+            const left = w.alt_entries[w.alt_entries.length - 1]
+
+            w.alt_entries = w.alt_entries.pop().value
+
+            if (w.op_kind.length >= max_nfa_states) {
+                w.err = err_pattern_too_large
+            } else {
+                const sid = w.op_kind.length.tryU32.orZero
+
+                w.op_kind = w.op_kind.push(nfa_split).value
+                w.op_a = w.op_a.push(left).value
+                w.op_b = w.op_b.push(w.cur).value
+                w.next = w.next.push(no_state).value
+                w.cur = sid
+                w.rem -= 1
+            }
+        },
+        return: w => {
+            return {
+                entry: w.cur,
+                alt_entries: w.alt_entries,
+                op_kind: w.op_kind,
+                op_a: w.op_a,
+                op_b: w.op_b,
+                next: w.next,
+                err: w.err
+            }
+        }
+    })
+}

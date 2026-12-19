@@ -1,0 +1,280 @@
+import bytes from "std:bytes"
+import simd from "std:simd"
+
+import eqlIgnoreAsciiCase from "./eql_ignore_case"
+
+import type { LiteralPiece, Teddy8 } from "../model"
+
+export type Input = {
+    teddy: Teddy8,
+    haystack: u8[],
+    start: u64
+}
+
+export type Output = u64?
+
+export default function scanFirstFp3(in: Input): Output {
+    const teddy = in.teddy
+    const haystack = in.haystack
+    const start = in.start
+    const min_len = teddy.min_len
+
+    if (start >= haystack.length || haystack.length - start < min_len) {
+        return null
+    }
+
+    const lo0 = teddy.lo0
+    const hi0 = teddy.hi0
+    const lo1 = teddy.lo1
+    const hi1 = teddy.hi1
+    const lo2 = teddy.lo2
+    const hi2 = teddy.hi2
+    const patterns = teddy.patterns
+    const bucket_starts = teddy.bucket_starts
+    const bucket_ids = teddy.bucket_ids
+    const mask0f: Vec<u8, 16> = Vec.splat(15)
+    const zero_vec: Vec<u8, 16> = Vec.splat(0)
+    const none_u64: u64? = null
+
+    const blk = loop({
+        pos: start,
+        found: none_u64,
+        prev_m0: zero_vec,
+        prev_m1: zero_vec
+    }, {
+        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        next: s => {
+            const v0 = simd.loadVec16(haystack, s.pos)
+            const v1 = simd.loadVec16(haystack, s.pos + 16)
+            const v2 = simd.loadVec16(haystack, s.pos + 32)
+            const v3 = simd.loadVec16(haystack, s.pos + 48)
+            const lo_v0 = v0 & mask0f
+            const hi_v0 = v0 >> 4
+            const m0_0 = simd.tableLookup16(lo0, lo_v0) & simd.tableLookup16(hi0, hi_v0)
+            const m1_0 = simd.tableLookup16(lo1, lo_v0) & simd.tableLookup16(hi1, hi_v0)
+            const m2_0 = simd.tableLookup16(lo2, lo_v0) & simd.tableLookup16(hi2, hi_v0)
+            const s0 =
+                simd.shufflePrev16(m0_0, s.prev_m0, 2) &
+                simd.shufflePrev16(m1_0, s.prev_m1, 1)
+            const c0 = s0 & m2_0
+            const lo_v1 = v1 & mask0f
+            const hi_v1 = v1 >> 4
+            const m0_1 = simd.tableLookup16(lo0, lo_v1) & simd.tableLookup16(hi0, hi_v1)
+            const m1_1 = simd.tableLookup16(lo1, lo_v1) & simd.tableLookup16(hi1, hi_v1)
+            const m2_1 = simd.tableLookup16(lo2, lo_v1) & simd.tableLookup16(hi2, hi_v1)
+            const s1 =
+                simd.shufflePrev16(m0_1, m0_0, 2) & simd.shufflePrev16(m1_1, m1_0, 1)
+            const c1 = s1 & m2_1
+            const lo_v2 = v2 & mask0f
+            const hi_v2 = v2 >> 4
+            const m0_2 = simd.tableLookup16(lo0, lo_v2) & simd.tableLookup16(hi0, hi_v2)
+            const m1_2 = simd.tableLookup16(lo1, lo_v2) & simd.tableLookup16(hi1, hi_v2)
+            const m2_2 = simd.tableLookup16(lo2, lo_v2) & simd.tableLookup16(hi2, hi_v2)
+            const s2 =
+                simd.shufflePrev16(m0_2, m0_1, 2) & simd.shufflePrev16(m1_2, m1_1, 1)
+            const c2 = s2 & m2_2
+            const lo_v3 = v3 & mask0f
+            const hi_v3 = v3 >> 4
+            const m0_3 = simd.tableLookup16(lo0, lo_v3) & simd.tableLookup16(hi0, hi_v3)
+            const m1_3 = simd.tableLookup16(lo1, lo_v3) & simd.tableLookup16(hi1, hi_v3)
+            const m2_3 = simd.tableLookup16(lo2, lo_v3) & simd.tableLookup16(hi2, hi_v3)
+            const s3 =
+                simd.shufflePrev16(m0_3, m0_2, 2) & simd.shufflePrev16(m1_3, m1_2, 1)
+            const c3 = s3 & m2_3
+
+            s.prev_m0 = m0_3
+            s.prev_m1 = m1_3
+
+            if (((c0 | c1) | (c2 | c3)).reduceOr.isNotZero) {
+                const mask64 = simd.boolMaskBulk64(
+                    c0.ne(zero_vec),
+                    c1.ne(zero_vec),
+                    c2.ne(zero_vec),
+                    c3.ne(zero_vec)
+                )
+
+                s.found = loop({ m: mask64, res: none_u64 }, {
+                    while: w => w.m.isNotZero && w.res.isNull,
+                    next: w => {
+                        const bi = w.m.trailingZeros
+                        const lane = bi >> 4
+                        const off = bi & 15
+
+                        const bmask: u8 = match lane {
+                            0 => c0[off],
+                            1 => c1[off],
+                            2 => c2[off],
+                            _ => c3[off]
+                        }
+
+                        const cand_start = s.pos + bi - 2
+
+                        const matched = loop({ bm: bmask, ok: false }, {
+                            while: b => b.bm.isNotZero && !b.ok,
+                            next: b => {
+                                const bidx = b.bm.trailingZeros
+                                const start_idx = bucket_starts[bidx]
+                                const end_idx = bucket_starts[bidx + 1]
+
+                                b.ok = loop({ k: start_idx, hit: false }, {
+                                    while: r => r.k < end_idx && !r.hit,
+                                    next: r => {
+                                        const p = patterns[bucket_ids[r.k]]
+                                        const ok = matchPiece(
+                                            p,
+                                            haystack,
+                                            cand_start
+                                        )
+
+                                        if (ok) {
+                                            r.hit = true
+                                        }
+
+                                        r.k += 1
+                                    },
+                                    return: r => r.hit
+                                })
+
+                                b.bm = b.bm & (b.bm - 1)
+                            },
+                            return: b => b.ok
+                        })
+
+                        if (matched) {
+                            w.res = cand_start
+                        }
+
+                        w.m = w.m & (w.m - 1)
+                    },
+                    return: w => w.res
+                })
+            }
+
+            s.pos += 64
+        }
+    })
+
+    if (blk.found.isNotNull) {
+        return blk.found
+    }
+
+    const bcfg = { teddy, haystack }
+
+    const tail = loop({
+        pos: blk.pos,
+        found: none_u64,
+        prev_m0: blk.prev_m0,
+        prev_m1: blk.prev_m1
+    }, {
+        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        next: s => {
+            const v = simd.loadVec16(haystack, s.pos)
+            const lo_v = v & mask0f
+            const hi_v = v >> 4
+            const m0 = simd.tableLookup16(lo0, lo_v) & simd.tableLookup16(hi0, hi_v)
+            const m1 = simd.tableLookup16(lo1, lo_v) & simd.tableLookup16(hi1, hi_v)
+            const m2 = simd.tableLookup16(lo2, lo_v) & simd.tableLookup16(hi2, hi_v)
+            const st =
+                simd.shufflePrev16(m0, s.prev_m0, 2) &
+                simd.shufflePrev16(m1, s.prev_m1, 1)
+            const c = st & m2
+
+            s.prev_m0 = m0
+            s.prev_m1 = m1
+
+            if (c.reduceOr.isNotZero) {
+                const mask16 = simd.boolMask16(c.ne(zero_vec))
+
+                s.found = loop({ m: mask16, res: none_u64 }, {
+                    while: w => w.m.isNotZero && w.res.isNull,
+                    next: w => {
+                        const bi = w.m.trailingZeros
+                        const cand = s.pos + bi - 2
+
+                        if (anyBucketAt(bcfg, cand, c[bi])) {
+                            w.res = cand
+                        }
+
+                        w.m = w.m & (w.m - 1)
+                    },
+                    return: w => w.res
+                })
+            }
+
+            s.pos += 16
+        }
+    })
+
+    if (tail.found.isNotNull) {
+        return tail.found
+    }
+
+    const tail_pos = tail.pos > start + 2 ? tail.pos - 2 : start
+
+    if (tail_pos + min_len > haystack.length) {
+        return null
+    }
+
+    return loop({ pos: tail_pos, found: none_u64 }, {
+        while: s => s.pos + min_len <= haystack.length && s.found.isNull,
+        next: s => {
+            const b0 = haystack[s.pos]
+            const b1 = haystack[s.pos + 1]
+            const b2 = haystack[s.pos + 2]
+            const m0 = lo0[b0 & 15] & hi0[b0 >> 4]
+            const m1 = lo1[b1 & 15] & hi1[b1 >> 4]
+            const m2 = lo2[b2 & 15] & hi2[b2 >> 4]
+            const bmask = m0 & m1 & m2
+
+            if (bmask.isNotZero && anyBucketAt(bcfg, s.pos, bmask)) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function anyBucketAt(cfg: { teddy: Teddy8, haystack: u8[] }, pos: u64, mask: u8): bool {
+    const td = cfg.teddy
+    const haystack = cfg.haystack
+
+    return loop({ bm: mask, ok: false }, {
+        while: b => b.bm.isNotZero && !b.ok,
+        next: b => {
+            const bidx = b.bm.trailingZeros
+            const start_idx = td.bucket_starts[bidx]
+            const end_idx = td.bucket_starts[bidx + 1]
+
+            b.ok = loop({ k: start_idx, hit: false }, {
+                while: r => r.k < end_idx && !r.hit,
+                next: r => {
+                    const p = td.patterns[td.bucket_ids[r.k]]
+
+                    if (matchPiece(p, haystack, pos)) {
+                        r.hit = true
+                    }
+
+                    r.k += 1
+                },
+                return: r => r.hit
+            })
+
+            b.bm = b.bm & (b.bm - 1)
+        },
+        return: b => b.ok
+    })
+}
+
+function matchPiece(piece: LiteralPiece, haystack: u8[], start: u64): bool {
+    if (start + piece.bytes.length > haystack.length) {
+        return false
+    }
+
+    if (!piece.case_insensitive) {
+        return bytes.startsWith(haystack, start, piece.bytes)
+    }
+
+    return eqlIgnoreAsciiCase({ haystack, start, needle: piece.bytes })
+}

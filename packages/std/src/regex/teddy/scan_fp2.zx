@@ -1,0 +1,269 @@
+import simd from "std:simd"
+
+import verifyFirstBlock from "./hit_block"
+import processHitBlock from "./scan_lane"
+
+import type { Teddy8 } from "../model"
+import type { ScanCfg, ScanState, VerifyCfg } from "./scan_lane"
+
+export type Input = {
+    cfg: ScanCfg,
+    init: ScanState
+}
+
+export type Output = ScanState
+
+export default function scanFp2(in: Input): Output {
+    const cfg = in.cfg
+    const teddy = cfg.teddy
+
+    const vcfg: VerifyCfg = {
+        fp_len: teddy.fp_len,
+        patterns: teddy.patterns,
+        bucket_starts: teddy.bucket_starts,
+        bucket_ids: teddy.bucket_ids,
+        haystack: cfg.haystack,
+        op_mode: cfg.op_mode,
+        base_offset: cfg.base_offset
+    }
+
+    if (cfg.op_mode.isZero) {
+        return scanFirst(vcfg, teddy, in.init)
+    }
+
+    return scanGeneral(vcfg, teddy, in.init)
+}
+
+function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
+    const haystack = vcfg.haystack
+    const patterns = vcfg.patterns
+    const bucket_starts = vcfg.bucket_starts
+    const bucket_ids = vcfg.bucket_ids
+    const fp_len = vcfg.fp_len
+    const lo0 = teddy.lo0
+    const hi0 = teddy.hi0
+    const lo1 = teddy.lo1
+    const hi1 = teddy.hi1
+    const mask0f: Vec<u8, 16> = Vec.splat(15)
+    const zero_vec: Vec<u8, 16> = Vec.splat(0)
+
+    const blk = loop({
+        pos: init.pos,
+        stopped: init.stopped,
+        cand: init.cand,
+        prev_m0: init.prev_m0
+    }, {
+        while: s => haystack.length - s.pos >= 64 && !s.stopped,
+        next: s => {
+            const v0 = simd.loadVec16(haystack, s.pos)
+            const v1 = simd.loadVec16(haystack, s.pos + 16)
+            const v2 = simd.loadVec16(haystack, s.pos + 32)
+            const v3 = simd.loadVec16(haystack, s.pos + 48)
+            const lo_v0 = v0 & mask0f
+            const hi_v0 = v0 >> 4
+            const m0_0 = simd.tableLookup16(lo0, lo_v0) & simd.tableLookup16(hi0, hi_v0)
+            const m1_0 = simd.tableLookup16(lo1, lo_v0) & simd.tableLookup16(hi1, hi_v0)
+            const c0 = simd.shufflePrev16(m0_0, s.prev_m0, 1) & m1_0
+            const lo_v1 = v1 & mask0f
+            const hi_v1 = v1 >> 4
+            const m0_1 = simd.tableLookup16(lo0, lo_v1) & simd.tableLookup16(hi0, hi_v1)
+            const m1_1 = simd.tableLookup16(lo1, lo_v1) & simd.tableLookup16(hi1, hi_v1)
+            const c1 = simd.shufflePrev16(m0_1, m0_0, 1) & m1_1
+            const lo_v2 = v2 & mask0f
+            const hi_v2 = v2 >> 4
+            const m0_2 = simd.tableLookup16(lo0, lo_v2) & simd.tableLookup16(hi0, hi_v2)
+            const m1_2 = simd.tableLookup16(lo1, lo_v2) & simd.tableLookup16(hi1, hi_v2)
+            const c2 = simd.shufflePrev16(m0_2, m0_1, 1) & m1_2
+            const lo_v3 = v3 & mask0f
+            const hi_v3 = v3 >> 4
+            const m0_3 = simd.tableLookup16(lo0, lo_v3) & simd.tableLookup16(hi0, hi_v3)
+            const m1_3 = simd.tableLookup16(lo1, lo_v3) & simd.tableLookup16(hi1, hi_v3)
+            const c3 = simd.shufflePrev16(m0_3, m0_2, 1) & m1_3
+
+            s.prev_m0 = m0_3
+
+            if (((c0 | c1) | (c2 | c3)).reduceOr.isNotZero) {
+                const hit_cand = verifyFirstBlock({
+                    patterns,
+                    bucket_starts,
+                    bucket_ids,
+                    haystack,
+                    fp_len,
+                    c0,
+                    c1,
+                    c2,
+                    c3,
+                    block_pos: s.pos
+                })
+
+                if (hit_cand.isNotNull) {
+                    s.cand = hit_cand
+                    s.stopped = true
+                }
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blk, {
+        while: s => haystack.length - s.pos >= 16 && !s.stopped,
+        next: s => {
+            const v = simd.loadVec16(haystack, s.pos)
+            const lo_v = v & mask0f
+            const hi_v = v >> 4
+            const m0 = simd.tableLookup16(lo0, lo_v) & simd.tableLookup16(hi0, hi_v)
+            const m1 = simd.tableLookup16(lo1, lo_v) & simd.tableLookup16(hi1, hi_v)
+            const c = simd.shufflePrev16(m0, s.prev_m0, 1) & m1
+
+            s.prev_m0 = m0
+
+            if (c.reduceOr.isNotZero) {
+                const hit_cand = verifyFirstBlock({
+                    patterns,
+                    bucket_starts,
+                    bucket_ids,
+                    haystack,
+                    fp_len,
+                    c0: c,
+                    c1: zero_vec,
+                    c2: zero_vec,
+                    c3: zero_vec,
+                    block_pos: s.pos
+                })
+
+                if (hit_cand.isNotNull) {
+                    s.cand = hit_cand
+                    s.stopped = true
+                }
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return {
+        pos: tail.pos,
+        stopped: tail.stopped,
+        cand: tail.cand,
+        count: init.count,
+        matches: init.matches,
+        prev_m0: tail.prev_m0,
+        prev_m1: init.prev_m1
+    }
+}
+
+function scanGeneral(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
+    const haystack = vcfg.haystack
+    const lo0 = teddy.lo0
+    const hi0 = teddy.hi0
+    const lo1 = teddy.lo1
+    const hi1 = teddy.hi1
+    const mask0f: Vec<u8, 16> = Vec.splat(15)
+    const zero_vec: Vec<u8, 16> = Vec.splat(0)
+
+    const blk = loop({
+        pos: init.pos,
+        count: init.count,
+        matches: init.matches,
+        prev_m0: init.prev_m0
+    }, {
+        while: s => haystack.length - s.pos >= 64,
+        next: s => {
+            const v0 = simd.loadVec16(haystack, s.pos)
+            const v1 = simd.loadVec16(haystack, s.pos + 16)
+            const v2 = simd.loadVec16(haystack, s.pos + 32)
+            const v3 = simd.loadVec16(haystack, s.pos + 48)
+            const lo_v0 = v0 & mask0f
+            const hi_v0 = v0 >> 4
+            const m0_0 = simd.tableLookup16(lo0, lo_v0) & simd.tableLookup16(hi0, hi_v0)
+            const m1_0 = simd.tableLookup16(lo1, lo_v0) & simd.tableLookup16(hi1, hi_v0)
+            const c0 = simd.shufflePrev16(m0_0, s.prev_m0, 1) & m1_0
+            const lo_v1 = v1 & mask0f
+            const hi_v1 = v1 >> 4
+            const m0_1 = simd.tableLookup16(lo0, lo_v1) & simd.tableLookup16(hi0, hi_v1)
+            const m1_1 = simd.tableLookup16(lo1, lo_v1) & simd.tableLookup16(hi1, hi_v1)
+            const c1 = simd.shufflePrev16(m0_1, m0_0, 1) & m1_1
+            const lo_v2 = v2 & mask0f
+            const hi_v2 = v2 >> 4
+            const m0_2 = simd.tableLookup16(lo0, lo_v2) & simd.tableLookup16(hi0, hi_v2)
+            const m1_2 = simd.tableLookup16(lo1, lo_v2) & simd.tableLookup16(hi1, hi_v2)
+            const c2 = simd.shufflePrev16(m0_2, m0_1, 1) & m1_2
+            const lo_v3 = v3 & mask0f
+            const hi_v3 = v3 >> 4
+            const m0_3 = simd.tableLookup16(lo0, lo_v3) & simd.tableLookup16(hi0, hi_v3)
+            const m1_3 = simd.tableLookup16(lo1, lo_v3) & simd.tableLookup16(hi1, hi_v3)
+            const c3 = simd.shufflePrev16(m0_3, m0_2, 1) & m1_3
+
+            s.prev_m0 = m0_3
+
+            if (((c0 | c1) | (c2 | c3)).reduceOr.isNotZero) {
+                const res = processHitBlock({
+                    verify: vcfg,
+                    hit: {
+                        stopped: false,
+                        cand: null,
+                        count: s.count,
+                        matches: s.matches
+                    },
+                    c0,
+                    c1,
+                    c2,
+                    c3,
+                    block_pos: s.pos
+                })
+
+                s.count = res.count
+                s.matches = res.matches
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blk, {
+        while: s => haystack.length - s.pos >= 16,
+        next: s => {
+            const v = simd.loadVec16(haystack, s.pos)
+            const lo_v = v & mask0f
+            const hi_v = v >> 4
+            const m0 = simd.tableLookup16(lo0, lo_v) & simd.tableLookup16(hi0, hi_v)
+            const m1 = simd.tableLookup16(lo1, lo_v) & simd.tableLookup16(hi1, hi_v)
+            const c = simd.shufflePrev16(m0, s.prev_m0, 1) & m1
+
+            s.prev_m0 = m0
+
+            if (c.reduceOr.isNotZero) {
+                const res = processHitBlock({
+                    verify: vcfg,
+                    hit: {
+                        stopped: false,
+                        cand: null,
+                        count: s.count,
+                        matches: s.matches
+                    },
+                    c0: c,
+                    c1: zero_vec,
+                    c2: zero_vec,
+                    c3: zero_vec,
+                    block_pos: s.pos
+                })
+
+                s.count = res.count
+                s.matches = res.matches
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return {
+        pos: tail.pos,
+        stopped: false,
+        cand: null,
+        count: vcfg.op_mode == 1 ? tail.matches.length : tail.count,
+        matches: tail.matches,
+        prev_m0: tail.prev_m0,
+        prev_m1: init.prev_m1
+    }
+}

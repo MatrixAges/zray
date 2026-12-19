@@ -1,0 +1,169 @@
+import regex from "std:regex"
+import { EngineKind } from "std:regex"
+
+import type { CompiledRegexSet, Flags } from "std:regex"
+
+export type Input = string
+
+export type Output = {
+    mode: string,
+    single_count: u64,
+    single_all_len: u64,
+    first_start: u64,
+    first_end: u64,
+    set_is_teddy: bool,
+    set_count: u64,
+    stream_count: u64,
+    redos_matched: bool,
+    redos_hit: bool
+}
+
+export default function (in: Input): Output {
+    const flags: Flags = {
+        case_insensitive: false,
+        multiline: false,
+        dot_all: false
+    }
+
+    if (in == "single") {
+        return runSingle(in, flags)
+    }
+
+    if (in == "set") {
+        return runSetAndStream(in, flags)
+    }
+
+    if (in == "redos") {
+        return runRedos(in, flags)
+    }
+
+    if (in == "all") {
+        const s = runSingle(in, flags)
+        const m = runSetAndStream(in, flags)
+        const r = runRedos(in, flags)
+
+        return {
+            mode: in,
+            single_count: s.single_count,
+            single_all_len: s.single_all_len,
+            first_start: s.first_start,
+            first_end: s.first_end,
+            set_is_teddy: m.set_is_teddy,
+            set_count: m.set_count,
+            stream_count: m.stream_count,
+            redos_matched: r.redos_matched,
+            redos_hit: r.redos_hit
+        }
+    }
+
+    throw error.InvalidAppMode
+}
+
+function runSingle(mode: string, flags: Flags): Output {
+    const single = regex.compile({
+        pattern: "ab+c".bytes,
+        flags
+    })
+
+    const single_text = "zz abc abbc abbbc zz".bytes
+    const single_matches = regex.findAll({ regex: single, text: single_text })
+    const single_count = regex.countMatches({ regex: single, text: single_text })
+    const first_start: u64 = single_matches.isNotEmpty ? single_matches[0].start : 0
+    const first_end: u64 = single_matches.isNotEmpty ? single_matches[0].end : 0
+
+    return {
+        mode,
+        single_count,
+        single_all_len: single_matches.length,
+        first_start,
+        first_end,
+        set_is_teddy: false,
+        set_count: 0,
+        stream_count: 0,
+        redos_matched: false,
+        redos_hit: false
+    }
+}
+
+function runSetAndStream(mode: string, flags: Flags): Output {
+    const set = regex.compileSet({
+        patterns: [
+            "alpha".bytes,
+            "beta".bytes,
+            "gamma".bytes,
+            "delta".bytes
+        ],
+        flags
+    })
+
+    const text = "prefix alpha-beta middle gamma/delta tail alpha+delta!".bytes
+    const oneshot = regex.scanSet({ set, text })
+    const stream_count = streamCount(set, text, 7)
+
+    return {
+        mode,
+        single_count: 0,
+        single_all_len: 0,
+        first_start: 0,
+        first_end: 0,
+        set_is_teddy: set.kind == EngineKind.Literal && set.teddy.isNotNull,
+        set_count: oneshot.length,
+        stream_count,
+        redos_matched: false,
+        redos_hit: false
+    }
+}
+
+function runRedos(mode: string, flags: Flags): Output {
+    const redos = regex.compile({
+        pattern: "^(a+)+$".bytes,
+        flags
+    })
+
+    const evil = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".bytes
+    const good = "aaaaaaaaaa".bytes
+
+    return {
+        mode,
+        single_count: 0,
+        single_all_len: 0,
+        first_start: 0,
+        first_end: 0,
+        set_is_teddy: false,
+        set_count: 0,
+        stream_count: 0,
+        redos_matched: regex.isMatch({ regex: redos, text: evil }),
+        redos_hit: regex.isMatch({ regex: redos, text: good })
+    }
+}
+
+function streamCount(
+    set: CompiledRegexSet,
+    text: u8[],
+    chunk_size: u64
+): u64 {
+    const init_state = regex.initStream(set)
+
+    const streamed = loop({
+        pos: 0,
+        state: init_state,
+        total: 0
+    }, {
+        while: s => s.pos < text.length,
+        next: s => {
+            const rem = text.length - s.pos
+            const take = rem < chunk_size ? rem : chunk_size
+            const end = s.pos + take
+            const chunk = text.slice(s.pos, end)
+            const step = regex.scanStream({ set, state: s.state, chunk })
+
+            s.state = step.state
+            s.total += step.matches.length
+            s.pos = end
+        }
+    })
+
+    const fin = regex.finishStream({ set, state: streamed.state })
+
+    return streamed.total + fin.matches.length
+}

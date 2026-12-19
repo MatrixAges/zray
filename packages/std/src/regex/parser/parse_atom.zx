@@ -1,0 +1,324 @@
+import { mutate } from "../char_class"
+import {
+    anchor_end_line,
+    anchor_end_text,
+    anchor_start_line,
+    anchor_start_text,
+    ast_anchor,
+    ast_byte,
+    ast_class,
+    cc_dot,
+    cc_dot_all,
+    err_invalid_quantifier,
+    err_none
+} from "../const"
+import parseClass from "./parse_class"
+import parseEscape from "./parse_escape"
+import addNode from "./parse_state"
+import { esc_anchor, esc_class } from "./parser_const"
+import applyQuantifier from "./push_quantified"
+
+import type { CharClass } from "../model"
+import type { NodeAdded, ParserState } from "./parser_model"
+
+export type Input = {
+    pattern: u8[],
+    state: ParserState,
+    quoted: bool
+}
+
+export type Output = ParserState
+
+export default function handleAtomOrQuote(in: Input): Output {
+    if (in.quoted) {
+        return handleQuote(in.pattern, in.state)
+    }
+
+    return handleAtom(in.pattern, in.state)
+}
+
+function addClassNode(st: ParserState, cls: CharClass): NodeAdded {
+    const cidx = st.ast.classes.length.tryU32.orZero
+
+    const next_st: ParserState = {
+        pos: st.pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err: st.err,
+        ast: {
+            node_kind: st.ast.node_kind,
+            node_a: st.ast.node_a,
+            node_b: st.ast.node_b,
+            node_c: st.ast.node_c,
+            classes: st.ast.classes.push(cls).value,
+            children: st.ast.children
+        },
+        stacks: st.stacks
+    }
+
+    return addNode({
+        st: next_st,
+        kind: ast_class,
+        a: cidx,
+        b: 0,
+        c: 0
+    })
+}
+
+function addLiteralByteNode(st: ParserState, b: u8): NodeAdded {
+    if (st.flags.case_insensitive && isAsciiAlpha(b)) {
+        const empty_cc: CharClass = {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0
+        }
+
+        const cls = mutate({
+            preset: 0,
+            case_insensitive: true,
+            invert: false,
+            base: empty_cc,
+            extra_byte: b,
+            fold_ascii: false
+        })
+
+        return addClassNode(st, cls)
+    }
+
+    const bu32: u32 = b
+
+    return addNode({
+        st,
+        kind: ast_byte,
+        a: bu32,
+        b: 0,
+        c: 0
+    })
+}
+
+function handleQuote(pattern: u8[], st: ParserState): ParserState {
+    const none_node: u32? = null
+
+    const q = loop({
+        pos: st.pos + 2,
+        st,
+        last_node: none_node,
+        done: false
+    }, {
+        while: w => !w.done && w.pos < pattern.length,
+        next: w => {
+            const is_bs = pattern[w.pos] == '\\'
+            const has_next = w.pos + 1 < pattern.length
+            const is_end = is_bs && has_next && pattern[w.pos + 1] == 'E'
+
+            if (is_end) {
+                w.pos += 2
+                w.done = true
+            } else {
+                const emitted = addLiteralByteNode(w.st, pattern[w.pos])
+
+                w.st = emitted.st
+
+                if (w.last_node.isNotNull) {
+                    w.st = pushItem(w.st, w.last_node)
+                }
+
+                w.last_node = emitted.id
+                w.pos += 1
+            }
+        }
+    })
+
+    const advanced = setPosErr(q.st, q.pos, err_none)
+
+    if (q.last_node.isNotNull) {
+        return applyQuantifier({ pattern, state: advanced, child: q.last_node })
+    }
+
+    const next_is_q = q.pos < pattern.length && isQuantifierStart(pattern[q.pos])
+
+    if (next_is_q) {
+        return setPosErr(advanced, q.pos, err_invalid_quantifier)
+    }
+
+    return advanced
+}
+
+function handleAtom(pattern: u8[], st: ParserState): ParserState {
+    const c = pattern[st.pos]
+
+    if (isQuantifierStart(c)) {
+        return setPosErr(st, st.pos, err_invalid_quantifier)
+    }
+
+    if (c == '.') {
+        const empty_cc: CharClass = {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0
+        }
+
+        const preset = st.flags.dot_all ? cc_dot_all : cc_dot
+
+        const cls = mutate({
+            preset,
+            case_insensitive: false,
+            invert: false,
+            base: empty_cc,
+            fold_ascii: false
+        })
+
+        const added = addClassNode(setPosErr(st, st.pos + 1, err_none), cls)
+
+        return applyQuantifier({ pattern, state: added.st, child: added.id })
+    }
+
+    if (c == '^' || c == '$') {
+        const start_k = st.flags.multiline ? anchor_start_line : anchor_start_text
+        const end_k = st.flags.multiline ? anchor_end_line : anchor_end_text
+        const kind_u8 = c == '^' ? start_k : end_k
+        const kind: u32 = kind_u8
+
+        const added = addNode({
+            st: markAnchorPos(st, st.pos + 1),
+            kind: ast_anchor,
+            a: kind,
+            b: 0,
+            c: 0
+        })
+
+        return applyQuantifier({ pattern, state: added.st, child: added.id })
+    }
+
+    if (c == '[') {
+        const cls_res = parseClass({
+            pattern,
+            pos: st.pos,
+            case_insensitive: st.flags.case_insensitive
+        })
+
+        if (cls_res.err != err_none) {
+            return setPosErr(st, cls_res.pos, cls_res.err)
+        }
+
+        const added = addClassNode(setPosErr(st, cls_res.pos, err_none), cls_res.cls)
+
+        return applyQuantifier({ pattern, state: added.st, child: added.id })
+    }
+
+    if (c == '\\') {
+        return handleEscapeAtom(pattern, st)
+    }
+
+    const added = addLiteralByteNode(setPosErr(st, st.pos + 1, err_none), c)
+
+    return applyQuantifier({ pattern, state: added.st, child: added.id })
+}
+
+function handleEscapeAtom(pattern: u8[], st: ParserState): ParserState {
+    const esc = parseEscape({
+        pattern,
+        pos: st.pos,
+        in_class: false,
+        case_insensitive: st.flags.case_insensitive
+    })
+
+    if (esc.err != err_none) {
+        return setPosErr(st, esc.pos, esc.err)
+    }
+
+    if (esc.kind == esc_anchor) {
+        const kind: u32 = esc.anchor
+
+        const added = addNode({
+            st: markAnchorPos(st, esc.pos),
+            kind: ast_anchor,
+            a: kind,
+            b: 0,
+            c: 0
+        })
+
+        return applyQuantifier({ pattern, state: added.st, child: added.id })
+    }
+
+    if (esc.kind == esc_class) {
+        const added = addClassNode(setPosErr(st, esc.pos, err_none), esc.cls)
+
+        return applyQuantifier({ pattern, state: added.st, child: added.id })
+    }
+
+    const bu32: u32 = esc.byte
+
+    const added = addNode({
+        st: setPosErr(st, esc.pos, err_none),
+        kind: ast_byte,
+        a: bu32,
+        b: 0,
+        c: 0
+    })
+
+    return applyQuantifier({ pattern, state: added.st, child: added.id })
+}
+
+function pushItem(st: ParserState, item: u32): ParserState {
+    return {
+        pos: st.pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err: st.err,
+        ast: st.ast,
+        stacks: {
+            frame_flags: st.stacks.frame_flags,
+            frame_branch_start: st.stacks.frame_branch_start,
+            frame_item_start: st.stacks.frame_item_start,
+            branch_stack: st.stacks.branch_stack,
+            item_stack: st.stacks.item_stack.push(item).value
+        }
+    }
+}
+
+function markAnchorPos(st: ParserState, pos: u64): ParserState {
+    return {
+        pos,
+        flags: st.flags,
+        has_anchors: true,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err: err_none,
+        ast: st.ast,
+        stacks: st.stacks
+    }
+}
+
+function setPosErr(st: ParserState, pos: u64, err: u8): ParserState {
+    return {
+        pos,
+        flags: st.flags,
+        has_anchors: st.has_anchors,
+        has_lazy: st.has_lazy,
+        budget: st.budget,
+        err,
+        ast: st.ast,
+        stacks: st.stacks
+    }
+}
+
+function isQuantifierStart(c: u8): bool {
+    const star_plus = c == '*' || c == '+'
+    const q_brace = c == '?' || c == '{'
+
+    return star_plus || q_brace
+}
+
+function isAsciiAlpha(b: u8): bool {
+    const lower = b >= 'a' && b <= 'z'
+    const upper = b >= 'A' && b <= 'Z'
+
+    return lower || upper
+}

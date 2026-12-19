@@ -1,0 +1,236 @@
+import simd from "std:simd"
+
+import { inspect, mutate, toByteSet } from "../char_class"
+import {
+    hint_exact_literal,
+    hint_inner_literal,
+    hint_multi_prefix,
+    hint_none,
+    hint_prefix_literal,
+    hint_start_class,
+    pf_inner_literal,
+    pf_none,
+    pf_single_byte,
+    pf_single_literal,
+    pf_teddy,
+    pf_truffle
+} from "../const"
+import buildTeddy from "./build_teddy"
+
+import type { ByteSet } from "std:bytes/scan"
+import type { CharClass, LiteralPiece, Prefilter, PrefilterHint, Teddy8 } from "../model"
+
+export type Input = PrefilterHint
+
+export type Output = Prefilter
+
+export default function buildPrefilter(in: Input): Output {
+    if (in.kind == hint_none) {
+        return basePrefilter(pf_none)
+    }
+
+    if (in.kind == hint_exact_literal || in.kind == hint_prefix_literal) {
+        return fromSinglePiece(in.literal)
+    }
+
+    if (in.kind == hint_inner_literal) {
+        if (in.literal.bytes.isEmpty) {
+            return basePrefilter(pf_none)
+        }
+
+        const base = basePrefilter(pf_inner_literal)
+
+        return {
+            kind: pf_inner_literal,
+            single_byte: 0,
+            literal: in.literal,
+            min_prefix: in.min_prefix,
+            max_prefix: in.max_prefix,
+            truffle: base.truffle,
+            teddy: base.teddy
+        }
+    }
+
+    if (in.kind == hint_start_class) {
+        return fromStartClass(in.start_class)
+    }
+
+    if (in.kind == hint_multi_prefix) {
+        const items = in.multi_items
+
+        if (items.isEmpty) {
+            return basePrefilter(pf_none)
+        }
+
+        if (items.isSingle) {
+            return fromSinglePiece(items[0])
+        }
+
+        if (items.length <= 64) {
+            const td = buildTeddy(items)
+
+            if (td.isNotNull) {
+                const base = basePrefilter(pf_teddy)
+
+                return {
+                    kind: pf_teddy,
+                    single_byte: 0,
+                    literal: base.literal,
+                    min_prefix: 0,
+                    max_prefix: 0,
+                    truffle: base.truffle,
+                    teddy: td
+                }
+            }
+        }
+
+        return fromMultiFirstBytes(items)
+    }
+
+    return basePrefilter(pf_none)
+}
+
+function fromSinglePiece(piece: LiteralPiece): Prefilter {
+    if (piece.bytes.isEmpty) {
+        return basePrefilter(pf_none)
+    }
+
+    if (piece.bytes.isSingle && !piece.case_insensitive) {
+        const base = basePrefilter(pf_single_byte)
+
+        return {
+            kind: pf_single_byte,
+            single_byte: piece.bytes[0],
+            literal: base.literal,
+            min_prefix: 0,
+            max_prefix: 0,
+            truffle: base.truffle,
+            teddy: base.teddy
+        }
+    }
+
+    const base = basePrefilter(pf_single_literal)
+
+    return {
+        kind: pf_single_literal,
+        single_byte: 0,
+        literal: piece,
+        min_prefix: 0,
+        max_prefix: 0,
+        truffle: base.truffle,
+        teddy: base.teddy
+    }
+}
+
+function fromStartClass(cc: CharClass): Prefilter {
+    const info = inspect(cc)
+
+    if (info.is_empty || info.is_full) {
+        return basePrefilter(pf_none)
+    }
+
+    if (info.single_byte.isNotNull) {
+        const base = basePrefilter(pf_single_byte)
+
+        return {
+            kind: pf_single_byte,
+            single_byte: info.single_byte,
+            literal: base.literal,
+            min_prefix: 0,
+            max_prefix: 0,
+            truffle: base.truffle,
+            teddy: base.teddy
+        }
+    }
+
+    const base = basePrefilter(pf_truffle)
+
+    return {
+        kind: pf_truffle,
+        single_byte: 0,
+        literal: base.literal,
+        min_prefix: 0,
+        max_prefix: 0,
+        truffle: toByteSet(cc),
+        teddy: base.teddy
+    }
+}
+
+function fromMultiFirstBytes(items: LiteralPiece[]): Prefilter {
+    const zero_cc: CharClass = {
+        w0: 0,
+        w1: 0,
+        w2: 0,
+        w3: 0
+    }
+
+    const res = loop({ i: 0, cc: zero_cc, ok: true }, {
+        while: s => s.i < items.length && s.ok,
+        next: s => {
+            const it = items[s.i]
+
+            if (it.bytes.isEmpty) {
+                s.ok = false
+            } else {
+                s.cc = mutate({
+                    preset: 0,
+                    case_insensitive: it.case_insensitive,
+                    invert: false,
+                    base: s.cc,
+                    extra_byte: it.bytes[0],
+                    fold_ascii: false
+                })
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (!res.ok) {
+        return basePrefilter(pf_none)
+    }
+
+    return fromStartClass(res.cc)
+}
+
+function basePrefilter(kind: u8): Prefilter {
+    const zero_vec: Vec<u8, 16> = Vec.splat(0)
+    const empty_u8: u8[] = []
+    const empty_u32: u32[] = []
+    const empty_pieces: LiteralPiece[] = []
+
+    const empty_set: ByteSet = {
+        lo_lut: zero_vec,
+        hi_lut: zero_vec,
+        m0: 0,
+        m1: 0,
+        m2: 0,
+        m3: 0
+    }
+
+    const empty_teddy: Teddy8 = {
+        fp_len: 0,
+        lo0: zero_vec,
+        hi0: zero_vec,
+        lo1: zero_vec,
+        hi1: zero_vec,
+        lo2: zero_vec,
+        hi2: zero_vec,
+        patterns: empty_pieces,
+        bucket_starts: empty_u32,
+        bucket_ids: empty_u32,
+        max_len: 0,
+        min_len: 0,
+        any_ci: false
+    }
+
+    return {
+        kind,
+        single_byte: 0,
+        literal: { bytes: empty_u8, case_insensitive: false },
+        min_prefix: 0,
+        max_prefix: 0,
+        truffle: empty_set,
+        teddy: empty_teddy
+    }
+}

@@ -1,0 +1,247 @@
+import { indexOf, indexOfScalar } from "std:bytes/scan"
+import simd from "std:simd"
+
+import eqlIgnoreAsciiCase from "./eql_ignore_case"
+
+import type { LiteralPiece } from "../model"
+
+export type Input = {
+    piece: LiteralPiece,
+    haystack: u8[],
+    start: u64
+}
+
+export type Output = u64?
+
+export default function singleLiteral(in: Input): Output {
+    const haystack = in.haystack
+    const needle = in.piece.bytes
+    const start = in.start
+
+    if (start > haystack.length) {
+        return null
+    }
+
+    if (needle.length.isZero) {
+        return start
+    }
+
+    if (haystack.length - start < needle.length) {
+        return null
+    }
+
+    if (!in.piece.case_insensitive) {
+        if (needle.isSingle) {
+            return indexOfScalar({ haystack, start, needle: needle[0] })
+        }
+
+        return indexOf({ haystack, start, needle })
+    }
+
+    if (needle.isSingle) {
+        return findScalarIgnoreCase(haystack, start, needle[0])
+    }
+
+    return findMultiIgnoreCase(haystack, start, needle)
+}
+
+function findScalarIgnoreCase(haystack: u8[], start: u64, b0: u8): u64? {
+    const is_lower = b0 >= 'a' && b0 <= 'z'
+    const is_upper = b0 >= 'A' && b0 <= 'Z'
+    const is_alpha = is_lower || is_upper
+
+    if (!is_alpha) {
+        return indexOfScalar({ haystack, start, needle: b0 })
+    }
+
+    const bit5: Vec<u8, 16> = Vec.splat(32)
+    const lc: u8 = b0 | 32
+    const targ: Vec<u8, 16> = Vec.splat(lc)
+    const found: u64? = null
+
+    const blocks = loop({ pos: start, found }, {
+        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        next: s => {
+            const m0 = (simd.loadVec16(haystack, s.pos) | bit5).eq(targ)
+            const m1 = (simd.loadVec16(haystack, s.pos + 16) | bit5).eq(targ)
+            const m2 = (simd.loadVec16(haystack, s.pos + 32) | bit5).eq(targ)
+            const m3 = (simd.loadVec16(haystack, s.pos + 48) | bit5).eq(targ)
+
+            if (((m0 | m1) | (m2 | m3)).reduceOr) {
+                const bits = simd.boolMaskBulk64(
+                    m0,
+                    m1,
+                    m2,
+                    m3
+                )
+
+                s.found = s.pos + bits.trailingZeros
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        next: s => {
+            const hits = (simd.loadVec16(haystack, s.pos) | bit5).eq(targ)
+
+            if (hits.reduceOr) {
+                s.found = s.pos + simd.boolMask16(hits).trailingZeros
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < haystack.length && s.found.isNull,
+        next: s => {
+            if ((haystack[s.pos] | 32) == lc) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function findMultiIgnoreCase(haystack: u8[], start: u64, needle: u8[]): u64? {
+    const off1 = needle.length / 2
+    const off2 = needle.length - 1
+    const limit = haystack.length - needle.length + 1
+    const m0_s = alphaMask(needle[0])
+    const m1_s = alphaMask(needle[off1])
+    const m2_s = alphaMask(needle[off2])
+    const mask0: Vec<u8, 16> = Vec.splat(m0_s)
+    const mask1: Vec<u8, 16> = Vec.splat(m1_s)
+    const mask2: Vec<u8, 16> = Vec.splat(m2_s)
+    const n0: Vec<u8, 16> = Vec.splat(needle[0] | m0_s)
+    const n1: Vec<u8, 16> = Vec.splat(needle[off1] | m1_s)
+    const n2: Vec<u8, 16> = Vec.splat(needle[off2] | m2_s)
+
+    const blocks = loop({ pos: start, found: limit }, {
+        while: s => limit - s.pos >= 64 && s.found == limit,
+        next: s => {
+            const c0 = ((simd.loadVec16(haystack, s.pos) | mask0).eq(n0) &
+                (simd.loadVec16(haystack, s.pos + off1) | mask1).eq(n1)) &
+                (simd.loadVec16(haystack, s.pos + off2) | mask2).eq(n2)
+
+            const c1 = ((simd.loadVec16(haystack, s.pos + 16) | mask0).eq(n0) &
+                (simd.loadVec16(haystack, s.pos + off1 + 16) | mask1).eq(n1)) &
+                (simd.loadVec16(haystack, s.pos + off2 + 16) | mask2).eq(n2)
+
+            const c2 = ((simd.loadVec16(haystack, s.pos + 32) | mask0).eq(n0) &
+                (simd.loadVec16(haystack, s.pos + off1 + 32) | mask1).eq(n1)) &
+                (simd.loadVec16(haystack, s.pos + off2 + 32) | mask2).eq(n2)
+
+            const c3 = ((simd.loadVec16(haystack, s.pos + 48) | mask0).eq(n0) &
+                (simd.loadVec16(haystack, s.pos + off1 + 48) | mask1).eq(n1)) &
+                (simd.loadVec16(haystack, s.pos + off2 + 48) | mask2).eq(n2)
+
+            if (((c0 | c1) | (c2 | c3)).reduceOr) {
+                const bits = simd.boolMaskBulk64(
+                    c0,
+                    c1,
+                    c2,
+                    c3
+                )
+
+                s.found = verifyBits({
+                    haystack,
+                    needle,
+                    base: s.pos,
+                    bits,
+                    limit
+                })
+            }
+
+            s.pos += 64
+        }
+    })
+
+    if (blocks.found < limit) {
+        return blocks.found
+    }
+
+    const tail = loop({ pos: blocks.pos, found: limit }, {
+        while: s => limit - s.pos >= 16 && s.found == limit,
+        next: s => {
+            const hits = ((simd.loadVec16(haystack, s.pos) | mask0).eq(n0) &
+                (simd.loadVec16(haystack, s.pos + off1) | mask1).eq(n1)) &
+                (simd.loadVec16(haystack, s.pos + off2) | mask2).eq(n2)
+
+            if (hits.reduceOr) {
+                const bits: u64 = simd.boolMask16(hits)
+
+                s.found = verifyBits({
+                    haystack,
+                    needle,
+                    base: s.pos,
+                    bits,
+                    limit
+                })
+            }
+
+            s.pos += 16
+        }
+    })
+
+    if (tail.found < limit) {
+        return tail.found
+    }
+
+    const found: u64? = null
+
+    return loop({ pos: tail.pos, found }, {
+        while: s => s.pos < limit && s.found.isNull,
+        next: s => {
+            if (eqlIgnoreAsciiCase({ haystack, start: s.pos, needle })) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function alphaMask(b: u8): u8 {
+    const is_lower = b >= 'a' && b <= 'z'
+    const is_upper = b >= 'A' && b <= 'Z'
+    const is_alpha = is_lower || is_upper
+
+    return is_alpha ? 32 : 0
+}
+
+function verifyBits(args: {
+    haystack: u8[],
+    needle: u8[],
+    base: u64,
+    bits: u64,
+    limit: u64
+}): u64 {
+    return loop({ b: args.bits, at: args.limit }, {
+        while: w => w.b.isNotZero && w.at == args.limit,
+        next: w => {
+            const cand = args.base + w.b.trailingZeros
+
+            if (
+                eqlIgnoreAsciiCase(
+                    {
+                        haystack: args.haystack,
+                        start: cand,
+                        needle: args.needle
+                    }
+                )
+            ) {
+                w.at = cand
+            }
+
+            w.b = w.b & (w.b - 1)
+        },
+        return: w => w.at
+    })
+}

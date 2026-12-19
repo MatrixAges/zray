@@ -121,26 +121,29 @@ pub inline fn pairAdd16(a: Vec16, b: Vec16) Vec16 {
     return out;
 }
 
+const shuffle_prev16_masks: [16][16]i32 = blk: {
+    @setEvalBranchQuota(4000);
+
+    var table: [16][16]i32 = undefined;
+
+    for (0..16) |n| {
+        for (0..16) |i| {
+            const pos = 16 - n + i;
+
+            table[n][i] = if (pos < 16) @intCast(pos) else ~@as(i32, @intCast(pos - 16));
+        }
+    }
+
+    break :blk table;
+};
+
 pub inline fn shufflePrev16(cur: Vec16, prev: Vec16, count: u8) Vec16 {
     if (count == 0) return cur;
     if (count >= 16) return prev;
 
     if (llvm) {
         switch (count) {
-            inline 1...15 => |n| {
-                const mask = comptime blk: {
-                    var indices: [16]i32 = undefined;
-
-                    for (0..16) |i| {
-                        const pos = 16 - n + i;
-                        indices[i] = if (pos < 16) @intCast(pos) else ~@as(i32, @intCast(pos - 16));
-                    }
-
-                    break :blk indices;
-                };
-
-                return @shuffle(u8, prev, cur, mask);
-            },
+            inline 1...15 => |n| return @shuffle(u8, prev, cur, shuffle_prev16_masks[n]),
             else => unreachable,
         }
     }

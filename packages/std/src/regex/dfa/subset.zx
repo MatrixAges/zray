@@ -1,0 +1,346 @@
+import { dead_state, max_dfa_states, max_nfa_states, no_state } from "../const"
+import epsilonClosure from "./epsilon_closure"
+import rehashTable from "./rehash_table"
+import probeState from "./state_table"
+import stepActiveWords from "./step_words"
+
+import type { Nfa } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    num_classes: u64,
+    class_rep: u8[],
+    unanchored: bool
+}
+
+export type DfaTable = {
+    trans: u16[],
+    accept: bool[],
+    num_states: u64
+}
+
+export type Output = DfaTable?
+
+export default function subset(in: Input): Output {
+    const nfa = in.nfa
+    const n_states = nfa.op_kind.length
+
+    if (n_states.isZero || n_states > max_nfa_states) {
+        return null
+    }
+
+    if (nfa.has_anchors) {
+        return null
+    }
+
+    const num_words = (n_states + 63) / 64
+    const stride = in.num_classes
+    const zero64: u64 = 0
+    const zero32: u32 = 0
+    const one64: u64 = 1
+
+    const seed = seedStart({
+        nfa,
+        bits: Array.filled(num_words, zero64),
+        stack: Array.filled(n_states, zero32),
+        sp: 0,
+        one: one64
+    })
+
+    const init_ec = epsilonClosure({
+        nfa,
+        bits: seed.bits,
+        stack: seed.stack,
+        sp: seed.sp
+    })
+
+    const init_cap_states: u64 = 32
+    const init_ht_cap: u64 = 128
+    const init_state_bits: u64[] = Array.withCapacity(init_cap_states * num_words)
+    const init_accept: bool[] = Array.withCapacity(init_cap_states)
+    const init_buckets = Array.filled(init_ht_cap, no_state)
+
+    const root_bits = init_state_bits.appendSliceAssumeCapacity(
+        init_ec.bits.slice(0, num_words)
+    )
+
+    const root_accept = init_accept.appendAssumeCapacity(init_ec.is_accept)
+
+    const root_probe = probeState({
+        state_bits: root_bits,
+        ht_buckets: init_buckets,
+        ht_cap: init_ht_cap,
+        num_words,
+        work_bits: init_ec.bits
+    })
+
+    const root_buckets = init_buckets.with(root_probe.slot, zero32)
+
+    const init_trans_cap = 32 * stride
+    const init_trans: u16[] = Array.withCapacity(init_trans_cap)
+
+    const res = loop({
+        q: 0,
+        state_bits: root_bits,
+        accept: root_accept,
+        num_states: 1,
+        cap_states: init_cap_states,
+        ht_buckets: root_buckets,
+        ht_cap: init_ht_cap,
+        trans: init_trans,
+        trans_cap: init_trans_cap,
+        work_bits: init_ec.bits,
+        stack: init_ec.stack,
+        overflow: false
+    }, {
+        while: s => s.q < s.num_states && !s.overflow,
+        next: s => {
+            if (s.trans.length + stride > s.trans_cap) {
+                const next_cap = s.trans_cap * 2
+                const bigger: u16[] = Array.withCapacity(next_cap)
+
+                s.trans = bigger.appendSliceAssumeCapacity(s.trans)
+                s.trans_cap = next_cap
+            }
+
+            const q_off = s.q * num_words
+
+            const row_res = loop({
+                cls: 0,
+                state_bits: s.state_bits,
+                accept: s.accept,
+                num_states: s.num_states,
+                cap_states: s.cap_states,
+                ht_buckets: s.ht_buckets,
+                ht_cap: s.ht_cap,
+                trans: s.trans,
+                work_bits: s.work_bits,
+                stack: s.stack,
+                overflow: false
+            }, {
+                while: rs => rs.cls < stride && !rs.overflow,
+                next: rs => {
+                    const rep_b = in.class_rep[rs.cls]
+                    const cleared = clearWords(rs.work_bits, num_words)
+
+                    const stepped = stepActiveWords({
+                        nfa,
+                        state_bits: rs.state_bits,
+                        q_off,
+                        num_words,
+                        rep_b,
+                        work_bits: cleared,
+                        stack: rs.stack,
+                        one: one64
+                    })
+
+                    const with_unanchored = match {
+                        in.unanchored =>
+                            seedStart({
+                                nfa,
+                                bits: stepped.bits,
+                                stack: stepped.stack,
+                                sp: stepped.sp,
+                                one: one64
+                            }),
+                        _ => stepped
+                    }
+
+                    if (
+                        !in.unanchored &&
+                            isBitSetEmpty(with_unanchored.bits, num_words)
+                    ) {
+                        rs.trans = rs.trans.appendAssumeCapacity(dead_state)
+                        rs.work_bits = with_unanchored.bits
+                        rs.stack = with_unanchored.stack
+                    } else {
+                        const ec = epsilonClosure({
+                            nfa,
+                            bits: with_unanchored.bits,
+                            stack: with_unanchored.stack,
+                            sp: with_unanchored.sp
+                        })
+
+                        if (
+                            !in.unanchored && isBitSetEmpty(ec.bits, num_words)
+                        ) {
+                            rs.trans = rs.trans.appendAssumeCapacity(dead_state)
+                            rs.work_bits = ec.bits
+                            rs.stack = ec.stack
+                        } else {
+                            const probe = probeState({
+                                state_bits: rs.state_bits,
+                                ht_buckets: rs.ht_buckets,
+                                ht_cap: rs.ht_cap,
+                                num_words,
+                                work_bits: ec.bits
+                            })
+
+                            if (probe.found_id != no_state) {
+                                rs.trans = rs.trans.appendAssumeCapacity(
+                                    probe.found_id.tryU16.orZero
+                                )
+                            } else if (rs.num_states >= max_dfa_states) {
+                                rs.overflow = true
+                            } else {
+                                const new_id = rs.num_states
+                                const need_grow = new_id >= rs.cap_states
+                                const doubled = rs.cap_states * 2
+                                const next_cap =
+                                    doubled <= max_dfa_states ? doubled : max_dfa_states
+                                const work_slice = ec.bits.slice(0, num_words)
+
+                                if (need_grow) {
+                                    const bigger_bits: u64[] =
+                                        Array.withCapacity(next_cap * num_words)
+                                    const bigger_acc: bool[] =
+                                        Array.withCapacity(next_cap)
+
+                                    rs.state_bits =
+                                        bigger_bits
+                                        .appendSliceAssumeCapacity(
+                                            rs.state_bits
+                                        )
+                                        .appendSliceAssumeCapacity(
+                                            work_slice
+                                        )
+                                    rs.accept =
+                                        bigger_acc
+                                        .appendSliceAssumeCapacity(
+                                            rs.accept
+                                        )
+                                        .appendAssumeCapacity(
+                                            ec.is_accept
+                                        )
+                                    rs.cap_states = next_cap
+                                } else {
+                                    rs.state_bits =
+                                        rs.state_bits.appendSliceAssumeCapacity(
+                                            work_slice
+                                        )
+                                    rs.accept =
+                                        rs.accept.appendAssumeCapacity(
+                                            ec.is_accept
+                                        )
+                                }
+
+                                rs.ht_buckets[probe.slot] = new_id.tryU32.orZero
+                                rs.num_states = new_id + 1
+
+                                if (rs.num_states * 2 >= rs.ht_cap) {
+                                    const next_ht_cap = rs.ht_cap * 2
+
+                                    rs.ht_buckets = rehashTable({
+                                        state_bits: rs.state_bits,
+                                        num_states: rs.num_states,
+                                        num_words,
+                                        new_cap: next_ht_cap
+                                    })
+                                    rs.ht_cap = next_ht_cap
+                                }
+
+                                rs.trans =
+                                    rs.trans.appendAssumeCapacity(
+                                        new_id.tryU16.orZero
+                                    )
+                            }
+
+                            rs.work_bits = ec.bits
+                            rs.stack = ec.stack
+                        }
+                    }
+
+                    rs.cls += 1
+                }
+            })
+
+            s.state_bits = row_res.state_bits
+            s.accept = row_res.accept
+            s.num_states = row_res.num_states
+            s.cap_states = row_res.cap_states
+            s.ht_buckets = row_res.ht_buckets
+            s.ht_cap = row_res.ht_cap
+            s.trans = row_res.trans
+            s.work_bits = row_res.work_bits
+            s.stack = row_res.stack
+            s.overflow = row_res.overflow
+            s.q += 1
+        }
+    })
+
+    if (res.overflow) {
+        return null
+    }
+
+    return {
+        trans: res.trans,
+        accept: res.accept,
+        num_states: res.num_states
+    }
+}
+
+function seedStart(args: {
+    nfa: Nfa,
+    bits: u64[],
+    stack: u32[],
+    sp: u64,
+    one: u64
+}): { bits: u64[], stack: u32[], sp: u64 } {
+    const { nfa, bits, stack, sp, one } = args
+
+    if (nfa.start == no_state || nfa.start >= nfa.op_kind.length) {
+        return { bits, stack, sp }
+    }
+
+    const w = nfa.start >> 6
+    const mask = one << (nfa.start & 63)
+
+    if ((bits[w] & mask).isNotZero) {
+        return { bits, stack, sp }
+    }
+
+    return loop({
+        bits,
+        stack,
+        sp,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            s.bits[w] = s.bits[w] | mask
+            s.stack[s.sp] = nfa.start
+            s.sp += 1
+            s.done = true
+        },
+        return: s => {
+            bits: s.bits,
+            stack: s.stack,
+            sp: s.sp
+        }
+    })
+}
+
+function clearWords(words: u64[], len: u64): u64[] {
+    return loop({ i: 0, w: words }, {
+        while: s => s.i < len,
+        next: s => {
+            s.w[s.i] = 0
+            s.i += 1
+        },
+        return: s => s.w
+    })
+}
+
+function isBitSetEmpty(bits: u64[], len: u64): bool {
+    return loop({ i: 0, empty: true }, {
+        while: s => s.i < len && s.empty,
+        next: s => {
+            if (bits[s.i].isNotZero) {
+                s.empty = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.empty
+    })
+}

@@ -1,0 +1,67 @@
+import {
+    anchor_end_line,
+    anchor_end_text,
+    anchor_not_word_boundary,
+    anchor_start_line,
+    anchor_start_text,
+    anchor_word_boundary
+} from "../const"
+
+export type Input = {
+    kind: u32,
+    at_start: bool,
+    at_eof: bool,
+    prev_b?: u8,
+    next_b?: u8
+}
+
+export type Output = bool
+
+export default function evalAnchor(in: Input): Output {
+    if (in.kind == anchor_start_text) {
+        return in.at_start
+    }
+
+    if (in.kind == anchor_end_text) {
+        return in.at_eof
+    }
+
+    if (in.kind == anchor_start_line) {
+        if (in.at_start) {
+            return true
+        }
+
+        return in.prev_b.isNotNull && in.prev_b == '\n'
+    }
+
+    if (in.kind == anchor_end_line) {
+        if (in.at_eof) {
+            return true
+        }
+
+        return in.next_b.isNotNull && in.next_b == '\n'
+    }
+
+    const prev_w = in.prev_b.isNotNull && isWordByte(in.prev_b)
+    const next_w = in.next_b.isNotNull && isWordByte(in.next_b)
+
+    if (in.kind == anchor_word_boundary) {
+        return prev_w != next_w
+    }
+
+    if (in.kind == anchor_not_word_boundary) {
+        return prev_w == next_w
+    }
+
+    return false
+}
+
+function isWordByte(b: u8): bool {
+    const lower = b >= 'a' && b <= 'z'
+    const upper = b >= 'A' && b <= 'Z'
+    const digit = b >= '0' && b <= '9'
+    const alpha = lower || upper
+    const alnum = alpha || digit
+
+    return alnum || b == '_'
+}

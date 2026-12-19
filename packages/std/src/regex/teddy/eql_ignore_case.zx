@@ -1,0 +1,39 @@
+export type Input = {
+    haystack: u8[],
+    start: u64,
+    needle: u8[]
+}
+
+export type Output = bool
+
+export default function eqlIgnoreAsciiCase(in: Input): Output {
+    const haystack = in.haystack
+    const start = in.start
+    const needle = in.needle
+    const len = needle.length
+
+    if (start + len > haystack.length) {
+        return false
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.i < len && s.ok,
+        next: s => {
+            const ca = haystack[start + s.i]
+            const cb = needle[s.i]
+
+            if (ca != cb) {
+                const is_lower = cb >= 'a' && cb <= 'z'
+                const is_upper = cb >= 'A' && cb <= 'Z'
+                const is_alpha = is_lower || is_upper
+
+                if (!is_alpha || (ca | 32) != (cb | 32)) {
+                    s.ok = false
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

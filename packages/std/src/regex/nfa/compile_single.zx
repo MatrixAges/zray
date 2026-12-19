@@ -1,0 +1,40 @@
+import { err_none, nfa_match, no_state } from "../const"
+import raise from "../raise"
+import compileAst from "./compile_ast"
+
+import type { Nfa, ParsedAst } from "../model"
+
+export type Input = {
+    ast: ParsedAst,
+    pattern_id: u32
+}
+
+export type Output = Nfa
+
+export default function compileSingle(in: Input): Output {
+    const res = compileAst({
+        ast: in.ast,
+        next_id: 0,
+        class_offset: 0,
+        reverse: false,
+        op_kind: [nfa_match],
+        op_a: [in.pattern_id],
+        op_b: [0],
+        next: [no_state]
+    })
+
+    if (res.err != err_none) {
+        raise(res.err)
+    }
+
+    return {
+        op_kind: res.op_kind,
+        op_a: res.op_a,
+        op_b: res.op_b,
+        next: res.next,
+        classes: in.ast.classes,
+        start: res.entry,
+        has_anchors: in.ast.has_anchors,
+        pattern_count: 1
+    }
+}

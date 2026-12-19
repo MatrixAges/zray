@@ -1,0 +1,125 @@
+import regex from "std:regex"
+
+import type { CompiledRegex, CompiledRegexSet } from "std:regex"
+
+export type CompileSingleReq = {
+    pattern: u8[],
+    case_insensitive: bool,
+    multi_line: bool,
+    dot_all: bool
+}
+
+export type CompileSetReq = {
+    patterns: u8[][],
+    case_insensitive: bool,
+    multi_line: bool,
+    dot_all: bool
+}
+
+export type SingleTextReq = {
+    compiled: CompiledRegex,
+    text: u8[]
+}
+
+export type SetTextReq = {
+    compiled: CompiledRegexSet,
+    text: u8[]
+}
+
+export type StreamScanReq = {
+    compiled: CompiledRegexSet,
+    text: u8[],
+    chunk_size: u64
+}
+
+export enum Input {
+    CompileSingle(CompileSingleReq),
+    CompileSet(CompileSetReq),
+    CountMatches(SingleTextReq),
+    IsMatch(SingleTextReq),
+    ScanSet(SetTextReq),
+    StreamScan4k(StreamScanReq)
+}
+
+export enum Output {
+    Compiled(CompiledRegex),
+    CompiledSet(CompiledRegexSet),
+    Count(u64),
+    Bool(bool)
+}
+
+export default function (in: Input): Output {
+    return match in {
+        Input.CompileSingle(req) => Output.Compiled(
+            regex.compile({
+                pattern: req.pattern,
+                flags: {
+                    case_insensitive: req.case_insensitive,
+                    multiline: req.multi_line,
+                    dot_all: req.dot_all
+                }
+            })
+        ),
+        Input.CompileSet(req) => Output.CompiledSet(
+            regex.compileSet({
+                patterns: req.patterns,
+                flags: {
+                    case_insensitive: req.case_insensitive,
+                    multiline: req.multi_line,
+                    dot_all: req.dot_all
+                }
+            })
+        ),
+        Input.CountMatches(req) => Output.Count(
+            regex.countMatches({
+                regex: req.compiled,
+                text: req.text
+            })
+        ),
+        Input.IsMatch(req) => Output.Bool(
+            regex.isMatch({ regex: req.compiled, text: req.text })
+        ),
+        Input.ScanSet(req) => Output.Count(
+            regex.scanSet({
+                set: req.compiled,
+                text: req.text
+            }).length
+        ),
+        Input.StreamScan4k(req) => runStreamScan(req)
+    }
+}
+
+function runStreamScan(req: StreamScanReq): Output {
+    const step_size: u64 = req.chunk_size.isPositive ? req.chunk_size : 4096
+    const init_state = regex.initStream(req.compiled)
+
+    const streamed = loop({
+        pos: 0,
+        state: init_state,
+        total: 0
+    }, {
+        while: s => s.pos < req.text.length,
+        next: s => {
+            const rem = req.text.length - s.pos
+            const take = rem < step_size ? rem : step_size
+            const end = s.pos + take
+            const chunk = req.text.slice(s.pos, end)
+            const step = regex.scanStream({
+                set: req.compiled,
+                state: s.state,
+                chunk
+            })
+
+            s.state = step.state
+            s.total += step.matches.length
+            s.pos = end
+        }
+    })
+
+    const fin = regex.finishStream({
+        set: req.compiled,
+        state: streamed.state
+    })
+
+    return Output.Count(streamed.total + fin.matches.length)
+}

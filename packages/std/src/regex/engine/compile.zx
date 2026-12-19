@@ -1,0 +1,88 @@
+import { hint_exact_literal } from "../const"
+import { compile as dfaCompile } from "../dfa"
+import { EngineKind } from "../model"
+import { compileReverse, compileSingle } from "../nfa"
+import { extractHint, parse } from "../parser"
+import { compile128, compile64 } from "../shift_mask"
+import { buildPrefilter } from "../teddy"
+
+import type { CompileInput, CompiledRegex } from "../model"
+
+export type Input = CompileInput
+
+export type Output = CompiledRegex
+
+export default function compile(in: Input): Output {
+    const ast = parse(in)
+    const hint = extractHint(ast)
+    const prefilter = buildPrefilter(hint)
+
+    if (hint.kind == hint_exact_literal && !ast.has_anchors) {
+        return {
+            kind: EngineKind.Literal,
+            prefilter,
+            exact_len: hint.literal.bytes.length,
+            fwd_nfa: null,
+            dfa: null,
+            limex64: null,
+            limex128: null
+        }
+    }
+
+    const fwd_nfa = compileSingle({ ast, pattern_id: 0 })
+
+    if (!fwd_nfa.has_anchors && !ast.has_lazy) {
+        const rev_nfa = compileReverse({ ast, pattern_id: 0 })
+        const compiled_dfa = dfaCompile({ fwd_nfa, rev_nfa })
+
+        if (compiled_dfa.isNotNull) {
+            return {
+                kind: EngineKind.DenseDfa,
+                prefilter,
+                exact_len: 0,
+                fwd_nfa,
+                dfa: compiled_dfa,
+                limex64: null,
+                limex128: null
+            }
+        }
+
+        const l64 = compile64(fwd_nfa)
+
+        if (l64.isNotNull) {
+            return {
+                kind: EngineKind.LimEx64,
+                prefilter,
+                exact_len: 0,
+                fwd_nfa,
+                dfa: null,
+                limex64: l64,
+                limex128: null
+            }
+        }
+
+        const l128 = compile128(fwd_nfa)
+
+        if (l128.isNotNull) {
+            return {
+                kind: EngineKind.LimEx128,
+                prefilter,
+                exact_len: 0,
+                fwd_nfa,
+                dfa: null,
+                limex64: null,
+                limex128: l128
+            }
+        }
+    }
+
+    return {
+        kind: EngineKind.ThompsonNfa,
+        prefilter,
+        exact_len: 0,
+        fwd_nfa,
+        dfa: null,
+        limex64: null,
+        limex128: null
+    }
+}

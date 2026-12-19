@@ -1,0 +1,100 @@
+import { nfa_byte, nfa_class, nfa_match, nfa_split, no_state } from "../const"
+
+import type { Nfa } from "../model"
+
+export type Input = {
+    nfa: Nfa,
+    nfa_to_pos: u32[],
+    visited: u32[],
+    gen: u32,
+    start_id: u32
+}
+
+export type Output = {
+    lo: u64,
+    hi: u64,
+    reaches_match: bool,
+    pats: u32[],
+    visited: u32[],
+    gen: u32
+}
+
+export default function computeEpsClosure(in: Input): Output {
+    const nfa = in.nfa
+    const n = nfa.op_kind.length
+    const empty_pats: u32[] = []
+
+    if (in.start_id == no_state || in.start_id >= n) {
+        return {
+            lo: 0,
+            hi: 0,
+            reaches_match: false,
+            pats: empty_pats,
+            visited: in.visited,
+            gen: in.gen
+        }
+    }
+
+    const next_gen = in.gen +% 1
+    const reset_needed = next_gen.isZero
+    const gen: u32 = reset_needed ? 1 : next_gen
+    const visited = reset_needed ? Array.filled(n, 0) : in.visited
+    const init_dfs: u32[] = [in.start_id]
+
+    return loop({
+        dfs: init_dfs,
+        visited,
+        lo: 0,
+        hi: 0,
+        reaches_match: false,
+        pats: empty_pats
+    }, {
+        while: st => st.dfs.isNotEmpty,
+        next: st => {
+            const s = st.dfs[st.dfs.length - 1]
+
+            st.dfs = st.dfs.slice(0, st.dfs.length - 1)
+
+            if (s != no_state && s < n) {
+                if (st.visited[s] != gen) {
+                    st.visited[s] = gen
+                    const kind = nfa.op_kind[s]
+
+                    if (kind == nfa_byte || kind == nfa_class) {
+                        const p = in.nfa_to_pos[s]
+
+                        if (p != no_state) {
+                            const one: u64 = 1
+
+                            if (p < 64) {
+                                st.lo = st.lo | (one << p)
+                            } else {
+                                st.hi = st.hi | (one << (p - 64))
+                            }
+                        }
+                    } else if (kind == nfa_split) {
+                        st.dfs = st.dfs.push(nfa.op_b[s]).value
+                        st.dfs = st.dfs.push(nfa.op_a[s]).value
+                    } else if (kind == nfa_match) {
+                        st.reaches_match = true
+                        const pat_id = nfa.op_a[s]
+
+                        if (!st.pats.includes(pat_id)) {
+                            st.pats = st.pats.push(pat_id).value
+                        }
+                    }
+                }
+            }
+        },
+        return: st => {
+            return {
+                lo: st.lo,
+                hi: st.hi,
+                reaches_match: st.reaches_match,
+                pats: st.pats,
+                visited: st.visited,
+                gen
+            }
+        }
+    })
+}

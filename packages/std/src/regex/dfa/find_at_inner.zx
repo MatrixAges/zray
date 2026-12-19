@@ -1,0 +1,155 @@
+import { indexOfScalar } from "std:bytes/scan"
+
+import { anti_redos_budget, unbounded } from "../const"
+import { singleLiteral } from "../teddy"
+import anchoredFindEnd from "./anchored_find"
+import unanchoredFallbackFind from "./fallback_find"
+import windowStart from "./window_start"
+
+import type { DenseDfa, Match, Prefilter } from "../model"
+
+export type Input = {
+    dfa: DenseDfa,
+    pf: Prefilter,
+    text: u8[],
+    start: u64
+}
+
+export type Output = Match?
+
+export default function findAtInner(in: Input): Output {
+    const { dfa, pf, text, start } = in
+
+    const ut = dfa.unanchored_trans
+    const bc = dfa.byte_class
+    const has_bc = bc.length >= 256
+    const has_reset = dfa.has_reset_bytes
+    const resets = dfa.reset_classes
+    const num_classes = dfa.num_classes
+    const anch_trans = dfa.anchored_trans
+    const anch_acc = dfa.anchored_accept
+    const lit = pf.literal
+    const min_p = pf.min_prefix
+    const max_p = pf.max_prefix
+    const is_single_byte = lit.bytes.isSingle && !lit.case_insensitive
+    const single_b: u8 = lit.bytes.isNotEmpty ? lit.bytes[0] : 0
+
+    const out = loop({
+        pos: start,
+        failed: 0,
+        has_match: false,
+        m_start: 0,
+        m_end: 0,
+        done: false
+    }, {
+        while: s => s.pos < text.length && !s.done,
+        next: s => {
+            const p = s.pos + min_p
+            const lit_pos: u64? = match {
+                is_single_byte => indexOfScalar({
+                    haystack: text,
+                    start: p,
+                    needle: single_b
+                }),
+                _ => singleLiteral({
+                    piece: lit,
+                    haystack: text,
+                    start: p
+                })
+            }
+
+            if (lit_pos.isNull) {
+                s.done = true
+            } else {
+                const back = lit_pos >= max_p ? lit_pos - max_p : 0
+                const bounded = back > s.pos ? back : s.pos
+                const win_start = match {
+                    max_p != unbounded => bounded,
+                    !has_reset => s.pos,
+                    _ => windowStart({
+                        byte_class: bc,
+                        reset_classes: resets,
+                        text,
+                        floor: s.pos,
+                        lit_pos
+                    })
+                }
+
+                const max_cand = lit_pos >= min_p ? lit_pos - min_p : 0
+                const limit = max_cand + 1 < text.length ? max_cand + 1 : text.length
+
+                const win = loop({
+                    pos: win_start,
+                    failed: s.failed,
+                    has_match: false,
+                    m_start: 0,
+                    m_end: 0,
+                    done: false
+                }, {
+                    while: ws => ws.pos < limit && !ws.done,
+                    next: ws => {
+                        const cand = match {
+                            has_bc => loop(ws.pos, {
+                                while: c => c < limit && ut[bc[text[c]]].isZero,
+                                next: c => {
+                                    c += 1
+                                }
+                            }),
+                            _ => ws.pos
+                        }
+
+                        if (cand >= limit) {
+                            ws.pos = cand
+                        } else {
+                            const anch = anchoredFindEnd({
+                                num_classes,
+                                trans: anch_trans,
+                                accept: anch_acc,
+                                byte_class: bc,
+                                text,
+                                start: cand
+                            })
+
+                            if (anch.end.isNotNull) {
+                                ws.has_match = true
+                                ws.m_start = cand
+                                ws.m_end = anch.end
+                                ws.done = true
+                            } else {
+                                const next_failed = ws.failed + anch.steps
+
+                                ws.pos = cand + 1
+                                ws.failed = next_failed
+                                ws.done = next_failed > anti_redos_budget
+                            }
+                        }
+                    }
+                })
+
+                if (win.done) {
+                    s.has_match = win.has_match
+                    s.m_start = win.m_start
+                    s.m_end = win.m_end
+                    s.failed = win.failed
+                    s.pos = win.pos
+                    s.done = true
+                } else {
+                    const next_min = lit_pos + 1
+
+                    s.failed = win.failed
+                    s.pos = win.pos > next_min ? win.pos : next_min
+                }
+            }
+        }
+    })
+
+    if (out.has_match) {
+        return { start: out.m_start, end: out.m_end }
+    }
+
+    if (out.failed > anti_redos_budget) {
+        return unanchoredFallbackFind({ dfa, text, start: out.pos })
+    }
+
+    return null
+}
