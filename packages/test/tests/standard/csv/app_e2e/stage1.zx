@@ -1,0 +1,19 @@
+import csv from "std:csv"
+import { default_delimiter, default_quote } from "std:csv"
+
+import type { IndexOutput } from "std:csv"
+
+export type Input = string
+
+export type Output = IndexOutput
+
+export default function (in: Input): Output {
+    return csv.indexCsv({
+        source: in.bytes,
+        options: {
+            delimiter: default_delimiter,
+            quote: default_quote,
+            strict_quotes: false
+        }
+    })
+}

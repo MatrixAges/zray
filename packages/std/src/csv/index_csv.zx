@@ -1,0 +1,242 @@
+import simd from "std:simd"
+
+import {
+    cr_byte,
+    lf_byte,
+    low63_mask,
+    max_input_len,
+    offset_mask,
+    row_end_flag
+} from "./const"
+
+import type { IndexInput, IndexOutput, Options } from "./model"
+
+export type Input = IndexInput
+
+export type Output = IndexOutput
+
+export type ScanState = {
+    pos: u64,
+    base: u32,
+    row_count: u64,
+    prev_inside_quote: u64,
+    pending_cr: u64,
+    has_quotes: bool,
+    indexes: u32[]
+}
+
+export default function indexCsv(in: Input): Output {
+    const source = in.source
+
+    if (source.length >= max_input_len) {
+        throw error.InputTooLarge
+    }
+
+    if (source.length.isZero) {
+        return {
+            indexes: [],
+            count: 0,
+            row_count: 0,
+            has_quotes: false
+        }
+    }
+
+    const indexes: u32[] = Array.withCapacity(source.length + 1)
+    const vq: Vec<u8, 16> = Vec.splat(in.options.quote)
+    const vd: Vec<u8, 16> = Vec.splat(in.options.delimiter)
+    const vlf: Vec<u8, 16> = Vec.splat(lf_byte)
+    const vcr: Vec<u8, 16> = Vec.splat(cr_byte)
+
+    const initial: ScanState = {
+        pos: 0,
+        base: 0,
+        row_count: 0,
+        prev_inside_quote: 0,
+        pending_cr: 0,
+        has_quotes: false,
+        indexes
+    }
+
+    if (source.length >= 64) {
+        const limit = source.length - 64
+
+        const blocks = loop(initial, {
+            while: s => s.pos <= limit,
+            next: s => {
+                const a = simd.loadVec16(source, s.pos)
+                const b = simd.loadVec16(source, s.pos + 16)
+                const c = simd.loadVec16(source, s.pos + 32)
+                const d = simd.loadVec16(source, s.pos + 48)
+                const quote_mask = simd.boolMaskBulk64(
+                    a.eq(vq),
+                    b.eq(vq),
+                    c.eq(vq),
+                    d.eq(vq)
+                )
+                const delim_mask = simd.boolMaskBulk64(
+                    a.eq(vd),
+                    b.eq(vd),
+                    c.eq(vd),
+                    d.eq(vd)
+                )
+                const lf_mask = simd.boolMaskBulk64(
+                    a.eq(vlf),
+                    b.eq(vlf),
+                    c.eq(vlf),
+                    d.eq(vlf)
+                )
+                const cr_mask = simd.boolMaskBulk64(
+                    a.eq(vcr),
+                    b.eq(vcr),
+                    c.eq(vcr),
+                    d.eq(vcr)
+                )
+                const any_quote = quote_mask | s.prev_inside_quote
+                const quote_bits: u64 = match {
+                    any_quote.isZero => 0,
+                    _ => simd.prefixXor64(quote_mask) ^ s.prev_inside_quote
+                }
+
+                if (any_quote.isNotZero) {
+                    s.has_quotes = true
+                }
+
+                s.prev_inside_quote = 0 -% (quote_bits >> 63)
+
+                const unquoted = ~quote_bits
+                const valid_delim = delim_mask & unquoted
+                const valid_lf = lf_mask & unquoted
+                const valid_cr = cr_mask & unquoted
+
+                if (s.pending_cr.isNotZero && (valid_lf & 1).isZero) {
+                    s.indexes =
+                        s.indexes.appendAssumeCapacity((s.base -% 1) | row_end_flag)
+                    s.row_count += 1
+                }
+
+                const standalone_cr = (valid_cr & low63_mask) & ~(valid_lf >> 1)
+
+                s.pending_cr = valid_cr >> 63
+
+                const valid_row_end = valid_lf | standalone_cr
+                const struct_mask = valid_delim | valid_row_end
+
+                s.row_count += valid_row_end.onesCount
+
+                if (struct_mask.isNotZero) {
+                    if (valid_row_end.isZero) {
+                        s.indexes = loop({ out: s.indexes, bits: struct_mask }, {
+                            while: w => w.bits.isNotZero,
+                            next: w => {
+                                const bit: u32 = w.bits.trailingZeros
+
+                                w.out = w.out.appendAssumeCapacity(s.base +% bit)
+                                w.bits = w.bits & (w.bits -% 1)
+                            },
+                            return: w => w.out
+                        })
+                    } else {
+                        s.indexes = loop({ out: s.indexes, bits: struct_mask }, {
+                            while: w => w.bits.isNotZero,
+                            next: w => {
+                                const bit: u32 = w.bits.trailingZeros
+                                const is_row_end =
+                                    ((valid_row_end >> (bit & 63)) & 1).isNotZero
+                                const flag: u32 = is_row_end ? row_end_flag : 0
+
+                                w.out = w.out.appendAssumeCapacity(
+                                    (s.base +% bit) | flag
+                                )
+                                w.bits = w.bits & (w.bits -% 1)
+                            },
+                            return: w => w.out
+                        })
+                    }
+                }
+
+                s.pos += 64
+                s.base +%= 64
+            }
+        })
+
+        return finishTail(source, blocks, in.options)
+    }
+
+    return finishTail(source, initial, in.options)
+}
+
+function finishTail(source: u8[], state: ScanState, options: Options): IndexOutput {
+    const tail = loop(state, {
+        while: s => s.pos < source.length,
+        next: s => {
+            const b = source[s.pos]
+
+            if (s.pending_cr.isNotZero) {
+                if (b != lf_byte) {
+                    s.indexes =
+                        s.indexes.appendAssumeCapacity((s.base -% 1) | row_end_flag)
+                    s.row_count += 1
+                }
+
+                s.pending_cr = 0
+            }
+
+            if (b == options.quote) {
+                s.has_quotes = true
+                s.prev_inside_quote = ~s.prev_inside_quote
+            } else if (s.prev_inside_quote.isZero) {
+                if (b == options.delimiter) {
+                    s.indexes = s.indexes.appendAssumeCapacity(s.base)
+                } else if (b == lf_byte) {
+                    s.indexes = s.indexes.appendAssumeCapacity(s.base | row_end_flag)
+                    s.row_count += 1
+                } else if (b == cr_byte) {
+                    s.pending_cr = 1
+                }
+            }
+
+            s.pos += 1
+            s.base +%= 1
+        }
+    })
+
+    if (tail.prev_inside_quote.isNotZero) {
+        throw error.UnclosedQuote
+    }
+
+    const has_pending_cr = tail.pending_cr.isNotZero
+
+    const final_indexes: u32[] = match {
+        has_pending_cr =>
+            tail.indexes.appendAssumeCapacity((tail.base -% 1) | row_end_flag),
+        _ => tail.indexes
+    }
+
+    const final_row_count: u64 = match {
+        has_pending_cr => tail.row_count + 1,
+        _ => tail.row_count
+    }
+
+    const count = final_indexes.length
+
+    if (count.isNotZero) {
+        const last = final_indexes[count - 1]
+        const last_end: u64 = (last & offset_mask) + 1
+
+        if ((last & row_end_flag).isNotZero && last_end == tail.pos) {
+            return {
+                indexes: final_indexes,
+                count,
+                row_count: final_row_count,
+                has_quotes: tail.has_quotes
+            }
+        }
+    }
+
+    return {
+        indexes: final_indexes,
+        count,
+        row_count: final_row_count + 1,
+        has_quotes: tail.has_quotes
+    }
+}

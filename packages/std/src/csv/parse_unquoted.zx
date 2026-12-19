@@ -1,0 +1,94 @@
+import integer from "std:integer"
+
+import { cr_byte, lf_byte, offset_mask, row_end_flag } from "./const"
+
+import type { CsvDocument, FieldRef, ParseStageInput } from "./model"
+
+export type Input = ParseStageInput
+
+export type Output = CsvDocument
+
+export default function parseUnquoted(in: Input): Output {
+    if (in.source.isEmpty) {
+        return { fields: [], row_starts: [], unescape_buf: [] }
+    }
+
+    const src_len32 = integer.narrow(in.source.length)
+
+    const raw_count = in.indexed.count
+    const idx_len = in.indexed.indexes.length
+    const count = raw_count <= idx_len ? raw_count : idx_len
+
+    const indices = in.indexed.indexes.slice(0, count)
+    const zero: u32 = 0
+    const fields: FieldRef[] = Array.withCapacity(count + 1)
+    const init_rows: u32[] = Array.withCapacity(in.indexed.row_count + 2)
+    const row_starts = init_rows.appendAssumeCapacity(zero)
+
+    const result = loop({
+        i: 0,
+        field_start: zero,
+        field_count: zero,
+        fields,
+        row_starts
+    }, {
+        while: s => s.i < indices.length,
+        next: s => {
+            const entry = indices[s.i]
+            const is_row_end = (entry & row_end_flag).isNotZero
+            const pos = entry & offset_mask
+            const has_cr =
+                is_row_end && pos > s.field_start && pos < in.source.length
+            const is_crlf =
+                has_cr && in.source[pos] == lf_byte && in.source[pos - 1] == cr_byte
+            const f_end: u32 = is_crlf ? pos -% 1 : pos
+
+            s.fields = s.fields.appendAssumeCapacity({
+                start: s.field_start,
+                len_and_flag: f_end -% s.field_start
+            })
+            s.field_count +%= 1
+
+            if (is_row_end) {
+                s.row_starts = s.row_starts.appendAssumeCapacity(s.field_count)
+            }
+
+            s.field_start = pos +% 1
+            s.i += 1
+        }
+    })
+
+    if (!endedWithRowEnd(indices, in.source.length)) {
+        const trailing_fields = result.fields.appendAssumeCapacity({
+            start: result.field_start,
+            len_and_flag: src_len32 -% result.field_start
+        })
+
+        const trailing_count = result.field_count +% 1
+        const trailing_rows = result.row_starts.appendAssumeCapacity(trailing_count)
+
+        return {
+            fields: trailing_fields,
+            row_starts: trailing_rows,
+            unescape_buf: []
+        }
+    }
+
+    return {
+        fields: result.fields,
+        row_starts: result.row_starts,
+        unescape_buf: []
+    }
+}
+
+function endedWithRowEnd(indices: u32[], source_len: u64): bool {
+    if (indices.isEmpty) {
+        return false
+    }
+
+    const last_entry = indices[indices.length - 1]
+    const is_row_end = (last_entry & row_end_flag).isNotZero
+    const end_pos: u64 = last_entry & offset_mask
+
+    return is_row_end && end_pos + 1 == source_len
+}

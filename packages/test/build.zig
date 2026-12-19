@@ -1583,6 +1583,7 @@ pub fn build(b: *std.Build) void {
     standard_step.dependOn(@import("build/standard_hash.zig").add(b, compiler, cli_dependency, target, optimize));
     standard_step.dependOn(@import("build/standard_float.zig").add(b, compiler, cli_dependency, target, optimize));
     standard_step.dependOn(@import("build/standard_rand.zig").add(b, compiler, cli_dependency, target, optimize));
+    standard_step.dependOn(@import("build/standard_csv.zig").add(b, compiler, cli_dependency, target, optimize));
     standard_step.dependOn(@import("build/standard_cli.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/standard_url_querystring.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/child_input.zig").add(b, compiler, target, optimize));

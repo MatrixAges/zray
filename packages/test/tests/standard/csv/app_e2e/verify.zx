@@ -1,0 +1,125 @@
+import bytes from "std:bytes"
+import csv from "std:csv"
+
+import type { CsvDocument, FieldRef } from "std:csv"
+
+export type Input = {
+    source: string,
+    doc: CsvDocument,
+    has_quotes: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const src = in.source.bytes
+
+    if (!in.has_quotes) {
+        if (csv.rowCount(in.doc) != 3) {
+            return false
+        }
+
+        const ok0 = checkRow({
+            doc: in.doc,
+            source: src,
+            fields: csv.rowFields({ doc: in.doc, row: 0 }),
+            expected: ["id", "name", "score"],
+            unescaped: [false, false, false]
+        })
+
+        const ok1 = checkRow({
+            doc: in.doc,
+            source: src,
+            fields: csv.rowFields({ doc: in.doc, row: 1 }),
+            expected: ["1", "alice", "95"],
+            unescaped: [false, false, false]
+        })
+
+        const ok2 = checkRow({
+            doc: in.doc,
+            source: src,
+            fields: csv.rowFields({ doc: in.doc, row: 2 }),
+            expected: ["2", "bob", "88"],
+            unescaped: [false, false, false]
+        })
+
+        return ok0 && ok1 && ok2
+    }
+
+    if (csv.rowCount(in.doc) != 2) {
+        return false
+    }
+
+    const ok0 = checkRow({
+        doc: in.doc,
+        source: src,
+        fields: csv.rowFields({ doc: in.doc, row: 0 }),
+        expected: ["id", "city,st", "note"],
+        unescaped: [false, false, false]
+    })
+
+    const ok1 = checkRow({
+        doc: in.doc,
+        source: src,
+        fields: csv.rowFields({ doc: in.doc, row: 1 }),
+        expected: ["1", "San Jose, CA", "he said \"hi\""],
+        unescaped: [false, false, true]
+    })
+
+    return ok0 && ok1
+}
+
+function checkRow(
+    row: {
+        doc: CsvDocument,
+        source: u8[],
+        fields: FieldRef[],
+        expected: u8[][],
+        unescaped: bool[]
+    }
+): bool {
+    if (row.fields.length != row.expected.length) {
+        return false
+    }
+
+    if (row.fields.length != row.unescaped.length) {
+        return false
+    }
+
+    return loop({ idx: 0, ok: true }, {
+        while: s => s.ok && s.idx < row.fields.length,
+        next: s => {
+            s.ok = checkField({
+                doc: row.doc,
+                source: row.source,
+                field: row.fields[s.idx],
+                expected: row.expected[s.idx],
+                unescaped: row.unescaped[s.idx]
+            })
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkField(
+    check: {
+        doc: CsvDocument,
+        source: u8[],
+        field: FieldRef,
+        expected: u8[],
+        unescaped: bool
+    }
+): bool {
+    const value = csv.fieldBytes({
+        doc: check.doc,
+        source: check.source,
+        field: check.field
+    })
+
+    const eq = bytes.equals(value, check.expected)
+    const len_ok = csv.fieldLen(check.field) == check.expected.length
+    const esc_ok = csv.isFieldUnescaped(check.field) == check.unescaped
+
+    return eq && len_ok && esc_ok
+}

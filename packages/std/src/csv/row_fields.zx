@@ -1,0 +1,12 @@
+import type { FieldRef, RowFieldsInput } from "./model"
+
+export type Input = RowFieldsInput
+
+export type Output = FieldRef[]
+
+export default function rowFields(in: Input): Output {
+    return in.doc.fields.slice(
+        in.doc.row_starts[in.row],
+        in.doc.row_starts[in.row + 1]
+    )
+}

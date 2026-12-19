@@ -1,0 +1,23 @@
+import csv from "std:csv"
+import { default_delimiter, default_quote } from "std:csv"
+
+import type { CsvDocument, IndexOutput } from "std:csv"
+
+export type Input = {
+    source: string,
+    indexed: IndexOutput
+}
+
+export type Output = CsvDocument
+
+export default function (in: Input): Output {
+    return csv.parseUnquoted({
+        source: in.source.bytes,
+        options: {
+            delimiter: default_delimiter,
+            quote: default_quote,
+            strict_quotes: false
+        },
+        indexed: in.indexed
+    })
+}

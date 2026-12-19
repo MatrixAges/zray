@@ -1,0 +1,324 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+
+import { cr_byte, lf_byte, offset_mask, row_end_flag, unescaped_flag } from "./const"
+
+import type { CsvDocument, FieldRef, Options, ParseStageInput } from "./model"
+
+export type Input = ParseStageInput
+
+export type Output = CsvDocument
+
+export type FieldSpan = {
+    start: u32,
+    end: u32,
+    options: Options
+}
+
+export type UnescapeSpan = {
+    start: u64,
+    end: u64,
+    first_q: u64,
+    options: Options
+}
+
+export type UnescapeResult = {
+    field: FieldRef,
+    unescape_buf: u8[]
+}
+
+export default function parseQuoted(in: Input): Output {
+    if (in.source.isEmpty) {
+        return { fields: [], row_starts: [], unescape_buf: [] }
+    }
+
+    const src_len32 = integer.narrow(in.source.length)
+    const raw_count = in.indexed.count
+    const idx_len = in.indexed.indexes.length
+    const count = raw_count <= idx_len ? raw_count : idx_len
+    const indices = in.indexed.indexes.slice(0, count)
+    const zero: u32 = 0
+    const fields: FieldRef[] = Array.withCapacity(count + 1)
+    const init_rows: u32[] = Array.withCapacity(in.indexed.row_count + 2)
+    const row_starts = init_rows.appendAssumeCapacity(zero)
+    const unescape_buf: u8[] = []
+    const quote = in.options.quote
+    const strict = in.options.strict_quotes
+
+    const result = loop({
+        i: 0,
+        field_start: zero,
+        field_count: zero,
+        invalid: false,
+        fields,
+        row_starts,
+        unescape_buf
+    }, {
+        while: s => s.i < indices.length && !s.invalid,
+        next: s => {
+            const entry = indices[s.i]
+            const is_row_end = (entry & row_end_flag).isNotZero
+            const pos = entry & offset_mask
+            const f_start = s.field_start
+            const has_cr =
+                is_row_end && pos > f_start && pos < in.source.length
+            const is_crlf =
+                has_cr && in.source[pos] == lf_byte && in.source[pos - 1] == cr_byte
+            const f_end: u32 = is_crlf ? pos -% 1 : pos
+
+            if (f_start < f_end && f_start < in.source.length) {
+                if (in.source[f_start] == quote) {
+                    const wrapped =
+                        f_end >= f_start +% 2 && f_end <= in.source.length &&
+                        in.source[f_end - 1] == quote
+
+                    if (!wrapped) {
+                        if (strict) {
+                            s.invalid = true
+                        }
+
+                        s.fields = s.fields.appendAssumeCapacity({
+                            start: f_start,
+                            len_and_flag: f_end -% f_start
+                        })
+                    } else {
+                        const in_start = f_start +% 1
+                        const in_end = f_end -% 1
+                        const rel =
+                            bytes.indexOfScalar(
+                                in.source.slice(in_start, in_end),
+                                0,
+                                quote
+                            )
+
+                        if (rel.isNull) {
+                            s.fields = s.fields.appendAssumeCapacity({
+                                start: in_start,
+                                len_and_flag: in_end -% in_start
+                            })
+                        } else {
+                            const unescaped = unescapeField(
+                                in.source,
+                                {
+                                    start: in_start,
+                                    end: in_end,
+                                    first_q: in_start + rel,
+                                    options: in.options
+                                },
+                                s.unescape_buf
+                            )
+
+                            s.fields = s.fields.appendAssumeCapacity(unescaped.field)
+                            s.unescape_buf = unescaped.unescape_buf
+                        }
+                    }
+                } else {
+                    if (strict && f_end <= in.source.length) {
+                        if (bytes.indexOfScalar(
+                            in.source.slice(
+                                f_start,
+                                f_end
+                            ),
+                            0,
+                            quote
+                        ).isNotNull) {
+                            s.invalid = true
+                        }
+                    }
+
+                    s.fields = s.fields.appendAssumeCapacity({
+                        start: f_start,
+                        len_and_flag: f_end -% f_start
+                    })
+                }
+            } else {
+                s.fields = s.fields.appendAssumeCapacity({
+                    start: f_start,
+                    len_and_flag: f_end -% f_start
+                })
+            }
+
+            s.field_count +%= 1
+
+            if (is_row_end) {
+                s.row_starts = s.row_starts.appendAssumeCapacity(s.field_count)
+            }
+
+            s.field_start = pos +% 1
+            s.i += 1
+        }
+    })
+
+    if (result.invalid) {
+        throw error.InvalidQuote
+    }
+
+    if (!endedWithRowEnd(indices, in.source.length)) {
+        const trailing = emitTrailingField(
+            in.source,
+            { start: result.field_start, end: src_len32, options: in.options },
+            result.unescape_buf
+        )
+
+        const trailing_fields = result.fields.appendAssumeCapacity(trailing.field)
+        const trailing_count = result.field_count +% 1
+        const trailing_rows = result.row_starts.appendAssumeCapacity(trailing_count)
+
+        return {
+            fields: trailing_fields,
+            row_starts: trailing_rows,
+            unescape_buf: trailing.unescape_buf
+        }
+    }
+
+    return {
+        fields: result.fields,
+        row_starts: result.row_starts,
+        unescape_buf: result.unescape_buf
+    }
+}
+
+function emitTrailingField(
+    source: u8[],
+    span: FieldSpan,
+    unescape_buf: u8[]
+): UnescapeResult {
+    const f_start = span.start
+    const f_end = span.end
+    const opts = span.options
+
+    if (f_start < f_end && f_start < source.length) {
+        if (source[f_start] == opts.quote) {
+            const has_bounds = f_end >= f_start +% 2 && f_end <= source.length
+            const valid_end = has_bounds && source[f_end - 1] == opts.quote
+
+            if (!valid_end) {
+                if (opts.strict_quotes) {
+                    throw error.InvalidQuote
+                }
+
+                return {
+                    field: { start: f_start, len_and_flag: f_end -% f_start },
+                    unescape_buf
+                }
+            }
+
+            const in_start = f_start +% 1
+            const in_end = f_end -% 1
+
+            const rel =
+                bytes.indexOfScalar(source.slice(in_start, in_end), 0, opts.quote)
+
+            if (rel.isNull) {
+                return {
+                    field: { start: in_start, len_and_flag: in_end -% in_start },
+                    unescape_buf
+                }
+            }
+
+            return unescapeField(
+                source,
+                {
+                    start: in_start,
+                    end: in_end,
+                    first_q: in_start + rel,
+                    options: opts
+                },
+                unescape_buf
+            )
+        }
+    }
+
+    const strict_nonempty = opts.strict_quotes && f_start < f_end
+
+    if (strict_nonempty && f_end <= source.length) {
+        if (bytes.indexOfScalar(
+            source.slice(f_start, f_end),
+            0,
+            opts.quote
+        ).isNotNull) {
+            throw error.InvalidQuote
+        }
+    }
+
+    return {
+        field: { start: f_start, len_and_flag: f_end -% f_start },
+        unescape_buf
+    }
+}
+
+function unescapeField(
+    source: u8[],
+    span: UnescapeSpan,
+    unescape_buf: u8[]
+): UnescapeResult {
+    const buf0: u8[] = match {
+        unescape_buf.isEmpty => Array.withCapacity(source.length),
+        _ => unescape_buf
+    }
+
+    const u_start = integer.narrow(buf0.length)
+
+    const after_prefix =
+        buf0.appendSliceAssumeCapacity(source.slice(span.start, span.first_q))
+
+    const result = loop({
+        p: span.first_q,
+        buf: after_prefix,
+        invalid: false
+    }, {
+        while: s => s.p < span.end && !s.invalid,
+        next: s => {
+            if (source[s.p] == span.options.quote) {
+                if (
+                    s.p + 1 < span.end && source[s.p + 1] == span.options.quote
+                ) {
+                    s.buf = s.buf.appendAssumeCapacity(span.options.quote)
+                    s.p += 2
+                } else if (span.options.strict_quotes) {
+                    s.invalid = true
+                } else {
+                    s.buf = s.buf.appendAssumeCapacity(span.options.quote)
+                    s.p += 1
+                }
+            }
+
+            if (!s.invalid && s.p < span.end) {
+                const rel =
+                    bytes.indexOfScalar(
+                        source.slice(s.p, span.end),
+                        0,
+                        span.options.quote
+                    )
+                const nxt = rel.isNull ? span.end : s.p + rel
+
+                s.buf = s.buf.appendSliceAssumeCapacity(source.slice(s.p, nxt))
+                s.p = nxt
+            }
+        },
+        return: s => ({ buf: s.buf, invalid: s.invalid })
+    })
+
+    if (result.invalid) {
+        throw error.InvalidQuote
+    }
+
+    const u_len = integer.narrow(result.buf.length) -% u_start
+
+    return {
+        field: { start: u_start, len_and_flag: u_len | unescaped_flag },
+        unescape_buf: result.buf
+    }
+}
+
+function endedWithRowEnd(indices: u32[], source_len: u64): bool {
+    if (indices.isEmpty) {
+        return false
+    }
+
+    const last_entry = indices[indices.length - 1]
+    const is_row_end = (last_entry & row_end_flag).isNotZero
+    const end_pos: u64 = last_entry & offset_mask
+
+    return is_row_end && end_pos + 1 == source_len
+}

@@ -1,0 +1,36 @@
+import csv from "std:csv"
+
+import type { CsvDocument, IndexOutput, Options } from "std:csv"
+
+export type Input = {
+    parse: bool,
+    source: u8[],
+    options: Options
+}
+
+export enum Output {
+    Indexed(IndexOutput),
+    Parsed(CsvDocument)
+}
+
+export default function (in: Input): Output {
+    if (in.parse) {
+        return Output.Parsed(
+            csv.parseCsv(
+                {
+                    source: in.source,
+                    options: in.options
+                }
+            )
+        )
+    }
+
+    return Output.Indexed(
+        csv.indexCsv(
+            {
+                source: in.source,
+                options: in.options
+            }
+        )
+    )
+}

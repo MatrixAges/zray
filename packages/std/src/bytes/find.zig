@@ -170,8 +170,11 @@ fn scan(comptime kind: Search, data: []const u8, start: usize, needle: []const u
     return null;
 }
 
-pub fn findScalar(haystack: []const u8, start: usize, needle: u8) ?usize {
-    return if (start < haystack.len) scan(.byte, haystack, start, &.{needle}) else null;
+pub inline fn findScalar(haystack: []const u8, start: usize, needle: u8) ?usize {
+    if (start >= haystack.len) return null;
+    if (haystack.len - start < 64) return std.mem.findScalarPos(u8, haystack, start, needle);
+
+    return scan(.byte, haystack, start, &.{needle});
 }
 
 pub fn find(haystack: []const u8, start: usize, needle: []const u8) ?usize {

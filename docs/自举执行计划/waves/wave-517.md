@@ -1,0 +1,8 @@
+# Wave 517：`std:csv` 纯 RX/ZX `simdcsv` 集成、对拍与隔离基准（`ST-8b` 完成）
+
+**结论**：对照 [plan-517.md](../plans/plan-517.md) 将两阶段 64 字节 `simdcsv` 完整接入 [std:csv](../../../packages/std/src/csv/index.zx)（纯 ZX 64B `indexCsv` + Stage 2 零拷贝 `parseUnquoted`/`parseQuoted` 与按需反转义 + RX 两阶段编排链路），并从第一性原理内联 `bytes.indexOfScalar`/`findScalar` 与零拷贝引号快路径；全套差异对拍、600 份模糊、边界压力、OOM 与 RX E2E 应用测试全过，隔离实测全部 **6/6** 项达到同机纯 Zig `zsimd.csv` 的 **`94.17%–197.99%`**（`ALL_PARITY_PASS=true`），已在 [todos_self_hosted.md](../../todos_self_hosted.md) 勾选 `[x] ST-8`。
+
+- **Stage0 & Rules**：沿用 `w500-stage3`（本批更新 `std` 与 `test`，未改编译器）；`zxc lint --semantic` 零告警、`format:zray:check` 通过、`test:rules` 55/55、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- **Verify**：重编 `packages/cli`（`ReleaseSafe`）；`test-standard-csv`（`standard-csv` 含 600 份 PRNG 模糊与 0..132 边界、`standard-csv-rx` 两阶段分支、`test-standard-csv-app` CLI E2E）、`test-standard-bytes-scan` 与 `test-simd-vectors` 全绿。
+- **Benchmarks（隔离 `bench-st8-csv` `ReleaseFast -Dcpu=native`）**：`csv_numeric_1mb`（idx `15.056 GB/s` **140.61%**、parse `9.338 GB/s` **197.99%**）；`csv_quoted_1mb`（idx `16.830 GB/s` **147.41%**、parse `2.108 GB/s` **94.17%**）；`csv_wide_1mb`（idx `3.648 GB/s` **98.98%**、parse `1.522 GB/s` **122.10%**）。
+- **Diff**：在 [modules.json](../../../packages/std/modules.json) 注册 `"std:csv"`，新增 `packages/std/src/csv/*.zx`，内联 [bytes.zig](../../../packages/std/src/bytes.zig) / [find.zig](../../../packages/std/src/bytes/find.zig) `indexOfScalar`/`findScalar`，新增 [standard_csv.zig](../../../packages/test/build/standard_csv.zig) 与 `packages/test/tests/standard/csv/**` 并接入 [packages/test/build.zig](../../../packages/test/build.zig)。

@@ -1,0 +1,13 @@
+import type { CsvDocument } from "./model"
+
+export type Input = CsvDocument
+
+export type Output = u64
+
+export default function rowCount(in: Input): Output {
+    if (in.row_starts.length <= 1) {
+        return 0
+    }
+
+    return in.row_starts.length - 1
+}

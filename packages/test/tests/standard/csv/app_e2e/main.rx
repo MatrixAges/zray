@@ -1,0 +1,27 @@
+<Module>
+    <Args in={string} out={bool} />
+
+    <Call fn="./stage1" in={$in} />
+
+    <If on={$ctx.stage1.has_quotes}>
+        <Call fn="./stage2_quoted" in={{ source: $in, indexed: $ctx.stage1 }} />
+
+        <Call
+            fn="./verify"
+            in={{ source: $in, doc: $ctx.stage2_quoted, has_quotes: true }}
+        />
+
+        <Return value={$ctx.verify} />
+
+        <Else>
+            <Call fn="./stage2_unquoted" in={{ source: $in, indexed: $ctx.stage1 }} />
+
+            <Call
+                fn="./verify"
+                in={{ source: $in, doc: $ctx.stage2_unquoted, has_quotes: false }}
+            />
+
+            <Return value={$ctx.verify} />
+        </Else>
+    </If>
+</Module>

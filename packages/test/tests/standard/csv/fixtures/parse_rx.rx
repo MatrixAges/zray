@@ -1,0 +1,38 @@
+<Module>
+    <Type from="index_stage" as="Stage1" />
+    <Type from="parse_quoted_stage" as="Stage2" />
+
+    <Args in={Stage1.Input} out={Stage2.Output} />
+
+    <Call fn="./index_stage" in={$in} />
+
+    <If on={$ctx.index_stage.has_quotes}>
+        <Call
+            fn="./parse_quoted_stage"
+            in={{
+                source: $in.source,
+                delimiter: $in.delimiter,
+                quote: $in.quote,
+                strict_quotes: $in.strict_quotes,
+                indexed: $ctx.index_stage
+            }}
+        />
+
+        <Return value={$ctx.parse_quoted_stage} />
+
+        <Else>
+            <Call
+                fn="./parse_unquoted_stage"
+                in={{
+                    source: $in.source,
+                    delimiter: $in.delimiter,
+                    quote: $in.quote,
+                    strict_quotes: $in.strict_quotes,
+                    indexed: $ctx.index_stage
+                }}
+            />
+
+            <Return value={$ctx.parse_unquoted_stage} />
+        </Else>
+    </If>
+</Module>

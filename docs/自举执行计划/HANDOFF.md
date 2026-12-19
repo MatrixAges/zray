@@ -8,11 +8,11 @@
 
 ## Latest Completed Wave
 
-- [wave-516.md](waves/wave-516.md)：对照 [plan-516.md](plans/plan-516.md) 完成 `ST-8a`——在 `zsimd` 落地两阶段 64 字节 `simdcsv`（`pclmulqdq`/`pmull`/6 步 XOR 引号奇偶掩码 + 结构 delimiter/LF/CR 压缩索引 + 零拷贝 RFC 4180 解析）与独立字节标量基线，通过 Debug/`ReleaseFast` 600 份模糊与边界对拍、`x86_64`/`AVX2+PCLMULQDQ` 交叉编译及隔离实测（索引 `3.722–13.507 GB/s` / 3.14–8.16x，解析 `1.227–4.710 GB/s` / 2.41–5.43x）；`todos_self_hosted.md` 暂保持 `[ ] ST-8` 待 `ST-8b` 接入 `std:csv` 后勾选。
+- [wave-517.md](waves/wave-517.md)：对照 [plan-517.md](plans/plan-517.md) 完成 `ST-8b`——纯 RX/ZX `std:csv`（64 字节 `simdcsv` 两阶段实现）与 `std:bytes.indexOfScalar` 内联优化全链路落地，对拍测试、RX E2E 与 `test-standard-bytes-scan` 全绿，隔离基准 **6/6** 项达同机 `zsimd.csv` **`94.17%–197.99%`**，已勾选 `[x] ST-8`。
 
 ## Next Queue
 
-1. **推进 `ST-8b`（纯 RX/ZX 实现 `std:csv` 并接入全链路验收）**：
-    - 复用 `ST-8a` 验证通过的 64 字节 `simdcsv` 算法在 `packages/std/src/csv/` 落地纯 RX/ZX `std:csv`（Stage 1 引号奇偶与结构索引 + Stage 2 RFC 4180 零拷贝字段读取），补齐 `packages/test` 差异测试与隔离性能对标（相对同机 `zsimd` `≥ 94%`），完成后勾选 `[x] ST-8`。
-2. **依次推进 `ST-9..12`**（Roaring 三容器压缩位图、`std:compress` `libdeflate`、`std:regex` Vectorscan、`genz` `memcpy`/`memcmp` 分级向量化）。
+1. **推进 `ST-9`（Roaring 三容器压缩位图，先独立纯 Zig 原型/对拍基准再接入 RX/ZX）**：
+    - 在 `zsimd` / `packages/simd/src/bitset.zig` 与编译器数据流/干涉图分析落地 Array / Bitmap / Run 三容器结构与 NEON/AVX2 集合运算，相对同机纯 Zig `≥ 94%` 后勾选 `[x] ST-9`。
+2. **依次推进 `ST-10..12`**（`std:compress` `libdeflate`、`std:regex` Vectorscan、`genz` `memcpy`/`memcmp` 分级向量化）。
 3. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

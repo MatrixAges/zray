@@ -1,0 +1,163 @@
+import csv from "std:csv"
+import {
+    default_delimiter,
+    default_quote,
+    len_mask,
+    offset_mask,
+    row_end_flag,
+    unescaped_flag
+} from "std:csv"
+
+import type { CsvDocument, Options } from "std:csv"
+
+export type Input = {
+    op: string,
+    source: u8[],
+    delimiter: u8,
+    quote: u8,
+    strict_quotes: bool,
+    row: u64,
+    field_idx: u64
+}
+
+export type Output = {
+    indexes: u32[],
+    count: u64,
+    row_count: u64,
+    has_quotes: bool,
+    doc: CsvDocument,
+    field_bytes: u8[],
+    field_len: u64,
+    unescaped: bool
+}
+
+export default function (in: Input): Output {
+    const opts: Options = {
+        delimiter: in.delimiter,
+        quote: in.quote,
+        strict_quotes: in.strict_quotes
+    }
+
+    if (in.op == "index") {
+        const indexed = csv.indexCsv({ source: in.source, options: opts })
+
+        return {
+            indexes: indexed.indexes,
+            count: indexed.count,
+            row_count: indexed.row_count,
+            has_quotes: indexed.has_quotes,
+            doc: emptyDoc(opts),
+            field_bytes: [],
+            field_len: 0,
+            unescaped: false
+        }
+    }
+
+    if (in.op == "parse") {
+        const doc = csv.parseCsv({ source: in.source, options: opts })
+
+        return {
+            indexes: [],
+            count: 0,
+            row_count: csv.rowCount(doc),
+            has_quotes: false,
+            doc,
+            field_bytes: [],
+            field_len: 0,
+            unescaped: false
+        }
+    }
+
+    if (in.op == "parse_unquoted") {
+        const indexed = csv.indexCsv({ source: in.source, options: opts })
+        const doc = csv.parseUnquoted({ source: in.source, options: opts, indexed })
+
+        return {
+            indexes: indexed.indexes,
+            count: indexed.count,
+            row_count: csv.rowCount(doc),
+            has_quotes: indexed.has_quotes,
+            doc,
+            field_bytes: [],
+            field_len: 0,
+            unescaped: false
+        }
+    }
+
+    if (in.op == "parse_quoted") {
+        const indexed = csv.indexCsv({ source: in.source, options: opts })
+        const doc = csv.parseQuoted({ source: in.source, options: opts, indexed })
+
+        return {
+            indexes: indexed.indexes,
+            count: indexed.count,
+            row_count: csv.rowCount(doc),
+            has_quotes: indexed.has_quotes,
+            doc,
+            field_bytes: [],
+            field_len: 0,
+            unescaped: false
+        }
+    }
+
+    if (in.op == "accessors") {
+        const doc = csv.parseCsv({ source: in.source, options: opts })
+        const fields = csv.rowFields({ doc, row: in.row })
+        const field = fields[in.field_idx]
+
+        return {
+            indexes: [],
+            count: fields.length,
+            row_count: csv.rowCount(doc),
+            has_quotes: false,
+            doc,
+            field_bytes: csv.fieldBytes({ doc, source: in.source, field }),
+            field_len: csv.fieldLen(field),
+            unescaped: csv.isFieldUnescaped(field)
+        }
+    }
+
+    if (in.op == "constants") {
+        const default_opts: Options = {
+            delimiter: default_delimiter,
+            quote: default_quote,
+            strict_quotes: false
+        }
+
+        const defaults_ok =
+            default_opts.delimiter == ',' &&
+            default_opts.quote == '"' &&
+            !default_opts.strict_quotes
+
+        return {
+            indexes: [
+                row_end_flag,
+                offset_mask,
+                unescaped_flag,
+                len_mask
+            ],
+            count: 4,
+            row_count: 0,
+            has_quotes: defaults_ok,
+            doc: emptyDoc(default_opts),
+            field_bytes: [],
+            field_len: 0,
+            unescaped: false
+        }
+    }
+
+    throw error.InvalidOperation
+}
+
+function emptyDoc(opts: Options): CsvDocument {
+    return csv.parseUnquoted({
+        source: [],
+        options: opts,
+        indexed: {
+            indexes: [],
+            count: 0,
+            row_count: 0,
+            has_quotes: false
+        }
+    })
+}

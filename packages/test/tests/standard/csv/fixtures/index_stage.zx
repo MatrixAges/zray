@@ -1,0 +1,23 @@
+import csv from "std:csv"
+
+import type { IndexOutput } from "std:csv"
+
+export type Input = {
+    source: u8[],
+    delimiter: u8,
+    quote: u8,
+    strict_quotes: bool
+}
+
+export type Output = IndexOutput
+
+export default function (in: Input): Output {
+    return csv.indexCsv({
+        source: in.source,
+        options: {
+            delimiter: in.delimiter,
+            quote: in.quote,
+            strict_quotes: in.strict_quotes
+        }
+    })
+}

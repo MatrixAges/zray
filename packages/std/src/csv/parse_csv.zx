@@ -1,0 +1,28 @@
+import { max_input_len } from "./const"
+import indexCsv from "./index_csv"
+import parseQuoted from "./parse_quoted"
+import parseUnquoted from "./parse_unquoted"
+
+import type { CsvDocument, ParseInput } from "./model"
+
+export type Input = ParseInput
+
+export type Output = CsvDocument
+
+export default function parseCsv(in: Input): Output {
+    if (in.source.length >= max_input_len) {
+        throw error.InputTooLarge
+    }
+
+    if (in.source.isEmpty) {
+        return { fields: [], row_starts: [], unescape_buf: [] }
+    }
+
+    const indexed = indexCsv({ source: in.source, options: in.options })
+
+    if (indexed.has_quotes) {
+        return parseQuoted({ source: in.source, options: in.options, indexed })
+    }
+
+    return parseUnquoted({ source: in.source, options: in.options, indexed })
+}
