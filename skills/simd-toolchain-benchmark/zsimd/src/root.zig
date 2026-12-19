@@ -10,3 +10,4 @@ pub const prng = @import("prng.zig");
 pub const cpu = @import("cpu.zig");
 pub const lexer = @import("lexer.zig");
 pub const csv = @import("csv.zig");
+pub const roaring = @import("roaring.zig");

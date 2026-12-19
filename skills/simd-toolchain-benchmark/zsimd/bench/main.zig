@@ -423,6 +423,110 @@ fn buildCsvWide1Mb(gpa: std.mem.Allocator) ![]u8 {
     return out.toOwnedSlice(gpa);
 }
 
+fn roaringInitValue(comptime T: type) T {
+    if (@hasDecl(T, "empty")) return T.empty;
+
+    return .{};
+}
+
+fn roaringCallMut(res: anytype) !void {
+    const T = @TypeOf(res);
+
+    switch (@typeInfo(T)) {
+        .error_union => |eu| {
+            if (eu.payload == void) {
+                try res;
+            } else {
+                _ = try res;
+            }
+        },
+        .void => {},
+        else => {},
+    }
+}
+
+fn roaringEquals(a: *const zsimd.roaring.RoaringBitmap, b: *const zsimd.roaring.RoaringBitmap) bool {
+    return a.equals(b);
+}
+
+fn verifyRoaringPairParity(
+    gpa: std.mem.Allocator,
+    r_a: *const zsimd.roaring.RoaringBitmap,
+    r_b: *const zsimd.roaring.RoaringBitmap,
+    s_a: *const zsimd.roaring.ScalarBitSet,
+    s_b: *const zsimd.roaring.ScalarBitSet,
+) !void {
+    const roaring = zsimd.roaring;
+
+    if (@as(u64, @intCast(r_a.cardinality())) != @as(u64, @intCast(s_a.cardinality())) or
+        @as(u64, @intCast(r_b.cardinality())) != @as(u64, @intCast(s_b.cardinality())))
+    {
+        return error.RoaringCardinalityMismatch;
+    }
+
+    var r_or = try roaring.RoaringBitmap.unionOf(gpa, r_a, r_b);
+
+    defer r_or.deinit(gpa);
+
+    var s_or = try roaring.ScalarBitSet.unionOf(gpa, s_a, s_b);
+
+    defer s_or.deinit(gpa);
+
+    var r_or_clone = try r_or.clone(gpa);
+
+    defer r_or_clone.deinit(gpa);
+
+    if (!roaringEquals(&r_or, &r_or_clone) or !s_or.equals(&s_or)) {
+        return error.RoaringEqualsMismatch;
+    }
+
+    const r_or_arr = try r_or.toArray(gpa);
+
+    defer gpa.free(r_or_arr);
+
+    const s_or_arr = try s_or.toArray(gpa);
+
+    defer gpa.free(s_or_arr);
+
+    if (!std.mem.eql(u32, r_or_arr, s_or_arr)) {
+        return error.RoaringUnionParityMismatch;
+    }
+
+    var r_and = try roaring.RoaringBitmap.intersectOf(gpa, r_a, r_b);
+
+    defer r_and.deinit(gpa);
+
+    var s_and = try roaring.ScalarBitSet.intersectOf(gpa, s_a, s_b);
+
+    defer s_and.deinit(gpa);
+
+    const r_and_arr = try r_and.toArray(gpa);
+
+    defer gpa.free(r_and_arr);
+
+    const s_and_arr = try s_and.toArray(gpa);
+
+    defer gpa.free(s_and_arr);
+
+    if (!std.mem.eql(u32, r_and_arr, s_and_arr)) {
+        return error.RoaringIntersectParityMismatch;
+    }
+
+    const r_and_card = roaring.RoaringBitmap.andCardinality(r_a, r_b);
+    const s_and_card: u64 = @intCast(roaring.ScalarBitSet.andCardinality(s_a, s_b));
+
+    if (r_and_card != s_and_card or r_and_card != @as(u64, @intCast(r_and.cardinality()))) {
+        return error.RoaringAndCardMismatch;
+    }
+
+    const r_or_card = roaring.RoaringBitmap.orCardinality(r_a, r_b);
+    const s_or_card: u64 = @intCast(roaring.ScalarBitSet.orCardinality(s_a, s_b));
+
+    if (r_or_card != s_or_card or r_or_card != @as(u64, @intCast(r_or.cardinality()))) {
+        return error.RoaringOrCardMismatch;
+    }
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
@@ -435,6 +539,7 @@ pub fn main(init: std.process.Init) !void {
 
     var zx_corpus_dir: []const u8 = bench_config.zx_corpus_dir;
     var only_csv = false;
+    var only_roaring = false;
     var args_it = try init.minimal.args.iterateAllocator(gpa);
 
     defer args_it.deinit();
@@ -448,6 +553,8 @@ pub fn main(init: std.process.Init) !void {
             if (args_it.next()) |val| zx_corpus_dir = val;
         } else if (std.mem.eql(u8, arg, "--only-csv")) {
             only_csv = true;
+        } else if (std.mem.eql(u8, arg, "--only-roaring")) {
+            only_roaring = true;
         }
     }
 
@@ -460,7 +567,7 @@ pub fn main(init: std.process.Init) !void {
         feat.pclmulqdq,
     });
 
-    if (!only_csv) {
+    if (!only_csv and !only_roaring) {
     const tw_path = try std.fmt.allocPrint(gpa, "{s}/twitter.json", .{examples_dir});
 
     defer gpa.free(tw_path);
@@ -1149,6 +1256,7 @@ pub fn main(init: std.process.Init) !void {
     }
     }
 
+    if (!only_roaring or only_csv) {
     std.debug.print("\n--- Pure Zig SIMD: RFC 4180 CSV (simdcsv) ---\n", .{});
 
     {
@@ -1334,5 +1442,382 @@ pub fn main(init: std.process.Init) !void {
                 if (scalar_parse_res.median_gbps > 0) simd_parse_res.median_gbps / scalar_parse_res.median_gbps else 0,
             });
         }
+    }
+    }
+
+    if (!only_csv or only_roaring) {
+        std.debug.print("\n--- Pure Zig SIMD: Roaring Bitmap ---\n", .{});
+
+        const roaring = zsimd.roaring;
+        const chunks: usize = 32;
+        const universe_bytes: usize = chunks * 65536 / 8;
+        var dense_a = roaringInitValue(roaring.RoaringBitmap);
+
+        defer dense_a.deinit(gpa);
+
+        var dense_b = roaringInitValue(roaring.RoaringBitmap);
+
+        defer dense_b.deinit(gpa);
+
+        var s_dense_a = roaringInitValue(roaring.ScalarBitSet);
+
+        defer s_dense_a.deinit(gpa);
+
+        var s_dense_b = roaringInitValue(roaring.ScalarBitSet);
+
+        defer s_dense_b.deinit(gpa);
+
+        var sparse_a = roaringInitValue(roaring.RoaringBitmap);
+
+        defer sparse_a.deinit(gpa);
+
+        var sparse_b = roaringInitValue(roaring.RoaringBitmap);
+
+        defer sparse_b.deinit(gpa);
+
+        var s_sparse_a = roaringInitValue(roaring.ScalarBitSet);
+
+        defer s_sparse_a.deinit(gpa);
+
+        var s_sparse_b = roaringInitValue(roaring.ScalarBitSet);
+
+        defer s_sparse_b.deinit(gpa);
+
+        var runs_a = roaringInitValue(roaring.RoaringBitmap);
+
+        defer runs_a.deinit(gpa);
+
+        var runs_b = roaringInitValue(roaring.RoaringBitmap);
+
+        defer runs_b.deinit(gpa);
+
+        var s_runs_a = roaringInitValue(roaring.ScalarBitSet);
+
+        defer s_runs_a.deinit(gpa);
+
+        var s_runs_b = roaringInitValue(roaring.ScalarBitSet);
+
+        defer s_runs_b.deinit(gpa);
+
+        var rng_a: u64 = 0x1234_5678_9abc_def0;
+        var rng_b: u64 = 0xfedc_ba98_7654_3210;
+
+        for (0..chunks) |k| {
+            const base: u32 = @intCast(k * 65536);
+            // 1. Dense (~50% density, non-run-compressible)
+            var off_a: u32 = 0;
+
+            while (off_a < 65536) {
+                try roaringCallMut(dense_a.add(gpa, base + off_a));
+                try roaringCallMut(s_dense_a.add(gpa, base + off_a));
+
+                off_a += if ((splitmix64(&rng_a) & 1) == 0) 1 else 3;
+            }
+
+            var off_b: u32 = 1;
+
+            while (off_b < 65536) {
+                try roaringCallMut(dense_b.add(gpa, base + off_b));
+                try roaringCallMut(s_dense_b.add(gpa, base + off_b));
+
+                off_b += if ((splitmix64(&rng_b) & 1) == 0) 1 else 3;
+            }
+
+            // 2. Sparse (~128 elements per container, 50% overlap)
+            for (0..128) |i| {
+                const va = base + @as(u32, @intCast(i * 503 + 7));
+                const vb = base + @as(u32, @intCast(if ((i & 1) == 0) i * 503 + 7 else i * 503 + 251));
+
+                try roaringCallMut(sparse_a.add(gpa, va));
+                try roaringCallMut(s_sparse_a.add(gpa, va));
+                try roaringCallMut(sparse_b.add(gpa, vb));
+                try roaringCallMut(s_sparse_b.add(gpa, vb));
+            }
+
+            // 3. Long contiguous runs across 32 containers
+            try roaringCallMut(runs_a.addRange(gpa, base + 2000, base + 12000));
+            try roaringCallMut(runs_a.addRange(gpa, base + 16000, base + 30000));
+            try roaringCallMut(runs_a.addRange(gpa, base + 35000, base + 48000));
+            try roaringCallMut(runs_a.addRange(gpa, base + 52000, base + 62000));
+            try roaringCallMut(s_runs_a.addRange(gpa, base + 2000, base + 12000));
+            try roaringCallMut(s_runs_a.addRange(gpa, base + 16000, base + 30000));
+            try roaringCallMut(s_runs_a.addRange(gpa, base + 35000, base + 48000));
+            try roaringCallMut(s_runs_a.addRange(gpa, base + 52000, base + 62000));
+            try roaringCallMut(runs_b.addRange(gpa, base + 4000, base + 18000));
+            try roaringCallMut(runs_b.addRange(gpa, base + 22000, base + 38000));
+            try roaringCallMut(runs_b.addRange(gpa, base + 42000, base + 56000));
+            try roaringCallMut(runs_b.addRange(gpa, base + 58000, base + 64000));
+            try roaringCallMut(s_runs_b.addRange(gpa, base + 4000, base + 18000));
+            try roaringCallMut(s_runs_b.addRange(gpa, base + 22000, base + 38000));
+            try roaringCallMut(s_runs_b.addRange(gpa, base + 42000, base + 56000));
+            try roaringCallMut(s_runs_b.addRange(gpa, base + 58000, base + 64000));
+        }
+
+        _ = try runs_a.runOptimize(gpa);
+        _ = try runs_b.runOptimize(gpa);
+
+        if (dense_a.containerKindForKey(0) != .bitmap or
+            dense_b.containerKindForKey(0) != .bitmap or
+            sparse_a.containerKindForKey(0) != .array or
+            sparse_b.containerKindForKey(0) != .array or
+            runs_a.containerKindForKey(0) != .run or
+            runs_b.containerKindForKey(0) != .run)
+        {
+            return error.RoaringUnexpectedContainerKind;
+        }
+
+        try verifyRoaringPairParity(gpa, &dense_a, &dense_b, &s_dense_a, &s_dense_b);
+        try verifyRoaringPairParity(gpa, &sparse_a, &sparse_b, &s_sparse_a, &s_sparse_b);
+        try verifyRoaringPairParity(gpa, &sparse_a, &dense_b, &s_sparse_a, &s_dense_b);
+        try verifyRoaringPairParity(gpa, &runs_a, &runs_b, &s_runs_a, &s_runs_b);
+        try verifyRoaringPairParity(gpa, &runs_a, &dense_b, &s_runs_a, &s_dense_b);
+
+        const dense_bytes_f: f64 = @floatFromInt(universe_bytes);
+        const dense_used = dense_a.stats().bytes_used;
+        const sparse_used = sparse_a.stats().bytes_used;
+        const runs_used = runs_a.stats().bytes_used;
+
+        std.debug.print(
+            "Roaring footprint (universe=2097152 bits, dense_bitset={d} B): dense={d} B ({d:.2}x)  sparse={d} B ({d:.2}x)  runs={d} B ({d:.2}x)\n",
+            .{
+                universe_bytes,
+                dense_used,
+                dense_bytes_f / @as(f64, @floatFromInt(@max(dense_used, 1))),
+                sparse_used,
+                dense_bytes_f / @as(f64, @floatFromInt(@max(sparse_used, 1))),
+                runs_used,
+                dense_bytes_f / @as(f64, @floatFromInt(@max(runs_used, 1))),
+            },
+        );
+
+        const PairCtx = struct {
+            gpa: std.mem.Allocator,
+            ra: *const roaring.RoaringBitmap,
+            rb: *const roaring.RoaringBitmap,
+            sa: *const roaring.ScalarBitSet,
+            sb: *const roaring.ScalarBitSet,
+        };
+
+        const OpKind = enum { union_op, intersect_op };
+
+        const Workload = struct {
+            roaring_name: []const u8,
+            scalar_name: []const u8,
+            op: OpKind,
+            ctx: PairCtx,
+            extra_note: []const u8,
+        };
+
+        const runs_note = try std.fmt.allocPrint(gpa, "bytes={d}B ({d:.1}x vs 256KB)", .{
+            runs_used,
+            dense_bytes_f / @as(f64, @floatFromInt(@max(runs_used, 1))),
+        });
+
+        defer gpa.free(runs_note);
+
+        const workloads = [_]Workload{
+            .{
+                .roaring_name = "roaring_dense_or",
+                .scalar_name = "scalar_dense_or",
+                .op = .union_op,
+                .ctx = .{ .gpa = gpa, .ra = &dense_a, .rb = &dense_b, .sa = &s_dense_a, .sb = &s_dense_b },
+                .extra_note = "",
+            },
+            .{
+                .roaring_name = "roaring_dense_and",
+                .scalar_name = "scalar_dense_and",
+                .op = .intersect_op,
+                .ctx = .{ .gpa = gpa, .ra = &dense_a, .rb = &dense_b, .sa = &s_dense_a, .sb = &s_dense_b },
+                .extra_note = "",
+            },
+            .{
+                .roaring_name = "roaring_sparse_and",
+                .scalar_name = "scalar_sparse_and",
+                .op = .intersect_op,
+                .ctx = .{ .gpa = gpa, .ra = &sparse_a, .rb = &sparse_b, .sa = &s_sparse_a, .sb = &s_sparse_b },
+                .extra_note = "",
+            },
+            .{
+                .roaring_name = "roaring_sparse_or",
+                .scalar_name = "scalar_sparse_or",
+                .op = .union_op,
+                .ctx = .{ .gpa = gpa, .ra = &sparse_a, .rb = &sparse_b, .sa = &s_sparse_a, .sb = &s_sparse_b },
+                .extra_note = "",
+            },
+            .{
+                .roaring_name = "roaring_sparse_dense_and",
+                .scalar_name = "scalar_sparse_dense_and",
+                .op = .intersect_op,
+                .ctx = .{ .gpa = gpa, .ra = &sparse_a, .rb = &dense_b, .sa = &s_sparse_a, .sb = &s_dense_b },
+                .extra_note = "",
+            },
+            .{
+                .roaring_name = "roaring_sparse_dense_or",
+                .scalar_name = "scalar_sparse_dense_or",
+                .op = .union_op,
+                .ctx = .{ .gpa = gpa, .ra = &sparse_a, .rb = &dense_b, .sa = &s_sparse_a, .sb = &s_dense_b },
+                .extra_note = "",
+            },
+            .{
+                .roaring_name = "roaring_runs_or",
+                .scalar_name = "scalar_runs_or",
+                .op = .union_op,
+                .ctx = .{ .gpa = gpa, .ra = &runs_a, .rb = &runs_b, .sa = &s_runs_a, .sb = &s_runs_b },
+                .extra_note = runs_note,
+            },
+            .{
+                .roaring_name = "roaring_runs_and",
+                .scalar_name = "scalar_runs_and",
+                .op = .intersect_op,
+                .ctx = .{ .gpa = gpa, .ra = &runs_a, .rb = &runs_b, .sa = &s_runs_a, .sb = &s_runs_b },
+                .extra_note = runs_note,
+            },
+            .{
+                .roaring_name = "roaring_runs_dense_or",
+                .scalar_name = "scalar_runs_dense_or",
+                .op = .union_op,
+                .ctx = .{ .gpa = gpa, .ra = &runs_a, .rb = &dense_b, .sa = &s_runs_a, .sb = &s_dense_b },
+                .extra_note = "",
+            },
+            .{
+                .roaring_name = "roaring_runs_dense_and",
+                .scalar_name = "scalar_runs_dense_and",
+                .op = .intersect_op,
+                .ctx = .{ .gpa = gpa, .ra = &runs_a, .rb = &dense_b, .sa = &s_runs_a, .sb = &s_dense_b },
+                .extra_note = "",
+            },
+        };
+
+        for (workloads) |w| {
+            const r_res = switch (w.op) {
+                .union_op => try runBench(io, universe_bytes, w.ctx, struct {
+                    fn f(c: PairCtx) !u64 {
+                        var out = try roaring.RoaringBitmap.unionOf(
+                            c.gpa,
+                            blackBoxPtr(*const roaring.RoaringBitmap, c.ra),
+                            blackBoxPtr(*const roaring.RoaringBitmap, c.rb),
+                        );
+
+                        defer out.deinit(c.gpa);
+
+                        return @intCast(out.cardinality());
+                    }
+                }.f),
+                .intersect_op => try runBench(io, universe_bytes, w.ctx, struct {
+                    fn f(c: PairCtx) !u64 {
+                        var out = try roaring.RoaringBitmap.intersectOf(
+                            c.gpa,
+                            blackBoxPtr(*const roaring.RoaringBitmap, c.ra),
+                            blackBoxPtr(*const roaring.RoaringBitmap, c.rb),
+                        );
+
+                        defer out.deinit(c.gpa);
+
+                        return @intCast(out.cardinality());
+                    }
+                }.f),
+            };
+
+            const s_res = switch (w.op) {
+                .union_op => try runBench(io, universe_bytes, w.ctx, struct {
+                    fn f(c: PairCtx) !u64 {
+                        var out = try roaring.ScalarBitSet.unionOf(
+                            c.gpa,
+                            blackBoxPtr(*const roaring.ScalarBitSet, c.sa),
+                            blackBoxPtr(*const roaring.ScalarBitSet, c.sb),
+                        );
+
+                        defer out.deinit(c.gpa);
+
+                        return @intCast(out.cardinality());
+                    }
+                }.f),
+                .intersect_op => try runBench(io, universe_bytes, w.ctx, struct {
+                    fn f(c: PairCtx) !u64 {
+                        var out = try roaring.ScalarBitSet.intersectOf(
+                            c.gpa,
+                            blackBoxPtr(*const roaring.ScalarBitSet, c.sa),
+                            blackBoxPtr(*const roaring.ScalarBitSet, c.sb),
+                        );
+
+                        defer out.deinit(c.gpa);
+
+                        return @intCast(out.cardinality());
+                    }
+                }.f),
+            };
+
+            const ratio = if (s_res.median_gbps > 0) r_res.median_gbps / s_res.median_gbps else 0;
+
+            const note = if (w.extra_note.len > 0)
+                try std.fmt.allocPrint(gpa, "ratio={d:.2}x  {s}", .{ ratio, w.extra_note })
+            else
+                try std.fmt.allocPrint(gpa, "ratio={d:.2}x", .{ratio});
+
+            defer gpa.free(note);
+            printRow("zsimd_roaring", w.roaring_name, universe_bytes, r_res, note);
+            printRow("scalar_bitset", w.scalar_name, universe_bytes, s_res, "");
+        }
+
+        const MixedCtx = struct {
+            r_pairs: [5][2]*const roaring.RoaringBitmap,
+            s_pairs: [5][2]*const roaring.ScalarBitSet,
+        };
+
+        const mixed_ctx = MixedCtx{
+            .r_pairs = .{
+                .{ &dense_a, &dense_b },
+                .{ &sparse_a, &sparse_b },
+                .{ &runs_a, &runs_b },
+                .{ &sparse_a, &dense_b },
+                .{ &runs_a, &dense_b },
+            },
+            .s_pairs = .{
+                .{ &s_dense_a, &s_dense_b },
+                .{ &s_sparse_a, &s_sparse_b },
+                .{ &s_runs_a, &s_runs_b },
+                .{ &s_sparse_a, &s_dense_b },
+                .{ &s_runs_a, &s_dense_b },
+            },
+        };
+
+        const mixed_bytes = universe_bytes * mixed_ctx.r_pairs.len;
+
+        const r_card_res = try runBench(io, mixed_bytes, mixed_ctx, struct {
+            fn f(c: MixedCtx) !u64 {
+                var sum: u64 = 0;
+
+                for (c.r_pairs) |pair| {
+                    sum +%= roaring.RoaringBitmap.andCardinality(
+                        blackBoxPtr(*const roaring.RoaringBitmap, pair[0]),
+                        blackBoxPtr(*const roaring.RoaringBitmap, pair[1]),
+                    );
+                }
+
+                return sum;
+            }
+        }.f);
+
+        const s_card_res = try runBench(io, mixed_bytes, mixed_ctx, struct {
+            fn f(c: MixedCtx) !u64 {
+                var sum: u64 = 0;
+
+                for (c.s_pairs) |pair| {
+                    sum +%= @intCast(roaring.ScalarBitSet.andCardinality(
+                        blackBoxPtr(*const roaring.ScalarBitSet, pair[0]),
+                        blackBoxPtr(*const roaring.ScalarBitSet, pair[1]),
+                    ));
+                }
+
+                return sum;
+            }
+        }.f);
+
+        const card_ratio = if (s_card_res.median_gbps > 0) r_card_res.median_gbps / s_card_res.median_gbps else 0;
+        const card_note = try std.fmt.allocPrint(gpa, "ratio={d:.2}x", .{card_ratio});
+
+        defer gpa.free(card_note);
+        printRow("zsimd_roaring", "roaring_and_card", mixed_bytes, r_card_res, card_note);
+        printRow("scalar_bitset", "scalar_and_card", mixed_bytes, s_card_res, "");
     }
 }
