@@ -1,0 +1,43 @@
+import type { Run } from "../model"
+
+export type Input = {
+    runs: Run[],
+    value: u16
+}
+
+export type Output = bool
+
+export default function runContains(in: Input): Output {
+    if (in.runs.isEmpty) {
+        return false
+    }
+
+    const pos = upperBoundRunStart(in.runs, in.value)
+
+    if (pos.isZero) {
+        return false
+    }
+
+    const r = in.runs[pos - 1]
+    const s32: u32 = r.start
+    const e32: u32 = s32 + r.length
+    const v32: u32 = in.value
+
+    return v32 <= e32
+}
+
+function upperBoundRunStart(runs: Run[], target: u16): u64 {
+    return loop({ lo: 0, hi: runs.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (runs[mid].start <= target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

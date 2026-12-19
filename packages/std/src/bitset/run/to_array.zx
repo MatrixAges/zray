@@ -1,0 +1,38 @@
+import runCardinality from "./cardinality"
+
+import type { Run } from "../model"
+
+export type Input = Run[]
+
+export type Output = u16[]
+
+export default function runToArray(in: Input): Output {
+    const card = runCardinality(in)
+
+    if (card.isZero) {
+        return []
+    }
+
+    const out: u16[] = Array.withCapacity(card)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const r = in[s.i]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            s.out = loop({ v: s32, out: s.out }, {
+                while: w => w.v <= e32,
+                next: w => {
+                    w.out = w.out.appendAssumeCapacity(w.v.tryU16.orZero)
+                    w.v += 1
+                },
+                return: w => w.out
+            })
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

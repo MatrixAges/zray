@@ -1,0 +1,48 @@
+export type Input = {
+    items: u16[],
+    start: u64,
+    target: u16
+}
+
+export type Output = {
+    pos: u64,
+    found: bool
+}
+
+export default function gallopFind(in: Input): Output {
+    if (in.start >= in.items.length) {
+        return { pos: in.items.length, found: false }
+    }
+
+    if (in.items[in.start] >= in.target) {
+        return { pos: in.start, found: in.items[in.start] == in.target }
+    }
+
+    const leaped = loop({ lo: in.start, step: 1 }, {
+        while: s =>
+            s.lo + s.step < in.items.length && in.items[s.lo + s.step] < in.target,
+        next: s => {
+            s.lo += s.step
+            s.step = s.step << 1
+        }
+    })
+
+    const bound = leaped.lo + leaped.step + 1
+    const hi_init = bound < in.items.length ? bound : in.items.length
+
+    const pos = loop({ lo: leaped.lo + 1, hi: hi_init }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (in.items[mid] < in.target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+
+    return { pos, found: pos < in.items.length && in.items[pos] == in.target }
+}

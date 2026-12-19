@@ -1,0 +1,104 @@
+import cardinality from "./cardinality"
+import { bitmap_words } from "./const"
+import { Container } from "./model"
+
+import type { BitmapData, RoaringBitmap, Run } from "./model"
+
+export type Input = RoaringBitmap
+
+export type Output = u32[]
+
+export default function toArray(in: Input): Output {
+    const total = cardinality(in)
+
+    if (total.isZero) {
+        return []
+    }
+
+    const init_out: u32[] = Array.withCapacity(total)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < in.entries.length,
+        next: s => {
+            const e = in.entries[s.i]
+            const key32: u32 = e.key
+            const prefix = key32 << 16
+
+            s.out = match e.container {
+                Container.Array(items) => appendArray(s.out, prefix, items),
+                Container.Bitmap(bmp) => appendBitmap(s.out, prefix, bmp),
+                Container.Run(runs) => appendRuns(s.out, prefix, runs)
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function appendArray(out: u32[], prefix: u32, items: u16[]): u32[] {
+    return loop({ i: 0, out }, {
+        while: s => s.i < items.length,
+        next: s => {
+            const v32: u32 = items[s.i]
+
+            s.out = s.out.appendAssumeCapacity(prefix | v32)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function appendBitmap(out: u32[], prefix: u32, bmp: BitmapData): u32[] {
+    if (bmp.words.length < bitmap_words || bmp.card.isZero) {
+        return out
+    }
+
+    return loop({ wi: 0, out }, {
+        while: s => s.wi < bitmap_words,
+        next: s => {
+            const word = bmp.words[s.wi]
+
+            if (word.isNotZero) {
+                const word_base = prefix | ((s.wi << 6).tryU32.orZero)
+
+                s.out = loop({ word, out: s.out }, {
+                    while: w => w.word.isNotZero,
+                    next: w => {
+                        const bit: u32 = w.word.trailingZeros
+
+                        w.out = w.out.appendAssumeCapacity(word_base | bit)
+                        w.word = w.word & (w.word - 1)
+                    },
+                    return: w => w.out
+                })
+            }
+
+            s.wi += 1
+        },
+        return: s => s.out
+    })
+}
+
+function appendRuns(out: u32[], prefix: u32, runs: Run[]): u32[] {
+    return loop({ i: 0, out }, {
+        while: s => s.i < runs.length,
+        next: s => {
+            const r = runs[s.i]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            s.out = loop({ v: s32, out: s.out }, {
+                while: w => w.v <= e32,
+                next: w => {
+                    w.out = w.out.appendAssumeCapacity(prefix | w.v)
+                    w.v += 1
+                },
+                return: w => w.out
+            })
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

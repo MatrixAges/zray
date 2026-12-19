@@ -1,0 +1,119 @@
+import { arrayRemove } from "./array"
+import { toArray as bitmapToArray } from "./bitmap"
+import { array_max_cardinality, bitmap_words, max_u16 } from "./const"
+import { containerContains, containerRemoveRange } from "./container"
+import { Container } from "./model"
+
+import type { BitmapData, Entry, RoaringBitmap, ValueInput } from "./model"
+
+export type Input = ValueInput
+
+export type Output = RoaringBitmap
+
+export default function remove(in: Input): Output {
+    const entries = in.bitmap.entries
+
+    if (entries.isEmpty) {
+        return in.bitmap
+    }
+
+    const key: u16 = (in.value >> 16).tryU16.orZero
+    const lo: u16 = (in.value & max_u16).tryU16.orZero
+    const idx = lowerBoundKey(entries, key)
+
+    if (idx >= entries.length || entries[idx].key != key) {
+        return in.bitmap
+    }
+
+    const target = entries[idx].container
+
+    if (!containerContains({ container: target, value: lo })) {
+        return in.bitmap
+    }
+
+    const next_c = removeFromContainer(target, lo)
+
+    if (next_c.isNull) {
+        return removeEntryAt(entries, idx)
+    }
+
+    return {
+        entries: entries.with(idx, { key, container: next_c })
+    }
+}
+
+function removeFromContainer(container: Container, lo: u16): Container? {
+    return match container {
+        Container.Array(items) => removeFromArray(items, lo),
+        Container.Bitmap(bmp) => removeFromBitmap(copy(bmp), lo),
+        Container.Run(_) =>
+            containerRemoveRange({ container, start: lo, end: lo })
+    }
+}
+
+function removeFromArray(items: u16[], lo: u16): Container? {
+    const next_items = arrayRemove({ items, value: lo })
+
+    return next_items.isEmpty ? null : Container.Array(next_items)
+}
+
+function removeFromBitmap(bmp: BitmapData, lo: u16): Container? {
+    if (bmp.words.length < bitmap_words) {
+        return null
+    }
+
+    const next_card = bmp.card - 1
+
+    if (next_card.isZero) {
+        return null
+    }
+
+    const lo64: u64 = lo
+    const w = lo64 >> 6
+    const one64: u64 = 1
+    const mask = one64 << (lo64 & 63)
+    const next_words = bmp.words.with(w, bmp.words[w] & ~mask)
+    const next_bmp: BitmapData = { words: next_words, card: next_card }
+
+    return match {
+        next_card <= array_max_cardinality => Container.Array(bitmapToArray(next_bmp)),
+        _ => Container.Bitmap(next_bmp)
+    }
+}
+
+function removeEntryAt(entries: Entry[], idx: u64): RoaringBitmap {
+    if (entries.isSingle) {
+        return { entries: [] }
+    }
+
+    const base: Entry[] = Array.withCapacity(entries.length - 1)
+
+    const with_head = match {
+        idx.isNotZero => base.appendSliceAssumeCapacity(entries.slice(0, idx)),
+        _ => base
+    }
+
+    const out = match {
+        idx + 1 < entries.length =>
+            with_head.appendSliceAssumeCapacity(entries.slice(idx + 1, entries.length)),
+        _ => with_head
+    }
+
+    return { entries: out }
+}
+
+function lowerBoundKey(entries: Entry[], target: u16): u64 {
+    return loop({ lo: 0, hi: entries.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (entries[mid].key < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

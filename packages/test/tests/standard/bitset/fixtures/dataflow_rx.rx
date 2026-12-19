@@ -1,0 +1,24 @@
+<Module>
+    <Type from="build_cfg" as="BuildCfg" />
+    <Type from="interference" as="Interference" />
+
+    <Args in={BuildCfg.Input} out={Interference.Output} />
+
+    <Call fn="./build_cfg" in={$in} />
+
+    <Call fn="./liveness_pass" />
+
+    <If on={$in.optimize}>
+        <Call fn="./optimize_sets" in={$ctx.liveness_pass} />
+
+        <Call fn="./interference" />
+
+        <Return value={$ctx.interference} />
+
+        <Else>
+            <Call fn="./interference" in={$ctx.liveness_pass} />
+
+            <Return value={$ctx.interference} />
+        </Else>
+    </If>
+</Module>

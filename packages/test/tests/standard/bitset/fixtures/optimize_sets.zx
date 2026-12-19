@@ -1,0 +1,50 @@
+import bitset from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = {
+    num_blocks: u64,
+    live_in: RoaringBitmap[],
+    live_out: RoaringBitmap[],
+    block_defs: RoaringBitmap[],
+    iterations: u64
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const opt = loop({
+        i: 0,
+        live_in: in.live_in,
+        live_out: in.live_out,
+        block_defs: in.block_defs
+    }, {
+        while: s => s.i < in.num_blocks,
+        next: s => {
+            s.live_in = s.live_in.with(
+                s.i,
+                bitset.runOptimize(s.live_in[s.i])
+            )
+
+            s.live_out = s.live_out.with(
+                s.i,
+                bitset.runOptimize(s.live_out[s.i])
+            )
+
+            s.block_defs = s.block_defs.with(
+                s.i,
+                bitset.runOptimize(s.block_defs[s.i])
+            )
+
+            s.i += 1
+        }
+    })
+
+    return {
+        num_blocks: in.num_blocks,
+        live_in: opt.live_in,
+        live_out: opt.live_out,
+        block_defs: opt.block_defs,
+        iterations: in.iterations
+    }
+}

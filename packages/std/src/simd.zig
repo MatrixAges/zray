@@ -303,15 +303,65 @@ pub const Lanes4 = struct { a: Vec16, b: Vec16, c: Vec16, d: Vec16 };
 pub const Bytes24 = struct { lo: Vec16, hi: Vec(8, u8) };
 
 pub inline fn loadVec8U16(source: []const u16, offset: u64) Vec(8, u16) {
-    if (offset > source.len or source.len - offset < 8) return @splat(0);
+    if (source.len >= 8 and offset <= source.len - 8) {
+        @branchHint(.likely);
 
-    return source[@intCast(offset)..][0..8].*;
+        return source[@intCast(offset)..][0..8].*;
+    }
+
+    return @splat(0);
 }
 
 pub inline fn loadVec4U32(source: []const u32, offset: u64) Vec(4, u32) {
-    if (offset > source.len or source.len - offset < 4) return @splat(0);
+    if (source.len >= 4 and offset <= source.len - 4) {
+        @branchHint(.likely);
 
-    return source[@intCast(offset)..][0..4].*;
+        return source[@intCast(offset)..][0..4].*;
+    }
+
+    return @splat(0);
+}
+
+pub inline fn loadVec2U64(source: []const u64, offset: u64) Vec(2, u64) {
+    if (source.len >= 2 and offset <= source.len - 2) {
+        @branchHint(.likely);
+
+        return source[@intCast(offset)..][0..2].*;
+    }
+
+    return @splat(0);
+}
+
+pub inline fn loadVec4U64(source: []const u64, offset: u64) Vec(4, u64) {
+    if (source.len >= 4 and offset <= source.len - 4) {
+        @branchHint(.likely);
+
+        return source[@intCast(offset)..][0..4].*;
+    }
+
+    return @splat(0);
+}
+
+pub inline fn popCountU64x4(v: Vec(4, u64)) Vec(16, u8) {
+    if (comptime llvm) {
+        const bytes: [2]Vec(16, u8) = @bitCast(v);
+
+        return @as(Vec(16, u8), @popCount(bytes[0])) +% @as(Vec(16, u8), @popCount(bytes[1]));
+    }
+
+    const lanes: [4]u64 = v;
+    var out: [16]u8 = @splat(0);
+
+    inline for (0..16) |i| {
+        const w0 = lanes[i / 8];
+        const w1 = lanes[2 + i / 8];
+        const shift: u6 = @intCast((i % 8) * 8);
+        const b0: u8 = @truncate(w0 >> shift);
+        const b1: u8 = @truncate(w1 >> shift);
+        out[i] = @popCount(b0) +% @popCount(b1);
+    }
+
+    return out;
 }
 
 pub inline fn signedLteq16(v: Vec16, limit: u8) Vec(16, bool) {

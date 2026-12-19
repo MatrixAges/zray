@@ -1,0 +1,43 @@
+import { Container, ContainerKind } from "./model"
+
+import type { Entry, KeyInput } from "./model"
+
+export type Input = KeyInput
+
+export type Output = ContainerKind?
+
+export default function containerKindForKey(in: Input): Output {
+    const entries = in.bitmap.entries
+
+    if (entries.isEmpty) {
+        return null
+    }
+
+    const idx = lowerBoundKey(entries, in.key)
+
+    if (idx >= entries.length || entries[idx].key != in.key) {
+        return null
+    }
+
+    return match entries[idx].container {
+        Container.Array(_) => ContainerKind.Array,
+        Container.Bitmap(_) => ContainerKind.Bitmap,
+        Container.Run(_) => ContainerKind.Run
+    }
+}
+
+function lowerBoundKey(entries: Entry[], target: u16): u64 {
+    return loop({ lo: 0, hi: entries.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (entries[mid].key < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

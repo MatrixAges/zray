@@ -1,14 +1,15 @@
+import integers from "std:integer"
+
 import { arena_name, heap_name, arena_type_name } from "@/analysis/functions/signature"
 import {
-    call,
-    field,
+    address as addressOf,
     identifier,
     initialize,
+    object,
     pointer,
     standardField as standard
 } from "@/ast/context"
-
-import { allocator_method } from "../const"
+import { appendValues as appendFields } from "@/ast/fields"
 
 import type { Input, State as Output } from "./model"
 
@@ -26,25 +27,109 @@ export default function (in: Input): Output {
         ]
     })
 
-    const address = pointer({
+    const arena_ptr = pointer({
         state: arena_type.state,
         value: arena_type.id
     })
 
-    const method = field({
-        state: address.state,
-        target: arena.id,
-        name: allocator_method.bytes
+    const alloc_type = standard({
+        state: arena_ptr.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
     })
 
-    const allocator = call({
-        state: method.state,
-        callee: method.id,
-        arguments: [],
-        fallible: false
+    const vtable_type = standard({
+        state: alloc_type.state,
+        path: [
+            "mem",
+            "Allocator",
+            "VTable"
+        ]
+    })
+
+    const fn_alloc = identifier({
+        state: vtable_type.state,
+        name: "zxArenaAlloc"
+    })
+
+    const fn_resize = identifier({
+        state: fn_alloc.state,
+        name: "zxArenaResize"
+    })
+
+    const fn_remap = identifier({
+        state: fn_resize.state,
+        name: "zxArenaRemap"
+    })
+
+    const fn_free = identifier({
+        state: fn_remap.state,
+        name: "zxArenaFree"
     })
 
     const parameters = in.parameters
+
+    const base_fields = {
+        ...parameters,
+        name: copy(parameters.name).with(0, arena_name.bytes),
+        value: copy(parameters.value).with(0, arena_ptr.id),
+        default_value: copy(parameters.default_value).with(0, null),
+        comptime_parameter: copy(parameters.comptime_parameter).with(0, false)
+    }
+
+    const vtable_start = in.bases.field_base + integers.narrow(base_fields.name.length)
+
+    const with_vtable = appendFields({
+        table: base_fields,
+        names: [
+            "alloc",
+            "resize",
+            "remap",
+            "free"
+        ],
+        values: [
+            fn_alloc.id,
+            fn_resize.id,
+            fn_remap.id,
+            fn_free.id
+        ]
+    })
+
+    const vtable_obj = object({
+        state: fn_free.state,
+        type_expr: vtable_type.id,
+        first: vtable_start,
+        count: 4
+    })
+
+    const vtable_ref = addressOf({
+        state: vtable_obj.state,
+        value: vtable_obj.id
+    })
+
+    const alloc_start = in.bases.field_base + integers.narrow(with_vtable.name.length)
+
+    const with_alloc = appendFields({
+        table: with_vtable,
+        names: [
+            "ptr",
+            "vtable"
+        ],
+        values: [
+            arena.id,
+            vtable_ref.id
+        ]
+    })
+
+    const allocator = object({
+        state: vtable_ref.state,
+        type_expr: alloc_type.id,
+        first: alloc_start,
+        count: 2
+    })
+
     const arguments: u32[] = [allocator.id]
 
     const remaining = loop({
@@ -68,13 +153,13 @@ export default function (in: Input): Output {
     return {
         source: in,
         context: remaining.context,
-        parameters: {
-            ...parameters,
-            name: copy(parameters.name).with(0, arena_name.bytes),
-            value: copy(parameters.value).with(0, address.id),
-            default_value: copy(parameters.default_value).with(0, null),
-            comptime_parameter: copy(parameters.comptime_parameter).with(0, false)
+        extra: {
+            mutable_slice: [],
+            many_pointer: [],
+            optional_type: []
         },
-        arguments: remaining.arguments
+        parameters: with_alloc,
+        arguments: remaining.arguments,
+        arena_ptr: arena_ptr.id
     }
 }

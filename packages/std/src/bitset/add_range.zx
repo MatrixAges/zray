@@ -1,0 +1,19 @@
+import addRangeClosed from "./add_range_closed"
+
+import type { RangeInput, RoaringBitmap } from "./model"
+
+export type Input = RangeInput
+
+export type Output = RoaringBitmap
+
+export default function addRange(in: Input): Output {
+    if (in.min >= in.max) {
+        return in.bitmap
+    }
+
+    return addRangeClosed({
+        bitmap: in.bitmap,
+        min: in.min,
+        max: in.max - 1
+    })
+}

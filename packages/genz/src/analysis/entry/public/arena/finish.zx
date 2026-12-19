@@ -2,52 +2,66 @@ import integers from "std:integer"
 import { requireAllocation } from "memory"
 
 import { call, identifier, result } from "@/ast/context"
-import { functionValue as functionDeclaration } from "@/ast/declarations"
+import { appendFunction } from "@/ast/declarations"
 
 import { execute_name } from "../const"
 
-import type { State as Input, Output } from "./model"
+import type { Prepared as Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    const state = in.state
+
     const callee = identifier({
-        state: in.context,
-        name: in.source.name
+        state: state.context,
+        name: state.source.name
     })
 
     const value = call({
         state: callee.state,
         callee: callee.id,
-        arguments: in.arguments,
+        arguments: state.arguments,
         fallible: false
     })
+
+    const body_start =
+        state.source.bases.statement_base +
+        integers.narrow(value.state.statements.tags.length)
 
     const context = result({
         state: value.state,
         value: value.id
     })
 
-    const declaration = functionDeclaration({
-        base: in.source.declaration_base,
-        name: execute_name.bytes,
-        parameters_start: in.source.bases.field_base,
-        parameters_count: integers.narrow(in.parameters.name.length),
-        return_type: in.source.return_type,
-        body_start: in.source.bases.statement_base,
-        body_count: integers.narrow(context.statements.tags.length),
-        exported: true,
-        abi_export: false,
-        inlined: false,
-        calling_convention: null
+    const declaration = appendFunction({
+        table: in.declarations,
+        value: {
+            base:
+                state.source.declaration_base +
+                integers.narrow(in.declarations.tags.length),
+            name: execute_name.bytes,
+            parameters_start: state.source.bases.field_base,
+            parameters_count: integers.narrow(state.source.parameters.name.length),
+            return_type: state.source.return_type,
+            body_start,
+            body_count: 1,
+            exported: true,
+            abi_export: false,
+            inlined: false,
+            calling_convention: null
+        }
     })
 
-    requireAllocation(context.valid && declaration.valid)
+    const valid = in.valid && context.valid && declaration.valid
+
+    requireAllocation(valid)
 
     return {
         expressions: context.expressions,
         forms: context.forms,
-        parameters: in.parameters,
+        extra: state.extra,
+        parameters: state.parameters,
         statements: context.statements,
         declarations: declaration.table,
-        valid: context.valid && declaration.valid
+        valid
     }
 }

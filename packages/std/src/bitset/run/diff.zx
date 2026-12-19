@@ -1,0 +1,96 @@
+import { Container } from "../model"
+import normalizeRun from "./normalize"
+
+import type { Run, RunPair } from "../model"
+
+export type Input = RunPair
+
+export type Output = Container
+
+export default function runDiff(in: Input): Output {
+    const a = in.a
+    const b = in.b
+
+    if (a.isEmpty) {
+        return Container.Run([])
+    }
+
+    if (b.isEmpty) {
+        return normalizeRun(a)
+    }
+
+    const init_out: Run[] = Array.withCapacity(a.length + b.length)
+
+    const out = loop({ ai: 0, bi: 0, out: init_out }, {
+        while: s => s.ai < a.length,
+        next: s => {
+            const ar = a[s.ai]
+            const as32: u32 = ar.start
+            const ae32: u32 = as32 + ar.length
+
+            const bi0 = loop({ bi: s.bi }, {
+                while: w => w.bi < b.length && end32Of(b[w.bi]) < as32,
+                next: w => {
+                    w.bi += 1
+                },
+                return: w => w.bi
+            })
+
+            const inner = loop({
+                bi: bi0,
+                cur_start: as32,
+                out: s.out,
+                done: false
+            }, {
+                while: w => !w.done && w.bi < b.length,
+                next: w => {
+                    const br = b[w.bi]
+                    const bs32: u32 = br.start
+
+                    if (bs32 > ae32) {
+                        w.done = true
+                    } else {
+                        const be32: u32 = bs32 + br.length
+
+                        if (bs32 > w.cur_start) {
+                            w.out = w.out.appendAssumeCapacity({
+                                start: w.cur_start.tryU16.orZero,
+                                length: (bs32 - w.cur_start - 1).tryU16.orZero
+                            })
+                        }
+
+                        if (be32 >= ae32) {
+                            w.cur_start = ae32 + 1
+                            w.done = true
+                        } else {
+                            w.cur_start = be32 + 1
+                            w.bi += 1
+                        }
+                    }
+                }
+            })
+
+            s.bi = inner.bi
+
+            if (inner.cur_start <= ae32) {
+                s.out = inner.out.appendAssumeCapacity({
+                    start: inner.cur_start.tryU16.orZero,
+                    length: (ae32 - inner.cur_start).tryU16.orZero
+                })
+            } else {
+                s.out = inner.out
+            }
+
+            s.ai += 1
+        },
+        return: s => s.out
+    })
+
+    return normalizeRun(out)
+}
+
+function end32Of(r: Run): u32 {
+    const s32: u32 = r.start
+
+    return s32 + r.length
+}

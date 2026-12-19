@@ -1,0 +1,114 @@
+import { clearRange } from "../bitmap"
+import { array_max_cardinality, run_max_count } from "../const"
+import { Container } from "../model"
+import { runCardinality, runRemoveRange, runToArray, runToBitmap } from "../run"
+import normalizeContainer from "./normalize"
+
+import type { Run } from "../model"
+
+export type Input = {
+    container: Container,
+    start: u16,
+    end: u16
+}
+
+export type Output = Container?
+
+export default function containerRemoveRange(in: Input): Output {
+    if (in.start > in.end) {
+        return normalizeContainer(in.container)
+    }
+
+    return match in.container {
+        Container.Array(items) => removeRangeArray(items, in.start, in.end),
+        Container.Bitmap(bmp) =>
+            normalizeContainer(Container.Bitmap(clearRange({
+                words: bmp.words,
+                start: in.start,
+                end: in.end
+            }))),
+        Container.Run(runs) => removeRangeRun(runs, in.start, in.end)
+    }
+}
+
+function removeRangeArray(items: u16[], start: u16, end: u16): Container? {
+    const lo = lowerBoundU16(items, start)
+    const hi = upperBoundU16(items, end)
+
+    if (lo == hi) {
+        return items.isEmpty ? null : Container.Array(items)
+    }
+
+    const new_len = items.length - (hi - lo)
+
+    if (new_len.isZero) {
+        return null
+    }
+
+    const base: u16[] = Array.withCapacity(new_len)
+
+    const with_head = match {
+        lo.isNotZero => base.appendSliceAssumeCapacity(items.slice(0, lo)),
+        _ => base
+    }
+
+    const res = match {
+        hi < items.length =>
+            with_head.appendSliceAssumeCapacity(items.slice(hi, items.length)),
+        _ => with_head
+    }
+
+    return Container.Array(res)
+}
+
+function removeRangeRun(runs: Run[], start: u16, end: u16): Container? {
+    const next_runs = runRemoveRange({ runs, start, end })
+
+    if (next_runs.isEmpty) {
+        return null
+    }
+
+    if (next_runs.length <= run_max_count) {
+        return Container.Run(next_runs)
+    }
+
+    const card = runCardinality(next_runs)
+
+    if (card <= array_max_cardinality) {
+        return Container.Array(runToArray(next_runs))
+    }
+
+    return Container.Bitmap(runToBitmap(next_runs))
+}
+
+function lowerBoundU16(items: u16[], target: u16): u64 {
+    return loop({ lo: 0, hi: items.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (items[mid] < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}
+
+function upperBoundU16(items: u16[], target: u16): u64 {
+    return loop({ lo: 0, hi: items.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (items[mid] <= target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

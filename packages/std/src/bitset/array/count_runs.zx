@@ -1,0 +1,27 @@
+export type Input = u16[]
+
+export type Output = u32
+
+export default function arrayCountRuns(in: Input): Output {
+    if (in.isEmpty) {
+        return 0
+    }
+
+    const one64: u64 = 1
+    const first: u64 = in[0]
+
+    return loop({ i: 1, runs: one64, prev: first }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const v: u64 = in[s.i]
+
+            if (v != s.prev + 1) {
+                s.runs += 1
+            }
+
+            s.prev = v
+            s.i += 1
+        },
+        return: s => s.runs.tryU32.orZero
+    })
+}

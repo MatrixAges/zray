@@ -16,16 +16,14 @@
         }}
     />
 
+    <Call fn="publish" />
+
     <Call
         fn="../state/view_model.publishExpressions"
         in={[
             $in.writer,
             {
-                expression: {
-                    source: $ctx.build.expressions,
-                    forms: $ctx.build.forms,
-                    ownership: Entry.AstPayloadOwnership.BorrowingText
-                }
+                expression: $ctx.publish
             }
         ]}
     />
@@ -50,7 +48,7 @@
             {
                 statement: {
                     source: $ctx.build.statements,
-                    ownership: Entry.AstPayloadOwnership.Borrowed
+                    ownership: Entry.AstPayloadOwnership.BorrowingText
                 }
             }
         ]}

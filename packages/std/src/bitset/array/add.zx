@@ -1,0 +1,42 @@
+import { array_max_cardinality } from "../const"
+import lowerBound from "./lower_bound"
+import toBitmap from "./to_bitmap"
+
+import type { Container } from "../model"
+
+export type Input = {
+    items: u16[],
+    value: u16
+}
+
+export type Output = Container
+
+export default function arrayAdd(in: Input): Output {
+    const idx = lowerBound({ items: in.items, target: in.value })
+
+    if (idx < in.items.length && in.items[idx] == in.value) {
+        return Container.Array(in.items)
+    }
+
+    if (in.items.length < array_max_cardinality) {
+        const out: u16[] = Array.withCapacity(in.items.length + 1)
+        const prefix = out.appendSliceAssumeCapacity(in.items.slice(0, idx))
+        const with_val = prefix.appendAssumeCapacity(in.value)
+
+        const res =
+            with_val.appendSliceAssumeCapacity(in.items.slice(idx, in.items.length))
+
+        return Container.Array(res)
+    }
+
+    const bmp = toBitmap(in.items)
+    const val64: u64 = in.value
+    const w = val64 >> 6
+    const one: u64 = 1
+    const mask = one << (val64 & 63)
+    const old = bmp.words[w]
+    const updated = bmp.words.with(w, old | mask)
+    const added: u32 = (old & mask).isZero ? 1 : 0
+
+    return Container.Bitmap({ words: updated, card: bmp.card + added })
+}

@@ -1,0 +1,14 @@
+import { bitmap_words } from "../const"
+import { Container } from "../model"
+
+export type Input = Container
+
+export type Output = u64
+
+export default function containerBytes(in: Input): Output {
+    return match in {
+        Container.Array(items) => 2 + items.length * 2,
+        Container.Bitmap(_) => bitmap_words * 8,
+        Container.Run(runs) => 2 + runs.length * 4
+    }
+}

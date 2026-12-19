@@ -1,0 +1,122 @@
+import { arrayIntersect } from "../array"
+import { bitmapAnd, contains as bitmapContains } from "../bitmap"
+import { Container } from "../model"
+import { runIntersect } from "../run"
+import containerCardinality from "./cardinality"
+import bitmapIntersectRun from "./intersect_bitmap_run"
+import isFullRun from "./is_full_run"
+import normalizeContainer from "./normalize"
+import wrapArray from "./wrap_array"
+
+import type { BitmapData, ContainerPair, Run } from "../model"
+
+export type Input = ContainerPair
+
+export type Output = Container?
+
+export default function containerIntersect(in: Input): Output {
+    return match in.a {
+        Container.Array(aa) => match {
+            aa.isEmpty => null,
+            _ => match in.b {
+                Container.Array(ba) => wrapArray(arrayIntersect({ a: aa, b: ba })),
+                Container.Bitmap(bb) => match {
+                    bb.card.isZero => null,
+                    _ => arrayIntersectBitmap(aa, bb)
+                },
+                Container.Run(br) => match {
+                    br.isEmpty => null,
+                    isFullRun(in.b) => in.a,
+                    _ => arrayIntersectRun(aa, br)
+                }
+            }
+        },
+        Container.Bitmap(ab) => match {
+            ab.card.isZero => null,
+            _ => match in.b {
+                Container.Array(ba) => ba.isEmpty ? null : arrayIntersectBitmap(ba, ab),
+                Container.Bitmap(bb) => match {
+                    bb.card.isZero => null,
+                    _ => normalizeContainer(Container.Bitmap(bitmapAnd({
+                        a: ab.words,
+                        b: bb.words
+                    })))
+                },
+                Container.Run(br) => match {
+                    br.isEmpty => null,
+                    isFullRun(in.b) => in.a,
+                    _ => bitmapIntersectRun({ bmp: ab, runs: br })
+                }
+            }
+        },
+        Container.Run(ar) => match {
+            ar.isEmpty => null,
+            isFullRun(in.a) => containerCardinality(in.b).isZero ? null : in.b,
+            _ => match in.b {
+                Container.Array(ba) => match {
+                    ba.isEmpty => null,
+                    _ => arrayIntersectRun(ba, ar)
+                },
+                Container.Bitmap(bb) => match {
+                    bb.card.isZero => null,
+                    _ => bitmapIntersectRun({ bmp: bb, runs: ar })
+                },
+                Container.Run(br) => match {
+                    br.isEmpty => null,
+                    isFullRun(in.b) => in.a,
+                    _ => normalizeContainer(runIntersect({
+                        a: ar,
+                        b: br
+                    }))
+                }
+            }
+        }
+    }
+}
+
+function arrayIntersectBitmap(arr: u16[], bmp: BitmapData): Container? {
+    const init_out: u16[] = Array.withCapacity(arr.length)
+
+    const out = loop({ i: 0, out: init_out }, {
+        while: s => s.i < arr.length,
+        next: s => {
+            const v = arr[s.i]
+
+            if (bitmapContains({ words: bmp.words, bit: v })) {
+                s.out = s.out.appendAssumeCapacity(v)
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return wrapArray(out)
+}
+
+function arrayIntersectRun(arr: u16[], runs: Run[]): Container? {
+    const init_out: u16[] = Array.withCapacity(arr.length)
+
+    const out = loop({ ai: 0, ri: 0, out: init_out }, {
+        while: s => s.ai < arr.length && s.ri < runs.length,
+        next: s => {
+            const v = arr[s.ai]
+            const v32: u32 = v
+            const r = runs[s.ri]
+            const rs32: u32 = r.start
+            const re32: u32 = rs32 + r.length
+
+            if (v32 < rs32) {
+                s.ai += 1
+            } else if (v32 <= re32) {
+                s.out = s.out.appendAssumeCapacity(v)
+                s.ai += 1
+            } else {
+                s.ri += 1
+            }
+        },
+        return: s => s.out
+    })
+
+    return wrapArray(out)
+}

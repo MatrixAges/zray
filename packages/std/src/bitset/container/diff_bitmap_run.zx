@@ -1,0 +1,74 @@
+import { bitmapDiff, bitmapPopCount } from "../bitmap"
+import { Container } from "../model"
+import { runToBitmap } from "../run"
+import cloneWords from "./clone_words"
+import normalizeContainer from "./normalize"
+
+import type { BitmapData, Run } from "../model"
+
+export type Input = {
+    bmp: BitmapData,
+    runs: Run[],
+    bmp_first: bool
+}
+
+export type Output = Container?
+
+export default function diffBitmapRunPair(in: Input): Output {
+    if (in.bmp_first) {
+        return bitmapDiffRun(in.bmp, in.runs)
+    }
+
+    const run_bmp = runToBitmap(in.runs)
+
+    return normalizeContainer(Container.Bitmap(bitmapDiff({
+        a: run_bmp.words,
+        b: in.bmp.words
+    })))
+}
+
+function bitmapDiffRun(bmp: BitmapData, runs: Run[]): Container? {
+    const words = loop({ ri: 0, words: cloneWords(bmp.words) }, {
+        while: s => s.ri < runs.length,
+        next: s => {
+            const r = runs[s.ri]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            s.words = clearRunWords(s.words, s32, e32)
+            s.ri += 1
+        },
+        return: s => s.words
+    })
+
+    return normalizeContainer(Container.Bitmap({
+        words,
+        card: bitmapPopCount(words)
+    }))
+}
+
+function clearRunWords(words: u64[], s32: u32, e32: u32): u64[] {
+    const zero64: u64 = 0
+    const all_ones = ~zero64
+    const w0: u64 = s32 >> 6
+    const w1: u64 = e32 >> 6
+    const first_mask: u64 = all_ones << (s32 & 63)
+    const last_mask: u64 = all_ones >> (63 - (e32 & 63))
+
+    if (w0 == w1) {
+        return words.with(w0, words[w0] & ~(first_mask & last_mask))
+    }
+
+    const head = words.with(w0, words[w0] & ~first_mask)
+
+    const mid = loop({ wi: w0 + 1, words: head }, {
+        while: s => s.wi < w1,
+        next: s => {
+            s.words = s.words.with(s.wi, zero64)
+            s.wi += 1
+        },
+        return: s => s.words
+    })
+
+    return mid.with(w1, mid[w1] & ~last_mask)
+}

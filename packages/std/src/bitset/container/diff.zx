@@ -1,0 +1,101 @@
+import { arrayDiff } from "../array"
+import { bitmapDiff, contains as bitmapContains } from "../bitmap"
+import { Container } from "../model"
+import { runDiff } from "../run"
+import containerCardinality from "./cardinality"
+import cloneWords from "./clone_words"
+import diffArrayRunPair from "./diff_array_run"
+import diffBitmapRunPair from "./diff_bitmap_run"
+import isFullRun from "./is_full_run"
+import normalizeContainer from "./normalize"
+import wrapArray from "./wrap_array"
+
+import type { BitmapData, ContainerPair } from "../model"
+
+export type Input = ContainerPair
+
+export type Output = Container?
+
+export default function containerDiff(in: Input): Output {
+    if (containerCardinality(in.a).isZero || isFullRun(in.b)) {
+        return null
+    }
+
+    if (containerCardinality(in.b).isZero) {
+        return in.a
+    }
+
+    return match in.a {
+        Container.Array(aa) => match in.b {
+            Container.Array(ba) => wrapArray(arrayDiff({ a: aa, b: ba })),
+            Container.Bitmap(bb) => arrayDiffBitmap(aa, bb),
+            Container.Run(br) =>
+                diffArrayRunPair({ arr: aa, runs: br, arr_first: true })
+        },
+        Container.Bitmap(ab) => match in.b {
+            Container.Array(ba) => bitmapDiffArray(ab, ba),
+            Container.Bitmap(bb) =>
+                normalizeContainer(Container.Bitmap(bitmapDiff({
+                    a: ab.words,
+                    b: bb.words
+                }))),
+            Container.Run(br) =>
+                diffBitmapRunPair({ bmp: ab, runs: br, bmp_first: true })
+        },
+        Container.Run(ar) => match in.b {
+            Container.Array(ba) =>
+                diffArrayRunPair({ arr: ba, runs: ar, arr_first: false }),
+            Container.Bitmap(bb) =>
+                diffBitmapRunPair({ bmp: bb, runs: ar, bmp_first: false }),
+            Container.Run(br) => normalizeContainer(runDiff({ a: ar, b: br }))
+        }
+    }
+}
+
+function arrayDiffBitmap(arr: u16[], bmp: BitmapData): Container? {
+    const init_out: u16[] = Array.withCapacity(arr.length)
+
+    const out = loop({ i: 0, out: init_out }, {
+        while: s => s.i < arr.length,
+        next: s => {
+            const v = arr[s.i]
+
+            if (!bitmapContains({ words: bmp.words, bit: v })) {
+                s.out = s.out.appendAssumeCapacity(v)
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return wrapArray(out)
+}
+
+function bitmapDiffArray(bmp: BitmapData, arr: u16[]): Container? {
+    const one64: u64 = 1
+
+    const res = loop({ i: 0, words: cloneWords(bmp.words), card: bmp.card }, {
+        while: s => s.i < arr.length,
+        next: s => {
+            const v64: u64 = arr[s.i]
+            const w = v64 >> 6
+            const mask = one64 << (v64 & 63)
+            const old = s.words[w]
+
+            if ((old & mask).isNotZero) {
+                s.words = s.words.with(w, old & ~mask)
+                s.card -= 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    return normalizeContainer(Container.Bitmap(
+        {
+            words: res.words,
+            card: res.card
+        }
+    ))
+}

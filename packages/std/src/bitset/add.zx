@@ -1,0 +1,119 @@
+import { arrayAdd, arrayContains } from "./array"
+import { contains as bitmapContains, setRange } from "./bitmap"
+import { bitmap_words, max_u16 } from "./const"
+import { containerAddRange } from "./container"
+import { Container } from "./model"
+import { runContains } from "./run"
+
+import type { BitmapData, Entry, RoaringBitmap, Run, ValueInput } from "./model"
+
+export type Input = ValueInput
+
+export type Output = RoaringBitmap
+
+export default function add(in: Input): Output {
+    const key: u16 = (in.value >> 16).tryU16.orZero
+    const lo: u16 = (in.value & max_u16).tryU16.orZero
+    const entries = in.bitmap.entries
+    const idx = lowerBoundKey(entries, key)
+
+    if (idx < entries.length && entries[idx].key == key) {
+        const updated = addToContainer(entries[idx].container, lo)
+
+        if (updated.isNull) {
+            return in.bitmap
+        }
+
+        return { entries: entries.with(idx, { key, container: updated }) }
+    }
+
+    return insertNewEntry(in.bitmap, key, lo)
+}
+
+function addToContainer(container: Container, lo: u16): Container? {
+    return match container {
+        Container.Array(items) => addToArray(items, lo),
+        Container.Bitmap(bmp) => addToBitmap(copy(bmp), lo),
+        Container.Run(runs) => addToRun(container, runs, lo)
+    }
+}
+
+function addToArray(items: u16[], lo: u16): Container? {
+    if (arrayContains({ items, value: lo })) {
+        return null
+    }
+
+    return arrayAdd({ items, value: lo })
+}
+
+function addToBitmap(bmp: BitmapData, lo: u16): Container? {
+    if (bmp.words.length < bitmap_words) {
+        return Container.Bitmap(setRange(
+            {
+                words: bmp.words,
+                start: lo,
+                end: lo
+            }
+        ))
+    }
+
+    if (bitmapContains({ words: bmp.words, bit: lo })) {
+        return null
+    }
+
+    const lo64: u64 = lo
+    const w = lo64 >> 6
+    const one64: u64 = 1
+    const mask = one64 << (lo64 & 63)
+    const updated = bmp.words.with(w, bmp.words[w] | mask)
+
+    return Container.Bitmap({ words: updated, card: bmp.card + 1 })
+}
+
+function addToRun(container: Container, runs: Run[], lo: u16): Container? {
+    if (runContains({ runs, value: lo })) {
+        return null
+    }
+
+    return containerAddRange({ container, start: lo, end: lo })
+}
+
+function insertNewEntry(bitmap: RoaringBitmap, key: u16, lo: u16): RoaringBitmap {
+    const entries = bitmap.entries
+    const idx = lowerBoundKey(entries, key)
+    const base: Entry[] = Array.withCapacity(entries.length + 1)
+
+    const with_head = match {
+        idx.isNotZero => base.appendSliceAssumeCapacity(entries.slice(0, idx)),
+        _ => base
+    }
+
+    const with_mid = with_head.appendAssumeCapacity({
+        key,
+        container: Container.Array([lo])
+    })
+
+    const out = match {
+        idx < entries.length =>
+            with_mid.appendSliceAssumeCapacity(entries.slice(idx, entries.length)),
+        _ => with_mid
+    }
+
+    return { entries: out }
+}
+
+function lowerBoundKey(entries: Entry[], target: u16): u64 {
+    return loop({ lo: 0, hi: entries.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (entries[mid].key < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

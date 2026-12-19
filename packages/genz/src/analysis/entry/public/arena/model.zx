@@ -19,16 +19,42 @@ export type Arena = {
     inner: Input.Pick("name", "parameters", "return_type")
 }
 
+export type Extra = {
+    mutable_slice: u32[],
+    many_pointer: u32[],
+    optional_type: u32[]
+}
+
 export type State = {
     source: Input,
     context: Context,
+    extra: Extra,
     parameters: Fields,
-    arguments: u32[]
+    arguments: u32[],
+    arena_ptr: u32
+}
+
+export type Prepared = {
+    state: State,
+    declarations: Functions,
+    valid: bool
+}
+
+export type Forwarder = {
+    prepared: Prepared,
+    cast_ctx: u32,
+    fn_name: u8[],
+    param_names: u8[][],
+    param_types: u32[],
+    return_type: u32,
+    value: u32,
+    is_void: bool
 }
 
 export type Output = {
     expressions: Expressions,
     forms: Forms,
+    extra: Extra,
     parameters: Fields,
     statements: Statements,
     declarations: Functions,

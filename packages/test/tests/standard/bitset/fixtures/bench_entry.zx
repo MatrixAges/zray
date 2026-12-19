@@ -1,0 +1,59 @@
+import bitset from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = {
+    op: u8,
+    a: RoaringBitmap,
+    b: RoaringBitmap,
+    values: u32[],
+    range_min: u32,
+    range_max: u32
+}
+
+export enum Output {
+    Bitmap(RoaringBitmap),
+    Card(u64),
+    Array(u32[])
+}
+
+export default function (in: Input): Output {
+    if (in.op.isZero) {
+        return Output.Bitmap(bitset.unionOf({ a: in.a, b: in.b }))
+    }
+
+    if (in.op == 1) {
+        return Output.Bitmap(bitset.intersectOf({ a: in.a, b: in.b }))
+    }
+
+    if (in.op == 2) {
+        return Output.Card(bitset.andCardinality({ a: in.a, b: in.b }))
+    }
+
+    if (in.op == 3) {
+        return Output.Bitmap(bitset.addMany({
+            bitmap: in.a,
+            values: in.values
+        }))
+    }
+
+    if (in.op == 4) {
+        return Output.Bitmap(
+            bitset.addRange({
+                bitmap: in.a,
+                min: in.range_min,
+                max: in.range_max
+            })
+        )
+    }
+
+    if (in.op == 5) {
+        return Output.Bitmap(bitset.runOptimize(in.a))
+    }
+
+    if (in.op == 6) {
+        return Output.Array(bitset.toArray(in.a))
+    }
+
+    throw error.InvalidBenchOperation
+}

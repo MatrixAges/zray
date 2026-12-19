@@ -1,0 +1,58 @@
+import { arrayCountRuns, arrayToRuns } from "../array"
+import { countRuns, toRuns as bitmapToRuns } from "../bitmap"
+import { array_max_cardinality, bitmap_words } from "../const"
+import { Container } from "../model"
+import { runCardinality, runToArray, runToBitmap } from "../run"
+
+import type { BitmapData, Run } from "../model"
+
+export type Input = Container
+
+export type Output = Container
+
+export default function containerOptimize(in: Input): Output {
+    return match in {
+        Container.Array(items) => optimizeArray(in, items),
+        Container.Bitmap(bmp) => optimizeBitmap(in, bmp),
+        Container.Run(runs) => optimizeRun(in, runs)
+    }
+}
+
+function optimizeArray(c: Container, items: u16[]): Container {
+    const nr = arrayCountRuns(items)
+    const run_bytes = 2 + nr * 4
+    const arr_bytes = 2 + items.length * 2
+
+    if (run_bytes < arr_bytes) {
+        return Container.Run(arrayToRuns(items))
+    }
+
+    return c
+}
+
+function optimizeBitmap(c: Container, bmp: BitmapData): Container {
+    const nr = countRuns(bmp.words)
+    const run_bytes = 2 + nr * 4
+
+    if (run_bytes < bitmap_words * 8) {
+        return Container.Run(bitmapToRuns(bmp.words))
+    }
+
+    return c
+}
+
+function optimizeRun(c: Container, runs: Run[]): Container {
+    const card: u64 = runCardinality(runs)
+    const run_bytes: u64 = 2 + runs.length * 4
+    const alt_bytes: u64 = card <= array_max_cardinality ? 2 + card * 2 : bitmap_words * 8
+
+    if (run_bytes < alt_bytes) {
+        return c
+    }
+
+    if (card <= array_max_cardinality) {
+        return Container.Array(runToArray(runs))
+    }
+
+    return Container.Bitmap(runToBitmap(runs))
+}

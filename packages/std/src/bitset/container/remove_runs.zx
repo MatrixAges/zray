@@ -1,0 +1,26 @@
+import { array_max_cardinality } from "../const"
+import { Container } from "../model"
+import { runCardinality, runToArray, runToBitmap } from "../run"
+
+import type { Run } from "../model"
+
+export type Input = Container
+
+export type Output = Container
+
+export default function containerRemoveRuns(in: Input): Output {
+    return match in {
+        Container.Run(runs) => runsToNonRun(runs),
+        _ => in
+    }
+}
+
+function runsToNonRun(runs: Run[]): Container {
+    const card = runCardinality(runs)
+
+    if (card <= array_max_cardinality) {
+        return Container.Array(runToArray(runs))
+    }
+
+    return Container.Bitmap(runToBitmap(runs))
+}

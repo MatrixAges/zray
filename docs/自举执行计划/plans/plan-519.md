@@ -1,0 +1,25 @@
+# Plan 519: `ST-9b` 3-Container `CRoaring` Integration in `packages/simd` & Pure RX/ZX `std:bitset`
+
+- **Goal**: Upgrade `packages/simd/src/bitset.zig` (`SimdBitSet` / `BitSet`) to the full 3-container `CRoaring` engine (`Array` / `Bitmap` / `Run`) from `ST-9a`, implement pure RX/ZX `std:bitset` under `packages/std/src/bitset/` (backed by `std:simd` `loadVec4U64` / `loadVec2U64` / `popCountU64x4`), integrate compiler dataflow/liveness & interference-graph RX pipeline tests + differential fuzz + isolated `bench-st9-roaring`, achieve `>= 94.0%` (`<= 6%` tolerance) vs same-machine `zsimd.roaring.RoaringBitmap`, and check `[x] ST-9` in `docs/todos_self_hosted.md`.
+- **Pinned `stage0`**: `.zig-cache/verification-tmp/w500-stage3/bin/zxc-bootstrap` (`a48057c2c10cbfbeec18bb8977d5b27365b2acc18b9ef7e82f2a10fd`).
+
+## Track & Verification Checklist
+
+- [x] **Wave A1 (`packages/simd/src/{bitset,root}.zig`, `packages/simd/tests/{bitset_test,bench}.zig`) — `packages/simd` 3-Container Upgrade**:
+    - [x] Upgrade `BitSet(force_scalar)` / `SimdBitSet` and `Words(force_scalar)` in `packages/simd/src/bitset.zig` with `.run` container, fused NEON/AVX2 byte-`@popCount`, vectorized `countRuns`, galloping/`Vec8u16` `Array ∩ Array`, and complete 3×3 matrix while preserving all existing callers (`DenseBitSet`, `SimdBitSet`).
+    - [x] Expand `packages/simd/tests/bitset_test.zig` with 3×3 matrix, boundary transitions, `runOptimize`/`removeRunCompression`, and SIMD-vs-scalar differential fuzzing; keep `packages/simd/tests/bench.zig` clean.
+- [x] **Wave A2 (`packages/std/interfaces/simd.d.zx`, `packages/std/src/simd.zig`, `packages/std/modules.json`, `packages/std/src/bitset/{const,model,bitmap/**,array/**}`) — `std:simd` & `std:bitset` Bitmap/Array**:
+    - [x] Add `loadVec2U64`, `loadVec4U64`, and `popCountU64x4` to `simd.d.zx` / `simd.zig` + loop-invariant bounds guard in `loadVec8U16`.
+    - [x] Register `"std:bitset"` in `packages/std/modules.json` and implement `const.zx`, `model.zx`, `bitmap/*.zx`, and `array/*.zx` cleanly.
+- [x] **Wave A3 (`packages/std/src/bitset/{run/**,container/**}`) — `std:bitset` Run & 3×3 Container Engine**:
+    - [x] Implement `run/*.zx` (`contains`, `cardinality`, `add_range`, `remove_range`, `union`, `intersect`, `diff`, `xor`, `and_card`, `to_array`, `to_bitmap`, `rank`, `select`, `index`) and `container/*.zx` (`union`, `intersect`, `diff`, `xor`, `and_card`, `or_card`, `equals`, `optimize`, `remove_runs`, `cardinality`, `contains`, `rank`, `select`, `to_array`, `add_range`, `remove_range`, `bytes`, `index`).
+- [x] **Wave B1 (`packages/std/src/bitset/*.zx` Top-Level Public API)**:
+    - [x] Implement all 22 top-level `RoaringBitmap` public functions (`add`..`container_kind`) + `index.zx` barrel.
+- [x] **Wave B2 (`packages/test/build/standard_bitset.zig`, `packages/test/build.zig`, `packages/test/tests/standard/bitset/**`) — Differential Tests, RX Dataflow & Isolated Benchmark**:
+    - [x] Implement `compile.zig`, `fixtures/{run.zx,dataflow_rx.rx,build_cfg.zx,liveness_pass.zx,optimize_sets.zx,interference.zx,bench_entry.zx}`, `app_e2e/`, `execution_test.zig`, `rx_execution_test.zig`, and `bench.zig`, wired via `packages/test/build/standard_bitset.zig` and `packages/test/build.zig`.
+- [x] **Serial Verification, Isolated Benchmark, First-Principles Tuning & Closure**:
+    - [x] First-principles genz upgrade (`packages/genz/src/analysis/entry/public/arena/`): emit 64-byte cache-line-aligned `ArenaAllocator` vtable wrapper (`>= 1024B` allocations) in `pub fn execute(arena, ...)` using structured `genz` AST (zero `RawCode`), eliminating Zig 24-byte `ArenaAllocator.Node` cache-line splits across all zray modules (`roaring_dense_or` 37.48 → **42.54 GB/s** `101.35%`, `roaring_dense_and` 36.85 → **41.78 GB/s** `106.28%`).
+    - [x] Pass `packages/simd` `Debug` & `ReleaseFast` unit tests (re-verified after final formatting edits).
+    - [x] Pass `zxc lint --semantic --check-ownership --max-lines 360 --warn-loop-copy --warn-shortcuts --warn-redundant-widen packages/std/src/bitset/index.zx`, `test-standard-bitset` (`standard-bitset`, `standard-bitset-rx`, `test-standard-bitset-app`), `test-simd-vectors`, `test-arena`, `test-standard-csv`, `test-standard-json`, and `packages/compiler` `zig build test` (`ReleaseSafe`).
+    - [x] Pass isolated `bench-st9-roaring` (`ReleaseFast -Dcpu=native`) with `ALL_PARITY_PASS=true` (`MIN_PARITY_RATIO=0.9650`): `zray_roaring` 7/7 `101.35%–189.03%` (`dense_or 42.542 GB/s 1.0135`, `dense_and 41.779 GB/s 1.0628`, `sparse_and 63.161 GB/s 1.0738`, `sparse_or 130.165 GB/s 1.8903`, `runs_or 728.684 GB/s 1.2902`, `runs_and 516.975 GB/s 1.0257`, `and_card 83.477 GB/s 1.0147`); `simd_roaring` 7/7 `96.50%–105.91%`.
+    - [x] Rebuild `packages/cli` (`ReleaseSafe`), pass `format --check`, `format.mjs --check`, `format:zray:check`, `test:rules` (55/55), `check_repo_rules.py`, and `audit_wave.py --diagnosis-gate --check-serve`; tick `[x] ST-9` in `docs/todos_self_hosted.md`, update `plan-519.md`, write `wave-519.md`, update `HANDOFF.md`, commit & push.

@@ -1,0 +1,123 @@
+import type { Run } from "../model"
+
+export type Input = {
+    runs: Run[],
+    start: u16,
+    end: u16
+}
+
+export type Output = Run[]
+
+export default function runRemoveRange(in: Input): Output {
+    const s32: u32 = in.start
+    const e32: u32 = in.end
+
+    if (s32 > e32 || in.runs.isEmpty) {
+        return in.runs
+    }
+
+    const lo = findLo(in.runs, s32)
+    const hi = findHi(in.runs, lo, e32)
+
+    if (lo == hi) {
+        return in.runs
+    }
+
+    const base: Run[] = Array.withCapacity(in.runs.length + 1)
+
+    const head = match {
+        lo.isNotZero => base.appendSliceAssumeCapacity(in.runs.slice(0, lo)),
+        _ => base
+    }
+
+    const first_r = in.runs[lo]
+    const first_s32: u32 = first_r.start
+    const first_e32 = end32Of(first_r)
+    const last_r = in.runs[hi - 1]
+    const last_e32 = end32Of(last_r)
+    const split_single = lo + 1 == hi && first_s32 < s32 && first_e32 > e32
+
+    const body = match {
+        split_single => appendSplit(head, first_r, { s32, e32 }),
+        _ => appendTrimmed({ out: head, first_r, last_e32 }, { s32, e32 })
+    }
+
+    if (hi < in.runs.length) {
+        return body.appendSliceAssumeCapacity(in.runs.slice(hi, in.runs.length))
+    }
+
+    return body
+}
+
+function appendSplit(
+    out: Run[],
+    r: Run,
+    span: { s32: u32, e32: u32 }
+): Run[] {
+    const fs32: u32 = r.start
+    const fe32 = fs32 + r.length
+    const left: Run = { start: r.start, length: (span.s32 - fs32 - 1).tryU16.orZero }
+
+    const right: Run = {
+        start: (span.e32 + 1).tryU16.orZero,
+        length: (fe32 - span.e32 - 1).tryU16.orZero
+    }
+
+    return out.appendAssumeCapacity(left).appendAssumeCapacity(right)
+}
+
+function appendTrimmed(
+    acc: { out: Run[], first_r: Run, last_e32: u32 },
+    span: { s32: u32, e32: u32 }
+): Run[] {
+    const fs32: u32 = acc.first_r.start
+
+    const with_left = match {
+        fs32 < span.s32 => acc.out.appendAssumeCapacity({
+            start: acc.first_r.start,
+            length: (span.s32 - fs32 - 1).tryU16.orZero
+        }),
+        _ => acc.out
+    }
+
+    if (acc.last_e32 > span.e32) {
+        return with_left.appendAssumeCapacity({
+            start: (span.e32 + 1).tryU16.orZero,
+            length: (acc.last_e32 - span.e32 - 1).tryU16.orZero
+        })
+    }
+
+    return with_left
+}
+
+function end32Of(r: Run): u32 {
+    const s32: u32 = r.start
+
+    return s32 + r.length
+}
+
+function findLo(runs: Run[], s32: u32): u64 {
+    return loop({ lo: 0 }, {
+        while: s => s.lo < runs.length && end32Of(runs[s.lo]) < s32,
+        next: s => {
+            s.lo += 1
+        },
+        return: s => s.lo
+    })
+}
+
+function findHi(runs: Run[], start_idx: u64, e32: u32): u64 {
+    return loop({ hi: start_idx, done: false }, {
+        while: s => !s.done && s.hi < runs.length,
+        next: s => {
+            const rs32: u32 = runs[s.hi].start
+
+            if (rs32 <= e32) {
+                s.hi += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.hi
+    })
+}

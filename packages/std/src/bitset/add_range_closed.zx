@@ -1,0 +1,104 @@
+import { fromRange as bitmapFromRange } from "./bitmap"
+import { array_max_cardinality, max_u16 } from "./const"
+import { containerAddRange } from "./container"
+import { Container } from "./model"
+
+import type { Entry, RangeInput, RoaringBitmap } from "./model"
+
+export type Input = RangeInput
+
+export type Output = RoaringBitmap
+
+export default function addRangeClosed(in: Input): Output {
+    if (in.min > in.max) {
+        return in.bitmap
+    }
+
+    const old = in.bitmap.entries
+    const key_lo: u64 = in.min >> 16
+    const key_hi: u64 = in.max >> 16
+    const low_min: u16 = (in.min & max_u16).tryU16.orZero
+    const low_max: u16 = (in.max & max_u16).tryU16.orZero
+    const max16: u16 = max_u16.tryU16.orZero
+    const start_idx = lowerBoundKey(old, key_lo.tryU16.orZero)
+    const span = key_hi - key_lo + 1
+    const base: Entry[] = Array.withCapacity(old.length + span)
+
+    const with_head = match {
+        start_idx.isNotZero => base.appendSliceAssumeCapacity(old.slice(0, start_idx)),
+        _ => base
+    }
+
+    const merged = loop({ k: key_lo, oi: start_idx, out: with_head }, {
+        while: s => s.k <= key_hi,
+        next: s => {
+            const k16 = s.k.tryU16.orZero
+            const c_min = s.k == key_lo ? low_min : 0
+            const c_max = s.k == key_hi ? low_max : max16
+
+            if (s.oi < old.length && old[s.oi].key == k16) {
+                const updated = containerAddRange({
+                    container: old[s.oi].container,
+                    start: c_min,
+                    end: c_max
+                })
+
+                s.out = s.out.appendAssumeCapacity({ key: k16, container: updated })
+                s.oi += 1
+            } else {
+                const created = containerFromRange(c_min, c_max)
+
+                s.out = s.out.appendAssumeCapacity({ key: k16, container: created })
+            }
+
+            s.k += 1
+        }
+    })
+
+    const out = match {
+        merged.oi < old.length =>
+            merged.out.appendSliceAssumeCapacity(old.slice(merged.oi, old.length)),
+        _ => merged.out
+    }
+
+    return { entries: out }
+}
+
+function containerFromRange(start: u16, end: u16): Container {
+    const s32: u32 = start
+    const e32: u32 = end
+    const count: u64 = e32 - s32 + 1
+
+    if (count <= array_max_cardinality) {
+        const init_items: u16[] = Array.withCapacity(count)
+
+        const items = loop({ v: s32, out: init_items }, {
+            while: s => s.v <= e32,
+            next: s => {
+                s.out = s.out.appendAssumeCapacity(s.v.tryU16.orZero)
+                s.v += 1
+            },
+            return: s => s.out
+        })
+
+        return Container.Array(items)
+    }
+
+    return Container.Bitmap(bitmapFromRange({ start, end }))
+}
+
+function lowerBoundKey(entries: Entry[], target: u16): u64 {
+    return loop({ lo: 0, hi: entries.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (entries[mid].key < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

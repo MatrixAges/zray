@@ -1,0 +1,32 @@
+import { containerOptimize } from "./container"
+
+import type { Entry, RoaringBitmap } from "./model"
+
+export type Input = RoaringBitmap
+
+export type Output = RoaringBitmap
+
+export default function runOptimize(in: Input): Output {
+    if (in.entries.isEmpty) {
+        return in
+    }
+
+    const init_out: Entry[] = Array.withCapacity(in.entries.length)
+
+    const entries = loop({ i: 0, out: init_out }, {
+        while: s => s.i < in.entries.length,
+        next: s => {
+            const e = in.entries[s.i]
+
+            s.out = s.out.appendAssumeCapacity({
+                key: e.key,
+                container: containerOptimize(e.container)
+            })
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return { entries }
+}

@@ -1,0 +1,122 @@
+import { Container } from "../model"
+import normalizeRun from "./normalize"
+
+import type { Run, RunPair } from "../model"
+
+export type Input = RunPair
+
+export type Output = Container
+
+export default function runXor(in: Input): Output {
+    const a = in.a
+    const b = in.b
+
+    if (a.isEmpty) {
+        return normalizeRun(b)
+    }
+
+    if (b.isEmpty) {
+        return normalizeRun(a)
+    }
+
+    const inf_pos: u32 = 65537
+    const zero32: u32 = 0
+    const init_out: Run[] = Array.withCapacity(a.length + b.length)
+
+    const out = loop({
+        ia: 0,
+        start_a: true,
+        sa: zero32,
+        ib: 0,
+        start_b: true,
+        sb: zero32,
+        active: zero32,
+        cur_start: zero32,
+        out: init_out,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const pa = peekRun(a, s.ia, s.start_a)
+            const pb = peekRun(b, s.ib, s.start_b)
+            const pos = pa < pb ? pa : pb
+
+            if (pos == inf_pos) {
+                s.done = true
+            } else {
+                const step_a = loop({
+                    ia: s.ia,
+                    start_a: s.start_a,
+                    sa: s.sa
+                }, {
+                    while: w => peekRun(a, w.ia, w.start_a) == pos,
+                    next: w => {
+                        w.sa = w.sa ^ 1
+
+                        if (w.start_a) {
+                            w.start_a = false
+                        } else {
+                            w.start_a = true
+                            w.ia += 1
+                        }
+                    }
+                })
+
+                s.ia = step_a.ia
+                s.start_a = step_a.start_a
+                s.sa = step_a.sa
+
+                const step_b = loop({
+                    ib: s.ib,
+                    start_b: s.start_b,
+                    sb: s.sb
+                }, {
+                    while: w => peekRun(b, w.ib, w.start_b) == pos,
+                    next: w => {
+                        w.sb = w.sb ^ 1
+
+                        if (w.start_b) {
+                            w.start_b = false
+                        } else {
+                            w.start_b = true
+                            w.ib += 1
+                        }
+                    }
+                })
+
+                s.ib = step_b.ib
+                s.start_b = step_b.start_b
+                s.sb = step_b.sb
+
+                const next_active = s.sa ^ s.sb
+
+                if (next_active != s.active) {
+                    if (next_active == 1) {
+                        s.cur_start = pos
+                    } else {
+                        s.out = s.out.appendAssumeCapacity({
+                            start: s.cur_start.tryU16.orZero,
+                            length: (pos - 1 - s.cur_start).tryU16.orZero
+                        })
+                    }
+
+                    s.active = next_active
+                }
+            }
+        },
+        return: s => s.out
+    })
+
+    return normalizeRun(out)
+}
+
+function peekRun(runs: Run[], idx: u64, at_start: bool): u32 {
+    if (idx >= runs.length) {
+        return 65537
+    }
+
+    const r = runs[idx]
+    const s32: u32 = r.start
+
+    return at_start ? s32 : s32 + r.length + 1
+}

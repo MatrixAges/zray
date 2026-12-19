@@ -1,0 +1,120 @@
+import { arrayAndCard } from "../array"
+import { bitmapAndCard, contains as bitmapContains } from "../bitmap"
+import { bitmap_words } from "../const"
+import { Container } from "../model"
+import { runAndCard } from "../run"
+
+import type { BitmapData, ContainerPair, Run } from "../model"
+
+export type Input = ContainerPair
+
+export type Output = u32
+
+export default function containerAndCard(in: Input): Output {
+    return match in.a {
+        Container.Array(aa) => match in.b {
+            Container.Array(ba) => arrayAndCard({ a: aa, b: ba }),
+            Container.Bitmap(bb) => arrayBitmapAndCard(aa, bb),
+            Container.Run(br) => arrayRunAndCard(aa, br)
+        },
+        Container.Bitmap(ab) => match in.b {
+            Container.Array(ba) => arrayBitmapAndCard(ba, ab),
+            Container.Bitmap(bb) => bitmapAndCard({ a: ab.words, b: bb.words }),
+            Container.Run(br) => bitmapRunAndCard(ab, br)
+        },
+        Container.Run(ar) => match in.b {
+            Container.Array(ba) => arrayRunAndCard(ba, ar),
+            Container.Bitmap(bb) => bitmapRunAndCard(bb, ar),
+            Container.Run(br) => runAndCard({ a: ar, b: br })
+        }
+    }
+}
+
+function arrayBitmapAndCard(arr: u16[], bmp: BitmapData): u32 {
+    const zero32: u32 = 0
+
+    return loop({ i: 0, count: zero32 }, {
+        while: s => s.i < arr.length,
+        next: s => {
+            if (bitmapContains({ words: bmp.words, bit: arr[s.i] })) {
+                s.count += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.count
+    })
+}
+
+function arrayRunAndCard(arr: u16[], runs: Run[]): u32 {
+    const zero32: u32 = 0
+
+    return loop({ ai: 0, ri: 0, count: zero32 }, {
+        while: s => s.ai < arr.length && s.ri < runs.length,
+        next: s => {
+            const v32: u32 = arr[s.ai]
+            const r = runs[s.ri]
+            const rs32: u32 = r.start
+            const re32: u32 = rs32 + r.length
+
+            if (v32 < rs32) {
+                s.ai += 1
+            } else if (v32 <= re32) {
+                s.count += 1
+                s.ai += 1
+            } else {
+                s.ri += 1
+            }
+        },
+        return: s => s.count
+    })
+}
+
+function bitmapRunAndCard(bmp: BitmapData, runs: Run[]): u32 {
+    if (bmp.words.length < bitmap_words || runs.isEmpty) {
+        return 0
+    }
+
+    const zero64: u64 = 0
+
+    return loop({ ri: 0, count: zero64 }, {
+        while: s => s.ri < runs.length,
+        next: s => {
+            const r = runs[s.ri]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            s.count += countRunWords(bmp.words, s32, e32)
+            s.ri += 1
+        },
+        return: s => s.count.tryU32.orZero
+    })
+}
+
+function countRunWords(words: u64[], s32: u32, e32: u32): u64 {
+    const zero64: u64 = 0
+    const all_ones = ~zero64
+    const w0: u64 = s32 >> 6
+    const w1: u64 = e32 >> 6
+    const first_mask: u64 = all_ones << (s32 & 63)
+    const last_mask: u64 = all_ones >> (63 - (e32 & 63))
+
+    if (w0 == w1) {
+        return (words[w0] & (first_mask & last_mask)).onesCount
+    }
+
+    const head: u64 = (words[w0] & first_mask).onesCount
+
+    const mid = loop({ wi: w0 + 1, total: head }, {
+        while: s => s.wi < w1,
+        next: s => {
+            s.total += words[s.wi].onesCount
+            s.wi += 1
+        },
+        return: s => s.total
+    })
+
+    const tail: u64 = (words[w1] & last_mask).onesCount
+
+    return mid + tail
+}

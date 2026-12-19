@@ -1,0 +1,15 @@
+import { toArray as bitmapToArray } from "../bitmap"
+import { Container } from "../model"
+import { runToArray } from "../run"
+
+export type Input = Container
+
+export type Output = u16[]
+
+export default function containerToArray(in: Input): Output {
+    return match in {
+        Container.Array(items) => items,
+        Container.Bitmap(bmp) => bitmapToArray(bmp),
+        Container.Run(runs) => runToArray(runs)
+    }
+}

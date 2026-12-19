@@ -1,0 +1,72 @@
+import { array_max_cardinality } from "../const"
+import toBitmap from "./to_bitmap"
+
+import type { ArrayPair, Container } from "../model"
+
+export type Input = ArrayPair
+
+export type Output = Container
+
+export default function arrayXor(in: Input): Output {
+    const a = in.a
+    const b = in.b
+
+    if (a.isEmpty && b.isEmpty) {
+        return Container.Array([])
+    }
+
+    if (a.isEmpty) {
+        if (b.length > array_max_cardinality) {
+            return Container.Bitmap(toBitmap(b))
+        }
+
+        return Container.Array(b)
+    }
+
+    if (b.isEmpty) {
+        if (a.length > array_max_cardinality) {
+            return Container.Bitmap(toBitmap(a))
+        }
+
+        return Container.Array(a)
+    }
+
+    const out: u16[] = Array.withCapacity(a.length + b.length)
+
+    const merged = loop({ i: 0, j: 0, out }, {
+        while: s => s.i < a.length && s.j < b.length,
+        next: s => {
+            const va = a[s.i]
+            const vb = b[s.j]
+
+            if (va < vb) {
+                s.out = s.out.appendAssumeCapacity(va)
+                s.i += 1
+            } else if (vb < va) {
+                s.out = s.out.appendAssumeCapacity(vb)
+                s.j += 1
+            } else {
+                s.i += 1
+                s.j += 1
+            }
+        }
+    })
+
+    const with_a = match {
+        merged.i < a.length =>
+            merged.out.appendSliceAssumeCapacity(a.slice(merged.i, a.length)),
+        _ => merged.out
+    }
+
+    const res = match {
+        merged.j < b.length =>
+            with_a.appendSliceAssumeCapacity(b.slice(merged.j, b.length)),
+        _ => with_a
+    }
+
+    if (res.length > array_max_cardinality) {
+        return Container.Bitmap(toBitmap(res))
+    }
+
+    return Container.Array(res)
+}

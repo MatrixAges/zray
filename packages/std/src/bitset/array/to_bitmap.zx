@@ -1,0 +1,35 @@
+import { bitmap_words } from "../const"
+
+import type { BitmapData } from "../model"
+
+export type Input = u16[]
+
+export type Output = BitmapData
+
+export default function arrayToBitmap(in: Input): Output {
+    const zero64: u64 = 0
+    const one64: u64 = 1
+
+    const res = loop({
+        i: 0,
+        words: Array.filled(bitmap_words, zero64),
+        card: zero64
+    }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const val64: u64 = in[s.i]
+            const w = val64 >> 6
+            const mask = one64 << (val64 & 63)
+            const old = s.words[w]
+
+            if ((old & mask).isZero) {
+                s.words = s.words.with(w, old | mask)
+                s.card += 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    return { words: res.words, card: res.card.tryU32.orZero }
+}

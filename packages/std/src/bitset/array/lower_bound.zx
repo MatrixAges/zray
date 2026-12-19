@@ -1,0 +1,22 @@
+export type Input = {
+    items: u16[],
+    target: u16
+}
+
+export type Output = u64
+
+export default function lowerBound(in: Input): Output {
+    return loop({ lo: 0, hi: in.items.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (in.items[mid] < in.target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

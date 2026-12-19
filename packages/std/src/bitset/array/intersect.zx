@@ -1,0 +1,90 @@
+import simd from "std:simd"
+
+import gallopFind from "./gallop"
+
+import type { ArrayPair } from "../model"
+
+export type Input = ArrayPair
+
+export type Output = u16[]
+
+export default function arrayIntersect(in: Input): Output {
+    const short = in.a.length <= in.b.length ? in.a : in.b
+    const long = in.a.length <= in.b.length ? in.b : in.a
+
+    if (short.isEmpty) {
+        return []
+    }
+
+    if (long.length >= short.length * 64) {
+        return gallopIntersect(short, long)
+    }
+
+    return mergeIntersect(short, long)
+}
+
+function gallopIntersect(short: u16[], long: u16[]): u16[] {
+    const out: u16[] = Array.withCapacity(short.length)
+
+    return loop({ si: 0, pos: 0, out }, {
+        while: s => s.si < short.length && s.pos < long.length,
+        next: s => {
+            const val = short[s.si]
+            const hit = gallopFind({ items: long, start: s.pos, target: val })
+
+            if (hit.found) {
+                s.out = s.out.appendAssumeCapacity(val)
+                s.pos = hit.pos + 1
+            } else {
+                s.pos = hit.pos
+            }
+
+            s.si += 1
+        },
+        return: s => s.out
+    })
+}
+
+function mergeIntersect(short: u16[], long: u16[]): u16[] {
+    const out: u16[] = Array.withCapacity(short.length)
+
+    const simd_pass = loop({ i: 0, j: 0, out }, {
+        while: s => s.i + 8 <= short.length && s.j < long.length,
+        next: s => {
+            if (short[s.i + 7] < long[s.j]) {
+                s.i += 8
+            } else if (long.length - s.j >= 8 && long[s.j + 7] < short[s.i]) {
+                s.j += 8
+            } else {
+                const va = simd.loadVec8U16(short, s.i)
+                const bj = long[s.j]
+                const target: Vec<u16, 8> = Vec.splat(bj)
+
+                if (va.eq(target).reduceOr) {
+                    s.out = s.out.appendAssumeCapacity(bj)
+                }
+
+                s.j += 1
+            }
+        }
+    })
+
+    return loop(simd_pass, {
+        while: s => s.i < short.length && s.j < long.length,
+        next: s => {
+            const va = short[s.i]
+            const vb = long[s.j]
+
+            if (va == vb) {
+                s.out = s.out.appendAssumeCapacity(va)
+                s.i += 1
+                s.j += 1
+            } else if (va < vb) {
+                s.i += 1
+            } else {
+                s.j += 1
+            }
+        },
+        return: s => s.out
+    })
+}

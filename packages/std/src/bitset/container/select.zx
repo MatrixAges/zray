@@ -1,0 +1,20 @@
+import { select as bitmapSelect } from "../bitmap"
+import { Container } from "../model"
+import { runSelect } from "../run"
+
+export type Input = {
+    container: Container,
+    idx: u32
+}
+
+export type Output = u16
+
+export default function containerSelect(in: Input): Output {
+    const idx64: u64 = in.idx
+
+    return match in.container {
+        Container.Array(items) => idx64 < items.length ? items[idx64] : 0,
+        Container.Bitmap(bmp) => bitmapSelect({ words: bmp.words, idx: in.idx }),
+        Container.Run(runs) => runSelect({ runs, idx: in.idx })
+    }
+}

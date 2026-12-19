@@ -1,0 +1,67 @@
+import { bitmap_words, max_u16 } from "../const"
+import runCardinality from "./cardinality"
+
+import type { BitmapData, Run } from "../model"
+
+export type Input = Run[]
+
+export type Output = BitmapData
+
+export default function runToBitmap(in: Input): Output {
+    const zero64: u64 = 0
+
+    if (in.isEmpty) {
+        return { words: Array.filled(bitmap_words, zero64), card: 0 }
+    }
+
+    const all_ones = ~zero64
+    const is_full = in.isSingle && in[0].start.isZero && in[0].length == max_u16
+
+    if (is_full) {
+        return { words: Array.filled(bitmap_words, all_ones), card: 65536 }
+    }
+
+    const card = runCardinality(in)
+    const init_words: u64[] = Array.filled(bitmap_words, zero64)
+
+    const words = loop({ i: 0, words: init_words }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const r = in[s.i]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            s.words = setRunWords(s.words, s32, e32)
+            s.i += 1
+        },
+        return: s => s.words
+    })
+
+    return { words, card }
+}
+
+function setRunWords(words: u64[], s32: u32, e32: u32): u64[] {
+    const zero64: u64 = 0
+    const all_ones = ~zero64
+    const w0: u64 = s32 >> 6
+    const w1: u64 = e32 >> 6
+    const first_mask: u64 = all_ones << (s32 & 63)
+    const last_mask: u64 = all_ones >> (63 - (e32 & 63))
+
+    if (w0 == w1) {
+        return words.with(w0, words[w0] | (first_mask & last_mask))
+    }
+
+    const head = words.with(w0, words[w0] | first_mask)
+
+    const filled = loop({ wi: w0 + 1, words: head }, {
+        while: s => s.wi < w1,
+        next: s => {
+            s.words = s.words.with(s.wi, all_ones)
+            s.wi += 1
+        },
+        return: s => s.words
+    })
+
+    return filled.with(w1, filled[w1] | last_mask)
+}

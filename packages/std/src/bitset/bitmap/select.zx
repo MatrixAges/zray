@@ -1,0 +1,38 @@
+export type Input = {
+    words: u64[],
+    idx: u32
+}
+
+export type Output = u16
+
+export default function select(in: Input): Output {
+    const rem_init: u64 = in.idx
+    const found: u16? = null
+
+    return loop({ wi: 0, rem: rem_init, found }, {
+        while: s => s.wi < in.words.length && s.found.isNull,
+        next: s => {
+            const w = in.words[s.wi]
+            const p: u64 = w.onesCount
+
+            if (s.rem < p) {
+                s.found = ((s.wi << 6) | nthSetBit(w, s.rem)).tryU16.orZero
+            } else {
+                s.rem -= p
+                s.wi += 1
+            }
+        },
+        return: s => s.found.orZero
+    })
+}
+
+function nthSetBit(word: u64, rem: u64): u64 {
+    return loop({ x: word, k: rem }, {
+        while: s => s.k.isNotZero,
+        next: s => {
+            s.x = s.x & (s.x - 1)
+            s.k -= 1
+        },
+        return: s => s.x.trailingZeros
+    })
+}

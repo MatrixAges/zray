@@ -1,0 +1,19 @@
+import { arrayRank } from "../array"
+import { rank as bitmapRank } from "../bitmap"
+import { Container } from "../model"
+import { runRank } from "../run"
+
+export type Input = {
+    container: Container,
+    value: u16
+}
+
+export type Output = u32
+
+export default function containerRank(in: Input): Output {
+    return match in.container {
+        Container.Array(items) => arrayRank({ items, value: in.value }),
+        Container.Bitmap(bmp) => bitmapRank({ words: bmp.words, bit: in.value }),
+        Container.Run(runs) => runRank({ runs, value: in.value })
+    }
+}

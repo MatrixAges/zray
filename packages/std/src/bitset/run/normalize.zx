@@ -1,0 +1,25 @@
+import { array_max_cardinality, run_max_count } from "../const"
+import { Container } from "../model"
+import runCardinality from "./cardinality"
+import runToArray from "./to_array"
+import runToBitmap from "./to_bitmap"
+
+import type { Run } from "../model"
+
+export type Input = Run[]
+
+export type Output = Container
+
+export default function normalizeRun(in: Input): Output {
+    if (in.length <= run_max_count) {
+        return Container.Run(in)
+    }
+
+    const card = runCardinality(in)
+
+    if (card <= array_max_cardinality) {
+        return Container.Array(runToArray(in))
+    }
+
+    return Container.Bitmap(runToBitmap(in))
+}

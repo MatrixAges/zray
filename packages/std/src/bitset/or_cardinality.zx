@@ -1,0 +1,69 @@
+import cardinality from "./cardinality"
+import { containerCardinality, containerOrCard } from "./container"
+
+import type { Entry, PairInput } from "./model"
+
+export type Input = PairInput
+
+export type Output = u64
+
+export default function orCardinality(in: Input): Output {
+    const a = in.a.entries
+    const b = in.b.entries
+
+    if (a.isEmpty) {
+        return cardinality(in.b)
+    }
+
+    if (b.isEmpty) {
+        return cardinality(in.a)
+    }
+
+    const zero64: u64 = 0
+
+    const merged = loop({ i: 0, j: 0, total: zero64 }, {
+        while: s => s.i < a.length && s.j < b.length,
+        next: s => {
+            const ka = a[s.i].key
+            const kb = b[s.j].key
+
+            if (ka < kb) {
+                const ca: u64 = containerCardinality(a[s.i].container)
+
+                s.total += ca
+                s.i += 1
+            } else if (kb < ka) {
+                const cb: u64 = containerCardinality(b[s.j].container)
+
+                s.total += cb
+                s.j += 1
+            } else {
+                const cu: u64 = containerOrCard({
+                    a: a[s.i].container,
+                    b: b[s.j].container
+                })
+
+                s.total += cu
+                s.i += 1
+                s.j += 1
+            }
+        }
+    })
+
+    const with_a = sumRemaining(a, merged.i, merged.total)
+
+    return sumRemaining(b, merged.j, with_a)
+}
+
+function sumRemaining(entries: Entry[], start: u64, init_total: u64): u64 {
+    return loop({ i: start, total: init_total }, {
+        while: s => s.i < entries.length,
+        next: s => {
+            const c64: u64 = containerCardinality(entries[s.i].container)
+
+            s.total += c64
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}

@@ -1,0 +1,62 @@
+import bitset from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = {
+    num_blocks: u64,
+    def_offsets: u32[],
+    defs: u32[],
+    use_offsets: u32[],
+    uses: u32[],
+    succ_offsets: u32[],
+    succs: u32[],
+    optimize: bool
+}
+
+export type Output = {
+    num_blocks: u64,
+    block_uses: RoaringBitmap[],
+    block_defs: RoaringBitmap[],
+    succ_offsets: u32[],
+    succs: u32[],
+    optimize: bool
+}
+
+export default function (in: Input): Output {
+    const empty_bm: RoaringBitmap = { entries: [] }
+    const uses_arr: RoaringBitmap[] = Array.withCapacity(in.num_blocks)
+    const defs_arr: RoaringBitmap[] = Array.withCapacity(in.num_blocks)
+
+    const built = loop({ b: 0, block_uses: uses_arr, block_defs: defs_arr }, {
+        while: s => s.b < in.num_blocks,
+        next: s => {
+            const u_start: u64 = in.use_offsets[s.b]
+            const u_end: u64 = in.use_offsets[s.b + 1]
+            const d_start: u64 = in.def_offsets[s.b]
+            const d_end: u64 = in.def_offsets[s.b + 1]
+
+            const u_bm = bitset.addMany({
+                bitmap: empty_bm,
+                values: in.uses.slice(u_start, u_end)
+            })
+
+            const d_bm = bitset.addMany({
+                bitmap: empty_bm,
+                values: in.defs.slice(d_start, d_end)
+            })
+
+            s.block_uses = s.block_uses.appendAssumeCapacity(u_bm)
+            s.block_defs = s.block_defs.appendAssumeCapacity(d_bm)
+            s.b += 1
+        }
+    })
+
+    return {
+        num_blocks: in.num_blocks,
+        block_uses: built.block_uses,
+        block_defs: built.block_defs,
+        succ_offsets: in.succ_offsets,
+        succs: in.succs,
+        optimize: in.optimize
+    }
+}

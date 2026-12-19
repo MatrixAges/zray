@@ -1,0 +1,63 @@
+import bitset from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = string
+
+export type Output = {
+    mode: string,
+    use_set: RoaringBitmap,
+    def_set: RoaringBitmap,
+    succ_live: RoaringBitmap
+}
+
+export default function (in: Input): Output {
+    const empty_bm: RoaringBitmap = { entries: [] }
+
+    if (in == "dense") {
+        const u0 = bitset.addMany({ bitmap: empty_bm, values: [10, 20, 30] })
+        const u1 = bitset.addRange({ bitmap: u0, min: 100, max: 120 })
+        const use_set = bitset.addRange({ bitmap: u1, min: 70000, max: 74500 })
+        const d0 = bitset.addRange({ bitmap: empty_bm, min: 105, max: 115 })
+        const d1 = bitset.addRange({ bitmap: d0, min: 70500, max: 71000 })
+        const def_set = bitset.remove({ bitmap: d1, value: 70600 })
+
+        const s0 = bitset.addRange({ bitmap: empty_bm, min: 71000, max: 76000 })
+
+        const succ_live = bitset.addMany({
+            bitmap: s0,
+            values: [
+                5, 10, 105, 110
+            ]
+        })
+
+        return {
+            mode: in,
+            use_set,
+            def_set,
+            succ_live
+        }
+    }
+
+    if (in == "runs") {
+        const u0 = bitset.addRange({ bitmap: empty_bm, min: 1000, max: 9000 })
+        const u1 = bitset.addRange({ bitmap: u0, min: 20000, max: 32000 })
+        const use_set = bitset.runOptimize(u1)
+
+        const d0 = bitset.addRange({ bitmap: empty_bm, min: 2000, max: 4000 })
+        const def_set = bitset.runOptimize(d0)
+
+        const s0 = bitset.addRange({ bitmap: empty_bm, min: 1500, max: 25000 })
+        const s1 = bitset.removeRange({ bitmap: s0, min: 10000, max: 12000 })
+        const succ_live = bitset.runOptimize(s1)
+
+        return {
+            mode: in,
+            use_set,
+            def_set,
+            succ_live
+        }
+    }
+
+    throw error.InvalidAppMode
+}

@@ -1,0 +1,36 @@
+import { containerCardinality, containerSelect } from "./container"
+
+import type { SelectInput } from "./model"
+
+export type Input = SelectInput
+
+export type Output = u32?
+
+export default function select(in: Input): Output {
+    const entries = in.bitmap.entries
+    const empty: u32? = null
+
+    return loop({ i: 0, rem: in.index, found: empty }, {
+        while: s => s.found.isNull && s.i < entries.length,
+        next: s => {
+            const e = entries[s.i]
+            const card: u64 = containerCardinality(e.container)
+
+            if (s.rem < card) {
+                const lo = containerSelect({
+                    container: e.container,
+                    idx: s.rem.tryU32.orZero
+                })
+
+                const key32: u32 = e.key
+                const lo32: u32 = lo
+
+                s.found = (key32 << 16) | lo32
+            } else {
+                s.rem -= card
+                s.i += 1
+            }
+        },
+        return: s => s.found
+    })
+}

@@ -1,0 +1,22 @@
+import { containerCardinality } from "./container"
+
+import type { RoaringBitmap } from "./model"
+
+export type Input = RoaringBitmap
+
+export type Output = u64
+
+export default function cardinality(in: Input): Output {
+    const zero64: u64 = 0
+
+    return loop({ i: 0, total: zero64 }, {
+        while: s => s.i < in.entries.length,
+        next: s => {
+            const c64: u64 = containerCardinality(in.entries[s.i].container)
+
+            s.total += c64
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}

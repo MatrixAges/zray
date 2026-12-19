@@ -1,0 +1,56 @@
+import { bitmap_words, max_u16 } from "../const"
+
+import type { BitmapData } from "../model"
+
+export type Input = {
+    words: u64[],
+    start: u16,
+    end: u16
+}
+
+export type Output = BitmapData
+
+export default function setRange(in: Input): Output {
+    const zero64: u64 = 0
+
+    if (in.words.length < bitmap_words) {
+        return { words: Array.filled(bitmap_words, zero64), card: 0 }
+    }
+
+    const start64: u64 = in.start
+    const end64: u64 = in.end
+    const all_ones = ~zero64
+
+    if (start64.isZero && end64 == max_u16) {
+        return { words: Array.filled(bitmap_words, all_ones), card: 65536 }
+    }
+
+    const empty = start64 > end64
+    const w0 = start64 >> 6
+    const w1 = end64 >> 6
+    const first_mask = all_ones << (start64 & 63)
+    const last_mask = all_ones >> (63 - (end64 & 63))
+    const out: u64[] = Array.withCapacity(bitmap_words)
+
+    const result = loop({ wi: 0, out, total: zero64 }, {
+        while: s => s.wi < bitmap_words,
+        next: s => {
+            const wi = s.wi
+            const src = in.words[wi]
+
+            const val = match {
+                empty || wi < w0 || wi > w1 => src,
+                w0 == w1 => src | (first_mask & last_mask),
+                wi == w0 => src | first_mask,
+                wi == w1 => src | last_mask,
+                _ => all_ones
+            }
+
+            s.out = s.out.appendAssumeCapacity(val)
+            s.total += val.onesCount
+            s.wi += 1
+        }
+    })
+
+    return { words: result.out, card: result.total.tryU32.orZero }
+}

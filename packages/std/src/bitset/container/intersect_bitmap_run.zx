@@ -1,0 +1,136 @@
+import { bitmapPopCount } from "../bitmap"
+import { array_max_cardinality, bitmap_words } from "../const"
+import { Container } from "../model"
+import { runCardinality } from "../run"
+import normalizeContainer from "./normalize"
+import wrapArray from "./wrap_array"
+
+import type { BitmapData, Run } from "../model"
+
+export type Input = {
+    bmp: BitmapData,
+    runs: Run[]
+}
+
+export type Output = Container?
+
+export default function bitmapIntersectRun(in: Input): Output {
+    if (in.bmp.words.length < bitmap_words || in.runs.isEmpty) {
+        return null
+    }
+
+    const rc = runCardinality(in.runs)
+
+    if (rc <= array_max_cardinality) {
+        return bitmapIntersectRunSmall(in.bmp.words, in.runs, rc)
+    }
+
+    const zero64: u64 = 0
+    const init_words: u64[] = Array.filled(bitmap_words, zero64)
+
+    const words = loop({ ri: 0, words: init_words }, {
+        while: s => s.ri < in.runs.length,
+        next: s => {
+            const r = in.runs[s.ri]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            s.words = copyRunWords({ dst: s.words, src: in.bmp.words }, s32, e32)
+            s.ri += 1
+        },
+        return: s => s.words
+    })
+
+    const card = bitmapPopCount(words)
+
+    return normalizeContainer(Container.Bitmap({ words, card }))
+}
+
+function copyRunWords(
+    bufs: { dst: u64[], src: u64[] },
+    s32: u32,
+    e32: u32
+): u64[] {
+    const zero64: u64 = 0
+    const all_ones = ~zero64
+    const w0: u64 = s32 >> 6
+    const w1: u64 = e32 >> 6
+    const first_mask: u64 = all_ones << (s32 & 63)
+    const last_mask: u64 = all_ones >> (63 - (e32 & 63))
+
+    if (w0 == w1) {
+        const masked = bufs.src[w0] & (first_mask & last_mask)
+
+        return bufs.dst.with(w0, bufs.dst[w0] | masked)
+    }
+
+    const head = bufs.dst.with(w0, bufs.dst[w0] | (bufs.src[w0] & first_mask))
+
+    const mid = loop({ wi: w0 + 1, dst: head }, {
+        while: s => s.wi < w1,
+        next: s => {
+            s.dst = s.dst.with(s.wi, bufs.src[s.wi])
+            s.wi += 1
+        },
+        return: s => s.dst
+    })
+
+    return mid.with(w1, mid[w1] | (bufs.src[w1] & last_mask))
+}
+
+function bitmapIntersectRunSmall(words: u64[], runs: Run[], rc: u32): Container? {
+    const init_out: u16[] = Array.withCapacity(rc)
+
+    const out = loop({ ri: 0, out: init_out }, {
+        while: s => s.ri < runs.length,
+        next: s => {
+            s.out = collectRunBits(words, runs[s.ri], s.out)
+            s.ri += 1
+        },
+        return: s => s.out
+    })
+
+    return wrapArray(out)
+}
+
+function collectRunBits(words: u64[], r: Run, out: u16[]): u16[] {
+    const zero64: u64 = 0
+    const all_ones = ~zero64
+    const s32: u32 = r.start
+    const e32: u32 = s32 + r.length
+    const w0: u64 = s32 >> 6
+    const w1: u64 = e32 >> 6
+    const first_mask: u64 = all_ones << (s32 & 63)
+    const last_mask: u64 = all_ones >> (63 - (e32 & 63))
+
+    return loop({ wi: w0, out }, {
+        while: s => s.wi <= w1,
+        next: s => {
+            const mask = match {
+                w0 == w1 => first_mask & last_mask,
+                s.wi == w0 => first_mask,
+                s.wi == w1 => last_mask,
+                _ => all_ones
+            }
+
+            const base: u16 = (s.wi << 6).tryU16.orZero
+
+            s.out = appendWordBits(words[s.wi] & mask, base, s.out)
+            s.wi += 1
+        },
+        return: s => s.out
+    })
+}
+
+function appendWordBits(word: u64, base: u16, out: u16[]): u16[] {
+    return loop({ w: word, out }, {
+        while: s => s.w.isNotZero,
+        next: s => {
+            const bit: u16 = s.w.trailingZeros
+
+            s.out = s.out.appendAssumeCapacity(base | bit)
+            s.w = s.w & (s.w - 1)
+        },
+        return: s => s.out
+    })
+}

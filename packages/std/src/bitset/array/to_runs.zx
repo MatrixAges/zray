@@ -1,0 +1,52 @@
+import countRuns from "./count_runs"
+
+import type { Run } from "../model"
+
+export type Input = u16[]
+
+export type Output = Run[]
+
+export default function arrayToRuns(in: Input): Output {
+    if (in.isEmpty) {
+        return []
+    }
+
+    const num_runs = countRuns(in)
+    const out: Run[] = Array.withCapacity(num_runs)
+    const first: u64 = in[0]
+
+    const built = loop({
+        i: 1,
+        start: in[0],
+        prev: first,
+        out
+    }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const cur = in[s.i]
+            const v: u64 = cur
+
+            if (v == s.prev + 1) {
+                s.prev = v
+            } else {
+                const start64: u64 = s.start
+
+                s.out = s.out.appendAssumeCapacity({
+                    start: s.start,
+                    length: (s.prev - start64).tryU16.orZero
+                })
+                s.start = cur
+                s.prev = v
+            }
+
+            s.i += 1
+        }
+    })
+
+    const last_start: u64 = built.start
+
+    return built.out.appendAssumeCapacity({
+        start: built.start,
+        length: (built.prev - last_start).tryU16.orZero
+    })
+}

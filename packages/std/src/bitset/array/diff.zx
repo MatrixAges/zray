@@ -1,0 +1,44 @@
+import type { ArrayPair } from "../model"
+
+export type Input = ArrayPair
+
+export type Output = u16[]
+
+export default function arrayDiff(in: Input): Output {
+    const a = in.a
+    const b = in.b
+
+    if (a.isEmpty) {
+        return []
+    }
+
+    if (b.isEmpty) {
+        return a
+    }
+
+    const out: u16[] = Array.withCapacity(a.length)
+
+    const merged = loop({ i: 0, j: 0, out }, {
+        while: s => s.i < a.length && s.j < b.length,
+        next: s => {
+            const va = a[s.i]
+            const vb = b[s.j]
+
+            if (va < vb) {
+                s.out = s.out.appendAssumeCapacity(va)
+                s.i += 1
+            } else if (vb < va) {
+                s.j += 1
+            } else {
+                s.i += 1
+                s.j += 1
+            }
+        }
+    })
+
+    if (merged.i < a.length) {
+        return merged.out.appendSliceAssumeCapacity(a.slice(merged.i, a.length))
+    }
+
+    return merged.out
+}

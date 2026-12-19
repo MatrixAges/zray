@@ -1,0 +1,189 @@
+import add from "./add"
+import { arrayToBitmap } from "./array"
+import { array_max_cardinality, max_u16 } from "./const"
+import { Container } from "./model"
+import unionOf from "./union_of"
+
+import type { Entry, RoaringBitmap, ValuesInput } from "./model"
+
+export type Input = ValuesInput
+
+export type Output = RoaringBitmap
+
+export default function addMany(in: Input): Output {
+    if (in.values.isEmpty) {
+        return in.bitmap
+    }
+
+    if (in.values.length <= 8) {
+        return addSmall(in.bitmap, in.values)
+    }
+
+    const sorted = isSortedU32(in.values) ? in.values : mergeSortU32(in.values)
+    const batch = buildFromSorted(sorted)
+
+    if (in.bitmap.entries.isEmpty) {
+        return batch
+    }
+
+    return unionOf({ a: in.bitmap, b: batch })
+}
+
+function addSmall(bitmap: RoaringBitmap, values: u32[]): RoaringBitmap {
+    return loop({ i: 0, bm: bitmap }, {
+        while: s => s.i < values.length,
+        next: s => {
+            s.bm = add({ bitmap: s.bm, value: values[s.i] })
+            s.i += 1
+        },
+        return: s => s.bm
+    })
+}
+
+function isSortedU32(values: u32[]): bool {
+    return loop({ i: 1, ok: true }, {
+        while: s => s.ok && s.i < values.length,
+        next: s => {
+            if (values[s.i] < values[s.i - 1]) {
+                s.ok = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function mergeSortU32(values: u32[]): u32[] {
+    const n = values.length
+    const init_out: u32[] = Array.withCapacity(n)
+
+    const first = loop({ i: 0, out: init_out }, {
+        while: s => s.i < n,
+        next: s => {
+            if (s.i + 1 < n) {
+                const a = values[s.i]
+                const b = values[s.i + 1]
+
+                if (a <= b) {
+                    s.out = s.out.appendAssumeCapacity(a).appendAssumeCapacity(b)
+                } else {
+                    s.out = s.out.appendAssumeCapacity(b).appendAssumeCapacity(a)
+                }
+
+                s.i += 2
+            } else {
+                s.out = s.out.appendAssumeCapacity(values[s.i])
+                s.i += 1
+            }
+        },
+        return: s => s.out
+    })
+
+    return loop({ width: 2, arr: first }, {
+        while: s => s.width < n,
+        next: s => {
+            s.arr = mergePass(s.arr, s.width)
+            s.width = s.width * 2
+        },
+        return: s => s.arr
+    })
+}
+
+function mergePass(src: u32[], width: u64): u32[] {
+    const n = src.length
+    const init_out: u32[] = Array.withCapacity(n)
+
+    return loop({ start: 0, out: init_out }, {
+        while: s => s.start < n,
+        next: s => {
+            const raw_mid = s.start + width
+            const mid = raw_mid < n ? raw_mid : n
+            const raw_end = mid + width
+            const end = raw_end < n ? raw_end : n
+
+            const merged = loop({ i: s.start, j: mid, out: s.out }, {
+                while: m => m.i < mid && m.j < end,
+                next: m => {
+                    if (src[m.i] <= src[m.j]) {
+                        m.out = m.out.appendAssumeCapacity(src[m.i])
+                        m.i += 1
+                    } else {
+                        m.out = m.out.appendAssumeCapacity(src[m.j])
+                        m.j += 1
+                    }
+                }
+            })
+
+            const with_left = match {
+                merged.i < mid =>
+                    merged.out.appendSliceAssumeCapacity(src.slice(merged.i, mid)),
+                _ => merged.out
+            }
+
+            s.out = match {
+                merged.j < end =>
+                    with_left.appendSliceAssumeCapacity(src.slice(merged.j, end)),
+                _ => with_left
+            }
+
+            s.start = end
+        },
+        return: s => s.out
+    })
+}
+
+function buildFromSorted(sorted: u32[]): RoaringBitmap {
+    const init_entries: Entry[] = Array.withCapacity(sorted.length)
+
+    const entries = loop({ i: 0, out: init_entries }, {
+        while: s => s.i < sorted.length,
+        next: s => {
+            const key: u16 = (sorted[s.i] >> 16).tryU16.orZero
+
+            const end_idx = loop({ idx: s.i + 1 }, {
+                while: k =>
+                    k.idx < sorted.length && (sorted[k.idx] >> 16).tryU16.orZero == key,
+                next: k => {
+                    k.idx += 1
+                },
+                return: k => k.idx
+            })
+
+            const container = buildChunkContainer(sorted, s.i, end_idx)
+
+            s.out = s.out.appendAssumeCapacity({ key, container })
+            s.i = end_idx
+        },
+        return: s => s.out
+    })
+
+    return { entries }
+}
+
+function buildChunkContainer(sorted: u32[], start: u64, end_idx: u64): Container {
+    const init_items: u16[] = Array.withCapacity(end_idx - start)
+    const first_lo: u16 = (sorted[start] & max_u16).tryU16.orZero
+    const seed = init_items.appendAssumeCapacity(first_lo)
+
+    const items = loop({ idx: start + 1, prev: first_lo, out: seed }, {
+        while: s => s.idx < end_idx,
+        next: s => {
+            const lo: u16 = (sorted[s.idx] & max_u16).tryU16.orZero
+
+            if (lo != s.prev) {
+                s.out = s.out.appendAssumeCapacity(lo)
+                s.prev = lo
+            }
+
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+
+    if (items.length <= array_max_cardinality) {
+        return Container.Array(items)
+    }
+
+    return Container.Bitmap(arrayToBitmap(items))
+}

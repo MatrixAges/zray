@@ -1,0 +1,95 @@
+import bitset from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = {
+    num_blocks: u64,
+    live_in: RoaringBitmap[],
+    live_out: RoaringBitmap[],
+    block_defs: RoaringBitmap[],
+    iterations: u64
+}
+
+export type Output = {
+    iterations: u64,
+    edge_count: u64,
+    live_in_flat: u32[][],
+    live_out_flat: u32[][],
+    bytes_used: u64,
+    run_containers: u64
+}
+
+export default function (in: Input): Output {
+    const edges = loop({ i: 0, count: 0 }, {
+        while: s => s.i < in.num_blocks,
+        next: s => {
+            const inner = loop({ j: s.i + 1, count: s.count }, {
+                while: t => t.j < in.num_blocks,
+                next: t => {
+                    const card = bitset.andCardinality({
+                        a: in.live_in[s.i],
+                        b: in.live_in[t.j]
+                    })
+
+                    if (card.isPositive) {
+                        const inter = bitset.intersectOf({
+                            a: in.live_in[s.i],
+                            b: in.live_in[t.j]
+                        })
+
+                        if (bitset.cardinality(inter) == card) {
+                            t.count += 1
+                        }
+                    }
+
+                    t.j += 1
+                },
+                return: t => t.count
+            })
+
+            s.count = inner
+            s.i += 1
+        },
+        return: s => s.count
+    })
+
+    const init_in_flat: u32[][] = Array.withCapacity(in.num_blocks)
+    const init_out_flat: u32[][] = Array.withCapacity(in.num_blocks)
+
+    const summary = loop({
+        i: 0,
+        live_in_flat: init_in_flat,
+        live_out_flat: init_out_flat,
+        bytes_used: 0,
+        run_containers: 0
+    }, {
+        while: s => s.i < in.num_blocks,
+        next: s => {
+            const st_in = bitset.stats(in.live_in[s.i])
+            const st_out = bitset.stats(in.live_out[s.i])
+
+            s.live_in_flat = s.live_in_flat.appendAssumeCapacity(
+                bitset.toArray(in.live_in[s.i])
+            )
+
+            s.live_out_flat = s.live_out_flat.appendAssumeCapacity(
+                bitset.toArray(
+                    in.live_out[s.i]
+                )
+            )
+
+            s.bytes_used += st_in.bytes_used + st_out.bytes_used
+            s.run_containers += st_in.run_containers + st_out.run_containers
+            s.i += 1
+        }
+    })
+
+    return {
+        iterations: in.iterations,
+        edge_count: edges,
+        live_in_flat: summary.live_in_flat,
+        live_out_flat: summary.live_out_flat,
+        bytes_used: summary.bytes_used,
+        run_containers: summary.run_containers
+    }
+}

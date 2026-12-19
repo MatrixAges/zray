@@ -1,0 +1,17 @@
+import { bitmap_words } from "../const"
+
+export type Input = u64[]
+
+export type Output = u64[]
+
+export default function cloneWords(in: Input): Output {
+    const zero64: u64 = 0
+
+    if (in.length < bitmap_words) {
+        return Array.filled(bitmap_words, zero64)
+    }
+
+    const out: u64[] = Array.withCapacity(bitmap_words)
+
+    return out.appendSliceAssumeCapacity(in.slice(0, bitmap_words))
+}

@@ -1,0 +1,187 @@
+import bitset from "std:bitset"
+import { ContainerKind } from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = {
+    mode: string,
+    live_in: RoaringBitmap,
+    live_out: RoaringBitmap,
+    inter: RoaringBitmap,
+    xored: RoaringBitmap,
+    uncompressed: RoaringBitmap
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.mode == "dense") {
+        if (bitset.cardinality(in.live_in) != 6024) {
+            return false
+        }
+
+        if (bitset.cardinality(in.live_out) != 5004) {
+            return false
+        }
+
+        if (bitset.cardinality(in.inter) != 5004) {
+            return false
+        }
+
+        if (bitset.cardinality(in.xored) != 1020) {
+            return false
+        }
+
+        if (bitset.andCardinality({ a: in.live_in, b: in.live_out }) != 5004) {
+            return false
+        }
+
+        if (bitset.orCardinality({ a: in.live_in, b: in.live_out }) != 6024) {
+            return false
+        }
+
+        if (!bitset.equals({ a: in.inter, b: in.live_out })) {
+            return false
+        }
+
+        if (bitset.equals({ a: in.live_in, b: in.live_out })) {
+            return false
+        }
+
+        if (!bitset.contains({ bitmap: in.live_in, value: 75999 })) {
+            return false
+        }
+
+        if (bitset.contains({ bitmap: in.live_in, value: 76000 })) {
+            return false
+        }
+
+        if (bitset.rank({ bitmap: in.live_in, value: 100 }) != 5) {
+            return false
+        }
+
+        if (bitset.select({ bitmap: in.live_in, index: 0 }).orZero != 5) {
+            return false
+        }
+
+        if (bitset.select({ bitmap: in.live_in, index: 24 }).orZero != 70000) {
+            return false
+        }
+
+        if (bitset.select({ bitmap: in.live_in, index: 6023 }).orZero != 75999) {
+            return false
+        }
+
+        const kind_ok =
+            isKind(
+                bitset.containerKindForKey({ bitmap: in.live_in, key: 0 }),
+                ContainerKind.Array
+            ) &&
+            isKind(
+                bitset.containerKindForKey({ bitmap: in.live_in, key: 1 }),
+                ContainerKind.Bitmap
+            ) &&
+            bitset.containerKindForKey({ bitmap: in.live_in, key: 2 }).isNull
+
+        if (!kind_ok) {
+            return false
+        }
+
+        const arr = bitset.toArray(in.inter)
+
+        return arr.length == 5004 && arr[0] == 5 && arr[5003] == 75999
+    }
+
+    if (in.mode == "runs") {
+        if (bitset.cardinality(in.live_in) != 29000) {
+            return false
+        }
+
+        if (bitset.cardinality(in.live_out) != 21500) {
+            return false
+        }
+
+        if (bitset.cardinality(in.inter) != 21500) {
+            return false
+        }
+
+        if (bitset.cardinality(in.xored) != 7500) {
+            return false
+        }
+
+        if (bitset.andCardinality({ a: in.live_in, b: in.live_out }) != 21500) {
+            return false
+        }
+
+        if (bitset.orCardinality({ a: in.live_in, b: in.live_out }) != 29000) {
+            return false
+        }
+
+        const st_run = bitset.stats(in.live_in)
+        const st_uncomp = bitset.stats(in.uncompressed)
+
+        if (st_run.run_containers != 1) {
+            return false
+        }
+
+        if (st_uncomp.run_containers.isPositive) {
+            return false
+        }
+
+        if (st_uncomp.bitmap_containers != 1) {
+            return false
+        }
+
+        if (st_run.bytes_used >= st_uncomp.bytes_used) {
+            return false
+        }
+
+        if (!bitset.equals({ a: in.live_in, b: in.uncompressed })) {
+            return false
+        }
+
+        if (
+            !isKind(
+                bitset.containerKindForKey({
+                    bitmap: in.live_in,
+                    key: 0
+                }),
+                ContainerKind.Run
+            )
+        ) {
+            return false
+        }
+
+        if (!bitset.contains({ bitmap: in.live_in, value: 1000 })) {
+            return false
+        }
+
+        if (bitset.contains({ bitmap: in.live_in, value: 10000 })) {
+            return false
+        }
+
+        if (bitset.rank({ bitmap: in.live_in, value: 10000 }) != 9000) {
+            return false
+        }
+
+        if (bitset.select({ bitmap: in.live_in, index: 9000 }).orZero != 12000) {
+            return false
+        }
+
+        const arr = bitset.toArray(in.xored)
+
+        return arr.length == 7500 && arr[0] == 1000 && arr[7499] == 31999
+    }
+
+    return false
+}
+
+function isKind(k: ContainerKind?, expected: ContainerKind): bool {
+    if (k.isNull) {
+        return false
+    }
+
+    const v = k ?? ContainerKind.Array
+
+    return v == expected
+}

@@ -1,0 +1,39 @@
+import bitset from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = {
+    mode: string,
+    use_set: RoaringBitmap,
+    def_set: RoaringBitmap,
+    succ_live: RoaringBitmap
+}
+
+export type Output = {
+    mode: string,
+    live_in: RoaringBitmap,
+    live_out: RoaringBitmap,
+    inter: RoaringBitmap,
+    xored: RoaringBitmap,
+    uncompressed: RoaringBitmap
+}
+
+export default function (in: Input): Output {
+    const live_out = in.succ_live
+    const diff = bitset.differenceOf({ a: live_out, b: in.def_set })
+    const raw_in = bitset.unionOf({ a: in.use_set, b: diff })
+
+    const live_in = in.mode == "runs" ? bitset.runOptimize(raw_in) : raw_in
+    const inter = bitset.intersectOf({ a: live_in, b: live_out })
+    const xored = bitset.xorOf({ a: live_in, b: live_out })
+    const uncompressed = bitset.removeRunCompression(live_in)
+
+    return {
+        mode: in.mode,
+        live_in,
+        live_out,
+        inter,
+        xored,
+        uncompressed
+    }
+}

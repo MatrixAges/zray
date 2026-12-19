@@ -1,0 +1,19 @@
+import { toArray as bitmapToArray } from "../bitmap"
+import { array_max_cardinality } from "../const"
+import { Container } from "../model"
+
+export type Input = Container
+
+export type Output = Container?
+
+export default function normalizeContainer(in: Input): Output {
+    return match in {
+        Container.Array(items) => items.isEmpty ? null : in,
+        Container.Bitmap(bmp) => match {
+            bmp.card.isZero => null,
+            bmp.card <= array_max_cardinality => Container.Array(bitmapToArray(bmp)),
+            _ => in
+        },
+        Container.Run(runs) => runs.isEmpty ? null : in
+    }
+}

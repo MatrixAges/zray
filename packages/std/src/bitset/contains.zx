@@ -1,0 +1,46 @@
+import { max_u16 } from "./const"
+import { containerContains } from "./container"
+
+import type { Entry, ValueInput } from "./model"
+
+export type Input = ValueInput
+
+export type Output = bool
+
+export default function contains(in: Input): Output {
+    const entries = in.bitmap.entries
+
+    if (entries.isEmpty) {
+        return false
+    }
+
+    const key: u16 = (in.value >> 16).tryU16.orZero
+    const idx = lowerBoundKey(entries, key)
+
+    if (idx >= entries.length || entries[idx].key != key) {
+        return false
+    }
+
+    const lo: u16 = (in.value & max_u16).tryU16.orZero
+
+    return containerContains({
+        container: entries[idx].container,
+        value: lo
+    })
+}
+
+function lowerBoundKey(entries: Entry[], target: u16): u64 {
+    return loop({ lo: 0, hi: entries.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (entries[mid].key < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}

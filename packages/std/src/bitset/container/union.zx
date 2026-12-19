@@ -1,0 +1,224 @@
+import { arrayUnion } from "../array"
+import { bitmapOr, bitmapPopCount } from "../bitmap"
+import { array_max_cardinality, max_u16, run_max_count } from "../const"
+import { Container } from "../model"
+import { runCardinality, runToArray, runToBitmap, runUnion } from "../run"
+import cloneWords from "./clone_words"
+import isFullRun from "./is_full_run"
+import normalizeContainer from "./normalize"
+
+import type { BitmapData, ContainerPair, Run } from "../model"
+
+export type Input = ContainerPair
+
+export type Output = Container?
+
+export default function containerUnion(in: Input): Output {
+    return match in.a {
+        Container.Array(aa) => match in.b {
+            Container.Array(ba) => normalizeContainer(arrayUnion({ a: aa, b: ba })),
+            Container.Bitmap(bb) => match {
+                aa.isEmpty => normalizeContainer(in.b),
+                bb.card.isZero => normalizeContainer(in.a),
+                _ => Container.Bitmap(bitmapUnionArray(bb, aa))
+            },
+            Container.Run(br) => match {
+                isFullRun(in.b) =>
+                    Container.Run([{ start: 0, length: max_u16.tryU16.orZero }]),
+                aa.isEmpty => normalizeContainer(in.b),
+                br.isEmpty => normalizeContainer(in.a),
+                _ => runUnionArray(br, aa)
+            }
+        },
+        Container.Bitmap(ab) => match in.b {
+            Container.Array(ba) => match {
+                ba.isEmpty => normalizeContainer(in.a),
+                ab.card.isZero => normalizeContainer(in.b),
+                _ => Container.Bitmap(bitmapUnionArray(ab, ba))
+            },
+            Container.Bitmap(bb) => match {
+                ab.card.isZero => normalizeContainer(in.b),
+                bb.card.isZero => normalizeContainer(in.a),
+                _ => Container.Bitmap(bitmapOr({ a: ab.words, b: bb.words }))
+            },
+            Container.Run(br) => match {
+                isFullRun(in.b) =>
+                    Container.Run([{ start: 0, length: max_u16.tryU16.orZero }]),
+                ab.card.isZero => normalizeContainer(in.b),
+                br.isEmpty => normalizeContainer(in.a),
+                _ => Container.Bitmap(bitmapUnionRun(ab, br))
+            }
+        },
+        Container.Run(ar) => match {
+            isFullRun(in.a) || isFullRun(in.b) =>
+                Container.Run([{ start: 0, length: max_u16.tryU16.orZero }]),
+            ar.isEmpty => normalizeContainer(in.b),
+            _ => match in.b {
+                Container.Array(ba) => match {
+                    ba.isEmpty => normalizeContainer(in.a),
+                    _ => runUnionArray(ar, ba)
+                },
+                Container.Bitmap(bb) => match {
+                    bb.card.isZero => normalizeContainer(in.a),
+                    _ => Container.Bitmap(bitmapUnionRun(bb, ar))
+                },
+                Container.Run(br) => match {
+                    br.isEmpty => normalizeContainer(in.a),
+                    _ => runUnion({ a: ar, b: br })
+                }
+            }
+        }
+    }
+}
+
+function bitmapUnionArray(bmp: BitmapData, arr: u16[]): BitmapData {
+    const one64: u64 = 1
+
+    const res = loop({ i: 0, words: cloneWords(bmp.words), card: bmp.card }, {
+        while: s => s.i < arr.length,
+        next: s => {
+            const v64: u64 = arr[s.i]
+            const w = v64 >> 6
+            const mask = one64 << (v64 & 63)
+            const old = s.words[w]
+
+            if ((old & mask).isZero) {
+                s.words = s.words.with(w, old | mask)
+                s.card += 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    return { words: res.words, card: res.card }
+}
+
+function bitmapUnionRun(bmp: BitmapData, runs: Run[]): BitmapData {
+    const words = loop({ ri: 0, words: cloneWords(bmp.words) }, {
+        while: s => s.ri < runs.length,
+        next: s => {
+            const r = runs[s.ri]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            s.words = setRunWords(s.words, s32, e32)
+            s.ri += 1
+        },
+        return: s => s.words
+    })
+
+    return { words, card: bitmapPopCount(words) }
+}
+
+function setRunWords(words: u64[], s32: u32, e32: u32): u64[] {
+    const zero64: u64 = 0
+    const all_ones = ~zero64
+    const w0: u64 = s32 >> 6
+    const w1: u64 = e32 >> 6
+    const first_mask: u64 = all_ones << (s32 & 63)
+    const last_mask: u64 = all_ones >> (63 - (e32 & 63))
+
+    if (w0 == w1) {
+        return words.with(w0, words[w0] | (first_mask & last_mask))
+    }
+
+    const head = words.with(w0, words[w0] | first_mask)
+
+    const filled = loop({ wi: w0 + 1, words: head }, {
+        while: s => s.wi < w1,
+        next: s => {
+            s.words = s.words.with(s.wi, all_ones)
+            s.wi += 1
+        },
+        return: s => s.words
+    })
+
+    return filled.with(w1, filled[w1] | last_mask)
+}
+
+function runUnionArray(runs: Run[], arr: u16[]): Container {
+    const init_out: Run[] = Array.withCapacity(runs.length + arr.length)
+
+    const merged = loop({ ri: 0, ai: 0, out: init_out }, {
+        while: s => s.ri < runs.length && s.ai < arr.length,
+        next: s => {
+            if (runs[s.ri].start <= arr[s.ai]) {
+                const r = runs[s.ri]
+                const s32: u32 = r.start
+
+                s.out = appendOrMerge(s.out, r.start, s32 + r.length)
+                s.ri += 1
+            } else {
+                const v = arr[s.ai]
+                const v32: u32 = v
+
+                s.out = appendOrMerge(s.out, v, v32)
+                s.ai += 1
+            }
+        }
+    })
+
+    const with_runs = loop({ ri: merged.ri, out: merged.out }, {
+        while: s => s.ri < runs.length,
+        next: s => {
+            const r = runs[s.ri]
+            const s32: u32 = r.start
+
+            s.out = appendOrMerge(s.out, r.start, s32 + r.length)
+            s.ri += 1
+        },
+        return: s => s.out
+    })
+
+    const out = loop({ ai: merged.ai, out: with_runs }, {
+        while: s => s.ai < arr.length,
+        next: s => {
+            const v = arr[s.ai]
+            const v32: u32 = v
+
+            s.out = appendOrMerge(s.out, v, v32)
+            s.ai += 1
+        },
+        return: s => s.out
+    })
+
+    if (out.length <= run_max_count) {
+        return Container.Run(out)
+    }
+
+    const card = runCardinality(out)
+
+    if (card <= array_max_cardinality) {
+        return Container.Array(runToArray(out))
+    }
+
+    return Container.Bitmap(runToBitmap(out))
+}
+
+function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
+    const s32: u32 = start
+
+    if (out.isNotEmpty) {
+        const last_idx = out.length - 1
+        const last = out[last_idx]
+        const last_s32: u32 = last.start
+        const last_e32: u32 = last_s32 + last.length
+
+        if (s32 <= last_e32 + 1) {
+            if (end32 > last_e32) {
+                return out.with(last_idx, {
+                    start: last.start,
+                    length: (end32 - last_s32).tryU16.orZero
+                })
+            }
+
+            return out
+        }
+    }
+
+    return out.appendAssumeCapacity({
+        start,
+        length: (end32 - s32).tryU16.orZero
+    })
+}

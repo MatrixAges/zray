@@ -1,0 +1,127 @@
+import { array_max_cardinality, run_max_count } from "../const"
+import { Container } from "../model"
+import { runCardinality, runToArray, runToBitmap } from "../run"
+import wrapArray from "./wrap_array"
+
+import type { Run } from "../model"
+
+export type Input = {
+    arr: u16[],
+    runs: Run[],
+    arr_first: bool
+}
+
+export type Output = Container?
+
+export default function diffArrayRunPair(in: Input): Output {
+    if (in.arr_first) {
+        return arrayDiffRun(in.arr, in.runs)
+    }
+
+    return runDiffArray(in.runs, in.arr)
+}
+
+function arrayDiffRun(arr: u16[], runs: Run[]): Container? {
+    const init_out: u16[] = Array.withCapacity(arr.length)
+
+    const out = loop({ ai: 0, ri: 0, out: init_out }, {
+        while: s => s.ai < arr.length,
+        next: s => {
+            const v = arr[s.ai]
+            const v32: u32 = v
+
+            const ri0 = loop({ ri: s.ri }, {
+                while: w => w.ri < runs.length && end32Of(runs[w.ri]) < v32,
+                next: w => {
+                    w.ri += 1
+                },
+                return: w => w.ri
+            })
+
+            s.ri = ri0
+
+            if (ri0 >= runs.length || v < runs[ri0].start) {
+                s.out = s.out.appendAssumeCapacity(v)
+            }
+
+            s.ai += 1
+        },
+        return: s => s.out
+    })
+
+    return wrapArray(out)
+}
+
+function runDiffArray(runs: Run[], arr: u16[]): Container? {
+    const init_out: Run[] = Array.withCapacity(runs.length + arr.length)
+
+    const out = loop({ ri: 0, bi: 0, out: init_out }, {
+        while: s => s.ri < runs.length,
+        next: s => {
+            const r = runs[s.ri]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            const bi0 = loop({ bi: s.bi }, {
+                while: w => w.bi < arr.length && arr[w.bi] < r.start,
+                next: w => {
+                    w.bi += 1
+                },
+                return: w => w.bi
+            })
+
+            const inner = loop({ bi: bi0, cur_start: s32, out: s.out }, {
+                while: w => w.bi < arr.length && arr[w.bi] <= e32,
+                next: w => {
+                    const v32: u32 = arr[w.bi]
+
+                    if (v32 > w.cur_start) {
+                        w.out = w.out.appendAssumeCapacity({
+                            start: w.cur_start.tryU16.orZero,
+                            length: (v32 - w.cur_start - 1).tryU16.orZero
+                        })
+                    }
+
+                    w.cur_start = v32 + 1
+                    w.bi += 1
+                }
+            })
+
+            s.bi = inner.bi
+
+            if (inner.cur_start <= e32) {
+                s.out = inner.out.appendAssumeCapacity({
+                    start: inner.cur_start.tryU16.orZero,
+                    length: (e32 - inner.cur_start).tryU16.orZero
+                })
+            } else {
+                s.out = inner.out
+            }
+
+            s.ri += 1
+        },
+        return: s => s.out
+    })
+
+    if (out.isEmpty) {
+        return null
+    }
+
+    if (out.length <= run_max_count) {
+        return Container.Run(out)
+    }
+
+    const card = runCardinality(out)
+
+    if (card <= array_max_cardinality) {
+        return Container.Array(runToArray(out))
+    }
+
+    return Container.Bitmap(runToBitmap(out))
+}
+
+function end32Of(r: Run): u32 {
+    const s32: u32 = r.start
+
+    return s32 + r.length
+}

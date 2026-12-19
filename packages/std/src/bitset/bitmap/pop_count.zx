@@ -1,0 +1,57 @@
+import simd from "std:simd"
+
+import { bitmap_words } from "../const"
+
+export type Input = u64[]
+
+export type Output = u32
+
+export default function bitmapPopCount(in: Input): Output {
+    const zero64: u64 = 0
+
+    if (in.length < bitmap_words) {
+        return loop({ i: 0, total: zero64 }, {
+            while: s => s.i < in.length,
+            next: s => {
+                s.total += in[s.i].onesCount
+                s.i += 1
+            },
+            return: s => s.total.tryU32.orZero
+        })
+    }
+
+    const zero16: Vec<u16, 16> = Vec.splat(0)
+
+    const sum = loop({ pos: 0, sum: zero16 }, {
+        while: s => s.pos <= bitmap_words - 32,
+        next: s => {
+            const p = s.pos
+            const r0 = simd.loadVec4U64(in, p)
+            const r1 = simd.loadVec4U64(in, p + 4)
+            const r2 = simd.loadVec4U64(in, p + 8)
+            const r3 = simd.loadVec4U64(in, p + 12)
+            const r4 = simd.loadVec4U64(in, p + 16)
+            const r5 = simd.loadVec4U64(in, p + 20)
+            const r6 = simd.loadVec4U64(in, p + 24)
+            const r7 = simd.loadVec4U64(in, p + 28)
+
+            const acc0 = simd.popCountU64x4(r0) +%
+                simd.popCountU64x4(r1) +%
+                simd.popCountU64x4(r2) +%
+                simd.popCountU64x4(r3)
+
+            const acc1 = simd.popCountU64x4(r4) +%
+                simd.popCountU64x4(r5) +%
+                simd.popCountU64x4(r6) +%
+                simd.popCountU64x4(r7)
+
+            s.sum += simd.widenU8ToU16Vec16(acc0 +% acc1)
+            s.pos += 32
+        },
+        return: s => s.sum
+    })
+
+    const total: u64 = sum.reduceAdd
+
+    return total.tryU32.orZero
+}

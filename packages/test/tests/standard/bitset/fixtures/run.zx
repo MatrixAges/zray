@@ -1,0 +1,254 @@
+import bitset from "std:bitset"
+import {
+    array_max_cardinality,
+    bitmap_words,
+    max_u16,
+    run_max_count
+} from "std:bitset"
+
+import type { ContainerKind, RoaringBitmap, Stats } from "std:bitset"
+
+export type Input = {
+    op: string,
+    vals_a: u32[],
+    vals_b: u32[],
+    range_a: u32[],
+    range_b: u32[],
+    optimize_a: bool,
+    optimize_b: bool,
+    remove_run_a: bool,
+    remove_run_b: bool,
+    remove_vals: u32[],
+    remove_range: u32[],
+    use_closed_range: bool,
+    query_val: u32,
+    select_idx: u64,
+    key: u16
+}
+
+export type Output = {
+    arr_a: u32[],
+    arr_b: u32[],
+    union_arr: u32[],
+    inter_arr: u32[],
+    diff_arr: u32[],
+    xor_arr: u32[],
+    and_card: u64,
+    or_card: u64,
+    card_a: u64,
+    card_b: u64,
+    eq_ab: bool,
+    eq_aa: bool,
+    contains: bool,
+    rank: u64,
+    selected: u32?,
+    kind: ContainerKind?,
+    stats_a: Stats,
+    const_vals: u64[]
+}
+
+export default function (in: Input): Output {
+    if (in.op == "constants") {
+        return {
+            arr_a: [],
+            arr_b: [],
+            union_arr: [],
+            inter_arr: [],
+            diff_arr: [],
+            xor_arr: [],
+            and_card: 0,
+            or_card: 0,
+            card_a: 0,
+            card_b: 0,
+            eq_ab: true,
+            eq_aa: true,
+            contains: false,
+            rank: 0,
+            selected: null,
+            kind: null,
+            stats_a: {
+                array_containers: 0,
+                bitmap_containers: 0,
+                run_containers: 0,
+                cardinality: 0,
+                bytes_used: 0
+            },
+            const_vals: [
+                array_max_cardinality,
+                bitmap_words,
+                run_max_count,
+                max_u16
+            ]
+        }
+    }
+
+    if (in.op == "empty_check") {
+        const a: RoaringBitmap = { entries: [] }
+        const b: RoaringBitmap = { entries: [] }
+        const u = bitset.unionOf({ a, b })
+        const inter = bitset.intersectOf({ a, b })
+        const diff = bitset.differenceOf({ a, b })
+        const x = bitset.xorOf({ a, b })
+
+        return {
+            arr_a: bitset.toArray(a),
+            arr_b: bitset.toArray(b),
+            union_arr: bitset.toArray(u),
+            inter_arr: bitset.toArray(inter),
+            diff_arr: bitset.toArray(diff),
+            xor_arr: bitset.toArray(x),
+            and_card: bitset.andCardinality({ a, b }),
+            or_card: bitset.orCardinality({ a, b }),
+            card_a: bitset.cardinality(a),
+            card_b: bitset.cardinality(b),
+            eq_ab: bitset.equals({ a, b }),
+            eq_aa: bitset.equals({ a, b: a }),
+            contains: bitset.contains({ bitmap: a, value: in.query_val }),
+            rank: bitset.rank({ bitmap: a, value: in.query_val }),
+            selected: bitset.select({ bitmap: a, index: in.select_idx }),
+            kind: bitset.containerKindForKey({ bitmap: a, key: in.key }),
+            stats_a: bitset.stats(a),
+            const_vals: []
+        }
+    }
+
+    const is_exec = in.op == "exercise" || in.op == "matrix"
+    const is_fuzz = in.op == "fuzz_pair" || in.op == "single_add"
+
+    if (is_exec || is_fuzz) {
+        const single = in.op == "single_add"
+
+        const a_init = buildBitmap({
+            vals: in.vals_a,
+            ranges: in.range_a,
+            closed: in.use_closed_range,
+            single_add: single,
+            optimize: in.optimize_a,
+            remove_run: in.remove_run_a
+        })
+
+        const a_after_rm_vals = applyRemoveVals(a_init, in.remove_vals)
+        const a = applyRemoveRanges(a_after_rm_vals, in.remove_range)
+
+        const b = buildBitmap({
+            vals: in.vals_b,
+            ranges: in.range_b,
+            closed: in.use_closed_range,
+            single_add: single,
+            optimize: in.optimize_b,
+            remove_run: in.remove_run_b
+        })
+
+        const u = bitset.unionOf({ a, b })
+        const inter = bitset.intersectOf({ a, b })
+        const diff = bitset.differenceOf({ a, b })
+        const x = bitset.xorOf({ a, b })
+
+        return {
+            arr_a: bitset.toArray(a),
+            arr_b: bitset.toArray(b),
+            union_arr: bitset.toArray(u),
+            inter_arr: bitset.toArray(inter),
+            diff_arr: bitset.toArray(diff),
+            xor_arr: bitset.toArray(x),
+            and_card: bitset.andCardinality({ a, b }),
+            or_card: bitset.orCardinality({ a, b }),
+            card_a: bitset.cardinality(a),
+            card_b: bitset.cardinality(b),
+            eq_ab: bitset.equals({ a, b }),
+            eq_aa: bitset.equals({ a, b: a }),
+            contains: bitset.contains({ bitmap: a, value: in.query_val }),
+            rank: bitset.rank({ bitmap: a, value: in.query_val }),
+            selected: bitset.select({ bitmap: a, index: in.select_idx }),
+            kind: bitset.containerKindForKey({ bitmap: a, key: in.key }),
+            stats_a: bitset.stats(a),
+            const_vals: []
+        }
+    }
+
+    throw error.InvalidOperation
+}
+
+function addByLoop(bm: RoaringBitmap, vals: u32[]): RoaringBitmap {
+    return loop({ i: 0, acc: bm }, {
+        while: s => s.i < vals.length,
+        next: s => {
+            s.acc = bitset.add({ bitmap: s.acc, value: vals[s.i] })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function applyRanges(
+    bm: RoaringBitmap,
+    ranges: u32[],
+    closed: bool
+): RoaringBitmap {
+    return loop({ i: 0, acc: bm }, {
+        while: s => s.i + 1 < ranges.length,
+        next: s => {
+            const min = ranges[s.i]
+            const max = ranges[s.i + 1]
+
+            if (closed) {
+                s.acc = bitset.addRangeClosed({ bitmap: s.acc, min, max })
+            } else {
+                s.acc = bitset.addRange({ bitmap: s.acc, min, max })
+            }
+
+            s.i += 2
+        },
+        return: s => s.acc
+    })
+}
+
+function applyRemoveVals(bm: RoaringBitmap, vals: u32[]): RoaringBitmap {
+    return loop({ i: 0, acc: bm }, {
+        while: s => s.i < vals.length,
+        next: s => {
+            s.acc = bitset.remove({ bitmap: s.acc, value: vals[s.i] })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function applyRemoveRanges(bm: RoaringBitmap, ranges: u32[]): RoaringBitmap {
+    return loop({ i: 0, acc: bm }, {
+        while: s => s.i + 1 < ranges.length,
+        next: s => {
+            s.acc = bitset.removeRange({
+                bitmap: s.acc,
+                min: ranges[s.i],
+                max: ranges[s.i + 1]
+            })
+
+            s.i += 2
+        },
+        return: s => s.acc
+    })
+}
+
+function buildBitmap(
+    spec: {
+        vals: u32[],
+        ranges: u32[],
+        closed: bool,
+        single_add: bool,
+        optimize: bool,
+        remove_run: bool
+    }
+): RoaringBitmap {
+    const base: RoaringBitmap = { entries: [] }
+    const with_ranges = applyRanges(base, spec.ranges, spec.closed)
+
+    const with_vals = match spec.single_add {
+        true => addByLoop(with_ranges, spec.vals),
+        _ => bitset.addMany({ bitmap: with_ranges, values: spec.vals })
+    }
+
+    const opt = spec.optimize ? bitset.runOptimize(with_vals) : with_vals
+
+    return spec.remove_run ? bitset.removeRunCompression(opt) : opt
+}

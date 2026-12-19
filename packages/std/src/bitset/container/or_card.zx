@@ -1,0 +1,27 @@
+import { bitmapOrCard } from "../bitmap"
+import { Container } from "../model"
+import containerAndCard from "./and_card"
+import containerCardinality from "./cardinality"
+
+import type { ContainerPair } from "../model"
+
+export type Input = ContainerPair
+
+export type Output = u32
+
+export default function containerOrCard(in: Input): Output {
+    return match in.a {
+        Container.Bitmap(ab) => match in.b {
+            Container.Bitmap(bb) => bitmapOrCard({ a: ab.words, b: bb.words }),
+            _ => defaultOrCard(in)
+        },
+        _ => defaultOrCard(in)
+    }
+}
+
+function defaultOrCard(pair: ContainerPair): u32 {
+    const ca = containerCardinality(pair.a)
+    const cb = containerCardinality(pair.b)
+
+    return ca + cb - containerAndCard(pair)
+}

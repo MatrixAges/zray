@@ -1,0 +1,20 @@
+import type { Run } from "../model"
+
+export type Input = Run[]
+
+export type Output = u32
+
+export default function runCardinality(in: Input): Output {
+    const zero32: u32 = 0
+
+    return loop({ i: 0, total: zero32 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const len32: u32 = in[s.i].length
+
+            s.total += len32 + 1
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}

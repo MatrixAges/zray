@@ -1,0 +1,40 @@
+import { containerRemoveRuns } from "./container"
+import { Container } from "./model"
+
+import type { Entry, RoaringBitmap } from "./model"
+
+export type Input = RoaringBitmap
+
+export type Output = RoaringBitmap
+
+export default function removeRunCompression(in: Input): Output {
+    const has_runs = in.entries.some(e =>
+        match e.container {
+            Container.Run(_) => true,
+            _ => false
+        }
+    )
+
+    if (in.entries.isEmpty || !has_runs) {
+        return in
+    }
+
+    const init_out: Entry[] = Array.withCapacity(in.entries.length)
+
+    const entries = loop({ i: 0, out: init_out }, {
+        while: s => s.i < in.entries.length,
+        next: s => {
+            const e = in.entries[s.i]
+
+            s.out = s.out.appendAssumeCapacity({
+                key: e.key,
+                container: containerRemoveRuns(e.container)
+            })
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return { entries }
+}

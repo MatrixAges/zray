@@ -1,0 +1,98 @@
+import { max_u16 } from "../const"
+import { Container } from "../model"
+import normalizeRun from "./normalize"
+
+import type { Run, RunPair } from "../model"
+
+export type Input = RunPair
+
+export type Output = Container
+
+export default function runUnion(in: Input): Output {
+    const a = in.a
+    const b = in.b
+
+    if (a.isEmpty) {
+        return normalizeRun(b)
+    }
+
+    if (b.isEmpty) {
+        return normalizeRun(a)
+    }
+
+    if (isFullRun(a) || isFullRun(b)) {
+        return Container.Run([{ start: 0, length: max_u16.tryU16.orZero }])
+    }
+
+    const init_out: Run[] = Array.withCapacity(a.length + b.length)
+
+    const merged = loop({ i: 0, j: 0, out: init_out }, {
+        while: s => s.i < a.length && s.j < b.length,
+        next: s => {
+            if (a[s.i].start <= b[s.j].start) {
+                s.out = appendOrMerge(s.out, a[s.i].start, end32Of(a[s.i]))
+                s.i += 1
+            } else {
+                s.out = appendOrMerge(s.out, b[s.j].start, end32Of(b[s.j]))
+                s.j += 1
+            }
+        }
+    })
+
+    const with_a = loop({ i: merged.i, out: merged.out }, {
+        while: s => s.i < a.length,
+        next: s => {
+            s.out = appendOrMerge(s.out, a[s.i].start, end32Of(a[s.i]))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const final_out = loop({ j: merged.j, out: with_a }, {
+        while: s => s.j < b.length,
+        next: s => {
+            s.out = appendOrMerge(s.out, b[s.j].start, end32Of(b[s.j]))
+            s.j += 1
+        },
+        return: s => s.out
+    })
+
+    return normalizeRun(final_out)
+}
+
+function isFullRun(runs: Run[]): bool {
+    return runs.isSingle && runs[0].start.isZero && runs[0].length == max_u16
+}
+
+function end32Of(r: Run): u32 {
+    const s32: u32 = r.start
+
+    return s32 + r.length
+}
+
+function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
+    const s32: u32 = start
+
+    if (out.isNotEmpty) {
+        const last_idx = out.length - 1
+        const last = out[last_idx]
+        const last_s32: u32 = last.start
+        const last_e32: u32 = last_s32 + last.length
+
+        if (s32 <= last_e32 + 1) {
+            if (end32 > last_e32) {
+                return out.with(last_idx, {
+                    start: last.start,
+                    length: (end32 - last_s32).tryU16.orZero
+                })
+            }
+
+            return out
+        }
+    }
+
+    return out.appendAssumeCapacity({
+        start,
+        length: (end32 - s32).tryU16.orZero
+    })
+}

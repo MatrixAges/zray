@@ -1,0 +1,70 @@
+import simd from "std:simd"
+
+import { bitmap_words } from "../const"
+
+export type Input = u64[]
+
+export type Output = u32
+
+export default function countRuns(in: Input): Output {
+    if (in.length < bitmap_words) {
+        return 0
+    }
+
+    const zero64: u64 = 0
+    const zero16: Vec<u16, 16> = Vec.splat(0)
+
+    const total = loop({ pos: 0, prev_msb: zero64, total: zero64 }, {
+        while: s => s.pos < bitmap_words,
+        next: s => {
+            const inner = loop({
+                k: 0,
+                pos: s.pos,
+                prev_msb: s.prev_msb,
+                sum: zero16
+            }, {
+                while: b => b.k < 4,
+                next: b => {
+                    const p = b.pos
+                    const v0 = simd.loadVec4U64(in, p)
+                    const v1 = simd.loadVec4U64(in, p + 4)
+                    const v2 = simd.loadVec4U64(in, p + 8)
+                    const v3 = simd.loadVec4U64(in, p + 12)
+
+                    const t0 = transitions(v0, b.prev_msb)
+                    const t1 = transitions(v1, v0[3] >> 63)
+                    const t2 = transitions(v2, v1[3] >> 63)
+                    const t3 = transitions(v3, v2[3] >> 63)
+
+                    const acc = simd.popCountU64x4(t0) +%
+                        simd.popCountU64x4(t1) +%
+                        simd.popCountU64x4(t2) +%
+                        simd.popCountU64x4(t3)
+
+                    b.prev_msb = v3[3] >> 63
+                    b.sum += simd.widenU8ToU16Vec16(acc)
+                    b.pos += 16
+                    b.k += 1
+                }
+            })
+
+            s.prev_msb = inner.prev_msb
+            s.total += inner.sum.reduceAdd
+            s.pos = inner.pos
+        },
+        return: s => s.total
+    })
+
+    return total.tryU32.orZero
+}
+
+function transitions(v: Vec<u64, 4>, prev_msb: u64): Vec<u64, 4> {
+    const carry: Vec<u64, 4> = [
+        prev_msb,
+        v[0] >> 63,
+        v[1] >> 63,
+        v[2] >> 63
+    ]
+
+    return v & ~((v << 1) | carry)
+}

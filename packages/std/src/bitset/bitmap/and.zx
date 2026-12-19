@@ -1,0 +1,59 @@
+import simd from "std:simd"
+
+import { bitmap_words } from "../const"
+
+import type { BitmapData, BitmapPair } from "../model"
+
+export type Input = BitmapPair
+
+export type Output = BitmapData
+
+export default function bitmapAnd(in: Input): Output {
+    const zero64: u64 = 0
+
+    if (in.a.length < bitmap_words || in.b.length < bitmap_words) {
+        return { words: Array.filled(bitmap_words, zero64), card: 0 }
+    }
+
+    const a = in.a.slice(0, bitmap_words)
+    const b = in.b.slice(0, bitmap_words)
+    const out: u64[] = Array.withCapacity(bitmap_words)
+    const zero16: Vec<u16, 16> = Vec.splat(0)
+
+    const result = loop({ pos: 0, out, sum: zero16 }, {
+        while: s => s.pos <= bitmap_words - 32,
+        next: s => {
+            const p = s.pos
+            const r0 = simd.loadVec4U64(a, p) & simd.loadVec4U64(b, p)
+            const o0 = s.out.appendSliceAssumeCapacity(r0)
+            const c0 = simd.popCountU64x4(r0)
+            const r1 = simd.loadVec4U64(a, p + 4) & simd.loadVec4U64(b, p + 4)
+            const o1 = o0.appendSliceAssumeCapacity(r1)
+            const c1 = c0 +% simd.popCountU64x4(r1)
+            const r2 = simd.loadVec4U64(a, p + 8) & simd.loadVec4U64(b, p + 8)
+            const o2 = o1.appendSliceAssumeCapacity(r2)
+            const c2 = c1 +% simd.popCountU64x4(r2)
+            const r3 = simd.loadVec4U64(a, p + 12) & simd.loadVec4U64(b, p + 12)
+            const o3 = o2.appendSliceAssumeCapacity(r3)
+            const c3 = c2 +% simd.popCountU64x4(r3)
+            const r4 = simd.loadVec4U64(a, p + 16) & simd.loadVec4U64(b, p + 16)
+            const o4 = o3.appendSliceAssumeCapacity(r4)
+            const c4 = c3 +% simd.popCountU64x4(r4)
+            const r5 = simd.loadVec4U64(a, p + 20) & simd.loadVec4U64(b, p + 20)
+            const o5 = o4.appendSliceAssumeCapacity(r5)
+            const c5 = c4 +% simd.popCountU64x4(r5)
+            const r6 = simd.loadVec4U64(a, p + 24) & simd.loadVec4U64(b, p + 24)
+            const o6 = o5.appendSliceAssumeCapacity(r6)
+            const c6 = c5 +% simd.popCountU64x4(r6)
+            const r7 = simd.loadVec4U64(a, p + 28) & simd.loadVec4U64(b, p + 28)
+
+            s.out = o6.appendSliceAssumeCapacity(r7)
+            s.sum += simd.widenU8ToU16Vec16(c6 +% simd.popCountU64x4(r7))
+            s.pos += 32
+        }
+    })
+
+    const total: u64 = result.sum.reduceAdd
+
+    return { words: result.out, card: total.tryU32.orZero }
+}

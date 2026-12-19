@@ -1,0 +1,53 @@
+import { containerBytes, containerCardinality } from "./container"
+import { Container } from "./model"
+
+import type { RoaringBitmap, Stats } from "./model"
+
+export type Input = RoaringBitmap
+
+export type Output = Stats
+
+export default function stats(in: Input): Output {
+    const zero64: u64 = 0
+
+    return loop({
+        i: 0,
+        array_containers: zero64,
+        bitmap_containers: zero64,
+        run_containers: zero64,
+        cardinality: zero64,
+        bytes_used: in.entries.length * 2
+    }, {
+        while: s => s.i < in.entries.length,
+        next: s => {
+            const c = in.entries[s.i].container
+            const c64: u64 = containerCardinality(c)
+
+            s.array_containers += match c {
+                Container.Array(_) => 1,
+                _ => 0
+            }
+
+            s.bitmap_containers += match c {
+                Container.Bitmap(_) => 1,
+                _ => 0
+            }
+
+            s.run_containers += match c {
+                Container.Run(_) => 1,
+                _ => 0
+            }
+
+            s.cardinality += c64
+            s.bytes_used += containerBytes(c)
+            s.i += 1
+        },
+        return: s => {
+            array_containers: s.array_containers,
+            bitmap_containers: s.bitmap_containers,
+            run_containers: s.run_containers,
+            cardinality: s.cardinality,
+            bytes_used: s.bytes_used
+        }
+    })
+}

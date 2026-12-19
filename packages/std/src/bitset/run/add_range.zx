@@ -1,0 +1,89 @@
+import type { Run } from "../model"
+
+export type Input = {
+    runs: Run[],
+    start: u16,
+    end: u16
+}
+
+export type Output = Run[]
+
+export default function runAddRange(in: Input): Output {
+    const s32: u32 = in.start
+    const e32: u32 = in.end
+
+    if (s32 > e32) {
+        return in.runs
+    }
+
+    if (in.runs.isEmpty) {
+        return [{ start: in.start, length: (e32 - s32).tryU16.orZero }]
+    }
+
+    const lo = findLo(in.runs, s32)
+    const hi = findHi(in.runs, lo, e32)
+    const has_overlap = lo < hi
+
+    const merged_start: u16 =
+        has_overlap && in.runs[lo].start < in.start ? in.runs[lo].start : in.start
+
+    const last_e32: u32 = has_overlap ? end32Of(in.runs[hi - 1]) : e32
+    const merged_e32: u32 = last_e32 > e32 ? last_e32 : e32
+    const ms32: u32 = merged_start
+
+    const merged: Run = {
+        start: merged_start,
+        length: (merged_e32 - ms32).tryU16.orZero
+    }
+
+    const out_len = in.runs.length - (hi - lo) + 1
+    const base: Run[] = Array.withCapacity(out_len)
+
+    const with_head = match {
+        lo.isNotZero => base.appendSliceAssumeCapacity(in.runs.slice(0, lo)),
+        _ => base
+    }
+
+    const with_mid = with_head.appendAssumeCapacity(merged)
+
+    if (hi < in.runs.length) {
+        return with_mid.appendSliceAssumeCapacity(in.runs.slice(
+            hi,
+            in.runs.length
+        ))
+    }
+
+    return with_mid
+}
+
+function end32Of(r: Run): u32 {
+    const s32: u32 = r.start
+
+    return s32 + r.length
+}
+
+function findLo(runs: Run[], s32: u32): u64 {
+    return loop({ lo: 0 }, {
+        while: s => s.lo < runs.length && end32Of(runs[s.lo]) + 1 < s32,
+        next: s => {
+            s.lo += 1
+        },
+        return: s => s.lo
+    })
+}
+
+function findHi(runs: Run[], start_idx: u64, e32: u32): u64 {
+    return loop({ hi: start_idx, done: false }, {
+        while: s => !s.done && s.hi < runs.length,
+        next: s => {
+            const rs32: u32 = runs[s.hi].start
+
+            if (rs32 <= e32 + 1) {
+                s.hi += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.hi
+    })
+}

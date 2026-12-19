@@ -1,0 +1,89 @@
+import simd from "std:simd"
+
+import { contains as bitmapContains } from "../bitmap"
+import { bitmap_words } from "../const"
+import { Container } from "../model"
+import equalsRun from "./equals_run"
+
+import type { BitmapData, ContainerPair } from "../model"
+
+export type Input = ContainerPair
+
+export type Output = bool
+
+export default function containerEquals(in: Input): Output {
+    return match in.a {
+        Container.Array(aa) => match in.b {
+            Container.Array(ba) => arraysEqual(aa, ba),
+            Container.Bitmap(bb) => arrayEqualsBitmap(aa, bb),
+            Container.Run(br) => equalsRun({ other: in.a, runs: br })
+        },
+        Container.Bitmap(ab) => match in.b {
+            Container.Array(ba) => arrayEqualsBitmap(ba, ab),
+            Container.Bitmap(bb) => bitmapsEqual(ab, bb),
+            Container.Run(br) => equalsRun({ other: in.a, runs: br })
+        },
+        Container.Run(ar) => equalsRun({ other: in.b, runs: ar })
+    }
+}
+
+function arraysEqual(a: u16[], b: u16[]): bool {
+    if (a.length != b.length) {
+        return false
+    }
+
+    return loop({ i: 0, eq: true }, {
+        while: s => s.eq && s.i < a.length,
+        next: s => {
+            if (a[s.i] != b[s.i]) {
+                s.eq = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.eq
+    })
+}
+
+function bitmapsEqual(a: BitmapData, b: BitmapData): bool {
+    if (a.card != b.card) {
+        return false
+    }
+
+    if (a.words.length < bitmap_words || b.words.length < bitmap_words) {
+        return false
+    }
+
+    return loop({ i: 0, eq: true }, {
+        while: s => s.eq && s.i < bitmap_words,
+        next: s => {
+            const va = simd.loadVec4U64(a.words, s.i)
+            const vb = simd.loadVec4U64(b.words, s.i)
+
+            if (va.ne(vb).reduceOr) {
+                s.eq = false
+            }
+
+            s.i += 4
+        },
+        return: s => s.eq
+    })
+}
+
+function arrayEqualsBitmap(arr: u16[], bmp: BitmapData): bool {
+    if (arr.length != bmp.card) {
+        return false
+    }
+
+    return loop({ i: 0, eq: true }, {
+        while: s => s.eq && s.i < arr.length,
+        next: s => {
+            if (!bitmapContains({ words: bmp.words, bit: arr[s.i] })) {
+                s.eq = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.eq
+    })
+}

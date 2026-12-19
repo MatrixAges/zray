@@ -1,0 +1,146 @@
+import { bitmap_words } from "../const"
+import { Container } from "../model"
+import { runCardinality } from "../run"
+
+import type { BitmapData, Run } from "../model"
+
+export type Input = {
+    other: Container,
+    runs: Run[]
+}
+
+export type Output = bool
+
+export default function equalsRun(in: Input): Output {
+    return match in.other {
+        Container.Array(arr) => arrayEqualsRun(arr, in.runs),
+        Container.Bitmap(bmp) => bitmapEqualsRun(bmp, in.runs),
+        Container.Run(other_runs) => runsEqual(other_runs, in.runs)
+    }
+}
+
+function runsEqual(a: Run[], b: Run[]): bool {
+    if (a.length != b.length) {
+        return false
+    }
+
+    return loop({ i: 0, eq: true }, {
+        while: s => s.eq && s.i < a.length,
+        next: s => {
+            if (a[s.i].start != b[s.i].start || a[s.i].length != b[s.i].length) {
+                s.eq = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.eq
+    })
+}
+
+function arrayEqualsRun(arr: u16[], runs: Run[]): bool {
+    if (arr.length != runCardinality(runs)) {
+        return false
+    }
+
+    const res = loop({ ri: 0, pos: 0, eq: true }, {
+        while: s => s.eq && s.ri < runs.length,
+        next: s => {
+            const r = runs[s.ri]
+            const rlen64: u64 = r.length
+            const len64: u64 = rlen64 + 1
+
+            if (s.pos + len64 > arr.length) {
+                s.eq = false
+            } else {
+                s.eq = checkRunInArray(arr, s.pos, r)
+                s.pos += len64
+                s.ri += 1
+            }
+        }
+    })
+
+    return res.eq && res.pos == arr.length
+}
+
+function checkRunInArray(arr: u16[], pos: u64, r: Run): bool {
+    const start64: u64 = r.start
+    const rlen64: u64 = r.length
+    const len64: u64 = rlen64 + 1
+
+    return loop({ k: 0, ok: true }, {
+        while: s => s.ok && s.k < len64,
+        next: s => {
+            const val64: u64 = arr[pos + s.k]
+
+            if (val64 != start64 + s.k) {
+                s.ok = false
+            }
+
+            s.k += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function bitmapEqualsRun(bmp: BitmapData, runs: Run[]): bool {
+    if (bmp.card != runCardinality(runs)) {
+        return false
+    }
+
+    if (bmp.words.length < bitmap_words) {
+        return false
+    }
+
+    return loop({ ri: 0, eq: true }, {
+        while: s => s.eq && s.ri < runs.length,
+        next: s => {
+            const r = runs[s.ri]
+            const s32: u32 = r.start
+            const e32: u32 = s32 + r.length
+
+            if (!hasAllBitsInRange(bmp.words, s32, e32)) {
+                s.eq = false
+            }
+
+            s.ri += 1
+        },
+        return: s => s.eq
+    })
+}
+
+function hasAllBitsInRange(words: u64[], s32: u32, e32: u32): bool {
+    const zero64: u64 = 0
+    const all_ones = ~zero64
+    const w0: u64 = s32 >> 6
+    const w1: u64 = e32 >> 6
+    const first_mask: u64 = all_ones << (s32 & 63)
+    const last_mask: u64 = all_ones >> (63 - (e32 & 63))
+
+    if (w0 == w1) {
+        const mask = first_mask & last_mask
+
+        return (words[w0] & mask) == mask
+    }
+
+    if ((words[w0] & first_mask) != first_mask) {
+        return false
+    }
+
+    const mid_ok = loop({ wi: w0 + 1, ok: true }, {
+        while: s => s.ok && s.wi < w1,
+        next: s => {
+            if (words[s.wi] != all_ones) {
+                s.ok = false
+            }
+
+            s.wi += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!mid_ok) {
+        return false
+    }
+
+    return (words[w1] & last_mask) == last_mask
+}

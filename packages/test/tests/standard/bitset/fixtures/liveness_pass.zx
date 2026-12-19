@@ -1,0 +1,120 @@
+import bitset from "std:bitset"
+
+import type { RoaringBitmap } from "std:bitset"
+
+export type Input = {
+    num_blocks: u64,
+    block_uses: RoaringBitmap[],
+    block_defs: RoaringBitmap[],
+    succ_offsets: u32[],
+    succs: u32[],
+    optimize: bool
+}
+
+export type Output = {
+    num_blocks: u64,
+    live_in: RoaringBitmap[],
+    live_out: RoaringBitmap[],
+    block_defs: RoaringBitmap[],
+    iterations: u64
+}
+
+export default function (in: Input): Output {
+    const init_in = initEmptyList(in.num_blocks)
+    const init_out = initEmptyList(in.num_blocks)
+
+    const fixed = loop({
+        live_in: init_in,
+        live_out: init_out,
+        changed: true,
+        iterations: 0
+    }, {
+        while: s => s.changed,
+        next: s => {
+            const pass = loop({
+                b: in.num_blocks,
+                live_in: s.live_in,
+                live_out: s.live_out,
+                any_changed: false
+            }, {
+                while: p => p.b.isPositive,
+                next: p => {
+                    const idx = p.b - 1
+                    const s_start: u64 = in.succ_offsets[idx]
+                    const s_end: u64 = in.succ_offsets[idx + 1]
+                    const empty_bm: RoaringBitmap = { entries: [] }
+
+                    const new_out = loop({ k: s_start, acc: empty_bm }, {
+                        while: u => u.k < s_end,
+                        next: u => {
+                            const succ_idx: u64 = in.succs[u.k]
+
+                            u.acc = bitset.unionOf({
+                                a: u.acc,
+                                b: p.live_in[succ_idx]
+                            })
+
+                            u.k += 1
+                        },
+                        return: u => u.acc
+                    })
+
+                    const out_minus_def = bitset.differenceOf({
+                        a: new_out,
+                        b: in.block_defs[idx]
+                    })
+
+                    const new_in = bitset.unionOf({
+                        a: in.block_uses[idx],
+                        b: out_minus_def
+                    })
+
+                    const out_changed = !bitset.equals({
+                        a: new_out,
+                        b: p.live_out[idx]
+                    })
+
+                    const in_changed = !bitset.equals({
+                        a: new_in,
+                        b: p.live_in[idx]
+                    })
+
+                    if (out_changed || in_changed) {
+                        p.any_changed = true
+                    }
+
+                    p.live_out = p.live_out.with(idx, new_out)
+                    p.live_in = p.live_in.with(idx, new_in)
+                    p.b = idx
+                }
+            })
+
+            s.live_in = pass.live_in
+            s.live_out = pass.live_out
+            s.changed = pass.any_changed
+            s.iterations += 1
+        }
+    })
+
+    return {
+        num_blocks: in.num_blocks,
+        live_in: fixed.live_in,
+        live_out: fixed.live_out,
+        block_defs: in.block_defs,
+        iterations: fixed.iterations
+    }
+}
+
+function initEmptyList(count: u64): RoaringBitmap[] {
+    const empty_bm: RoaringBitmap = { entries: [] }
+    const out: RoaringBitmap[] = Array.withCapacity(count)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < count,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(empty_bm)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

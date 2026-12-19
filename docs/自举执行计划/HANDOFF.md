@@ -8,11 +8,11 @@
 
 ## Latest Completed Wave
 
-- [wave-518.md](waves/wave-518.md)：对照 [plan-518.md](plans/plan-518.md) 完成 `ST-9a`——在 `zsimd` 落地独立纯 Zig 3 容器（`Array`/`Bitmap`/`Run`）`CRoaring` 引擎与 `ScalarBitSet` 基线，通过 Debug/`ReleaseFast` 3×3 容器矩阵与 500 组模糊对拍、`x86_64`/`AVX2` 交叉编译与隔离实测（1.43x–30.24x 加速，稀疏 31.51x、连续区间 409.60x 内存压缩）；`todos_self_hosted.md` 暂保持 `[ ] ST-9` 待 `ST-9b` 接入后勾选。
+- [wave-519.md](waves/wave-519.md)：对照 [plan-519.md](plans/plan-519.md) 完成 `ST-9` 闭环——将 3 容器 `CRoaring` 接入 `packages/simd/src/bitset.zig`、新增纯 RX/ZX `std:bitset` 与 RX 数据流测试，并在 `genz` 入口为 `>= 1024B` arena 分配统一提升 64B 缓存行对齐；隔离实测 7 项全部反超纯 Zig 原版（`zray_roaring` `101.35%–189.03%`，`simd_roaring` `96.50%–105.91%`），全套测试/lint/规则通过，勾选 `[x] ST-9`。
 
 ## Next Queue
 
-1. **推进 `ST-9b`（将 3 容器 `CRoaring` 集成进 `packages/simd` 与 `compiler` 并完成 RX/ZX 隔离对标）**：
-    - 在 `packages/simd/src/bitset.zig` 与编译器分析路径集成 `Run` 容器、SIMD 集合运算及隔离基准对比（相对同机 `zsimd.roaring` `≥ 94%`），完成后勾选 `[x] ST-9`。
-2. **依次推进 `ST-10..12`**（`std:compress` `libdeflate`、`std:regex` Vectorscan、`genz` `memcpy`/`memcmp` 分级向量化）。
+1. **推进 `ST-10`（`std:compress` `libdeflate` SIMD DEFLATE/Zlib/Gzip）**：
+    - 先做独立计划与纯 Zig 参考基准对比，再通过纯 RX/ZX 在 `std:compress` 落地并完成隔离性能与校验对标，勾选 `[x] ST-10`。
+2. **依次推进 `ST-11..12`**（`std:regex` Vectorscan、`genz` `memcpy`/`memcmp` 分级向量化）。
 3. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。

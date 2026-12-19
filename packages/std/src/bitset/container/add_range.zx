@@ -1,0 +1,129 @@
+import { arrayToBitmap } from "../array"
+import { setRange } from "../bitmap"
+import { array_max_cardinality, run_max_count } from "../const"
+import { Container } from "../model"
+import { runAddRange, runCardinality, runToArray, runToBitmap } from "../run"
+
+import type { Run } from "../model"
+
+export type Input = {
+    container: Container,
+    start: u16,
+    end: u16
+}
+
+export type Output = Container
+
+export default function containerAddRange(in: Input): Output {
+    if (in.start > in.end) {
+        return in.container
+    }
+
+    return match in.container {
+        Container.Array(items) => addRangeArray(items, in.start, in.end),
+        Container.Bitmap(bmp) =>
+            Container.Bitmap(
+                setRange(
+                    {
+                        words: bmp.words,
+                        start: in.start,
+                        end: in.end
+                    }
+                )
+            ),
+        Container.Run(runs) => addRangeRun(runs, in.start, in.end)
+    }
+}
+
+function addRangeArray(items: u16[], start: u16, end: u16): Container {
+    const lo = lowerBoundU16(items, start)
+    const hi = upperBoundU16(items, end)
+    const s32: u32 = start
+    const e32: u32 = end
+    const range_len: u64 = e32 - s32 + 1
+    const existing = hi - lo
+
+    if (existing == range_len) {
+        return Container.Array(items)
+    }
+
+    const new_card = items.length - existing + range_len
+
+    if (new_card <= array_max_cardinality) {
+        const base: u16[] = Array.withCapacity(new_card)
+
+        const with_head = match {
+            lo.isNotZero => base.appendSliceAssumeCapacity(items.slice(0, lo)),
+            _ => base
+        }
+
+        const with_mid = loop({ v: s32, out: with_head }, {
+            while: s => s.v <= e32,
+            next: s => {
+                s.out = s.out.appendAssumeCapacity(s.v.tryU16.orZero)
+                s.v += 1
+            },
+            return: s => s.out
+        })
+
+        const res = match {
+            hi < items.length =>
+                with_mid.appendSliceAssumeCapacity(items.slice(hi, items.length)),
+            _ => with_mid
+        }
+
+        return Container.Array(res)
+    }
+
+    const bmp = arrayToBitmap(items)
+
+    return Container.Bitmap(setRange({ words: bmp.words, start, end }))
+}
+
+function addRangeRun(runs: Run[], start: u16, end: u16): Container {
+    const next_runs = runAddRange({ runs, start, end })
+
+    if (next_runs.length <= run_max_count) {
+        return Container.Run(next_runs)
+    }
+
+    const card = runCardinality(next_runs)
+
+    if (card <= array_max_cardinality) {
+        return Container.Array(runToArray(next_runs))
+    }
+
+    return Container.Bitmap(runToBitmap(next_runs))
+}
+
+function lowerBoundU16(items: u16[], target: u16): u64 {
+    return loop({ lo: 0, hi: items.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (items[mid] < target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}
+
+function upperBoundU16(items: u16[], target: u16): u64 {
+    return loop({ lo: 0, hi: items.length }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = s.lo + (s.hi - s.lo) / 2
+
+            if (items[mid] <= target) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+}
