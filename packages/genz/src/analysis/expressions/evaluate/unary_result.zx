@@ -1,10 +1,17 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { UnaryOperator } from "core/expression_table/kinds"
+import { requireAllocation } from "memory"
 
+import { initialize } from "@/ast/context"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import {
+    astExpressionCount,
+    origin as astOrigin,
+    publish as publishAstRows
+} from "@/ast/rows"
 
 import emitUnary from "../../operators/unary"
+import { view } from "../../state/list"
 import emitBorrowed from "../../state/list/emit/emit_borrowed"
 import allocateArray from "./allocate_array"
 import builtinUnaryResult from "./builtin_unary_result"
@@ -47,10 +54,33 @@ export default function (in: Input): Output {
         })
     }
 
+    if (in.operator == UnaryOperator.BytesToString && in.wrap_bytes) {
+        const items = view({
+            state: initialize(astOrigin(in.writer)),
+            target: in.value
+        })
+
+        requireAllocation(items.state.valid)
+
+        const published = publishAstRows([
+            in.writer,
+            {
+                expression: {
+                    source: items.state.expressions,
+                    forms: items.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        return items.id
+    }
+
     const identity_cast = match in.operator {
         UnaryOperator.Widen => true,
         UnaryOperator.FloatWiden => true,
         UnaryOperator.StringBytes => true,
+        UnaryOperator.BytesToString => true,
         _ => false
     }
 

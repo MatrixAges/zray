@@ -20,7 +20,8 @@ export type Input = {
     state: Prepared,
     target: u32,
     name: Name,
-    span: Span
+    span: Span,
+    file_name?: string
 }
 
 export type Output = Outcome
@@ -104,7 +105,8 @@ export default function (in: Input): Output {
             type_id,
             type_row,
             name: in.name,
-            span: in.span
+            span: in.span,
+            file_name: in.file_name
         }),
         _ => scalar({
             state: in.state,

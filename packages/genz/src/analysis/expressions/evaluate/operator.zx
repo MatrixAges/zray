@@ -99,14 +99,21 @@ export default function (in: Input): Output {
 
     const operator = decodeUnaryOperator(expressions.rhs[id])
 
-    const wrap_bytes =
-        operator == UnaryOperator.StringBytes &&
-        selectListType({
+    const wrap_bytes = match operator {
+        UnaryOperator.StringBytes => selectListType({
             type_id,
             state_active: in.state_active,
             represented: in.represented,
             type_kinds: types.kinds
-        })
+        }),
+        UnaryOperator.BytesToString => selectListType({
+            type_id: expressions.types[expressions.lhs[id]],
+            state_active: in.state_active,
+            represented: in.represented,
+            type_kinds: types.kinds
+        }),
+        _ => false
+    }
 
     return {
         unary: {

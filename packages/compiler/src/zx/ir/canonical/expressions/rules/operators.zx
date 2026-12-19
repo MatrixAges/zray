@@ -100,6 +100,13 @@ export default function (in: Input): Output {
             context.table.first[in.type_id] == right
     }
 
+    if (operator == BinaryOperator.SameStorage) {
+        const is_byte_list = target == Kind.List && context.table.first[left] == 2
+        const valid_type = left == scalar_string || is_byte_list
+
+        return left == right && valid_type && in.type_id == scalar_bool
+    }
+
     if (operator == BinaryOperator.Coalesce) {
         return target == Kind.Optional &&
             context.table.first[left] == right && in.type_id == right

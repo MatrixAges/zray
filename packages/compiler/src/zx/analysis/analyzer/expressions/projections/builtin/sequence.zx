@@ -1,6 +1,7 @@
+import bytes from "std:bytes"
 import { type_id_string, type_id_u8, type_id_u64 } from "core/const"
 import { ValueKind } from "core/expression_table/append/model"
-import { BinaryOperator } from "core/expression_table/kinds"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 
 import { Operation } from "@/zx/modules/intrinsic"
@@ -8,10 +9,18 @@ import { Operation } from "@/zx/modules/intrinsic"
 import { binary } from "../../operators"
 import { bindings, finish } from "../../utilities"
 import { choice, none, optional, value } from "../../utilities/building"
+import {
+    byte_list_only_message,
+    capability_code,
+    type_code,
+    unsafe_utf8_internal_message
+} from "./const"
 import literalInt from "./literal_int"
+import reject from "./reject"
 import sequenceAt from "./sequence_at"
 import sequenceSlice from "./sequence_slice"
 import stringBuiltin from "./string_builtin"
+import unaryEmit from "./unary_emit"
 
 import type { Outcome, Request } from "./model"
 
@@ -238,9 +247,52 @@ export default function (in: Input): Output {
         return sequenceSlice(in)
     }
 
+    if (in.name.text == "unsafeUtf8String") {
+        const is_byte_list =
+            in.type_row.kind == Kind.List && in.type_row.first == type_id_u8
+
+        if (!is_byte_list) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: byte_list_only_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        if (!isStandardSource(in.file_name.orEmpty)) {
+            return reject({
+                state: in.state,
+                code: capability_code,
+                message: unsafe_utf8_internal_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_string,
+            operator: UnaryOperator.BytesToString,
+            span: in.span
+        })
+    }
+
     if (in.type_id == type_id_string) {
         return stringBuiltin(in)
     }
 
     return unhandled
+}
+
+function isStandardSource(file_name: string): bool {
+    const slash: u8 = '/'
+    const path = file_name.bytes.map(ch => ch == '\\' ? slash : ch).value
+
+    const standard = bytes.startsWithText(path, 0, "std/src/") ||
+        bytes.indexOfText(path, 0, "/std/src/").isNotNull
+
+    return standard && bytes.indexOfText(path, 0, "/../").isNull
 }

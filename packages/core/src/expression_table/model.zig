@@ -117,6 +117,8 @@ pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     VecReduceAnd,
     VecReduceAdd,
     ArrayWithCapacity,
+    IntBitsToFloat,
+    BytesToString,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -150,6 +152,7 @@ pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum
     VecGt,
     VecGe,
     ArrayFilled,
+    SameStorage,
 };
 
 pub const Table = struct {
@@ -262,7 +265,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.ArrayWithCapacity)) return false;
+                    if (rhs > @backingInt(UnaryOperator.BytesToString)) return false;
 
                     continue;
                 },
@@ -289,7 +292,7 @@ pub const Validation = struct {
             const end = extra_cursor + @as(usize, @intCast(words));
 
             switch (kind) {
-                .Binary => if (rhs > @backingInt(BinaryOperator.ArrayFilled)) return false,
+                .Binary => if (rhs > @backingInt(BinaryOperator.SameStorage)) return false,
                 .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.AssumeCapacitySlice)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
                 .Iteration => if (rhs > 1) return false,

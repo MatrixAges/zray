@@ -2024,3 +2024,327 @@ test "RX: eager index resolution with builtin shortcut properties" {
 
     try expectRxError(allocator, neg_oob, &.{.{ .path = "types.zx", .source = types_src }}, "out of bounds");
 }
+
+test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = {
+        \\    b32: u32,
+        \\    b64: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    f32v: f32,
+        \\    f64v: f64,
+        \\    rt32: u32,
+        \\    rt64: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const f32v = in.b32.toF32Bits
+        \\    const f64v = in.b64.toF64Bits
+        \\
+        \\    return {
+        \\        f32v,
+        \\        f64v,
+        \\        rt32: f32v.bits,
+        \\        rt64: f64v.bits
+        \\    }
+        \\}
+    ;
+
+    const code = try compileZx(allocator, src);
+
+    defer allocator.free(code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "toF32Bits and toF64Bits runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const cases64 = [_]u64{
+        \\        @bitCast(@as(f64, 0.0)),
+        \\        @bitCast(@as(f64, -0.0)),
+        \\        @bitCast(std.math.inf(f64)),
+        \\        @bitCast(-std.math.inf(f64)),
+        \\        0x7ff8000000000001,
+        \\        1,
+        \\        @bitCast(@as(f64, 1.5)),
+        \\        @bitCast(@as(f64, -42.25)),
+        \\    };
+        \\    const cases32 = [_]u32{
+        \\        @bitCast(@as(f32, 0.0)),
+        \\        @bitCast(@as(f32, -0.0)),
+        \\        @bitCast(std.math.inf(f32)),
+        \\        @bitCast(-std.math.inf(f32)),
+        \\        0x7fc00001,
+        \\        1,
+        \\        @bitCast(@as(f32, 1.5)),
+        \\        @bitCast(@as(f32, -42.25)),
+        \\    };
+        \\
+        \\    for (cases32, cases64) |b32, b64| {
+        \\        const out = try gen.executeIn(arena.allocator(), .{ .b32 = b32, .b64 = b64 });
+        \\        try std.testing.expectEqual(b32, out.rt32);
+        \\        try std.testing.expectEqual(b64, out.rt64);
+        \\        try std.testing.expectEqual(b32, @as(u32, @bitCast(out.f32v)));
+        \\        try std.testing.expectEqual(b64, @as(u64, @bitCast(out.f64v)));
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    const neg_u32_f64 =
+        \\export type Input = u32
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.toF64Bits
+        \\}
+    ;
+
+    const neg_u64_f32 =
+        \\export type Input = u64
+        \\
+        \\export type Output = f32
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.toF32Bits
+        \\}
+    ;
+
+    const neg_i64_f64 =
+        \\export type Input = i64
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.toF64Bits
+        \\}
+    ;
+
+    const neg_f64_f64 =
+        \\export type Input = f64
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.toF64Bits
+        \\}
+    ;
+
+    try expectCompileError(allocator, neg_u32_f64, ".toF64Bits requires u64");
+    try expectCompileError(allocator, neg_u64_f32, ".toF32Bits requires u32");
+    try expectCompileError(allocator, neg_i64_f64, ".toF64Bits requires u64");
+    try expectCompileError(allocator, neg_f64_f64, ".toF64Bits requires u64");
+}
+
+test "FS-2a: u8[].unsafeUtf8String allowed in std/src/ and rejected outside" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = u8[]
+        \\
+        \\export type Output = {
+        \\    borrowed: string,
+        \\    dynamic: string
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf0: u8[] = Array.withCapacity(8)
+        \\    const buf1 = buf0.push(65).value
+        \\    const buf2 = buf1.push(66).value
+        \\
+        \\    return {
+        \\        borrowed: in.unsafeUtf8String,
+        \\        dynamic: buf2.unsafeUtf8String
+        \\    }
+        \\}
+    ;
+
+    const result = try compiler.compile(allocator, src, "std/src/unsafe_utf8_test.zx");
+
+    switch (result) {
+        .diagnostic => |issue| {
+            defer result.deinit(allocator);
+            std.debug.print("unexpected compile diagnostic ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+            return error.TestUnexpectedCompileFailure;
+        },
+        .source => |raw| {
+            const zcode = try allocator.allocSentinel(u8, raw.len, 0);
+
+            defer allocator.free(zcode);
+            @memcpy(zcode, raw);
+            allocator.free(raw);
+
+            var ast = try std.zig.Ast.parse(allocator, zcode, .{ .mode = .zig });
+
+            defer ast.deinit(allocator);
+
+            try std.testing.expectEqual(@as(usize, 0), ast.errors.len);
+
+            const runner_code =
+                \\const std = @import("std");
+                \\const gen = @import("gen.zig");
+                \\
+                \\test "unsafeUtf8String runtime" {
+                \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+                \\    defer arena.deinit();
+                \\    const input = "hello";
+                \\    const out = try gen.executeIn(arena.allocator(), input);
+                \\    try std.testing.expectEqualStrings("hello", out.borrowed);
+                \\    try std.testing.expectEqual(@intFromPtr(input.ptr), @intFromPtr(out.borrowed.ptr));
+                \\    try std.testing.expectEqualStrings("AB", out.dynamic);
+                \\}
+            ;
+
+            try runGeneratedRunner(allocator, zcode, runner_code);
+        },
+    }
+
+    const neg = try compiler.compile(allocator, src, "app/src/unsafe_utf8_test.zx");
+
+    defer neg.deinit(allocator);
+
+    switch (neg) {
+        .source => return error.TestExpectedCompileError,
+        .diagnostic => |issue| {
+            try std.testing.expectEqual(.capability, issue.code);
+            try std.testing.expect(std.mem.indexOf(u8, issue.message, "std/src/") != null);
+        },
+    }
+}
+
+test "FS-2a: string.sameStorage and u8[].sameStorage runtime and negative checks" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = {
+        \\    s1: string,
+        \\    s2: string,
+        \\    b1: u8[],
+        \\    b2: u8[]
+        \\}
+        \\
+        \\export type Output = {
+        \\    same_str: bool,
+        \\    same_str_self: bool,
+        \\    same_bytes: bool,
+        \\    same_bytes_slice: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        same_str: in.s1.sameStorage(in.s2),
+        \\        same_str_self: in.s1.sameStorage(in.s1),
+        \\        same_bytes: in.b1.sameStorage(in.b2),
+        \\        same_bytes_slice: in.b1.slice(0, 0).sameStorage(in.b1.slice(0, 0))
+        \\    }
+        \\}
+    ;
+
+    const code = try compileZx(allocator, src);
+
+    defer allocator.free(code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "sameStorage runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    var buf1 = [_]u8{ 'a', 'b', 'c' };
+        \\    var buf2 = [_]u8{ 'a', 'b', 'c' };
+        \\
+        \\    const same = try gen.executeIn(arena.allocator(), .{
+        \\        .s1 = buf1[0..],
+        \\        .s2 = buf1[0..],
+        \\        .b1 = buf1[0..],
+        \\        .b2 = buf1[0..],
+        \\    });
+        \\    try std.testing.expect(same.same_str);
+        \\    try std.testing.expect(same.same_str_self);
+        \\    try std.testing.expect(same.same_bytes);
+        \\    try std.testing.expect(same.same_bytes_slice);
+        \\
+        \\    const diff = try gen.executeIn(arena.allocator(), .{
+        \\        .s1 = buf1[0..],
+        \\        .s2 = buf2[0..],
+        \\        .b1 = buf1[0..],
+        \\        .b2 = buf2[0..],
+        \\    });
+        \\    try std.testing.expect(!diff.same_str);
+        \\    try std.testing.expect(diff.same_str_self);
+        \\    try std.testing.expect(!diff.same_bytes);
+        \\    try std.testing.expect(diff.same_bytes_slice);
+        \\
+        \\    const empty_same = try gen.executeIn(arena.allocator(), .{
+        \\        .s1 = buf1[0..0],
+        \\        .s2 = buf1[0..0],
+        \\        .b1 = buf1[0..0],
+        \\        .b2 = buf1[0..0],
+        \\    });
+        \\    try std.testing.expect(empty_same.same_str);
+        \\    try std.testing.expect(empty_same.same_bytes);
+        \\    try std.testing.expect(empty_same.same_bytes_slice);
+        \\
+        \\    const empty_diff = try gen.executeIn(arena.allocator(), .{
+        \\        .s1 = buf1[0..0],
+        \\        .s2 = buf2[0..0],
+        \\        .b1 = buf1[0..0],
+        \\        .b2 = buf2[0..0],
+        \\    });
+        \\    try std.testing.expect(!empty_diff.same_str);
+        \\    try std.testing.expect(!empty_diff.same_bytes);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    const neg_mismatch =
+        \\export type Input = {
+        \\    s: string,
+        \\    b: u8[]
+        \\}
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.s.sameStorage(in.b)
+        \\}
+    ;
+
+    const neg_arity0 =
+        \\export type Input = string
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.sameStorage()
+        \\}
+    ;
+
+    const neg_arity2 =
+        \\export type Input = {
+        \\    a: string,
+        \\    b: string
+        \\}
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a.sameStorage(in.b, in.a)
+        \\}
+    ;
+
+    try expectCompileError(allocator, neg_mismatch, "sameStorage");
+    try expectCompileError(allocator, neg_arity0, "list operation argument count mismatch");
+    try expectCompileError(allocator, neg_arity2, "list operation argument count mismatch");
+}

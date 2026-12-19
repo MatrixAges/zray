@@ -1,7 +1,8 @@
 import { type_id_bool, type_id_u32, type_id_void } from "core/const"
+import appendBinary from "core/expression_table/append/binary"
 import append from "core/expression_table/append/collection"
 import update from "core/expression_table/append/update"
-import { CollectionKind } from "core/expression_table/kinds"
+import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -22,6 +23,7 @@ export type Input = {
     last_nth?: bool,
     index_of?: bool,
     includes?: bool,
+    same_storage?: bool,
     values: u32[],
     span: Span
 }
@@ -46,6 +48,28 @@ export default function (in: Input): Output {
             index_of: in.index_of == true,
             span: in.span
         })
+    }
+
+    if (in.same_storage == true) {
+        const result = appendBinary({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: type_id_bool,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: BinaryOperator.SameStorage,
+            left: in.target,
+            right: in.values[0]
+        })
+
+        return {
+            state: {
+                ...in.state,
+                local.expressions: result.table
+            },
+            value: result.id
+        }
     }
 
     const list = in.state.local.expressions.types[in.target]

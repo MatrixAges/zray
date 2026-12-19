@@ -2,6 +2,7 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import { target } from "../../analyzer/expressions/numbers"
 import { classify } from "../../analyzer/expressions/operators"
+import { message_closed_scalar } from "../const"
 import compare from "./compare"
 import floating from "./floating"
 import integer from "./integer"
@@ -13,6 +14,13 @@ export type Input = Binary
 export type Output = Result
 
 export default function (in: Input): Output {
+    if (in.operator == BinaryOperator.SameStorage) {
+        return {
+            value: in.left,
+            message: message_closed_scalar
+        }
+    }
+
     const flags = classify(in.operator)
 
     if (flags.comparison || flags.logical) {

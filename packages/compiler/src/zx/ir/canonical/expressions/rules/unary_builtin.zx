@@ -154,12 +154,24 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.operator == UnaryOperator.IntBitsToFloat) {
+        return match src {
+            4 => dst == 8,
+            5 => dst == 9,
+            _ => false
+        }
+    }
+
     if (in.operator == UnaryOperator.BoolToInt) {
         return src == 1 && (dst == 2 || dst == 5)
     }
 
     if (in.operator == UnaryOperator.StringBytes) {
         return src == 10 && dst_kind == Kind.List && in.table.first[dst_row] == 2
+    }
+
+    if (in.operator == UnaryOperator.BytesToString) {
+        return src_kind == Kind.List && in.table.first[src_row] == 2 && dst == 10
     }
 
     const string_trim = match in.operator {

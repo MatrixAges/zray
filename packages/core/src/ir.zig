@@ -33,6 +33,7 @@ pub const Operator = enum {
     vec_gt,
     vec_ge,
     array_filled,
+    same_storage,
 };
 
 pub const TypeId = @import("type_table/root.zig").Rows.TypeId;
@@ -243,6 +244,8 @@ pub const Expression = struct {
                 vec_reduce_and,
                 vec_reduce_add,
                 array_with_capacity,
+                int_bits_to_float,
+                bytes_to_string,
             },
             operand: ExprId,
         },

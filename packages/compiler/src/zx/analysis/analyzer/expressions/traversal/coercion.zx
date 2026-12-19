@@ -57,6 +57,28 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_same_storage = (
+        in.frames.lists.isNotEmpty &&
+            in.frames.lists[in.frames.lists.length - 1].same_storage
+    )
+
+    if (is_list_argument && is_same_storage) {
+        const actual = in.state.local.expressions.types[in.value]
+
+        if (actual != frame.expected) {
+            return {
+                ...in,
+                frames.coercions: in.frames.coercions.pop().value,
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "sameStorage argument must match receiver type",
+                    start: frame.span.start,
+                    end: frame.span.end
+                }
+            }
+        }
+    }
+
     const result = coerce({
         state: in.state,
         value: in.value,

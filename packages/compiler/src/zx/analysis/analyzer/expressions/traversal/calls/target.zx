@@ -19,6 +19,7 @@ import {
     method_last,
     method_index_of,
     method_includes,
+    method_same_storage,
     method_slice,
     method_sort,
     plan
@@ -123,6 +124,11 @@ export default function (in: Input): Output {
         list == type_id_string &&
         (name.text == method_index_of || name.text == method_includes)
 
+    const is_byte_list = target.kind == Kind.List && target.first == type_id_u8
+
+    const same_storage =
+        (list == type_id_string || is_byte_list) && name.text == method_same_storage
+
     const seq_target =
         target.kind == Kind.List || target.kind == Kind.Tuple || list == type_id_string
 
@@ -137,7 +143,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const supported_string = string_slice || string_search
+    const supported_string = string_slice || string_search || same_storage
 
     const unsupported_target =
         target.kind != Kind.List && !supported_string && !seq_last
@@ -217,6 +223,7 @@ export default function (in: Input): Output {
         last_nth: planned.last_nth,
         index_of: planned.index_of,
         includes: planned.includes,
+        same_storage: planned.same_storage,
         arguments: items({
             extra_data: in.source.tree.extra_data,
             head: node.head,

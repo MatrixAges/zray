@@ -1,0 +1,9 @@
+# Wave 532：`FS-2` 总方案 + `FS-2a` 纯值原语全链路实现与 `w532-stage3` 晋升
+
+**结论**：对照 [plan-532.md](../plans/plan-532.md) 落地 [FS-2 系统与 C-ABI 方案](../../zx_fs2_system_cabi_plan.md)，完成 `FS-2a` 三个纯值级原语（`u32.toF32Bits` / `u64.toF64Bits`、`std/src/` 限定 `u8[].unsafeUtf8String`、`string`/`u8[]` `.sameStorage(b)`）从 `core` IR、编译器前端语义/校验到 `genz` 结构化降级与正反例测试的全链路实现，并通过 **`w532-stage1 == w532-stage2 == w532-stage3` 逐字节不动点**晋升新 `stage0`（`12.50 MB`），解锁 100% `FS-1`。
+
+- **Stage0**：`.zig-cache/verification-tmp/w532-stage3/bin/zxc-bootstrap`（`12.50 MB` / `13,107,424 B`，SHA-256 `6fa8a3fd738dbdd70cbab7d01569f70850e47714f0d8682206648a581bc601fc`；`stage1 == stage2 == stage3` 逐字节一致，较 `w531-stage3` 仅 `+48 B`）
+- **Sections（`w532-stage3`）**：`__TEXT.__text=12,033,260 B`、`__TEXT.__const=607,948 B`、`__TEXT.__cstring=134,964 B`、`__DATA_CONST.__const=100,128 B`
+- **Smoke（隔离 3 轮，红线 `1200MB / 12.00s / 13.00MB`）**：Run 1 `11.71s / 392MB`（`infer=2970ms emit=6458ms write=376ms`）、Run 2 `10.45s / 392MB`（`2996/6426/348ms`）、Run 3 `10.46s / 394MB`（`2974/6416/343ms`）
+- **Verify**：`w532-stage3` 通过 `compiler`（`bootstrap-stage test` `ReleaseSmall`）、`pkgs`（`ReleaseSmall`）、`cli`（`install test -j1` `ReleaseSafe`）、`test-ergonomics -j1`、`test-standard-resources -j1`（HTTP 70/70、stdio 50/50 及全套纯 ZX 标准库）、`test-standard-runtime -j1`、`test-toolchain`（8/8）、`test-library-publish`、`REPO_RULES=PASS`、`format.mjs --check` 与 `--report-unreferenced --workspace --fail-on-findings`（`manifests=7 files=0 exports=0 reachable=13541/13360`）。
+- **Diff**：`packages/core/` 新增 `UnaryOperator.{IntBitsToFloat(42), BytesToString(43)}` 与 `BinaryOperator.SameStorage(30)` 及 `ir.zig`/编解码；`packages/compiler/src/` 20 个 `.zx` 语义/IR 校验更新；`packages/genz/src/` 8 个 `.zx`（含 `same_storage.zx`）结构化降级；`builtin_properties_test.zig` 新增 3 组正反例测试；新增 `docs/zx_fs2_system_cabi_plan.md` 与 `plan-532.md`，勾选 `FS-2a`。

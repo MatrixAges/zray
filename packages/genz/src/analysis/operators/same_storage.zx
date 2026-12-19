@@ -1,0 +1,105 @@
+import { bind, finish } from "../../ast"
+import { binary, block_prefix, field, operand_prefix } from "../../ast/context"
+import { ExpressionsBinaryOperator } from "../../printer/model"
+import { len_field, ptr_field } from "../types/state"
+
+import type { Node as Output } from "../../ast/context"
+import type { State as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { expression_base, statement_base } = in.context.source
+
+    const left = bind({
+        expressions: in.context.expressions,
+        statements: in.context.statements,
+        expression_base,
+        statement_base,
+        serial: in.context.serial,
+        prefix: operand_prefix,
+        value: in.source.left
+    })
+
+    const right = bind({
+        expressions: left.expressions,
+        statements: left.statements,
+        expression_base,
+        statement_base,
+        serial: left.serial,
+        prefix: operand_prefix,
+        value: in.source.right
+    })
+
+    const bound_context = {
+        ...in.context,
+        expressions: right.expressions,
+        statements: right.statements,
+        serial: right.serial,
+        valid: in.context.valid && left.valid && right.valid
+    }
+
+    const left_ptr = field({
+        state: bound_context,
+        target: left.id,
+        name: ptr_field.bytes
+    })
+
+    const right_ptr = field({
+        state: left_ptr.state,
+        target: right.id,
+        name: ptr_field.bytes
+    })
+
+    const left_len = field({
+        state: right_ptr.state,
+        target: left.id,
+        name: len_field.bytes
+    })
+
+    const right_len = field({
+        state: left_len.state,
+        target: right.id,
+        name: len_field.bytes
+    })
+
+    const same_ptr = binary({
+        state: right_len.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: left_ptr.id,
+        right: right_ptr.id
+    })
+
+    const same_len = binary({
+        state: same_ptr.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: left_len.id,
+        right: right_len.id
+    })
+
+    const same = binary({
+        state: same_len.state,
+        operator: ExpressionsBinaryOperator.LogicalAnd,
+        left: same_ptr.id,
+        right: same_len.id
+    })
+
+    const result = finish({
+        expressions: same.state.expressions,
+        statements: same.state.statements,
+        expression_base,
+        statement_base,
+        serial: same.state.serial,
+        prefix: block_prefix,
+        value: same.id
+    })
+
+    return {
+        id: result.id,
+        state: {
+            ...same.state,
+            expressions: result.expressions,
+            statements: result.statements,
+            serial: result.serial,
+            valid: same.state.valid && result.valid
+        }
+    }
+}

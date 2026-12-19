@@ -18,6 +18,8 @@ import {
     narrow_try_message,
     signed_only_message,
     type_code,
+    u32_only_message,
+    u64_only_message,
     unsigned_only_message
 } from "./const"
 import floatBuiltin from "./float_builtin"
@@ -50,6 +52,46 @@ export default function (in: Input): Output {
             target: in.target,
             type_id: in.type_id,
             operator: UnaryOperator.IntBitReverse,
+            span: in.span
+        })
+    }
+
+    if (in.name.text == "toF32Bits") {
+        if (in.type_id != type_id_u32) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: u32_only_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_f32,
+            operator: UnaryOperator.IntBitsToFloat,
+            span: in.span
+        })
+    }
+
+    if (in.name.text == "toF64Bits") {
+        if (in.type_id != type_id_u64) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: u64_only_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_f64,
+            operator: UnaryOperator.IntBitsToFloat,
             span: in.span
         })
     }

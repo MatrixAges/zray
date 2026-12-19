@@ -13,6 +13,7 @@ import {
     method_last,
     method_index_of,
     method_includes,
+    method_same_storage,
     method_concat,
     method_concat_text,
     method_push,
@@ -21,6 +22,7 @@ import {
     with_arity,
     method_arity,
     sort_element,
+    same_storage_type,
     text_element,
     name_code,
     type_code,
@@ -39,6 +41,7 @@ export type Output = {
     last_nth: bool,
     index_of: bool,
     includes: bool,
+    same_storage: bool,
     hints: u32[],
     code: string,
     message: string
@@ -50,6 +53,7 @@ export default function (in: Input): Output {
     const last_nth = in.name == method_last
     const index_of = in.name == method_index_of
     const includes = in.name == method_includes
+    const same_storage = in.name == method_same_storage
     const search = index_of || includes
 
     const kind = match in.name {
@@ -72,6 +76,7 @@ export default function (in: Input): Output {
             - replacement
             - or last_nth
             - or search
+            - or same_storage
             - or kind != CollectionKind.Push
             - or in.name == method_push
         )
@@ -88,6 +93,7 @@ export default function (in: Input): Output {
         ],
         last_nth => [type_id_u64],
         search => [in.element],
+        same_storage => [in.list],
         push_like || kind == CollectionKind.AppendAssumeCapacity => [in.element],
         kind == CollectionKind.AppendSliceAssumeCapacity => [in.list],
         kind == CollectionKind.AssumeCapacitySlice => [type_id_u64],
@@ -104,8 +110,12 @@ export default function (in: Input): Output {
         _ => [],
     }
 
+    const same_storage_valid =
+        in.list == type_id_string || in.element == type_id_u8
+
     const message = match {
         !known => unknown_method,
+        same_storage && !same_storage_valid => same_storage_type,
         text && in.element != type_id_u8 => text_element,
         in.count != hints.length =>
             match {
@@ -124,6 +134,7 @@ export default function (in: Input): Output {
         last_nth,
         index_of,
         includes,
+        same_storage,
         hints,
         code: !known ? name_code : type_code,
         message: message

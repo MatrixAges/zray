@@ -18,7 +18,23 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const { expressions, id } = in
+    const { expressions } = in
+
+    const id = loop({
+        id: in.id
+    }, {
+        while: state =>
+            expressions.kinds[state.id] == ExpressionKind.Unary && (
+                decodeUnaryOperator(expressions.rhs[state.id]) ==
+                    UnaryOperator.StringBytes ||
+                    decodeUnaryOperator(expressions.rhs[state.id]) ==
+                    UnaryOperator.BytesToString
+            ),
+        next: state => {
+            state.id = expressions.lhs[state.id]
+        },
+        return: state => state.id
+    })
 
     const kind = expressions.kinds[id]
     const lhs: u64 = expressions.lhs[id]
@@ -32,15 +48,6 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.String) {
         return expressions.strings[lhs].bytes.length
-    }
-
-    if (
-        kind == ExpressionKind.Unary &&
-            decodeUnaryOperator(rhs) == UnaryOperator.StringBytes
-    ) {
-        if (expressions.kinds[lhs] == ExpressionKind.String) {
-            return expressions.strings[expressions.lhs[lhs]].bytes.length
-        }
     }
 
     if (

@@ -387,11 +387,11 @@ flowchart TD
         - [x] 轨 2（路径与 URL）：迁出 `packages/std/src/{path,url}`（含 Unicode 映射数据表转为静态常量数组、`idna`/`search_params`/`ipv4`/`ipv6`）至纯 RX/ZX 并物理删除对应 `.zig`（`url/search_params`、完整 `url` 及 Unicode 18.0.0 IDNA、平台无关纯 ZX `std:path` 及 Unicode 17.0.0 静态表均已完成并全量物理删 `.zig` 与 `.d.zx`）
         - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`（`std:zlib` 含 DEFLATE/Zlib/Gzip 与 RFC 8878 Zstd 已完整迁至纯 ZX 并物理删除全部 8 个 `.zig` 与 `interfaces/zlib.d.zx`；`std:math` 全部 12 个 IEEE-754 `f64` 函数已完整迁至纯 ZX 并物理删除 `math.zig` 与 `interfaces/math.d.zx`）
         - [ ] 跑通全量 `packages/test` 标准库回归与 `failing_allocator` 零分配用例，冷态编译指标无回退
-    - [ ] **`FS-2`：系统级内存/原子与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定（前置：`SH-6` + `State & Hooks (S2/S3)` `[x]`；SIMD 向量、原生位运算与可写缓冲能力已前移至 `SJ-1`–`SJ-3` 优先落地）**
-        - [ ] **系统级内存 / 原子 / SIMD 原语语言特性**：作为 zray 正式语言特性设计并全链路实现（完整前端语法、类型与内存/并发安全语义校验、IR 表达、后端代码生成及正反例测试套件；严禁做成 `genz` 1:1 结构化降级或专用透传），支撑对齐/页分配、原子内存序与 SIMD 向量语义
-        - [ ] **C-ABI 导出声明语言特性**：作为 zray 正式语言特性设计并全链路实现（完整导出声明语法、C-ABI 布局与类型校验、结合 `S3` `ref` 的句柄契约、IR 表达、后端代码生成及正反例测试套件，而非临时降级胶水）
-        - [ ] **类型化 Zig 标准库绑定**：用于 `packages/std` 保留 Zig 依赖直连 Zig `std.Io`/`std.posix`/`std.http`/`std.crypto`/`std.compress`/`std.process`
-        - [ ] 同步更新语言设计文档、规范与边界红线，合并 Tier 2 三阶段不动点晋升新 `stage0`
+    - [ ] **`FS-2`：系统级内存/原子与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定（[方案](zx_fs2_system_cabi_plan.md)；前置：`State & Hooks (S2/S3)` + `SJ-1..3` `[x]`；SIMD 向量、原生位运算与可写缓冲能力已前移至 `SJ-1`–`SJ-3` 优先落地）**
+        - [x] `FS-2a`：纯值级原语（`u32.toF32Bits` / `u64.toF64Bits`、`std/src/` 限定 `u8[].unsafeUtf8String`、`string`/`u8[]` `.sameStorage(b)`）全链路实现（前端语义、IR 校验、`genz` 结构化降级与正反例测试），并完成三阶段不动点晋升新 `stage0`，解锁 100% `FS-1`
+        - [ ] `FS-2b`：系统级内存与原子正式语言特性（`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, A>` / `PageRegion`、`spinLoopHint`），含完整前端语法、并发/内存安全校验、IR 表达、`genz` 降级与正反例测试，解锁 `FS-4` 轨 1
+        - [ ] `FS-2c`：C-ABI 导出声明正式语言特性（`export extern "c"` 语法、C-ABI 布局与类型校验、结合 `S3` `ref` 的句柄契约、IR 表达、`genz` 降级与正反例测试），解锁 `FS-4` 轨 2
+        - [ ] `FS-2d`：特权类型化 Zig 标准库绑定（`std.Io`/`std.posix`/`std.http`/`std.crypto`/`std.compress`/`std.process`）+ 规范文档更新与 Tier-2 三阶段不动点晋升新 `stage0`，解锁 `FS-3` 与 `FS-5`
     - [ ] **`FS-3`：`packages/std` 系统 / I/O / 密码学模块全迁 RX/ZX（3 轨并行，对齐 `use*` hooks，前置：`FS-1` + `FS-2` `[x]`）**
         - [ ] 轨 1（文件系统与进程）：迁出 `packages/std/src/{fs,process.zig,process_stdio.zig,child_process,os.zig,time.zig}` 至 RX/ZX + `FS-2` 绑定并物理删除 `.zig`
         - [ ] 轨 2（网络与 HTTP）：迁出 `packages/std/src/http` 至 RX/ZX + `FS-2` 绑定并物理删除 `.zig`
