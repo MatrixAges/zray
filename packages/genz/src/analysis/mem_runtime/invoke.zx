@@ -1,0 +1,39 @@
+import { call, path } from "@/ast/context"
+
+import { namespace_name } from "../runtime/const"
+import { abi_binding } from "../types/abi"
+
+import type { Node as Output, State } from "@/ast/context"
+
+export type Input = {
+    state: State,
+    shared: bool,
+    method: string,
+    args: u32[]
+}
+
+export default function (in: Input): Output {
+    const callee = path({
+        state: in.state,
+        path: match {
+            in.shared => [
+                abi_binding,
+                namespace_name,
+                "mem",
+                in.method
+            ],
+            _ => [
+                namespace_name,
+                "mem",
+                in.method
+            ]
+        }
+    })
+
+    return call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: in.args,
+        fallible: false
+    })
+}

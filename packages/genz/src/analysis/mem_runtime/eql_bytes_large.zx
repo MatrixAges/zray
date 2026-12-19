@@ -1,0 +1,331 @@
+import { binary, comptime, field, identifier, subscript, unary } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    guard,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model"
+
+import { addFn, bindPtrs, sliceChunk, vecDiff, vecXor4 } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const a_len = field({ state: c0, target: syms.a, name: "len" })
+    const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
+
+    const len_neq = binary({
+        state: b_len.state,
+        operator: Op.NotEqual,
+        left: a_len.id,
+        right: b_len.id
+    })
+
+    const ptr_eq = binary({
+        state: len_neq.state,
+        operator: Op.Equal,
+        left: syms.ap,
+        right: syms.bp
+    })
+
+    const simd_ct = comptime({ state: ptr_eq.state, value: syms.use_simd_id })
+
+    const ge_16 = binary({
+        state: simd_ct.state,
+        operator: Op.GreaterEqual,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const i_plus_64 = binary({
+        state: ge_16.state,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.sixty_four
+    })
+
+    const simd64_cond = binary({
+        state: i_plus_64.state,
+        operator: Op.LessEqual,
+        left: i_plus_64.id,
+        right: syms.n
+    })
+
+    const diff_64 = vecXor4({
+        context: simd64_cond.state,
+        zero: syms.zero,
+        sixteen: syms.sixteen,
+        thirty_two: syms.thirty_two,
+        vec16_id: syms.vec16_id,
+        ap: syms.ap,
+        bp: syms.bp,
+        index: syms.i
+    })
+
+    const i_plus_16 = binary({
+        state: diff_64.state,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.sixteen
+    })
+
+    const simd_cond = binary({
+        state: i_plus_16.state,
+        operator: Op.LessEqual,
+        left: i_plus_16.id,
+        right: syms.n
+    })
+
+    const va_expr = sliceChunk({
+        context: simd_cond.state,
+        zero: syms.zero,
+        target: syms.ap,
+        offset: syms.i,
+        len: syms.sixteen
+    })
+
+    const vb_expr = sliceChunk({
+        context: va_expr.state,
+        zero: syms.zero,
+        target: syms.bp,
+        offset: syms.i,
+        len: syms.sixteen
+    })
+
+    const va_id = identifier({ state: vb_expr.state, name: "va" })
+    const vb_id = identifier({ state: va_id.state, name: "vb" })
+
+    const diff_loop = vecDiff(
+        { context: vb_id.state, left: va_id.id, right: vb_id.id }
+    )
+
+    const tail_cond = binary({
+        state: diff_loop.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: syms.n
+    })
+
+    const tail_off = binary({
+        state: tail_cond.state,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const tva_expr = sliceChunk({
+        context: tail_off.state,
+        zero: syms.zero,
+        target: syms.ap,
+        offset: tail_off.id,
+        len: syms.sixteen
+    })
+
+    const tvb_expr = sliceChunk({
+        context: tva_expr.state,
+        zero: syms.zero,
+        target: syms.bp,
+        offset: tail_off.id,
+        len: syms.sixteen
+    })
+
+    const diff_tail = vecDiff(
+        { context: tvb_expr.state, left: va_id.id, right: vb_id.id }
+    )
+
+    const eq_tail = unary(
+        { state: diff_tail.state, operator: UOp.Not, operand: diff_tail.id }
+    )
+
+    const scalar_cond = binary({
+        state: eq_tail.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: syms.n
+    })
+
+    const ai = subscript({ state: scalar_cond.state, target: syms.ap, index: syms.i })
+    const bi = subscript({ state: ai.state, target: syms.bp, index: syms.i })
+
+    const byte_neq = binary({
+        state: bi.state,
+        operator: Op.NotEqual,
+        left: ai.id,
+        right: bi.id
+    })
+
+    const i_plus_1 = binary({
+        state: byte_neq.state,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.one
+    })
+
+    const fn_scope = open(in.statements)
+
+    const g_len = guard(
+        { state: fn_scope.state, condition: len_neq.id, value: syms.no }
+    )
+
+    const b_n = binding({
+        state: g_len,
+        name: "n",
+        value: a_len.id,
+        mutable: false
+    })
+
+    const s_ptrs = bindPtrs({
+        state: { ...in, context: i_plus_1.state, statements: b_n },
+        left_slice: syms.a,
+        right_slice: syms.b,
+        left_name: "ap",
+        right_name: "bp"
+    })
+
+    const g_ptr = guard(
+        { state: s_ptrs.statements, condition: ptr_eq.id, value: syms.yes }
+    )
+
+    const sc_simd = open(g_ptr)
+    const sc_ge16 = open(sc_simd.state)
+
+    const b_i_s = binding({
+        state: sc_ge16.state,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_simd64 = open(b_i_s)
+
+    const g_diff64 = guard({
+        state: w_simd64.state,
+        condition: diff_64.id,
+        value: syms.no
+    })
+
+    const step_64 = assignment(
+        { state: g_diff64, target: syms.i, value: i_plus_64.id }
+    )
+
+    const loop_simd64 = whileLoop({
+        scope: { ...w_simd64, state: step_64 },
+        columns: s_ptrs.whiles,
+        condition: simd64_cond.id
+    })
+
+    const w_simd = open(loop_simd64.state)
+
+    const b_va = binding({
+        state: w_simd.state,
+        name: "va",
+        type_expr: syms.vec16_id,
+        value: va_expr.id,
+        mutable: false
+    })
+
+    const b_vb = binding({
+        state: b_va,
+        name: "vb",
+        type_expr: syms.vec16_id,
+        value: vb_expr.id,
+        mutable: false
+    })
+
+    const g_diff = guard({ state: b_vb, condition: diff_loop.id, value: syms.no })
+    const step_s = assignment({ state: g_diff, target: syms.i, value: i_plus_16.id })
+
+    const loop_simd = whileLoop({
+        scope: { ...w_simd, state: step_s },
+        columns: loop_simd64.columns,
+        condition: simd_cond.id
+    })
+
+    const sc_tail = open(loop_simd.state)
+
+    const b_tva = binding({
+        state: sc_tail.state,
+        name: "va",
+        type_expr: syms.vec16_id,
+        value: tva_expr.id,
+        mutable: false
+    })
+
+    const b_tvb = binding({
+        state: b_tva,
+        name: "vb",
+        type_expr: syms.vec16_id,
+        value: tvb_expr.id,
+        mutable: false
+    })
+
+    const r_tail = result({ state: b_tvb, value: eq_tail.id })
+
+    const br_tail = branch(
+        { scope: { ...sc_tail, state: r_tail }, condition: tail_cond.id }
+    )
+
+    const r_simd_true = result({ state: br_tail, value: syms.yes })
+
+    const br_ge16 = branch(
+        { scope: { ...sc_ge16, state: r_simd_true }, condition: ge_16.id }
+    )
+
+    const br_simd = branch(
+        { scope: { ...sc_simd, state: br_ge16 }, condition: simd_ct.id }
+    )
+
+    const b_i_b = binding({
+        state: br_simd,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_byte = open(b_i_b)
+    const g_b = guard({ state: w_byte.state, condition: byte_neq.id, value: syms.no })
+    const step_b = assignment({ state: g_b, target: syms.i, value: i_plus_1.id })
+
+    const loop_byte = whileLoop({
+        scope: { ...w_byte, state: step_b },
+        columns: loop_simd.columns,
+        condition: scalar_cond.id
+    })
+
+    const fn_ret = result({ state: loop_byte.state, value: syms.yes })
+    const fn_closed = close(fn_ret)
+
+    return addFn({
+        state: {
+            ...s_ptrs,
+            statements: fn_closed.state,
+            whiles: loop_byte.columns
+        },
+        name: "eqlBytesLarge",
+        params: [
+            { name: "a", value: syms.u8_const_slice },
+            { name: "b", value: syms.u8_const_slice }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

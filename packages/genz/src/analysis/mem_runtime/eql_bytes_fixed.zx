@@ -1,0 +1,348 @@
+import { binary, field, subscript } from "@/ast/context"
+import { close, guard, open, result } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import {
+    addFn,
+    bindPtrs,
+    callId,
+    ctCmp,
+    eql17To32Result,
+    eqlWordPairResult,
+    foldBranches,
+    wordOp
+} from "./ast"
+
+import type { BranchArm } from "./ast"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const a_len = field({ state: c0, target: syms.a, name: "len" })
+    const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
+
+    const a_bad = binary({
+        state: b_len.state,
+        operator: Op.NotEqual,
+        left: a_len.id,
+        right: syms.n
+    })
+
+    const b_bad = binary({
+        state: a_bad.state,
+        operator: Op.NotEqual,
+        left: b_len.id,
+        right: syms.n
+    })
+
+    const len_bad = binary({
+        state: b_bad.state,
+        operator: Op.LogicalOr,
+        left: a_bad.id,
+        right: b_bad.id
+    })
+
+    const n_zero = ctCmp({
+        context: len_bad.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.zero
+    })
+
+    const ptr_eq = binary({
+        state: n_zero.state,
+        operator: Op.Equal,
+        left: syms.ap,
+        right: syms.bp
+    })
+
+    const c_eq1 = ctCmp({
+        context: ptr_eq.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.one
+    })
+
+    const c_eq2 = ctCmp({
+        context: c_eq1.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.two
+    })
+
+    const c_eq3 = ctCmp({
+        context: c_eq2.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.three
+    })
+
+    const c_eq4 = ctCmp({
+        context: c_eq3.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.four
+    })
+
+    const c_lt8 = ctCmp({
+        context: c_eq4.state,
+        operator: Op.Less,
+        left: syms.n,
+        right: syms.eight
+    })
+
+    const c_eq8 = ctCmp({
+        context: c_lt8.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.eight
+    })
+
+    const c_le16 = ctCmp({
+        context: c_eq8.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const c_le32 = ctCmp({
+        context: c_le16.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.thirty_two
+    })
+
+    const a0 = subscript({ state: c_le32.state, target: syms.ap, index: syms.zero })
+    const b0 = subscript({ state: a0.state, target: syms.bp, index: syms.zero })
+
+    const eq1 = binary({
+        state: b0.state,
+        operator: Op.Equal,
+        left: a0.id,
+        right: b0.id
+    })
+
+    const w2 = wordOp({
+        context: eq1.state,
+        operator: Op.Equal,
+        zero: syms.zero,
+        a: syms.ap,
+        b: syms.bp,
+        len: syms.two,
+        type_expr: syms.u16_prim
+    })
+
+    const a2 = subscript({ state: w2.state, target: syms.ap, index: syms.two })
+    const b2 = subscript({ state: a2.state, target: syms.bp, index: syms.two })
+
+    const eq_b2 = binary({
+        state: b2.state,
+        operator: Op.Equal,
+        left: a2.id,
+        right: b2.id
+    })
+
+    const eq3 = binary({
+        state: eq_b2.state,
+        operator: Op.LogicalAnd,
+        left: w2.id,
+        right: eq_b2.id
+    })
+
+    const large = callId({
+        state: { ...in, context: eq3.state },
+        name: "eqlBytesLarge",
+        arguments: [
+            syms.a,
+            syms.b
+        ]
+    })
+
+    const fn_scope = open(large.state.statements)
+
+    const g_len = guard(
+        { state: fn_scope.state, condition: len_bad.id, value: syms.no }
+    )
+
+    const g_zero = guard({ state: g_len, condition: n_zero.id, value: syms.yes })
+
+    const s_ptrs = bindPtrs({
+        state: { ...large.state, statements: g_zero },
+        left_slice: syms.a,
+        right_slice: syms.b,
+        left_name: "ap",
+        right_name: "bp"
+    })
+
+    const g_ptr = guard(
+        { state: s_ptrs.statements, condition: ptr_eq.id, value: syms.yes }
+    )
+
+    const arms_scope = open(g_ptr)
+    const sc1 = open(arms_scope.state)
+    const cl1 = close(result({ state: sc1.state, value: eq1.id }))
+    const arm1: BranchArm = { cond: c_eq1.id, first: cl1.first, count: cl1.count }
+
+    const e2 = wordEqArm({
+        state: { ...s_ptrs, statements: cl1.state },
+        cond: c_eq2.id,
+        type_expr: syms.u16_prim,
+        len: syms.two
+    })
+
+    const sc3 = open(e2.state.statements)
+    const cl3 = close(result({ state: sc3.state, value: eq3.id }))
+    const arm3: BranchArm = { cond: c_eq3.id, first: cl3.first, count: cl3.count }
+
+    const e4 = wordEqArm({
+        state: { ...e2.state, statements: cl3.state },
+        cond: c_eq4.id,
+        type_expr: syms.u32_prim,
+        len: syms.four
+    })
+
+    const p8 = pairArm({
+        state: e4.state,
+        cond: c_lt8.id,
+        type_expr: syms.u32_prim,
+        len: syms.four
+    })
+
+    const e8 = wordEqArm({
+        state: p8.state,
+        cond: c_eq8.id,
+        type_expr: syms.u64_prim,
+        len: syms.eight
+    })
+
+    const p16 = pairArm({
+        state: e8.state,
+        cond: c_le16.id,
+        type_expr: syms.u64_prim,
+        len: syms.eight
+    })
+
+    const sc32 = open(p16.state.statements)
+
+    const s32 = eql17To32Result(
+        {
+            state: { ...p16.state, statements: sc32.state },
+            len_expr: syms.n
+        }
+    )
+
+    const cl32 = close(s32.statements)
+    const arm32: BranchArm = { cond: c_le32.id, first: cl32.first, count: cl32.count }
+
+    const sc_else = open(cl32.state)
+    const cl_else = close(result({ state: sc_else.state, value: large.id }))
+
+    const folded = foldBranches({
+        state: {
+            ...s32,
+            statements: {
+                ...cl_else.state,
+                root_tags: arms_scope.parent_tags,
+                root_offsets: arms_scope.parent_offsets
+            }
+        },
+        arms: [
+            arm1,
+            e2.arm,
+            arm3,
+            e4.arm,
+            p8.arm,
+            e8.arm,
+            p16.arm,
+            arm32
+        ],
+        else_first: cl_else.first,
+        else_count: cl_else.count
+    })
+
+    const fn_closed = close(folded.statements)
+
+    return addFn({
+        state: { ...folded, statements: fn_closed.state },
+        name: "eqlBytesFixed",
+        params: [
+            { name: "n", value: syms.usize_prim, comptime_parameter: true },
+            { name: "a", value: syms.u8_const_slice },
+            { name: "b", value: syms.u8_const_slice }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
+    })
+}
+
+function wordEqArm(req: {
+    state: State,
+    cond: u32,
+    type_expr: u32,
+    len: u32
+}): { state: State, arm: BranchArm } {
+    const syms = req.state.symbols
+
+    const eq = wordOp({
+        context: req.state.context,
+        operator: Op.Equal,
+        zero: syms.zero,
+        a: syms.ap,
+        b: syms.bp,
+        len: req.len,
+        type_expr: req.type_expr
+    })
+
+    const sc = open(req.state.statements)
+    const cl = close(result({ state: sc.state, value: eq.id }))
+
+    return {
+        state: {
+            ...req.state,
+            context: eq.state,
+            statements: cl.state,
+            valid: req.state.valid && eq.state.valid && cl.state.valid
+        },
+        arm: { cond: req.cond, first: cl.first, count: cl.count }
+    }
+}
+
+function pairArm(req: {
+    state: State,
+    cond: u32,
+    type_expr: u32,
+    len: u32
+}): { state: State, arm: BranchArm } {
+    const syms = req.state.symbols
+
+    const back = binary({
+        state: req.state.context,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: req.len
+    })
+
+    const sc = open(req.state.statements)
+
+    const res = eqlWordPairResult({
+        state: { ...req.state, context: back.state, statements: sc.state },
+        type_expr: req.type_expr,
+        len: req.len,
+        off_back: back.id
+    })
+
+    const cl = close(res.statements)
+
+    return {
+        state: { ...res, statements: cl.state },
+        arm: { cond: req.cond, first: cl.first, count: cl.count }
+    }
+}

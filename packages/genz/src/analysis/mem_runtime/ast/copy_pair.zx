@@ -1,0 +1,89 @@
+import { identifier } from "@/ast/context"
+import { assignment, binding } from "@/ast/statements/builder"
+
+import sliceChunk from "./slice_chunk"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    d_ptr: u32,
+    s_ptr: u32,
+    offset_back: u32,
+    len: u32,
+    type_expr?: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const zero = in.state.symbols.zero
+
+    const s0 = sliceChunk({
+        context: in.state.context,
+        zero,
+        target: in.s_ptr,
+        len: in.len
+    })
+
+    const s1 = sliceChunk({
+        context: s0.state,
+        zero,
+        target: in.s_ptr,
+        offset: in.offset_back,
+        len: in.len
+    })
+
+    const d0 = sliceChunk({
+        context: s1.state,
+        zero,
+        target: in.d_ptr,
+        len: in.len
+    })
+
+    const d1 = sliceChunk({
+        context: d0.state,
+        zero,
+        target: in.d_ptr,
+        offset: in.offset_back,
+        len: in.len
+    })
+
+    const c0_id = identifier({ state: d1.state, name: "c0" })
+    const c1_id = identifier({ state: c0_id.state, name: "c1" })
+
+    const b0 = binding({
+        state: in.state.statements,
+        name: "c0",
+        type_expr: in.type_expr,
+        value: s0.id,
+        mutable: false
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: "c1",
+        type_expr: in.type_expr,
+        value: s1.id,
+        mutable: false
+    })
+
+    const a0 = assignment({
+        state: b1,
+        target: d0.id,
+        value: c0_id.id
+    })
+
+    const a1 = assignment({
+        state: a0,
+        target: d1.id,
+        value: c1_id.id
+    })
+
+    return {
+        ...in.state,
+        context: c1_id.state,
+        statements: a1,
+        valid: in.state.valid && c1_id.state.valid && a1.valid
+    }
+}

@@ -1,0 +1,109 @@
+import { binary, builtin, identifier } from "@/ast/context"
+import { binding, guard } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import wordFromChunk from "./word_from_chunk"
+
+import type { State } from "../model"
+
+export type Work = State.Pick(
+    "context",
+    "statements",
+    "symbols",
+    "valid"
+)
+
+export type Input = {
+    state: Work,
+    type_expr: u32,
+    len: u32,
+    offset?: u32,
+    left_name?: string,
+    right_name?: string
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const off = in.offset ?? syms.i
+    const lname = in.left_name ?? "aw"
+    const rname = in.right_name ?? "bw"
+
+    const aw_word = wordFromChunk({
+        context: in.state.context,
+        zero: syms.zero,
+        target: syms.ap,
+        offset: off,
+        len: in.len,
+        type_expr: in.type_expr
+    })
+
+    const aw_expr = builtin({
+        state: aw_word.state,
+        name: Fn.ByteSwap,
+        arguments: [aw_word.id]
+    })
+
+    const bw_word = wordFromChunk({
+        context: aw_expr.state,
+        zero: syms.zero,
+        target: syms.bp,
+        offset: off,
+        len: in.len,
+        type_expr: in.type_expr
+    })
+
+    const bw_expr = builtin({
+        state: bw_word.state,
+        name: Fn.ByteSwap,
+        arguments: [bw_word.id]
+    })
+
+    const aw_id = identifier({ state: bw_expr.state, name: lname.bytes })
+    const bw_id = identifier({ state: aw_id.state, name: rname.bytes })
+
+    const neq = binary({
+        state: bw_id.state,
+        operator: Op.NotEqual,
+        left: aw_id.id,
+        right: bw_id.id
+    })
+
+    const lt = binary({
+        state: neq.state,
+        operator: Op.Less,
+        left: aw_id.id,
+        right: bw_id.id
+    })
+
+    const b_aw = binding({
+        state: in.state.statements,
+        name: lname.bytes,
+        value: aw_expr.id,
+        mutable: false
+    })
+
+    const b_bw = binding({
+        state: b_aw,
+        name: rname.bytes,
+        value: bw_expr.id,
+        mutable: false
+    })
+
+    const ret = guard({
+        state: b_bw,
+        condition: neq.id,
+        value: lt.id
+    })
+
+    return {
+        ...in.state,
+        context: lt.state,
+        statements: ret,
+        valid: in.state.valid && lt.state.valid && ret.valid
+    }
+}

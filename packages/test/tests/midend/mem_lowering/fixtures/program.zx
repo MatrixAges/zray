@@ -1,0 +1,162 @@
+export type StrPair = {
+    a: string,
+    b: string
+}
+
+export type BytesPair = {
+    a: u8[],
+    b: u8[]
+}
+
+export type U64Pair = {
+    a: u64[],
+    b: u64[]
+}
+
+export type SpliceReq = {
+    a: u8[],
+    start: u64,
+    count: u64,
+    rep: u8[]
+}
+
+export type MapLookupReq = {
+    keys: string[],
+    vals: u64[],
+    query: string
+}
+
+export enum Input {
+    StrEq(StrPair),
+    StrNeq(StrPair),
+    StrEqLit0(string),
+    StrEqLit1(string),
+    StrEqLit3(string),
+    StrEqLit5(string),
+    StrEqLit8(string),
+    StrEqLit16(string),
+    StrEqLit24(string),
+    StrEqLit32(string),
+    StrEqLit64(string),
+    SortStrings(string[]),
+    AppendStr(StrPair),
+    ConcatBytes(BytesPair),
+    ConcatU64(U64Pair),
+    SpliceBytes(SpliceReq),
+    MapLookup(MapLookupReq)
+}
+
+export enum Output {
+    Bool(bool),
+    Text(string),
+    Bytes(u8[]),
+    U64List(u64[]),
+    Strings(string[]),
+    U64Val(u64)
+}
+
+export default function (in: Input): Output {
+    return match in {
+        Input.StrEq(pair) => Output.Bool(strEq(pair.a, pair.b)),
+        Input.StrNeq(pair) => Output.Bool(strNeq(pair.a, pair.b)),
+        Input.StrEqLit0(s) => Output.Bool(strEqLit0(s)),
+        Input.StrEqLit1(s) => Output.Bool(strEqLit1(s)),
+        Input.StrEqLit3(s) => Output.Bool(strEqLit3(s)),
+        Input.StrEqLit5(s) => Output.Bool(strEqLit5(s)),
+        Input.StrEqLit8(s) => Output.Bool(strEqLit8(s)),
+        Input.StrEqLit16(s) => Output.Bool(strEqLit16(s)),
+        Input.StrEqLit24(s) => Output.Bool(strEqLit24(s)),
+        Input.StrEqLit32(s) => Output.Bool(strEqLit32(s)),
+        Input.StrEqLit64(s) => Output.Bool(strEqLit64(s)),
+        Input.SortStrings(items) => Output.Strings(sortStrings(items)),
+        Input.AppendStr(pair) => Output.Text(appendStr(pair.a, pair.b)),
+        Input.ConcatBytes(pair) => Output.Bytes(concatBytes(pair.a, pair.b)),
+        Input.ConcatU64(pair) => Output.U64List(concatU64(pair.a, pair.b)),
+        Input.SpliceBytes(req) => Output.Bytes(spliceBytes(req)),
+        Input.MapLookup(req) => Output.U64Val(
+            mapLookup(req.keys, req.vals, req.query)
+        )
+    }
+}
+
+function strEq(a: string, b: string): bool {
+    return a == b
+}
+
+function strNeq(a: string, b: string): bool {
+    return a != b
+}
+
+function strEqLit0(s: string): bool {
+    return s == ""
+}
+
+function strEqLit1(s: string): bool {
+    return s == "a"
+}
+
+function strEqLit3(s: string): bool {
+    return s == "abc"
+}
+
+function strEqLit5(s: string): bool {
+    return s == "hello"
+}
+
+function strEqLit8(s: string): bool {
+    return s == "abcdefgh"
+}
+
+function strEqLit16(s: string): bool {
+    return s == "0123456789abcdef"
+}
+
+function strEqLit24(s: string): bool {
+    return s == "0123456789abcdefghijklmn"
+}
+
+function strEqLit32(s: string): bool {
+    return s == "0123456789abcdef0123456789abcdef"
+}
+
+function strEqLit64(s: string): bool {
+    return s == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+
+function sortStrings(items: string[]): string[] {
+    return copy(items).sort().value
+}
+
+function appendStr(base: string, tail: string): string {
+    return `${base}${tail}`
+}
+
+function concatBytes(a: u8[], b: u8[]): u8[] {
+    return copy(a).concat(b).value
+}
+
+function concatU64(a: u64[], b: u64[]): u64[] {
+    return copy(a).concat(b).value
+}
+
+function spliceBytes(req: SpliceReq): u8[] {
+    return copy(req.a).splice(req.start, req.count, req.rep).value
+}
+
+function mapLookup(keys: string[], vals: u64[], query: string): u64 {
+    const empty: Map<string, u64> = Map.empty()
+    const limit = keys.length < vals.length ? keys.length : vals.length
+
+    const built = loop({
+        i: 0,
+        table: empty
+    }, {
+        while: s => s.i < limit,
+        next: s => {
+            s.table = s.table.set(keys[s.i], vals[s.i]).value
+            s.i += 1
+        }
+    })
+
+    return built.table.get(query).orZero
+}

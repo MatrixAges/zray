@@ -1,0 +1,273 @@
+import {
+    address,
+    binary,
+    builtin,
+    call,
+    comptime,
+    conditional,
+    constSlice,
+    identifier,
+    importPath,
+    optionalUnwrap
+} from "@/ast/context"
+import { binding, branch, close, guard, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import { addFn, callId, ctCmp, tagEq } from "./ast"
+
+import type { Node as ContextNode, State as Context } from "@/ast/context"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+
+    const a_ty = builtin({ state: in.context, name: Fn.TypeOf, arguments: [syms.a] })
+    const b_ty = builtin({ state: a_ty.state, name: Fn.TypeOf, arguments: [syms.b] })
+    const a_t = identifier({ state: b_ty.state, name: "A" })
+    const b_t = identifier({ state: a_t.state, name: "B" })
+    const elem_id = identifier({ state: b_t.state, name: "Elem" })
+    const a_slice_id = identifier({ state: elem_id.state, name: "a_slice" })
+    const b_slice_id = identifier({ state: a_slice_id.state, name: "b_slice" })
+    const a_len_id = identifier({ state: b_slice_id.state, name: "a_len" })
+    const b_len_id = identifier({ state: a_len_id.state, name: "b_len" })
+
+    const meta_elem = importPath(
+        { state: b_len_id.state, module: "std", path: ["meta", "Elem"] }
+    )
+
+    const elem_call = call({
+        state: meta_elem.state,
+        callee: meta_elem.id,
+        arguments: [a_t.id],
+        fallible: false
+    })
+
+    const elem_const_slice = constSlice({ state: elem_call.state, value: elem_id.id })
+
+    const a_sl_val = sliceFromArg(
+        {
+            context: elem_const_slice.state,
+            arg_id: syms.a,
+            type_id: a_t.id
+        }
+    )
+
+    const b_sl_val = sliceFromArg(
+        { context: a_sl_val.state, arg_id: syms.b, type_id: b_t.id }
+    )
+
+    const is_u8 = ctCmp({
+        context: b_sl_val.state,
+        operator: Op.Equal,
+        left: elem_id.id,
+        right: syms.u8_prim
+    })
+
+    const a_len_call = callId(
+        {
+            state: { ...in, context: is_u8.state },
+            name: "fixedByteLen",
+            arguments: [a_t.id]
+        }
+    )
+
+    const a_len_ct = comptime({ state: a_len_call.state.context, value: a_len_call.id })
+
+    const b_len_call = callId(
+        {
+            state: { ...a_len_call.state, context: a_len_ct.state },
+            name: "fixedByteLen",
+            arguments: [b_t.id]
+        }
+    )
+
+    const b_len_ct = comptime({ state: b_len_call.state.context, value: b_len_call.id })
+
+    const a_nz_raw = binary({
+        state: b_len_ct.state,
+        operator: Op.NotEqual,
+        left: a_len_id.id,
+        right: syms.null_val
+    })
+
+    const b_nz_raw = binary({
+        state: a_nz_raw.state,
+        operator: Op.NotEqual,
+        left: b_len_id.id,
+        right: syms.null_val
+    })
+
+    const a_nz = comptime({ state: b_nz_raw.state, value: a_nz_raw.id })
+    const b_nz = comptime({ state: a_nz.state, value: b_nz_raw.id })
+
+    const both_nz_raw = binary({
+        state: b_nz.state,
+        operator: Op.LogicalAnd,
+        left: a_nz_raw.id,
+        right: b_nz_raw.id
+    })
+
+    const both_nz = comptime({ state: both_nz_raw.state, value: both_nz_raw.id })
+    const a_val = optionalUnwrap({ state: both_nz.state, value: a_len_id.id })
+    const b_val = optionalUnwrap({ state: a_val.state, value: b_len_id.id })
+
+    const ab_neq = ctCmp({
+        context: b_val.state,
+        operator: Op.NotEqual,
+        left: a_val.id,
+        right: b_val.id
+    })
+
+    const fixed_a = callId({
+        state: { ...b_len_call.state, context: ab_neq.state },
+        name: "eqlBytesFixed",
+        arguments: [a_val.id, a_slice_id.id, b_slice_id.id]
+    })
+
+    const fixed_b = callId({
+        state: fixed_a.state,
+        name: "eqlBytesFixed",
+        arguments: [b_val.id, a_slice_id.id, b_slice_id.id]
+    })
+
+    const dyn_bytes = callId({
+        state: fixed_b.state,
+        name: "eqlBytes",
+        arguments: [a_slice_id.id, b_slice_id.id]
+    })
+
+    const std_eql = importPath(
+        {
+            state: dyn_bytes.state.context,
+            module: "std",
+            path: ["mem", "eql"]
+        }
+    )
+
+    const std_call = call({
+        state: std_eql.state,
+        callee: std_eql.id,
+        arguments: [elem_id.id, a_slice_id.id, b_slice_id.id],
+        fallible: false
+    })
+
+    const fn_scope = open(dyn_bytes.state.statements)
+
+    const b_at = binding({
+        state: fn_scope.state,
+        name: "A",
+        value: a_ty.id,
+        mutable: false
+    })
+
+    const b_bt = binding({
+        state: b_at,
+        name: "B",
+        value: b_ty.id,
+        mutable: false
+    })
+
+    const b_el = binding({
+        state: b_bt,
+        name: "Elem",
+        value: elem_call.id,
+        mutable: false
+    })
+
+    const b_as = binding({
+        state: b_el,
+        name: "a_slice",
+        type_expr: elem_const_slice.id,
+        value: a_sl_val.id,
+        mutable: false
+    })
+
+    const b_bs = binding({
+        state: b_as,
+        name: "b_slice",
+        type_expr: elem_const_slice.id,
+        value: b_sl_val.id,
+        mutable: false
+    })
+
+    const sc_u8 = open(b_bs)
+
+    const b_al = binding({
+        state: sc_u8.state,
+        name: "a_len",
+        value: a_len_ct.id,
+        mutable: false
+    })
+
+    const b_bl = binding({
+        state: b_al,
+        name: "b_len",
+        value: b_len_ct.id,
+        mutable: false
+    })
+
+    const sc_both = open(b_bl)
+
+    const g_diff = guard(
+        { state: sc_both.state, condition: ab_neq.id, value: syms.no }
+    )
+
+    const r_both = result({ state: g_diff, value: fixed_a.id })
+
+    const br_both = branch(
+        { scope: { ...sc_both, state: r_both }, condition: both_nz.id }
+    )
+
+    const g_a = guard({ state: br_both, condition: a_nz.id, value: fixed_a.id })
+    const g_b = guard({ state: g_a, condition: b_nz.id, value: fixed_b.id })
+    const r_dyn = result({ state: g_b, value: dyn_bytes.id })
+    const br_u8 = branch({ scope: { ...sc_u8, state: r_dyn }, condition: is_u8.id })
+
+    const fn_ret = result({ state: br_u8, value: std_call.id })
+    const fn_closed = close(fn_ret)
+
+    return addFn({
+        state: {
+            ...dyn_bytes.state,
+            context: std_call.state,
+            statements: fn_closed.state
+        },
+        name: "eql",
+        params: [
+            { name: "a", value: syms.anytype_prim },
+            { name: "b", value: syms.anytype_prim }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
+    })
+}
+
+function sliceFromArg(req: {
+    context: Context,
+    arg_id: u32,
+    type_id: u32
+}): ContextNode {
+    const ti = builtin(
+        { state: req.context, name: Fn.TypeInfo, arguments: [req.type_id] }
+    )
+
+    const is_arr_raw = tagEq({ context: ti.state, target: ti.id, tag: "array" })
+    const is_arr = comptime({ state: is_arr_raw.state, value: is_arr_raw.id })
+    const addr = address({ state: is_arr.state, value: req.arg_id })
+
+    return conditional({
+        state: addr.state,
+        condition: is_arr.id,
+        yes: addr.id,
+        no: req.arg_id
+    })
+}

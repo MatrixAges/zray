@@ -3,15 +3,15 @@ import {
     assignment,
     binary,
     binding,
-    builtin,
     call,
     expressionStatement,
     field,
     identifier,
     slice
 } from "../../ast/context"
-import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "../../printer/model"
+import { ExpressionsBinaryOperator } from "../../printer/model"
 import { reserve_exclusive_name } from "../growth"
+import { invoke as memInvoke } from "../mem_runtime"
 import runtimeRef from "../runtime/ref"
 import emitPiece from "./emit_piece"
 
@@ -207,10 +207,11 @@ export default function (in: Input): Output {
                 end: end_expr.id
             })
 
-            const copy = builtin({
+            const copy = memInvoke({
                 state: dst.state,
-                name: ExpressionsBuiltinName.Memcpy,
-                arguments: [
+                shared: in.shared_types,
+                method: "copy",
+                args: [
                     dst.id,
                     pieces.idents[s.pos]
                 ]

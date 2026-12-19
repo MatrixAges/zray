@@ -2,6 +2,7 @@ pub const simd_ops = @import("simd_ops.zig");
 pub const utf = @import("utf.zig");
 pub const encoding = @import("encoding.zig");
 pub const bytes = @import("bytes.zig");
+pub const mem = @import("mem.zig");
 pub const hash = @import("hash.zig");
 pub const keywords = @import("keywords.zig");
 pub const float_parse = @import("float_parse.zig");

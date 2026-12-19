@@ -1,0 +1,156 @@
+import { binary, builtin, identifier, integer } from "@/ast/context"
+import { assignment, binding } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import sliceChunk from "./slice_chunk"
+
+import type { Node as ContextNode, State as Context } from "@/ast/context"
+import type { State, Symbols } from "../model"
+
+export type Work = State.Pick(
+    "context",
+    "statements",
+    "symbols",
+    "valid"
+)
+
+export type Output = Work
+
+export type Input = {
+    state: Work,
+    offset: u32
+}
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const k48 = integer({ state: in.state.context, value: 48 })
+
+    const off1 = binary({
+        state: k48.state,
+        operator: Op.Add,
+        left: in.offset,
+        right: syms.sixteen
+    })
+
+    const off2 = binary({
+        state: off1.state,
+        operator: Op.Add,
+        left: in.offset,
+        right: syms.thirty_two
+    })
+
+    const off3 = binary({
+        state: off2.state,
+        operator: Op.Add,
+        left: in.offset,
+        right: k48.id
+    })
+
+    const s0 = sliceVec(off3.state, syms, in.offset)
+    const s1 = sliceVec(s0.state, syms, off1.id)
+    const s2 = sliceVec(s1.state, syms, off2.id)
+    const s3 = sliceVec(s2.state, syms, off3.id)
+
+    const d0 = sliceChunk({
+        context: s3.state,
+        zero: syms.zero,
+        target: syms.d,
+        offset: in.offset,
+        len: syms.sixteen
+    })
+
+    const d1 = sliceChunk({
+        context: d0.state,
+        zero: syms.zero,
+        target: syms.d,
+        offset: off1.id,
+        len: syms.sixteen
+    })
+
+    const d2 = sliceChunk({
+        context: d1.state,
+        zero: syms.zero,
+        target: syms.d,
+        offset: off2.id,
+        len: syms.sixteen
+    })
+
+    const d3 = sliceChunk({
+        context: d2.state,
+        zero: syms.zero,
+        target: syms.d,
+        offset: off3.id,
+        len: syms.sixteen
+    })
+
+    const v0 = identifier({ state: d3.state, name: "v0" })
+    const v1 = identifier({ state: v0.state, name: "v1" })
+    const v2 = identifier({ state: v1.state, name: "v2" })
+    const v3 = identifier({ state: v2.state, name: "v3" })
+
+    const b0 = binding({
+        state: in.state.statements,
+        name: "v0",
+        type_expr: syms.vec16_id,
+        value: s0.id,
+        mutable: false
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: "v1",
+        type_expr: syms.vec16_id,
+        value: s1.id,
+        mutable: false
+    })
+
+    const b2 = binding({
+        state: b1,
+        name: "v2",
+        type_expr: syms.vec16_id,
+        value: s2.id,
+        mutable: false
+    })
+
+    const b3 = binding({
+        state: b2,
+        name: "v3",
+        type_expr: syms.vec16_id,
+        value: s3.id,
+        mutable: false
+    })
+
+    const a0 = assignment({ state: b3, target: d0.id, value: v0.id })
+    const a1 = assignment({ state: a0, target: d1.id, value: v1.id })
+    const a2 = assignment({ state: a1, target: d2.id, value: v2.id })
+    const a3 = assignment({ state: a2, target: d3.id, value: v3.id })
+
+    return {
+        ...in.state,
+        context: v3.state,
+        statements: a3,
+        valid: in.state.valid && v3.state.valid && a3.valid
+    }
+}
+
+function sliceVec(context: Context, syms: Symbols, offset: u32): ContextNode {
+    const ch = sliceChunk({
+        context,
+        zero: syms.zero,
+        target: syms.s,
+        offset,
+        len: syms.sixteen
+    })
+
+    return builtin({
+        state: ch.state,
+        name: Fn.As,
+        arguments: [
+            syms.vec16_id,
+            ch.id
+        ]
+    })
+}

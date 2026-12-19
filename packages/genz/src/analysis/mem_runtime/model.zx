@@ -1,0 +1,74 @@
+import type { Input as Bases, State as Context } from "@/ast/context"
+import type { Table as Declarations } from "@/ast/declarations/table"
+import type { Columns as Fields } from "@/ast/fields"
+import type { State as Statements, WhileLoopColumns } from "@/ast/statements/builder"
+import type { Extra, Input, Output } from "../map_runtime/declarations/model"
+
+export type { Extra, Input, Output } from "../map_runtime/declarations/model"
+
+export type Symbols = {
+    u8_prim: u32,
+    u16_prim: u32,
+    u32_prim: u32,
+    u64_prim: u32,
+    usize_prim: u32,
+    bool_prim: u32,
+    type_prim: u32,
+    void_prim: u32,
+    anytype_prim: u32,
+    zero: u32,
+    one: u32,
+    two: u32,
+    three: u32,
+    four: u32,
+    eight: u32,
+    sixteen: u32,
+    thirty_two: u32,
+    sixty_four: u32,
+    two_fifty_six: u32,
+    yes: u32,
+    no: u32,
+    null_val: u32,
+    u8_slice: u32,
+    u8_const_slice: u32,
+    use_simd_id: u32,
+    vec16_id: u32,
+    dst: u32,
+    src: u32,
+    a: u32,
+    b: u32,
+    n: u32,
+    t: u32,
+    elem: u32,
+    start: u32,
+    len_lt: u32,
+    i: u32,
+    d: u32,
+    s: u32,
+    ap: u32,
+    bp: u32
+}
+
+export type State = {
+    source: Input,
+    context: Context,
+    statements: Statements,
+    whiles: WhileLoopColumns,
+    fields: Fields,
+    declarations: Declarations,
+    extra: Extra,
+    symbols: Symbols,
+    valid: bool
+}
+
+export type Node = {
+    state: State,
+    id: u32
+}
+
+export type FieldSpec = {
+    name: string,
+    value: u32,
+    default_value?: u32,
+    comptime_parameter?: bool
+}

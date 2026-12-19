@@ -1,0 +1,35 @@
+import { branch, header, open } from "@/ast/statements/builder"
+import { StatementsKind } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    condition: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const scope = open(in.state.statements)
+
+    const stmt = header({
+        state: scope.state,
+        kind: StatementsKind.UnreachableStmt,
+        offset: 0
+    })
+
+    const done = branch({
+        scope: {
+            ...scope,
+            state: stmt
+        },
+        condition: in.condition
+    })
+
+    return {
+        ...in.state,
+        statements: done,
+        valid: in.state.valid && done.valid
+    }
+}

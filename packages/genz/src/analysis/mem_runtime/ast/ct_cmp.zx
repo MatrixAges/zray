@@ -1,0 +1,25 @@
+import { binary, comptime } from "@/ast/context"
+
+import type { Node as Output, State as Context } from "@/ast/context"
+import type { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+export type Input = {
+    context: Context,
+    operator: Op,
+    left: u32,
+    right: u32
+}
+
+export default function (in: Input): Output {
+    const cmp = binary({
+        state: in.context,
+        operator: in.operator,
+        left: in.left,
+        right: in.right
+    })
+
+    return comptime({
+        state: cmp.state,
+        value: cmp.id
+    })
+}

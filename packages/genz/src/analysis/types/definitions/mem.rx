@@ -1,0 +1,27 @@
+<Module>
+    <Type from="../../map_runtime/declarations/model" as="Rows" />
+    <Type from="mem_origin" as="Mem" />
+
+    <Args in={Mem.Input} out={Rows.Output?} />
+
+    <Call
+        fn="../../mem_runtime/program_needs_mem"
+        in={{
+            has_lists: $in.layout.abi.types.has_lists,
+            has_growth: $in.layout.growth.isNotNull,
+            has_maps: $in.layout.maps.isNotNull,
+            kinds: $in.kinds,
+            first: $in.first
+        }}
+    />
+
+    <If on={!$ctx.program_needs_mem}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="mem_origin" in={$in} />
+
+    <Call module="../../mem_runtime/build" />
+
+    <Return value={$ctx.build} />
+</Module>

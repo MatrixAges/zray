@@ -1,0 +1,235 @@
+import {
+    address,
+    builtin,
+    call,
+    comptime,
+    conditional,
+    constSlice,
+    field,
+    identifier,
+    importPath,
+    optionalUnwrap,
+    slice
+} from "@/ast/context"
+import {
+    binding,
+    branch,
+    close,
+    evaluate,
+    open,
+    result
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import { addFn, callId, ctCmp, tagEq, wrapper } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+
+    const d_ty = builtin({ state: in.context, name: Fn.TypeOf, arguments: [syms.dst] })
+    const s_ty = builtin({ state: d_ty.state, name: Fn.TypeOf, arguments: [syms.src] })
+    const d_id = identifier({ state: s_ty.state, name: "D" })
+    const s_id = identifier({ state: d_id.state, name: "S" })
+    const elem_id = identifier({ state: s_id.state, name: "Elem" })
+    const s_slice_id = identifier({ state: elem_id.state, name: "s_slice" })
+    const d_slice_id = identifier({ state: s_slice_id.state, name: "d_slice" })
+    const s_len_id = identifier({ state: d_slice_id.state, name: "s_len" })
+
+    const meta_elem = importPath({
+        state: s_len_id.state,
+        module: "std",
+        path: [
+            "meta",
+            "Elem"
+        ]
+    })
+
+    const elem_call = call({
+        state: meta_elem.state,
+        callee: meta_elem.id,
+        arguments: [d_id.id],
+        fallible: false
+    })
+
+    const s_const_slice = constSlice({ state: elem_call.state, value: elem_id.id })
+
+    const s_ti = builtin(
+        {
+            state: s_const_slice.state,
+            name: Fn.TypeInfo,
+            arguments: [s_id.id]
+        }
+    )
+
+    const s_is_arr_raw = tagEq({ context: s_ti.state, target: s_ti.id, tag: "array" })
+    const s_is_arr = comptime({ state: s_is_arr_raw.state, value: s_is_arr_raw.id })
+    const src_addr = address({ state: s_is_arr.state, value: syms.src })
+
+    const s_slice_val = conditional({
+        state: src_addr.state,
+        condition: s_is_arr.id,
+        yes: src_addr.id,
+        no: syms.src
+    })
+
+    const is_u8 = ctCmp({
+        context: s_slice_val.state,
+        operator: Op.Equal,
+        left: elem_id.id,
+        right: syms.u8_prim
+    })
+
+    const s1 = wrapper({
+        state: { ...in, context: is_u8.state },
+        kind: ExpressionsKind.MutableSlice,
+        value: elem_id.id
+    })
+
+    const d_mut_slice_ty = s1.id
+
+    const s_len_call = callId(
+        { state: s1.state, name: "fixedByteLen", arguments: [s_id.id] }
+    )
+
+    const s_len_ct = comptime({ state: s_len_call.state.context, value: s_len_call.id })
+
+    const s_len_nz = ctCmp({
+        context: s_len_ct.state,
+        operator: Op.NotEqual,
+        left: s_len_id.id,
+        right: syms.null_val
+    })
+
+    const s_len_val = optionalUnwrap({ state: s_len_nz.state, value: s_len_id.id })
+
+    const fixed_call = callId({
+        state: { ...s_len_call.state, context: s_len_val.state },
+        name: "copyBytesFixed",
+        arguments: [
+            s_len_val.id,
+            syms.dst,
+            s_slice_id.id
+        ]
+    })
+
+    const dyn_call = callId({
+        state: fixed_call.state,
+        name: "copyBytes",
+        arguments: [
+            syms.dst,
+            s_slice_id.id
+        ]
+    })
+
+    const c_tail = dyn_call.state.context
+    const s_slice_len = field({ state: c_tail, target: s_slice_id.id, name: "len" })
+
+    const d_slice_part = slice({
+        state: s_slice_len.state,
+        target: d_slice_id.id,
+        start: syms.zero,
+        end: s_slice_len.id
+    })
+
+    const memcpy = builtin(
+        {
+            state: d_slice_part.state,
+            name: Fn.Memcpy,
+            arguments: [d_slice_part.id, s_slice_id.id]
+        }
+    )
+
+    const fn_scope = open(dyn_call.state.statements)
+
+    const b_d = binding({
+        state: fn_scope.state,
+        name: "D",
+        value: d_ty.id,
+        mutable: false
+    })
+
+    const b_s = binding({
+        state: b_d,
+        name: "S",
+        value: s_ty.id,
+        mutable: false
+    })
+
+    const b_elem = binding({
+        state: b_s,
+        name: "Elem",
+        value: elem_call.id,
+        mutable: false
+    })
+
+    const b_ss = binding({
+        state: b_elem,
+        name: "s_slice",
+        type_expr: s_const_slice.id,
+        value: s_slice_val.id,
+        mutable: false
+    })
+
+    const sc_u8 = open(b_ss)
+
+    const b_slen = binding({
+        state: sc_u8.state,
+        name: "s_len",
+        value: s_len_ct.id,
+        mutable: false
+    })
+
+    const sc_slen = open(b_slen)
+
+    const ev_fixed = evaluate(
+        { state: sc_slen.state, value: fixed_call.id, discard: false }
+    )
+
+    const ret_fixed = result({ state: ev_fixed })
+
+    const br_slen = branch(
+        { scope: { ...sc_slen, state: ret_fixed }, condition: s_len_nz.id }
+    )
+
+    const ev_dyn = evaluate({ state: br_slen, value: dyn_call.id, discard: false })
+    const ret_dyn = result({ state: ev_dyn })
+    const br_u8 = branch({ scope: { ...sc_u8, state: ret_dyn }, condition: is_u8.id })
+
+    const b_ds = binding({
+        state: br_u8,
+        name: "d_slice",
+        type_expr: d_mut_slice_ty,
+        value: syms.dst,
+        mutable: false
+    })
+
+    const ev_mc = evaluate({ state: b_ds, value: memcpy.id, discard: false })
+    const fn_closed = close(ev_mc)
+
+    return addFn({
+        state: {
+            ...dyn_call.state,
+            context: memcpy.state,
+            statements: fn_closed.state
+        },
+        name: "copy",
+        params: [
+            { name: "dst", value: syms.anytype_prim },
+            { name: "src", value: syms.anytype_prim }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
+    })
+}

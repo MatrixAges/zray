@@ -1,7 +1,7 @@
-import { binary, call, comptime, constSlice, result } from "@/ast/context"
+import { binary, call, comptime, constSlice, path, result } from "@/ast/context"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import { callId, stdPath, stmtPos } from "../ast"
+import { callId, stmtPos } from "../ast"
 import tiTag from "../hash/ti_tag"
 import anyArray from "./any_array"
 import anyOpt from "./any_opt"
@@ -29,23 +29,18 @@ export default function (in: Input): Output {
         value: syms.u8_prim
     })
 
-    const mem_eql = stdPath({
-        state: {
-            ...in.state,
-            context: const_u8_slice.state,
-            valid: in.state.valid && const_u8_slice.state.valid
-        },
-        parts: [
+    const mem_eql = path({
+        state: const_u8_slice.state,
+        path: [
             "mem",
-            "eql"
+            "eqlBytes"
         ]
     })
 
     const call_mem_eql = call({
-        state: mem_eql.state.context,
+        state: mem_eql.state,
         callee: mem_eql.id,
         arguments: [
-            syms.u8_prim,
             in.a_id,
             in.b_id
         ],
@@ -53,9 +48,9 @@ export default function (in: Input): Output {
     })
 
     const s_str_pre: State = {
-        ...mem_eql.state,
+        ...in.state,
         context: call_mem_eql.state,
-        valid: mem_eql.state.valid && call_mem_eql.state.valid
+        valid: in.state.valid && call_mem_eql.state.valid
     }
 
     const str_yes_start = stmtPos(s_str_pre)

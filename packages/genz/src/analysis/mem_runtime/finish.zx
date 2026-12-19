@@ -1,0 +1,45 @@
+import integers from "std:integer"
+
+import { publish as makePublish } from "@/ast/statements/builder"
+
+import { addConst, containerType } from "./ast"
+
+import type { Output, State as Input } from "./model"
+
+export default function (in: Input): Output {
+    const declaration_start = integers.narrow(in.declarations.tags.length)
+    const decls_start = in.source.declaration_base
+
+    const container = containerType({
+        state: in,
+        fields: [],
+        decls_start,
+        decls_count: declaration_start
+    })
+
+    const done = addConst({
+        state: container.state,
+        name: "mem",
+        value: container.id,
+        exported: true
+    })
+
+    const body = makePublish(done.statements)
+
+    return {
+        ...done.pick(
+            "context",
+            "fields",
+            "declarations",
+            "extra"
+        ),
+        statements: {
+            ...body.statements,
+            ...done.whiles
+        },
+        variables: body.variables,
+        declaration_start,
+        uses_allocator: false,
+        valid: done.valid && done.context.valid && body.valid
+    }
+}

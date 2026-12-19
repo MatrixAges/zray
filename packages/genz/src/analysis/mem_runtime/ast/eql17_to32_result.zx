@@ -1,0 +1,145 @@
+import { binary, identifier } from "@/ast/context"
+import { binding, result } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import wordOp from "./word_op"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    len_expr: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const off_b0 = binary({
+        state: in.state.context,
+        operator: Op.Subtract,
+        left: in.len_expr,
+        right: syms.sixteen
+    })
+
+    const off_b1 = binary({
+        state: off_b0.state,
+        operator: Op.Subtract,
+        left: in.len_expr,
+        right: syms.eight
+    })
+
+    const x0 = wordOp({
+        context: off_b1.state,
+        operator: Op.BitXor,
+        zero: syms.zero,
+        a: syms.ap,
+        b: syms.bp,
+        len: syms.eight,
+        type_expr: syms.u64_prim
+    })
+
+    const x1 = wordOp({
+        context: x0.state,
+        operator: Op.BitXor,
+        zero: syms.zero,
+        a: syms.ap,
+        b: syms.bp,
+        offset: syms.eight,
+        len: syms.eight,
+        type_expr: syms.u64_prim
+    })
+
+    const x2 = wordOp({
+        context: x1.state,
+        operator: Op.BitXor,
+        zero: syms.zero,
+        a: syms.ap,
+        b: syms.bp,
+        offset: off_b0.id,
+        len: syms.eight,
+        type_expr: syms.u64_prim
+    })
+
+    const x3 = wordOp({
+        context: x2.state,
+        operator: Op.BitXor,
+        zero: syms.zero,
+        a: syms.ap,
+        b: syms.bp,
+        offset: off_b1.id,
+        len: syms.eight,
+        type_expr: syms.u64_prim
+    })
+
+    const a0 = identifier({ state: x3.state, name: "a0" })
+    const a1 = identifier({ state: a0.state, name: "a1" })
+    const b0 = identifier({ state: a1.state, name: "b0" })
+    const b1 = identifier({ state: b0.state, name: "b1" })
+
+    const or_a = binary({
+        state: b1.state,
+        operator: Op.BitOr,
+        left: a0.id,
+        right: a1.id
+    })
+
+    const or_b = binary({
+        state: or_a.state,
+        operator: Op.BitOr,
+        left: b0.id,
+        right: b1.id
+    })
+
+    const or_all = binary({
+        state: or_b.state,
+        operator: Op.BitOr,
+        left: or_a.id,
+        right: or_b.id
+    })
+
+    const eq_zero = binary({
+        state: or_all.state,
+        operator: Op.Equal,
+        left: or_all.id,
+        right: syms.zero
+    })
+
+    const s_a0 = binding({
+        state: in.state.statements,
+        name: "a0",
+        value: x0.id,
+        mutable: false
+    })
+
+    const s_a1 = binding({
+        state: s_a0,
+        name: "a1",
+        value: x1.id,
+        mutable: false
+    })
+
+    const s_b0 = binding({
+        state: s_a1,
+        name: "b0",
+        value: x2.id,
+        mutable: false
+    })
+
+    const s_b1 = binding({
+        state: s_b0,
+        name: "b1",
+        value: x3.id,
+        mutable: false
+    })
+
+    const ret = result({ state: s_b1, value: eq_zero.id })
+
+    return {
+        ...in.state,
+        context: eq_zero.state,
+        statements: ret,
+        valid: in.state.valid && eq_zero.state.valid && ret.valid
+    }
+}

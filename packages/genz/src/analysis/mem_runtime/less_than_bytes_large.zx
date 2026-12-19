@@ -1,0 +1,326 @@
+import { binary, builtin, comptime, identifier, integer, text } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    guard,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import { addFn, bindPtrs, callId, sliceChunk, vecDiff } from "./ast"
+
+import type { Node as CtxNode, State as Context } from "@/ast/context"
+import type { State as Statements } from "@/ast/statements/builder"
+import type { Node, State, Symbols } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const simd_ct = comptime({ state: in.context, value: syms.use_simd_id })
+    const k48 = integer({ state: simd_ct.state, value: 48 })
+
+    const i_plus_16 = binOp(k48.state, Op.Add, { left: syms.i, right: syms.sixteen })
+
+    const i_plus_32 = binOp(
+        i_plus_16.state,
+        Op.Add,
+        { left: syms.i, right: syms.thirty_two }
+    )
+
+    const i_plus_48 = binOp(i_plus_32.state, Op.Add, { left: syms.i, right: k48.id })
+
+    const i_plus_64 = binOp(
+        i_plus_48.state,
+        Op.Add,
+        { left: syms.i, right: syms.sixty_four }
+    )
+
+    const loop64_cond = binary({
+        state: i_plus_64.state,
+        operator: Op.LessEqual,
+        left: i_plus_64.id,
+        right: syms.n
+    })
+
+    const x0 = xorChunk(loop64_cond.state, syms, syms.i)
+    const x1 = xorChunk(x0.state, syms, i_plus_16.id)
+    const x2 = xorChunk(x1.state, syms, i_plus_32.id)
+    const x3 = xorChunk(x2.state, syms, i_plus_48.id)
+
+    const d0_id = identifier({ state: x3.state, name: "d0" })
+    const d1_id = identifier({ state: d0_id.state, name: "d1" })
+    const d2_id = identifier({ state: d1_id.state, name: "d2" })
+    const d3_id = identifier({ state: d2_id.state, name: "d3" })
+
+    const or01 = binOp(d3_id.state, Op.BitOr, { left: d0_id.id, right: d1_id.id })
+    const or23 = binOp(or01.state, Op.BitOr, { left: d2_id.id, right: d3_id.id })
+    const or_all = binOp(or23.state, Op.BitOr, { left: or01.id, right: or23.id })
+    const diff_64 = reduceOr(or_all.state, syms.zero, or_all.id)
+    const d0_diff = reduceOr(diff_64.state, syms.zero, d0_id.id)
+    const d1_diff = reduceOr(d0_diff.state, syms.zero, d1_id.id)
+    const d2_diff = reduceOr(d1_diff.state, syms.zero, d2_id.id)
+
+    const loop_cond = binary({
+        state: d2_diff.state,
+        operator: Op.LessEqual,
+        left: i_plus_16.id,
+        right: syms.n
+    })
+
+    const tail_cond = binary({
+        state: loop_cond.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: syms.n
+    })
+
+    const n_minus_16 = binary({
+        state: tail_cond.state,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const va_expr = sliceChunk({
+        context: n_minus_16.state,
+        zero: syms.zero,
+        target: syms.ap,
+        offset: syms.i,
+        len: syms.sixteen
+    })
+
+    const vb_expr = sliceChunk({
+        context: va_expr.state,
+        zero: syms.zero,
+        target: syms.bp,
+        offset: syms.i,
+        len: syms.sixteen
+    })
+
+    const va_id = identifier({ state: vb_expr.state, name: "va" })
+    const vb_id = identifier({ state: va_id.state, name: "vb" })
+    const diff = vecDiff({ context: vb_id.state, left: va_id.id, right: vb_id.id })
+
+    const call_cmp0 = cmpBlockCall({ ...in, context: diff.state }, syms.i)
+    const call_cmp16 = cmpBlockCall(call_cmp0.state, i_plus_16.id)
+    const call_cmp32 = cmpBlockCall(call_cmp16.state, i_plus_32.id)
+    const call_cmp48 = cmpBlockCall(call_cmp32.state, i_plus_48.id)
+    const call_cmp_tail = cmpBlockCall(call_cmp48.state, n_minus_16.id)
+
+    const call_fb = callId({
+        state: call_cmp_tail.state,
+        name: "lessThanBytes16",
+        arguments: [
+            syms.a,
+            syms.b,
+            syms.zero,
+            syms.n,
+            syms.len_lt
+        ]
+    })
+
+    const fn_scope = open(call_fb.state.statements)
+    const sc_simd = open(fn_scope.state)
+
+    const s_ptrs = bindPtrs({
+        state: { ...call_fb.state, statements: sc_simd.state },
+        left_slice: syms.a,
+        right_slice: syms.b,
+        left_name: "ap",
+        right_name: "bp"
+    })
+
+    const b_i = binding({
+        state: s_ptrs.statements,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_scope64 = open(b_i)
+    const b_d0 = bindVec16(w_scope64.state, syms, { name: "d0", value: x0.id })
+    const b_d1 = bindVec16(b_d0, syms, { name: "d1", value: x1.id })
+    const b_d2 = bindVec16(b_d1, syms, { name: "d2", value: x2.id })
+    const b_d3 = bindVec16(b_d2, syms, { name: "d3", value: x3.id })
+
+    const sc_diff64 = open(b_d3)
+
+    const g_d0 = guard(
+        { state: sc_diff64.state, condition: d0_diff.id, value: call_cmp0.id }
+    )
+
+    const g_d1 = guard({ state: g_d0, condition: d1_diff.id, value: call_cmp16.id })
+    const g_d2 = guard({ state: g_d1, condition: d2_diff.id, value: call_cmp32.id })
+    const r_d3 = result({ state: g_d2, value: call_cmp48.id })
+
+    const br_diff64 = branch(
+        { scope: { ...sc_diff64, state: r_d3 }, condition: diff_64.id }
+    )
+
+    const step_i64 = assignment(
+        { state: br_diff64, target: syms.i, value: i_plus_64.id }
+    )
+
+    const loop_simd64 = whileLoop({
+        scope: { ...w_scope64, state: step_i64 },
+        columns: s_ptrs.whiles,
+        condition: loop64_cond.id
+    })
+
+    const w_scope = open(loop_simd64.state)
+    const b_va = bindVec16(w_scope.state, syms, { name: "va", value: va_expr.id })
+    const b_vb = bindVec16(b_va, syms, { name: "vb", value: vb_expr.id })
+
+    const g_diff = guard({ state: b_vb, condition: diff.id, value: call_cmp0.id })
+    const step_i = assignment({ state: g_diff, target: syms.i, value: i_plus_16.id })
+
+    const loop_simd = whileLoop({
+        scope: { ...w_scope, state: step_i },
+        columns: loop_simd64.columns,
+        condition: loop_cond.id
+    })
+
+    const g_tail = guard(
+        {
+            state: loop_simd.state,
+            condition: tail_cond.id,
+            value: call_cmp_tail.id
+        }
+    )
+
+    const ret_simd = result({ state: g_tail, value: syms.len_lt })
+
+    const br_simd = branch(
+        { scope: { ...sc_simd, state: ret_simd }, condition: simd_ct.id }
+    )
+
+    const fn_ret = result({ state: br_simd, value: call_fb.id })
+    const fn_closed = close(fn_ret)
+
+    return addFn({
+        state: {
+            ...s_ptrs,
+            statements: fn_closed.state,
+            whiles: loop_simd.columns,
+            valid: s_ptrs.valid && fn_closed.state.valid
+        },
+        name: "lessThanBytesLarge",
+        params: [
+            { name: "a", value: syms.u8_const_slice },
+            { name: "b", value: syms.u8_const_slice },
+            { name: "n", value: syms.usize_prim },
+            { name: "len_lt", value: syms.bool_prim }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}
+
+function binOp(
+    context: Context,
+    operator: Op,
+    pair: { left: u32, right: u32 }
+): CtxNode {
+    return binary({
+        state: context,
+        operator,
+        left: pair.left,
+        right: pair.right
+    })
+}
+
+function bindVec16(
+    state: Statements,
+    syms: Symbols,
+    entry: { name: u8[], value: u32 }
+): Statements {
+    return binding({
+        state,
+        name: entry.name,
+        type_expr: syms.vec16_id,
+        value: entry.value,
+        mutable: false
+    })
+}
+
+function vecFromChunk(
+    context: Context,
+    syms: Symbols,
+    spec: { target: u32, offset: u32 }
+): CtxNode {
+    const chunk = sliceChunk({
+        context,
+        zero: syms.zero,
+        target: spec.target,
+        offset: spec.offset,
+        len: syms.sixteen
+    })
+
+    return builtin({
+        state: chunk.state,
+        name: Fn.As,
+        arguments: [syms.vec16_id, chunk.id]
+    })
+}
+
+function xorChunk(context: Context, syms: Symbols, offset: u32): CtxNode {
+    const a_vec = vecFromChunk(context, syms, { target: syms.ap, offset })
+    const b_vec = vecFromChunk(a_vec.state, syms, { target: syms.bp, offset })
+
+    return binary({
+        state: b_vec.state,
+        operator: Op.BitXor,
+        left: a_vec.id,
+        right: b_vec.id
+    })
+}
+
+function reduceOr(context: Context, zero: u32, vec_id: u32): CtxNode {
+    const or_tag = text({
+        state: context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "Or"
+    })
+
+    const reduced = builtin({
+        state: or_tag.state,
+        name: Fn.Reduce,
+        arguments: [or_tag.id, vec_id]
+    })
+
+    return binary({
+        state: reduced.state,
+        operator: Op.NotEqual,
+        left: reduced.id,
+        right: zero
+    })
+}
+
+function cmpBlockCall(state: State, offset: u32): Node {
+    const syms = state.symbols
+
+    return callId({
+        state,
+        name: "cmpBlock16",
+        arguments: [
+            syms.a,
+            syms.b,
+            offset,
+            syms.len_lt
+        ]
+    })
+}

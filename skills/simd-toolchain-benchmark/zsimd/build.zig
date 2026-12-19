@@ -26,6 +26,7 @@ pub fn build(b: *std.Build) void {
         "tests/utf_test.zig",
         "tests/encoding_test.zig",
         "tests/bytes_test.zig",
+        "tests/mem_test.zig",
         "tests/hash_keywords_test.zig",
         "tests/float_dragonbox_test.zig",
         "tests/prng_cpu_test.zig",

@@ -1,0 +1,144 @@
+import { binary, identifier } from "@/ast/context"
+import { assignment, binding } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import sliceChunk from "./slice_chunk"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    len_expr: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const ctx0 = in.state.context
+
+    const off2 = binary({
+        state: ctx0,
+        operator: Op.Subtract,
+        left: in.len_expr,
+        right: syms.thirty_two
+    })
+
+    const off3 = binary({
+        state: off2.state,
+        operator: Op.Subtract,
+        left: in.len_expr,
+        right: syms.sixteen
+    })
+
+    const s0 = sliceChunk({
+        context: off3.state,
+        zero: syms.zero,
+        target: syms.s,
+        len: syms.sixteen
+    })
+
+    const s1 = sliceChunk({
+        context: s0.state,
+        zero: syms.zero,
+        target: syms.s,
+        offset: syms.sixteen,
+        len: syms.sixteen
+    })
+
+    const s2 = sliceChunk({
+        context: s1.state,
+        zero: syms.zero,
+        target: syms.s,
+        offset: off2.id,
+        len: syms.sixteen
+    })
+
+    const s3 = sliceChunk({
+        context: s2.state,
+        zero: syms.zero,
+        target: syms.s,
+        offset: off3.id,
+        len: syms.sixteen
+    })
+
+    const d0 = sliceChunk({
+        context: s3.state,
+        zero: syms.zero,
+        target: syms.d,
+        len: syms.sixteen
+    })
+
+    const d1 = sliceChunk({
+        context: d0.state,
+        zero: syms.zero,
+        target: syms.d,
+        offset: syms.sixteen,
+        len: syms.sixteen
+    })
+
+    const d2 = sliceChunk({
+        context: d1.state,
+        zero: syms.zero,
+        target: syms.d,
+        offset: off2.id,
+        len: syms.sixteen
+    })
+
+    const d3 = sliceChunk({
+        context: d2.state,
+        zero: syms.zero,
+        target: syms.d,
+        offset: off3.id,
+        len: syms.sixteen
+    })
+
+    const c0_id = identifier({ state: d3.state, name: "c0" })
+    const c1_id = identifier({ state: c0_id.state, name: "c1" })
+    const c2_id = identifier({ state: c1_id.state, name: "c2" })
+    const c3_id = identifier({ state: c2_id.state, name: "c3" })
+
+    const b0 = binding({
+        state: in.state.statements,
+        name: "c0",
+        type_expr: syms.vec16_id,
+        value: s0.id,
+        mutable: false
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: "c1",
+        type_expr: syms.vec16_id,
+        value: s1.id,
+        mutable: false
+    })
+
+    const b2 = binding({
+        state: b1,
+        name: "c2",
+        type_expr: syms.vec16_id,
+        value: s2.id,
+        mutable: false
+    })
+
+    const b3 = binding({
+        state: b2,
+        name: "c3",
+        type_expr: syms.vec16_id,
+        value: s3.id,
+        mutable: false
+    })
+
+    const a0 = assignment({ state: b3, target: d0.id, value: c0_id.id })
+    const a1 = assignment({ state: a0, target: d1.id, value: c1_id.id })
+    const a2 = assignment({ state: a1, target: d2.id, value: c2_id.id })
+    const a3 = assignment({ state: a2, target: d3.id, value: c3_id.id })
+
+    return {
+        ...in.state,
+        context: c3_id.state,
+        statements: a3,
+        valid: in.state.valid && c3_id.state.valid && a3.valid
+    }
+}

@@ -11,7 +11,8 @@ export type Input = PlanInput.Omit("result") & {
     writer: AstWriter,
     binary_expressions: BinaryExpressions,
     fallback: u32,
-    layout: bool
+    layout: bool,
+    shared: bool
 }
 
 export type Columns = Expressions.Pick(
@@ -22,7 +23,12 @@ export type Columns = Expressions.Pick(
     "extra"
 )
 
-export type Request = Input.Pick("frame", "writer", "layout") & {
+export type Request = Input.Pick(
+    "frame",
+    "writer",
+    "layout",
+    "shared"
+) & {
     expressions: Columns,
     types: Table,
     id: u32

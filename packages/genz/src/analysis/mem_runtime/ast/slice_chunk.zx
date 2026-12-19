@@ -1,0 +1,37 @@
+import { dereference, slice } from "@/ast/context"
+
+import type { Node as Output, State as Context } from "@/ast/context"
+
+export type Input = {
+    context: Context,
+    zero: u32,
+    target: u32,
+    offset?: u32,
+    len: u32
+}
+
+export default function (in: Input): Output {
+    const base = match {
+        in.offset.isNotNull => slice({
+            state: in.context,
+            target: in.target,
+            start: in.offset
+        }),
+        _ => {
+            state: in.context,
+            id: in.target
+        }
+    }
+
+    const bounded = slice({
+        state: base.state,
+        target: base.id,
+        start: in.zero,
+        end: in.len
+    })
+
+    return dereference({
+        state: bounded.state,
+        value: bounded.id
+    })
+}

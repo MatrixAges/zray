@@ -1,0 +1,40 @@
+import { builtin } from "@/ast/context"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import sliceChunk from "./slice_chunk"
+
+import type { Node as Output, State as Context } from "@/ast/context"
+
+export type Input = {
+    context: Context,
+    zero: u32,
+    target: u32,
+    offset?: u32,
+    len: u32,
+    type_expr: u32
+}
+
+export default function (in: Input): Output {
+    const chunk = sliceChunk({
+        context: in.context,
+        zero: in.zero,
+        target: in.target,
+        offset: in.offset,
+        len: in.len
+    })
+
+    const cast = builtin({
+        state: chunk.state,
+        name: Fn.BitCast,
+        arguments: [chunk.id]
+    })
+
+    return builtin({
+        state: cast.state,
+        name: Fn.As,
+        arguments: [
+            in.type_expr,
+            cast.id
+        ]
+    })
+}

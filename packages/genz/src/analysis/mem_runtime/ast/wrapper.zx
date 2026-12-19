@@ -1,0 +1,49 @@
+import { header as makeHeader } from "@/ast/expressions"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Node as Output, State } from "../model"
+
+export type Input = {
+    state: State,
+    kind: ExpressionsKind,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const s = in.state
+
+    const offset = match in.kind {
+        ExpressionsKind.MutableSlice => s.extra.mutable_slice.length,
+        _ => s.extra.optional_type.length
+    }
+
+    const node = makeHeader({
+        ...s.context.expressions.pick("tags", "offsets"),
+        base: s.context.source.expression_base,
+        kind: in.kind,
+        offset
+    })
+
+    const extra = match in.kind {
+        ExpressionsKind.MutableSlice => {
+            ...s.extra,
+            mutable_slice: s.extra.mutable_slice.push(in.value).value
+        },
+        _ => {
+            ...s.extra,
+            optional_type: s.extra.optional_type.push(in.value).value
+        }
+    }
+
+    return {
+        id: node.id,
+        state: {
+            ...s,
+            extra,
+            context.expressions.tags: node.tags,
+            context.expressions.offsets: node.offsets,
+            context.valid: s.context.valid && node.valid,
+            valid: s.valid && node.valid
+        }
+    }
+}

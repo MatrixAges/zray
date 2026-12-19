@@ -1,0 +1,49 @@
+import { field } from "@/ast/context"
+import { binding } from "@/ast/statements/builder"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    left_slice: u32,
+    right_slice: u32,
+    left_name: string,
+    right_name: string
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const lp = field({
+        state: in.state.context,
+        target: in.left_slice,
+        name: "ptr"
+    })
+
+    const rp = field({
+        state: lp.state,
+        target: in.right_slice,
+        name: "ptr"
+    })
+
+    const s1 = binding({
+        state: in.state.statements,
+        name: in.left_name.bytes,
+        value: lp.id,
+        mutable: false
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: in.right_name.bytes,
+        value: rp.id,
+        mutable: false
+    })
+
+    return {
+        ...in.state,
+        context: rp.state,
+        statements: s2,
+        valid: in.state.valid && rp.state.valid && s2.valid
+    }
+}

@@ -1,32 +1,23 @@
 import { scalar_string } from "core/type_table/const"
 
-import { binary, primitive, standard } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsPrimitive } from "@/printer/model"
+import { binary } from "@/ast/context"
+import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import { memory_name, less_name } from "../const"
+import { invoke as memInvoke } from "../../mem_runtime"
 
 import type { Node as Output } from "@/ast/context"
 import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
     if (in.source.naming.scalar == scalar_string) {
-        const byte = primitive({
+        return memInvoke({
             state: in.context,
-            value: ExpressionsPrimitive.U8
-        })
-
-        return standard({
-            state: byte.state,
-            path: [
-                memory_name,
-                less_name
-            ],
-            arguments: [
-                byte.id,
+            shared: in.source.shared == true,
+            method: "lessThanBytes",
+            args: [
                 in.left,
                 in.right
-            ],
-            fallible: false
+            ]
         })
     }
 

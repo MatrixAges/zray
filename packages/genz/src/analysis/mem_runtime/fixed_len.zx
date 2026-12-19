@@ -1,0 +1,214 @@
+import { binary, builtin, field, identifier } from "@/ast/context"
+import { binding, branch, close, guard, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import { addFn, callId, tagEq, wrapper } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const opt_usize = wrapper({
+        state: in,
+        kind: ExpressionsKind.OptionalType,
+        value: in.symbols.usize_prim
+    })
+
+    const syms = opt_usize.state.symbols
+    const c0 = opt_usize.state.context
+
+    const ti = builtin({ state: c0, name: Fn.TypeInfo, arguments: [syms.t] })
+    const info_id = identifier({ state: ti.state, name: "info" })
+
+    const is_array = tagEq(
+        { context: info_id.state, target: info_id.id, tag: "array" }
+    )
+
+    const arr_fld = field({ state: is_array.state, target: info_id.id, name: "array" })
+
+    const arr_child = field(
+        { state: arr_fld.state, target: arr_fld.id, name: "child" }
+    )
+
+    const arr_len = field({ state: arr_child.state, target: arr_fld.id, name: "len" })
+
+    const arr_elem_eq = binary({
+        state: arr_len.state,
+        operator: Op.Equal,
+        left: arr_child.id,
+        right: syms.elem
+    })
+
+    const is_ptr = tagEq(
+        { context: arr_elem_eq.state, target: info_id.id, tag: "pointer" }
+    )
+
+    const ptr_fld = field({ state: is_ptr.state, target: info_id.id, name: "pointer" })
+    const ptr_size = field({ state: ptr_fld.state, target: ptr_fld.id, name: "size" })
+    const is_one = tagEq({ context: ptr_size.state, target: ptr_size.id, tag: "one" })
+    const ptr_child = field({ state: is_one.state, target: ptr_fld.id, name: "child" })
+
+    const child_ti = builtin(
+        {
+            state: ptr_child.state,
+            name: Fn.TypeInfo,
+            arguments: [ptr_child.id]
+        }
+    )
+
+    const child_info = identifier({ state: child_ti.state, name: "child_info" })
+
+    const child_is_arr = tagEq(
+        { context: child_info.state, target: child_info.id, tag: "array" }
+    )
+
+    const c_arr = field(
+        { state: child_is_arr.state, target: child_info.id, name: "array" }
+    )
+
+    const c_child = field({ state: c_arr.state, target: c_arr.id, name: "child" })
+    const c_len = field({ state: c_child.state, target: c_arr.id, name: "len" })
+
+    const c_elem_eq = binary({
+        state: c_len.state,
+        operator: Op.Equal,
+        left: c_child.id,
+        right: syms.elem
+    })
+
+    const fn1_scope = open(opt_usize.state.statements)
+
+    const b_info = binding({
+        state: fn1_scope.state,
+        name: "info",
+        value: ti.id,
+        mutable: false
+    })
+
+    const arr_scope = open(b_info)
+
+    const arr_match = guard({
+        state: arr_scope.state,
+        condition: arr_elem_eq.id,
+        value: arr_len.id
+    })
+
+    const arr_miss = result({ state: arr_match, value: syms.null_val })
+
+    const after_arr = branch({
+        scope: {
+            ...arr_scope,
+            state: arr_miss
+        },
+        condition: is_array.id
+    })
+
+    const ptr_scope = open(after_arr)
+    const one_scope = open(ptr_scope.state)
+
+    const b_child = binding({
+        state: one_scope.state,
+        name: "child_info",
+        value: child_ti.id,
+        mutable: false
+    })
+
+    const c_arr_scope = open(b_child)
+
+    const c_arr_match = guard({
+        state: c_arr_scope.state,
+        condition: c_elem_eq.id,
+        value: c_len.id
+    })
+
+    const after_c_arr = branch({
+        scope: {
+            ...c_arr_scope,
+            state: c_arr_match
+        },
+        condition: child_is_arr.id
+    })
+
+    const after_one = branch({
+        scope: {
+            ...one_scope,
+            state: after_c_arr
+        },
+        condition: is_one.id
+    })
+
+    const after_ptr = branch({
+        scope: {
+            ...ptr_scope,
+            state: after_one
+        },
+        condition: is_ptr.id
+    })
+
+    const fn1_ret = result({ state: after_ptr, value: syms.null_val })
+    const fn1_closed = close(fn1_ret)
+
+    const s_fn1 = addFn({
+        state: {
+            ...opt_usize.state,
+            context: c_elem_eq.state,
+            statements: fn1_closed.state
+        },
+        name: "fixedElemLen",
+        params: [
+            {
+                name: "T",
+                value: syms.type_prim,
+                comptime_parameter: true
+            },
+            {
+                name: "Elem",
+                value: syms.type_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: opt_usize.id,
+        body_start: fn1_closed.first,
+        body_count: fn1_closed.count,
+        exported: false
+    })
+
+    const call_byte = callId({
+        state: s_fn1,
+        name: "fixedElemLen",
+        arguments: [
+            syms.t,
+            syms.u8_prim
+        ]
+    })
+
+    const fn2_scope = open(call_byte.state.statements)
+    const fn2_ret = result({ state: fn2_scope.state, value: call_byte.id })
+    const fn2_closed = close(fn2_ret)
+
+    return addFn({
+        state: {
+            ...call_byte.state,
+            statements: fn2_closed.state
+        },
+        name: "fixedByteLen",
+        params: [
+            {
+                name: "T",
+                value: syms.type_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: opt_usize.id,
+        body_start: fn2_closed.first,
+        body_count: fn2_closed.count,
+        exported: false
+    })
+}

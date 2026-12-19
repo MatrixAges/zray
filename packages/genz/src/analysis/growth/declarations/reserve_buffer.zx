@@ -2,18 +2,17 @@ import integers from "std:integer"
 
 import {
     binary,
-    builtin,
     call,
     identifier,
     importPath,
     method,
+    path,
     slice,
     text
 } from "@/ast/context"
 import { binding, branch, close, evaluate, open, result } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F,
     ExpressionsKind as E
 } from "@/printer/model"
 
@@ -210,13 +209,22 @@ export default function (in: Input): Output {
         end: len_bytes.id
     })
 
-    const copy = builtin({
+    const mem_copy = path({
         state: src_prefix.state,
-        name: F.Memcpy,
+        path: [
+            "mem",
+            "copyBytes"
+        ]
+    })
+
+    const copy = call({
+        state: mem_copy.state,
+        callee: mem_copy.id,
         arguments: [
             dst_prefix.id,
             src_prefix.id
-        ]
+        ],
+        fallible: false
     })
 
     const live = binary({

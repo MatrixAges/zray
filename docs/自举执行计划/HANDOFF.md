@@ -8,9 +8,8 @@
 
 ## Latest Completed Wave
 
-- [wave-523.md](waves/wave-523.md)：对照 [plan-523.md](plans/plan-523.md) 完成 `ST-11b` 并勾选 `[x] ST-11`——将 Vectorscan SIMD 正则引擎完整接入纯 RX/ZX `std:regex`（`packages/std/src/regex/**`、`modules.json`），同步补强 `genz` 循环 `Vec<T, N>` 状态原地优化与 `std:simd` 静态查表，全测试/OOM/流式/RX/E2E、`stage1` 冒烟、`x86_64` 交叉编译与隔离对比 `zsimd.regex` 全绿（`MIN_PARITY_RATIO=0.9825`，10 项吞吐中的 8 项反超，11 项命中 100% 相等）。
+- [wave-524.md](waves/wave-524.md)：对照 [plan-524.md](plans/plan-524.md) 完成 `ST-12` 并勾选 `[x] ST-12` 与 `ST-1..12`——先在 `zsimd.mem` 试点验证分级复制/比较，再在 `packages/genz/src/analysis/mem_runtime/`（43 个纯 ZX/RX 结构化 AST 模块）落地 `zx.mem` 并接入全链路调用与 `shared` 透传，全测试、`stage1` 冒烟（`wall=11.96s max_rss=415MB bin=12.67MB`）、`x86_64` 交叉编译与 23 项隔离基准全过（`MIN_PARITY_RATIO=0.9468`，`ALL_PARITY_PASS=true`）。
 
 ## Next Queue
 
-1. **推进 `ST-12`（`genz` 内建 `memcpy`/`memcmp` 尺寸分级向量化降级）**。
-2. 完成 `ST` 后，按 [todos_self_hosted.md](../../todos_self_hosted.md) 继续完成 `SH-0..6`、`FS-1..5` 与 `CB-3`。
+1. **推进 `SH-0`（`genz` 存量越界清零）**，随后按 [todos_self_hosted.md](../../todos_self_hosted.md) 并行推进 `SH-1`（`pkgs` + `lint` + `dsl` + `syntax_adapter`）与 `SH-2.1..6`、`FS-1..5`、`CB-3`。

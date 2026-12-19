@@ -11,6 +11,7 @@ const dragonbox = zsimd.dragonbox;
 const prng = zsimd.prng;
 const cpu = zsimd.cpu;
 const regex = zsimd.regex;
+const mem_bench = @import("mem_bench.zig");
 const default_examples_dir = "../../../tmp/simdjson-lab/upstream/simdjson-data/jsonexamples";
 var g_sink_u64: u64 = 0;
 
@@ -981,6 +982,7 @@ pub fn main(init: std.process.Init) !void {
     var only_roaring = false;
     var only_deflate = false;
     var only_regex = false;
+    var only_mem = false;
     var args_it = try init.minimal.args.iterateAllocator(gpa);
 
     defer args_it.deinit();
@@ -1000,6 +1002,8 @@ pub fn main(init: std.process.Init) !void {
             only_deflate = true;
         } else if (std.mem.eql(u8, arg, "--only-regex")) {
             only_regex = true;
+        } else if (std.mem.eql(u8, arg, "--only-mem")) {
+            only_mem = true;
         }
     }
 
@@ -1012,7 +1016,7 @@ pub fn main(init: std.process.Init) !void {
         feat.pclmulqdq,
     });
 
-    if (!only_csv and !only_roaring and !only_deflate and !only_regex) {
+    if (!only_csv and !only_roaring and !only_deflate and !only_regex and !only_mem) {
     const tw_path = try std.fmt.allocPrint(gpa, "{s}/twitter.json", .{examples_dir});
 
     defer gpa.free(tw_path);
@@ -1701,7 +1705,7 @@ pub fn main(init: std.process.Init) !void {
     }
     }
 
-    if ((!only_roaring or only_csv) and !only_deflate and !only_regex) {
+    if ((!only_roaring or only_csv) and !only_deflate and !only_regex and !only_mem) {
     std.debug.print("\n--- Pure Zig SIMD: RFC 4180 CSV (simdcsv) ---\n", .{});
 
     {
@@ -1890,7 +1894,7 @@ pub fn main(init: std.process.Init) !void {
     }
     }
 
-    if ((!only_csv or only_roaring) and !only_deflate and !only_regex) {
+    if ((!only_csv or only_roaring) and !only_deflate and !only_regex and !only_mem) {
         std.debug.print("\n--- Pure Zig SIMD: Roaring Bitmap ---\n", .{});
 
         const roaring = zsimd.roaring;
@@ -2266,7 +2270,7 @@ pub fn main(init: std.process.Init) !void {
         printRow("scalar_bitset", "scalar_and_card", mixed_bytes, s_card_res, "");
     }
 
-    if ((!only_csv and !only_roaring and !only_regex) or only_deflate) {
+    if ((!only_csv and !only_roaring and !only_regex and !only_mem) or only_deflate) {
         std.debug.print("\n--- Pure Zig SIMD: DEFLATE / Zlib / Gzip (libdeflate-style) ---\n", .{});
 
         const mixed_corpus = try buildDeflateMixed1Mb(gpa);
@@ -2288,7 +2292,7 @@ pub fn main(init: std.process.Init) !void {
         std.debug.print("DEFLATE_ALL_PARITY_PASS=true\n", .{});
     }
 
-    if ((!only_csv and !only_roaring and !only_deflate) or only_regex) {
+    if ((!only_csv and !only_roaring and !only_deflate and !only_mem) or only_regex) {
         std.debug.print("\n--- Pure Zig SIMD: Vectorscan Shift-Mask Regex & Anti-ReDoS ---\n", .{});
 
         const log_corpus = try buildRegexLogCorpus(gpa, 1024 * 1024);
@@ -2438,6 +2442,10 @@ pub fn main(init: std.process.Init) !void {
 
         defer gpa.free(redos_note);
         printRow("zsimd_regex", "redos_pathological", evil.len, redos_res, redos_note);
+    }
+
+    if ((!only_csv and !only_roaring and !only_deflate and !only_regex) or only_mem) {
+        try mem_bench.run(gpa, io);
     }
 }
 

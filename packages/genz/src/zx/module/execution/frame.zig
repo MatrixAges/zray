@@ -173,6 +173,7 @@ fn Delivery(comptime Record: type) type {
                     receipt.comparisons = @ptrCast(frame.comparisons.items);
                     receipt.scalars = self.program.types.first;
                     receipt.named = self.type_names != null;
+                    receipt.shared = self.shared_types;
                 },
                 .Auxiliary => {
                     try frame.output.spans.append(try frame.tasks.store(self.allocator, self.builder.nodes));

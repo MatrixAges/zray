@@ -618,6 +618,7 @@ pub fn build(b: *std.Build) void {
 
     map_set_step.dependOn(&b.addRunArtifact(s4b1_map_set_test).step);
     test_step.dependOn(midend_opt_step);
+    test_step.dependOn(@import("build/genz_mem_lowering.zig").add(b, compiler, target, optimize));
     test_step.dependOn(loop_string_copy_step);
     test_step.dependOn(map_set_step);
     test_step.dependOn(@import("build/link_runtime.zig").add(b, compiler, target, optimize));

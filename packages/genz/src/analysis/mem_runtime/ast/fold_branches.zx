@@ -1,0 +1,77 @@
+import { close, open, selection } from "@/ast/statements/builder"
+
+import type { State } from "../model"
+
+export type BranchArm = {
+    cond: u32,
+    first: u32,
+    count: u32
+}
+
+export type Input = {
+    state: State,
+    arms: BranchArm[],
+    else_first: u32,
+    else_count: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    if (in.arms.isEmpty) {
+        return in.state
+    }
+
+    const saved = open(in.state.statements)
+
+    return loop({
+        stmts: saved.state,
+        pos: in.arms.length,
+        no_first: in.else_first,
+        no_count: in.else_count
+    }, {
+        while: cur => cur.pos > 1,
+        next: cur => {
+            cur.pos -= 1
+            const arm = in.arms[cur.pos]
+            const sc = open(cur.stmts)
+
+            const sel = selection({
+                state: sc.state,
+                condition: arm.cond,
+                yes_first: arm.first,
+                yes_count: arm.count,
+                no_first: cur.no_first,
+                no_count: cur.no_count
+            })
+
+            const cl = close(sel)
+
+            cur.stmts = cl.state
+            cur.no_first = cl.first
+            cur.no_count = cl.count
+        },
+        return: cur => {
+            const first_arm = in.arms[0]
+
+            const done = selection({
+                state: {
+                    ...cur.stmts,
+                    root_tags: saved.parent_tags,
+                    root_offsets: saved.parent_offsets
+                },
+                condition: first_arm.cond,
+                yes_first: first_arm.first,
+                yes_count: first_arm.count,
+                no_first: cur.no_first,
+                no_count: cur.no_count
+            })
+
+            return {
+                ...in.state,
+                statements: done,
+                valid: in.state.valid && done.valid
+            }
+        }
+    })
+}

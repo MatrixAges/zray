@@ -1,0 +1,38 @@
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+export type Input = {
+    has_lists: bool,
+    has_growth: bool,
+    has_maps: bool,
+    kinds: u8[],
+    first: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const needed = in.has_lists || in.has_growth || in.has_maps
+
+    if (needed) {
+        return true
+    }
+
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: current => !current.found && current.index < in.kinds.length,
+        next: current => {
+            if (
+                kind(in.kinds[current.index]) == Kind.Scalar &&
+                    in.first[current.index] == scalar_string
+            ) {
+                current.found = true
+            }
+            current.index += 1
+        },
+        return: current => current.found
+    })
+}

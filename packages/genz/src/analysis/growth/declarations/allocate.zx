@@ -1,12 +1,14 @@
 import {
     binary,
     builtin,
+    call,
     checked,
     conditional,
     field,
     identifier,
     integer,
     method,
+    path,
     slice
 } from "@/ast/context"
 import { binding, evaluate, result } from "@/ast/statements/builder"
@@ -105,13 +107,22 @@ export default function (in: Input): Output {
         end: length.id
     })
 
-    const copy = builtin({
+    const mem_copy = path({
         state: prefix.state,
-        name: F.Memcpy,
+        path: [
+            "mem",
+            "copy"
+        ]
+    })
+
+    const copy = call({
+        state: mem_copy.state,
+        callee: mem_copy.id,
         arguments: [
             prefix.id,
             symbols.items
-        ]
+        ],
+        fallible: false
     })
 
     const copied = evaluate({

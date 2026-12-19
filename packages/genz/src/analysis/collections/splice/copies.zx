@@ -25,7 +25,8 @@ export default function (in: Input): Output {
             body: in.body
         },
         target: destination.id,
-        source: source.id
+        source: source.id,
+        mem_shared: in.source.shared
     })
 
     const replacement = slice({
@@ -41,7 +42,8 @@ export default function (in: Input): Output {
             body: prefix.body
         },
         target: replacement.id,
-        source: in.source.replacement
+        source: in.source.replacement,
+        mem_shared: in.source.shared
     })
 
     const offset = binary({
@@ -71,7 +73,8 @@ export default function (in: Input): Output {
             body: middle.body
         },
         target: target.id,
-        source: rest.id
+        source: rest.id,
+        mem_shared: in.source.shared
     })
 
     return {

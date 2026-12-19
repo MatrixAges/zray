@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+import vectorOrigin from "./vector_origin"
+
+import type { Input as Output } from "../../map_runtime/declarations/model"
+import type { ArenaLayout, Rows } from "./bundle_model"
+
+export type Input = Rows.Pick("arena", "vectors") & {
+    layout: ArenaLayout,
+    kinds: u8[],
+    first: u32[]
+}
+
+export default function (in: Input): Output {
+    const base = vectorOrigin({
+        layout: in.layout,
+        arena: in.arena,
+        kinds: in.kinds
+    })
+
+    const vectors = in.vectors
+
+    if (vectors.isNull) {
+        return base
+    }
+
+    return {
+        bases: {
+            ...base.bases,
+            expression_base:
+                base.bases.expression_base +
+                integers.narrow(vectors.context.expressions.tags.length),
+            statement_base:
+                base.bases.statement_base +
+                integers.narrow(vectors.statements.tags.length),
+            field_base:
+                base.bases.field_base + integers.narrow(vectors.fields.name.length)
+        },
+        exported: base.exported,
+        declaration_base:
+            base.declaration_base + integers.narrow(vectors.declarations.tags.length)
+    }
+}

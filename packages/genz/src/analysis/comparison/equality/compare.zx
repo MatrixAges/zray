@@ -6,13 +6,11 @@ import {
     binary,
     conditional,
     nullValue,
-    optionalUnwrap,
-    primitive,
-    standard
+    optionalUnwrap
 } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsPrimitive } from "@/printer/model"
+import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import { memory_name, equal_name } from "./const"
+import { invoke as memInvoke } from "../../mem_runtime"
 
 import type { Node as Output } from "@/ast/context"
 import type { Compare as Input } from "./model"
@@ -23,23 +21,14 @@ export default function compare(in: Input): Output {
     const string = target == Kind.Scalar && in.types.first[index] == scalar_string
 
     if (string) {
-        const byte = primitive({
+        return memInvoke({
             state: in.context,
-            value: ExpressionsPrimitive.U8
-        })
-
-        return standard({
-            state: byte.state,
-            path: [
-                memory_name,
-                equal_name
-            ],
-            arguments: [
-                byte.id,
+            shared: in.shared == true,
+            method: "eql",
+            args: [
                 in.left,
                 in.right
-            ],
-            fallible: false
+            ]
         })
     }
 
@@ -98,6 +87,7 @@ export default function compare(in: Input): Output {
         type_id: in.types.first[index],
         left: left.id,
         right: right.id,
+        shared: in.shared,
         context: right.state
     })
 

@@ -1,0 +1,47 @@
+export type StrPair = {
+    a: string,
+    b: string
+}
+
+export type BytesPair = {
+    a: u8[],
+    b: u8[]
+}
+
+export enum Input {
+    StrEq(StrPair),
+    StrEqLit16(string),
+    ConcatBytes(BytesPair),
+    SortStrings(string[])
+}
+
+export enum Output {
+    Bool(bool),
+    Bytes(u8[]),
+    Strings(string[])
+}
+
+export default function (in: Input): Output {
+    return match in {
+        Input.StrEq(pair) => Output.Bool(strEq(pair.a, pair.b)),
+        Input.StrEqLit16(s) => Output.Bool(strEqLit16(s)),
+        Input.ConcatBytes(pair) => Output.Bytes(concatBytes(pair.a, pair.b)),
+        Input.SortStrings(items) => Output.Strings(sortStrings(items))
+    }
+}
+
+function strEq(a: string, b: string): bool {
+    return a == b
+}
+
+function strEqLit16(s: string): bool {
+    return s == "0123456789abcdef"
+}
+
+function concatBytes(a: u8[], b: u8[]): u8[] {
+    return copy(a).concat(b).value
+}
+
+function sortStrings(items: string[]): string[] {
+    return copy(items).sort().value
+}

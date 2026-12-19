@@ -1,0 +1,50 @@
+import integers from "std:integer"
+
+import type { State, FieldSpec } from "../model"
+
+export type Input = {
+    state: State,
+    fields: FieldSpec[]
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+export default function (in: Input): Output {
+    const start =
+        in.state.context.source.field_base + integers.narrow(in.state.fields.name.length)
+
+    const count = integers.narrow(in.fields.length)
+
+    return loop({
+        state: in.state,
+        index: 0
+    }, {
+        while: s => s.index < in.fields.length,
+        next: s => {
+            const spec = in.fields[s.index]
+
+            s.state = {
+                ...s.state,
+                fields: {
+                    name: s.state.fields.name.push(spec.name.bytes).value,
+                    value: s.state.fields.value.push(spec.value).value,
+                    default_value:
+                        s.state.fields.default_value.push(spec.default_value).value,
+                    comptime_parameter: s.state.fields.comptime_parameter.push(
+                        spec.comptime_parameter == true
+                    ).value
+                }
+            }
+            s.index += 1
+        },
+        return: s => {
+            state: s.state,
+            start,
+            count
+        }
+    })
+}

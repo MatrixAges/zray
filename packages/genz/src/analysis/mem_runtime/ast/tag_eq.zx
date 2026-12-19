@@ -1,0 +1,25 @@
+import { binary, text } from "@/ast/context"
+import { ExpressionsBinaryOperator as Op, ExpressionsKind } from "@/printer/model"
+
+import type { Node as Output, State as Context } from "@/ast/context"
+
+export type Input = {
+    context: Context,
+    target: u32,
+    tag: string
+}
+
+export default function (in: Input): Output {
+    const lit = text({
+        state: in.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: in.tag.bytes
+    })
+
+    return binary({
+        state: lit.state,
+        operator: Op.Equal,
+        left: in.target,
+        right: lit.id
+    })
+}

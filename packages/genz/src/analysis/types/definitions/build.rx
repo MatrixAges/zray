@@ -152,9 +152,37 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="mem"
+        in={{
+            layout: {
+                ...$in.pick(
+                    "origin",
+                    "declaration_base",
+                    "exported",
+                    "growth_scan",
+                    "has_stores"
+                ),
+                abi: $ctx.fields,
+                state: $ctx.build,
+                growth: $ctx.growth,
+                maps: $ctx.map
+            },
+            arena: $ctx.arena,
+            vectors: $ctx.vector,
+            kinds: $in.types.kinds,
+            first: $in.types.first
+        }}
+    />
+
+    <If on={$ctx.mem.isNotNull && !$ctx.mem.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
             vectors: $ctx.vector,
+            mem: $ctx.mem,
             abi: {
                 ...$ctx.fields.types,
                 fields: $ctx.fields.fields

@@ -1,0 +1,44 @@
+import { binary } from "@/ast/context"
+
+import wordFromChunk from "./word_from_chunk"
+
+import type { Node as Output, State as Context } from "@/ast/context"
+import type { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+export type Input = {
+    context: Context,
+    operator: Op,
+    zero: u32,
+    a: u32,
+    b: u32,
+    offset?: u32,
+    len: u32,
+    type_expr: u32
+}
+
+export default function (in: Input): Output {
+    const lw = wordFromChunk({
+        context: in.context,
+        zero: in.zero,
+        target: in.a,
+        offset: in.offset,
+        len: in.len,
+        type_expr: in.type_expr
+    })
+
+    const rw = wordFromChunk({
+        context: lw.state,
+        zero: in.zero,
+        target: in.b,
+        offset: in.offset,
+        len: in.len,
+        type_expr: in.type_expr
+    })
+
+    return binary({
+        state: rw.state,
+        operator: in.operator,
+        left: lw.id,
+        right: rw.id
+    })
+}

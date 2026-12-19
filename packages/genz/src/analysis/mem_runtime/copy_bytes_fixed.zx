@@ -1,0 +1,342 @@
+import { binary, field, slice, subscript } from "@/ast/context"
+import {
+    assignment,
+    close,
+    evaluate,
+    guard,
+    open
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import {
+    addFn,
+    bindPtrs,
+    callId,
+    copyFourVec16,
+    copyPair,
+    ctCmp,
+    foldBranches,
+    ifUnreachable,
+    sliceChunk
+} from "./ast"
+
+import type { BranchArm } from "./ast"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const n_zero = ctCmp({
+        context: c0,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.zero
+    })
+
+    const dst_len = field({ state: n_zero.state, target: syms.dst, name: "len" })
+    const src_len = field({ state: dst_len.state, target: syms.src, name: "len" })
+
+    const dst_bad = binary({
+        state: src_len.state,
+        operator: Op.Less,
+        left: dst_len.id,
+        right: syms.n
+    })
+
+    const src_bad = binary({
+        state: dst_bad.state,
+        operator: Op.Less,
+        left: src_len.id,
+        right: syms.n
+    })
+
+    const len_bad = binary({
+        state: src_bad.state,
+        operator: Op.LogicalOr,
+        left: dst_bad.id,
+        right: src_bad.id
+    })
+
+    const ptr_eq = binary({
+        state: len_bad.state,
+        operator: Op.Equal,
+        left: syms.d,
+        right: syms.s
+    })
+
+    const c_eq1 = ctCmp({
+        context: ptr_eq.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.one
+    })
+
+    const c_eq2 = ctCmp({
+        context: c_eq1.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.two
+    })
+
+    const c_lt4 = ctCmp({
+        context: c_eq2.state,
+        operator: Op.Less,
+        left: syms.n,
+        right: syms.four
+    })
+
+    const c_eq4 = ctCmp({
+        context: c_lt4.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.four
+    })
+
+    const c_lt8 = ctCmp({
+        context: c_eq4.state,
+        operator: Op.Less,
+        left: syms.n,
+        right: syms.eight
+    })
+
+    const c_eq8 = ctCmp({
+        context: c_lt8.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.eight
+    })
+
+    const c_le16 = ctCmp({
+        context: c_eq8.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const c_le32 = ctCmp({
+        context: c_le16.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.thirty_two
+    })
+
+    const c_le64 = ctCmp({
+        context: c_le32.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.sixty_four
+    })
+
+    const d0 = subscript({ state: c_le64.state, target: syms.d, index: syms.zero })
+    const s0 = subscript({ state: d0.state, target: syms.s, index: syms.zero })
+
+    const d_full = slice({
+        state: s0.state,
+        target: syms.d,
+        start: syms.zero,
+        end: syms.n
+    })
+
+    const s_full = slice({
+        state: d_full.state,
+        target: syms.s,
+        start: syms.zero,
+        end: syms.n
+    })
+
+    const large_call = callId({
+        state: { ...in, context: s_full.state },
+        name: "copyBytesLarge",
+        arguments: [d_full.id, s_full.id]
+    })
+
+    const fn_scope = open(large_call.state.statements)
+    const g_zero = guard({ state: fn_scope.state, condition: n_zero.id })
+
+    const s_unreach = ifUnreachable({
+        state: { ...large_call.state, statements: g_zero },
+        condition: len_bad.id
+    })
+
+    const s_ptrs = bindPtrs({
+        state: s_unreach,
+        left_slice: syms.dst,
+        right_slice: syms.src,
+        left_name: "d",
+        right_name: "s"
+    })
+
+    const g_eq = guard({ state: s_ptrs.statements, condition: ptr_eq.id })
+    const arms_scope = open(g_eq)
+
+    const sc_1 = open(arms_scope.state)
+    const cl_1 = close(assignment({ state: sc_1.state, target: d0.id, value: s0.id }))
+    const arm_1: BranchArm = { cond: c_eq1.id, first: cl_1.first, count: cl_1.count }
+
+    const e2 = exactArm(
+        {
+            state: { ...s_ptrs, statements: cl_1.state },
+            cond: c_eq2.id,
+            len: syms.two
+        }
+    )
+
+    const p4 = pairArm({ state: e2.state, cond: c_lt4.id, len: syms.two })
+    const e4 = exactArm({ state: p4.state, cond: c_eq4.id, len: syms.four })
+    const p8 = pairArm({ state: e4.state, cond: c_lt8.id, len: syms.four })
+    const e8 = exactArm({ state: p8.state, cond: c_eq8.id, len: syms.eight })
+    const p16 = pairArm({ state: e8.state, cond: c_le16.id, len: syms.eight })
+
+    const p32 = pairArm({
+        state: p16.state,
+        cond: c_le32.id,
+        len: syms.sixteen,
+        type_expr: syms.vec16_id
+    })
+
+    const sc_64 = open(p32.state.statements)
+
+    const s_64 = copyFourVec16(
+        {
+            state: { ...p32.state, statements: sc_64.state },
+            len_expr: syms.n
+        }
+    )
+
+    const cl_64 = close(s_64.statements)
+
+    const arm_64: BranchArm = {
+        cond: c_le64.id,
+        first: cl_64.first,
+        count: cl_64.count
+    }
+
+    const sc_else = open(cl_64.state)
+
+    const cl_else = close(
+        evaluate({
+            state: sc_else.state,
+            value: large_call.id,
+            discard: false
+        })
+    )
+
+    const folded = foldBranches({
+        state: {
+            ...s_64,
+            statements: {
+                ...cl_else.state,
+                root_tags: arms_scope.parent_tags,
+                root_offsets: arms_scope.parent_offsets
+            }
+        },
+        arms: [
+            arm_1,
+            e2.arm,
+            p4.arm,
+            e4.arm,
+            p8.arm,
+            e8.arm,
+            p16.arm,
+            p32.arm,
+            arm_64
+        ],
+        else_first: cl_else.first,
+        else_count: cl_else.count
+    })
+
+    const fn_closed = close(folded.statements)
+
+    return addFn({
+        state: { ...folded, statements: fn_closed.state },
+        name: "copyBytesFixed",
+        params: [
+            { name: "n", value: syms.usize_prim, comptime_parameter: true },
+            { name: "dst", value: syms.u8_slice },
+            { name: "src", value: syms.u8_const_slice }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
+    })
+}
+
+function exactArm(req: {
+    state: State,
+    cond: u32,
+    len: u32
+}): { state: State, arm: BranchArm } {
+    const syms = req.state.symbols
+
+    const d0 = sliceChunk({
+        context: req.state.context,
+        zero: syms.zero,
+        target: syms.d,
+        len: req.len
+    })
+
+    const s0 = sliceChunk({
+        context: d0.state,
+        zero: syms.zero,
+        target: syms.s,
+        len: req.len
+    })
+
+    const sc = open(req.state.statements)
+    const stmt = assignment({ state: sc.state, target: d0.id, value: s0.id })
+    const cl = close(stmt)
+
+    return {
+        state: {
+            ...req.state,
+            context: s0.state,
+            statements: cl.state,
+            valid: req.state.valid && s0.state.valid && cl.state.valid
+        },
+        arm: {
+            cond: req.cond,
+            first: cl.first,
+            count: cl.count
+        }
+    }
+}
+
+function pairArm(req: {
+    state: State,
+    cond: u32,
+    len: u32,
+    type_expr?: u32
+}): { state: State, arm: BranchArm } {
+    const syms = req.state.symbols
+
+    const back = binary({
+        state: req.state.context,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: req.len
+    })
+
+    const sc = open(req.state.statements)
+
+    const s_cp = copyPair({
+        state: { ...req.state, context: back.state, statements: sc.state },
+        d_ptr: syms.d,
+        s_ptr: syms.s,
+        offset_back: back.id,
+        len: req.len,
+        type_expr: req.type_expr
+    })
+
+    const cl = close(s_cp.statements)
+
+    return {
+        state: { ...s_cp, statements: cl.state },
+        arm: { cond: req.cond, first: cl.first, count: cl.count }
+    }
+}

@@ -1,0 +1,232 @@
+import { binary, field, subscript } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    evaluate,
+    guard,
+    open,
+    result
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import {
+    addFn,
+    bindPtrs,
+    callId,
+    copyFourVec16,
+    copyPair,
+    ifUnreachable
+} from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const src_len = field({ state: c0, target: syms.src, name: "len" })
+    const dst_len = field({ state: src_len.state, target: syms.dst, name: "len" })
+
+    const n_zero = binary({
+        state: dst_len.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.zero
+    })
+
+    const dst_bad = binary({
+        state: n_zero.state,
+        operator: Op.Less,
+        left: dst_len.id,
+        right: syms.n
+    })
+
+    const le_16 = binary({
+        state: dst_bad.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const le_32 = binary({
+        state: le_16.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.thirty_two
+    })
+
+    const le_64 = binary({
+        state: le_32.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.sixty_four
+    })
+
+    const off_16 = binary({
+        state: le_64.state,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const ge_8 = binary({
+        state: off_16.state,
+        operator: Op.GreaterEqual,
+        left: syms.n,
+        right: syms.eight
+    })
+
+    const ge_4 = binary({
+        state: ge_8.state,
+        operator: Op.GreaterEqual,
+        left: syms.n,
+        right: syms.four
+    })
+
+    const ge_2 = binary({
+        state: ge_4.state,
+        operator: Op.GreaterEqual,
+        left: syms.n,
+        right: syms.two
+    })
+
+    const d0 = subscript({ state: ge_2.state, target: syms.d, index: syms.zero })
+    const s0 = subscript({ state: d0.state, target: syms.s, index: syms.zero })
+
+    const large_call = callId({
+        state: { ...in, context: s0.state },
+        name: "copyBytesLarge",
+        arguments: [
+            syms.dst,
+            syms.src
+        ]
+    })
+
+    const fn_scope = open(large_call.state.statements)
+
+    const b_n = binding({
+        state: fn_scope.state,
+        name: "n",
+        value: src_len.id,
+        mutable: false
+    })
+
+    const g_zero = guard({ state: b_n, condition: n_zero.id })
+
+    const s_unreach = ifUnreachable({
+        state: { ...large_call.state, statements: g_zero },
+        condition: dst_bad.id
+    })
+
+    const s_ptrs = bindPtrs({
+        state: s_unreach,
+        left_slice: syms.dst,
+        right_slice: syms.src,
+        left_name: "d",
+        right_name: "s"
+    })
+
+    const sc_16 = open(s_ptrs.statements)
+
+    const s_8 = shortBranch(
+        {
+            state: { ...s_ptrs, statements: sc_16.state },
+            cond: ge_8.id,
+            len: syms.eight
+        }
+    )
+
+    const s_4 = shortBranch({ state: s_8, cond: ge_4.id, len: syms.four })
+    const s_2 = shortBranch({ state: s_4, cond: ge_2.id, len: syms.two })
+    const s_1 = assignment({ state: s_2.statements, target: d0.id, value: s0.id })
+    const r_16 = result({ state: s_1 })
+    const after_16 = branch({ scope: { ...sc_16, state: r_16 }, condition: le_16.id })
+
+    const sc_32 = open(after_16)
+
+    const s_p32 = copyPair({
+        state: { ...s_2, statements: sc_32.state },
+        d_ptr: syms.d,
+        s_ptr: syms.s,
+        offset_back: off_16.id,
+        len: syms.sixteen,
+        type_expr: syms.vec16_id
+    })
+
+    const r32 = result({ state: s_p32.statements })
+    const after_32 = branch({ scope: { ...sc_32, state: r32 }, condition: le_32.id })
+
+    const sc_64 = open(after_32)
+
+    const s_p64 = copyFourVec16({
+        state: { ...s_p32, statements: sc_64.state },
+        len_expr: syms.n
+    })
+
+    const r64 = result({ state: s_p64.statements })
+    const after_64 = branch({ scope: { ...sc_64, state: r64 }, condition: le_64.id })
+
+    const final_stmt = evaluate(
+        { state: after_64, value: large_call.id, discard: false }
+    )
+
+    const fn_closed = close(final_stmt)
+
+    return addFn({
+        state: { ...s_p64, statements: fn_closed.state },
+        name: "copyBytes",
+        params: [
+            { name: "dst", value: syms.u8_slice },
+            { name: "src", value: syms.u8_const_slice }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true,
+        inlined: true
+    })
+}
+
+function shortBranch(req: {
+    state: State,
+    cond: u32,
+    len: u32
+}): State {
+    const syms = req.state.symbols
+
+    const back = binary({
+        state: req.state.context,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: req.len
+    })
+
+    const sc = open(req.state.statements)
+
+    const s_cp = copyPair({
+        state: { ...req.state, context: back.state, statements: sc.state },
+        d_ptr: syms.d,
+        s_ptr: syms.s,
+        offset_back: back.id,
+        len: req.len
+    })
+
+    const ret = result({ state: s_cp.statements })
+
+    const done = branch({
+        scope: { ...sc, state: ret },
+        condition: req.cond
+    })
+
+    return {
+        ...s_cp,
+        statements: done,
+        valid: s_cp.valid && done.valid
+    }
+}

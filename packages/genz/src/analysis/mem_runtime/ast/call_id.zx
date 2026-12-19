@@ -1,0 +1,32 @@
+import { call, identifier } from "@/ast/context"
+
+import type { Node as Output, State } from "../model"
+
+export type Input = {
+    state: State,
+    name: string,
+    arguments: u32[]
+}
+
+export default function (in: Input): Output {
+    const callee = identifier({
+        state: in.state.context,
+        name: in.name.bytes
+    })
+
+    const res = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: in.arguments,
+        fallible: false
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...in.state,
+            context: res.state,
+            valid: in.state.valid && res.state.valid
+        }
+    }
+}

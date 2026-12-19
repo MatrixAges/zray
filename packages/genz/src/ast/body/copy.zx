@@ -1,5 +1,5 @@
 import { ExpressionsBuiltinName as Builtin } from "../../printer/model"
-import { builtin } from "../context"
+import { builtin, call, path } from "../context"
 import evaluate from "./evaluate"
 
 import type { StateBody } from "./model"
@@ -7,12 +7,51 @@ import type { StateBody } from "./model"
 export type Input = {
     state: StateBody,
     target: u32,
-    source: u32
+    source: u32,
+    mem_shared?: bool
 }
 
 export type Output = StateBody
 
 export default function (in: Input): Output {
+    if (in.mem_shared.isNotNull) {
+        const callee = path({
+            state: in.state.context,
+            path: match {
+                in.mem_shared == true => [
+                    "zx_abi",
+                    "zx",
+                    "mem",
+                    "copy"
+                ],
+                _ => [
+                    "zx",
+                    "mem",
+                    "copy"
+                ]
+            }
+        })
+
+        const value = call({
+            state: callee.state,
+            callee: callee.id,
+            arguments: [
+                in.target,
+                in.source
+            ],
+            fallible: false
+        })
+
+        return evaluate({
+            state: {
+                context: value.state,
+                body: in.state.body
+            },
+            value: value.id,
+            discard: false
+        })
+    }
+
     const value = builtin({
         state: in.state.context,
         name: Builtin.Memcpy,

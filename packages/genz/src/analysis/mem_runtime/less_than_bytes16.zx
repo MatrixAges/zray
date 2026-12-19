@@ -1,0 +1,280 @@
+import { binary, comptime, identifier, subscript } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    guard,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn, bindPtrs, byteSwapCmp } from "./ast"
+
+import type { Work } from "./ast"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const simd_ct = comptime({ state: c0, value: syms.use_simd_id })
+
+    const rem = binary({
+        state: simd_ct.state,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: syms.i
+    })
+
+    const ge_8 = binary({
+        state: rem.state,
+        operator: Op.GreaterEqual,
+        left: rem.id,
+        right: syms.eight
+    })
+
+    const ge_4 = binary({
+        state: ge_8.state,
+        operator: Op.GreaterEqual,
+        left: rem.id,
+        right: syms.four
+    })
+
+    const ge_2 = binary({
+        state: ge_4.state,
+        operator: Op.GreaterEqual,
+        left: rem.id,
+        right: syms.two
+    })
+
+    const i_lt_n = binary({
+        state: ge_2.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: syms.n
+    })
+
+    const ai = subscript({ state: i_lt_n.state, target: syms.ap, index: syms.i })
+    const bi = subscript({ state: ai.state, target: syms.bp, index: syms.i })
+    const ac_id = identifier({ state: bi.state, name: "ac" })
+    const bc_id = identifier({ state: ac_id.state, name: "bc" })
+
+    const byte_neq = binary({
+        state: bc_id.state,
+        operator: Op.NotEqual,
+        left: ac_id.id,
+        right: bc_id.id
+    })
+
+    const byte_lt = binary({
+        state: byte_neq.state,
+        operator: Op.Less,
+        left: ac_id.id,
+        right: bc_id.id
+    })
+
+    const fn_scope = open(in.statements)
+
+    const s_ptrs = bindPtrs({
+        state: { ...in, context: byte_lt.state, statements: fn_scope.state },
+        left_slice: syms.a,
+        right_slice: syms.b,
+        left_name: "ap",
+        right_name: "bp"
+    })
+
+    const b_i = binding({
+        state: s_ptrs.statements,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.start,
+        mutable: true
+    })
+
+    const sc_simd = open(b_i)
+    const w8 = open(sc_simd.state)
+
+    const w_cols0 = s_ptrs.whiles
+
+    const work0: Work = s_ptrs.pick(
+        "context",
+        "statements",
+        "symbols",
+        "valid"
+    )
+
+    const cmp8 = byteSwapCmp(
+        {
+            state: { ...work0, statements: w8.state },
+            type_expr: syms.u64_prim,
+            len: syms.eight
+        }
+    )
+
+    const step8 = stepAdd({ state: cmp8, step: syms.eight })
+
+    const loop8 = whileLoop({
+        scope: { ...w8, state: step8.statements },
+        columns: w_cols0,
+        condition: ge_8.id
+    })
+
+    const sc4 = open(loop8.state)
+
+    const cmp4 = byteSwapCmp(
+        {
+            state: { ...step8, statements: sc4.state },
+            type_expr: syms.u32_prim,
+            len: syms.four
+        }
+    )
+
+    const step4 = stepAdd({ state: cmp4, step: syms.four })
+
+    const br4 = branch(
+        { scope: { ...sc4, state: step4.statements }, condition: ge_4.id }
+    )
+
+    const sc2 = open(br4)
+
+    const cmp2 = byteSwapCmp(
+        {
+            state: { ...step4, statements: sc2.state },
+            type_expr: syms.u16_prim,
+            len: syms.two
+        }
+    )
+
+    const step2 = stepAdd({ state: cmp2, step: syms.two })
+
+    const br2 = branch(
+        { scope: { ...sc2, state: step2.statements }, condition: ge_2.id }
+    )
+
+    const sc1 = open(br2)
+
+    const tail1 = cmpByteTail({
+        state: { ...step2, statements: sc1.state },
+        ac: ai.id,
+        bc: bi.id,
+        byte_neq: byte_neq.id,
+        byte_lt: byte_lt.id
+    })
+
+    const br1 = branch(
+        { scope: { ...sc1, state: tail1.statements }, condition: i_lt_n.id }
+    )
+
+    const ret_simd = result({ state: br1, value: syms.len_lt })
+
+    const br_simd = branch(
+        { scope: { ...sc_simd, state: ret_simd }, condition: simd_ct.id }
+    )
+
+    const w_byte = open(br_simd)
+
+    const b_tail = cmpByteTail({
+        state: { ...tail1, statements: w_byte.state },
+        ac: ai.id,
+        bc: bi.id,
+        byte_neq: byte_neq.id,
+        byte_lt: byte_lt.id
+    })
+
+    const step1 = stepAdd({ state: b_tail, step: syms.one })
+
+    const loop_byte = whileLoop({
+        scope: { ...w_byte, state: step1.statements },
+        columns: loop8.columns,
+        condition: i_lt_n.id
+    })
+
+    const fn_ret = result({ state: loop_byte.state, value: syms.len_lt })
+    const fn_closed = close(fn_ret)
+
+    return addFn({
+        state: {
+            ...s_ptrs,
+            context: step1.context,
+            statements: fn_closed.state,
+            whiles: loop_byte.columns,
+            valid: step1.valid && fn_closed.state.valid
+        },
+        name: "lessThanBytes16",
+        params: [
+            { name: "a", value: syms.u8_const_slice },
+            { name: "b", value: syms.u8_const_slice },
+            { name: "start", value: syms.usize_prim },
+            { name: "n", value: syms.usize_prim },
+            { name: "len_lt", value: syms.bool_prim }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}
+
+function stepAdd(req: {
+    state: Work,
+    step: u32
+}): Work {
+    const syms = req.state.symbols
+
+    const added = binary({
+        state: req.state.context,
+        operator: Op.Add,
+        left: syms.i,
+        right: req.step
+    })
+
+    const next_s = assignment({
+        state: req.state.statements,
+        target: syms.i,
+        value: added.id
+    })
+
+    return {
+        ...req.state,
+        context: added.state,
+        statements: next_s,
+        valid: req.state.valid && added.state.valid && next_s.valid
+    }
+}
+
+function cmpByteTail(req: {
+    state: Work,
+    ac: u32,
+    bc: u32,
+    byte_neq: u32,
+    byte_lt: u32
+}): Work {
+    const b_ac = binding({
+        state: req.state.statements,
+        name: "ac",
+        value: req.ac,
+        mutable: false
+    })
+
+    const b_bc = binding({
+        state: b_ac,
+        name: "bc",
+        value: req.bc,
+        mutable: false
+    })
+
+    const g = guard({ state: b_bc, condition: req.byte_neq, value: req.byte_lt })
+
+    return {
+        ...req.state,
+        statements: g,
+        valid: req.state.valid && g.valid
+    }
+}

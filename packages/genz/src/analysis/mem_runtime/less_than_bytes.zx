@@ -1,0 +1,118 @@
+import { binary, conditional, field } from "@/ast/context"
+import { binding, close, guard, open, result } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn, callId } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const a_len = field({ state: c0, target: syms.a, name: "len" })
+    const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
+    const a_ptr = field({ state: b_len.state, target: syms.a, name: "ptr" })
+    const b_ptr = field({ state: a_ptr.state, target: syms.b, name: "ptr" })
+
+    const ptr_eq = binary({
+        state: b_ptr.state,
+        operator: Op.Equal,
+        left: a_ptr.id,
+        right: b_ptr.id
+    })
+
+    const lt_expr = binary({
+        state: ptr_eq.state,
+        operator: Op.Less,
+        left: a_len.id,
+        right: b_len.id
+    })
+
+    const n_val = conditional({
+        state: lt_expr.state,
+        condition: syms.len_lt,
+        yes: a_len.id,
+        no: b_len.id
+    })
+
+    const n_zero = binary({
+        state: n_val.state,
+        operator: Op.Equal,
+        left: syms.n,
+        right: syms.zero
+    })
+
+    const n_le16 = binary({
+        state: n_zero.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: syms.sixteen
+    })
+
+    const call_16 = callId({
+        state: { ...in, context: n_le16.state },
+        name: "lessThanBytes16",
+        arguments: [
+            syms.a,
+            syms.b,
+            syms.zero,
+            syms.n,
+            syms.len_lt
+        ]
+    })
+
+    const call_large = callId({
+        state: call_16.state,
+        name: "lessThanBytesLarge",
+        arguments: [
+            syms.a,
+            syms.b,
+            syms.n,
+            syms.len_lt
+        ]
+    })
+
+    const fn_scope = open(call_large.state.statements)
+
+    const b_lt = binding({
+        state: fn_scope.state,
+        name: "len_lt",
+        value: lt_expr.id,
+        mutable: false
+    })
+
+    const g_ptr = guard({ state: b_lt, condition: ptr_eq.id, value: syms.len_lt })
+
+    const b_n = binding({
+        state: g_ptr,
+        name: "n",
+        value: n_val.id,
+        mutable: false
+    })
+
+    const g_zero = guard({ state: b_n, condition: n_zero.id, value: syms.len_lt })
+    const g_16 = guard({ state: g_zero, condition: n_le16.id, value: call_16.id })
+    const fn_ret = result({ state: g_16, value: call_large.id })
+    const fn_closed = close(fn_ret)
+
+    return addFn({
+        state: {
+            ...call_large.state,
+            statements: fn_closed.state
+        },
+        name: "lessThanBytes",
+        params: [
+            { name: "a", value: syms.u8_const_slice },
+            { name: "b", value: syms.u8_const_slice }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
+    })
+}

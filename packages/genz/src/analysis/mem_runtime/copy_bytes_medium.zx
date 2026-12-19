@@ -1,0 +1,203 @@
+import { binary, builtin, field, integer, slice } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    evaluate,
+    guard,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import { addFn, bindPtrs, copyVec64At } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const src_len = field({ state: c0, target: syms.src, name: "len" })
+    const k64k = integer({ state: src_len.state, value: 65536 })
+
+    const ptr_eq = binary({
+        state: k64k.state,
+        operator: Op.Equal,
+        left: syms.d,
+        right: syms.s
+    })
+
+    const ge_64 = binary({
+        state: ptr_eq.state,
+        operator: Op.GreaterEqual,
+        left: syms.n,
+        right: syms.sixty_four
+    })
+
+    const le_64k = binary({
+        state: ge_64.state,
+        operator: Op.LessEqual,
+        left: syms.n,
+        right: k64k.id
+    })
+
+    const in_range = binary({
+        state: le_64k.state,
+        operator: Op.LogicalAnd,
+        left: ge_64.id,
+        right: le_64k.id
+    })
+
+    const tail_off = binary({
+        state: in_range.state,
+        operator: Op.Subtract,
+        left: syms.n,
+        right: syms.sixty_four
+    })
+
+    const i_plus_64 = binary({
+        state: tail_off.state,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.sixty_four
+    })
+
+    const loop_cond = binary({
+        state: i_plus_64.state,
+        operator: Op.LessEqual,
+        left: i_plus_64.id,
+        right: syms.n
+    })
+
+    const i_lt_n = binary({
+        state: loop_cond.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: syms.n
+    })
+
+    const d_full = slice({
+        state: i_lt_n.state,
+        target: syms.d,
+        start: syms.zero,
+        end: syms.n
+    })
+
+    const s_full = slice({
+        state: d_full.state,
+        target: syms.s,
+        start: syms.zero,
+        end: syms.n
+    })
+
+    const memcpy = builtin({
+        state: s_full.state,
+        name: Fn.Memcpy,
+        arguments: [d_full.id, s_full.id]
+    })
+
+    const fn_scope = open(in.statements)
+
+    const b_n = binding({
+        state: fn_scope.state,
+        name: "n",
+        value: src_len.id,
+        mutable: false
+    })
+
+    const s_ptrs = bindPtrs({
+        state: { ...in, context: memcpy.state, statements: b_n },
+        left_slice: syms.dst,
+        right_slice: syms.src,
+        left_name: "d",
+        right_name: "s"
+    })
+
+    const g_eq = guard({ state: s_ptrs.statements, condition: ptr_eq.id })
+
+    const sc_64k = open(g_eq)
+
+    const b_i = binding({
+        state: sc_64k.state,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_scope = open(b_i)
+
+    const loop_body = copyVec64At({
+        state: {
+            ...s_ptrs.pick("context", "symbols", "valid"),
+            statements: w_scope.state
+        },
+        offset: syms.i
+    })
+
+    const step_i = assignment({
+        state: loop_body.statements,
+        target: syms.i,
+        value: i_plus_64.id
+    })
+
+    const built_loop = whileLoop({
+        scope: { ...w_scope, state: step_i },
+        columns: s_ptrs.whiles,
+        condition: loop_cond.id
+    })
+
+    const sc_tail = open(built_loop.state)
+
+    const tail_done = copyVec64At({
+        state: {
+            ...loop_body.pick("context", "symbols", "valid"),
+            statements: sc_tail.state
+        },
+        offset: tail_off.id
+    })
+
+    const br_tail = branch({
+        scope: { ...sc_tail, state: tail_done.statements },
+        condition: i_lt_n.id
+    })
+
+    const r_64k = result({ state: br_tail })
+
+    const after_64k = branch({
+        scope: { ...sc_64k, state: r_64k },
+        condition: in_range.id
+    })
+
+    const final_stmt = evaluate({ state: after_64k, value: memcpy.id, discard: false })
+    const fn_closed = close(final_stmt)
+
+    return addFn({
+        state: {
+            ...s_ptrs,
+            context: tail_done.context,
+            statements: fn_closed.state,
+            whiles: built_loop.columns,
+            valid: s_ptrs.valid && tail_done.valid
+        },
+        name: "copyBytesLarge",
+        params: [
+            { name: "dst", value: syms.u8_slice },
+            { name: "src", value: syms.u8_const_slice }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
+    })
+}
