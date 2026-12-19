@@ -1,0 +1,129 @@
+import simd from "std:simd"
+
+export type Input = u8[]
+
+export type Output = string
+
+export type Block = Vec<u8, 16>
+
+export type Quad = {
+    a: Block,
+    b: Block,
+    c: Block,
+    d: Block
+}
+
+export default function encodeBase64(in: Input): Output {
+    if (in.length.isZero) {
+        return ""
+    }
+
+    const alphabet: u8[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+    const q = in.length / 3
+    const r = in.length % 3
+    const out_len = r.isZero ? q * 4 : (q + 1) * 4
+    const out: u8[] = Array.withCapacity(out_len)
+
+    const table: Quad = {
+        a: simd.loadVec16(alphabet, 0),
+        b: simd.loadVec16(alphabet, 16),
+        c: simd.loadVec16(alphabet, 32),
+        d: simd.loadVec16(alphabet, 48)
+    }
+
+    const blocks = loop({ pos: 0, out }, {
+        while: s => s.pos + 48 <= in.length,
+        next: s => {
+            const encoded = encodeBlock(in, s.pos, table)
+            const first = s.out.appendSliceAssumeCapacity(encoded.a)
+            const second = first.appendSliceAssumeCapacity(encoded.b)
+            const third = second.appendSliceAssumeCapacity(encoded.c)
+
+            s.out = third.appendSliceAssumeCapacity(encoded.d)
+            s.pos += 48
+        },
+        return: s => s
+    })
+
+    const tail = loop(blocks, {
+        while: s => s.pos + 3 <= in.length,
+        next: s => {
+            const a = in[s.pos]
+            const b = in[s.pos + 1]
+            const c = in[s.pos + 2]
+
+            const first = s.out.appendAssumeCapacity(alphabet[a >> 2])
+            const second = first.appendAssumeCapacity(
+                alphabet[((a & 3) << 4) | (b >> 4)]
+            )
+            const third = second.appendAssumeCapacity(
+                alphabet[((b & 15) << 2) | (c >> 6)]
+            )
+
+            s.out = third.appendAssumeCapacity(alphabet[c & 63])
+            s.pos += 3
+        },
+        return: s => s
+    })
+
+    if (tail.pos == in.length) {
+        return tail.out.unsafeUtf8String
+    }
+
+    const pair = tail.pos + 1 < in.length
+    const a = in[tail.pos]
+    const b: u8 = pair ? in[tail.pos + 1] : 0
+    const last: u8 = pair ? alphabet[(b & 15) << 2] : 61
+
+    const first = tail.out.appendAssumeCapacity(alphabet[a >> 2])
+
+    const second = first.appendAssumeCapacity(
+        alphabet[((a & 3) << 4) | (b >> 4)]
+    )
+
+    const third = second.appendAssumeCapacity(last)
+
+    return third.appendAssumeCapacity(61).unsafeUtf8String
+}
+
+function encodeBlock(raw: u8[], pos: u64, table: Quad): Quad {
+    const mask: Block = Vec.splat(63)
+    const v = simd.loadDeinterleave3(raw, pos)
+    const a = v.a >> 2
+    const b = ((v.a << 4) & mask) | (v.b >> 4)
+    const c = ((v.b << 2) & mask) | (v.c >> 6)
+    const d = v.c & mask
+
+    return simd.interleave4(
+        simd.tableLookup64(
+            table.a,
+            table.b,
+            table.c,
+            table.d,
+            a
+        ),
+        simd.tableLookup64(
+            table.a,
+            table.b,
+            table.c,
+            table.d,
+            b
+        ),
+        simd.tableLookup64(
+            table.a,
+            table.b,
+            table.c,
+            table.d,
+            c
+        ),
+        simd.tableLookup64(
+            table.a,
+            table.b,
+            table.c,
+            table.d,
+            d
+        )
+    )
+}

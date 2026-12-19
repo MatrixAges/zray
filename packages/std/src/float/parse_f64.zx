@@ -16,7 +16,9 @@ export default function parseF64(in: Input): Output {
     }
 
     if (d.mantissa.isZero) {
-        return d.negative ? floats.fromBits(9223372036854775808) : 0.0
+        const neg_zero: u64 = 9223372036854775808
+
+        return d.negative ? neg_zero.toF64Bits : 0.0
     }
 
     if (!d.truncated) {

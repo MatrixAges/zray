@@ -15,7 +15,9 @@ export default function parseF32(in: Input): Output {
     }
 
     if (d.mantissa.isZero) {
-        return d.negative ? floats.fromBits32(2147483648) : floats.fromBits32(0)
+        const sign_bits: u32 = d.negative ? 2147483648 : 0
+
+        return sign_bits.toF32Bits
     }
 
     if (!d.truncated) {

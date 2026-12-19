@@ -1,0 +1,30 @@
+export type Input = [u8[], u64]
+
+export type Output = u64
+
+export default function readU64LeOrZero(in: Input): Output {
+    const src = in[0]
+    const offset = in[1]
+
+    if (src.length < 8 || offset > src.length - 8) {
+        return 0
+    }
+
+    const b0: u64 = src[offset]
+    const b1: u64 = src[offset + 1]
+    const b2: u64 = src[offset + 2]
+    const b3: u64 = src[offset + 3]
+    const b4: u64 = src[offset + 4]
+    const b5: u64 = src[offset + 5]
+    const b6: u64 = src[offset + 6]
+    const b7: u64 = src[offset + 7]
+
+    return b0 |
+        (b1 << 8) |
+        (b2 << 16) |
+        (b3 << 24) |
+        (b4 << 32) |
+        (b5 << 40) |
+        (b6 << 48) |
+        (b7 << 56)
+}

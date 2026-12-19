@@ -1,0 +1,15 @@
+import isValidUtf8 from "./utf8_valid"
+
+export type Input = string
+
+export type Output = u8[]
+
+export default function encodeUtf8(in: Input): Output {
+    const raw = in.bytes
+
+    if (!isValidUtf8(raw)) {
+        throw error.InvalidUtf8
+    }
+
+    return raw
+}

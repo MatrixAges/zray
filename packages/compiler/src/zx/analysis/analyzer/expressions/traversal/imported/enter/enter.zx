@@ -89,7 +89,12 @@ export default function (in: Input): Output {
         _ => work.functions.externals[fn_row]
     }
 
-    if (external_slot.isNotNull && restrictedEncoding(work, external_slot)) {
+    const restricted = match {
+        external_slot.isNotNull => restrictedEncoding(work, external_slot),
+        _ => restrictedSourceEncoding(work, imported.name)
+    }
+
+    if (restricted) {
         return fail(work, {
             code: "capability",
             message: "std:encoding.trustValidatedUtf8Slice is internal to std/src/",
@@ -273,7 +278,25 @@ function restrictedEncoding(work: Work, slot: u64): bool {
         return false
     }
 
-    const name = work.source.file_name.orEmpty
+    return isRestrictedStdSrcPath(work.source.file_name.orEmpty)
+}
+
+function restrictedSourceEncoding(work: Work, name: string): bool {
+    if (name != "trustValidatedUtf8Slice") {
+        return false
+    }
+
+    if (!isRestrictedStdSrcPath(work.source.file_name.orEmpty)) {
+        return false
+    }
+
+    const source = work.source.bytes
+
+    return bytes.indexOfText(source, 0, "\"std:encoding\"").isNotNull ||
+        bytes.indexOfText(source, 0, "'std:encoding'").isNotNull
+}
+
+function isRestrictedStdSrcPath(name: string): bool {
     const slash: u8 = '/'
     const path = name.bytes.map(ch => ch == '\\' ? slash : ch).value
 

@@ -1,5 +1,3 @@
-import encoding from "std:encoding"
-
 import encode from "./base64_encode"
 
 export type Input = u8[]
@@ -12,5 +10,5 @@ export default function (in: Input): Output {
 
     const bytes = encode({ raw: in, alphabet })
 
-    return encoding.trustValidatedUtf8Slice(bytes)
+    return bytes.unsafeUtf8String
 }

@@ -1,0 +1,24 @@
+export type Input = [u8[], u64, bool]
+
+export type Output = u32
+
+export default function readU32(in: Input): Output {
+    const src = in[0]
+    const offset = in[1]
+    const little_endian = in[2]
+
+    if (offset > src.length || src.length - offset < 4) {
+        throw error.IndexOutOfBounds
+    }
+
+    const b0: u32 = src[offset]
+    const b1: u32 = src[offset + 1]
+    const b2: u32 = src[offset + 2]
+    const b3: u32 = src[offset + 3]
+
+    if (little_endian) {
+        return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+    }
+
+    return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+}

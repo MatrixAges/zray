@@ -1,0 +1,58 @@
+export type Input = [u8[], u8[][]]
+
+export type Output = u8[]
+
+export default function join(in: Input): Output {
+    const max_u64: u64 = 18446744073709551615
+    const separator = in[0]
+    const values = in[1]
+
+    if (values.isEmpty) {
+        return []
+    }
+
+    const total_values = loop({ pos: 0, len: 0, overflow: false }, {
+        while: s => !s.overflow && s.pos < values.length,
+        next: s => {
+            const item_len = values[s.pos].length
+
+            if (item_len > max_u64 - s.len) {
+                s.overflow = true
+            } else {
+                s.len += item_len
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (total_values.overflow) {
+        throw error.OutOfMemory
+    }
+
+    const sep_count = values.length - 1
+
+    if (
+        separator.isNotEmpty &&
+            sep_count > (max_u64 - total_values.len) / separator.length
+    ) {
+        throw error.OutOfMemory
+    }
+
+    const total = total_values.len + separator.length * sep_count
+    const out: u8[] = Array.withCapacity(total)
+
+    return loop({ pos: 0, out }, {
+        while: s => s.pos < values.length,
+        next: s => {
+            if (s.pos.isNotZero && separator.isNotEmpty) {
+                s.out = s.out.appendSliceAssumeCapacity(separator)
+            }
+
+            s.out = s.out.appendSliceAssumeCapacity(values[s.pos])
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

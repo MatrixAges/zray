@@ -1,0 +1,53 @@
+import simd from "std:simd"
+
+export type Input = [u8[], u8[]]
+
+export type Output = bool
+
+export default function lessThan(in: Input): Output {
+    const left = in[0]
+    const right = in[1]
+    const min_len = left.length < right.length ? left.length : right.length
+
+    if (left.sameStorage(right)) {
+        return left.length < right.length
+    }
+
+    const diff_pos: u64 = min_len
+
+    const blocks = loop({ pos: 0, diff_pos }, {
+        while: s => min_len - s.pos >= 16 && s.diff_pos == min_len,
+        next: s => {
+            const a = simd.loadVec16(left, s.pos)
+            const b = simd.loadVec16(right, s.pos)
+            const neq = a.ne(b)
+
+            if (neq.reduceOr) {
+                s.diff_pos = s.pos + simd.boolMask16(neq).trailingZeros
+            }
+
+            s.pos += 16
+        }
+    })
+
+    if (blocks.diff_pos < min_len) {
+        return left[blocks.diff_pos] < right[blocks.diff_pos]
+    }
+
+    const tail = loop({ pos: blocks.pos, diff_pos: min_len }, {
+        while: s => s.pos < min_len && s.diff_pos == min_len,
+        next: s => {
+            if (left[s.pos] != right[s.pos]) {
+                s.diff_pos = s.pos
+            }
+
+            s.pos += 1
+        }
+    })
+
+    if (tail.diff_pos < min_len) {
+        return left[tail.diff_pos] < right[tail.diff_pos]
+    }
+
+    return left.length < right.length
+}

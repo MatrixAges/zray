@@ -1,0 +1,11 @@
+export type Input = u64
+
+export type Output = u8
+
+export default function narrowByte(in: Input): Output {
+    if (in > 255) {
+        throw error.IntegerOverflow
+    }
+
+    return in.tryU8.orZero
+}

@@ -1,4 +1,3 @@
-import floats from "std:float"
 import integer from "std:integer"
 
 import eiselLemireSlow from "./eisel_lemire_slow"
@@ -48,5 +47,5 @@ export default function eiselLemire(in: Input): Output {
     const final_mantissa = (carry_up ? 4503599627370496 : rounded) & 4503599627370495
     const real_exp = (carry_up ? biased + 1 : biased) - 128
 
-    return floats.fromBits(final_mantissa | (real_exp << 52) | sign_bit)
+    return (final_mantissa | (real_exp << 52) | sign_bit).toF64Bits
 }

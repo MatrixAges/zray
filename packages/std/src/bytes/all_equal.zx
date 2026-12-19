@@ -1,0 +1,62 @@
+import simd from "std:simd"
+
+export type Input = [
+    u8[],
+    u64,
+    u64,
+    u8
+]
+
+export type Output = bool
+
+export default function allEqual(in: Input): Output {
+    const source = in[0]
+    const start = in[1]
+    const end = in[2]
+    const value = in[3]
+
+    if (start > end || end > source.length) {
+        throw error.IndexOutOfBounds
+    }
+
+    const target: Vec<u8, 16> = Vec.splat(value)
+
+    const blocks = loop({ pos: start, same: true }, {
+        while: s => end - s.pos >= 64 && s.same,
+        next: s => {
+            const d0 = simd.loadVec16(source, s.pos).ne(target)
+            const d1 = simd.loadVec16(source, s.pos + 16).ne(target)
+            const d2 = simd.loadVec16(source, s.pos + 32).ne(target)
+            const d3 = simd.loadVec16(source, s.pos + 48).ne(target)
+
+            if ((d0 | d1 | d2 | d3).reduceOr) {
+                s.same = false
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => end - s.pos >= 16 && s.same,
+        next: s => {
+            if (simd.loadVec16(source, s.pos).ne(target).reduceOr) {
+                s.same = false
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < end && s.same,
+        next: s => {
+            if (source[s.pos] != value) {
+                s.same = false
+            }
+
+            s.pos += 1
+        },
+        return: s => s.same
+    })
+}

@@ -1,0 +1,21 @@
+export type Input = string
+
+export type Output = string
+
+export default function trimStart(in: Input): Output {
+    const raw = in.bytes
+
+    const start = loop({ pos: 0 }, {
+        while: s => s.pos < raw.length && isWhitespace(raw[s.pos]),
+        next: s => {
+            s.pos += 1
+        },
+        return: s => s.pos
+    })
+
+    return raw.slice(start, raw.length).unsafeUtf8String
+}
+
+function isWhitespace(byte: u8): bool {
+    return byte == 32 || (byte >= 9 && byte <= 13)
+}

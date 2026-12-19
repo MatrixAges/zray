@@ -1,0 +1,94 @@
+export type Input = string
+
+export type Output = u64
+
+export default function parseHex(in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.isEmpty) {
+        throw error.InvalidCharacter
+    }
+
+    const neg = raw[0] == '-'
+    const start: u64 = (neg || raw[0] == '+') ? 1 : 0
+
+    if (start >= raw.length) {
+        throw error.InvalidCharacter
+    }
+
+    if (raw[start] == '_' || raw[raw.length - 1] == '_') {
+        throw error.InvalidCharacter
+    }
+
+    const zero: u64 = 0
+    const status_ok: u8 = 0
+    const status_invalid: u8 = 1
+    const status_overflow: u8 = 2
+    const max_before_shift: u64 = 0x0fffffffffffffff
+
+    const parsed = loop({
+        pos: start,
+        acc: zero,
+        status: status_ok
+    }, {
+        while: s => s.status.isZero && s.pos < raw.length,
+        next: s => {
+            const ch = raw[s.pos]
+
+            if (ch != '_') {
+                const digit = hexDigitOpt(ch)
+
+                if (digit.isNull) {
+                    s.status = status_invalid
+                } else if (s.acc.isNotZero) {
+                    if (s.acc > max_before_shift) {
+                        s.status = status_overflow
+                    } else {
+                        s.acc = (s.acc << 4) | digit
+                    }
+                } else if (neg) {
+                    if (digit.isNotZero) {
+                        s.status = status_overflow
+                    }
+                } else {
+                    s.acc = digit
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (parsed.status == status_invalid) {
+        throw error.InvalidCharacter
+    }
+
+    if (parsed.status == status_overflow) {
+        throw error.Overflow
+    }
+
+    return parsed.acc
+}
+
+function hexDigitOpt(ch: u8): u64? {
+    if (ch >= '0' && ch <= '9') {
+        const d: u64 = ch - '0'
+
+        return d
+    }
+
+    if (ch >= 'a' && ch <= 'f') {
+        const d: u64 = ch - 'a' + 10
+
+        return d
+    }
+
+    if (ch >= 'A' && ch <= 'F') {
+        const d: u64 = ch - 'A' + 10
+
+        return d
+    }
+
+    return null
+}

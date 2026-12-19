@@ -1,0 +1,22 @@
+export type Input = [u8[], u64, bool]
+
+export type Output = u16
+
+export default function readU16(in: Input): Output {
+    const src = in[0]
+    const offset = in[1]
+    const little_endian = in[2]
+
+    if (offset > src.length || src.length - offset < 2) {
+        throw error.IndexOutOfBounds
+    }
+
+    const b0: u16 = src[offset]
+    const b1: u16 = src[offset + 1]
+
+    if (little_endian) {
+        return b0 | (b1 << 8)
+    }
+
+    return (b0 << 8) | b1
+}

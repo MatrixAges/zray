@@ -1,0 +1,11 @@
+export type Input = u64
+
+export type Output = u16
+
+export default function narrowShort(in: Input): Output {
+    if (in > 65535) {
+        throw error.IntegerOverflow
+    }
+
+    return in.tryU16.orZero
+}

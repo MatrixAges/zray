@@ -1,0 +1,36 @@
+export type Input = [u8[], u64, u64]
+
+export type Output = u32[]
+
+export default function readU32sLe(in: Input): Output {
+    const source = in[0]
+    const start = in[1]
+    const end = in[2]
+
+    const bad = (
+        - start > end
+        - or end > source.length
+        - or ((end - start) & 3).isNotZero
+    )
+
+    if (bad) {
+        throw error.IndexOutOfBounds
+    }
+
+    const count = (end - start) >> 2
+    const out: u32[] = Array.withCapacity(count)
+
+    return loop({ pos: start, out }, {
+        while: s => s.pos < end,
+        next: s => {
+            const b0: u32 = source[s.pos]
+            const b1: u32 = source[s.pos + 1]
+            const b2: u32 = source[s.pos + 2]
+            const b3: u32 = source[s.pos + 3]
+
+            s.out = s.out.appendAssumeCapacity(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24))
+            s.pos += 4
+        },
+        return: s => s.out
+    })
+}

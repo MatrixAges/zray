@@ -1,0 +1,15 @@
+export type Input = string
+
+export type Output = string
+
+export default function copy(in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.length.isZero) {
+        return ""
+    }
+
+    const out: u8[] = Array.withCapacity(raw.length)
+
+    return out.appendSliceAssumeCapacity(raw).unsafeUtf8String
+}

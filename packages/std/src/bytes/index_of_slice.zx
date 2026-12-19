@@ -1,0 +1,200 @@
+import simd from "std:simd"
+
+import equals from "./equals"
+import indexOfScalar from "./index_of_scalar"
+
+export type Input = [u8[], u64, u8[]]
+
+export type Output = u64?
+
+export type CandidateSpan = {
+    base: u64,
+    limit: u64,
+    initial_bits: u64
+}
+
+export default function indexOfSlice(in: Input): Output {
+    const haystack = in[0]
+    const start = in[1]
+    const needle = in[2]
+
+    if (start > haystack.length) {
+        return null
+    }
+
+    if (needle.isEmpty) {
+        return start
+    }
+
+    if (needle.length > haystack.length - start) {
+        return null
+    }
+
+    if (needle.isSingle) {
+        return indexOfScalar([haystack, start, needle[0]])
+    }
+
+    if (needle.length == 2) {
+        return findPair(haystack, start, needle)
+    }
+
+    const off_mid = needle.length >> 1
+    const off_last = needle.length - 1
+    const limit = haystack.length - off_last
+    const n0: Vec<u8, 16> = Vec.splat(needle[0])
+    const nm: Vec<u8, 16> = Vec.splat(needle[off_mid])
+    const nl: Vec<u8, 16> = Vec.splat(needle[off_last])
+
+    const blocks = loop({ pos: start, found: limit }, {
+        while: s => limit - s.pos >= 64,
+        next: s => {
+            const c0 = simd.loadVec16(haystack, s.pos).eq(n0) &
+                simd.loadVec16(haystack, s.pos + off_mid).eq(nm) &
+                simd.loadVec16(haystack, s.pos + off_last).eq(nl)
+
+            const c1 = simd.loadVec16(haystack, s.pos + 16).eq(n0) &
+                simd.loadVec16(haystack, s.pos + 16 + off_mid).eq(nm) &
+                simd.loadVec16(haystack, s.pos + 16 + off_last).eq(nl)
+
+            const c2 = simd.loadVec16(haystack, s.pos + 32).eq(n0) &
+                simd.loadVec16(haystack, s.pos + 32 + off_mid).eq(nm) &
+                simd.loadVec16(haystack, s.pos + 32 + off_last).eq(nl)
+
+            const c3 = simd.loadVec16(haystack, s.pos + 48).eq(n0) &
+                simd.loadVec16(haystack, s.pos + 48 + off_mid).eq(nm) &
+                simd.loadVec16(haystack, s.pos + 48 + off_last).eq(nl)
+
+            if ((c0 | c1 | c2 | c3).reduceOr) {
+                const hit = checkCandidates(haystack, needle, {
+                    base: s.pos,
+                    limit,
+                    initial_bits: simd.boolMaskBulk64(
+                        c0,
+                        c1,
+                        c2,
+                        c3
+                    )
+                })
+
+                if (hit < limit) {
+                    s.found = hit
+                    s.pos = limit
+                } else {
+                    s.pos += 64
+                }
+            } else {
+                s.pos += 64
+            }
+        }
+    })
+
+    if (blocks.found < limit) {
+        return blocks.found
+    }
+
+    const tail = loop({ pos: blocks.pos, found: limit }, {
+        while: s => limit - s.pos >= 16,
+        next: s => {
+            const c = simd.loadVec16(haystack, s.pos).eq(n0) &
+                simd.loadVec16(haystack, s.pos + off_mid).eq(nm) &
+                simd.loadVec16(haystack, s.pos + off_last).eq(nl)
+
+            if (c.reduceOr) {
+                const bits: u64 = simd.boolMask16(c)
+                const hit = checkCandidates(
+                    haystack,
+                    needle,
+                    { base: s.pos, limit, initial_bits: bits }
+                )
+
+                if (hit < limit) {
+                    s.found = hit
+                    s.pos = limit
+                } else {
+                    s.pos += 16
+                }
+            } else {
+                s.pos += 16
+            }
+        }
+    })
+
+    if (tail.found < limit) {
+        return tail.found
+    }
+
+    const found: u64? = null
+
+    return loop({ pos: tail.pos, found }, {
+        while: s => s.pos < limit && s.found.isNull,
+        next: s => {
+            const first_ok = haystack[s.pos] == needle[0]
+            const last_ok = haystack[s.pos + off_last] == needle[off_last]
+
+            if (first_ok && last_ok) {
+                if (equals([
+                    haystack.slice(s.pos, s.pos + needle.length),
+                    needle
+                ])) {
+                    s.found = s.pos
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function checkCandidates(haystack: u8[], needle: u8[], span: CandidateSpan): u64 {
+    return loop({ bits: span.initial_bits, at: span.limit }, {
+        while: w => w.bits.isNotZero && w.at == span.limit,
+        next: w => {
+            const cand = span.base + w.bits.trailingZeros
+
+            if (equals([
+                haystack.slice(cand, cand + needle.length),
+                needle
+            ])) {
+                w.at = cand
+            }
+
+            w.bits = w.bits & (w.bits - 1)
+        },
+        return: w => w.at
+    })
+}
+
+function findPair(haystack: u8[], start: u64, needle: u8[]): u64? {
+    const first: Vec<u8, 16> = Vec.splat(needle[0])
+    const last: Vec<u8, 16> = Vec.splat(needle[1])
+    const limit = haystack.length - 1
+    const found: u64? = null
+
+    const tail = loop({ pos: start, found }, {
+        while: s => limit - s.pos >= 16 && s.found.isNull,
+        next: s => {
+            const a = simd.loadVec16(haystack, s.pos)
+            const b = simd.loadVec16(haystack, s.pos + 1)
+            const hits = a.eq(first) & b.eq(last)
+
+            if (hits.reduceOr) {
+                s.found = s.pos + simd.boolMask16(hits).trailingZeros
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < limit && s.found.isNull,
+        next: s => {
+            if (haystack[s.pos] == needle[0] && haystack[s.pos + 1] == needle[1]) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

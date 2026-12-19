@@ -1,0 +1,146 @@
+import convertSlow from "./decimal"
+import convertEiselLemire from "./eisel_lemire"
+import convertHex from "./hex_float"
+import parseNumber from "./parse_number"
+import { decimal_powers_f64, int_pow10_u64 } from "./tables.const"
+
+import type { BiasedFp, ParsedNumber } from "./model"
+
+export type Input = u8[]
+
+export type Output = f64?
+
+export default function parse64(in: Input): Output {
+    const n = parseNumber(in)
+
+    if (!n.valid) {
+        return null
+    }
+
+    if (n.special) {
+        const pos_inf: u64 = 0x7ff0000000000000
+        const neg_inf: u64 = 0xfff0000000000000
+        const qnan: u64 = 0x7ff8000000000000
+
+        const bits: u64 = match n.special_bits {
+            0 => pos_inf,
+            1 => neg_inf,
+            _ => qnan
+        }
+
+        return bits.toF64Bits
+    }
+
+    if (n.hex) {
+        const bits = convertHex({
+            number: n,
+            mantissa_bits: 52,
+            exp_bits: 11,
+            max_exp: 1023,
+            min_exp: -1022
+        })
+
+        return bits.toF64Bits
+    }
+
+    const fast = tryFast64(n)
+
+    if (fast.isNotNull) {
+        return fast
+    }
+
+    const bf1 = convertEiselLemire({
+        q: n.exponent,
+        w: n.mantissa,
+        mantissa_explicit_bits: 52,
+        minimum_exponent: -1023,
+        infinite_power: 2047,
+        smallest_power_of_ten: -342,
+        largest_power_of_ten: 308,
+        min_exp_rte: -4,
+        max_exp_rte: 23
+    })
+
+    if (bf1.isNotNull) {
+        if (!n.many_digits) {
+            return biasedToF64(bf1, n.negative)
+        }
+
+        const bf2 = convertEiselLemire({
+            q: n.exponent,
+            w: n.mantissa + 1,
+            mantissa_explicit_bits: 52,
+            minimum_exponent: -1023,
+            infinite_power: 2047,
+            smallest_power_of_ten: -342,
+            largest_power_of_ten: 308,
+            min_exp_rte: -4,
+            max_exp_rte: 23
+        })
+
+        const same = bf2.isNotNull && bf1.f == bf2.f && bf1.e == bf2.e
+
+        if (same) {
+            return biasedToF64(bf1, n.negative)
+        }
+    }
+
+    const slow = convertSlow({
+        raw: in,
+        body_start: n.body_start,
+        mantissa_bits: 52,
+        min_exponent: -1023,
+        infinite_power: 2047
+    })
+
+    return biasedToF64(slow, n.negative)
+}
+
+function tryFast64(n: ParsedNumber): f64? {
+    const max_mant: u64 = 9007199254740992
+
+    if (n.many_digits || n.mantissa > max_mant) {
+        return null
+    }
+
+    if (n.exponent < -22 || n.exponent > 37) {
+        return null
+    }
+
+    const powers = decimal_powers_f64
+
+    if (n.exponent <= 22) {
+        const sig = n.mantissa.toF64
+
+        if (n.exponent.isNegative) {
+            const idx: u64 = (-n.exponent).tryU32.orZero
+            const val = sig / powers[idx]
+
+            return n.negative ? -val : val
+        }
+
+        const idx: u64 = n.exponent.tryU32.orZero
+        const val = sig * powers[idx]
+
+        return n.negative ? -val : val
+    }
+
+    const shift: u64 = (n.exponent - 22).tryU32.orZero
+    const factor = int_pow10_u64[shift]
+
+    if (n.mantissa > max_mant / factor) {
+        return null
+    }
+
+    const val = (n.mantissa * factor).toF64 * powers[22]
+
+    return n.negative ? -val : val
+}
+
+function biasedToF64(bf: BiasedFp, negative: bool): f64 {
+    const e_u: u64 = bf.e.tryU32.orZero
+    const exp_bits: u64 = e_u << 52
+    const sign_bit: u64 = negative ? 0x8000000000000000 : 0
+
+    return (bf.f | exp_bits | sign_bit).toF64Bits
+}

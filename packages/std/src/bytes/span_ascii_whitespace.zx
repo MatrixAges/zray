@@ -1,0 +1,81 @@
+import simd from "std:simd"
+
+export type Input = [u8[], u64]
+
+export type Output = u64
+
+export type WhitespaceVecs = {
+    space: Vec<u8, 16>,
+    tab: Vec<u8, 16>,
+    cr: Vec<u8, 16>
+}
+
+export default function spanAsciiWhitespace(in: Input): Output {
+    const haystack = in[0]
+    const start = in[1]
+
+    if (start >= haystack.length) {
+        return haystack.length
+    }
+
+    const space: Vec<u8, 16> = Vec.splat(32)
+    const tab: Vec<u8, 16> = Vec.splat(9)
+    const cr: Vec<u8, 16> = Vec.splat(13)
+    const ws: WhitespaceVecs = { space, tab, cr }
+    const found: u64 = haystack.length
+
+    const blocks = loop({ pos: start, found }, {
+        while: s => haystack.length - s.pos >= 64 && s.found == haystack.length,
+        next: s => {
+            const h0 = nonWhitespace(simd.loadVec16(haystack, s.pos), ws)
+            const h1 = nonWhitespace(simd.loadVec16(haystack, s.pos + 16), ws)
+            const h2 = nonWhitespace(simd.loadVec16(haystack, s.pos + 32), ws)
+            const h3 = nonWhitespace(simd.loadVec16(haystack, s.pos + 48), ws)
+
+            if ((h0 | h1 | h2 | h3).reduceOr) {
+                const bits = simd.boolMaskBulk64(
+                    h0,
+                    h1,
+                    h2,
+                    h3
+                )
+
+                s.found = s.pos + bits.trailingZeros
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => haystack.length - s.pos >= 16 && s.found == haystack.length,
+        next: s => {
+            const h = nonWhitespace(simd.loadVec16(haystack, s.pos), ws)
+
+            if (h.reduceOr) {
+                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < haystack.length && s.found == haystack.length,
+        next: s => {
+            const b = haystack[s.pos]
+            const not_ws = b != 32 && (b < 9 || b > 13)
+
+            if (not_ws) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function nonWhitespace(v: Vec<u8, 16>, ws: WhitespaceVecs): Vec<bool, 16> {
+    return v.ne(ws.space) & (v.lt(ws.tab) | v.gt(ws.cr))
+}

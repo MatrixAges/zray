@@ -1,0 +1,25 @@
+import simd from "std:simd"
+
+export type Input = u64[]
+
+export type Output = u8[]
+
+export default function encodeU64sLe(in: Input): Output {
+    const max_u64_count: u64 = 2305843009213693951
+    const values = in
+
+    if (values.length > max_u64_count) {
+        throw error.OutOfMemory
+    }
+
+    const out: u8[] = Array.withCapacity(values.length * 8)
+
+    return loop({ pos: 0, out }, {
+        while: s => s.pos < values.length,
+        next: s => {
+            s.out = s.out.appendSliceAssumeCapacity(simd.u64ToBytesLe(values[s.pos]))
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

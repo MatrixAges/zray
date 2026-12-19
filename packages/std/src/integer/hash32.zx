@@ -1,0 +1,18 @@
+import mulWide64 from "./mul_wide64"
+
+export type Input = u32
+
+export type Output = u64
+
+// Exact Zig std.hash.Wyhash.hash(0, std.mem.asBytes(&value)) for 4-byte little-endian input.
+export default function hash32(in: Input): Output {
+    const secret0: u64 = 0xa0761d6478bd642f
+    const secret1: u64 = 0xe7037ed1a0b428db
+    const state0: u64 = 0x1ff5c2923a788d2c
+    const w: u64 = in
+    const dup = (w << 32) | w
+    const p1 = mulWide64([dup ^ secret1, dup ^ state0])
+    const p2 = mulWide64([p1.lo ^ secret0 ^ 4, p1.hi ^ secret1])
+
+    return p2.lo ^ p2.hi
+}

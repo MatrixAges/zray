@@ -1,0 +1,35 @@
+export type Input = string[]
+
+export type Output = string
+
+export default function concatAll(in: Input): Output {
+    if (in.length.isZero) {
+        return ""
+    }
+
+    const total = loop({ pos: 0, sum: 0 }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            s.sum += in[s.pos].bytes.length
+            s.pos += 1
+        },
+        return: s => s.sum
+    })
+
+    if (total.isZero) {
+        return ""
+    }
+
+    const base: u8[] = Array.withCapacity(total)
+
+    const out = loop({ pos: 0, out: base }, {
+        while: s => s.pos < in.length,
+        next: s => {
+            s.out = s.out.appendSliceAssumeCapacity(in[s.pos].bytes)
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return out.unsafeUtf8String
+}

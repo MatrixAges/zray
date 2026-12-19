@@ -1,0 +1,50 @@
+import simd from "std:simd"
+
+export type Input = u8[]
+
+export type Output = string
+
+export default function encodeHex(in: Input): Output {
+    if (in.length.isZero) {
+        return ""
+    }
+
+    const max_half: u64 = 9223372036854775807
+
+    if (in.length > max_half) {
+        throw error.Overflow
+    }
+
+    const alphabet: u8[] = "0123456789abcdef"
+    const out: u8[] = Array.withCapacity(in.length * 2)
+    const lut = simd.loadVec16(alphabet, 0)
+    const mask: Vec<u8, 16> = Vec.splat(15)
+
+    const blocks = loop({ pos: 0, out }, {
+        while: s => s.pos + 16 <= in.length,
+        next: s => {
+            const v = simd.loadVec16(in, s.pos)
+            const hi = simd.tableLookup16(lut, v >> 4)
+            const lo = simd.tableLookup16(lut, v & mask)
+            const first = s.out.appendSliceAssumeCapacity(simd.zipLo16(hi, lo))
+
+            s.out = first.appendSliceAssumeCapacity(simd.zipHi16(hi, lo))
+            s.pos += 16
+        },
+        return: s => s
+    })
+
+    const done = loop(blocks, {
+        while: s => s.pos < in.length,
+        next: s => {
+            const byte = in[s.pos]
+            const first = s.out.appendAssumeCapacity(alphabet[byte >> 4])
+
+            s.out = first.appendAssumeCapacity(alphabet[byte & 15])
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return done.unsafeUtf8String
+}

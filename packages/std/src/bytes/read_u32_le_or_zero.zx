@@ -1,0 +1,19 @@
+export type Input = [u8[], u64]
+
+export type Output = u32
+
+export default function readU32LeOrZero(in: Input): Output {
+    const src = in[0]
+    const offset = in[1]
+
+    if (src.length < 4 || offset > src.length - 4) {
+        return 0
+    }
+
+    const b0: u32 = src[offset]
+    const b1: u32 = src[offset + 1]
+    const b2: u32 = src[offset + 2]
+    const b3: u32 = src[offset + 3]
+
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}

@@ -8,8 +8,8 @@
 
 ## Latest Completed Wave
 
-- [wave-532.md](waves/wave-532.md)：对照 [plan-532.md](plans/plan-532.md) 落地 [FS-2 方案](../zx_fs2_system_cabi_plan.md) 并完成 `FS-2a` 三个纯值级原语（`u32.toF32Bits` / `u64.toF64Bits`、`std/src/` 限定 `u8[].unsafeUtf8String`、`string`/`u8[]` `.sameStorage(b)`）全链路实现（`core` IR、20 个编译器 `.zx`、`genz` 结构化降级与 3 组正反例测试），完成 **`w532-stage1 == w532-stage2 == w532-stage3` 逐字节不动点**晋升新 `stage0`（`12.50 MB`，`+48 B`）；3 轮隔离冒烟 `10.45–11.71s / 392–394MB`，全仓构建、测试、`unref=0`（`reachable=13541/13360`）、`REPO_RULES=PASS` 与 `format.mjs --check` 全绿，勾选 `FS-2a`。
+- [wave-533.md](waves/wave-533.md)：对照 [plan-533.md](plans/plan-533.md) 依托 `w532-stage3` 的 `FS-2a` 原语完成 `std:float`、`std:encoding`、`std:integer`、`std:string`、`std:bytes` 全部 5 个纯值标准库模块纯 ZX 迁移（101 个新 `.zx` 文件，`prod_add=+6061`、`EFF_RX_ZX=+3534`，`AUDIT=PASS POW=PASS`），切换 `modules.json` 为 `"kind": "source"` 并接入 `bootstrap_modules` 与 `cache_identity.zig`；保持 `trustValidatedUtf8Slice` 限 `std/src/` 及 `C3` `integers.narrow` 语义 lint；`compiler`/`pkgs`/`cli`、`test-standard-resources`（HTTP 70/70、stdio 50/50）、`test-standard-runtime`、`test-ergonomics`（13/13）、`test-toolchain`（8/8）、`test-library-publish`、`unref=0`（`reachable=13541/13360`）、`REPO_RULES=PASS` 与 `format.mjs --check` 全绿。
 
 ## Next Queue
 
-1. **新建 `plan-533.md` 推进 `FS-1` 剩余纯值 `std` 模块全迁纯 ZX（`--wave-gate`，`>= 3,000` 行生产 `.rx`/`.zx`）**：依托 `w532-stage3`（`FS-2a` 已就绪），并行迁出 `std:encoding`/`std:integer`/`std:float`/`std:bytes`/`std:string` 及可迁 `gateway` 纯值编解码（或按 `zx_fs2_system_cabi_plan.md` 推进 `FS-2b`/`FS-2c`/`FS-2d` 解锁 `FS-3`、`FS-4`、`FS-5`）。
+1. **新建 `plan-534.md` 晋升三阶段不动点 `w534-stage3` 并物理退场 5 个旧标准库 Zig/`.d.zx`（`--diagnosis-gate`）**：验证 `stage2 == stage3` 逐字节一致 + 3 轮隔离冒烟（`<= 1200MB / <= 12.00s / <= 13.00MB`），物理 `git rm` `packages/std/interfaces/{float,encoding,integer,string,bytes}.d.zx` 与可退场 `.zig` 实现，全面收口勾选 `FS-1` `[x]`，随后转入 `FS-2b`–`FS-2d`。

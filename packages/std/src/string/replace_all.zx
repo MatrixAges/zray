@@ -1,0 +1,74 @@
+import findBytes from "./find_bytes"
+
+export type Input = [string, string, string]
+
+export type Output = string
+
+export default function replaceAll(in: Input): Output {
+    const value = in[0]
+    const hay = value.bytes
+    const pat = in[1].bytes
+    const rep = in[2].bytes
+
+    if (pat.length.isZero) {
+        throw error.EmptyPattern
+    }
+
+    const count = countMatches(hay, pat)
+
+    if (count.isZero) {
+        return value
+    }
+
+    const out_len = match {
+        rep.length >= pat.length => hay.length + count * (rep.length - pat.length),
+        _ => hay.length - count * (pat.length - rep.length)
+    }
+
+    if (out_len.isZero) {
+        return ""
+    }
+
+    const base: u8[] = Array.withCapacity(out_len)
+
+    const done = loop({ pos: 0, out: base, more: true }, {
+        while: s => s.more,
+        next: s => {
+            const hit = findBytes([hay, s.pos, pat])
+
+            if (hit.isNull) {
+                s.out = s.out.appendSliceAssumeCapacity(
+                    hay.slice(s.pos, hay.length)
+                )
+                s.more = false
+            } else {
+                const prefix = s.out.appendSliceAssumeCapacity(
+                    hay.slice(s.pos, hit)
+                )
+
+                s.out = prefix.appendSliceAssumeCapacity(rep)
+                s.pos = hit + pat.length
+            }
+        },
+        return: s => s.out
+    })
+
+    return done.unsafeUtf8String
+}
+
+function countMatches(hay: u8[], pat: u8[]): u64 {
+    return loop({ pos: 0, count: 0, more: true }, {
+        while: s => s.more,
+        next: s => {
+            const hit = findBytes([hay, s.pos, pat])
+
+            if (hit.isNull) {
+                s.more = false
+            } else {
+                s.count += 1
+                s.pos = hit + pat.length
+            }
+        },
+        return: s => s.count
+    })
+}

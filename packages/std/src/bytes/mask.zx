@@ -1,0 +1,47 @@
+import simd from "std:simd"
+
+export type Input = [u8[], u8]
+
+export type Output = u8[]
+
+export default function mask(in: Input): Output {
+    const value = in[0]
+    const bits = in[1]
+    const out: u8[] = Array.withCapacity(value.length)
+    const mask_vec: Vec<u8, 16> = Vec.splat(bits)
+
+    const blocks = loop({ pos: 0, out }, {
+        while: s => value.length - s.pos >= 64,
+        next: s => {
+            const c0 = simd.loadVec16(value, s.pos) & mask_vec
+            const c1 = simd.loadVec16(value, s.pos + 16) & mask_vec
+            const c2 = simd.loadVec16(value, s.pos + 32) & mask_vec
+            const c3 = simd.loadVec16(value, s.pos + 48) & mask_vec
+
+            s.out = s.out.appendSliceAssumeCapacity(c0)
+            s.out = s.out.appendSliceAssumeCapacity(c1)
+            s.out = s.out.appendSliceAssumeCapacity(c2)
+            s.out = s.out.appendSliceAssumeCapacity(c3)
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => value.length - s.pos >= 16,
+        next: s => {
+            const c = simd.loadVec16(value, s.pos) & mask_vec
+
+            s.out = s.out.appendSliceAssumeCapacity(c)
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < value.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(value[s.pos] & bits)
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

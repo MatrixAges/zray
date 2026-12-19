@@ -1,0 +1,66 @@
+import simd from "std:simd"
+
+export type Input = [u8[], u64, u8]
+
+export type Output = u64?
+
+export default function indexOfScalar(in: Input): Output {
+    const haystack = in[0]
+    const start = in[1]
+    const needle = in[2]
+
+    if (start >= haystack.length) {
+        return null
+    }
+
+    const found: u64? = null
+    const target: Vec<u8, 16> = Vec.splat(needle)
+
+    const blocks = loop({ pos: start, found }, {
+        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        next: s => {
+            const h0 = simd.loadVec16(haystack, s.pos).eq(target)
+            const h1 = simd.loadVec16(haystack, s.pos + 16).eq(target)
+            const h2 = simd.loadVec16(haystack, s.pos + 32).eq(target)
+            const h3 = simd.loadVec16(haystack, s.pos + 48).eq(target)
+
+            if ((h0 | h1 | h2 | h3).reduceOr) {
+                const bits = simd.boolMaskBulk64(
+                    h0,
+                    h1,
+                    h2,
+                    h3
+                )
+
+                s.found = s.pos + bits.trailingZeros
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        next: s => {
+            const h = simd.loadVec16(haystack, s.pos).eq(target)
+
+            if (h.reduceOr) {
+                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < haystack.length && s.found.isNull,
+        next: s => {
+            if (haystack[s.pos] == needle) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

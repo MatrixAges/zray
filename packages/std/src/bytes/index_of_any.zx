@@ -1,0 +1,271 @@
+import simd from "std:simd"
+
+import indexOfScalar from "./index_of_scalar"
+
+export type Input = [u8[], u64, u8[]]
+
+export type Output = u64?
+
+export type SmallNeedles = {
+    n0: Vec<u8, 16>,
+    n1: Vec<u8, 16>,
+    n2: Vec<u8, 16>,
+    n3: Vec<u8, 16>
+}
+
+export type ByteSetCtx = {
+    lo_lut: Vec<u8, 16>,
+    hi_lut: Vec<u8, 16>,
+    sixteen: Vec<u8, 16>,
+    mask7: Vec<u8, 16>,
+    zero: Vec<u8, 16>,
+    bit_pos_lut: Vec<u8, 16>
+}
+
+export default function indexOfAny(in: Input): Output {
+    const haystack = in[0]
+    const start = in[1]
+    const needles = in[2]
+
+    if (start >= haystack.length || needles.isEmpty) {
+        return null
+    }
+
+    if (needles.isSingle) {
+        return indexOfScalar([haystack, start, needles[0]])
+    }
+
+    if (needles.length <= 4) {
+        return findSmallSet(haystack, start, needles)
+    }
+
+    return findBitset(haystack, start, needles)
+}
+
+function findSmallSet(haystack: u8[], start: u64, needles: u8[]): u64? {
+    const n0: Vec<u8, 16> = Vec.splat(needles[0])
+    const n1: Vec<u8, 16> = Vec.splat(needles[1])
+    const n2: Vec<u8, 16> = Vec.splat(needles.length > 2 ? needles[2] : needles[0])
+    const n3: Vec<u8, 16> = Vec.splat(needles.length > 3 ? needles[3] : needles[0])
+
+    const needles_vec: SmallNeedles = {
+        n0,
+        n1,
+        n2,
+        n3
+    }
+
+    const found: u64? = null
+
+    const blocks = loop({ pos: start, found }, {
+        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        next: s => {
+            const h0 = matchSmall(simd.loadVec16(haystack, s.pos), needles_vec)
+            const h1 = matchSmall(simd.loadVec16(haystack, s.pos + 16), needles_vec)
+            const h2 = matchSmall(simd.loadVec16(haystack, s.pos + 32), needles_vec)
+            const h3 = matchSmall(simd.loadVec16(haystack, s.pos + 48), needles_vec)
+
+            if ((h0 | h1 | h2 | h3).reduceOr) {
+                const bits = simd.boolMaskBulk64(
+                    h0,
+                    h1,
+                    h2,
+                    h3
+                )
+
+                s.found = s.pos + bits.trailingZeros
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        next: s => {
+            const h = matchSmall(simd.loadVec16(haystack, s.pos), needles_vec)
+
+            if (h.reduceOr) {
+                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            }
+
+            s.pos += 16
+        }
+    })
+
+    const b0 = needles[0]
+    const b1 = needles[1]
+    const b2 = needles.length > 2 ? needles[2] : b0
+    const b3 = needles.length > 3 ? needles[3] : b0
+
+    return loop(tail, {
+        while: s => s.pos < haystack.length && s.found.isNull,
+        next: s => {
+            const byte = haystack[s.pos]
+            const hit = (
+                - byte == b0
+                - or byte == b1
+                - or byte == b2
+                - or byte == b3
+            )
+
+            if (hit) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function matchSmall(v: Vec<u8, 16>, n: SmallNeedles): Vec<bool, 16> {
+    return v.eq(n.n0) | v.eq(n.n1) | v.eq(n.n2) | v.eq(n.n3)
+}
+
+function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
+    const one: u64 = 1
+
+    const mask = loop({
+        pos: 0,
+        m0: 0,
+        m1: 0,
+        m2: 0,
+        m3: 0
+    }, {
+        while: s => s.pos < needles.length,
+        next: s => {
+            const byte = needles[s.pos]
+            const bit = one << (byte & 63)
+
+            if (byte < 64) {
+                s.m0 = s.m0 | bit
+            } else if (byte < 128) {
+                s.m1 = s.m1 | bit
+            } else if (byte < 192) {
+                s.m2 = s.m2 | bit
+            } else {
+                s.m3 = s.m3 | bit
+            }
+
+            s.pos += 1
+        }
+    })
+
+    const lo_init: u8[] = Array.withCapacity(16)
+    const hi_init: u8[] = Array.withCapacity(16)
+
+    const lo_bytes = lo_init
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                mask.m0
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                mask.m1
+            )
+        )
+
+    const hi_bytes = hi_init
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                mask.m2
+            )
+        )
+        .appendSliceAssumeCapacity(
+            simd.u64ToBytesLe(
+                mask.m3
+            )
+        )
+
+    const lo_lut = simd.loadVec16(lo_bytes, 0)
+    const hi_lut = simd.loadVec16(hi_bytes, 0)
+    const sixteen: Vec<u8, 16> = Vec.splat(16)
+    const mask7: Vec<u8, 16> = Vec.splat(7)
+    const zero: Vec<u8, 16> = Vec.splat(0)
+
+    const bit_pos_lut: Vec<u8, 16> = [
+        1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128
+    ]
+
+    const set_ctx: ByteSetCtx = {
+        lo_lut,
+        hi_lut,
+        sixteen,
+        mask7,
+        zero,
+        bit_pos_lut
+    }
+
+    const found: u64? = null
+
+    const blocks = loop({ pos: start, found }, {
+        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        next: s => {
+            const h0 = matchSet(simd.loadVec16(haystack, s.pos), set_ctx)
+            const h1 = matchSet(simd.loadVec16(haystack, s.pos + 16), set_ctx)
+            const h2 = matchSet(simd.loadVec16(haystack, s.pos + 32), set_ctx)
+            const h3 = matchSet(simd.loadVec16(haystack, s.pos + 48), set_ctx)
+
+            if ((h0 | h1 | h2 | h3).reduceOr) {
+                const bits = simd.boolMaskBulk64(
+                    h0,
+                    h1,
+                    h2,
+                    h3
+                )
+
+                s.found = s.pos + bits.trailingZeros
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
+        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        next: s => {
+            const h = matchSet(simd.loadVec16(haystack, s.pos), set_ctx)
+
+            if (h.reduceOr) {
+                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            }
+
+            s.pos += 16
+        }
+    })
+
+    return loop(tail, {
+        while: s => s.pos < haystack.length && s.found.isNull,
+        next: s => {
+            const byte = haystack[s.pos]
+
+            const word = match byte >> 6 {
+                0 => mask.m0,
+                1 => mask.m1,
+                2 => mask.m2,
+                _ => mask.m3
+            }
+
+            if ((word & (one << (byte & 63))).isNotZero) {
+                s.found = s.pos
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function matchSet(v: Vec<u8, 16>, ctx: ByteSetCtx): Vec<bool, 16> {
+    const row = v >> 3
+
+    const group =
+        simd.tableLookup16(ctx.lo_lut, row) |
+        simd.tableLookup16(ctx.hi_lut, row -% ctx.sixteen)
+
+    const bit_pos = simd.tableLookup16(ctx.bit_pos_lut, v & ctx.mask7)
+
+    return (group & bit_pos).ne(ctx.zero)
+}

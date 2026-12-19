@@ -1,0 +1,27 @@
+export type Input = [string, u64, u64]
+
+export type Output = string
+
+export default function sliceBytes(in: Input): Output {
+    const bytes = in[0].bytes
+    const start = in[1]
+    const end = in[2]
+
+    if (start > end || end > bytes.length) {
+        throw error.InvalidRange
+    }
+
+    if (!isUtf8Boundary(bytes, start) || !isUtf8Boundary(bytes, end)) {
+        throw error.InvalidRange
+    }
+
+    return bytes.slice(start, end).unsafeUtf8String
+}
+
+function isUtf8Boundary(bytes: u8[], idx: u64): bool {
+    if (idx.isZero || idx == bytes.length) {
+        return true
+    }
+
+    return idx < bytes.length && (bytes[idx] & 0xC0) != 0x80
+}

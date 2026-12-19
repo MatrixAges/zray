@@ -1,0 +1,24 @@
+import type { Wide64 } from "./model"
+
+export type Input = [u64, u64]
+
+export type Output = Wide64
+
+export default function mulWide64(in: Input): Output {
+    const a = in[0]
+    const b = in[1]
+    const mask32: u64 = 0xffffffff
+    const a0 = a & mask32
+    const a1 = a >> 32
+    const b0 = b & mask32
+    const b1 = b >> 32
+    const p00 = a0 * b0
+    const p01 = a0 * b1
+    const p10 = a1 * b0
+    const p11 = a1 * b1
+    const mid = (p00 >> 32) + (p01 & mask32) + (p10 & mask32)
+    const hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32)
+    const lo = ((mid & mask32) << 32) | (p00 & mask32)
+
+    return { hi, lo }
+}

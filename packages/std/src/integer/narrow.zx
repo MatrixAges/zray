@@ -1,0 +1,11 @@
+export type Input = u64
+
+export type Output = u32
+
+export default function narrow(in: Input): Output {
+    if (in > 4294967295) {
+        throw error.IntegerOverflow
+    }
+
+    return in.tryU32.orZero
+}

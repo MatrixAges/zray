@@ -1,0 +1,58 @@
+export type Input = string
+
+export type Output = string[]
+
+export default function lines(in: Input): Output {
+    const raw = in.bytes
+
+    const newlines = loop({ pos: 0, count: 0 }, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            if (raw[s.pos] == 10) {
+                s.count += 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s.count
+    })
+
+    const base: string[] = Array.withCapacity(newlines + 1)
+
+    const flushed = loop({ pos: 0, start: 0, out: base }, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            if (raw[s.pos] == 10) {
+                const seg_end = stripCr(raw, s.start, s.pos)
+
+                s.out = s.out.appendAssumeCapacity(
+                    raw.slice(
+                        s.start,
+                        seg_end
+                    ).unsafeUtf8String
+                )
+                s.start = s.pos + 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    const final_end = stripCr(raw, flushed.start, raw.length)
+
+    return flushed.out.appendAssumeCapacity(
+        raw.slice(
+            flushed.start,
+            final_end
+        ).unsafeUtf8String
+    )
+}
+
+function stripCr(raw: u8[], start: u64, end: u64): u64 {
+    if (end > start && raw[end - 1] == 13) {
+        return end - 1
+    }
+
+    return end
+}

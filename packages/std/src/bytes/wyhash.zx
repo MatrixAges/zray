@@ -1,0 +1,188 @@
+export type Input = [u64, u8[]]
+
+export type Output = u64
+
+export type Wide128 = {
+    lo: u64,
+    hi: u64
+}
+
+export type Prepared = {
+    a: u64,
+    b: u64,
+    state: u64
+}
+
+export type WideCursor = {
+    index: u64,
+    state: u64
+}
+
+// Exact port of packages/std/src/bytes/fast.zig Wyhash.hash.
+export default function wyhash(in: Input): Output {
+    const secret_0: u64 = 0xa0761d6478bd642f
+    const secret_1: u64 = 0xe7037ed1a0b428db
+    const seed = in[0]
+    const bytes = in[1]
+    const len = bytes.length
+    const init_state = seed ^ mix(seed ^ secret_0, secret_1)
+
+    const prepared = prepare(bytes, len, init_state)
+    const final_a = prepared.a ^ secret_1
+    const final_b = prepared.b ^ prepared.state
+    const product = mulWide64(final_a, final_b)
+
+    return mix(product.lo ^ secret_0 ^ len, product.hi ^ secret_1)
+}
+
+function prepare(bytes: u8[], len: u64, init_state: u64): Prepared {
+    const secret_1: u64 = 0xe7037ed1a0b428db
+
+    if (len > 16) {
+        const wide = match len >= 48 {
+            true => foldWide(bytes, len, init_state),
+            _ => ({
+                index: 0,
+                state: init_state
+            })
+        }
+
+        const tail = loop(wide, {
+            while: s => len - s.index > 16,
+            next: s => {
+                const w0 = readU64Le(bytes, s.index)
+                const w1 = readU64Le(bytes, s.index + 8)
+
+                s.state = mix(w0 ^ secret_1, w1 ^ s.state)
+                s.index += 16
+            }
+        })
+
+        return {
+            a: readU64Le(bytes, len - 16),
+            b: readU64Le(bytes, len - 8),
+            state: tail.state
+        }
+    }
+
+    if (len >= 4) {
+        const end = len - 4
+        const quarter = (len >> 3) << 2
+        const a0: u64 = readU32Le(bytes, 0)
+        const a1: u64 = readU32Le(bytes, quarter)
+        const b0: u64 = readU32Le(bytes, end)
+        const b1: u64 = readU32Le(bytes, end - quarter)
+
+        return {
+            a: (a0 << 32) | a1,
+            b: (b0 << 32) | b1,
+            state: init_state
+        }
+    }
+
+    if (len.isNotZero) {
+        const c0: u64 = bytes[0]
+        const cm: u64 = bytes[len >> 1]
+        const cl: u64 = bytes[len - 1]
+
+        return {
+            a: (c0 << 16) | (cm << 8) | cl,
+            b: 0,
+            state: init_state
+        }
+    }
+
+    return {
+        a: 0,
+        b: 0,
+        state: init_state
+    }
+}
+
+function foldWide(bytes: u8[], len: u64, init_state: u64): WideCursor {
+    const secret_1: u64 = 0xe7037ed1a0b428db
+    const secret_2: u64 = 0x8ebc6af09c88c6e3
+    const secret_3: u64 = 0x589965cc75374cc3
+
+    const folded = loop({
+        index: 0,
+        lane0: init_state,
+        lane1: init_state,
+        lane2: init_state
+    }, {
+        while: s => len - s.index > 48,
+        next: s => {
+            s.lane0 = mix(
+                readU64Le(bytes, s.index) ^ secret_1,
+                readU64Le(bytes, s.index + 8) ^ s.lane0
+            )
+            s.lane1 = mix(
+                readU64Le(bytes, s.index + 16) ^ secret_2,
+                readU64Le(bytes, s.index + 24) ^ s.lane1
+            )
+            s.lane2 = mix(
+                readU64Le(bytes, s.index + 32) ^ secret_3,
+                readU64Le(bytes, s.index + 40) ^ s.lane2
+            )
+            s.index += 48
+        }
+    })
+
+    return {
+        index: folded.index,
+        state: folded.lane0 ^ folded.lane1 ^ folded.lane2
+    }
+}
+
+function mix(a: u64, b: u64): u64 {
+    const product = mulWide64(a, b)
+
+    return product.lo ^ product.hi
+}
+
+function mulWide64(x: u64, y: u64): Wide128 {
+    const mask_32: u64 = 0xffffffff
+    const x_lo = x & mask_32
+    const x_hi = x >> 32
+    const y_lo = y & mask_32
+    const y_hi = y >> 32
+    const p00 = x_lo *% y_lo
+    const p01 = x_lo *% y_hi
+    const p10 = x_hi *% y_lo
+    const p11 = x_hi *% y_hi
+    const mid = (p00 >> 32) +% (p01 & mask_32) +% (p10 & mask_32)
+
+    return {
+        lo: (p00 & mask_32) | (mid << 32),
+        hi: p11 +% (p01 >> 32) +% (p10 >> 32) +% (mid >> 32)
+    }
+}
+
+function readU32Le(bytes: u8[], at: u64): u32 {
+    const b0: u32 = bytes[at]
+    const b1: u32 = bytes[at + 1]
+    const b2: u32 = bytes[at + 2]
+    const b3: u32 = bytes[at + 3]
+
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}
+
+function readU64Le(bytes: u8[], at: u64): u64 {
+    const b0: u64 = bytes[at]
+    const b1: u64 = bytes[at + 1]
+    const b2: u64 = bytes[at + 2]
+    const b3: u64 = bytes[at + 3]
+    const b4: u64 = bytes[at + 4]
+    const b5: u64 = bytes[at + 5]
+    const b6: u64 = bytes[at + 6]
+    const b7: u64 = bytes[at + 7]
+
+    return b0 |
+        (b1 << 8) |
+        (b2 << 16) |
+        (b3 << 24) |
+        (b4 << 32) |
+        (b5 << 40) |
+        (b6 << 48) |
+        (b7 << 56)
+}

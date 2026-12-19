@@ -1,0 +1,25 @@
+import simd from "std:simd"
+
+export type Input = u32[]
+
+export type Output = u8[]
+
+export default function encodeU32sLe(in: Input): Output {
+    const max_u32_count: u64 = 4611686018427387903
+    const values = in
+
+    if (values.length > max_u32_count) {
+        throw error.OutOfMemory
+    }
+
+    const out: u8[] = Array.withCapacity(values.length * 4)
+
+    return loop({ pos: 0, out }, {
+        while: s => s.pos < values.length,
+        next: s => {
+            s.out = s.out.appendSliceAssumeCapacity(simd.u32ToBytesLe(values[s.pos]))
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

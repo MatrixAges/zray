@@ -1,0 +1,201 @@
+import simd from "std:simd"
+
+export type Input = string
+
+export type Output = u8[]
+
+export type Block = Vec<u8, 16>
+
+export default function decodeBase64(in: Input): Output {
+    const raw = in.bytes
+    const len = raw.length
+
+    if (len.isZero) {
+        return []
+    }
+
+    if ((len & 3).isNotZero) {
+        throw error.InvalidPadding
+    }
+
+    const pad: u64 = match {
+        raw[len - 1] != 61 => 0,
+        raw[len - 2] == 61 => 2,
+        _ => 1
+    }
+
+    const body = pad.isZero ? len : len - 4
+    const max_len = (len / 4) * 3
+    const out: u8[] = Array.withCapacity(max_len - pad)
+    const zero: Block = Vec.splat(0)
+
+    const blocks = loop({ pos: 0, out, errors: zero }, {
+        while: s => s.pos + 64 <= body,
+        next: s => {
+            const v = simd.loadDeinterleave4(raw, s.pos)
+            const a = decodeSextets(v.a)
+            const b = decodeSextets(v.b)
+            const c = decodeSextets(v.c)
+            const d = decodeSextets(v.d)
+
+            const decoded = simd.interleave3(
+                (a << 2) | (b >> 4),
+                (b << 4) | (c >> 2),
+                (c << 6) | d
+            )
+
+            const first = s.out.appendSliceAssumeCapacity(decoded.a)
+            const second = first.appendSliceAssumeCapacity(decoded.b)
+
+            s.errors = s.errors | ((a | b) | (c | d))
+            s.out = second.appendSliceAssumeCapacity(decoded.c)
+            s.pos += 64
+        },
+        return: s => s
+    })
+
+    const tail = loop({
+        pos: blocks.pos,
+        out: blocks.out,
+        invalid: blocks.errors.reduceOr >= 128
+    }, {
+        while: s => s.pos < body && !s.invalid,
+        next: s => {
+            const a = decodeScalar(raw[s.pos])
+            const b = decodeScalar(raw[s.pos + 1])
+            const c = decodeScalar(raw[s.pos + 2])
+            const d = decodeScalar(raw[s.pos + 3])
+
+            s.invalid = ((a | b) | (c | d)) == 255
+
+            const first = s.out.appendAssumeCapacity((a << 2) | (b >> 4))
+            const second = first.appendAssumeCapacity((b << 4) | (c >> 2))
+
+            s.out = second.appendAssumeCapacity((c << 6) | d)
+            s.pos += 4
+        },
+        return: s => s
+    })
+
+    if (tail.invalid) {
+        if (hasEquals(raw, body)) {
+            throw error.InvalidPadding
+        }
+
+        throw error.InvalidCharacter
+    }
+
+    if (pad.isZero) {
+        return tail.out
+    }
+
+    const a = decodePadByte(raw[body])
+    const b = decodePadByte(raw[body + 1])
+
+    if (pad == 2) {
+        if ((b & 15).isNotZero) {
+            throw error.InvalidPadding
+        }
+
+        return tail.out.appendAssumeCapacity((a << 2) | (b >> 4))
+    }
+
+    const c = decodePadByte(raw[body + 2])
+
+    if ((c & 3).isNotZero) {
+        throw error.InvalidPadding
+    }
+
+    const first = tail.out.appendAssumeCapacity((a << 2) | (b >> 4))
+
+    return first.appendAssumeCapacity((b << 4) | (c >> 2))
+}
+
+function hasEquals(raw: u8[], limit: u64): bool {
+    return loop({ pos: 0 }, {
+        while: s => s.pos < limit && raw[s.pos] != 61,
+        next: s => {
+            s.pos += 1
+        },
+        return: s => s.pos < limit
+    })
+}
+
+function decodePadByte(byte: u8): u8 {
+    if (byte == 61) {
+        throw error.InvalidPadding
+    }
+
+    const val = decodeScalar(byte)
+
+    if (val == 255) {
+        throw error.InvalidCharacter
+    }
+
+    return val
+}
+
+function decodeScalar(byte: u8): u8 {
+    if (byte >= 65 && byte <= 90) {
+        return byte - 65
+    }
+
+    if (byte >= 97 && byte <= 122) {
+        return byte - 71
+    }
+
+    if (byte >= 48 && byte <= 57) {
+        return byte + 4
+    }
+
+    if (byte == 43) {
+        return 62
+    }
+
+    if (byte == 47) {
+        return 63
+    }
+
+    return 255
+}
+
+function decodeSextets(v: Block): Block {
+    const zero: Block = Vec.splat(0)
+    const high: Block = Vec.splat(128)
+
+    const row2: Block = [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0, 0, 191
+    ]
+
+    const row3: Block = [
+        180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 0, 0, 0, 0, 0, 0
+    ]
+
+    const row4: Block = [
+        0, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142
+    ]
+
+    const row5: Block = [
+        143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 0, 0, 0, 0, 0
+    ]
+
+    const row6: Block = [
+        0, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168
+    ]
+
+    const row7: Block = [
+        169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0
+    ]
+
+    return simd.tableLookup128(
+        zero,
+        zero,
+        row2,
+        row3,
+        row4,
+        row5,
+        row6,
+        row7,
+        v
+    ) ^ high
+}

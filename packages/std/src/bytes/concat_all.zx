@@ -1,0 +1,43 @@
+export type Input = u8[][]
+
+export type Output = u8[]
+
+export default function concatAll(in: Input): Output {
+    const max_u64: u64 = 18446744073709551615
+    const chunks = in
+
+    if (chunks.isEmpty) {
+        return []
+    }
+
+    const total = loop({ pos: 0, len: 0, overflow: false }, {
+        while: s => !s.overflow && s.pos < chunks.length,
+        next: s => {
+            const item_len = chunks[s.pos].length
+
+            if (item_len > max_u64 - s.len) {
+                s.overflow = true
+            } else {
+                s.len += item_len
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (total.overflow) {
+        throw error.OutOfMemory
+    }
+
+    const out: u8[] = Array.withCapacity(total.len)
+
+    return loop({ pos: 0, out }, {
+        while: s => s.pos < chunks.length,
+        next: s => {
+            s.out = s.out.appendSliceAssumeCapacity(chunks[s.pos])
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

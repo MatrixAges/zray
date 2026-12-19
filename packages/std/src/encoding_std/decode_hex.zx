@@ -1,0 +1,82 @@
+import simd from "std:simd"
+
+export type Input = string
+
+export type Output = u8[]
+
+export type Block = Vec<u8, 16>
+
+export default function decodeHex(in: Input): Output {
+    const raw = in.bytes
+
+    if ((raw.length & 1).isNotZero) {
+        throw error.InvalidHex
+    }
+
+    if (raw.length.isZero) {
+        return []
+    }
+
+    const out: u8[] = Array.withCapacity(raw.length / 2)
+    const zero: Block = Vec.splat(0)
+
+    const blocks = loop({ pos: 0, out, errors: zero }, {
+        while: s => s.pos + 32 <= raw.length,
+        next: s => {
+            const a = simd.loadVec16(raw, s.pos)
+            const b = simd.loadVec16(raw, s.pos + 16)
+            const hi = nibbles(simd.unzipEven16(a, b))
+            const lo = nibbles(simd.unzipOdd16(a, b))
+
+            s.errors = s.errors | (hi | lo)
+            s.out = s.out.appendSliceAssumeCapacity((hi << 4) | lo)
+            s.pos += 32
+        },
+        return: s => s
+    })
+
+    if (blocks.errors.reduceOr >= 128) {
+        throw error.InvalidCharacter
+    }
+
+    return loop({ pos: blocks.pos, out: blocks.out }, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            const hi = nibble(raw[s.pos])
+            const lo = nibble(raw[s.pos + 1])
+
+            s.out = s.out.appendAssumeCapacity((hi << 4) | lo)
+            s.pos += 2
+        },
+        return: s => s.out
+    })
+}
+
+function nibbles(v: Block): Block {
+    const ascii_zero: Block = Vec.splat(48)
+    const uppercase: Block = Vec.splat(223)
+    const ascii_a: Block = Vec.splat(65)
+    const ten: Block = Vec.splat(10)
+    const six: Block = Vec.splat(6)
+    const invalid: Block = Vec.splat(128)
+
+    const digit = v -% ascii_zero
+    const letter = (v & uppercase) -% ascii_a
+    const alpha = letter.lt(six).select(letter +% ten, invalid)
+
+    return digit.lt(ten).select(digit, alpha)
+}
+
+function nibble(byte: u8): u8 {
+    if (byte >= 48 && byte <= 57) {
+        return byte - 48
+    }
+
+    const upper = byte & 223
+
+    if (upper >= 65 && upper <= 70) {
+        return upper - 55
+    }
+
+    throw error.InvalidCharacter
+}

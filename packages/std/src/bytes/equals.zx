@@ -1,0 +1,104 @@
+import simd from "std:simd"
+
+export type Input = [u8[], u8[]]
+
+export type Output = bool
+
+export default function equals(in: Input): Output {
+    const left = in[0]
+    const right = in[1]
+    const len = left.length
+
+    if (len != right.length) {
+        return false
+    }
+
+    if (len.isZero || left.sameStorage(right)) {
+        return true
+    }
+
+    if (len >= 16) {
+        const blocks = loop({ pos: 0, same: true }, {
+            while: s => len - s.pos >= 16 && s.same,
+            next: s => {
+                const a = simd.loadVec16(left, s.pos)
+                const b = simd.loadVec16(right, s.pos)
+
+                if (a.ne(b).reduceOr) {
+                    s.same = false
+                }
+
+                s.pos += 16
+            }
+        })
+
+        if (!blocks.same) {
+            return false
+        }
+
+        if (blocks.pos < len) {
+            const end = len - 16
+            const a = simd.loadVec16(left, end)
+            const b = simd.loadVec16(right, end)
+
+            return !a.ne(b).reduceOr
+        }
+
+        return true
+    }
+
+    if (len >= 8) {
+        const end = len - 8
+
+        return readU64Le(left, 0) == readU64Le(right, 0) &&
+            readU64Le(left, end) == readU64Le(right, end)
+    }
+
+    if (len >= 4) {
+        const end = len - 4
+
+        return readU32Le(left, 0) == readU32Le(right, 0) &&
+            readU32Le(left, end) == readU32Le(right, end)
+    }
+
+    return loop({ pos: 0, same: true }, {
+        while: s => s.pos < len && s.same,
+        next: s => {
+            if (left[s.pos] != right[s.pos]) {
+                s.same = false
+            }
+
+            s.pos += 1
+        },
+        return: s => s.same
+    })
+}
+
+function readU32Le(bytes: u8[], at: u64): u32 {
+    const b0: u32 = bytes[at]
+    const b1: u32 = bytes[at + 1]
+    const b2: u32 = bytes[at + 2]
+    const b3: u32 = bytes[at + 3]
+
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}
+
+function readU64Le(bytes: u8[], at: u64): u64 {
+    const b0: u64 = bytes[at]
+    const b1: u64 = bytes[at + 1]
+    const b2: u64 = bytes[at + 2]
+    const b3: u64 = bytes[at + 3]
+    const b4: u64 = bytes[at + 4]
+    const b5: u64 = bytes[at + 5]
+    const b6: u64 = bytes[at + 6]
+    const b7: u64 = bytes[at + 7]
+
+    return b0 |
+        (b1 << 8) |
+        (b2 << 16) |
+        (b3 << 24) |
+        (b4 << 32) |
+        (b5 << 40) |
+        (b6 << 48) |
+        (b7 << 56)
+}

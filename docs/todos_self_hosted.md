@@ -383,9 +383,9 @@ flowchart TD
 
 - [ ] **FS-Phase 完成（全栈自有代码 100% RX/ZX，保留 Zig 后端与工具链依赖）**
     - [ ] **`FS-1`：`packages/std` 纯值算法模块全迁 RX/ZX（3 轨并行；纯值且不依赖新系统原语的子模块（如 `querystring`/`url/search_params`）可复用 `B1` `"kind": "source"` 契约提前随 `SH` 推进，其余等 `SH-6` `[x]`，参见 `packages/std/README.md`）**
-        - [ ] 轨 1（文本与格式）：迁出 `packages/std/src/{json,querystring,encoding.zig,string.zig,bytes}`（非 SIMD 部分）至纯 RX/ZX 并物理删除对应 `.zig`（`querystring` 与 `json` 已完成并全量物理删 `.zig`）
+        - [ ] 轨 1（文本与格式）：迁出 `packages/std/src/{json,querystring,encoding.zig,string.zig,bytes}`（非 SIMD 部分）至纯 RX/ZX 并物理删除对应 `.zig`（`querystring` 与 `json` 已完成并全量物理删 `.zig`；`encoding`、`string` 与 `bytes` 全部纯 ZX 实现已切换为 `"kind": "source"` 并全量通过回归，待晋升三阶段 `stage0` 后物理删旧 `.d.zx` 与可退场 `.zig`）
         - [x] 轨 2（路径与 URL）：迁出 `packages/std/src/{path,url}`（含 Unicode 映射数据表转为静态常量数组、`idna`/`search_params`/`ipv4`/`ipv6`）至纯 RX/ZX 并物理删除对应 `.zig`（`url/search_params`、完整 `url` 及 Unicode 18.0.0 IDNA、平台无关纯 ZX `std:path` 及 Unicode 17.0.0 静态表均已完成并全量物理删 `.zig` 与 `.d.zx`）
-        - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`（`std:zlib` 含 DEFLATE/Zlib/Gzip 与 RFC 8878 Zstd 已完整迁至纯 ZX 并物理删除全部 8 个 `.zig` 与 `interfaces/zlib.d.zx`；`std:math` 全部 12 个 IEEE-754 `f64` 函数已完整迁至纯 ZX 并物理删除 `math.zig` 与 `interfaces/math.d.zx`）
+        - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`（`std:zlib` 含 DEFLATE/Zlib/Gzip 与 RFC 8878 Zstd 已完整迁至纯 ZX 并物理删除全部 8 个 `.zig` 与 `interfaces/zlib.d.zx`；`std:math` 全部 12 个 IEEE-754 `f64` 函数已完整迁至纯 ZX 并物理删除 `math.zig` 与 `interfaces/math.d.zx`；`std:float` 与 `std:integer` 全部纯 ZX 实现已切换为 `"kind": "source"` 并全量通过回归，待晋升三阶段 `stage0` 后物理删旧 `.d.zx` 与 `.zig`）
         - [ ] 跑通全量 `packages/test` 标准库回归与 `failing_allocator` 零分配用例，冷态编译指标无回退
     - [ ] **`FS-2`：系统级内存/原子与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定（[方案](zx_fs2_system_cabi_plan.md)；前置：`State & Hooks (S2/S3)` + `SJ-1..3` `[x]`；SIMD 向量、原生位运算与可写缓冲能力已前移至 `SJ-1`–`SJ-3` 优先落地）**
         - [x] `FS-2a`：纯值级原语（`u32.toF32Bits` / `u64.toF64Bits`、`std/src/` 限定 `u8[].unsafeUtf8String`、`string`/`u8[]` `.sameStorage(b)`）全链路实现（前端语义、IR 校验、`genz` 结构化降级与正反例测试），并完成三阶段不动点晋升新 `stage0`，解锁 100% `FS-1`

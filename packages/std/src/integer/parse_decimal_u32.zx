@@ -1,0 +1,68 @@
+export type Input = string
+
+export type Output = u32?
+
+export default function parseDecimalU32(in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.isEmpty) {
+        return null
+    }
+
+    const neg = raw[0] == '-'
+    const start: u64 = (neg || raw[0] == '+') ? 1 : 0
+
+    if (start >= raw.length) {
+        return null
+    }
+
+    if (raw[start] == '_' || raw[raw.length - 1] == '_') {
+        return null
+    }
+
+    const zero: u64 = 0
+
+    const res = loop({
+        pos: start,
+        acc: zero,
+        valid: true
+    }, {
+        while: s => s.valid && s.pos < raw.length,
+        next: s => {
+            const ch = raw[s.pos]
+
+            if (ch != '_') {
+                if (ch < '0' || ch > '9') {
+                    s.valid = false
+                } else {
+                    const digit: u64 = ch - '0'
+
+                    if (s.acc.isNotZero) {
+                        const next = s.acc * 10 + digit
+
+                        if (next > 4294967295) {
+                            s.valid = false
+                        } else {
+                            s.acc = next
+                        }
+                    } else if (neg) {
+                        if (digit.isNotZero) {
+                            s.valid = false
+                        }
+                    } else {
+                        s.acc = digit
+                    }
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (!res.valid) {
+        return null
+    }
+
+    return res.acc.tryU32.orZero
+}

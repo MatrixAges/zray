@@ -1,0 +1,131 @@
+import { power_of_five_128 } from "./tables.const"
+
+import type { BiasedFp, Wide64 } from "./model"
+
+export type Input = {
+    q: i64,
+    w: u64,
+    mantissa_explicit_bits: u64,
+    minimum_exponent: i64,
+    infinite_power: i64,
+    smallest_power_of_ten: i64,
+    largest_power_of_ten: i64,
+    min_exp_rte: i64,
+    max_exp_rte: i64
+}
+
+export type Output = BiasedFp?
+
+    // Exact port of Zig std.fmt.parse_float.convert_eisel_lemire for f32 and f64.
+export default function convertEiselLemire(in: Input): Output {
+    if (in.w.isZero || in.q < in.smallest_power_of_ten) {
+        return { f: 0, e: 0 }
+    }
+
+    if (in.q > in.largest_power_of_ten) {
+        return { f: 0, e: in.infinite_power }
+    }
+
+    const lz: u64 = in.w.leadingZeros
+    const w = in.w << lz
+    const precision = in.mantissa_explicit_bits + 3
+    const r = computeProductApprox(in.q, w, precision)
+
+    if (r.lo == 18446744073709551615) {
+        const inside_safe = in.q >= -27 && in.q <= 55
+
+        if (!inside_safe) {
+            return null
+        }
+    }
+
+    const upper_bit = r.hi >> 63
+    const shift = upper_bit + 64 - precision
+    const mantissa_raw = r.hi >> shift
+    const upper_bit_i: i64 = upper_bit.tryU32.orZero
+    const lz_i: i64 = lz.tryU32.orZero
+    const power2_raw = powerOfTwoFromTen(in.q) + upper_bit_i - lz_i - in.minimum_exponent
+    const one: u64 = 1
+
+    if (power2_raw <= 0) {
+        const sub_shift_i = -power2_raw + 1
+
+        if (sub_shift_i >= 64) {
+            return { f: 0, e: 0 }
+        }
+
+        const sub_shift: u64 = sub_shift_i.tryU32.orZero
+        const shifted_sub = mantissa_raw >> sub_shift
+        const rounded_sub = (shifted_sub + (shifted_sub & 1)) >> 1
+        const carry_bit = one << in.mantissa_explicit_bits
+        const exp_sub: i64 = rounded_sub >= carry_bit ? 1 : 0
+
+        return { f: rounded_sub, e: exp_sub }
+    }
+
+    const tie_range = (
+        - r.lo <= 1
+        - and in.q >= in.min_exp_rte
+        - and in.q <= in.max_exp_rte
+        - and (mantissa_raw & 3) == 1
+    )
+
+    const tie_exact = tie_range && (mantissa_raw << shift) == r.hi
+    const mantissa_adj = tie_exact ? (mantissa_raw & 18446744073709551614) : mantissa_raw
+    const rounded = (mantissa_adj + (mantissa_adj & 1)) >> 1
+    const carry_limit = one << (in.mantissa_explicit_bits + 1)
+    const carry_up = rounded >= carry_limit
+    const hidden_bit = one << in.mantissa_explicit_bits
+    const after_carry = carry_up ? hidden_bit : rounded
+    const final_power2 = carry_up ? power2_raw + 1 : power2_raw
+    const final_mantissa = after_carry & (hidden_bit - 1)
+
+    if (final_power2 >= in.infinite_power) {
+        return { f: 0, e: in.infinite_power }
+    }
+
+    return { f: final_mantissa, e: final_power2 }
+}
+
+function powerOfTwoFromTen(q: i64): i64 {
+    const q_shifted: u64 = (q + 65536).tryU32.orZero
+    const scaled: i64 = ((q_shifted * 217706) >> 16).tryU32.orZero
+
+    return scaled - 217643
+}
+
+function computeProductApprox(q: i64, w: u64, precision: u64): Wide64 {
+    const all_ones: u64 = 18446744073709551615
+    const mask = precision < 64 ? (all_ones >> precision) : all_ones
+    const index_u: u64 = (q + 342).tryU32.orZero
+    const index: u64 = index_u * 2
+    const table = power_of_five_128
+    const first = mulWide64(w, table[index])
+
+    if ((first.hi & mask) == mask) {
+        const second = mulWide64(w, table[index + 1])
+        const lo = first.lo +% second.hi
+        const hi = second.hi > lo ? first.hi + 1 : first.hi
+
+        return { hi, lo }
+    }
+
+    return first
+}
+
+function mulWide64(a: u64, b: u64): Wide64 {
+    const mask32: u64 = 0xffffffff
+    const a0 = a & mask32
+    const a1 = a >> 32
+    const b0 = b & mask32
+    const b1 = b >> 32
+    const p00 = a0 * b0
+    const p01 = a0 * b1
+    const p10 = a1 * b0
+    const p11 = a1 * b1
+    const mid = (p00 >> 32) + (p01 & mask32) + (p10 & mask32)
+    const hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32)
+    const lo = ((mid & mask32) << 32) | (p00 & mask32)
+
+    return { hi, lo }
+}

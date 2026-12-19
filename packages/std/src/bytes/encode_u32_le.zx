@@ -1,0 +1,11 @@
+import simd from "std:simd"
+
+export type Input = u32
+
+export type Output = u8[]
+
+export default function encodeU32Le(in: Input): Output {
+    const out: u8[] = Array.withCapacity(4)
+
+    return out.appendSliceAssumeCapacity(simd.u32ToBytesLe(in))
+}

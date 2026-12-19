@@ -1,0 +1,43 @@
+export type Input = [string, string[]]
+
+export type Output = string
+
+export default function join(in: Input): Output {
+    const sep = in[0].bytes
+    const values = in[1]
+
+    if (values.length.isZero) {
+        return ""
+    }
+
+    const parts_len = loop({ pos: 0, total: 0 }, {
+        while: s => s.pos < values.length,
+        next: s => {
+            s.total += values[s.pos].bytes.length
+            s.pos += 1
+        },
+        return: s => s.total
+    })
+
+    const total = parts_len + sep.length * (values.length - 1)
+
+    if (total.isZero) {
+        return ""
+    }
+
+    const base: u8[] = Array.withCapacity(total)
+    const first = base.appendSliceAssumeCapacity(values[0].bytes)
+
+    const out = loop({ pos: 1, out: first }, {
+        while: s => s.pos < values.length,
+        next: s => {
+            const with_sep = s.out.appendSliceAssumeCapacity(sep)
+
+            s.out = with_sep.appendSliceAssumeCapacity(values[s.pos].bytes)
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return out.unsafeUtf8String
+}

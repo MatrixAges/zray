@@ -1,0 +1,11 @@
+export type Input = i64
+
+export type Output = u32
+
+export default function narrowSigned(in: Input): Output {
+    if (in < 0 || in > 4294967295) {
+        throw error.IntegerOverflow
+    }
+
+    return in.tryU32.orZero
+}

@@ -84,7 +84,12 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
 
         if (std.mem.eql(u8, module.specifier, "std:cli") or
             std.mem.eql(u8, module.specifier, "std:path") or
-            std.mem.eql(u8, module.specifier, "std:crypto"))
+            std.mem.eql(u8, module.specifier, "std:crypto") or
+            std.mem.eql(u8, module.specifier, "std:float") or
+            std.mem.eql(u8, module.specifier, "std:encoding") or
+            std.mem.eql(u8, module.specifier, "std:integer") or
+            std.mem.eql(u8, module.specifier, "std:string") or
+            std.mem.eql(u8, module.specifier, "std:bytes"))
         {
             try bootstrap_modules.append(b.allocator, collected);
         }

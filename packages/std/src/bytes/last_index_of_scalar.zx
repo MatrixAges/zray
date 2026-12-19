@@ -1,0 +1,23 @@
+export type Input = [u8[], u8]
+
+export type Output = u64?
+
+export default function lastIndexOfScalar(in: Input): Output {
+    const haystack = in[0]
+    const needle = in[1]
+    const found: u64? = null
+
+    return loop({ remaining: haystack.length, found }, {
+        while: s => s.remaining.isNotZero && s.found.isNull,
+        next: s => {
+            const idx = s.remaining - 1
+
+            if (haystack[idx] == needle) {
+                s.found = idx
+            }
+
+            s.remaining = idx
+        },
+        return: s => s.found
+    })
+}
