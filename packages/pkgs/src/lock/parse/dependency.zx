@@ -1,0 +1,185 @@
+import { ascii_close_brace, ascii_open_brace } from "core/ascii/const"
+import { max_u64 } from "core/const"
+
+import {
+    beginContainer,
+    nextDelimiter,
+    nextKey,
+    readBool,
+    readString,
+    readU64,
+    Status
+} from "../../json"
+
+import type { CursorInput as Input, DependencyValue as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const opened = beginContainer({
+        source,
+        pos: in.pos,
+        open: ascii_open_brace,
+        close: ascii_close_brace
+    })
+
+    if (opened.status != Status.Valid) {
+        return empty(opened.status, opened.pos)
+    }
+
+    if (opened.done) {
+        return empty(Status.MissingField, opened.pos)
+    }
+
+    return loop({
+        pos: opened.pos,
+        done: false,
+        status: Status.Valid,
+        has_name: false,
+        has_requirement: false,
+        has_development: false,
+        has_target: false,
+        name: "",
+        requirement: "",
+        development: false,
+        target: 0
+    }, {
+        while: s => s.status == Status.Valid && !s.done,
+        next: s => {
+            const key = nextKey([
+                source,
+                s.pos
+            ])
+
+            if (key.status != Status.Valid) {
+                s.status = key.status
+                s.pos = key.pos
+            } else {
+                if (key.key == "name") {
+                    if (s.has_name) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readString([
+                            source,
+                            key.pos
+                        ])
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_name = true
+                            s.name = value.value
+                        }
+                    }
+                } else if (key.key == "requirement") {
+                    if (s.has_requirement) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readString([
+                            source,
+                            key.pos
+                        ])
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_requirement = true
+                            s.requirement = value.value
+                        }
+                    }
+                } else if (key.key == "development") {
+                    if (s.has_development) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readBool([
+                            source,
+                            key.pos
+                        ])
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_development = true
+                            s.development = value.value
+                        }
+                    }
+                } else if (key.key == "target") {
+                    if (s.has_target) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readU64({
+                            source,
+                            pos: key.pos,
+                            limit: max_u64
+                        })
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_target = true
+                            s.target = value.value
+                        }
+                    }
+                } else {
+                    s.status = Status.UnknownField
+                }
+            }
+
+            if (s.status == Status.Valid) {
+                const delim = nextDelimiter({
+                    source,
+                    pos: s.pos,
+                    closing: ascii_close_brace
+                })
+
+                s.status = delim.status
+                s.pos = delim.pos
+                s.done = delim.done
+            }
+        },
+        return: s => {
+            const complete = (
+                - s.has_name
+                - and s.has_requirement
+                - and s.has_development
+                - and s.has_target
+            )
+            const status = match {
+                s.status != Status.Valid => s.status,
+                !complete => Status.MissingField,
+                _ => Status.Valid
+            }
+
+            return match status {
+                Status.Valid => {
+                    status: Status.Valid,
+                    pos: s.pos,
+                    value: {
+                        name: s.name,
+                        requirement: s.requirement,
+                        target: s.target,
+                        development: s.development
+                    }
+                },
+                _ => empty(status, s.pos)
+            }
+        }
+    })
+}
+
+function empty(status: Status, pos: u64): Output {
+    return {
+        status,
+        pos,
+        value: {
+            name: "",
+            requirement: "",
+            target: 0,
+            development: false
+        }
+    }
+}

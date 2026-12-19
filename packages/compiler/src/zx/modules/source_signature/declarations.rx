@@ -42,12 +42,50 @@
                     }}
                 />
 
+                <If on={$ctx.analyze.diagnostic.message.isEmpty}>
+                    <If
+                        on={$in.declarations.syntax.generator_return_type.isNotNull &&
+                            $in.declarations.syntax.body.isNotNull &&
+                            !$in.declarations.syntax.generator}
+                    >
+                        <Call
+                            module="cursor/execute"
+                            in={{
+                                syntax: $in.declarations.syntax,
+                                types: $ctx.analyze.types,
+                                file_name: $in.declarations.nominal_origin.owner,
+                                output_type: $ctx.signature.output_type
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                type_delta: $ctx.execute.types.delta,
+                                nominal_delta: $ctx.execute.types.nominal_delta,
+                                input_type: $ctx.signature.input_type,
+                                output_type: $ctx.execute.output_type,
+                                members: $ctx.execute.members,
+                                surface: {
+                                    export_names: $ctx.exports.names,
+                                    export_types: $ctx.exports.types,
+                                    constant_scope: $ctx.analyze.scope,
+                                    constant_first: $ctx.analyze.first
+                                },
+                                type_only: false,
+                                has_store: $in.declarations.syntax.has_store,
+                                diagnostic: $ctx.execute.diagnostic
+                            }}
+                        />
+                    </If>
+                </If>
+
                 <Return
                     value={{
                         type_delta: $ctx.analyze.types.delta,
                         nominal_delta: $ctx.analyze.types.nominal_delta,
                         input_type: $ctx.signature.input_type,
                         output_type: $ctx.signature.output_type,
+                        members: [],
                         surface: {
                             export_names: $ctx.exports.names,
                             export_types: $ctx.exports.types,
@@ -69,6 +107,7 @@
                     nominal_delta: $ctx.exports.state.types.nominal_delta,
                     input_type: $ctx.signature.input_type,
                     output_type: $ctx.signature.output_type,
+                    members: [],
                     surface: {
                         export_names: [],
                         export_types: [],
@@ -90,6 +129,7 @@
                         nominal_delta: $ctx.signature.types.nominal_delta,
                         input_type: $ctx.signature.input_type,
                         output_type: $ctx.signature.output_type,
+                        members: [],
                         surface: {
                             export_names: [],
                             export_types: [],

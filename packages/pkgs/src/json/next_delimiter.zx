@@ -1,0 +1,66 @@
+import { ascii_comma } from "core/ascii/const"
+
+import { Status } from "./model"
+import skipWhitespace from "./skip_whitespace"
+
+import type { Step as Output } from "./model"
+
+export type Input = {
+    source: string,
+    pos: u64,
+    closing: u8
+}
+
+export default function (in: Input): Output {
+    const { source, closing } = in
+
+    const pos = skipWhitespace([
+        source,
+        in.pos
+    ])
+
+    if (pos >= source.length) {
+        return {
+            status: Status.UnexpectedEndOfInput,
+            pos,
+            done: false
+        }
+    }
+
+    const byte = source[pos]
+
+    if (byte == closing) {
+        return {
+            status: Status.Valid,
+            pos: pos + 1,
+            done: true
+        }
+    }
+
+    if (byte != ascii_comma) {
+        return {
+            status: Status.SyntaxError,
+            pos,
+            done: false
+        }
+    }
+
+    const next = skipWhitespace([
+        source,
+        pos + 1
+    ])
+
+    if (next >= source.length) {
+        return {
+            status: Status.UnexpectedEndOfInput,
+            pos: next,
+            done: false
+        }
+    }
+
+    return {
+        status: Status.Valid,
+        pos: next,
+        done: false
+    }
+}

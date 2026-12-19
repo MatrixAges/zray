@@ -1,0 +1,108 @@
+import { ImportKind } from "@/zx/frontend/parser/imports"
+
+import { default_export } from "../const"
+import explicitName from "../explicit_name"
+
+import type { Input, Outcome } from "./model"
+
+export type Output = {
+    handled: bool,
+    outcome: Outcome
+}
+
+export default function (in: Input): Output {
+    const gen_idx = in.generator_module
+
+    if (gen_idx.isNull) {
+        return passThrough(in)
+    }
+
+    const reexports_default = in.reexport && hasDefaultSource(in)
+
+    const bad_reexport =
+        in.reexport && (in.kind == ImportKind.Function || reexports_default)
+
+    if (bad_reexport) {
+        return fail(in, "re-exporting a generator function is not supported")
+    }
+
+    if (in.kind != ImportKind.Function) {
+        return passThrough(in)
+    }
+
+    if (in.wildcard) {
+        return fail(in, "namespace import of a generator module is not supported")
+    }
+
+    if (in.names.count != 1) {
+        return fail(in, "default generator import requires one binding")
+    }
+
+    const local_name = explicitName([in.names, 0]).local
+
+    return {
+        handled: true,
+        outcome: {
+            message: "",
+            start: 0,
+            end: 0,
+            aliases: [],
+            constants: [],
+            functions: [],
+            reexports: [],
+            generator_import: {
+                name: local_name,
+                module_idx: gen_idx
+            }
+        }
+    }
+}
+
+function hasDefaultSource(input: Input): bool {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < input.names.count,
+        next: state => {
+            if (explicitName([input.names, state.row]).original == default_export) {
+                state.found = true
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}
+
+function passThrough(input: Input): Output {
+    return {
+        handled: false,
+        outcome: {
+            message: "",
+            start: 0,
+            end: 0,
+            aliases: [],
+            constants: [],
+            functions: [],
+            reexports: [],
+            generator_import: null
+        }
+    }
+}
+
+function fail(input: Input, message: string): Output {
+    return {
+        handled: true,
+        outcome: {
+            message,
+            start: input.start,
+            end: input.end,
+            aliases: [],
+            constants: [],
+            functions: [],
+            reexports: [],
+            generator_import: null
+        }
+    }
+}

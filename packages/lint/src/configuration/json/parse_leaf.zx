@@ -1,0 +1,103 @@
+import decodeString from "./decode_string"
+import { Status, ValueKind } from "./model"
+import scanNumber from "./scan_number"
+
+export type Input = {
+    source: u8[],
+    pos: u64
+}
+
+export type Output = {
+    status: Status,
+    kind: ValueKind,
+    start: u64,
+    end: u64,
+    str: u8[],
+    next: u64
+}
+
+export default function (in: Input): Output {
+    const { source, pos } = in
+
+    const ch = source[pos]
+
+    if (ch == '"') {
+        const decoded = decodeString({ source, start: pos })
+
+        return {
+            status: decoded.status,
+            kind: ValueKind.String,
+            start: 0,
+            end: 0,
+            str: decoded.bytes,
+            next: decoded.next
+        }
+    }
+
+    if (ch == 't') {
+        return matchLiteral(source, pos, ValueKind.True)
+    }
+
+    if (ch == 'f') {
+        return matchLiteral(source, pos, ValueKind.False)
+    }
+
+    if (ch == 'n') {
+        return matchLiteral(source, pos, ValueKind.Null)
+    }
+
+    const is_num = ch == '-' || (ch >= '0' && ch <= '9')
+
+    if (is_num) {
+        const num = scanNumber({ source, start: pos })
+
+        return {
+            status: num.status,
+            kind: ValueKind.Number,
+            start: pos,
+            end: num.end,
+            str: "",
+            next: num.end
+        }
+    }
+
+    return {
+        status: Status.SyntaxError,
+        kind: ValueKind.Null,
+        start: pos,
+        end: pos,
+        str: "",
+        next: pos
+    }
+}
+
+function matchLiteral(source: u8[], pos: u64, kind: ValueKind): Output {
+    const target = match kind {
+        ValueKind.True => "true".bytes,
+        ValueKind.False => "false".bytes,
+        _ => "null".bytes
+    }
+
+    const status = loop({ idx: 1, res: Status.Ok }, {
+        while: s => s.res == Status.Ok && s.idx < target.length,
+        next: s => {
+            if (pos + s.idx >= source.length) {
+                s.res = Status.UnexpectedEndOfInput
+            } else if (source[pos + s.idx] != target[s.idx]) {
+                s.res = Status.SyntaxError
+            } else {
+                s.idx += 1
+            }
+        },
+        return: s => s.res
+    })
+
+    return {
+        status,
+        kind,
+        start: pos,
+        end: pos,
+        str: "",
+        next: pos + target.length
+    }
+}

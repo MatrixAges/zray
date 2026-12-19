@@ -23,7 +23,7 @@ pub fn build(b: *std.Build) void {
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
     const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
-    const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = @as(u32, 0) });
+    const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = partitions });
     const test_step = b.step("test", "Run ZX conformance catalogs and their integrity checks");
     const suites = @import("build/catalog.zig").load(b);
     const parser_programs = @import("build/parser_programs.zig").create(b, compiler, target, optimize);

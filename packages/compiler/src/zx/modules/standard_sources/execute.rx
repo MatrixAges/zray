@@ -1,0 +1,66 @@
+<Module>
+    <Type from="model" as="StandardSources" />
+
+    <Args in={StandardSources.Input} out={StandardSources.Output} />
+
+    <Call
+        fn="discover"
+        in={$in.pick(
+            "catalog",
+            "sources",
+            "packages",
+            "scopes"
+        )}
+    />
+
+    <If on={$ctx.discover.isEmpty}>
+        <Return
+            value={{
+                needed: false,
+                extra_source_indices: [],
+                all_std_indices: [],
+                added_pkg_indices: [],
+                scope_added_counts: [],
+                scope_added_pkg_indices: [],
+                resolved_std_roots: []
+            }}
+        />
+    </If>
+
+    <If on={$in.bundle.isNotNull}>
+        <Call
+            fn="expand"
+            in={{
+                catalog: $in.catalog,
+                sources: $in.sources,
+                initial_indices: $ctx.discover,
+                bundle: $in.bundle
+            }}
+        />
+
+        <Call
+            fn="plan"
+            in={{
+                catalog: $in.catalog,
+                packages: $in.packages,
+                scopes: $in.scopes,
+                root_dir: $in.root_dir,
+                expanded: $ctx.expand
+            }}
+        />
+
+        <Return value={$ctx.plan} />
+    </If>
+
+    <Return
+        value={{
+            needed: true,
+            extra_source_indices: [],
+            all_std_indices: [],
+            added_pkg_indices: [],
+            scope_added_counts: [],
+            scope_added_pkg_indices: [],
+            resolved_std_roots: []
+        }}
+    />
+</Module>

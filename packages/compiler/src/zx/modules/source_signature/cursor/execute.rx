@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Cursor" />
+
+    <Args in={Cursor.Input} out={Cursor.Output} />
+
+    <Call fn="resolve_args" in={$in} />
+
+    <If on={$ctx.resolve_args.diagnostic.message.isEmpty}>
+        <Call
+            fn="synthesize"
+            in={{
+                file_name: $in.file_name,
+                resolved: $ctx.resolve_args
+            }}
+        />
+
+        <Return value={$ctx.synthesize} />
+    </If>
+
+    <Return
+        value={{
+            types: $ctx.resolve_args.types,
+            output_type: $in.output_type,
+            members: [],
+            diagnostic: $ctx.resolve_args.diagnostic
+        }}
+    />
+</Module>

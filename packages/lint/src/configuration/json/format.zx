@@ -1,0 +1,192 @@
+import bytes from "std:bytes"
+
+import { ValueKind } from "./model"
+
+import type { Document, EmitFrame } from "./model"
+
+export type Input = {
+    source: u8[],
+    doc: Document
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { source, doc } = in
+
+    const nodes = doc.nodes
+    const strings = doc.strings
+    const empty_chunks: u8[][] = []
+    const empty_stack: EmitFrame[] = []
+    const root_cur: u64? = doc.root
+    const no_cur: u64? = null
+
+    const state = loop({
+        cur: root_cur,
+        stack: empty_stack,
+        chunks: empty_chunks
+    }, {
+        while: s => s.cur.isNotNull || s.stack.isNotEmpty,
+        next: s => {
+            if (s.cur.isNotNull) {
+                const node = nodes[s.cur]
+
+                if (node.kind == ValueKind.Object || node.kind == ValueKind.Array) {
+                    const is_obj = node.kind == ValueKind.Object
+
+                    if (node.first_child.isNull) {
+                        s.chunks = s.chunks.push(is_obj ? "{}".bytes : "[]".bytes).value
+                        s.cur = null
+                    } else {
+                        const first_idx: u64 = node.first_child
+                        const first = nodes[first_idx]
+                        const depth = s.stack.length + 1
+
+                        s.chunks = s.chunks.push(is_obj ? "{\n".bytes : "[\n".bytes).value
+                        s.chunks = pushIndent(s.chunks, depth)
+
+                        if (is_obj && first.key.isNotNull) {
+                            s.chunks = pushQuotedString(s.chunks, strings[first.key])
+                            s.chunks = s.chunks.push(": ".bytes).value
+                        }
+
+                        s.stack = s.stack.push({
+                            next_child: first.next_sibling,
+                            is_object: is_obj
+                        }).value
+                        s.cur = first_idx
+                    }
+                } else {
+                    s.chunks = match node.kind {
+                        ValueKind.Null => s.chunks.push("null".bytes).value,
+                        ValueKind.False => s.chunks.push("false".bytes).value,
+                        ValueKind.True => s.chunks.push("true".bytes).value,
+                        ValueKind.Number =>
+                            s.chunks.push(source.slice(node.start, node.end)).value,
+                        ValueKind.String =>
+                            pushQuotedString(s.chunks, strings[node.start]),
+                        _ => s.chunks
+                    }
+                    s.cur = null
+                }
+            } else {
+                const closed = loop({
+                    stack: s.stack,
+                    chunks: s.chunks,
+                    next_cur: no_cur
+                }, {
+                    while: c => c.next_cur.isNull && c.stack.isNotEmpty,
+                    next: c => {
+                        const top = c.stack[c.stack.length - 1]
+                        const rest = c.stack.pop().value
+
+                        if (top.next_child.isNotNull) {
+                            const next_idx: u64 = top.next_child
+                            const next_node = nodes[next_idx]
+
+                            c.stack = rest.push({
+                                next_child: next_node.next_sibling,
+                                is_object: top.is_object
+                            }).value
+                            c.chunks = c.chunks.push(",\n".bytes).value
+                            c.chunks = pushIndent(c.chunks, c.stack.length)
+
+                            if (top.is_object && next_node.key.isNotNull) {
+                                c.chunks =
+                                    pushQuotedString(
+                                        c.chunks,
+                                        strings[next_node.key]
+                                    )
+                                c.chunks = c.chunks.push(": ".bytes).value
+                            }
+
+                            c.next_cur = next_idx
+                        } else {
+                            c.stack = rest
+                            c.chunks = c.chunks.push("\n".bytes).value
+                            c.chunks = pushIndent(c.chunks, c.stack.length)
+                            c.chunks =
+                                c.chunks.push(
+                                    top.is_object ? "}".bytes : "]".bytes
+                                ).value
+                        }
+                    }
+                })
+
+                s.stack = closed.stack
+                s.chunks = closed.chunks
+                s.cur = closed.next_cur
+            }
+        }
+    })
+
+    const with_newline = state.chunks.push("\n".bytes).value
+
+    return bytes.concatAll(with_newline)
+}
+
+function pushIndent(chunks: u8[][], depth: u64): u8[][] {
+    const spaces_32 = "                                ".bytes
+
+    return loop({ rem: depth * 4, out: chunks }, {
+        while: s => s.rem.isNotZero,
+        next: s => {
+            const take = s.rem > 32 ? 32 : s.rem
+
+            s.out = s.out.push(spaces_32.slice(0, take)).value
+            s.rem -= take
+        },
+        return: s => s.out
+    })
+}
+
+function pushQuotedString(chunks: u8[][], text: u8[]): u8[][] {
+    const start = chunks.push("\"".bytes).value
+
+    const body = loop({ pos: 0, seg: 0, out: start }, {
+        while: s => s.pos < text.length,
+        next: s => {
+            const b = text[s.pos]
+            const needs_escape = b < 32 || b == 34 || b == 92
+
+            if (needs_escape) {
+                if (s.pos > s.seg) {
+                    s.out = s.out.push(text.slice(s.seg, s.pos)).value
+                }
+
+                s.out = s.out.push(escapeByte(b)).value
+                s.seg = s.pos + 1
+            }
+
+            s.pos += 1
+        },
+        return: s => match s.seg < text.length {
+            true => s.out.push(text.slice(s.seg, text.length)).value,
+            _ => s.out
+        }
+    })
+
+    return body.push("\"".bytes).value
+}
+
+function escapeByte(b: u8): u8[] {
+    const hex_digits = "0123456789abcdef".bytes
+
+    return match b {
+        34 => "\\\"".bytes,
+        92 => "\\\\".bytes,
+        8 => "\\b".bytes,
+        12 => "\\f".bytes,
+        10 => "\\n".bytes,
+        13 => "\\r".bytes,
+        9 => "\\t".bytes,
+        _ => [
+            '\\',
+            'u',
+            '0',
+            '0',
+            hex_digits[b >> 4],
+            hex_digits[b & 15]
+        ]
+    }
+}

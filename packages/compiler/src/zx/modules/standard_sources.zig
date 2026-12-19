@@ -1,7 +1,10 @@
 const std = @import("std");
+const zx = @import("zx");
 const project = @import("project.zig");
 const data = @import("standard_source_catalog");
 pub const catalog = data.modules;
+
+const Rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "StandardSources", "standard_sources");
 
 pub const Augmented = struct {
     sources: []const project.Source,
@@ -21,11 +24,63 @@ pub fn isSourcePath(path: []const u8) bool {
 }
 
 pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) std.mem.Allocator.Error!Augmented {
-    var std_packages: std.ArrayList(project.Package) = .empty;
+    var temp = std.heap.ArenaAllocator.init(allocator);
 
-    try discover(allocator, &std_packages, sources, options);
+    defer temp.deinit();
 
-    if (std_packages.items.len == 0) return .{ .sources = sources, .options = options };
+    const Input = Rule.ValueInput;
+    const CatalogView = @FieldType(Input, "catalog");
+    const SourcesView = @FieldType(Input, "sources");
+    const PackagesView = @FieldType(Input, "packages");
+    const ScopesView = @FieldType(Input, "scopes");
+    const entries: []const data.Entry = &catalog;
+    const cat_specifiers = zx.memory.borrowTextColumn("specifier", entries);
+    const cat_paths = zx.memory.borrowTextColumn("path", entries);
+    const cat_modules = zx.memory.borrowTextColumn("module", entries);
+    const cat_impl_paths = zx.memory.borrowTextColumn("implementation_path", entries);
+    const cat_offsets = zx.memory.borrowReadColumn(usize, "offset", entries);
+    const cat_lens = zx.memory.borrowReadColumn(usize, "len", entries);
+    const src_paths = zx.memory.borrowTextColumn("path", sources);
+    const src_contents = zx.memory.borrowTextColumn("source", sources);
+    const pkg_specifiers = zx.memory.borrowTextColumn("specifier", options.packages);
+    const pkg_entries = zx.memory.borrowTextColumn("entry", options.packages);
+    const scope_roots = zx.memory.borrowTextColumn("root", options.package_scopes);
+    const scope_pkg_specifiers = zx.memory.borrowNestedListColumn([]const u8, "packages", &.{"specifier"}, options.package_scopes);
+    const scope_pkg_entries = zx.memory.borrowNestedListColumn([]const u8, "packages", &.{"entry"}, options.package_scopes);
+
+    var input: Input = .{
+        .catalog = .{
+            .specifiers = zx.columns.pointer(@FieldType(CatalogView, "specifiers"), &cat_specifiers),
+            .paths = zx.columns.pointer(@FieldType(CatalogView, "paths"), &cat_paths),
+            .modules = zx.columns.pointer(@FieldType(CatalogView, "modules"), &cat_modules),
+            .implementation_paths = zx.columns.pointer(@FieldType(CatalogView, "implementation_paths"), &cat_impl_paths),
+            .offsets = zx.columns.pointer(@FieldType(CatalogView, "offsets"), &cat_offsets),
+            .lens = zx.columns.pointer(@FieldType(CatalogView, "lens"), &cat_lens),
+            .count = catalog.len,
+        },
+        .sources = .{
+            .paths = zx.columns.pointer(@FieldType(SourcesView, "paths"), &src_paths),
+            .contents = zx.columns.pointer(@FieldType(SourcesView, "contents"), &src_contents),
+            .count = sources.len,
+        },
+        .packages = .{
+            .specifiers = zx.columns.pointer(@FieldType(PackagesView, "specifiers"), &pkg_specifiers),
+            .entries = zx.columns.pointer(@FieldType(PackagesView, "entries"), &pkg_entries),
+            .count = options.packages.len,
+        },
+        .scopes = .{
+            .roots = zx.columns.pointer(@FieldType(ScopesView, "roots"), &scope_roots),
+            .pkg_specifiers = zx.columns.pointer(@FieldType(ScopesView, "pkg_specifiers"), &scope_pkg_specifiers),
+            .pkg_entries = zx.columns.pointer(@FieldType(ScopesView, "pkg_entries"), &scope_pkg_entries),
+            .count = options.package_scopes.len,
+        },
+        .root_dir = options.root_dir,
+        .bundle = null,
+    };
+
+    const probe = Rule.executeCanonical(temp.allocator(), input) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
+
+    if (!probe.needed) return .{ .sources = sources, .options = options };
 
     const bundle = try allocator.alloc(u8, data.uncompressed_len);
     var reader = std.Io.Reader.fixed(data.compressed_sources);
@@ -34,159 +89,68 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
 
     decoder.reader.streamExact(&writer, bundle.len) catch @panic("invalid standard source bundle");
 
-    var std_roots: std.ArrayList([]const u8) = .empty;
-    var extra_sources: std.ArrayList(project.Source) = .empty;
-    var index: usize = 0;
+    input.bundle = bundle;
 
-    while (index < std_packages.items.len) : (index += 1) {
-        const start = extra_sources.items.len;
-
-        for (catalog) |item| {
-            if (!std.mem.eql(u8, item.specifier, std_packages.items[index].specifier)) continue;
-
-            if (!hasText(std_roots.items, item.implementation_path)) {
-                try std_roots.append(allocator, item.implementation_path);
-            }
-
-            if (!hasSource(sources, item.path)) {
-                try extra_sources.append(allocator, .{
-                    .path = item.path,
-                    .source = bundle[item.offset..][0..item.len],
-                });
-            }
-        }
-
-        try discover(allocator, &std_packages, extra_sources.items[start..], null);
-    }
-
-    const next_sources = if (extra_sources.items.len == 0)
-        sources
-    else
-        try std.mem.concat(allocator, project.Source, &.{ sources, extra_sources.items });
-
+    const plan = Rule.executeCanonical(temp.allocator(), input) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
+    const next_sources = try buildSources(allocator, sources, bundle, plan.extra_source_indices);
     var next_options = options;
-
-    next_options.packages = try appendMissingPackages(allocator, options.packages, std_packages.items);
+    next_options.packages = try appendPackages(allocator, options.packages, plan.added_pkg_indices);
 
     if (options.package_scopes.len != 0) {
-        var scopes: std.ArrayList(project.PackageScope) = .empty;
+        const std_packages = try appendPackages(allocator, &.{}, plan.all_std_indices);
+        const scopes = try allocator.alloc(project.PackageScope, options.package_scopes.len + plan.resolved_std_roots.len);
+        var offset: usize = 0;
 
-        for (options.package_scopes) |scope| {
-            var updated = scope;
-
-            updated.packages = try appendMissingPackages(allocator, scope.packages, std_packages.items);
-
-            try scopes.append(allocator, updated);
+        for (options.package_scopes, plan.scope_added_counts, scopes[0..options.package_scopes.len]) |scope, added_len, *slot| {
+            const count: usize = @intCast(added_len);
+            slot.* = scope;
+            slot.packages = try appendPackages(allocator, scope.packages, plan.scope_added_pkg_indices[offset..][0..count]);
+            offset += count;
         }
 
-        for (std_roots.items) |rel_root| {
-            const resolved_root = try std.fs.path.resolve(allocator, &.{ options.root_dir, rel_root });
-
-            if (!hasScopeRoot(scopes.items, resolved_root) and !hasScopeRoot(scopes.items, rel_root)) {
-                try scopes.append(allocator, .{
-                    .root = resolved_root,
-                    .packages = std_packages.items,
-                    .native_interfaces = options.native_interfaces,
-                    .externals = options.externals,
-                });
-            }
+        for (plan.resolved_std_roots, scopes[options.package_scopes.len..]) |resolved_root, *slot| {
+            slot.* = .{
+                .root = try allocator.dupe(u8, resolved_root),
+                .packages = std_packages,
+                .native_interfaces = options.native_interfaces,
+                .externals = options.externals,
+            };
         }
 
-        next_options.package_scopes = try scopes.toOwnedSlice(allocator);
+        next_options.package_scopes = scopes;
     }
 
     return .{ .sources = next_sources, .options = next_options };
 }
 
-fn discover(
-    allocator: std.mem.Allocator,
-    packages: *std.ArrayList(project.Package),
-    sources: []const project.Source,
-    options: ?project.Options,
-) !void {
-    for (catalog, 0..) |item, i| {
-        if (i != 0 and std.mem.eql(u8, catalog[i - 1].specifier, item.specifier)) continue;
-        if (hasPackage(packages.items, item.specifier)) continue;
+fn buildSources(allocator: std.mem.Allocator, sources: []const project.Source, bundle: []const u8, indices: []const u64) std.mem.Allocator.Error![]const project.Source {
+    if (indices.len == 0) return sources;
 
-        const needed = for (sources) |source| {
-            if (references(source.source, item.specifier)) break true;
-        } else if (options) |opts| blk: {
-            if (configured(opts.packages, item)) break :blk true;
+    const next = try allocator.alloc(project.Source, sources.len + indices.len);
 
-            for (opts.package_scopes) |scope| {
-                if (configured(scope.packages, item)) break :blk true;
-            }
+    @memcpy(next[0..sources.len], sources);
 
-            break :blk false;
-        } else false;
+    for (indices, next[sources.len..]) |idx, *slot| {
+        const item = catalog[@intCast(idx)];
 
-        if (needed) try packages.append(allocator, .{ .specifier = item.specifier, .entry = item.module });
-    }
-}
-
-fn configured(packages: []const project.Package, item: data.Entry) bool {
-    for (packages) |pkg| {
-        if (std.mem.eql(u8, pkg.specifier, item.specifier) or std.mem.eql(u8, pkg.entry, item.specifier) or
-            std.mem.eql(u8, pkg.entry, item.module)) return true;
+        slot.* = .{ .path = item.path, .source = bundle[item.offset..][0..item.len] };
     }
 
-    return false;
+    return next;
 }
 
-fn references(source: []const u8, specifier: []const u8) bool {
-    var pos: usize = 0;
+fn appendPackages(allocator: std.mem.Allocator, existing: []const project.Package, indices: []const u64) std.mem.Allocator.Error![]const project.Package {
+    if (indices.len == 0) return existing;
 
-    while (std.mem.indexOfPos(u8, source, pos, specifier)) |start| {
-        pos = start + specifier.len;
+    const next = try allocator.alloc(project.Package, existing.len + indices.len);
 
-        if (start == 0 or pos == source.len) continue;
+    @memcpy(next[0..existing.len], existing);
 
-        const quote = source[start - 1];
+    for (indices, next[existing.len..]) |idx, *slot| {
+        const item = catalog[@intCast(idx)];
 
-        if ((quote == '"' or quote == '\'') and source[pos] == quote) return true;
+        slot.* = .{ .specifier = item.specifier, .entry = item.module };
     }
 
-    return false;
-}
-
-fn hasSource(sources: []const project.Source, path: []const u8) bool {
-    for (sources) |item| if (std.mem.eql(u8, item.path, path)) return true;
-
-    return false;
-}
-
-fn hasPackage(packages: []const project.Package, specifier: []const u8) bool {
-    for (packages) |pkg| if (std.mem.eql(u8, pkg.specifier, specifier)) return true;
-
-    return false;
-}
-
-fn hasText(items: []const []const u8, value: []const u8) bool {
-    for (items) |item| {
-        if (std.mem.eql(u8, item, value)) return true;
-    }
-
-    return false;
-}
-
-fn hasScopeRoot(scopes: []const project.PackageScope, root: []const u8) bool {
-    for (scopes) |scope| {
-        if (std.mem.eql(u8, scope.root, root)) return true;
-    }
-
-    return false;
-}
-
-fn appendMissingPackages(allocator: std.mem.Allocator, existing: []const project.Package, extra: []const project.Package) std.mem.Allocator.Error![]const project.Package {
-    var added: std.ArrayList(project.Package) = .empty;
-
-    for (extra) |pkg| {
-        if (!hasPackage(existing, pkg.specifier)) {
-            try added.append(allocator, pkg);
-        }
-    }
-
-    if (added.items.len == 0) return existing;
-
-    return std.mem.concat(allocator, project.Package, &.{ existing, added.items });
+    return next;
 }

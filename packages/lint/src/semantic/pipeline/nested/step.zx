@@ -1,6 +1,8 @@
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import isEffectfulCallee from "../is_effectful_callee"
+import isPipelineSymbol from "../is_pipeline_symbol"
 import validSpan from "../valid_span"
 
 import type { Input as Source, StepInfo } from "../model"
@@ -134,7 +136,7 @@ function callArgs(req: Source, row: u64): u64[] {
 
     const callee: u64 = req.expr_extra[lhs]
 
-    if (callee >= req.callee_has_effect.length || req.callee_has_effect[callee]) {
+    if (isEffectfulCallee({ req, callee })) {
         return []
     }
 
@@ -231,5 +233,5 @@ function isSimplePureArg(req: Source, raw_row: u64): bool {
 function isNormalRef(req: Source, row: u64): bool {
     const sym: u64 = req.expr_lhs[row]
 
-    return sym >= req.symbol_is_pipeline.length || !req.symbol_is_pipeline[sym]
+    return sym >= req.symbol_names.length || !isPipelineSymbol({ req, sym })
 }

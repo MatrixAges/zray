@@ -1,0 +1,34 @@
+import { ascii_open_brace } from "core/ascii/const"
+
+import { Status } from "./model"
+import skipWhitespace from "./skip_whitespace"
+
+import type { Cursor as Output } from "./model"
+
+export type Input = string
+
+export default function (in: Input): Output {
+    const pos = skipWhitespace([
+        in,
+        0
+    ])
+
+    if (pos >= in.length) {
+        return {
+            status: Status.UnexpectedEndOfInput,
+            pos
+        }
+    }
+
+    if (in[pos] != ascii_open_brace) {
+        return {
+            status: Status.UnexpectedToken,
+            pos
+        }
+    }
+
+    return {
+        status: Status.Valid,
+        pos: pos + 1
+    }
+}

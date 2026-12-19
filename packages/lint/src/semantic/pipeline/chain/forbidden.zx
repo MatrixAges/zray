@@ -1,5 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import isEffectfulCallee from "../is_effectful_callee"
 import validSpan from "../valid_span"
 
 import type { Input as Source } from "../model"
@@ -74,5 +75,5 @@ function callHasEffect(req: Source, row: u64): bool {
 
     const callee: u64 = req.expr_extra[lhs]
 
-    return callee >= req.callee_has_effect.length || req.callee_has_effect[callee]
+    return isEffectfulCallee({ req, callee })
 }

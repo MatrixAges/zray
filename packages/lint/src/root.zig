@@ -1,19 +1,30 @@
 const std = @import("std");
 const zx = @import("zx");
 pub const source = @import("source.zig");
+const format_config_json_op = zx.facade.Operation(@import("lint_cli_facade"), "FormatConfigJson", "format_config_json");
 
 pub const configuration = struct {
     pub const json = struct {
         pub fn format(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
-            const parsed = try std.json.parseFromSlice(std.json.Value, allocator, text, .{ .allocate = .alloc_always, .parse_numbers = false });
+            var arena = std.heap.ArenaAllocator.init(allocator);
 
-            defer parsed.deinit();
+            defer arena.deinit();
 
-            const formatted = try std.json.Stringify.valueAlloc(allocator, parsed.value, .{ .whitespace = .indent_4 });
+            const res = format_config_json_op.executeCanonical(arena.allocator(), .{
+                .source = text,
+            }) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => unreachable,
+            };
 
-            defer allocator.free(formatted);
+            switch (res.status) {
+                .Ok => {},
+                .DuplicateField => return error.DuplicateField,
+                .UnexpectedEndOfInput => return error.UnexpectedEndOfInput,
+                .SyntaxError => return error.SyntaxError,
+            }
 
-            return std.fmt.allocPrint(allocator, "{s}\n", .{formatted});
+            return allocator.dupe(u8, res.output);
         }
     };
 };

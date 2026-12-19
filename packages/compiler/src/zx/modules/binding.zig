@@ -11,21 +11,6 @@ pub const Target = enum { source, compiled, native };
 
 pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype, imported: owner.Imported, target: Target, signature: bool, exported: bool) zx.Error!void {
     const allocator = project.allocator;
-
-    if (imported.generator_module) |gen_idx| {
-        if (item.exported and (item.kind == .function or reexportsDefault(item))) {
-            return project.reporter.fail(.module, item.span, "re-exporting a generator function is not supported");
-        }
-
-        if (item.kind == .function) {
-            if (item.wildcard) return project.reporter.fail(.module, item.span, "namespace import of a generator module is not supported");
-            if (item.nameCount() != 1) return project.reporter.fail(.module, item.span, "default generator import requires one binding");
-            if (!signature) try active.generator_imports.append(allocator, .{ .name = try allocator.dupe(u8, item.nameAt(0).text), .module_idx = gen_idx });
-
-            return;
-        }
-    }
-
     const temporary = project.bindingAllocator();
     const Input = Delivery.ValueInput;
     const Reexports = @typeInfo(@FieldType(Input, "reexports")).optional.child;
@@ -60,6 +45,19 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         .kinds = kinds,
     } else null;
 
+    const type_view = project.types.view();
+    const type_labels = memory.borrowTextSlice(type_view.labels);
+    const ExistingImports = @typeInfo(@FieldType(Input, "existing_imports")).optional.child;
+    const want_existing = !signature and !exported and item.kind == .function and !item.wildcard;
+    const existing_ids = if (want_existing) memory.borrowOptionalU32Column("id", active.imports.items) else undefined;
+    const existing_names = if (want_existing) memory.borrowTextColumn("name", active.imports.items) else undefined;
+
+    const existing_imports: ?ExistingImports = if (want_existing) .{
+        .ids = zx.columns.pointer(@FieldType(ExistingImports, "ids"), &existing_ids),
+        .names = zx.columns.pointer(@FieldType(ExistingImports, "names"), &existing_names),
+        .count = active.imports.items.len,
+    } else null;
+
     const input: Input = .{
         .target = switch (target) {
             .source => .Source,
@@ -76,7 +74,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         .start = item.span.start,
         .end = item.span.end,
         .names = names.view,
-        .type_kinds = project.types.view().kinds,
+        .type_kinds = type_view.kinds,
         .exports = zx.columns.pointer(@FieldType(Input, "exports"), &exports),
         .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constants),
         .member_names = zx.columns.pointer(@FieldType(Input, "member_names"), &member_names),
@@ -84,6 +82,9 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         .signature_names = if (signatures.len == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Input, "signature_names")).optional.child, &signature_names),
         .members = if (signature) null else member_view,
         .reexports = reexports,
+        .generator_module = if (imported.generator_module) |gen_idx| gen_idx else null,
+        .type_labels = zx.columns.pointer(@FieldType(Input, "type_labels"), &type_labels),
+        .existing_imports = existing_imports,
     };
 
     const result = Delivery.executeCanonical(temporary, input) catch |err| {
@@ -100,6 +101,12 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         .{ .start = @intCast(result.start), .end = @intCast(result.end) },
         try allocator.dupe(u8, result.message),
     );
+
+    if (result.generator_import) |gen_imp| {
+        if (!signature) try active.generator_imports.append(allocator, .{ .name = try allocator.dupe(u8, gen_imp.name), .module_idx = @intCast(gen_imp.module_idx) });
+
+        return;
+    }
 
     const aliases = if (exported) &active.export_aliases else &active.aliases;
 
@@ -139,10 +146,6 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
                 .intrinsic = if (row.intrinsic) |operation| @fromBackingInt(operation) else null,
             });
         }
-
-        if (!exported and item.kind == .function and !item.wildcard and namespace == null) {
-            if (result.functions[0].output_type) |out| try Cursor.importMethods(allocator, imports, project.types.view(), @fromBackingInt(out), imported.members);
-        }
     }
 
     if (signature and exported and result.reexports.len != 0) {
@@ -177,27 +180,6 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
             }
         }
     }
-}
-
-fn reexportsDefault(item: anytype) bool {
-    if (!item.exported) return false;
-
-    if (comptime @hasField(@TypeOf(item.header), "storage")) {
-        for (0..item.nameCount()) |k| {
-            if (std.mem.eql(u8, item.header.importSourceAt(item.index, k).text, "default")) return true;
-        }
-
-        return false;
-    }
-
-    const declaration = item.header.program.imports[item.index];
-    const originals = if (declaration.source_names.len == 0) declaration.names else declaration.source_names;
-
-    for (originals) |orig| {
-        if (std.mem.eql(u8, orig.text, "default")) return true;
-    }
-
-    return false;
 }
 
 pub const Cursor = struct {

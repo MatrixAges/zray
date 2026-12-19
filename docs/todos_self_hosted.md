@@ -224,11 +224,11 @@ flowchart TD
 - [ ] **SH-Phase 1 完成**
     - [ ] **`SH-1`（并行组：3 轨完全并行，前置：Stage 0 `[x]` / 建议在 `SH-0` 后）**
         - 执行条件：3 个包相互独立且体量小（共 ~2,500L Zig）。
-        - [ ] **轨道 `SH1-A`：`packages/pkgs` 业务 `.zig` 清零（OWNS: `packages/pkgs`）**
-            - [ ] 将 `pkgs/src/root.zig`（194L）与 `pkgs/src/workspace.zig`（49L）中的包清单校验与依赖图调度端到端吸收至 `pkgs/src/*.rx/*.zx`，保留极薄导出入口
-        - [ ] **轨道 `SH1-B`：`packages/lint` 业务 `.zig` 清零（OWNS: `packages/lint`）**
-            - [ ] 将 `lint/src/root.zig`（29L）与 `lint/src/source.zig`（89L）中余留规则/格式化适配器迁入 `lint/src/` 纯 RX/ZX
-            - [ ] 物理删除 `lint/src/` 下余留业务 `.zig`（或仅留 ≤40 行标准输入输出导出入口），跑通 `zxc lint` 全仓回归
+        - [x] **轨道 `SH1-A`：`packages/pkgs` 业务自举完成（OWNS: `packages/pkgs`；仅余薄 FFI 宿主 `pkgs/src/root.zig` 193L 至 `SH-5`/`SH-6`）**
+            - [x] 将包清单校验、依赖图调度与 RFC 8259 JSON/索引/锁表解析全部吸收至 `pkgs/src/*.rx/*.zx`（`workspace.zig` 已移除），`std.json` 清零，仅保留薄 FFI/列借用导出入口 `pkgs/src/root.zig`（193L）
+        - [x] **轨道 `SH1-B`：`packages/lint` 业务自举完成（OWNS: `packages/lint`；仅余薄 FFI 宿主 `lint/src/{root.zig 40L, source.zig 301L}` 至 `SH-5`/`SH-6`）**
+            - [x] 将配置 JSON 格式化与全部语义判定/格式化适配器迁入 `lint/src/` 纯 RX/ZX，`std.json` 清零，移除未使用 `dsl` 依赖
+            - [x] `lint/src/{root.zig 40L, source.zig 301L}` 仅余列借用/arena 薄宿主桥接，已跑通 `zxc lint` 全仓回归
         - [ ] **轨道 `SH1-C`：`packages/dsl` 残留旧解析器退役与 XML 语法适配器自举（OWNS: `packages/dsl`, `packages/compiler/src/{rx/syntax_adapter,zx/frontend/format_xml*}`）**
             - [ ] 合并消除 `compiler/src/rx/syntax_adapter/root.zig`（334L）重复 XML 适配胶水，与 `SH4-A` 衔接并验证通过
 

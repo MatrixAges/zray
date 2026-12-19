@@ -1,0 +1,267 @@
+import decodeString from "./decode_string"
+import { Expect, Status, ValueKind } from "./model"
+import parseLeaf from "./parse_leaf"
+
+import type { Document, Frame, Input, Node } from "./model"
+
+export type Output = Document
+
+export default function (in: Input): Output {
+    const source = in.source
+    const empty_nodes: Node[] = []
+    const empty_strings: u8[][] = []
+    const empty_frames: Frame[] = []
+    const empty_keys: Set<string> = Set.empty()
+    const no_key: u64? = null
+
+    const state = loop({
+        pos: 0,
+        status: Status.Ok,
+        done: false,
+        root_done: false,
+        root: 0,
+        expect: Expect.Value,
+        cur_node: 0,
+        cur_is_object: false,
+        cur_keys: empty_keys,
+        pending_key: no_key,
+        frames: empty_frames,
+        nodes: empty_nodes,
+        strings: empty_strings
+    }, {
+        while: s => s.status == Status.Ok && !s.done,
+        next: s => {
+            s.pos = skipWs(source, s.pos)
+
+            if (s.root_done) {
+                if (s.pos < source.length) {
+                    s.status = Status.SyntaxError
+                } else {
+                    s.done = true
+                }
+            } else if (s.pos >= source.length) {
+                s.status = Status.UnexpectedEndOfInput
+            } else {
+                const ch = source[s.pos]
+
+                if (s.expect == Expect.KeyOrClose && ch == '}') {
+                    s.pos += 1
+                    const popped = popFrame(s.frames)
+
+                    s.frames = popped.frames
+                    s.root_done = popped.at_root
+                    s.cur_node = popped.node_idx
+                    s.cur_is_object = popped.is_object
+                    s.cur_keys = popped.keys
+                    s.expect = Expect.CommaOrClose
+                } else if (s.expect == Expect.KeyOrClose || s.expect == Expect.Key) {
+                    if (ch != '"') {
+                        s.status = Status.SyntaxError
+                    } else {
+                        const decoded = decodeString({ source, start: s.pos })
+
+                        if (decoded.status != Status.Ok) {
+                            s.status = decoded.status
+                        } else {
+                            if (s.cur_keys.has(decoded.text)) {
+                                s.status = Status.DuplicateField
+                            } else {
+                                s.cur_keys = s.cur_keys.add(decoded.text).value
+                                s.pending_key = s.strings.length
+                                s.strings = s.strings.push(decoded.bytes).value
+                                s.pos = decoded.next
+                                s.expect = Expect.Colon
+                            }
+                        }
+                    }
+                } else if (s.expect == Expect.Colon) {
+                    if (ch == ':') {
+                        s.pos += 1
+                        s.expect = Expect.Value
+                    } else {
+                        s.status = Status.SyntaxError
+                    }
+                } else if (s.expect == Expect.CommaOrClose) {
+                    const close_char: u8 = s.cur_is_object ? '}' : ']'
+
+                    if (ch == ',') {
+                        s.pos += 1
+                        s.expect = s.cur_is_object ? Expect.Key : Expect.Value
+                    } else if (ch == close_char) {
+                        s.pos += 1
+                        const popped = popFrame(s.frames)
+
+                        s.frames = popped.frames
+                        s.root_done = popped.at_root
+                        s.cur_node = popped.node_idx
+                        s.cur_is_object = popped.is_object
+                        s.cur_keys = popped.keys
+                        s.expect = Expect.CommaOrClose
+                    } else {
+                        s.status = Status.SyntaxError
+                    }
+                } else if (s.expect == Expect.ValueOrClose && ch == ']') {
+                    s.pos += 1
+                    const popped = popFrame(s.frames)
+
+                    s.frames = popped.frames
+                    s.root_done = popped.at_root
+                    s.cur_node = popped.node_idx
+                    s.cur_is_object = popped.is_object
+                    s.cur_keys = popped.keys
+                    s.expect = Expect.CommaOrClose
+                } else if (ch == '{' || ch == '[') {
+                    const is_obj = ch == '{'
+                    const idx = s.nodes.length
+                    const in_container = s.frames.isNotEmpty || s.nodes.isNotEmpty
+
+                    s.nodes = s.nodes.push({
+                        kind: is_obj ? ValueKind.Object : ValueKind.Array,
+                        start: 0,
+                        end: 0,
+                        key: s.pending_key,
+                        first_child: null,
+                        last_child: null,
+                        next_sibling: null
+                    }).value
+
+                    s.pending_key = null
+
+                    if (in_container) {
+                        s.nodes = attachChild(s.nodes, s.cur_node, idx)
+                        s.frames = s.frames.push({
+                            node_idx: s.cur_node,
+                            is_object: s.cur_is_object,
+                            keys: s.cur_keys
+                        }).value
+                    } else {
+                        s.root = idx
+                    }
+
+                    s.cur_node = idx
+                    s.cur_is_object = is_obj
+                    s.cur_keys = empty_keys
+                    s.expect = is_obj ? Expect.KeyOrClose : Expect.ValueOrClose
+                    s.pos += 1
+                } else {
+                    const leaf = parseLeaf({ source, pos: s.pos })
+
+                    if (leaf.status != Status.Ok) {
+                        s.status = leaf.status
+                    } else {
+                        const idx = s.nodes.length
+                        const in_container = s.frames.isNotEmpty || s.nodes.isNotEmpty
+
+                        const str_idx = match leaf.kind {
+                            ValueKind.String => s.strings.length,
+                            _ => leaf.start
+                        }
+
+                        if (leaf.kind == ValueKind.String) {
+                            s.strings = s.strings.push(leaf.str).value
+                        }
+
+                        s.nodes = s.nodes.push({
+                            kind: leaf.kind,
+                            start: str_idx,
+                            end: leaf.end,
+                            key: s.pending_key,
+                            first_child: null,
+                            last_child: null,
+                            next_sibling: null
+                        }).value
+
+                        s.pending_key = null
+                        s.pos = leaf.next
+
+                        if (in_container) {
+                            s.nodes = attachChild(s.nodes, s.cur_node, idx)
+                            s.expect = Expect.CommaOrClose
+                        } else {
+                            s.root = idx
+                            s.root_done = true
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    return {
+        status: state.status,
+        root: state.root,
+        nodes: state.nodes,
+        strings: state.strings
+    }
+}
+
+function skipWs(source: u8[], start: u64): u64 {
+    return loop(start, {
+        while: pos => pos < source.length && isWs(source[pos]),
+        next: pos => {
+            pos += 1
+        }
+    })
+}
+
+function isWs(b: u8): bool {
+    return match b {
+        32 => true,
+        9 => true,
+        10 => true,
+        13 => true,
+        _ => false
+    }
+}
+
+function popFrame(frames: Frame[]): {
+    at_root: bool,
+    frames: Frame[],
+    node_idx: u64,
+    is_object: bool,
+    keys: Set<string>
+} {
+    if (frames.isEmpty) {
+        return {
+            at_root: true,
+            frames,
+            node_idx: 0,
+            is_object: false,
+            keys: Set.empty()
+        }
+    }
+
+    const parent = frames[frames.length - 1]
+    const rest = frames.pop().value
+
+    return {
+        at_root: false,
+        frames: rest,
+        node_idx: parent.node_idx,
+        is_object: parent.is_object,
+        keys: parent.keys
+    }
+}
+
+function attachChild(nodes: Node[], parent_idx: u64, child_idx: u64): Node[] {
+    const parent = nodes[parent_idx]
+
+    if (parent.last_child.isNull) {
+        return nodes.with(parent_idx, {
+            ...parent,
+            first_child: child_idx,
+            last_child: child_idx
+        })
+    }
+
+    const prev_last: u64 = parent.last_child
+    const prev_node = nodes[prev_last]
+
+    return nodes.with(prev_last, {
+        ...prev_node,
+        next_sibling: child_idx
+    }).with(parent_idx, {
+        ...parent,
+        last_child: child_idx
+    })
+}

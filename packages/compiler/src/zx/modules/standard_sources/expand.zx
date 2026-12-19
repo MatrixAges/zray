@@ -1,0 +1,185 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import hasText from "./has_text"
+import references from "./references"
+
+import type { Catalog, Expanded, Sources } from "./model"
+
+export type Input = {
+    catalog: Catalog,
+    sources: Sources,
+    initial_indices: u64[],
+    bundle: u8[]
+}
+
+export type Output = Expanded
+
+export default function (in: Input): Output {
+    const { catalog, sources, initial_indices, bundle } = in
+
+    const empty_u64: u64[] = []
+    const empty_str: string[] = []
+
+    const initial_specs = loop({
+        row: 0,
+        specs: empty_str
+    }, {
+        while: state => state.row < initial_indices.length,
+        next: state => {
+            const spec = memory.readTextColumn(
+                catalog.specifiers,
+                initial_indices[state.row],
+                false
+            ).orEmpty
+
+            state.specs = state.specs.push(spec).value
+            state.row += 1
+        },
+        return: state => state.specs
+    })
+
+    return loop({
+        pos: 0,
+        pkg_indices: copy(initial_indices),
+        pkg_specs: initial_specs,
+        extra_source_indices: empty_u64,
+        std_roots: empty_str
+    }, {
+        while: state => state.pos < state.pkg_indices.length,
+        next: state => {
+            const target_spec = state.pkg_specs[state.pos]
+            const iter_added: u64[] = []
+
+            const collected = loop({
+                row: 0,
+                extra_source_indices: state.extra_source_indices,
+                std_roots: state.std_roots,
+                iter_added
+            }, {
+                while: inner => inner.row < catalog.count,
+                next: inner => {
+                    const spec = memory.readTextColumn(
+                        catalog.specifiers,
+                        inner.row,
+                        false
+                    ).orEmpty
+
+                    if (spec == target_spec) {
+                        const impl_path = memory.readTextColumn(
+                            catalog.implementation_paths,
+                            inner.row,
+                            false
+                        ).orEmpty
+
+                        if (!inner.std_roots.includes(impl_path)) {
+                            inner.std_roots = inner.std_roots.push(impl_path).value
+                        }
+
+                        const item_path = memory.readTextColumn(
+                            catalog.paths,
+                            inner.row,
+                            false
+                        ).orEmpty
+
+                        if (!hasText({
+                            column: sources.paths,
+                            count: sources.count,
+                            value: item_path
+                        })) {
+                            inner.extra_source_indices =
+                                inner.extra_source_indices.push(inner.row).value
+                            inner.iter_added = inner.iter_added.push(inner.row).value
+                        }
+                    }
+
+                    inner.row += 1
+                }
+            })
+
+            state.extra_source_indices = collected.extra_source_indices
+            state.std_roots = collected.std_roots
+
+            if (collected.iter_added.isNotEmpty) {
+                const updated = discoverTransitive({
+                    catalog,
+                    bundle,
+                    added_indices: collected.iter_added,
+                    pkg_indices: state.pkg_indices,
+                    pkg_specs: state.pkg_specs
+                })
+
+                state.pkg_indices = updated.pkg_indices
+                state.pkg_specs = updated.pkg_specs
+            }
+
+            state.pos += 1
+        },
+        return: state => ({
+            all_pkg_indices: state.pkg_indices,
+            extra_source_indices: state.extra_source_indices,
+            std_roots: state.std_roots
+        })
+    })
+}
+
+function discoverTransitive(req: {
+    catalog: Catalog,
+    bundle: u8[],
+    added_indices: u64[],
+    pkg_indices: u64[],
+    pkg_specs: string[]
+}): { pkg_indices: u64[], pkg_specs: string[] } {
+    const { catalog, bundle, added_indices, pkg_indices, pkg_specs } = req
+
+    return loop({
+        row: 0,
+        pkg_indices,
+        pkg_specs,
+        prev_spec: ""
+    }, {
+        while: state => state.row < catalog.count,
+        next: state => {
+            const idx = state.row
+            const spec = memory.readTextColumn(catalog.specifiers, idx, false).orEmpty
+            const same_prev = idx.isPositive && state.prev_spec == spec
+
+            if (!same_prev && !state.pkg_specs.includes(spec)) {
+                const hit = loop({
+                    k: 0,
+                    matched: false
+                }, {
+                    while: inner => !inner.matched && inner.k < added_indices.length,
+                    next: inner => {
+                        const item_idx = added_indices[inner.k]
+                        const offset = memory.readColumnIndex(catalog.offsets, item_idx)
+                        const len = memory.readColumnIndex(catalog.lens, item_idx)
+                        const slice = bytes.slice(bundle, offset, offset + len)
+
+                        if (references({
+                            source: slice,
+                            specifier: spec
+                        })) {
+                            inner.matched = true
+                        }
+
+                        inner.k += 1
+                    },
+                    return: inner => inner.matched
+                })
+
+                if (hit) {
+                    state.pkg_indices = state.pkg_indices.push(idx).value
+                    state.pkg_specs = state.pkg_specs.push(spec).value
+                }
+            }
+
+            state.prev_spec = spec
+            state.row += 1
+        },
+        return: state => ({
+            pkg_indices: state.pkg_indices,
+            pkg_specs: state.pkg_specs
+        })
+    })
+}

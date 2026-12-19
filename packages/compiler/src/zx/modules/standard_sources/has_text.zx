@@ -1,0 +1,30 @@
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+
+export type Input = {
+    column: TextColumn,
+    count: u64,
+    value: string
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { column, count, value } = in
+
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < count,
+        next: state => {
+            if ((memory.readTextColumn(column, state.row, false).orEmpty) == value) {
+                state.found = true
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}

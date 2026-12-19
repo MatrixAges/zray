@@ -1,3 +1,7 @@
+import type {
+    Input as FormatConfigJsonInput,
+    Output as FormatConfigJsonOutput
+} from "../configuration/json/model"
 import type { Request as LintBarrelInput } from "../imports/barrel/model"
 import type {
     Input as LintPolicyInput,
@@ -26,6 +30,7 @@ export enum Op {
     LintRedundantWiden,
     LintBarrel,
     LintPolicy,
+    FormatConfigJson,
 }
 
 export type Request = {
@@ -37,6 +42,7 @@ export type Request = {
     lint_redundant_widen?: LintRedundantWidenInput,
     lint_barrel?: LintBarrelInput,
     lint_policy?: LintPolicyInput,
+    format_config_json?: FormatConfigJsonInput,
 }
 
 export type Response = {
@@ -59,4 +65,5 @@ export type Response = {
         items: ShortcutIssue[]
     },
     lint_policy?: LintPolicyOutput,
+    format_config_json?: FormatConfigJsonOutput,
 }

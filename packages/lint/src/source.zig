@@ -162,29 +162,14 @@ pub fn collectIndexedExpressionShortcuts(allocator: std.mem.Allocator, text: []c
     return collectShortcutsView(allocator, text, {}, {}, expression);
 }
 
-fn isNarrowCallee(functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fn_index: usize) bool {
-    const ext = functions.externals[fn_index] orelse return false;
-    const mod = functions.external.modules[ext];
-
-    if (mod >= native_modules.specifiers.len or !std.mem.eql(u8, native_modules.specifiers[mod], "std:integer")) return false;
-
-    const members = functions.external.members[ext];
-
-    return members.len > 0 and std.mem.eql(u8, members[members.len - 1], "narrow");
-}
-
 pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable) std.mem.Allocator.Error![]ShortcutWarning {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const tmp = arena.allocator();
-    const narrow_callees = try tmp.alloc(bool, functions.count());
-
-    for (0..functions.count()) |i| narrow_callees[i] = isNarrowCallee(functions, native_modules, i);
-
     const Req = semantic_shortcuts_op.ValueInput;
-    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_case_values = control.case_values, .type_kinds = types.kinds, .type_second = types.second, .narrow_callees = narrow_callees };
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_case_values = control.case_values, .type_kinds = types.kinds, .type_second = types.second, .fn_externals = functions.externals, .ext_modules = functions.external.modules, .ext_members = functions.external.members, .native_specifiers = native_modules.specifiers };
 
     const res = semantic_shortcuts_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -194,38 +179,14 @@ pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8
     return dupeWarnings(allocator, res.items);
 }
 
-fn classifyWidenCallee(functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fn_index: usize) u8 {
-    const ext = functions.externals[fn_index] orelse return 0;
-    const mod = functions.external.modules[ext];
-
-    if (mod >= native_modules.specifiers.len or !std.mem.eql(u8, native_modules.specifiers[mod], "std:integer")) return 0;
-
-    const members = functions.external.members[ext];
-
-    if (members.len == 0) return 0;
-
-    const name = members[members.len - 1];
-
-    if (std.mem.eql(u8, name, "widen")) return 1;
-    if (std.mem.eql(u8, name, "widenShort")) return 2;
-    if (std.mem.eql(u8, name, "widenByte")) return 3;
-    if (std.mem.eql(u8, name, "widenSigned")) return 4;
-
-    return 0;
-}
-
 pub fn collectRedundantWidens(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable) std.mem.Allocator.Error![]ShortcutWarning {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const tmp = arena.allocator();
-    const widen_callees = try tmp.alloc(u8, functions.count());
-
-    for (0..functions.count()) |i| widen_callees[i] = classifyWidenCallee(functions, native_modules, i);
-
     const Req = redundant_widen_op.ValueInput;
-    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_results = control.results, .control_setter_values = control.setter_values, .control_case_values = control.case_values, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .symbol_span_end = symbols.span_end, .widen_callees = widen_callees };
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_results = control.results, .control_setter_values = control.setter_values, .control_case_values = control.case_values, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .symbol_span_end = symbols.span_end, .fn_externals = functions.externals, .ext_modules = functions.external.modules, .ext_members = functions.external.members, .native_specifiers = native_modules.specifiers };
 
     const res = redundant_widen_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -235,33 +196,14 @@ pub fn collectRedundantWidens(allocator: std.mem.Allocator, source: []const u8, 
     return dupeWarnings(allocator, res.items);
 }
 
-fn isEffectfulCallee(functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fn_index: usize) bool {
-    if (functions.stores[fn_index].count() > 0) return true;
-
-    const ext = functions.externals[fn_index] orelse return false;
-    const mod = functions.external.modules[ext];
-
-    if (functions.external.io[ext] or functions.external.process[ext]) return true;
-
-    return mod >= native_modules.specifiers.len or !std.mem.startsWith(u8, native_modules.specifiers[mod], "std:");
-}
-
 pub fn collectPipelineHints(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable) std.mem.Allocator.Error![]ShortcutWarning {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const tmp = arena.allocator();
-    const pipe_syms = try tmp.alloc(bool, symbols.count());
-
-    for (symbols.names, 0..) |name, i| pipe_syms[i] = std.mem.eql(u8, name, "$pipeline_input");
-
-    const eff_callees = try tmp.alloc(bool, functions.count());
-
-    for (0..functions.count()) |i| eff_callees[i] = isEffectfulCallee(functions, native_modules, i);
-
     const Req = pipeline_op.ValueInput;
-    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_block_first = control.block_first, .control_block_count = control.block_count, .control_statement_kinds = zx.columns.view(@FieldType(Req, "control_statement_kinds"), control.statement_kinds), .control_statement_payloads = control.statement_payloads, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .control_results = control.results, .symbol_types = symbols.types, .symbol_span_start = symbols.span_start, .symbol_span_end = symbols.span_end, .symbol_is_pipeline = pipe_syms, .callee_has_effect = eff_callees };
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_block_first = control.block_first, .control_block_count = control.block_count, .control_statement_kinds = zx.columns.view(@FieldType(Req, "control_statement_kinds"), control.statement_kinds), .control_statement_payloads = control.statement_payloads, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .control_results = control.results, .symbol_types = symbols.types, .symbol_span_start = symbols.span_start, .symbol_span_end = symbols.span_end, .symbol_names = symbols.names, .fn_stores = zx.columns.slice(@FieldType(Req, "fn_stores"), functions.stores), .fn_externals = functions.externals, .ext_modules = functions.external.modules, .ext_io = functions.external.io, .ext_process = functions.external.process, .native_specifiers = native_modules.specifiers };
 
     const res = pipeline_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

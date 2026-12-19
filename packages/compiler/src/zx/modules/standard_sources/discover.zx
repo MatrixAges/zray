@@ -1,0 +1,144 @@
+import memory from "memory"
+
+import references from "./references"
+
+import type { Catalog, Packages, Scopes, Sources } from "./model"
+
+export type Input = {
+    catalog: Catalog,
+    sources: Sources,
+    packages: Packages,
+    scopes: Scopes
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const { catalog, sources, packages, scopes } = in
+
+    const empty: u64[] = []
+    const empty_specs: string[] = []
+
+    return loop({
+        index: 0,
+        discovered: empty,
+        discovered_specs: empty_specs,
+        prev_spec: ""
+    }, {
+        while: state => state.index < catalog.count,
+        next: state => {
+            const idx = state.index
+            const spec = memory.readTextColumn(catalog.specifiers, idx, false).orEmpty
+            const same_prev = idx.isPositive && state.prev_spec == spec
+
+            if (!same_prev && !state.discovered_specs.includes(spec)) {
+                const mod = memory.readTextColumn(catalog.modules, idx, false).orEmpty
+                const by_source = referencedInSources(sources, spec)
+                const needed =
+                    by_source ||
+                    configuredPackages(packages, spec, mod) ||
+                    configuredScopes(scopes, spec, mod)
+
+                if (needed) {
+                    state.discovered = state.discovered.push(idx).value
+                    state.discovered_specs = state.discovered_specs.push(spec).value
+                }
+            }
+
+            state.prev_spec = spec
+            state.index += 1
+        },
+        return: state => state.discovered
+    })
+}
+
+function referencedInSources(sources: Sources, specifier: string): bool {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < sources.count,
+        next: state => {
+            const content =
+                memory.readTextColumn(sources.contents, state.row, false).orEmpty
+
+            if (references({
+                source: content.bytes,
+                specifier
+            })) {
+                state.found = true
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}
+
+function configuredPackages(packages: Packages, spec: string, mod: string): bool {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < packages.count,
+        next: state => {
+            const pkg_spec =
+                memory.readTextColumn(packages.specifiers, state.row, false).orEmpty
+            const pkg_entry =
+                memory.readTextColumn(packages.entries, state.row, false).orEmpty
+
+            const matches = pkg_spec == spec || pkg_entry == spec || pkg_entry == mod
+
+            if (matches) {
+                state.found = true
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}
+
+function configuredScopes(scopes: Scopes, spec: string, mod: string): bool {
+    return loop({
+        scope: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.scope < scopes.count,
+        next: state => {
+            const count = memory.listLength(scopes.pkg_specifiers, state.scope)
+
+            state.found = loop({
+                pkg: 0,
+                matched: false
+            }, {
+                while: inner => !inner.matched && inner.pkg < count,
+                next: inner => {
+                    const pkg_spec = memory.readListText(
+                        scopes.pkg_specifiers,
+                        state.scope,
+                        inner.pkg
+                    )
+                    const pkg_entry = memory.readListText(
+                        scopes.pkg_entries,
+                        state.scope,
+                        inner.pkg
+                    )
+
+                    const matches =
+                        pkg_spec == spec || pkg_entry == spec || pkg_entry == mod
+
+                    if (matches) {
+                        inner.matched = true
+                    }
+
+                    inner.pkg += 1
+                },
+                return: inner => inner.matched
+            })
+
+            state.scope += 1
+        },
+        return: state => state.found
+    })
+}

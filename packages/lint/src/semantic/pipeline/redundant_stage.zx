@@ -2,6 +2,7 @@ import { ascii_space, ascii_tab } from "core/ascii/const"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import isPipelineSymbol from "./is_pipeline_symbol"
 import validSpan from "./valid_span"
 
 import type { Span } from "@/source"
@@ -49,7 +50,7 @@ function inspectScope(req: Input, row: u64): ShortcutIssue? {
 
     const sym: u64 = raw_sym
 
-    if (sym >= req.symbol_is_pipeline.length || !req.symbol_is_pipeline[sym]) {
+    if (!isPipelineSymbol({ req, sym })) {
         return null
     }
 

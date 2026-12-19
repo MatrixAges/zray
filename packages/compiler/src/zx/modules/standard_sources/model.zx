@@ -1,0 +1,55 @@
+import type { ListColumn, ReadColumn, TextColumn } from "memory"
+
+export type Catalog = {
+    specifiers: TextColumn,
+    paths: TextColumn,
+    modules: TextColumn,
+    implementation_paths: TextColumn,
+    offsets: ReadColumn,
+    lens: ReadColumn,
+    count: u64
+}
+
+export type Packages = {
+    specifiers: TextColumn,
+    entries: TextColumn,
+    count: u64
+}
+
+export type Scopes = {
+    roots: TextColumn,
+    pkg_specifiers: ListColumn,
+    pkg_entries: ListColumn,
+    count: u64
+}
+
+export type Sources = {
+    paths: TextColumn,
+    contents: TextColumn,
+    count: u64
+}
+
+export type Input = {
+    catalog: Catalog,
+    sources: Sources,
+    packages: Packages,
+    scopes: Scopes,
+    root_dir: string,
+    bundle?: u8[]
+}
+
+export type Expanded = {
+    all_pkg_indices: u64[],
+    extra_source_indices: u64[],
+    std_roots: string[]
+}
+
+export type Output = {
+    needed: bool,
+    extra_source_indices: u64[],
+    all_std_indices: u64[],
+    added_pkg_indices: u64[],
+    scope_added_counts: u64[],
+    scope_added_pkg_indices: u64[],
+    resolved_std_roots: string[]
+}

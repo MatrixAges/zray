@@ -131,7 +131,7 @@ function inspectCall(req: Input, row: u64, push_sites: PushSite[]): Span? {
     const callee: u64 = req.expr_extra[first]
     const arg: u64 = req.expr_extra[first + 1]
 
-    if (callee >= req.narrow_callees.length || !req.narrow_callees[callee]) {
+    if (!isNarrowCallee(req, callee)) {
         return null
     }
 
@@ -248,4 +248,36 @@ function validSpan(req: Input, index: u64): Span? {
     }
 
     return { start, end }
+}
+
+function isNarrowCallee(req: Input, fn_index: u64): bool {
+    if (fn_index >= req.fn_externals.length) {
+        return false
+    }
+
+    const ext_id = req.fn_externals[fn_index]
+
+    if (ext_id.isNull) {
+        return false
+    }
+
+    const ext: u64 = ext_id
+    const in_bounds = ext < req.ext_modules.length && ext < req.ext_members.length
+
+    if (!in_bounds) {
+        return false
+    }
+
+    const mod: u64 = req.ext_modules[ext]
+
+    const is_std_integer =
+        mod < req.native_specifiers.length && req.native_specifiers[mod] == "std:integer"
+
+    if (!is_std_integer) {
+        return false
+    }
+
+    const members = req.ext_members[ext]
+
+    return members.isNotEmpty && members[members.length - 1] == "narrow"
 }

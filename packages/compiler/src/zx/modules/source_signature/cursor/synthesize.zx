@@ -1,0 +1,222 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+import {
+    cursor_init_suffix,
+    cursor_state_prefix,
+    cursor_step_label,
+    scalar_void
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { update } from "@/zx/analysis/semantic/constructing"
+import { empty, prepare } from "@/zx/analysis/semantic/types/hash_index"
+
+import type { Types } from "@/zx/analysis/analyzer/types/state/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Candidate } from "@/zx/analysis/semantic/types"
+import type { TypeHashIndex } from "@/zx/analysis/semantic/types/hash_index"
+import type { CursorMember } from "../model"
+import type { Output, ResolvedArgs } from "./model"
+
+export type Input = {
+    file_name: string,
+    resolved: ResolvedArgs
+}
+
+export default function (in: Input): Output {
+    const { file_name, resolved } = in
+    const { count, args } = resolved
+
+    const arg0 = args[0]
+    const arg1 = args.length > 1 ? args[1] : scalar_void
+    const arg2 = args.length > 2 ? args[2] : scalar_void
+    const hex = encoding.encodeHex(file_name.bytes)
+    const label = strings.join("", [cursor_state_prefix, "$m_", hex])
+
+    const cursor_res = construct({
+        types: resolved.types,
+        candidate: taggedUnion(label, ["Done"], [scalar_void])
+    })
+
+    if (cursor_res.diagnostic.message.isNotEmpty) {
+        return failed(cursor_res.types, cursor_res.diagnostic)
+    }
+
+    const step_candidate: Candidate = match {
+        count == 1 => {
+            kind: Kind.Optional,
+            first: arg0,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: [],
+                types: []
+            },
+            names: []
+        },
+        _ => taggedUnion(cursor_step_label, ["Yielded", "Done"], [arg0, arg1])
+    }
+
+    const step_res = construct({
+        types: cursor_res.types,
+        candidate: step_candidate
+    })
+
+    if (step_res.diagnostic.message.isNotEmpty) {
+        return failed(step_res.types, step_res.diagnostic)
+    }
+
+    const output_res = construct({
+        types: step_res.types,
+        candidate: tuple([cursor_res.id, step_res.id])
+    })
+
+    if (output_res.diagnostic.message.isNotEmpty) {
+        return failed(output_res.types, output_res.diagnostic)
+    }
+
+    if (arg2 == scalar_void) {
+        return {
+            types: output_res.types,
+            output_type: cursor_res.id,
+            members: [{
+                name: "next",
+                input_type: cursor_res.id,
+                output_type: output_res.id
+            }],
+            diagnostic: {
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    const init_label = strings.join("", [label, cursor_init_suffix])
+
+    const init_res = construct({
+        types: output_res.types,
+        candidate: taggedUnion(init_label, ["Init"], [scalar_void])
+    })
+
+    if (init_res.diagnostic.message.isNotEmpty) {
+        return failed(init_res.types, init_res.diagnostic)
+    }
+
+    const next_in_res = construct({
+        types: init_res.types,
+        candidate: tuple([cursor_res.id, arg2])
+    })
+
+    if (next_in_res.diagnostic.message.isNotEmpty) {
+        return failed(next_in_res.types, next_in_res.diagnostic)
+    }
+
+    const members: CursorMember[] = [
+        {
+            name: "start",
+            input_type: init_res.id,
+            output_type: output_res.id
+        },
+        {
+            name: "next",
+            input_type: next_in_res.id,
+            output_type: output_res.id
+        }
+    ]
+
+    return {
+        types: next_in_res.types,
+        output_type: init_res.id,
+        members,
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        }
+    }
+}
+
+function construct(req: {
+    types: Types,
+    candidate: Candidate
+}): { types: Types, id: u32, diagnostic: Diagnostic } {
+    const { types, candidate } = req
+
+    const tables = {
+        base: types.context.base,
+        delta: types.delta
+    }
+
+    const delta_index: TypeHashIndex? = match {
+        types.delta_index.isNotNull || types.delta.kinds.length >= 64 => prepare([
+            types.delta,
+            types.delta_index ?? empty({})
+        ]),
+        _ => null
+    }
+
+    const result = update({
+        base_index: types.context.base_index,
+        delta_index,
+        tables,
+        candidate
+    })
+
+    return {
+        types: {
+            ...types,
+            delta: result.delta,
+            delta_index: result.delta_index
+        },
+        id: result.id,
+        diagnostic: {
+            code: result.diagnostic.code,
+            message: result.diagnostic.message,
+            start: 0,
+            end: 0
+        }
+    }
+}
+
+function taggedUnion(label: string, names: string[], types: u32[]): Candidate {
+    return {
+        kind: Kind.TaggedUnion,
+        first: 0,
+        second: 0,
+        label,
+        children: [],
+        fields: {
+            names,
+            types
+        },
+        names: []
+    }
+}
+
+function tuple(children: u32[]): Candidate {
+    return {
+        kind: Kind.Tuple,
+        first: 0,
+        second: 0,
+        label: "",
+        children,
+        fields: {
+            names: [],
+            types: []
+        },
+        names: []
+    }
+}
+
+function failed(types: Types, diagnostic: Diagnostic): Output {
+    return {
+        types,
+        output_type: 0,
+        members: [],
+        diagnostic
+    }
+}

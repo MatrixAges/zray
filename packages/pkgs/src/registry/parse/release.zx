@@ -1,0 +1,154 @@
+import { ascii_close_brace, ascii_open_brace } from "core/ascii/const"
+
+import {
+    beginContainer,
+    nextDelimiter,
+    nextKey,
+    readString,
+    Status
+} from "../../json"
+
+import type { CursorInput as Input, ReleaseValue as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const opened = beginContainer({
+        source,
+        pos: in.pos,
+        open: ascii_open_brace,
+        close: ascii_close_brace
+    })
+
+    if (opened.status != Status.Valid) {
+        return empty(opened.status, opened.pos)
+    }
+
+    if (opened.done) {
+        return empty(Status.MissingField, opened.pos)
+    }
+
+    return loop({
+        pos: opened.pos,
+        done: false,
+        status: Status.Valid,
+        has_version: false,
+        has_archive: false,
+        has_sha256: false,
+        version: "",
+        archive: "",
+        sha256: ""
+    }, {
+        while: s => s.status == Status.Valid && !s.done,
+        next: s => {
+            const key = nextKey([
+                source,
+                s.pos
+            ])
+
+            if (key.status != Status.Valid) {
+                s.status = key.status
+                s.pos = key.pos
+            } else {
+                if (key.key == "version") {
+                    const field = readField(source, key.pos, s.has_version)
+                    s.status = field.status
+                    s.pos = field.pos
+
+                    if (field.status == Status.Valid) {
+                        s.has_version = true
+                        s.version = field.value
+                    }
+                } else if (key.key == "archive") {
+                    const field = readField(source, key.pos, s.has_archive)
+                    s.status = field.status
+                    s.pos = field.pos
+
+                    if (field.status == Status.Valid) {
+                        s.has_archive = true
+                        s.archive = field.value
+                    }
+                } else if (key.key == "sha256") {
+                    const field = readField(source, key.pos, s.has_sha256)
+                    s.status = field.status
+                    s.pos = field.pos
+
+                    if (field.status == Status.Valid) {
+                        s.has_sha256 = true
+                        s.sha256 = field.value
+                    }
+                } else {
+                    s.status = Status.UnknownField
+                }
+            }
+
+            if (s.status == Status.Valid) {
+                const delim = nextDelimiter({
+                    source,
+                    pos: s.pos,
+                    closing: ascii_close_brace
+                })
+
+                s.status = delim.status
+                s.pos = delim.pos
+                s.done = delim.done
+            }
+        },
+        return: s => {
+            const complete = (
+                - s.has_version
+                - and s.has_archive
+                - and s.has_sha256
+            )
+            const status = match {
+                s.status != Status.Valid => s.status,
+                !complete => Status.MissingField,
+                _ => Status.Valid
+            }
+
+            return match status {
+                Status.Valid => {
+                    status: Status.Valid,
+                    pos: s.pos,
+                    value: {
+                        version: s.version,
+                        archive: s.archive,
+                        sha256: s.sha256
+                    }
+                },
+                _ => empty(status, s.pos)
+            }
+        }
+    })
+}
+
+function readField(source: string, pos: u64, seen: bool): {
+    status: Status,
+    pos: u64,
+    value: string
+} {
+    if (seen) {
+        return {
+            status: Status.DuplicateField,
+            pos,
+            value: ""
+        }
+    }
+
+    return readString([
+        source,
+        pos
+    ])
+}
+
+function empty(status: Status, pos: u64): Output {
+    return {
+        status,
+        pos,
+        value: {
+            version: "",
+            archive: "",
+            sha256: ""
+        }
+    }
+}

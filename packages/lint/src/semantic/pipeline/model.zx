@@ -1,5 +1,6 @@
 import type { StatementKind } from "core/control_table/model"
 import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Stores } from "core/store_table/model"
 import type { Span } from "@/source"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
 
@@ -21,8 +22,13 @@ export type Input = {
     symbol_types: u32[],
     symbol_span_start: u64[],
     symbol_span_end: u64[],
-    symbol_is_pipeline: bool[],
-    callee_has_effect: bool[]
+    symbol_names: string[],
+    fn_stores: Stores[],
+    fn_externals: u32?[],
+    ext_modules: u32[],
+    ext_io: bool[],
+    ext_process: bool[],
+    native_specifiers: string[]
 }
 
 export type Output = ShortcutIssue[]

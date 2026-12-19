@@ -1,0 +1,97 @@
+import { scalar_void } from "core/type_table/const"
+
+import { initial, run } from "@/zx/analysis/semantic/resolving"
+
+import type { Input, ResolvedArgs } from "./model"
+
+export type Output = ResolvedArgs
+
+export default function (in: Input): Output {
+    const { syntax, types, output_type } = in
+
+    const ret = syntax.generator_return_type.orZero
+    const node = syntax.types.nodes[ret]
+    const count = node.count.isZero ? 1 : node.count
+
+    if (count > 3) {
+        return {
+            count,
+            args: [],
+            types,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "Cursor requires 1 to 3 type arguments",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    const initial_args: u32[] = [output_type]
+
+    if (count == 1) {
+        return {
+            count,
+            args: initial_args,
+            types,
+            diagnostic: {
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    return loop({
+        index: 1,
+        args: initial_args,
+        types,
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        }
+    }, {
+        while: state => state.diagnostic.message.isEmpty && state.index < count,
+        next: state => {
+            const prepared = initial({
+                context: state.types.context,
+                delta: state.types.delta,
+                delta_index: state.types.delta_index,
+                cache: state.types.cache,
+                initialize: false,
+                named: false,
+                name: {
+                    text: "",
+                    start: 0,
+                    end: 0
+                },
+                reference: {
+                    enumeration: false,
+                    index: syntax.types.extra_data[node.head + state.index]
+                }
+            })
+
+            const resolved = run(prepared)
+
+            state.types.delta = resolved.delta
+            state.types.delta_index = resolved.delta_index
+            state.types.cache = resolved.cache
+            state.diagnostic = resolved.diagnostic
+
+            if (resolved.diagnostic.message.isEmpty) {
+                state.args = state.args.push(resolved.result).value
+            }
+
+            state.index += 1
+        },
+        return: state => ({
+            count,
+            args: state.args,
+            types: state.types,
+            diagnostic: state.diagnostic
+        })
+    })
+}

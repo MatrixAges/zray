@@ -1,0 +1,179 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+import { cursor_init_suffix, cursor_state_prefix } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+import memory from "memory"
+
+import { ImportKind } from "@/zx/frontend/parser/imports"
+
+import type { FunctionRow } from "../publication"
+import type { ExistingImports, Input as DeliveryInput } from "./model"
+
+export type Input = {
+    delivery: DeliveryInput,
+    functions: FunctionRow[]
+}
+
+export type Output = FunctionRow[]
+
+export default function (in: Input): Output {
+    const { delivery, functions } = in
+
+    const direct_fn = delivery.kind == ImportKind.Function
+    const single_plain = functions.isSingle && functions[0].namespace.isNull
+
+    const eligible = (
+        - !delivery.reexport
+        - and direct_fn
+        - and !delivery.wildcard
+        - and single_plain
+        - and delivery.members.isNotNull
+    )
+
+    if (!eligible) {
+        return functions
+    }
+
+    const out_type = functions[0].output_type
+
+    if (out_type.isNull) {
+        return functions
+    }
+
+    const suffix = cursorKey(delivery, out_type)
+
+    if (suffix.isNull) {
+        return functions
+    }
+
+    const members = delivery.members
+    const member_count = delivery.member_names.count
+
+    return loop({
+        row: 0,
+        items: copy(functions)
+    }, {
+        while: state => state.row < member_count,
+        next: state => {
+            const idx = state.row
+            const name = memory.readTextColumn(delivery.member_names, idx, false).orEmpty
+            const is_cursor_method = name == "start" || name == "next"
+
+            if (is_cursor_method) {
+                const member_id = memory.readColumnOptionalU32(members.named.id, idx)
+                const seen_existing = hasExisting(delivery.existing_imports, member_id)
+                const seen_added = hasAdded(state.items, member_id)
+
+                if (!seen_existing && !seen_added) {
+                    state.items = state.items.push({
+                        name: strings.concatAll([
+                            "$cursor_",
+                            name,
+                            "#",
+                            suffix
+                        ]),
+                        namespace: null,
+                        id: member_id,
+                        input_type: memory.readColumnOptionalU32(
+                            members.named.input_type,
+                            idx
+                        ),
+                        output_type: memory.readColumnOptionalU32(
+                            members.named.output_type,
+                            idx
+                        ),
+                        intrinsic: null
+                    }).value
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.items
+    })
+}
+
+function cursorKey(delivery: DeliveryInput, output_type: u32): string? {
+    if (output_type >= delivery.type_kinds.length) {
+        return null
+    }
+
+    if (kind(delivery.type_kinds[output_type]) != Kind.TaggedUnion) {
+        return null
+    }
+
+    const label = memory.readTextColumn(delivery.type_labels, output_type, false).orEmpty
+
+    if (!strings.startsWith(label, cursor_state_prefix)) {
+        return null
+    }
+
+    const end = match {
+        strings.endsWith(label, cursor_init_suffix) =>
+            label.length - cursor_init_suffix.length,
+        _ => label.length
+    }
+
+    return encoding.sliceBytes(label, cursor_state_prefix.length, end)
+}
+
+function sameOptionalId(left: u32?, right: u32?): bool {
+    if (left.isNull && right.isNull) {
+        return true
+    }
+
+    if (left.isNotNull && right.isNotNull) {
+        return left == right
+    }
+
+    return false
+}
+
+function hasExisting(existing: ExistingImports?, member_id: u32?): bool {
+    if (existing.isNull) {
+        return false
+    }
+
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < existing.count,
+        next: state => {
+            const id = memory.readColumnOptionalU32(existing.ids, state.row)
+            const name = memory.readTextColumn(existing.names, state.row, false).orEmpty
+
+            if (
+                sameOptionalId(id, member_id) && strings.startsWith(name, "$cursor_")
+            ) {
+                state.found = true
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}
+
+function hasAdded(items: FunctionRow[], member_id: u32?): bool {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < items.length,
+        next: state => {
+            const item = items[state.row]
+
+            if (
+                sameOptionalId(item.id, member_id) &&
+                    strings.startsWith(item.name, "$cursor_")
+            ) {
+                state.found = true
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}

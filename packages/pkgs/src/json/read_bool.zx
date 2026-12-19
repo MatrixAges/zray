@@ -1,0 +1,72 @@
+import { ascii_lower_f, ascii_lower_t } from "core/ascii/const"
+
+import { Status } from "./model"
+import skipWhitespace from "./skip_whitespace"
+
+import type { BoolValue as Output } from "./model"
+
+export type Input = [string, u64]
+
+export default function (in: Input): Output {
+    const [source, pos] = in
+
+    const start = skipWhitespace([
+        source,
+        pos
+    ])
+
+    if (start >= source.length) {
+        return {
+            status: Status.UnexpectedEndOfInput,
+            pos: start,
+            value: false
+        }
+    }
+
+    const byte = source[start]
+
+    if (byte == ascii_lower_t) {
+        const status = matchKeyword(source, start, "true")
+
+        return {
+            status,
+            pos: status == Status.Valid ? start + 4 : start,
+            value: status == Status.Valid
+        }
+    }
+
+    if (byte == ascii_lower_f) {
+        const status = matchKeyword(source, start, "false")
+
+        return {
+            status,
+            pos: status == Status.Valid ? start + 5 : start,
+            value: false
+        }
+    }
+
+    return {
+        status: Status.UnexpectedToken,
+        pos: start,
+        value: false
+    }
+}
+
+function matchKeyword(source: string, start: u64, keyword: string): Status {
+    return loop({
+        i: 0,
+        status: Status.Valid
+    }, {
+        while: s => s.status == Status.Valid && s.i < keyword.length,
+        next: s => {
+            if (start + s.i >= source.length) {
+                s.status = Status.UnexpectedEndOfInput
+            } else if (source[start + s.i] != keyword[s.i]) {
+                s.status = Status.UnexpectedToken
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.status
+    })
+}

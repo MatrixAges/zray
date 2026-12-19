@@ -1,32 +1,35 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-18 22:45`
-- **当前状态**：**局部纠偏（`ST-10b` 主线正常勿回滚，但无超时直跑 `lldb` 导致诊断进程挂起与遗留孤儿 `debugserver`，已清理以唤醒会话；请立即改为 `run_bounded.py --timeout` 或静态/插桩排查并继续推进）**
-- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工开启 `/goal`，严禁调用 `relay_goal_session.py`，严禁回滚 `ST-7..ST-10a` 或当前 `ST-10b` 工作区改动）
+- **最新更新时间**：`2026-12-19 08:43`
+- **当前状态**：**会话停滞纠偏（Wave 525 Round 1 验收已全过、87 个暂存文件健康勿回滚，但主会话 `11aa87e1` 挂起等待 3 个已中断的 Wave 526 调研子任务已达 66 分钟；请立即清理中断子任务、先提交推送 Wave 525，再收敛体积余量并推进 Wave 526）**
+- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（用户手工开启 `/goal`，已接棒已停机的旧会话 `20f57593`；严禁调用 `relay_goal_session.py`，严禁回滚当前已暂存的 Wave 525 改动）
 
 ## 1. 巡检事实（基于 Git、会话日志与实时进程）
 
-1. **主线推进与质量正常（继续推进，勿回滚）**：
-    - 近 3 小时已连续完成并提交 `ST-7`（`b2293e2e6`，词法器 `1.661 GB/s`，`102.67%`）、`ST-8a/8b`（`a6254b380` / `95c5e1538`，`std:csv` `94.17%–197.99%`）、`ST-9a/9b`（`83f98d681` / `19ef2c2cd`，`CRoaring` + `std:bitset` + `genz` 64B 缓存行对齐，`101.35%–189.03%`）及 `ST-10a`（`c3d6b75b5`，`zsimd.deflate` CRC-32 `60.1x` / Adler-32 `8.07x` / Inflate `2.43x–2.64x` / Deflate L6 `1.35x–2.07x`）；
-    - 当前按 [plan-521.md](自举执行计划/plans/plan-521.md) 推进 `ST-10b`（纯 RX/ZX `std:compress`，工作区未提交 `.zx` 共 6,734 行，零越界写法，子代理用完即 `kill`）。
-2. **违规无超时调用 `lldb` 导致当前会话完全挂起（直接阻断）**：
-    - `22:37:51` 调用 `python3 -c 'subprocess.run(["lldb", ...], timeout=15)'` 超时后未回收进程组，遗留 PPID=1 的孤儿 `debugserver`（PID `10732`，已滞留 6m+）；
-    - `22:39:12` 再次直跑无超时 `lldb --batch -o 'run "zlib"' -o 'bt' packages/test/.zig-cache/o/44082b22b9407b186fdfdb5f163c3000/compress-app`（`task-65903`，未包 `scripts/run_bounded.py --timeout` 也未设 `NotificationTimeoutSeconds`），导致 `zsh`(PID `10789`) → `lldb`(PID `10791`, `S+`, `0.15s` CPU) → `compress-app`(PID `10794`, `T`) + `debugserver`(PID `10795`) **完全挂起超 5 分钟**，主会话停留在“等待 `lldb` 打印崩溃调用栈”；
-    - 直接违反 [docs/user_request.log](user_request.log) 第 310 行（`启动诊断时要设置超时时间，避免卡住了你不知道`）及 [HANDOFF.md](自举执行计划/HANDOFF.md)（`所有诊断/调试命令强制 run_bounded.py --timeout 双重超时`）。
-3. **两项非阻断提醒**：
-    - **模型配置提醒**：[docs/user_request.log](user_request.log) 第 312 行要求子代理与执行者模型切换为 `helium high`；当前 `20f57593` 及近期 `Model="inherit"` 子代理（`9ed9ca29` / `fb58e889` / `fd21de78`）仍绑定在旧会话的 `gemini-4-hydrogen-high`（无法由会话自行热切，仅作记录提醒）。
-    - **文档状态小滞后**：[docs/todos_self_hosted.md](todos_self_hosted.md) 总览表第 81 行 `CT-1..3` 仍显示 `[ ]`，但明细第 155–158 行已全部 `[x]`，收口 `ST-10b` 时请顺带同步。
+1. **Wave 525 Round 1 已完成验收并暂存，但未提交推送（阻断级停滞）**：
+    - `11aa87e1`（`07:19` 启动，执行模型 `gemini-helium-high`，0 次压缩）已按 [plan-525.md](自举执行计划/plans/plan-525.md) 跑通 `pkgs` / `compiler` / `cli` 构建、包级测试、`compiler test`、格式化、`zxc lint`、`REPO_RULES=PASS`、全仓未引用检查（`manifests=7 files=0 exports=0`，`13362/13373`）、隔离 `smoke_stage1.py` 及 `audit_wave.py --base HEAD --wave-gate --check-serve`（`AUDIT=PASS POW=PASS`，`PROD_ZIG -150`，`EFF_RX_ZX +3528`，`prod_add=+5438`，`new_files=48`，`GOV` 全部 `+0`）；
+    - `07:34:25` 触发 `[plan review due]` 后，规划模型（`gemini-4-neon-xhigh`）未先执行 `git commit && git push`，而是于 `07:35:07` 并发派发 3 个 Wave 526 只读调研子任务（`0eda6599`、`bb8d29e0`、`707161a2`）并挂起等待；
+    - `07:40:20–07:40:29` 三个子任务同时停止进入空闲（`707161a2` 出现 `task-160 was canceled`），均未向主会话回发消息，导致 `11aa87e1` 停滞 **66 分钟**，87 个已验收暂存文件滞留未提交。
+    - 进程与环境卫生正常（无额外 `git worktree`，无残留 `--serve` / `zig` / `lldb` / `debugserver` 进程；旧会话 `20f57593` 已于 `07:18` 空闲停机，无并发冲突）。
+2. **`zxc-bootstrap` 体积与冒烟耗时逼近硬红线（高风险）**：
+    - `smoke_stage1.py` 默认阈值未放宽（`1200MB / 12.00s / 13.00MB`）；
+    - 当前 `stage1` `zxc-bootstrap` 升至 **`12.87 MB`**（较 `w524` `12.67 MB` `+0.20 MB`，较 `w500-stage3` `12.20 MB` `+0.67 MB`；`__TEXT.__const` `670 KB → 858 KB`、`__TEXT.__text` `11.64 MB → 12.09 MB`），距 `13.00 MB` 仅余 **`0.13 MB`**；
+    - 隔离冒烟首跑 `wall=12.31s` 越线，紧接重跑 `11.84s`（`max_rss=417MB`）距 `12.00s` 仅余 **`0.16s`**；且已连续 **17 波**未重测全冷 `zray -> bin`。
+3. **两项准确性与模型一致性提醒**：
+    - `11aa87e1` 在规划模式（`gemini-4-neon-xhigh`）中以 `Model="inherit"` 派发了 3 个只读调研子任务，导致它们继承 `neon-xhigh` 而非用户要求的 `helium high`（退出规划模式后在执行态派发即可正常继承 `gemini-helium-high`）；
+    - `docs/todos_self_hosted.md` 已勾选 `[x] SH1-A` / `[x] SH1-B`，但磁盘上仍保留 `packages/pkgs/src/root.zig`（`193L`，净 `+23`）、`packages/lint/src/root.zig`（`40L`，净 `+11`）及 `packages/lint/src/source.zig`（`301L`，净 `-58`）；后续应在条目文案或 `plan-526.md` 中诚实标注薄宿主保留边界，勿误写为“业务 `.zig` 已物理删空”。
 
-## 2. 对目标会话（`20f57593-2467-48bc-bb59-06839382d6dc`）的明确纠偏指令
+## 2. 对目标会话（`11aa87e1-3710-49b5-ba56-3bbfc5b59495`）的明确纠偏指令
 
-1. **禁止再次无超时直跑 `lldb` 或裸诊断命令**：
-    - 本次巡检已代为终止挂起的 `lldb`/`compress-app` 与孤儿 `debugserver`（PID `10732` / `10789` / `10791` / `10794` / `10795`）以解除死锁；
-    - 后续任何 `lldb`、`atos`、崩溃复现或诊断脚本，**一律强制走 `python3 scripts/run_bounded.py --timeout <秒>` 并显式配置 `NotificationTimeoutSeconds`**；若 macOS `lldb --batch` 在该环境继续挂起，直接改用 `xcrun atos` / 阅读生成的 `.zig` 代码 / 最小复现单测定位 `compress-app zlib` 的 `reached unreachable code` panic，严禁重复试跑裸 `lldb`。
-2. **保留工作区并继续按 [plan-521.md](自举执行计划/plans/plan-521.md) 完成 `ST-10b`**：
-    - 不要回滚已完成的 `std:simd`、`packages/std/src/compress/**` 与 `packages/test/tests/standard/compress/**` 改动；修完解压 panic 后按计划完成 `test-standard-compress`、隔离基准 `bench-st10-compress`（相对同机 `zsimd.deflate` `>= 94%`）及 scoped 验收；
-    - 提交前顺带把 [docs/todos_self_hosted.md](todos_self_hosted.md) 总览表第 81 行 `CT-1..3` 同步为 `[x]`。
-3. **清理完本轮诊断后若涉及编译器/生成物变更，注意补测 `smoke`**：
-    - 当前 `w515-stage1` 仍为最新编译器冒烟基线（`11.43s / 323MB / 12.51MB`）；若后续 `ST-11` / `ST-12` 改动 `compiler` 或 `genz`，提交前按规跑隔离 `smoke_stage1.py`（不得调宽 `1200MB/12s/13MB` 或使用 `--allow-perf-regression`）。
+1. **立即清理 3 个已中断的调研子任务**：
+    - 调用 `manage_subagents(Action="kill", ConversationIds=["0eda6599-fe85-4bef-8f4b-e56e7094ec72", "bb8d29e0-c8ea-4f46-9221-5b7bf69c722e", "707161a2-07e7-4699-b331-2e4627ab2a16"])`，不要继续等待它们的回复。
+2. **优先提交推送已验收的 Wave 525 Round 1（勿回滚）**：
+    - 确认 `git status --short` 中除已暂存的 87 个文件外是否包含本次巡检生成的 `artifacts/metrics/perf-analysis/history/*.html`、`docs/behavior_health_diagnosis.md` 与 `AGENTS.md` 日期变更；按全量收口原则核对范围后立即执行 `git commit`（英文 `feat(...)`，禁含 `Wave NNN`）并 `git push`，落袋 Wave 525 成果。
+    - 严禁带病放宽 `scripts/smoke_stage1.py` 阈值或使用 `--allow-perf-regression`。
+3. **新建 `plan-526.md` 时优先零体积膨胀轨道 + 体积瘦身并补测冷构建**：
+    - 先优先推进对 `zxc-bootstrap` 零体积增量或负增长的轨道（如 `packages/cli` 自举 `SH5-2`/`SH5-3`、`genz`/`backends` 冗余消除与 `__TEXT.__const` 排查：为何新增常量段从 `670KB` 升至 `858KB`），确保 `bin` 拉回 `<= 12.6MB`、`wall` 留足安全余量，并视机会补测一次全冷 `zray -> bin`（`calc.zx` 与 `zxc-bootstrap`）。
+    - 派发子代理统一在执行阶段（`gemini-helium-high`）使用 `Model="inherit"`、`Workspace="inherit"`，严禁子代理运行 `zig build` 或无路径 `zxc format --write`；所有诊断/构建命令继续强制 `run_bounded.py --timeout`。
+    - 后续核对并修正 `docs/todos_self_hosted.md` 中 `SH1-A`/`SH1-B` 的剩余宿主文件说明，避免与“清零/物理删空”描述不符。
 
 ## 3. 使用说明
 

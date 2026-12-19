@@ -114,6 +114,21 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Op.FormatConfigJson}>
+            <If on={$in.format_config_json.isNotNull}>
+                <Call
+                    module="../configuration/json/execute"
+                    in={$in.format_config_json}
+                />
+
+                <Return
+                    value={{
+                        format_config_json: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

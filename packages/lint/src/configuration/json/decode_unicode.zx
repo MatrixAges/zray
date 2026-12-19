@@ -1,0 +1,133 @@
+import integer from "std:integer"
+
+import { Status } from "./model"
+
+export type Input = {
+    source: u8[],
+    pos: u64
+}
+
+export type Output = {
+    status: Status,
+    bytes: u8[],
+    next: u64
+}
+
+export default function (in: Input): Output {
+    const { source, pos } = in
+
+    const first = readHex4(source, pos)
+
+    if (first.status != Status.Ok) {
+        return { status: first.status, bytes: "", next: pos }
+    }
+
+    const u1 = first.value
+
+    if (u1 >= 56320 && u1 <= 57343) {
+        return { status: Status.SyntaxError, bytes: "", next: pos }
+    }
+
+    if (u1 < 55296 || u1 > 57343) {
+        return { status: Status.Ok, bytes: encodePoint(u1), next: pos + 4 }
+    }
+
+    const p = pos + 4
+
+    if (p >= source.length) {
+        return { status: Status.UnexpectedEndOfInput, bytes: "", next: p }
+    }
+
+    if (source[p] != '\\') {
+        return { status: Status.SyntaxError, bytes: "", next: p }
+    }
+
+    if (p + 1 >= source.length) {
+        return { status: Status.UnexpectedEndOfInput, bytes: "", next: p + 1 }
+    }
+
+    if (source[p + 1] != 'u') {
+        return { status: Status.SyntaxError, bytes: "", next: p + 1 }
+    }
+
+    const second = readHex4(source, p + 2)
+
+    if (second.status != Status.Ok) {
+        return { status: second.status, bytes: "", next: p + 2 }
+    }
+
+    const u2 = second.value
+
+    if (u2 < 56320 || u2 > 57343) {
+        return { status: Status.SyntaxError, bytes: "", next: p + 2 }
+    }
+
+    const point = 65536 + ((u1 - 55296) << 10) + (u2 - 56320)
+
+    return { status: Status.Ok, bytes: encodePoint(point), next: p + 6 }
+}
+
+function hexDigit(b: u8): u64? {
+    if (b >= '0' && b <= '9') {
+        return b - '0'
+    }
+
+    if (b >= 'a' && b <= 'f') {
+        return b - 'a' + 10
+    }
+
+    if (b >= 'A' && b <= 'F') {
+        return b - 'A' + 10
+    }
+
+    return null
+}
+
+function readHex4(source: u8[], pos: u64): { status: Status, value: u64 } {
+    return loop({ idx: 0, value: 0, status: Status.Ok }, {
+        while: s => s.status == Status.Ok && s.idx < 4,
+        next: s => {
+            if (pos + s.idx >= source.length) {
+                s.status = Status.UnexpectedEndOfInput
+            } else {
+                const digit = hexDigit(source[pos + s.idx])
+
+                if (digit.isNull) {
+                    s.status = Status.SyntaxError
+                } else {
+                    s.value = (s.value << 4) | digit
+                    s.idx += 1
+                }
+            }
+        },
+        return: s => ({ status: s.status, value: s.value })
+    })
+}
+
+function encodePoint(point: u64): u8[] {
+    if (point < 128) {
+        return [integer.narrowByte(point)]
+    }
+
+    if (point < 2048) {
+        return [
+            integer.narrowByte(192 | (point >> 6)),
+            integer.narrowByte(128 | (point & 63))
+        ]
+    }
+
+    if (point < 65536) {
+        return [
+            integer.narrowByte(224 | (point >> 12)),
+            integer.narrowByte(128 | ((point >> 6) & 63)),
+            integer.narrowByte(128 | (point & 63))
+        ]
+    }
+
+    return [
+        integer.narrowByte(240 | (point >> 18)),
+        integer.narrowByte(128 | ((point >> 12) & 63)),
+        integer.narrowByte(128 | ((point >> 6) & 63)),
+        integer.narrowByte(128 | (point & 63))
+    ]
+}

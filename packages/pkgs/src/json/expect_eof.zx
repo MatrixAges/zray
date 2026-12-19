@@ -1,0 +1,17 @@
+import { Status } from "./model"
+import skipWhitespace from "./skip_whitespace"
+
+export type Input = [string, u64]
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    const [source, start] = in
+
+    const pos = skipWhitespace([
+        source,
+        start
+    ])
+
+    return pos == source.length ? Status.Valid : Status.SyntaxError
+}

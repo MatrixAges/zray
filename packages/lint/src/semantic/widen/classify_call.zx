@@ -25,8 +25,9 @@ export default function (in: Input): Output {
 
     const callee = input.expr_extra[first]
     const arg = input.expr_extra[first + 1]
+    const tag = classifyWidenCallee(input, callee)
 
-    if (callee >= input.widen_callees.length || input.widen_callees[callee].isZero) {
+    if (tag.isZero) {
         return 0
     }
 
@@ -41,5 +42,48 @@ export default function (in: Input): Output {
         return 0
     }
 
-    return input.widen_callees[callee]
+    return tag
+}
+
+function classifyWidenCallee(input: Source, fn_index: u64): u8 {
+    if (fn_index >= input.fn_externals.length) {
+        return 0
+    }
+
+    const ext_id = input.fn_externals[fn_index]
+
+    if (ext_id.isNull) {
+        return 0
+    }
+
+    const ext: u64 = ext_id
+    const in_bounds = ext < input.ext_modules.length && ext < input.ext_members.length
+
+    if (!in_bounds) {
+        return 0
+    }
+
+    const mod: u64 = input.ext_modules[ext]
+
+    const is_std_integer =
+        mod < input.native_specifiers.length &&
+        input.native_specifiers[mod] == "std:integer"
+
+    if (!is_std_integer) {
+        return 0
+    }
+
+    const members = input.ext_members[ext]
+
+    if (members.isEmpty) {
+        return 0
+    }
+
+    return match members[members.length - 1] {
+        "widen" => 1,
+        "widenShort" => 2,
+        "widenByte" => 3,
+        "widenSigned" => 4,
+        _ => 0
+    }
 }

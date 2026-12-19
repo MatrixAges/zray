@@ -24,7 +24,7 @@ pub fn build(b: *std.Build) void {
     const core = b.dependency("core", .{ .target = target, .optimize = optimize });
     const files = b.addWriteFiles();
 
-    for ([_][]const u8{ "version", "workspace", "metadata", "graph", "registry", "lock", "install" }) |dir| {
+    for ([_][]const u8{ "json", "version", "workspace", "metadata", "graph", "registry", "lock", "install" }) |dir| {
         _ = files.addCopyDirectory(b.path(b.fmt("src/{s}", .{dir})), dir, .{ .include_extensions = &.{ ".zx", ".rx" } });
     }
 

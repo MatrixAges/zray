@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Json" />
+
+    <Args in={Json.Input} out={Json.Output} />
+
+    <Call fn="parse" in={$in} />
+
+    <If on={$ctx.parse.status != Json.Status.Ok}>
+        <Return value={{ status: $ctx.parse.status, output: [] }} />
+    </If>
+
+    <Call fn="format" in={{ source: $in.source, doc: $ctx.parse }} />
+
+    <Return value={{ status: Json.Status.Ok, output: $ctx.format }} />
+</Module>

@@ -1,0 +1,33 @@
+import integer from "std:integer"
+import { max_u32 } from "core/const"
+
+import { Status } from "./model"
+import readU64 from "./read_u64"
+
+import type { U32Value as Output } from "./model"
+
+export type Input = [string, u64]
+
+export default function (in: Input): Output {
+    const [source, pos] = in
+
+    const parsed = readU64({
+        source,
+        pos,
+        limit: max_u32
+    })
+
+    if (parsed.status != Status.Valid) {
+        return {
+            status: parsed.status,
+            pos: parsed.pos,
+            value: 0
+        }
+    }
+
+    return {
+        status: Status.Valid,
+        pos: parsed.pos,
+        value: integer.narrow(parsed.value)
+    }
+}

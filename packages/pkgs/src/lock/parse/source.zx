@@ -1,0 +1,253 @@
+import { ascii_close_brace, ascii_open_brace } from "core/ascii/const"
+
+import {
+    beginContainer,
+    nextDelimiter,
+    nextKey,
+    readString,
+    Status
+} from "../../json"
+
+import type { Archive } from "../rows"
+import type { ArchiveValue, CursorInput as Input, SourceValue as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const opened = beginContainer({
+        source,
+        pos: in.pos,
+        open: ascii_open_brace,
+        close: ascii_close_brace
+    })
+
+    if (opened.status != Status.Valid) {
+        return empty(opened.status, opened.pos)
+    }
+
+    if (opened.done) {
+        return empty(Status.UnexpectedToken, opened.pos)
+    }
+
+    const key = nextKey([
+        source,
+        opened.pos
+    ])
+
+    if (key.status != Status.Valid) {
+        return empty(key.status, key.pos)
+    }
+
+    if (key.key == "workspace") {
+        const ws = readString([
+            source,
+            key.pos
+        ])
+
+        if (ws.status != Status.Valid) {
+            return empty(ws.status, ws.pos)
+        }
+
+        const tail = expectClosing(source, ws.pos, "workspace")
+
+        if (tail.status != Status.Valid) {
+            return empty(tail.status, tail.pos)
+        }
+
+        return {
+            status: Status.Valid,
+            pos: tail.pos,
+            value: {
+                workspace: ws.value
+            }
+        }
+    }
+
+    if (key.key == "archive") {
+        const arch = readArchive(source, key.pos)
+
+        if (arch.status != Status.Valid) {
+            return empty(arch.status, arch.pos)
+        }
+
+        const tail = expectClosing(source, arch.pos, "archive")
+
+        if (tail.status != Status.Valid) {
+            return empty(tail.status, tail.pos)
+        }
+
+        return {
+            status: Status.Valid,
+            pos: tail.pos,
+            value: {
+                archive: arch.value
+            }
+        }
+    }
+
+    return empty(Status.UnknownField, key.pos)
+}
+
+function empty(status: Status, pos: u64): Output {
+    return {
+        status,
+        pos,
+        value: {}
+    }
+}
+
+function expectClosing(source: string, pos: u64, first_key: string): {
+    status: Status,
+    pos: u64
+} {
+    const delim = nextDelimiter({
+        source,
+        pos,
+        closing: ascii_close_brace
+    })
+
+    if (delim.status != Status.Valid || delim.done) {
+        return {
+            status: delim.status,
+            pos: delim.pos
+        }
+    }
+
+    const extra = nextKey([
+        source,
+        delim.pos
+    ])
+
+    if (extra.status != Status.Valid) {
+        return {
+            status: extra.status,
+            pos: extra.pos
+        }
+    }
+
+    return {
+        status: extra.key == first_key ? Status.DuplicateField : Status.UnknownField,
+        pos: extra.pos
+    }
+}
+
+function readArchive(source: string, start: u64): ArchiveValue {
+    const opened = beginContainer({
+        source,
+        pos: start,
+        open: ascii_open_brace,
+        close: ascii_close_brace
+    })
+
+    if (opened.status != Status.Valid) {
+        return emptyArchive(opened.status, opened.pos)
+    }
+
+    if (opened.done) {
+        return emptyArchive(Status.MissingField, opened.pos)
+    }
+
+    return loop({
+        pos: opened.pos,
+        done: false,
+        status: Status.Valid,
+        has_archive: false,
+        has_sha256: false,
+        archive: "",
+        sha256: ""
+    }, {
+        while: s => s.status == Status.Valid && !s.done,
+        next: s => {
+            const key = nextKey([
+                source,
+                s.pos
+            ])
+
+            if (key.status != Status.Valid) {
+                s.status = key.status
+                s.pos = key.pos
+            } else {
+                if (key.key == "archive") {
+                    if (s.has_archive) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readString([
+                            source,
+                            key.pos
+                        ])
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_archive = true
+                            s.archive = value.value
+                        }
+                    }
+                } else if (key.key == "sha256") {
+                    if (s.has_sha256) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readString([
+                            source,
+                            key.pos
+                        ])
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_sha256 = true
+                            s.sha256 = value.value
+                        }
+                    }
+                } else {
+                    s.status = Status.UnknownField
+                }
+            }
+
+            if (s.status == Status.Valid) {
+                const delim = nextDelimiter({
+                    source,
+                    pos: s.pos,
+                    closing: ascii_close_brace
+                })
+
+                s.status = delim.status
+                s.pos = delim.pos
+                s.done = delim.done
+            }
+        },
+        return: s => {
+            const status = match {
+                s.status != Status.Valid => s.status,
+                !s.has_archive || !s.has_sha256 => Status.MissingField,
+                _ => Status.Valid
+            }
+            const value: Archive = {
+                archive: s.archive,
+                sha256: s.sha256
+            }
+
+            return match status {
+                Status.Valid => {
+                    status: Status.Valid,
+                    pos: s.pos,
+                    value
+                },
+                _ => emptyArchive(status, s.pos)
+            }
+        }
+    })
+}
+
+function emptyArchive(status: Status, pos: u64): ArchiveValue {
+    return {
+        status,
+        pos,
+        value: {
+            archive: "",
+            sha256: ""
+        }
+    }
+}

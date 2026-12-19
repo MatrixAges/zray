@@ -1,0 +1,202 @@
+import {
+    ascii_close_brace,
+    ascii_close_bracket,
+    ascii_open_brace,
+    ascii_open_bracket
+} from "core/ascii/const"
+
+import {
+    beginContainer,
+    nextDelimiter,
+    nextKey,
+    readString,
+    Status
+} from "../../json"
+import parseRelease from "./release"
+
+import type { Release } from "../model"
+import type { CursorInput as Input, PackageValue as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const opened = beginContainer({
+        source,
+        pos: in.pos,
+        open: ascii_open_brace,
+        close: ascii_close_brace
+    })
+
+    if (opened.status != Status.Valid) {
+        return empty(opened.status, opened.pos)
+    }
+
+    if (opened.done) {
+        return empty(Status.MissingField, opened.pos)
+    }
+
+    const initial_versions: Release[] = []
+
+    return loop({
+        pos: opened.pos,
+        done: false,
+        status: Status.Valid,
+        has_name: false,
+        has_versions: false,
+        name: "",
+        versions: initial_versions
+    }, {
+        while: s => s.status == Status.Valid && !s.done,
+        next: s => {
+            const key = nextKey([
+                source,
+                s.pos
+            ])
+
+            if (key.status != Status.Valid) {
+                s.status = key.status
+                s.pos = key.pos
+            } else {
+                if (key.key == "name") {
+                    if (s.has_name) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readString([
+                            source,
+                            key.pos
+                        ])
+
+                        if (value.status != Status.Valid) {
+                            s.status = value.status
+                            s.pos = value.pos
+                        } else {
+                            s.has_name = true
+                            s.name = value.value
+                            s.pos = value.pos
+                        }
+                    }
+                } else if (key.key == "versions") {
+                    if (s.has_versions) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const list = readVersions(source, key.pos)
+
+                        if (list.status != Status.Valid) {
+                            s.status = list.status
+                            s.pos = list.pos
+                        } else {
+                            s.has_versions = true
+                            s.versions = list.items
+                            s.pos = list.pos
+                        }
+                    }
+                } else {
+                    s.status = Status.UnknownField
+                }
+            }
+
+            if (s.status == Status.Valid) {
+                const delim = nextDelimiter({
+                    source,
+                    pos: s.pos,
+                    closing: ascii_close_brace
+                })
+
+                s.status = delim.status
+                s.pos = delim.pos
+                s.done = delim.done
+            }
+        },
+        return: s => {
+            const status = match {
+                s.status != Status.Valid => s.status,
+                !s.has_name || !s.has_versions => Status.MissingField,
+                _ => Status.Valid
+            }
+
+            return match status {
+                Status.Valid => {
+                    status: Status.Valid,
+                    pos: s.pos,
+                    value: {
+                        name: s.name,
+                        versions: s.versions
+                    }
+                },
+                _ => empty(status, s.pos)
+            }
+        }
+    })
+}
+
+function empty(status: Status, pos: u64): Output {
+    return {
+        status,
+        pos,
+        value: {
+            name: "",
+            versions: []
+        }
+    }
+}
+
+function readVersions(source: string, start: u64): {
+    status: Status,
+    pos: u64,
+    items: Release[]
+} {
+    const opened = beginContainer({
+        source,
+        pos: start,
+        open: ascii_open_bracket,
+        close: ascii_close_bracket
+    })
+
+    if (opened.status != Status.Valid || opened.done) {
+        return {
+            status: opened.status,
+            pos: opened.pos,
+            items: []
+        }
+    }
+
+    const initial_items: Release[] = []
+
+    return loop({
+        pos: opened.pos,
+        done: false,
+        status: Status.Valid,
+        items: initial_items
+    }, {
+        while: s => s.status == Status.Valid && !s.done,
+        next: s => {
+            const item = parseRelease({
+                source,
+                pos: s.pos
+            })
+
+            if (item.status != Status.Valid) {
+                s.status = item.status
+                s.pos = item.pos
+            } else {
+                s.items = s.items.push(item.value).value
+                const delim = nextDelimiter({
+                    source,
+                    pos: item.pos,
+                    closing: ascii_close_bracket
+                })
+
+                s.status = delim.status
+                s.pos = delim.pos
+                s.done = delim.done
+            }
+        },
+        return: s => {
+            return {
+                status: s.status,
+                pos: s.pos,
+                items: s.items
+            }
+        }
+    })
+}

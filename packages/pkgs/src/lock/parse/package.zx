@@ -1,0 +1,251 @@
+import {
+    ascii_close_brace,
+    ascii_close_bracket,
+    ascii_open_brace,
+    ascii_open_bracket
+} from "core/ascii/const"
+
+import {
+    beginContainer,
+    nextDelimiter,
+    nextKey,
+    readString,
+    Status
+} from "../../json"
+import parseDependency from "./dependency"
+import parseSource from "./source"
+
+import type { Edge } from "../../graph/edges"
+import type { Origin } from "../rows"
+import type { CursorInput as Input, PackageValue as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const opened = beginContainer({
+        source,
+        pos: in.pos,
+        open: ascii_open_brace,
+        close: ascii_close_brace
+    })
+
+    if (opened.status != Status.Valid) {
+        return empty(opened.status, opened.pos)
+    }
+
+    if (opened.done) {
+        return empty(Status.MissingField, opened.pos)
+    }
+
+    const initial_edges: Edge[] = []
+    const initial_origin: Origin = {}
+
+    return loop({
+        pos: opened.pos,
+        done: false,
+        status: Status.Valid,
+        has_name: false,
+        has_version: false,
+        has_source: false,
+        has_dependencies: false,
+        name: "",
+        version: "",
+        origin: initial_origin,
+        dependencies: initial_edges
+    }, {
+        while: s => s.status == Status.Valid && !s.done,
+        next: s => {
+            const key = nextKey([
+                source,
+                s.pos
+            ])
+
+            if (key.status != Status.Valid) {
+                s.status = key.status
+                s.pos = key.pos
+            } else {
+                if (key.key == "name") {
+                    if (s.has_name) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readString([
+                            source,
+                            key.pos
+                        ])
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_name = true
+                            s.name = value.value
+                        }
+                    }
+                } else if (key.key == "version") {
+                    if (s.has_version) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = readString([
+                            source,
+                            key.pos
+                        ])
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_version = true
+                            s.version = value.value
+                        }
+                    }
+                } else if (key.key == "source") {
+                    if (s.has_source) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const value = parseSource({
+                            source,
+                            pos: key.pos
+                        })
+
+                        s.status = value.status
+                        s.pos = value.pos
+
+                        if (value.status == Status.Valid) {
+                            s.has_source = true
+                            s.origin = value.value
+                        }
+                    }
+                } else if (key.key == "dependencies") {
+                    if (s.has_dependencies) {
+                        s.status = Status.DuplicateField
+                    } else {
+                        const list = readDependencies(source, key.pos)
+
+                        s.status = list.status
+                        s.pos = list.pos
+
+                        if (list.status == Status.Valid) {
+                            s.has_dependencies = true
+                            s.dependencies = list.items
+                        }
+                    }
+                } else {
+                    s.status = Status.UnknownField
+                }
+            }
+
+            if (s.status == Status.Valid) {
+                const delim = nextDelimiter({
+                    source,
+                    pos: s.pos,
+                    closing: ascii_close_brace
+                })
+
+                s.status = delim.status
+                s.pos = delim.pos
+                s.done = delim.done
+            }
+        },
+        return: s => {
+            const complete = (
+                - s.has_name
+                - and s.has_version
+                - and s.has_source
+                - and s.has_dependencies
+            )
+            const status = match {
+                s.status != Status.Valid => s.status,
+                !complete => Status.MissingField,
+                _ => Status.Valid
+            }
+
+            return match status {
+                Status.Valid => {
+                    status: Status.Valid,
+                    pos: s.pos,
+                    value: {
+                        name: s.name,
+                        version: s.version,
+                        source: s.origin,
+                        dependencies: s.dependencies
+                    }
+                },
+                _ => empty(status, s.pos)
+            }
+        }
+    })
+}
+
+function empty(status: Status, pos: u64): Output {
+    return {
+        status,
+        pos,
+        value: {
+            name: "",
+            version: "",
+            source: {},
+            dependencies: []
+        }
+    }
+}
+
+function readDependencies(source: string, start: u64): {
+    status: Status,
+    pos: u64,
+    items: Edge[]
+} {
+    const opened = beginContainer({
+        source,
+        pos: start,
+        open: ascii_open_bracket,
+        close: ascii_close_bracket
+    })
+
+    if (opened.status != Status.Valid || opened.done) {
+        return {
+            status: opened.status,
+            pos: opened.pos,
+            items: []
+        }
+    }
+
+    const initial_items: Edge[] = []
+
+    return loop({
+        pos: opened.pos,
+        done: false,
+        status: Status.Valid,
+        items: initial_items
+    }, {
+        while: s => s.status == Status.Valid && !s.done,
+        next: s => {
+            const item = parseDependency({
+                source,
+                pos: s.pos
+            })
+
+            if (item.status != Status.Valid) {
+                s.status = item.status
+                s.pos = item.pos
+            } else {
+                s.items = s.items.push(item.value).value
+                const delim = nextDelimiter({
+                    source,
+                    pos: item.pos,
+                    closing: ascii_close_bracket
+                })
+
+                s.status = delim.status
+                s.pos = delim.pos
+                s.done = delim.done
+            }
+        },
+        return: s => {
+            return {
+                status: s.status,
+                pos: s.pos,
+                items: s.items
+            }
+        }
+    })
+}

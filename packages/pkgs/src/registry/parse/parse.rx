@@ -1,0 +1,62 @@
+<Module>
+    <Type from="../../json" as="Json" />
+    <Type from="model" as="Parse" />
+
+    <Args in={string} out={Parse.Result} />
+
+    <Call fn="../../json.open_object" in={$in} />
+
+    <If on={$ctx.open_object.status != Json.Status.Valid}>
+        <Return
+            value={{
+                status: $ctx.open_object.status,
+                format_version: 0,
+                packages: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="document"
+        in={{
+            source: $in,
+            pos: $ctx.open_object.pos
+        }}
+    />
+
+    <If on={$ctx.document.status != Json.Status.Valid}>
+        <Return
+            value={{
+                status: $ctx.document.status,
+                format_version: 0,
+                packages: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../json.expect_eof"
+        in={[
+            $in,
+            $ctx.document.pos
+        ]}
+    />
+
+    <If on={$ctx.expect_eof != Json.Status.Valid}>
+        <Return
+            value={{
+                status: $ctx.expect_eof,
+                format_version: 0,
+                packages: []
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Json.Status.Valid,
+            format_version: $ctx.document.format_version,
+            packages: $ctx.document.packages
+        }}
+    />
+</Module>

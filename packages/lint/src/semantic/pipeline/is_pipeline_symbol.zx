@@ -1,0 +1,14 @@
+import type { Input as Source } from "./model"
+
+export type Input = {
+    req: Source,
+    sym: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { req, sym } = in
+
+    return sym < req.symbol_names.length && req.symbol_names[sym] == "$pipeline_input"
+}

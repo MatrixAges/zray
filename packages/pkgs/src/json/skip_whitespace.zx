@@ -1,0 +1,31 @@
+import {
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
+
+export type Input = [string, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [source, start] = in
+
+    return loop(start, {
+        while: pos => pos < source.length && isWhitespace(source[pos]),
+        next: pos => {
+            pos += 1
+        }
+    })
+}
+
+function isWhitespace(byte: u8): bool {
+    return match byte {
+        ascii_space => true,
+        ascii_tab => true,
+        ascii_line_feed => true,
+        ascii_carriage_return => true,
+        _ => false
+    }
+}

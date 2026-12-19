@@ -1,5 +1,6 @@
 import { type_id_bool } from "core/const"
 
+import isPipelineSymbol from "../is_pipeline_symbol"
 import validSpan from "../valid_span"
 
 import type { Input as Source } from "../model"
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (req.symbol_types[sym] == type_id_bool || req.symbol_is_pipeline[sym]) {
+    if (req.symbol_types[sym] == type_id_bool || isPipelineSymbol({ req, sym })) {
         return false
     }
 

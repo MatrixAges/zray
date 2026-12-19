@@ -65,6 +65,21 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.StandardSources}>
+            <If on={$in.standard_sources.isNotNull}>
+                <Call
+                    module="../../standard_sources/execute.rx"
+                    in={$in.standard_sources}
+                />
+
+                <Return
+                    value={{
+                        standard_sources: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

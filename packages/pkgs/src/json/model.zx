@@ -1,0 +1,51 @@
+export enum Status {
+    Valid,
+    UnexpectedEndOfInput,
+    SyntaxError,
+    UnexpectedToken,
+    MissingField,
+    UnknownField,
+    DuplicateField,
+    Overflow
+}
+
+export type Cursor = {
+    status: Status,
+    pos: u64
+}
+
+export type Step = {
+    status: Status,
+    pos: u64,
+    done: bool
+}
+
+export type TextValue = {
+    status: Status,
+    pos: u64,
+    value: string
+}
+
+export type U32Value = {
+    status: Status,
+    pos: u64,
+    value: u32
+}
+
+export type U64Value = {
+    status: Status,
+    pos: u64,
+    value: u64
+}
+
+export type BoolValue = {
+    status: Status,
+    pos: u64,
+    value: bool
+}
+
+export type KeyStep = {
+    status: Status,
+    pos: u64,
+    key: string
+}

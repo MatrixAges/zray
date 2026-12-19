@@ -8,8 +8,8 @@
 
 ## Latest Completed Wave
 
-- [wave-524.md](waves/wave-524.md)：对照 [plan-524.md](plans/plan-524.md) 完成 `ST-12` 并勾选 `[x] ST-12` 与 `ST-1..12`——先在 `zsimd.mem` 试点验证分级复制/比较，再在 `packages/genz/src/analysis/mem_runtime/`（43 个纯 ZX/RX 结构化 AST 模块）落地 `zx.mem` 并接入全链路调用与 `shared` 透传，全测试、`stage1` 冒烟（`wall=11.96s max_rss=415MB bin=12.67MB`）、`x86_64` 交叉编译与 23 项隔离基准全过（`MIN_PARITY_RATIO=0.9468`，`ALL_PARITY_PASS=true`）。
+- [wave-525.md](waves/wave-525.md)：对照 [plan-525.md](plans/plan-525.md) 完成 Round 1 并勾选 `[x] SH1-A`、`[x] SH1-B`——`pkgs` 纯 ZX RFC 8259 JSON + `registry/parse` + `lock/parse` 清零 `std.json`、`lint` 纯 ZX 配置 JSON 格式化 + 4 项语义判定器迁入并移除未使用 `dsl` 依赖、`compiler/zx/modules/{standard_sources,source_signature,binding}` 迁入纯 RX/ZX 并删除零引用 `core/src/constant/index.zx`；`PROD_ZIG -150`、`RX/ZX prod_add=+5438 eff=+3528 (48 new files)`、`unref=0`（`manifests=7 files=0 exports=0`）、隔离 `stage1` 冒烟通过（`wall=11.84s max_rss=417MB bin=12.87MB`，注：距 `13.00MB` 仅余 `0.13MB` 余量，后续关注体积）。
 
 ## Next Queue
 
-1. **推进 `SH-0`（`genz` 存量越界清零）**，随后按 [todos_self_hosted.md](../../todos_self_hosted.md) 并行推进 `SH-1`（`pkgs` + `lint` + `dsl` + `syntax_adapter`）与 `SH-2.1..6`、`FS-1..5`、`CB-3`。
+1. **新建 `plan-526.md` 承接原 `plan-525.md` Round 2**：推进 `SH1-C`（`rx/schema` + `dsl` + `format_xml`）、`SH-4`（`rx/analysis`）、`SH-5.2`（`cli`）与 `SH-2`/`SH-0`（`genz`），并同步关注 `zxc-bootstrap` 体积余量（当前 `12.87MB` / `13.00MB`）。

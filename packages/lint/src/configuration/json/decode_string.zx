@@ -1,0 +1,208 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import decodeUnicode from "./decode_unicode"
+import { Status } from "./model"
+
+export type Input = {
+    source: u8[],
+    start: u64
+}
+
+export type Output = {
+    status: Status,
+    bytes: u8[],
+    text: string,
+    next: u64
+}
+
+export default function (in: Input): Output {
+    const { source, start } = in
+
+    const scan = loop({
+        pos: start + 1,
+        slash: false,
+        done: false,
+        status: Status.Ok
+    }, {
+        while: s => s.status == Status.Ok && !s.done,
+        next: s => {
+            if (s.pos >= source.length) {
+                s.status = Status.UnexpectedEndOfInput
+            } else {
+                const b = source[s.pos]
+
+                if (b < 32) {
+                    s.status = Status.SyntaxError
+                } else if (b == '"') {
+                    s.done = true
+                } else if (b == '\\') {
+                    s.slash = true
+                    s.done = true
+                } else {
+                    s.pos += 1
+                }
+            }
+        }
+    })
+
+    if (scan.status != Status.Ok) {
+        return {
+            status: scan.status,
+            bytes: "",
+            text: "",
+            next: scan.pos
+        }
+    }
+
+    const head = source.slice(start + 1, scan.pos)
+
+    const [head_err, head_text] = try encoding.decodeUtf8(head)
+
+    if (head_err.isNotNull) {
+        return {
+            status: Status.SyntaxError,
+            bytes: "",
+            text: "",
+            next: scan.pos
+        }
+    }
+
+    if (!scan.slash) {
+        return {
+            status: Status.Ok,
+            bytes: head,
+            text: head_text,
+            next: scan.pos + 1
+        }
+    }
+
+    return decodeEscaped(source, head, scan.pos)
+}
+
+function decodeEscaped(source: u8[], head: u8[], first_slash: u64): Output {
+    const empty: u8[][] = []
+    const initial: u8[][] = head.isEmpty ? empty : empty.push(head).value
+
+    const result = loop({
+        pos: first_slash,
+        seg: first_slash,
+        parts: initial,
+        status: Status.Ok,
+        done: false
+    }, {
+        while: s => s.status == Status.Ok && !s.done,
+        next: s => {
+            if (s.pos >= source.length) {
+                s.status = Status.UnexpectedEndOfInput
+            } else {
+                const b = source[s.pos]
+
+                if (b < 32) {
+                    s.status = Status.SyntaxError
+                } else if (b == '"') {
+                    const tail = source.slice(s.seg, s.pos)
+                    const [tail_err, _] = try encoding.decodeUtf8(tail)
+
+                    if (tail_err.isNotNull) {
+                        s.status = Status.SyntaxError
+                    } else {
+                        if (tail.isNotEmpty) {
+                            s.parts = s.parts.push(tail).value
+                        }
+
+                        s.pos += 1
+                        s.done = true
+                    }
+                } else if (b == '\\') {
+                    const chunk = source.slice(s.seg, s.pos)
+                    const [chunk_err, _] = try encoding.decodeUtf8(chunk)
+
+                    if (chunk_err.isNotNull) {
+                        s.status = Status.SyntaxError
+                    } else {
+                        if (chunk.isNotEmpty) {
+                            s.parts = s.parts.push(chunk).value
+                        }
+
+                        if (s.pos + 1 >= source.length) {
+                            s.status = Status.UnexpectedEndOfInput
+                        } else {
+                            const esc = source[s.pos + 1]
+
+                            if (esc == 'u') {
+                                const uni = decodeUnicode({
+                                    source,
+                                    pos: s.pos + 2
+                                })
+
+                                if (uni.status != Status.Ok) {
+                                    s.status = uni.status
+                                } else {
+                                    s.parts = s.parts.push(uni.bytes).value
+                                    s.pos = uni.next
+                                    s.seg = uni.next
+                                }
+                            } else {
+                                const mapped = simpleEscape(esc)
+
+                                if (mapped.isEmpty) {
+                                    s.status = Status.SyntaxError
+                                } else {
+                                    s.parts = s.parts.push(mapped).value
+                                    s.pos += 2
+                                    s.seg = s.pos
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    s.pos += 1
+                }
+            }
+        }
+    })
+
+    if (result.status != Status.Ok) {
+        return {
+            status: result.status,
+            bytes: "",
+            text: "",
+            next: result.pos
+        }
+    }
+
+    const joined = bytes.concatAll(result.parts)
+
+    const [joined_err, joined_text] = try encoding.decodeUtf8(joined)
+
+    if (joined_err.isNotNull) {
+        return {
+            status: Status.SyntaxError,
+            bytes: "",
+            text: "",
+            next: result.pos
+        }
+    }
+
+    return {
+        status: Status.Ok,
+        bytes: joined,
+        text: joined_text,
+        next: result.pos
+    }
+}
+
+function simpleEscape(esc: u8): u8[] {
+    return match esc {
+        '"' => "\"".bytes,
+        '\\' => "\\".bytes,
+        '/' => "/".bytes,
+        'b' => [8],
+        'f' => [12],
+        'n' => "\n".bytes,
+        'r' => "\r".bytes,
+        't' => "\t".bytes,
+        _ => ""
+    }
+}

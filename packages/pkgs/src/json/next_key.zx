@@ -1,0 +1,66 @@
+import { ascii_colon } from "core/ascii/const"
+
+import { Status } from "./model"
+import readString from "./read_string"
+import skipWhitespace from "./skip_whitespace"
+
+import type { KeyStep as Output } from "./model"
+
+export type Input = [string, u64]
+
+export default function (in: Input): Output {
+    const [source, start] = in
+
+    const key = readString([
+        source,
+        start
+    ])
+
+    if (key.status != Status.Valid) {
+        return {
+            status: key.status,
+            pos: key.pos,
+            key: ""
+        }
+    }
+
+    const colon = skipWhitespace([
+        source,
+        key.pos
+    ])
+
+    if (colon >= source.length) {
+        return {
+            status: Status.UnexpectedEndOfInput,
+            pos: colon,
+            key: ""
+        }
+    }
+
+    if (source[colon] != ascii_colon) {
+        return {
+            status: Status.SyntaxError,
+            pos: colon,
+            key: ""
+        }
+    }
+
+    const value = skipWhitespace([
+        source,
+        colon + 1
+    ])
+
+    if (value >= source.length) {
+        return {
+            status: Status.UnexpectedEndOfInput,
+            pos: value,
+            key: ""
+        }
+    }
+
+    return {
+        status: Status.Valid,
+        pos: value,
+        key: key.value
+    }
+}

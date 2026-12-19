@@ -43,97 +43,7 @@ pub fn bindingFacts(comptime Facts: type, source: @FieldType(Facts, "members"), 
 }
 
 pub fn resolveParsed(types: *Types, input: anytype, constants: []const ir.Constant) zx.Error!Result {
-    var syntax = input.output;
-    var result = try Generated.analyze(types, input.source, syntax, constants);
-    const ret = syntax.generator_return_type orelse return result;
-
-    if (result.type_only or syntax.generator) return result;
-
-    const node = syntax.types.nodes[ret];
-    const count = @max(node.count, 1);
-
-    if (count > 3) return types.reporter.fail(.type_mismatch, .{ .start = 0, .end = 0 }, "Cursor requires 1 to 3 type arguments");
-
-    const alloc = types.allocator;
-    const unit = Types.scalarId(.void);
-    var args = [_]ir.TypeId{ result.ports.output_type, unit, unit };
-
-    if (count > 1) {
-        const scratch = types.scratch orelse alloc;
-        const nodes = try scratch.dupe(std.meta.Elem(@TypeOf(syntax.types.nodes)), syntax.types.nodes);
-
-        defer scratch.free(nodes);
-
-        syntax.types.nodes = nodes;
-        nodes[ret].count = 1;
-
-        for (1..count) |i| {
-            nodes[ret].head = node.head + i;
-            args[i] = (try Generated.analyze(types, input.source, syntax, constants)).ports.output_type;
-        }
-    }
-
-    const label = try std.fmt.allocPrint(alloc, "$Cursor#$m_{x}", .{input.file_name});
-    const cursor = try appendType(types, .{ .tagged_union = .{ .name = label, .variants = .{ .names = &.{"Done"}, .types = &.{@backingInt(unit)}, .len = 1 } } });
-    const step = try internStep(types, count, args);
-    const output = try types.tuple(&.{ cursor, step });
-    const reply = args[2] != unit;
-    const members = try alloc.alloc(Member, if (reply) 2 else 1);
-
-    result.ports.output_type = cursor;
-
-    if (reply) {
-        const init = try appendType(types, .{ .tagged_union = .{ .name = try std.mem.concat(alloc, u8, &.{ label, "#init" }), .variants = .{ .names = &.{"Init"}, .types = &.{@backingInt(unit)}, .len = 1 } } });
-
-        result.ports.output_type = init;
-        members[0] = .{ .name = "start", .kind = .callable, .ports = .{ .input_type = init, .output_type = output } };
-    }
-
-    members[members.len - 1] = .{ .name = "next", .kind = .callable, .ports = .{ .input_type = if (reply) try types.tuple(&.{ cursor, args[2] }) else cursor, .output_type = output } };
-    result.members = members;
-
-    return result;
-}
-
-fn internStep(types: *Types, count: usize, args: [3]ir.TypeId) zx.Error!ir.TypeId {
-    const view = types.items.view();
-
-    for (0..types.items.count()) |i| {
-        const matches = switch (view.at(i)) {
-            .optional => |child| count == 1 and child == args[0],
-            .tagged_union => |tu| count > 1 and
-                std.mem.eql(u8, tu.name, "$CursorStep") and tu.variants.len == 2 and
-                std.mem.eql(u8, tu.variants.names[0], "Yielded") and
-                std.mem.eql(u8, tu.variants.names[1], "Done") and
-
-                tu.variants.types[0] == @backingInt(args[0]) and
-                tu.variants.types[1] == @backingInt(args[1]),
-            else => false,
-        };
-
-        if (matches) return @fromBackingInt(@as(u32, @intCast(i)));
-    }
-
-    if (count == 1) return appendType(types, .{ .optional = args[0] });
-
-    return appendType(types, .{ .tagged_union = .{
-        .name = "$CursorStep",
-        .variants = .{
-            .names = &.{ "Yielded", "Done" },
-            .types = &.{ @backingInt(args[0]), @backingInt(args[1]) },
-            .len = 2,
-        },
-    } });
-}
-
-fn appendType(types: *Types, value: ir.TypeValue) zx.Error!ir.TypeId {
-    const id: u32 = @intCast(types.items.count());
-
-    try types.items.append(types.allocator, value);
-
-    types.construction_index.invalidate();
-
-    return @fromBackingInt(id);
+    return Generated.analyze(types, input.source, input.output, constants);
 }
 
 pub fn publish(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result) zx.Error!void {
@@ -394,6 +304,23 @@ pub const Generated = struct {
 
         if (analyzed.index_update) |update| try types.construction_index.apply(types.index_allocator orelse types.allocator, update.refreshed, update.rows);
 
+        const members: []const Member = if (output.members.len == 0) &.{} else blk: {
+            const list = try types.allocator.alloc(Member, output.members.len);
+
+            for (list, output.members) |*slot, row| {
+                slot.* = .{
+                    .name = try types.allocator.dupe(u8, row.name),
+                    .kind = .callable,
+                    .ports = .{
+                        .input_type = @fromBackingInt(row.input_type),
+                        .output_type = @fromBackingInt(row.output_type),
+                    },
+                };
+            }
+
+            break :blk list;
+        };
+
         const empty_surface = output.surface.export_names.len == 0 and (output.surface.constant_scope == null or output.surface.constant_scope.?.names.len <= output.surface.constant_first);
 
         if (empty_surface) {
@@ -401,6 +328,7 @@ pub const Generated = struct {
                 .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
                 .exports = &.{},
                 .constant_exports = &.{},
+                .members = members,
                 .type_only = output.type_only,
                 .has_store = output.has_store,
             };
@@ -412,6 +340,7 @@ pub const Generated = struct {
             .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
             .exports = try interface.exportRows(types.allocator, published.surface.?.exports),
             .constant_exports = try interface.constantRows(types.allocator, published.surface.?.constants),
+            .members = members,
             .type_only = output.type_only,
             .has_store = output.has_store,
         };

@@ -1,0 +1,43 @@
+import bytes from "std:bytes"
+import { ascii_double_quote, ascii_single_quote } from "core/ascii/const"
+
+export type Input = {
+    source: u8[],
+    specifier: string
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, specifier } = in
+
+    return loop({
+        pos: 0,
+        matched: false
+    }, {
+        while: state => !state.matched && state.pos < source.length,
+        next: state => {
+            const found = bytes.indexOfText(source, state.pos, specifier)
+
+            if (found.isNull) {
+                state.pos = source.length
+            } else {
+                const start = found
+                const next_pos = start + specifier.length
+
+                if (start.isPositive && next_pos < source.length) {
+                    const quote = source[start - 1]
+                    const is_quote =
+                        quote == ascii_double_quote || quote == ascii_single_quote
+
+                    if (is_quote && source[next_pos] == quote) {
+                        state.matched = true
+                    }
+                }
+
+                state.pos = next_pos
+            }
+        },
+        return: state => state.matched
+    })
+}

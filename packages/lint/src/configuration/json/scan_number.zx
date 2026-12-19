@@ -1,0 +1,99 @@
+import { Status } from "./model"
+
+export type Input = {
+    source: u8[],
+    start: u64
+}
+
+export type Output = {
+    status: Status,
+    end: u64
+}
+
+export default function (in: Input): Output {
+    const { source, start } = in
+
+    const after_sign = source[start] == '-' ? start + 1 : start
+
+    if (after_sign >= source.length) {
+        return { status: Status.UnexpectedEndOfInput, end: after_sign }
+    }
+
+    const int_head = source[after_sign]
+
+    const after_int: u64? = match {
+        int_head == '0' => after_sign + 1,
+        int_head >= '1' && int_head <= '9' => skipDigits(source, after_sign + 1),
+        _ => null
+    }
+
+    if (after_int.isNull) {
+        return { status: Status.SyntaxError, end: after_sign }
+    }
+
+    const after_frac = scanFraction(source, after_int)
+
+    if (after_frac.status != Status.Ok) {
+        return after_frac
+    }
+
+    return scanExponent(source, after_frac.end)
+}
+
+function scanFraction(source: u8[], pos: u64): Output {
+    if (pos >= source.length || source[pos] != '.') {
+        return { status: Status.Ok, end: pos }
+    }
+
+    const frac = pos + 1
+
+    if (frac >= source.length) {
+        return { status: Status.UnexpectedEndOfInput, end: frac }
+    }
+
+    if (!isDigit(source[frac])) {
+        return { status: Status.SyntaxError, end: frac }
+    }
+
+    return { status: Status.Ok, end: skipDigits(source, frac + 1) }
+}
+
+function scanExponent(source: u8[], pos: u64): Output {
+    const is_exp = pos < source.length && (source[pos] == 'e' || source[pos] == 'E')
+
+    if (!is_exp) {
+        return { status: Status.Ok, end: pos }
+    }
+
+    const exp = pos + 1
+
+    if (exp >= source.length) {
+        return { status: Status.UnexpectedEndOfInput, end: exp }
+    }
+
+    const sign = source[exp] == '+' || source[exp] == '-'
+    const digits = sign ? exp + 1 : exp
+
+    if (digits >= source.length) {
+        return { status: Status.UnexpectedEndOfInput, end: digits }
+    }
+
+    if (!isDigit(source[digits])) {
+        return { status: Status.SyntaxError, end: digits }
+    }
+
+    return { status: Status.Ok, end: skipDigits(source, digits + 1) }
+}
+
+function isDigit(b: u8): bool {
+    return b >= '0' && b <= '9'
+}
+
+function skipDigits(source: u8[], start: u64): u64 {
+    return loop(start, {
+        while: pos => pos < source.length && isDigit(source[pos]),
+        next: pos => {
+            pos += 1
+        }
+    })
+}

@@ -3,6 +3,14 @@
 
     <Args in={Delivery.Input} out={Delivery.Outcome} />
 
+    <If on={$in.generator_module.isNotNull}>
+        <Call fn="generator" in={$in} />
+
+        <If on={$ctx.generator.handled}>
+            <Return value={$ctx.generator.outcome} />
+        </If>
+    </If>
+
     <Call fn="request" in={$in} />
 
     <Call module="../bind" />
@@ -21,6 +29,14 @@
             }}
         />
 
+        <Call
+            fn="cursor_methods"
+            in={{
+                delivery: $in,
+                functions: $ctx.publish.functions
+            }}
+        />
+
         <If on={$in.reexports.isNotNull && $ctx.bind.function_names.isNotEmpty}>
             <Call
                 fn="../../project/exports/signatures/reexports"
@@ -34,8 +50,11 @@
             <Return
                 value={{
                     ...$ctx.bind.pick("message", "start", "end"),
-                    ...$ctx.publish,
-                    reexports: $ctx.reexports
+                    aliases: $ctx.publish.aliases,
+                    constants: $ctx.publish.constants,
+                    functions: $ctx.cursor_methods,
+                    reexports: $ctx.reexports,
+                    generator_import: null
                 }}
             />
         </If>
@@ -43,8 +62,11 @@
         <Return
             value={{
                 ...$ctx.bind.pick("message", "start", "end"),
-                ...$ctx.publish,
-                reexports: []
+                aliases: $ctx.publish.aliases,
+                constants: $ctx.publish.constants,
+                functions: $ctx.cursor_methods,
+                reexports: [],
+                generator_import: null
             }}
         />
     </If>
@@ -55,7 +77,8 @@
             aliases: [],
             constants: [],
             functions: [],
-            reexports: []
+            reexports: [],
+            generator_import: null
         }}
     />
 </Module>

@@ -30,6 +30,11 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
     }) });
 
     tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
+
+    if (compiler.builder.modules.get("generated_objects")) |objects| {
+        tests.root_module.addImport("zxc_generated_objects", objects);
+    }
+
     step.dependOn(&b.addRunArtifact(tests).step);
 
     return step;
