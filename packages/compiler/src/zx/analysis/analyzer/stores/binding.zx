@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     if (bytes.length < 2 || bytes[0] != '$') {
         return {
             code: "capability",
-            message: "injected Store handles must start with $",
+            message: "injected State handles must start with $",
             id: 0
         }
     }
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     if (duplicate.found) {
         return {
             code: "capability",
-            message: "Store handle and Object path must be unique in a Call",
+            message: "State handle and Object path must be unique in a Call",
             id: 0
         }
     }
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
     if ((name.isNull) == (supplied.isNull)) {
         return {
             code: "capability",
-            message: "Store bindings require exactly one named type or shared type ID",
+            message: "State bindings require exactly one named type or shared type ID",
             id: 0
         }
     }
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
     if (supplied.isNotNull && supplied >= in.type_count) {
         return {
             code: "capability",
-            message: "Store type ID must belong to the supplied shared type table",
+            message: "State type ID must belong to the supplied shared type table",
             id: 0
         }
     }
@@ -166,7 +166,7 @@ export default function (in: Input): Output {
     })) {
         return {
             code: "capability",
-            message: "Store cannot retain host references",
+            message: "State cannot retain host references",
             id: 0
         }
     }
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
     if (selected_kind != Kind.Object) {
         return {
             code: "capability",
-            message: "a Store handle must refer to a complete Object type",
+            message: "a State handle must refer to a complete Object type",
             id: 0
         }
     }

@@ -75,7 +75,7 @@ test('compiled Store transaction authorization and required initializers remain 
             {
                 name: 'RX cannot call a public bare transaction',
                 file: 'raw.rx',
-                diagnostic: /compiled Store transactions require an explicit authorized RX module/
+                diagnostic: /compiled State transactions require an explicit authorized RX module/
             },
             {
                 name: 'ZX cannot call a public bare transaction',

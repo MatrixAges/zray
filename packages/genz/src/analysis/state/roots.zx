@@ -29,8 +29,15 @@ export default function (in: Input): Output {
         next: current => {
             const target = kind(current.types.kinds[current.index])
 
-            const single =
-                target == Kind.Task || target == Kind.Set || target == Kind.Vector
+            const single = match target {
+                Kind.Task => true,
+                Kind.Set => true,
+                Kind.Vector => true,
+                Kind.Atomic => true,
+                Kind.AlignedSlice => true,
+                Kind.PageRegion => false,
+                _ => false
+            }
 
             if (single) {
                 current.roots =

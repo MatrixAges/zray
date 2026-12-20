@@ -408,12 +408,14 @@ export type Dispatcher = {
     in_flight: u32
 }
 
-export default createState<Dispatcher>({
+const initial: Dispatcher = {
+    cursor: 0,
+    in_flight: 0
+}
+
+export default createState({
     name: 'dispatcher',
-    initialState: {
-        cursor: 0,
-        in_flight: 0
-    }
+    initialState: initial
 })
 ```
 

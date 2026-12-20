@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             site: Site.Call,
             code: "capability",
             message:
-                "Store calls require explicit per-call authorization from module declarations"
+                "State calls require explicit per-call authorization from module declarations"
         },
         _ => null
     }
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     const message: string? = match in.callee {
         CallCallee.MissingModule => "Call.module target is not registered",
         CallCallee.InvalidNamedTarget => invalid_named_target,
-        CallCallee.NamedStore => "a named Call cannot invoke a Store transaction",
+        CallCallee.NamedStore => "a named Call cannot invoke a State transaction",
         CallCallee.MissingNamedFunction =>
             "ZX source does not export the selected callable function",
         CallCallee.MissingSignature =>
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         CallCallee.MissingForward =>
             "default re-export target is missing from the RX module collection",
         CallCallee.SetterOnForward =>
-            "RX module Store authorization belongs inside the module",
+            "RX module State authorization belongs inside the module",
         CallCallee.TypeOnly =>
             "Call.fn requires an executable ZX module with a default function",
         CallCallee.MissingStore =>

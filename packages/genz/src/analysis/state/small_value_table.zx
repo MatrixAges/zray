@@ -104,6 +104,16 @@ export default function (in: Input): Output {
                     current.small = current.small.push(ok).value
                     current.words = current.words.push(width).value
                     current.index += 1
+                } else if (
+                    target == Kind.AlignedSlice || target == Kind.PageRegion
+                ) {
+                    current.small = current.small.push(true).value
+                    current.words = current.words.push(2).value
+                    current.index += 1
+                } else if (target == Kind.Atomic) {
+                    current.small = current.small.push(false).value
+                    current.words = current.words.push(0).value
+                    current.index += 1
                 } else if (target == Kind.Object || target == Kind.Tuple) {
                     current.scanning = true
                     current.object = target == Kind.Object
@@ -194,6 +204,13 @@ export default function (in: Input): Output {
                         cur.end = first + count
                         cur.sum = 0
                         cur.ok = true
+                    } else if (target == Kind.Atomic) {
+                        cur.index += 1
+                    } else if (
+                        target == Kind.AlignedSlice ||
+                            target == Kind.PageRegion
+                    ) {
+                        cur.index += 1
                     } else {
                         cur.index += 1
                     }

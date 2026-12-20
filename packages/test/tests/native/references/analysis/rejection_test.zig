@@ -14,7 +14,7 @@ test "native reference cannot be directly read as a host object field" {
 }
 
 test "native reference cannot directly index the host object" {
-    try f.rejected(std.testing.allocator, .{ .body = "return in[0]" }, .{ .code = .type_mismatch, .message = "indexing requires a list, tuple or string", .span_text = "in[0]" });
+    try f.rejected(std.testing.allocator, .{ .body = "return in[0]" }, .{ .code = .type_mismatch, .message = "indexing requires a list, aligned slice, vector, tuple or string", .span_text = "in[0]" });
 }
 
 test "native reference address equality is not a ZX operation" {
@@ -38,11 +38,11 @@ test "parallel callback cannot capture a native reference list" {
 }
 
 test "Store cannot retain a native reference in an object" {
-    try f.rejected(std.testing.allocator, .{ .extra = "export type State = { node: Node }\n\n", .context = .{ .stores = &.{.{ .handle = "$state", .path = "state", .type_name = "State" }} } }, .{ .code = .capability, .message = "Store cannot retain host references" });
+    try f.rejected(std.testing.allocator, .{ .extra = "export type State = { node: Node }\n\n", .context = .{ .stores = &.{.{ .handle = "$state", .path = "state", .type_name = "State" }} } }, .{ .code = .capability, .message = "State cannot retain host references" });
 }
 
 test "Store cannot retain native references through nested optional list tuple fields" {
-    try f.rejected(std.testing.allocator, .{ .extra = "export type State = { nodes: [u64, Node?[]] }\n\n", .context = .{ .stores = &.{.{ .handle = "$state", .path = "state", .type_name = "State" }} } }, .{ .code = .capability, .message = "Store cannot retain host references" });
+    try f.rejected(std.testing.allocator, .{ .extra = "export type State = { nodes: [u64, Node?[]] }\n\n", .context = .{ .stores = &.{.{ .handle = "$state", .path = "state", .type_name = "State" }} } }, .{ .code = .capability, .message = "State cannot retain host references" });
 }
 
 test "ordinary type aliases cannot introduce native opaque types" {

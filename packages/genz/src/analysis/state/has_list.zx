@@ -66,6 +66,9 @@ export default function (in: Input): Output {
                         Kind.Set => state.values[first],
                         Kind.Vector => state.values[first],
                         Kind.Map => state.values[first] || state.values[second],
+                        Kind.Atomic => false,
+                        Kind.AlignedSlice => false,
+                        Kind.PageRegion => false,
                         _ => false
                     }
 
@@ -137,6 +140,9 @@ export default function (in: Input): Output {
                             Kind.Set => cur.values[first],
                             Kind.Vector => cur.values[first],
                             Kind.Map => cur.values[first] || cur.values[second],
+                            Kind.Atomic => false,
+                            Kind.AlignedSlice => false,
+                            Kind.PageRegion => false,
                             _ => false
                         }
 

@@ -1,7 +1,7 @@
 const std = @import("std");
 const f = @import("fixture.zig");
 const prefix = "const work = async (in + 1)\n";
-const unsafe = "task calls require Store-free functions and an explicit native concurrency contract";
+const unsafe = "task calls require State-free functions and an explicit native concurrency contract";
 
 test "await rejects a scalar operand" {
     try f.rejected(std.testing.allocator, .{ .body = "return await in" }, .{ .code = .type_mismatch, .message = "await requires a task" });

@@ -351,7 +351,7 @@ test "S3b-2a rejects unsafe Parallel, missing State, reassignment, nested call, 
             .{ .path = "use_conn.zx", .source = use_conn_zx },
         },
         "unsupported",
-        "Parallel branches require pure or concurrent functions without writable Store capabilities",
+        "Parallel branches require pure or concurrent functions without writable State capabilities",
     );
 
     // 1b. sync: false ref function cannot declare concurrent in .d.zx

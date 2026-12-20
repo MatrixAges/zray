@@ -107,10 +107,11 @@ function computeRate(is_vip: bool): u64 {
 
 ```ts
 export type Input = u64
+
 export type Output = bool
 
 export default function (in: Input): Output {
-  return in > 0
+    return in > 0
 }
 ```
 

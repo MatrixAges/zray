@@ -1,0 +1,102 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { BindingsState } from "./control_bindings"
+
+export type Input = {
+    expressions: Expressions,
+    bindings: BindingsState,
+    expr_id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const { expressions, bindings } = in
+
+    const result = loop({
+        stack: empty_u32.push(in.expr_id).value,
+        all_empty: true,
+        steps: 0
+    }, {
+        while: s => s.all_empty && s.stack.isNotEmpty && s.steps < 32,
+        next: s => {
+            const popped = s.stack.pop()
+            const cur = popped[1]
+
+            s.stack = popped[0]
+            s.steps += 1
+
+            if (cur.isNull) {
+                s.all_empty = false
+            } else {
+                const ci: u64 = cur
+
+                if (ci >= expressions.kinds.length) {
+                    s.all_empty = false
+                } else {
+                    const k = expressions.kinds[ci]
+                    const off: u64 = expressions.lhs[ci]
+
+                    if (k == ExpressionKind.List) {
+                        if (expressions.rhs[ci].isNotZero) {
+                            s.all_empty = false
+                        }
+                    } else if (k == ExpressionKind.Reference) {
+                        const sym: u64 = off
+
+                        if (
+                            sym < bindings.has_rhs.length &&
+                                bindings.has_rhs[sym]
+                        ) {
+                            s.stack = s.stack.push(bindings.rhs[sym]).value
+                        } else {
+                            s.all_empty = false
+                        }
+                    } else if (k == ExpressionKind.Scope) {
+                        s.stack = s.stack.push(expressions.extra[off]).value
+                    } else if (k == ExpressionKind.Conditional) {
+                        s.stack = s.stack.push(expressions.extra[off]).value
+                        s.stack = s.stack.push(expressions.extra[off + 1]).value
+                    } else if (
+                        k == ExpressionKind.Match ||
+                            k == ExpressionKind.UnionMatch
+                    ) {
+                        const count: u64 = expressions.rhs[ci]
+                        const first = match {
+                            k == ExpressionKind.UnionMatch =>
+                                off + 2 + 2 * count,
+                            _ => off + 2 + count
+                        }
+                        const fb = decodeOptional(expressions.extra[off + 1])
+
+                        if (fb.isNotNull) {
+                            s.stack = s.stack.push(fb).value
+                        }
+
+                        s.stack = loop({
+                            idx: 0,
+                            st: s.stack
+                        }, {
+                            while: a => a.idx < count,
+                            next: a => {
+                                a.st =
+                                    a.st.push(expressions.extra[first + a.idx]).value
+                                a.idx += 1
+                            },
+                            return: a => a.st
+                        })
+                    } else {
+                        s.all_empty = false
+                    }
+                }
+            }
+        },
+        return: s => s
+    })
+
+    return result.all_empty && result.stack.isEmpty
+}

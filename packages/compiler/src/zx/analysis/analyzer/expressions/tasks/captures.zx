@@ -108,7 +108,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.StoreGet) {
                 current.state.diagnostic = {
                     code: "capability",
-                    message: "tasks cannot access Store state",
+                    message: "tasks cannot access shared State",
                     start: current.span.start,
                     end: current.span.end
                 }
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                     current.state.diagnostic = {
                         code: "capability",
                         message:
-                            "task calls require Store-free functions and an explicit native concurrency contract",
+                            "task calls require State-free functions and an explicit native concurrency contract",
                         start: current.span.start,
                         end: current.span.end
                     }

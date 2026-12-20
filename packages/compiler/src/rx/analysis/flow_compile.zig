@@ -80,7 +80,7 @@ pub fn checkParallelCall(self: *Self, index: u32, id: u32) Error!void {
 
     if (try frontend.isParallelStateSafe(self.allocator, self.calls.items[id].callee)) return;
 
-    return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches require pure or concurrent functions without writable Store capabilities");
+    return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches require pure or concurrent functions without writable State capabilities");
 }
 
 pub fn checkParallelGroup(self: *Self, first_call: usize, unit: Prepared.Unit) Error!void {
@@ -751,7 +751,7 @@ pub const ParallelTask = struct {
         return error.InvalidFlow;
     }
     fn rejectEffects(parent: *Self, branch: *const Branch, span: zx.Span) Error {
-        return fail(parent, branch, .{ .code = .unsupported, .span = span, .message = "Parallel Task requires pure or concurrent computation without writable Store capabilities" });
+        return fail(parent, branch, .{ .code = .unsupported, .span = span, .message = "Parallel Task requires pure or concurrent computation without writable State capabilities" });
     }
     fn callTask(allocator: std.mem.Allocator, comptime field: []const u8, payload: @FieldType(Input, field)) Error!entry.ValueOutput {
         var req: Input = .{ .prepare = null, .calls = null, .capture = null, .program = null, .mark = null };

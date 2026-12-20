@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import children from "../ir/children"
 import appendWarnings from "./append_warnings"
@@ -57,33 +58,51 @@ export default function (in: Input): Output {
     const empty_u32: u32[] = []
     const check_ret_alias = in.include_non_loop && in.has_return_aliases
 
-    const needs_ret_alias =
-        check_ret_alias &&
-        loop({
-            pos: 0,
-            hit: false
-        }, {
-            while: st => !st.hit && st.pos < count,
-            next: st => {
-                if (in.expressions.kinds[st.pos] == ExpressionKind.Call) {
-                    const lhs: u64 = in.expressions.lhs[st.pos]
-                    const callee: u64 = in.expressions.extra[lhs]
+    const scan = loop({
+        pos: 0,
+        need_ret: check_ret_alias,
+        need_empty: true,
+        ret_alias: false,
+        empty_check: false
+    }, {
+        while: st => st.pos < count && (st.need_ret || st.need_empty),
+        next: st => {
+            const k = in.expressions.kinds[st.pos]
 
-                    if (
-                        callee < in.fn_return_aliases.length &&
-                            in.fn_return_aliases[callee].isNotEmpty
-                    ) {
-                        st.hit = true
-                    }
+            if (st.need_ret && k == ExpressionKind.Call) {
+                const lhs: u64 = in.expressions.lhs[st.pos]
+                const callee: u64 = in.expressions.extra[lhs]
+
+                if (
+                    callee < in.fn_return_aliases.length &&
+                        in.fn_return_aliases[callee].isNotEmpty
+                ) {
+                    st.ret_alias = true
+                    st.need_ret = false
                 }
+            } else if (st.need_empty && k == ExpressionKind.ListOperation) {
+                const lhs: u64 = in.expressions.lhs[st.pos]
+                const op = decodeCollectionKind(in.expressions.extra[lhs])
 
-                st.pos += 1
-            },
-            return: st => st.hit
+                if (
+                    op == CollectionKind.AppendAssumeCapacity ||
+                        op == CollectionKind.AppendSliceAssumeCapacity
+                ) {
+                    st.empty_check = true
+                    st.need_empty = false
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => ({
+            ret_alias: st.ret_alias,
+            empty_check: st.empty_check
         })
+    })
 
     const bindings: BindingsState = match {
-        needs_ret_alias => localBindings({
+        scan.ret_alias || scan.empty_check => localBindings({
             control: in.control,
             expressions: in.expressions,
             root_block: in.root_block,
@@ -129,7 +148,7 @@ export default function (in: Input): Output {
                             plan: in.plan,
                             written: in.written,
                             bindings,
-                            has_return_aliases: needs_ret_alias,
+                            has_return_aliases: scan.ret_alias,
                             fn_return_aliases: in.fn_return_aliases,
                             root_block: in.root_block,
                             loop_expr: frame.loop_expr,

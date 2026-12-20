@@ -32,27 +32,29 @@ export default function (in: Input): Output {
         })
     })
 
-    const label = match in.warning.kind {
-        WarningKind.AppendAssumeCapacity => "list.appendAssumeCapacity on",
-        WarningKind.AppendSliceAssumeCapacity => "list.appendSliceAssumeCapacity on",
-        WarningKind.AssumeCapacitySlice => "list.assumeCapacitySlice on",
-        WarningKind.ListPush => "list.push on",
-        WarningKind.ListAppend => "list.append on",
-        WarningKind.ListConcat => "list.concat on",
-        WarningKind.ListPop => "list.pop on",
-        WarningKind.ListSplice => "list.splice on",
-        WarningKind.ListUpdate => "list update on",
-        WarningKind.ListFilter => "list.filter on",
-        WarningKind.ListMap => "list.map on",
-        WarningKind.ListSort => "list.sort on",
-        WarningKind.ListReverse => "list.reverse on",
-        WarningKind.MapSet => "map.set on",
-        WarningKind.MapDelete => "map.delete on",
-        WarningKind.SetAdd => "set.add on",
-        WarningKind.SetDelete => "set.delete on",
-        WarningKind.MutatingCall => "mutating call on",
-        _ => "string append on"
+    const op_name = match in.warning.kind {
+        WarningKind.AppendAssumeCapacity => "list.appendAssumeCapacity",
+        WarningKind.AppendSliceAssumeCapacity => "list.appendSliceAssumeCapacity",
+        WarningKind.AssumeCapacitySlice => "list.assumeCapacitySlice",
+        WarningKind.ListPush => "list.push",
+        WarningKind.ListAppend => "list.append",
+        WarningKind.ListConcat => "list.concat",
+        WarningKind.ListPop => "list.pop",
+        WarningKind.ListSplice => "list.splice",
+        WarningKind.ListUpdate => "list update",
+        WarningKind.ListFilter => "list.filter",
+        WarningKind.ListMap => "list.map",
+        WarningKind.ListSort => "list.sort",
+        WarningKind.ListReverse => "list.reverse",
+        WarningKind.MapSet => "map.set",
+        WarningKind.MapDelete => "map.delete",
+        WarningKind.SetAdd => "set.add",
+        WarningKind.SetDelete => "set.delete",
+        WarningKind.MutatingCall => "mutating call",
+        _ => "string append"
     }
+
+    const label = `${op_name} on`
 
     const witness_line = match {
         in.warning.alias_span_start.isNotNull => loop({
@@ -93,9 +95,15 @@ export default function (in: Input): Output {
                 `${prefix} because '${alias_label}' at line ${witness_line} aliases it across line ${loc.line}; remove the alias, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.BorrowedInput =>
                 `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`,
+            ConflictReason.MissingCapacity =>
+                `${prefix} because '${target}' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value); pre-allocate it before calling ${op_name}\n`,
             _ =>
                 `${prefix} because its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(${target}), or move shared state to <State>\n`
         }
+    }
+
+    if (in.warning.reason == ConflictReason.MissingCapacity) {
+        return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value)\n`
     }
 
     if (in.warning.alias_name.isNotNull && in.warning.alias_span_start.isNotNull) {

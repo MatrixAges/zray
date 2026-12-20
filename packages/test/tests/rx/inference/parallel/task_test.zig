@@ -43,7 +43,7 @@ test "RX parallel Task cannot capture output from sibling Task" {
 test "RX parallel no-output Task still rejects native effect" {
     try h.run(.{
         .source = "<Module><Parallel><Task name='work'><Call fn='native' in={1}/></Task></Parallel></Module>",
-        .expected = .{ .code = "unsupported", .marker = "<Task", .message = "Parallel Task requires pure or concurrent computation without writable Store capabilities" },
+        .expected = .{ .code = "unsupported", .marker = "<Task", .message = "Parallel Task requires pure or concurrent computation without writable State capabilities" },
     });
 }
 

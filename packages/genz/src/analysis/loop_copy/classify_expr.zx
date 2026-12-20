@@ -61,14 +61,11 @@ export default function (in: Input): Output {
 
         const in_place = match op {
             CollectionKind.AssumeCapacitySlice =>
-                integers.andBits(in.raw_flags, in_place_flag).isNotZero ||
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
+                integers.andBits(in.raw_flags, in_place_flag).isNotZero,
             CollectionKind.AppendSliceAssumeCapacity =>
-                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
+                integers.andBits(in.raw_flags, frontier_flag).isNotZero,
             CollectionKind.AppendAssumeCapacity =>
-                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
+                integers.andBits(in.raw_flags, frontier_flag).isNotZero,
             CollectionKind.Push =>
                 integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
                 integers.andBits(in.raw_flags, buffered_flag).isNotZero,

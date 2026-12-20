@@ -55,23 +55,26 @@ export default function (in: Input): Output {
     const missing_capacity = !truncate && !in.selected
 
     if (!writable || missing_capacity) {
-        const message = text({
-            state: context,
-            kind: ExpressionsKind.String,
-            value: "error[ownership-conflict]: expected unique list storage".bytes
-        })
+        const value = match {
+            missing_capacity =>
+                "error[ownership-conflict]: list was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value)",
+            _ => "error[ownership-conflict]: expected unique list storage"
+        }
 
-        const failure = builtin({
-            state: message.state,
-            name: F.CompileError,
-            arguments: [message.id]
-        })
+        const message = text(
+            { state: context, kind: ExpressionsKind.String, value: value.bytes }
+        )
+
+        const failure = builtin(
+            {
+                state: message.state,
+                name: F.CompileError,
+                arguments: [message.id]
+            }
+        )
 
         return {
-            state: {
-                context: failure.state,
-                body
-            },
+            state: { context: failure.state, body },
             fields: empty({}),
             root: failure.id,
             serial: failure.state.serial,

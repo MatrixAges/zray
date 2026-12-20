@@ -482,6 +482,35 @@ pub fn build(b: *std.Build) void {
     dx123_step.dependOn(&b.addRunArtifact(dx123_test).step);
     test_step.dependOn(dx123_step);
 
+    const dx46_step = b.step("test-dx46", "Run DX-4 writable-buffer capacity diagnostics and DX-6(1) system-kind tests");
+
+    const dx46_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/dx46_capacity_exhaustiveness_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const dx46_test = b.addTest(.{
+        .name = "dx46-tests",
+        .root_module = dx46_mod,
+    });
+
+    dx46_step.dependOn(&b.addRunArtifact(dx46_test).step);
+    test_step.dependOn(dx46_step);
+
+    const doc_examples_step = b.step("test-doc-examples", "Validate official documentation standalone ZX/RX examples against zxc");
+    const doc_examples_run = b.addSystemCommand(&.{"node"});
+
+    doc_examples_run.addFileArg(b.path("tests/ergonomics/doc_examples_drift_test.ts"));
+    doc_examples_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    doc_examples_run.addDirectoryArg(b.path("../.."));
+    doc_examples_step.dependOn(&doc_examples_run.step);
+    test_step.dependOn(doc_examples_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

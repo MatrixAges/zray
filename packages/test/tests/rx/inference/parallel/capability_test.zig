@@ -1,7 +1,7 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const h = @import("check.zig");
-const pure_message = "require pure or concurrent functions without writable Store capabilities";
+const pure_message = "require pure or concurrent functions without writable State capabilities";
 
 const native_case = h.Case{
     .source = "<Module><Parallel><Call fn='native' in={1}/></Parallel><Return value={$ctx.native}/></Module>",

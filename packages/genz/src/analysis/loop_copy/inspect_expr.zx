@@ -5,8 +5,9 @@ import aliasWitness from "./alias_witness"
 import callReturnAliased from "./call_return_aliased"
 import classifyExpr from "./classify_expr"
 import inspectCall from "./inspect_call"
+import isEmptyList from "./is_empty_list"
 import isTransferred from "./is_transferred"
-import { ConflictReason } from "./model"
+import { ConflictReason, WarningKind } from "./model"
 import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
 import subsequentWitness from "./subsequent_witness"
@@ -118,6 +119,17 @@ export default function (in: Input): Output {
 
     const transferred = base_transferred && !aliased_return
 
+    const is_empty_append =
+        (classified.warn_kind == WarningKind.AppendAssumeCapacity ||
+            classified.warn_kind == WarningKind.AppendSliceAssumeCapacity) &&
+        isEmptyList({
+            expressions: in.expressions,
+            bindings: in.bindings,
+            expr_id: classified.target
+        })
+
+    const skip_in_place = classified.in_place && transferred && !is_empty_append
+
     if (in.include_non_loop && !classified.requires_unique) {
         const is_copy =
             in.expressions.kinds[t_idx] == ExpressionKind.Unary &&
@@ -127,7 +139,7 @@ export default function (in: Input): Output {
         if (is_copy || transferred) {
             return null
         }
-    } else if (classified.in_place && transferred) {
+    } else if (skip_in_place) {
         return null
     }
 
@@ -179,6 +191,17 @@ export default function (in: Input): Output {
         }
     }
 
+    const missing_capacity =
+        classified.requires_unique &&
+        !classified.in_place &&
+        transferred
+
+    const reason = match {
+        is_empty_append => ConflictReason.MissingCapacity,
+        missing_capacity && !witness.found => ConflictReason.MissingCapacity,
+        _ => witness.reason
+    }
+
     const span_valid = id * 2 + 1 < in.expressions.spans.length
     const span_start = span_valid ? in.expressions.spans[id * 2] : 0
     const span_end = span_valid ? in.expressions.spans[id * 2 + 1] : 0
@@ -187,7 +210,7 @@ export default function (in: Input): Output {
 
     return {
         kind: classified.warn_kind,
-        reason: witness.reason,
+        reason,
         in_loop: in.loop_body.isNotNull,
         target_name: resolveName({
             types: in.types,

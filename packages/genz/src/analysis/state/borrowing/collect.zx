@@ -71,12 +71,16 @@ export default function (in: Input): Output {
         next: state => {
             const target = kind(state.types.kinds[state.index])
 
-            const single_ref = (
-                - target == Kind.List
-                - or target == Kind.Task
-                - or target == Kind.Set
-                - or target == Kind.Vector
-            )
+            const single_ref = match target {
+                Kind.List => true,
+                Kind.Task => true,
+                Kind.Set => true,
+                Kind.Vector => true,
+                Kind.Atomic => true,
+                Kind.AlignedSlice => true,
+                Kind.PageRegion => false,
+                _ => false
+            }
 
             if (single_ref) {
                 state.roots = state.roots.push(state.types.first[state.index]).value

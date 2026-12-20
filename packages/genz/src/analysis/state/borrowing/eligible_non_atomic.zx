@@ -89,6 +89,9 @@ export default function (in: Input): Output {
                 ),
                 current_kind == Kind.List => list_words,
                 current_kind == Kind.Map || current_kind == Kind.Set => 6,
+                current_kind == Kind.AlignedSlice => string_words,
+                current_kind == Kind.PageRegion => string_words,
+                current_kind == Kind.Atomic => 1,
                 product => fields.total,
                 variant => 1 + fields.widest,
                 current_kind == Kind.Scalar &&

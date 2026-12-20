@@ -69,7 +69,7 @@ fn sourceEdge(self: *Self, index: usize, location: rx.ast.Location, reference: m
 }
 
 fn missingStore(self: *Self, owner: []const u8, location: rx.ast.Location) Error {
-    self.issue = .{ .path = self.allocator.dupe(u8, owner) catch return error.OutOfMemory, .location = location, .code = "capability", .message = "Store definition is not registered" };
+    self.issue = .{ .path = self.allocator.dupe(u8, owner) catch return error.OutOfMemory, .location = location, .code = "capability", .message = "State definition is not registered" };
 
     return error.InvalidGraph;
 }
