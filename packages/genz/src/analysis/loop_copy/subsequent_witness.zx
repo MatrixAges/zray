@@ -1,9 +1,9 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
 
 import aliasWitness from "./alias_witness"
 import aliasesRelated from "./aliases_related"
 import boundInLoop from "./bound_in_loop"
+import classifyReadonly from "./classify_readonly"
 import exprMask from "./expr_mask"
 import findSubsequentRef from "./find_subsequent_ref"
 import localBindings from "./local_bindings"
@@ -161,46 +161,27 @@ export default function (in: Input): Output {
         }
     }
 
-    const from_input = loop({
-        sym: in.root_symbol,
-        steps: 0,
-        borrowed: false
-    }, {
-        while: s => !s.borrowed && s.steps < 8,
-        next: s => {
-            const si: u64 = s.sym
+    const origin_reason: ConflictReason? = match {
+        rsi >= bindings.is_local.length || !bindings.is_local[rsi] =>
+            ConflictReason.BorrowedInput,
+        bindings.has_rhs[rsi] => classifyReadonly({
+            expressions: in.expressions,
+            bindings,
+            expr_id: bindings.rhs[rsi],
+            field: in.root_field
+        }),
+        bindings.is_part[rsi] => classifyReadonly({
+            expressions: in.expressions,
+            bindings,
+            expr_id: bindings.part_rhs[rsi],
+            field: bindings.part_index[rsi]
+        }),
+        _ => null
+    }
 
-            if (si >= bindings.is_local.length || !bindings.is_local[si]) {
-                s.borrowed = true
-            } else if (!bindings.has_rhs[si]) {
-                s.steps = 8
-            } else {
-                const rhs_i: u64 = bindings.rhs[si]
-                const rk = in.expressions.kinds[rhs_i]
-
-                if (rk == ExpressionKind.Reference) {
-                    s.sym = in.expressions.lhs[rhs_i]
-                    s.steps += 1
-                } else if (rk == ExpressionKind.Field) {
-                    const tgt: u64 = in.expressions.lhs[rhs_i]
-
-                    if (in.expressions.kinds[tgt] == ExpressionKind.Reference) {
-                        s.sym = in.expressions.lhs[tgt]
-                        s.steps += 1
-                    } else {
-                        s.steps = 8
-                    }
-                } else {
-                    s.steps = 8
-                }
-            }
-        },
-        return: s => s.borrowed
-    })
-
-    if (from_input) {
+    if (origin_reason.isNotNull) {
         return {
-            reason: ConflictReason.BorrowedInput,
+            reason: origin_reason,
             found: true,
             name: root_name,
             span_start: op_start

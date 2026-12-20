@@ -6,6 +6,7 @@ const Args = struct {
     op: u8,
     data: []const u8 = &.{},
     other: []const u8 = &.{},
+    text: []const u8 = "",
     chunks: []const []const u8 = &.{},
     offset: u64 = 0,
     byte: u8 = 0,
@@ -17,6 +18,7 @@ fn invoke(arena: *std.heap.ArenaAllocator, args: Args) !program.Output {
         .op = args.op,
         .data = args.data,
         .other = args.other,
+        .text = args.text,
         .chunks = args.chunks,
         .offset = args.offset,
         .byte = args.byte,
@@ -110,4 +112,24 @@ pub fn startsWith(data: []const u8, start: u64, prefix: []const u8) bool {
     const out = invoke(&arena, .{ .op = 12, .data = data, .offset = start, .other = prefix }) catch |err| @panic(@errorName(err));
 
     return out.flag;
+}
+
+pub fn lastIndexOfSlice(data: []const u8, needle: []const u8) ?u64 {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const out = invoke(&arena, .{ .op = 13, .data = data, .other = needle }) catch |err| @panic(@errorName(err));
+
+    return out.found;
+}
+
+pub fn lastIndexOfText(data: []const u8, needle: []const u8) ?u64 {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const out = invoke(&arena, .{ .op = 14, .data = data, .text = needle }) catch |err| @panic(@errorName(err));
+
+    return out.found;
 }

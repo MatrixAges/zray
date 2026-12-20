@@ -1,4 +1,5 @@
-import strings from "std:string"
+import { SlotKind } from "core/store_table/model"
+import slotKind from "core/store_table/slot_kind"
 import { scalar_string, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -74,12 +75,13 @@ function validSlot(req: {
 
     const raw_path = paths[index]
     const k = kind(table.kinds[type_idx])
+    const slot_kind = slotKind(raw_path)
 
-    if (strings.startsWith(raw_path, "$ref.")) {
+    if (slot_kind == SlotKind.Ref) {
         return k == Kind.NativeReference
     }
 
-    if (strings.startsWith(raw_path, "$lref.")) {
+    if (slot_kind == SlotKind.LocalRef) {
         const atomic_scalar =
             k == Kind.Scalar &&
             table.first[type_idx] != scalar_void &&

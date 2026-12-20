@@ -35,6 +35,7 @@ fn runResolve(
     type_lists: anytype,
     type_table: *const zx.ir.TypeStorage,
     check_function_files: bool,
+    cap_origin: []const u8,
 ) std.mem.Allocator.Error!Rule.ValueOutput {
     const decl_rows = try temp.alloc(DeclRow, output.declarations.len);
 
@@ -65,6 +66,7 @@ fn runResolve(
         .type_candidates = candidates.items,
         .type_table = zx.ir.TypeTable.borrow(@FieldType(Input, "type_table"), type_table.view()),
         .check_function_files = check_function_files,
+        .cap_origin = cap_origin,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
@@ -80,6 +82,7 @@ pub fn publishBindings(
     type_table: *const zx.ir.TypeStorage,
     fn_files: [][]const u8,
     existing_members: anytype,
+    cap_origin: []const u8,
 ) std.mem.Allocator.Error!union(enum) { none, ok: []const std.meta.Elem(@TypeOf(existing_members)), diagnostic: struct { source: []const u8, value: zx.Diagnostic } } {
     const Binding = std.meta.Elem(@TypeOf(existing_members));
 
@@ -107,7 +110,7 @@ pub fn publishBindings(
         }
     }
 
-    const result = try runResolve(temp, source, output, targets.items, type_lists, type_table, true);
+    const result = try runResolve(temp, source, output, targets.items, type_lists, type_table, true, cap_origin);
 
     if (result.diagnostic) |diag| return .{ .diagnostic = .{ .source = source, .value = try mapDiag(allocator, diag) } };
     if (!result.has_any) return .none;
@@ -180,7 +183,7 @@ pub fn publishSignatureMembers(
         }
     }
 
-    const result = try runResolve(temp, source, output, targets.items, type_lists, type_table, false);
+    const result = try runResolve(temp, source, output, targets.items, type_lists, type_table, false, "");
 
     if (result.diagnostic) |diag| return .{ .diagnostic = try mapDiag(allocator, diag) };
     if (!result.has_any) return .none;

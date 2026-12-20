@@ -64,3 +64,54 @@ test "bytes.concatAll releases allocations on success and OOM" {
         }
     }.run, .{});
 }
+
+test "bytes.lastIndexOfSlice covers empty, single, two-byte, overlapping, boundary, and binary needles" {
+    const raw = [_]u8{ 0x00, 0xff, 0x10, 0x00, 0xff, 0x20, 0x00, 0xff };
+
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfSlice("", ""));
+    try std.testing.expectEqual(@as(?u64, 3), bytes.lastIndexOfSlice("abc", ""));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice("", "a"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice("ab", "abc"));
+    try std.testing.expectEqual(@as(?u64, 4), bytes.lastIndexOfSlice("ababa", "a"));
+    try std.testing.expectEqual(@as(?u64, 3), bytes.lastIndexOfSlice("ababa", "b"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfSlice("a", "a"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice("ababa", "z"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfSlice("ab", "ab"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice("ab", "cd"));
+    try std.testing.expectEqual(@as(?u64, 4), bytes.lastIndexOfSlice("abxxab", "ab"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfSlice("abxxxx", "ab"));
+    try std.testing.expectEqual(@as(?u64, 4), bytes.lastIndexOfSlice("xxxxab", "ab"));
+    try std.testing.expectEqual(@as(?u64, 1), bytes.lastIndexOfSlice("aaa", "aa"));
+    try std.testing.expectEqual(@as(?u64, 16), bytes.lastIndexOfSlice("foo-bar-foo-baz-foo", "foo"));
+    try std.testing.expectEqual(@as(?u64, 2), bytes.lastIndexOfSlice("aaaaa", "aaa"));
+    try std.testing.expectEqual(@as(?u64, 4), bytes.lastIndexOfSlice("abababa", "aba"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfSlice("prefix_tail", "prefix"));
+    try std.testing.expectEqual(@as(?u64, 5), bytes.lastIndexOfSlice("head_suffix", "suffix"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfSlice("exact", "exact"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice("axb_ayb", "azb"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice("abc_abd", "abe"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice("xbc_ybc", "zbc"));
+    try std.testing.expectEqual(@as(?u64, 6), bytes.lastIndexOfSlice(&raw, &[_]u8{ 0x00, 0xff }));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfSlice(&raw, &[_]u8{ 0x00, 0xff, 0x10 }));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfSlice(&raw, &[_]u8{ 0x00, 0xff, 0x30 }));
+}
+
+test "bytes.lastIndexOfText covers ASCII, overlapping, boundaries, missing, and UTF-8 needles" {
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfText("", ""));
+    try std.testing.expectEqual(@as(?u64, 3), bytes.lastIndexOfText("abc", ""));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfText("", "a"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfText("ab", "abc"));
+    try std.testing.expectEqual(@as(?u64, 4), bytes.lastIndexOfText("ababa", "a"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfText("ababa", "z"));
+    try std.testing.expectEqual(@as(?u64, 16), bytes.lastIndexOfText("foo-bar-foo-baz-foo", "foo"));
+    try std.testing.expectEqual(@as(?u64, 2), bytes.lastIndexOfText("aaaaa", "aaa"));
+    try std.testing.expectEqual(@as(?u64, 4), bytes.lastIndexOfText("abababa", "aba"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfText("prefix_tail", "prefix"));
+    try std.testing.expectEqual(@as(?u64, 5), bytes.lastIndexOfText("head_suffix", "suffix"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfText("exact", "exact"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfText("axb_ayb", "azb"));
+    try std.testing.expectEqual(@as(?u64, 5), bytes.lastIndexOfText("a你b你c", "你"));
+    try std.testing.expectEqual(@as(?u64, 12), bytes.lastIndexOfText("你好世界你好", "你好"));
+    try std.testing.expectEqual(@as(?u64, 0), bytes.lastIndexOfText("你好世界", "你好"));
+    try std.testing.expectEqual(@as(?u64, null), bytes.lastIndexOfText("你好世界", "再见"));
+}

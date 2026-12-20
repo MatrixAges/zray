@@ -103,6 +103,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         "compiled/identity/own_declaration.zx",
         "compiled/identity/scope.zx",
         "compiled/identity/standard.zx",
+        "compiled/identity/unscope.zx",
         "compiled/loading/selection/locate.zx",
         "project/target/const.zx",
         "project/target/direction.zx",

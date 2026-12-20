@@ -161,3 +161,54 @@ test "DX-6(1): Atomic, AlignedSlice, and PageRegion compile cleanly in structs a
 
     try testing.expect(result == .source);
 }
+
+test "DX-9: empty source fallback, source_roots #helper resolution, ReadonlyConstant, and destructured BorrowedInput" {
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
+
+    defer buf.deinit();
+
+    try compiler.loop_copy.formatConflict(&buf.writer, "pkg/mod.zx", "", .{ .kind = .list_push, .reason = .subsequent_ref, .in_loop = false, .target_name = "xs", .span_start = 42, .span_end = 50, .alias_name = "xs", .alias_span_start = 64 });
+    try testing.expect(std.mem.indexOf(u8, buf.written(), "pkg/mod.zx:byte 42:") != null and std.mem.indexOf(u8, buf.written(), "byte offset 64") != null and std.mem.indexOf(u8, buf.written(), ":1:1:") == null and std.mem.indexOf(u8, buf.written(), "line 1") == null);
+    const mod_src = "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    return helper(in)\n}\n\nfunction helper(xs: u8[]): u8[] {\n    if (xs.isEmpty) {\n        return []\n    }\n\n    return header_text.bytes.concat(xs).value\n}\n";
+    var tmp = testing.tmpDir(.{});
+    var analyzed = try compiler.project.analyze(testing.allocator, &.{.{ .path = "pkg/mod.zx", .source = mod_src }}, .{ .entry = "pkg/mod.zx" });
+    var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analyzed }});
+
+    try tmp.dir.createDirPath(testing.io, "pkg_root");
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "pkg_root/mod.zx", .data = mod_src });
+
+    const dir = try tmp.dir.realPathFileAlloc(testing.io, "pkg_root", testing.allocator);
+
+    defer {
+        testing.allocator.free(dir);
+        lib.deinit();
+        analyzed.deinit();
+        tmp.cleanup();
+    }
+
+    buf.clearRetainingCapacity();
+
+    try testing.expectError(error.OwnershipConflict, compiler.zig.emitLibraryFilesCachedConcurrentWith(testing.allocator, testing.allocator, &lib, null, .{ .ownership_audit_io = testing.io, .source_roots = &.{.{ .prefix = "pkg/", .path = dir }}, .ownership_audit_writer = &buf.writer }));
+    try testing.expect(std.mem.indexOf(u8, buf.written(), "mod.zx:16:") != null and std.mem.indexOf(u8, buf.written(), "readonly_constant=1") != null and std.mem.indexOf(u8, buf.written(), "missing_capacity=0") != null and std.mem.indexOf(u8, buf.written(), ":1:1:") == null and std.mem.indexOf(u8, buf.written(), "#helper") == null and std.mem.indexOf(u8, buf.written(), "<State>") == null);
+
+    for ([_]struct { []const u8, compiler.loop_copy.Reason, bool }{
+        .{ "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    return header_text.bytes.concat(in).value\n}\n", .readonly_constant, true },
+        .{ "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    const b = header_text.bytes\n\n    return b.concat(in).value\n}\n", .readonly_constant, true },
+        .{ "export type Input = { xs: u64[] }\n\nexport type Output = [u64[], u64[]]\n\nexport default function (in: Input): Output {\n    const a = in.xs\n    const { xs } = in\n\n    return [a, xs.push(1).value]\n}\n", .borrowed_input, false },
+    }) |case| {
+        var item = try compiler.project.analyze(testing.allocator, &.{.{ .path = "main.zx", .source = case[0] }}, .{ .entry = "main.zx" });
+
+        defer item.deinit();
+
+        const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(testing.allocator, testing.allocator, item.value.ir, &.{});
+
+        defer compiler.loop_copy.deinitWarnings(testing.allocator, conflicts);
+
+        buf.clearRetainingCapacity();
+
+        try testing.expectEqual(@as(usize, 1), conflicts.len);
+        try testing.expectEqual(case[1], conflicts[0].reason);
+        try compiler.loop_copy.formatConflict(&buf.writer, "main.zx", case[0], conflicts[0]);
+        try testing.expect(std.mem.indexOf(u8, buf.written(), "copy(") != null and (!case[2] or std.mem.indexOf(u8, buf.written(), "<State>") == null));
+    }
+}

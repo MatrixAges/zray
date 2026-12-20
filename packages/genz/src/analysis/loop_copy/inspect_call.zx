@@ -3,7 +3,9 @@ import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import callReturnAliased from "./call_return_aliased"
+import classifyReadonly from "./classify_readonly"
 import isTransferred from "./is_transferred"
+import localBindings from "./local_bindings"
 import { ConflictReason, WarningKind } from "./model"
 import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
@@ -139,7 +141,20 @@ export default function (in: Input): Output {
             op_expr_id: in.expr_id
         }),
         _ => ({
-            reason: ConflictReason.SharedStorage,
+            reason: classifyReadonly({
+                expressions: in.expressions,
+                bindings: match {
+                    in.bindings.is_local.length == in.symbols.names.length =>
+                        in.bindings,
+                    _ => localBindings({
+                        control: in.control,
+                        expressions: in.expressions,
+                        root_block: in.root_block,
+                        symbol_count: in.symbols.names.length
+                    })
+                },
+                expr_id: offender
+            }) ?? ConflictReason.SharedStorage,
             found: false,
             name: "",
             span_start: 0

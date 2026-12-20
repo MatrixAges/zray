@@ -1,0 +1,101 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { library_scope_prefix } from "../constants/const"
+
+export type Input = string
+
+export type Output = {
+    prefix: string,
+    value: string,
+    display: string,
+    is_library: bool
+}
+
+export default function (in: Input): Output {
+    const zero: u64 = 0
+
+    const scan = loop({
+        offset: zero,
+        display_prefix: "",
+        more: true
+    }, {
+        while: st =>
+            st.more &&
+            bytes.startsWithText(in.bytes, st.offset, library_scope_prefix),
+        next: st => {
+            const parsed = loop({
+                pos: st.offset + library_scope_prefix.length,
+                len: zero,
+                digits: false,
+                ok: true
+            }, {
+                while: p => p.ok && p.pos < in.length && in.bytes[p.pos] != ':',
+                next: p => {
+                    const ch = in.bytes[p.pos]
+                    const valid_digit = (
+                        - ch >= '0'
+                        - and ch <= '9'
+                        - and p.len <= in.length
+                    )
+
+                    if (valid_digit) {
+                        const digit: u64 = ch - '0'
+
+                        p.len = p.len * 10 + digit
+                        p.digits = true
+                        p.pos += 1
+                    } else {
+                        p.ok = false
+                    }
+                },
+                return: p => p
+            })
+
+            const has_colon = (
+                - parsed.ok
+                - and parsed.digits
+                - and parsed.pos < in.length
+                - and in.bytes[parsed.pos] == ':'
+            )
+
+            if (has_colon) {
+                const inst_start = parsed.pos + 1
+                const fits = parsed.len < in.length - inst_start
+
+                if (fits && in.bytes[inst_start + parsed.len] == ':') {
+                    const val_sep = inst_start + parsed.len
+                    const inst = encoding.sliceBytes(in, inst_start, val_sep)
+
+                    st.display_prefix = `${st.display_prefix}${inst}:`
+                    st.offset = val_sep + 1
+                } else {
+                    st.more = false
+                }
+            } else {
+                st.more = false
+            }
+        }
+    })
+
+    const is_library = scan.offset.isPositive
+
+    if (!is_library) {
+        return {
+            prefix: "",
+            value: in,
+            display: in,
+            is_library: false
+        }
+    }
+
+    const prefix = encoding.sliceBytes(in, 0, scan.offset)
+    const value = encoding.sliceBytes(in, scan.offset, in.length)
+
+    return {
+        prefix,
+        value,
+        display: `${scan.display_prefix}${value}`,
+        is_library: true
+    }
+}

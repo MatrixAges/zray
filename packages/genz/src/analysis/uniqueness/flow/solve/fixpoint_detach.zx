@@ -26,20 +26,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const empty_held: bool[] = []
-    const empty_text_held: bool[] = []
-    const empty_written: bool[] = []
-    const empty_read: bool[] = []
-    const empty_out_held: u32[] = []
-
     return {
         index: in.index,
         rows: {
-            held: empty_held.concat(in.rows.held).value,
-            text_held: empty_text_held.concat(in.rows.text_held).value,
-            written: empty_written.concat(in.rows.written).value,
-            read: empty_read.concat(in.rows.read).value,
-            out_held: empty_out_held.concat(in.rows.out_held).value,
+            held: copy(in.rows.held),
+            text_held: copy(in.rows.text_held),
+            written: copy(in.rows.written),
+            read: copy(in.rows.read),
+            out_held: copy(in.rows.out_held),
             changed: in.rows.changed,
             hit: in.rows.hit
         },

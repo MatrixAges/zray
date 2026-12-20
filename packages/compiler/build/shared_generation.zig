@@ -14,6 +14,7 @@ pub const Target = struct {
     output: ?[]const u8,
     cache_path: []const u8,
     partitions: u32,
+    source_roots: []const compiler.zig.LibrarySourceRoot = &.{},
 };
 
 pub const FrontendArenas = struct {
@@ -216,7 +217,7 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const generated = cache.generated;
     const reused = cache.reused;
     const workspace = if (resident.request == null) std.heap.page_allocator else cache.allocator;
-    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false, .ownership_audit_io = io });
+    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false, .ownership_audit_io = io, .source_roots = target.source_roots });
 
     defer resident.discard(bundle.arena);
 

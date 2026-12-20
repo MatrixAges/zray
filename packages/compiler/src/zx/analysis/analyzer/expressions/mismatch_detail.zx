@@ -1,0 +1,167 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import describeType from "./describe_type"
+import integerMismatch from "./integer_mismatch"
+
+import type { Tables } from "core/type_table/model"
+import type { Bindings, Origin, Origins } from "core/type_table/nominal"
+
+export type Input = {
+    tables: Tables,
+    nominal_base: Bindings,
+    nominal_delta: Bindings,
+    expected: u32,
+    actual: u32
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const int_detail = integerMismatch({
+        actual: in.actual,
+        expected: in.expected
+    })
+
+    if (int_detail.isNotNull) {
+        return int_detail
+    }
+
+    const base_expected = describeType({
+        tables: in.tables,
+        origins: null,
+        id: in.expected
+    })
+
+    const base_actual = describeType({
+        tables: in.tables,
+        origins: null,
+        id: in.actual
+    })
+
+    const origins: Origins = {
+        base: in.nominal_base,
+        delta: in.nominal_delta
+    }
+
+    const need_origins =
+        base_expected == base_actual ||
+        hasDistinctOrigins({
+            tables: in.tables,
+            origins,
+            expected: in.expected,
+            actual: in.actual
+        })
+
+    const expected_raw = match need_origins {
+        true => describeType({
+            tables: in.tables,
+            origins,
+            id: in.expected
+        }),
+        _ => base_expected
+    }
+
+    const actual_raw = match need_origins {
+        true => describeType({
+            tables: in.tables,
+            origins,
+            id: in.actual
+        }),
+        _ => base_actual
+    }
+
+    const still_same = expected_raw == actual_raw
+
+    const expected_name = match still_same {
+        true => `${expected_raw} (#${in.expected})`,
+        _ => expected_raw
+    }
+
+    const actual_name = match still_same {
+        true => `${actual_raw} (#${in.actual})`,
+        _ => actual_raw
+    }
+
+    return `expression type does not match its context (expected ${expected_name}, got ${actual_name})`
+}
+
+function hasDistinctOrigins(req: {
+    tables: Tables,
+    origins: Origins,
+    expected: u32,
+    actual: u32
+}): bool {
+    if (
+        !isNominal(req.tables, req.expected) ||
+            !isNominal(req.tables, req.actual)
+    ) {
+        return false
+    }
+
+    const exp = findOrigin(req.origins, req.expected)
+    const act = findOrigin(req.origins, req.actual)
+
+    if (exp.isNull) {
+        return false
+    }
+
+    if (act.isNull) {
+        return false
+    }
+
+    return (
+        exp.kind != act.kind ||
+            exp.owner != act.owner ||
+            exp.member != act.member
+    )
+}
+
+function isNominal(tables: Tables, id: u32): bool {
+    const idx: u64 = id
+    const total = tables.base.kinds.length + tables.delta.kinds.length
+
+    if (idx >= total) {
+        return false
+    }
+
+    const target = row({ tables, id })
+
+    return match target.kind {
+        Kind.Enumeration => true,
+        Kind.TaggedUnion => true,
+        Kind.NativeReference => true,
+        _ => false
+    }
+}
+
+function findOrigin(origins: Origins, id: u32): Origin? {
+    const none: Origin? = null
+
+    return loop({
+        pass: 0,
+        idx: 0,
+        found: none
+    }, {
+        while: st => st.found.isNull && st.pass < 2,
+        next: st => {
+            const table = st.pass.isZero ? origins.delta : origins.base
+
+            if (st.idx < table.ids.length) {
+                if (table.ids[st.idx] == id) {
+                    st.found = {
+                        kind: table.kinds[st.idx],
+                        owner: table.owners[st.idx],
+                        member: table.members[st.idx]
+                    }
+                }
+
+                st.idx += 1
+            } else {
+                st.pass += 1
+                st.idx = 0
+            }
+        },
+        return: st => st.found
+    })
+}

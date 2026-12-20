@@ -1,14 +1,10 @@
 import {
-    builtin,
     call,
-    constSlice,
     dereference,
-    field,
     identifier,
     method,
     tryValue
 } from "@/ast/context"
-import { ExpressionsBuiltinName as F } from "@/printer/model"
 
 import { copy_name, copy_slice_name } from "../const"
 import predicates from "./copy_value_agg_preds"
@@ -73,22 +69,8 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const ptr_slice_ty = constSlice({
-        state: src_view.state,
-        value: p.dst_ptr_child
-    })
-
-    const c_src_as = builtin({
-        state: ptr_slice_ty.state,
-        name: F.As,
-        arguments: [
-            ptr_slice_ty.id,
-            p.src
-        ]
-    })
-
     const sfv_c = call({
-        state: c_src_as.state,
+        state: src_view.state,
         callee: slice_fn.id,
         arguments: [
             p.dst_ptr_child,
@@ -110,7 +92,7 @@ export default function (in: Input): Output {
         arguments: [
             p.dst_ptr_child,
             symbols.allocator,
-            c_src_as.id,
+            p.src,
             p.writable
         ],
         fallible: false

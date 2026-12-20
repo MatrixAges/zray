@@ -1,6 +1,6 @@
 import type { Case } from "../selection/rows"
 import type { Cursor, Selection } from "./model"
-import type { Payload, Task, Unit } from "./payload/shape"
+import type { Payload, Task } from "./payload/shape"
 
 export type Input = [Cursor, Payload, bool]
 
@@ -13,7 +13,6 @@ export default function (in: Input): Output {
 
     const empty_results: u8[][] = []
     const empty_tasks: Task[] = []
-    const empty_groups: Unit[] = []
     const empty_cases: Case[] = []
     const empty_selections: Selection[] = []
 
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
 
     const groups = match {
         group.isNull => plan.groups,
-        _ => empty_groups.concat(plan.groups).value.push(group).value
+        _ => copy(plan.groups).push(group).value
     }
 
     const cases = match {

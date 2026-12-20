@@ -1,5 +1,7 @@
 import bytes from "std:bytes"
 import strings from "std:string"
+import { SlotKind } from "core/store_table/model"
+import slotKind from "core/store_table/slot_kind"
 
 import type { Stores } from "core/store_table/model"
 
@@ -26,7 +28,7 @@ export default function (in: Input): Output {
                 const path = in.stores.paths[state.index]
 
                 const is_state = isStatePath(path)
-                const is_lref = strings.startsWith(path, "$lref.")
+                const is_lref = slotKind(path) == SlotKind.LocalRef
                 state.ok = (is_state || is_lref) && isStateHandle(handle)
             }
 
@@ -40,7 +42,7 @@ function isStatePath(path: string): bool {
     return match {
         strings.startsWith(path, "$store.@root(") => true,
         strings.startsWith(path, "$store.$hooks/") => true,
-        strings.startsWith(path, "$store.") =>
+        slotKind(path) == SlotKind.Store =>
             bytes.indexOfText(path.bytes, 7, ".state.zx:").isNotNull,
         _ => false
     }

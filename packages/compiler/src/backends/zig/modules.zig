@@ -1073,6 +1073,7 @@ pub const Backend = struct {
     const library = @import("library.zig");
     pub const LibraryBundle = library.Bundle;
     pub const LibraryOptions = library.Options;
+    pub const LibrarySourceRoot = library.SourceRoot;
     pub const ModuleBundle = modules.Bundle;
     pub const ModuleFile = modules.File;
     pub const GenerationCache = Cache;

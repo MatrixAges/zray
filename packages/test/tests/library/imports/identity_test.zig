@@ -63,6 +63,8 @@ fn compareInstances(distinct: bool) !void {
     if (distinct) {
         try std.testing.expect(result.value == .diagnostic);
         try std.testing.expectEqual(.type_mismatch, result.value.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, result.value.diagnostic.message, "expected Mode (sample@2:") != null);
+        try std.testing.expect(std.mem.indexOf(u8, result.value.diagnostic.message, ", got Mode (sample@1:") != null);
     } else {
         try std.testing.expect(result.value == .ir);
         try std.testing.expectEqual(result.value.ir.input_type, result.value.ir.output_type);

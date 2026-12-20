@@ -79,36 +79,60 @@ export default function (in: Input): Output {
         _ => loc.line
     }
 
+    const has_source = raw.isNotEmpty
+    const witness_offset = in.warning.alias_span_start ?? in.warning.span_start
+
+    const loc_prefix = match {
+        has_source => `${in.path}:${loc.line}:${loc.column}`,
+        _ => `${in.path}:byte ${in.warning.span_start}`
+    }
+
+    const witness_loc = match {
+        has_source => `line ${witness_line}`,
+        _ => `byte offset ${witness_offset}`
+    }
+
+    const op_loc = match {
+        has_source => `line ${loc.line}`,
+        _ => `byte offset ${in.warning.span_start}`
+    }
+
     if (in.strict) {
         const target = in.warning.target_name
         const alias_label = in.warning.alias_name ?? target
 
         const prefix =
-            `${in.path}:${loc.line}:${loc.column}: error[ownership-conflict]: ${label} '${target}' cannot consume exclusively`
+            `${loc_prefix}: error[ownership-conflict]: ${label} '${target}' cannot consume exclusively`
 
         return match in.warning.reason {
             ConflictReason.SubsequentRef =>
-                `${prefix} because '${alias_label}' is still live at line ${witness_line}; remove the later reference, wrap with explicit copy(${target}), or move shared state to <State>\n`,
+                `${prefix} because '${alias_label}' is still live at ${witness_loc}; remove the later reference, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.LoopCapture =>
-                `${prefix} because '${target}' is captured from outside the enclosing loop at line ${witness_line}; pass it through loop state, wrap with explicit copy(${target}), or move shared state to <State>\n`,
+                `${prefix} because '${target}' is captured from outside the enclosing loop at ${witness_loc}; pass it through loop state, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.AliasBinding =>
-                `${prefix} because '${alias_label}' at line ${witness_line} aliases it across line ${loc.line}; remove the alias, wrap with explicit copy(${target}), or move shared state to <State>\n`,
+                `${prefix} because '${alias_label}' at ${witness_loc} aliases it across ${op_loc}; remove the alias, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.BorrowedInput =>
                 `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`,
             ConflictReason.MissingCapacity =>
                 `${prefix} because '${target}' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value); pre-allocate it before calling ${op_name}\n`,
+            ConflictReason.ReadonlyConstant =>
+                `${prefix} because '${target}' references read-only constant or literal storage; wrap with explicit copy(${target}) to create an owned mutable copy\n`,
             _ =>
                 `${prefix} because its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(${target}), or move shared state to <State>\n`
         }
     }
 
     if (in.warning.reason == ConflictReason.MissingCapacity) {
-        return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value)\n`
+        return `${loc_prefix}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value)\n`
+    }
+
+    if (in.warning.reason == ConflictReason.ReadonlyConstant) {
+        return `${loc_prefix}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' references read-only constant or literal storage\n`
     }
 
     if (in.warning.alias_name.isNotNull && in.warning.alias_span_start.isNotNull) {
-        return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because '${in.warning.alias_name}' at line ${witness_line} borrows or aliases it across line ${loc.line}\n`
+        return `${loc_prefix}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because '${in.warning.alias_name}' at ${witness_loc} borrows or aliases it across ${op_loc}\n`
     }
 
-    return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because its storage is shared across iterations\n`
+    return `${loc_prefix}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because its storage is shared across iterations\n`
 }

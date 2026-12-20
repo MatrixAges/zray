@@ -126,13 +126,18 @@ export default function (in: Input): Output {
         }
     }
 
+    const file_tag = match req.cap_origin.isNotEmpty {
+        true => `${tag}@${req.cap_origin}`,
+        _ => tag
+    }
+
     const existing = findEffectiveFile(cur_files, target)
 
     const marker_pos =
         bytes.indexOfText(existing.bytes, 0, `#${capability_method_prefix}`)
 
     if (marker_pos.isNotNull) {
-        if (encoding.sliceBytes(existing, marker_pos + 1, existing.length) != tag) {
+        if (encoding.sliceBytes(existing, marker_pos + 1, existing.length) != file_tag) {
             return {
                 index: idx,
                 seen,
@@ -157,7 +162,7 @@ export default function (in: Input): Output {
 
     const tagged = {
         fn_id: target.fn_id,
-        tagged_file: `${existing}#${tag}`
+        tagged_file: `${existing}#${file_tag}`
     }
 
     return {

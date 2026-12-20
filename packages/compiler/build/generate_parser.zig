@@ -152,6 +152,9 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     };
 
     const stage3 = try workflow.executeIn(scratch, step3, io);
+    const source_roots = try allocator.alloc(compiler.zig.LibrarySourceRoot, project.roots.len);
+
+    for (project.roots, source_roots) |root, *dst| dst.* = .{ .prefix = root.prefix, .path = root.path };
 
     const target: generation.Target = .{
         .io = io,
@@ -160,6 +163,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .output = if (request.write) request.output else null,
         .cache_path = request.cache,
         .partitions = request.partitions,
+        .source_roots = source_roots,
     };
 
     var finalize_arena: ?std.heap.ArenaAllocator = null;

@@ -4,9 +4,11 @@ import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import aliasWitness from "./alias_witness"
 import callReturnAliased from "./call_return_aliased"
 import classifyExpr from "./classify_expr"
+import classifyReadonly from "./classify_readonly"
 import inspectCall from "./inspect_call"
 import isEmptyList from "./is_empty_list"
 import isTransferred from "./is_transferred"
+import localBindings from "./local_bindings"
 import { ConflictReason, WarningKind } from "./model"
 import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
@@ -165,6 +167,24 @@ export default function (in: Input): Output {
         })
     }
 
+    const no_root_reason = match {
+        in.include_non_loop && !root.has_root => classifyReadonly({
+            expressions: in.expressions,
+            bindings: match {
+                in.bindings.is_local.length == in.symbols.names.length =>
+                    in.bindings,
+                _ => localBindings({
+                    control: in.control,
+                    expressions: in.expressions,
+                    root_block: in.root_block,
+                    symbol_count: in.symbols.names.length
+                })
+            },
+            expr_id: classified.target
+        }) ?? ConflictReason.SharedStorage,
+        _ => ConflictReason.SharedStorage
+    }
+
     const witness = match {
         in.include_non_loop && root.has_root => subsequentWitness({
             symbols: in.symbols,
@@ -184,7 +204,7 @@ export default function (in: Input): Output {
             span_start: aw.span_start
         },
         _ => {
-            reason: ConflictReason.SharedStorage,
+            reason: no_root_reason,
             found: false,
             name: "",
             span_start: 0
@@ -198,7 +218,10 @@ export default function (in: Input): Output {
 
     const reason = match {
         is_empty_append => ConflictReason.MissingCapacity,
-        missing_capacity && !witness.found => ConflictReason.MissingCapacity,
+        missing_capacity &&
+            (!witness.found ||
+                witness.reason == ConflictReason.ReadonlyConstant) =>
+            ConflictReason.MissingCapacity,
         _ => witness.reason
     }
 

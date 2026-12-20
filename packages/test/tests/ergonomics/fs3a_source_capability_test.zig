@@ -1450,3 +1450,47 @@ test "DX-8: user enum with member named 'capability' cannot spoof a capability t
         &.{"export hook must return a capability type"},
     );
 }
+
+test "DX-10: cross-module same-name user capabilities disambiguate methods and reject cross-dispatch" {
+    const allocator = std.testing.allocator;
+
+    const base = [_]compiler.project.Source{
+        .{ .path = "app/ping_a.zx", .source = "export type Input = u32\nexport type Output = u32\nexport default function (in: Input): Output { return in + 10 }\n" },
+        .{ .path = "app/ping_b.zx", .source = "export type Input = u32\nexport type Output = u32\nexport default function (in: Input): Output { return in + 20 }\n" },
+        .{ .path = "app/only_a.zx", .source = "export type Input = u32\nexport type Output = u32\nexport default function (in: Input): Output { return in + 100 }\n" },
+        .{ .path = "app/only_b.zx", .source = "export type Input = u32\nexport type Output = u32\nexport default function (in: Input): Output { return in + 200 }\n" },
+        .{ .path = "app/cap_a.zx", .source = "import ping from \"./ping_a\"\nimport onlyA from \"./only_a\"\nexport capability Foo { ping, onlyA }\nexport hook useFoo(): Foo\n" },
+        .{ .path = "app/cap_b.zx", .source = "import ping from \"./ping_b\"\nimport onlyB from \"./only_b\"\nexport capability Foo { ping, onlyB }\nexport hook useFoo(): Foo\n" },
+    };
+    const main_zx =
+        "import { useFoo as useFooA } from \"./cap_a\"\nimport { useFoo as useFooB } from \"./cap_b\"\n" ++
+        "import type { Foo as FooA } from \"./cap_a\"\nimport type { Foo as FooB } from \"./cap_b\"\n" ++
+
+        "export type Input = u32\nexport type Output = { pa: u32, pb: u32, oa: u32, ob: u32 }\n" ++
+        "export default function (in: Input): Output { const a: FooA = useFooA()\n const b: FooB = useFooB()\n return { pa: a.ping(in), pb: b.ping(in), oa: a.onlyA(in), ob: b.onlyB(in) } }\n";
+
+    const bad_zx =
+        "import { useFoo as useFooA } from \"./cap_a\"\nimport { useFoo as useFooB } from \"./cap_b\"\n" ++
+        "export type Input = u32\nexport type Output = u32\n" ++
+        "export default function (in: Input): Output { const a = useFooA()\n const b = useFooB()\n return a.onlyB(in) + b.ping(in) }\n";
+
+    const bundle = try compileAndCheckEffects(allocator, "app/main.zx", &(base ++ [_]compiler.project.Source{.{ .path = "app/main.zx", .source = main_zx }}), &.{"foo"});
+
+    defer bundle.deinit(allocator);
+
+    try runGeneratedRunner(allocator, bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\test "same-name user capabilities dispatch cleanly" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), 5);
+        \\    try std.testing.expectEqual(@as(u32, 15), out.pa);
+        \\    try std.testing.expectEqual(@as(u32, 25), out.pb);
+        \\    try std.testing.expectEqual(@as(u32, 105), out.oa);
+        \\    try std.testing.expectEqual(@as(u32, 205), out.ob);
+        \\}
+    , false);
+
+    try expectProjectDiagnostic(allocator, "app/bad.zx", &(base ++ [_]compiler.project.Source{.{ .path = "app/bad.zx", .source = bad_zx }}), .name, &.{"unknown capability method"});
+}

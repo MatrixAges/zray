@@ -4,6 +4,7 @@ export type Input = {
     op: u8,
     data: u8[],
     other: u8[],
+    text: string,
     chunks: u8[][],
     offset: u64,
     byte: u8,
@@ -103,11 +104,25 @@ export default function (in: Input): Output {
                 found: bytes.indexOfSlice([in.data, in.offset, in.other]),
                 data: []
             }
-        default:
+        case 12:
             return {
                 flag: bytes.startsWith([in.data, in.offset, in.other]),
                 value: 0,
                 found: null,
+                data: []
+            }
+        case 13:
+            return {
+                flag: false,
+                value: 0,
+                found: bytes.lastIndexOfSlice([in.data, in.other]),
+                data: []
+            }
+        default:
+            return {
+                flag: false,
+                value: 0,
+                found: bytes.lastIndexOfText([in.data, in.text]),
                 data: []
             }
     }

@@ -14,10 +14,14 @@ import {
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { unscope } from "@/zx/modules/compiled/identity"
+
 import type { Tables, TypeRow } from "core/type_table/model"
+import type { Origins } from "core/type_table/nominal"
 
 export type Input = {
     tables: Tables,
+    origins?: Origins,
     id: u32
 }
 
@@ -31,13 +35,13 @@ export type Part = {
 }
 
 export default function (in: Input): Output {
-    const max_depth: u32 = 4
-    const max_steps: u64 = 64
+    const max_steps: u64 = 128
     const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
     const stack: Part[] = [typePart(in.id, 0)]
 
     const result = loop({
         tables: in.tables,
+        origins: in.origins,
         total,
         stack,
         out: "",
@@ -59,128 +63,28 @@ export default function (in: Input): Output {
                     if (id >= st.total) {
                         st.out = `${st.out}unknown`
                     } else {
-                        const target = row({
-                            tables: st.tables,
-                            id: part.type_id
-                        })
+                        const target = row({ tables: st.tables, id: part.type_id })
+                        const expanded = expandParts(st.tables, target, part.depth)
 
-                        if (part.depth >= max_depth && isWrapper(target.kind)) {
-                            st.out = `${st.out}${fallbackLabel(target.kind)}`
+                        if (expanded.isNotNull) {
+                            st.stack = loop({ i: 0, stack: st.stack }, {
+                                while: p => p.i < expanded.length,
+                                next: p => {
+                                    p.stack = p.stack.push(expanded[p.i]).value
+                                    p.i += 1
+                                },
+                                return: p => p.stack
+                            })
                         } else {
-                            const next_depth = part.depth + 1
+                            const leaf = formatLeaf({
+                                tables: st.tables,
+                                origins: st.origins,
+                                id: part.type_id,
+                                target,
+                                depth: part.depth
+                            })
 
-                            if (target.kind == Kind.List) {
-                                st.stack = st.stack
-                                    .push(textPart("[]")).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                            } else if (target.kind == Kind.Optional) {
-                                st.stack = st.stack
-                                    .push(textPart("?")).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                            } else if (target.kind == Kind.Map) {
-                                st.stack = st.stack
-                                    .push(textPart(">")).value
-                                    .push(
-                                        typePart(
-                                            target.second,
-                                            next_depth
-                                        )
-                                    ).value
-                                    .push(textPart(
-                                        ", "
-                                    )).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                                    .push(textPart(
-                                        "Map<"
-                                    )).value
-                            } else if (target.kind == Kind.Set) {
-                                st.stack = st.stack
-                                    .push(textPart(">")).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                                    .push(textPart(
-                                        "Set<"
-                                    )).value
-                            } else if (target.kind == Kind.Vector) {
-                                st.stack = st.stack
-                                    .push(
-                                        textPart(
-                                            `, ${target.second}>`
-                                        )
-                                    ).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                                    .push(textPart(
-                                        "Vec<"
-                                    )).value
-                            } else if (target.kind == Kind.Atomic) {
-                                st.stack = st.stack
-                                    .push(textPart(">")).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                                    .push(textPart(
-                                        "Atomic<"
-                                    )).value
-                            } else if (target.kind == Kind.AlignedSlice) {
-                                st.stack = st.stack
-                                    .push(
-                                        textPart(
-                                            `, ${target.second}>`
-                                        )
-                                    ).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                                    .push(
-                                        textPart(
-                                            "AlignedSlice<"
-                                        )
-                                    ).value
-                            } else if (target.kind == Kind.Task) {
-                                st.stack = st.stack
-                                    .push(textPart(">")).value
-                                    .push(
-                                        typePart(
-                                            target.first,
-                                            next_depth
-                                        )
-                                    ).value
-                                    .push(textPart(
-                                        "Task<"
-                                    )).value
-                            } else {
-                                st.out = `${st.out}${leafName(part.type_id, target)}`
-                            }
+                            st.out = `${st.out}${leaf}`
                         }
                     }
                 }
@@ -209,22 +113,178 @@ function typePart(type_id: u32, depth: u32): Part {
     }
 }
 
-function isWrapper(kind: Kind): bool {
-    return match kind {
-        Kind.List => true,
-        Kind.Optional => true,
-        Kind.Map => true,
-        Kind.Set => true,
-        Kind.Vector => true,
-        Kind.Atomic => true,
-        Kind.AlignedSlice => true,
-        Kind.Task => true,
-        _ => false
+function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
+    const max_depth: u32 = 4
+    const max_members: u64 = 4
+
+    if (depth >= max_depth) {
+        return null
     }
+
+    const next_depth = depth + 1
+
+    if (target.kind == Kind.Map) {
+        return [
+            textPart(">"),
+            typePart(target.second, next_depth),
+            textPart(", "),
+            typePart(target.first, next_depth),
+            textPart("Map<")
+        ]
+    }
+
+    const suffix = match target.kind {
+        Kind.List => "[]",
+        Kind.Optional => "?",
+        Kind.Set => ">",
+        Kind.Atomic => ">",
+        Kind.Task => ">",
+        Kind.Vector => `, ${target.second}>`,
+        Kind.AlignedSlice => `, ${target.second}>`,
+        _ => ""
+    }
+
+    if (suffix.isNotEmpty) {
+        const prefix = match target.kind {
+            Kind.Set => "Set<",
+            Kind.Atomic => "Atomic<",
+            Kind.Task => "Task<",
+            Kind.Vector => "Vec<",
+            Kind.AlignedSlice => "AlignedSlice<",
+            _ => ""
+        }
+
+        const item = typePart(target.first, next_depth)
+
+        return match prefix.isNotEmpty {
+            true => [textPart(suffix), item, textPart(prefix)],
+            _ => [textPart(suffix), item]
+        }
+    }
+
+    const is_obj = target.kind == Kind.Object && target.label.isEmpty
+    const is_struct = is_obj || target.kind == Kind.Tuple
+
+    if (!is_struct || target.second.isZero) {
+        return null
+    }
+
+    const table = target.delta ? tables.delta : tables.base
+    const first: u64 = target.first
+    const count: u64 = target.second
+    const shown = count > max_members ? max_members : count
+    const truncated = count > max_members
+
+    const in_bounds = match {
+        is_obj =>
+            first + shown <= table.field_names.length &&
+            first + shown <= table.field_types.length,
+        _ => first + shown <= table.children.length
+    }
+
+    if (!in_bounds) {
+        return null
+    }
+
+    const closing = match {
+        is_obj && truncated => ", ... }",
+        is_obj => " }",
+        truncated => ", ...]",
+        _ => "]"
+    }
+
+    const opening = is_obj ? "{ " : "["
+    const init_parts: Part[] = [textPart(closing)]
+
+    const built = loop({ parts: init_parts, remaining: shown }, {
+        while: p => p.remaining.isPositive,
+        next: p => {
+            const idx = p.remaining - 1
+            const pos = first + idx
+            const child = is_obj ? table.field_types[pos] : table.children[pos]
+
+            p.parts = p.parts.push(typePart(child, next_depth)).value
+
+            if (is_obj) {
+                p.parts = p.parts.push(textPart(`${table.field_names[pos]}: `)).value
+            }
+
+            if (idx.isPositive) {
+                p.parts = p.parts.push(textPart(", ")).value
+            }
+
+            p.remaining = idx
+        },
+        return: p => p.parts
+    })
+
+    return built.push(textPart(opening)).value
 }
 
-function fallbackLabel(kind: Kind): string {
-    return match kind {
+function formatLeaf(req: {
+    tables: Tables,
+    origins?: Origins,
+    id: u32,
+    target: TypeRow,
+    depth: u32
+}): string {
+    const { tables, origins, id, target, depth } = req
+
+    const max_depth: u32 = 4
+
+    if (target.kind == Kind.Scalar) {
+        return match id {
+            scalar_void => "void",
+            scalar_bool => "bool",
+            scalar_u8 => "u8",
+            scalar_u16 => "u16",
+            scalar_u32 => "u32",
+            scalar_u64 => "u64",
+            scalar_i32 => "i32",
+            scalar_i64 => "i64",
+            scalar_f32 => "f32",
+            scalar_f64 => "f64",
+            scalar_string => "string",
+            _ => "scalar"
+        }
+    }
+
+    if (target.kind == Kind.ErrorSet) {
+        if (target.label.isNotEmpty) {
+            return target.label
+        }
+
+        if (target.second.isZero || depth >= max_depth) {
+            return "ErrorSet"
+        }
+
+        const table = target.delta ? tables.delta : tables.base
+        const max_members: u64 = 4
+        const first: u64 = target.first
+        const count: u64 = target.second
+        const shown = count > max_members ? max_members : count
+
+        if (first + shown > table.names.length) {
+            return "ErrorSet"
+        }
+
+        const body = loop({ i: 0, out: "ErrorSet{" }, {
+            while: st => st.i < shown,
+            next: st => {
+                const sep = st.i.isPositive ? ", " : ""
+
+                st.out = `${st.out}${sep}${table.names[first + st.i]}`
+                st.i += 1
+            },
+            return: st => st.out
+        })
+
+        const tail = count > max_members ? ", ...}" : "}"
+
+        return `${body}${tail}`
+    }
+
+    const base = match target.kind {
         Kind.List => "List",
         Kind.Optional => "Optional",
         Kind.Map => "Map",
@@ -233,37 +293,63 @@ function fallbackLabel(kind: Kind): string {
         Kind.Atomic => "Atomic",
         Kind.AlignedSlice => "AlignedSlice",
         Kind.Task => "Task",
-        _ => "unknown"
-    }
-}
-
-function leafName(id: u32, target: TypeRow): string {
-    return match target.kind {
-        Kind.Scalar => scalarName(id),
         Kind.PageRegion => "PageRegion",
-        Kind.Tuple => "Tuple",
-        Kind.Object => target.label.isNotEmpty ? target.label : "Object",
-        Kind.ErrorSet => target.label.isNotEmpty ? target.label : "ErrorSet",
+        Kind.Tuple => target.second.isZero ? "[]" : "Tuple",
+        Kind.Object => match {
+            target.label.isNotEmpty => target.label,
+            target.second.isZero => "{}",
+            _ => "Object"
+        },
         Kind.Enumeration => target.label.isNotEmpty ? target.label : "Enum",
         Kind.TaggedUnion => target.label.isNotEmpty ? target.label : "Union",
         Kind.NativeReference => target.label.isNotEmpty ? target.label : "Ref",
         _ => "unknown"
     }
+
+    const is_nominal = match target.kind {
+        Kind.Enumeration => true,
+        Kind.TaggedUnion => true,
+        Kind.NativeReference => true,
+        _ => false
+    }
+
+    if (is_nominal && origins.isNotNull) {
+        const origin = formatOrigin(origins, id)
+
+        if (origin.isNotNull && origin.isNotEmpty) {
+            return `${base} (${origin})`
+        }
+    }
+
+    return base
 }
 
-function scalarName(id: u32): string {
-    return match id {
-        scalar_void => "void",
-        scalar_bool => "bool",
-        scalar_u8 => "u8",
-        scalar_u16 => "u16",
-        scalar_u32 => "u32",
-        scalar_u64 => "u64",
-        scalar_i32 => "i32",
-        scalar_i64 => "i64",
-        scalar_f32 => "f32",
-        scalar_f64 => "f64",
-        scalar_string => "string",
-        _ => "scalar"
-    }
+function formatOrigin(origins: Origins, id: u32): string? {
+    const none: string? = null
+
+    return loop({ pass: 0, idx: 0, found: none }, {
+        while: st => st.found.isNull && st.pass < 2,
+        next: st => {
+            const table = st.pass.isZero ? origins.delta : origins.base
+
+            if (st.idx < table.ids.length) {
+                if (table.ids[st.idx] == id) {
+                    const owner = unscope(table.owners[st.idx]).display
+                    const member = table.members[st.idx]
+
+                    st.found = match {
+                        table.kinds[st.idx] == 2 && member.isNotEmpty =>
+                            `${owner}#${member}`,
+                        _ => owner
+                    }
+                }
+
+                st.idx += 1
+            } else {
+                st.pass += 1
+                st.idx = 0
+            }
+        },
+        return: st => st.found
+    })
 }

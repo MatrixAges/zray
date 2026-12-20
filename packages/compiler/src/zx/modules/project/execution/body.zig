@@ -357,7 +357,7 @@ pub fn remapCursor(allocator: std.mem.Allocator, table: *ir.TypeStorage, functio
 }
 
 fn publishSourceCapabilitiesAndHooks(project: *Project, frame: *const LoadFrame, unit: *project_api.Unit) zx.Error!bool {
-    switch (try source_capabilities.publishBindings(project.allocator, project.scratch(), frame.parsed.result.*, .{ frame.imports.items, frame.export_functions.items }, .{ unit.exports, frame.aliases.items }, &project.types, project.functions.files.items, unit.members)) {
+    switch (try source_capabilities.publishBindings(project.allocator, project.scratch(), frame.parsed.result.*, .{ frame.imports.items, frame.export_functions.items }, .{ unit.exports, frame.aliases.items }, &project.types, project.functions.files.items, unit.members, unit.nominalOrigin())) {
         .none => return false,
         .ok => |members| {
             unit.members = members;

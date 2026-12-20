@@ -1,0 +1,16 @@
+import strings from "std:string"
+
+import { SlotKind } from "./model"
+
+export type Input = string
+
+export type Output = SlotKind
+
+export default function (in: Input): Output {
+    return match {
+        strings.startsWith(in, "$store.") => SlotKind.Store,
+        strings.startsWith(in, "$ref.") => SlotKind.Ref,
+        strings.startsWith(in, "$lref.") => SlotKind.LocalRef,
+        _ => SlotKind.Invalid
+    }
+}

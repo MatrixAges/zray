@@ -5,7 +5,8 @@ import { capability_method_prefix } from "./const"
 
 export type CapTag = {
     cap: string,
-    method: string
+    method: string,
+    origin?: string
 }
 
 export type Input = string
@@ -33,8 +34,30 @@ export default function (in: Input): Output {
         return null
     }
 
+    const at = bytes.indexOfScalar(in.bytes, method_start, '@')
+
+    if (at.isNotNull) {
+        if (at <= method_start) {
+            return null
+        }
+
+        const origin_start = at + 1
+
+        const origin: string? = match {
+            origin_start < in.length => encoding.sliceBytes(in, origin_start, in.length),
+            _ => null
+        }
+
+        return {
+            cap: encoding.sliceBytes(in, cap_start, sep),
+            method: encoding.sliceBytes(in, method_start, at),
+            origin
+        }
+    }
+
     return {
         cap: encoding.sliceBytes(in, cap_start, sep),
-        method: encoding.sliceBytes(in, method_start, in.length)
+        method: encoding.sliceBytes(in, method_start, in.length),
+        origin: null
     }
 }

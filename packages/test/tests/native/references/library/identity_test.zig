@@ -43,7 +43,7 @@ test "compiled native reference cannot cross call aliases of distinct instances"
     const diagnostic = result.value.diagnostic;
 
     try std.testing.expectEqual(.type_mismatch, diagnostic.code);
-    try std.testing.expectEqualStrings("expression type does not match its context (expected Node, got Node)", diagnostic.message);
+    try std.testing.expectEqualStrings("expression type does not match its context (expected Node (sample@2:zig:host), got Node (sample@1:zig:host))", diagnostic.message);
     try std.testing.expectEqual(@as(?usize, 2), diagnostic.source_index);
 
     const source = try f.consumerSource(allocator, .{ .distinct = true, .swap = true });

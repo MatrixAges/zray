@@ -309,3 +309,38 @@ test "DX-8: reserved private function parameter 'in' caught by compiler and zxc 
 
     try testing.expect(good_out.term == .exited and good_out.term.exited == 0);
 }
+
+test "DX-10: structural summaries and cross-module nominal origin disambiguation" {
+    try expectDiagContains(
+        "export type Input = { b: string }\nexport type Output = { a: u64 }\nexport default function (in: Input): Output { return in }\n",
+        .type_mismatch,
+        "expression type does not match its context (expected { a: u64 }, got { b: string })",
+    );
+
+    const mod_src = "export enum Status { Ready, Busy }\nexport enum Shape { Circle(u64), Dot }\nexport enum Cap { Ready }\n";
+
+    const cases = [_]struct { main: []const u8, head: []const u8, mid: []const u8 }{
+        .{ .main = "import type { Status as A } from \"./a\"\nimport type { Status as B } from \"./b\"\nexport type Input = A\nexport type Output = B\nexport default function (in: Input): Output { return in }\n", .head = "expected Status (", .mid = "b.zx), got Status (" },
+        .{ .main = "import type { Shape as A } from \"./a\"\nimport type { Shape as B } from \"./b\"\nexport type Input = A\nexport type Output = B\nexport default function (in: Input): Output { return in }\n", .head = "expected Shape (", .mid = "b.zx), got Shape (" },
+        .{ .main = "import type { Status as A } from \"./a\"\nimport type { Status as B } from \"./b\"\nexport type Input = { left: A, right: B }\nexport type Output = bool\nexport default function (in: Input): Output { return in.left == in.right }\n", .head = "expected Status (", .mid = "a.zx), got Status (" },
+        .{ .main = "import type { Cap as A } from \"./a\"\nimport type { Cap as B } from \"./b\"\nexport type Input = { cap: A }\nexport type Output = { cap: B }\nexport default function (in: Input): Output { return in }\n", .head = "expected { cap: Cap (", .mid = "b.zx) }, got { cap: Cap (" },
+    };
+
+    for (cases) |c| {
+        var res = try compiler.project.analyze(testing.allocator, &.{
+            .{ .path = "a.zx", .source = mod_src },
+            .{ .path = "b.zx", .source = mod_src },
+            .{ .path = "main.zx", .source = c.main },
+        }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+        defer res.deinit();
+
+        try testing.expect(res.value == .diagnostic);
+        try testing.expectEqual(.type_mismatch, res.value.diagnostic.code);
+
+        const msg = res.value.diagnostic.message;
+
+        try testing.expect(std.mem.indexOf(u8, msg, c.head) != null and std.mem.indexOf(u8, msg, c.mid) != null);
+        try testing.expect(std.mem.indexOf(u8, msg, "a.zx)") != null and std.mem.indexOf(u8, msg, "b.zx)") != null);
+    }
+}

@@ -21,7 +21,6 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const empty: bool[] = []
     const empty_log: u32[] = []
     const in_count = in.current.held.length
 
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
         },
         roots: returns(in.body),
         remaining: in_count,
-        reached: empty.concat(in.current.held).value,
+        reached: copy(in.current.held),
         reached_log: empty_log,
         reached_count: 0,
         pending: in.pending,

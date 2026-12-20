@@ -83,6 +83,8 @@ import bytes from "std:bytes"
 | `lastIndexOfScalar` | `(u8[], u8)` → `u64?`           | 查找目标字节在切片中的最后一次位置                                                             |
 | `indexOfSlice`      | `(u8[], u64, u8[])` → `u64?`    | 从指定偏移起查找子切片的首次位置                                                               |
 | `indexOfText`       | `(u8[], u64, string)` → `u64?`  | 从指定偏移起查找文本子串的首次位置                                                             |
+| `lastIndexOfSlice`  | `(u8[], u8[])` → `u64?`         | 查找子切片在切片中的最后一次位置                                                               |
+| `lastIndexOfText`   | `(u8[], string)` → `u64?`       | 查找文本子串在切片中的最后一次位置                                                             |
 | `startsWith`        | `(u8[], u64, u8[])` → `bool`    | 判断从指定偏移起的后缀是否以给定前缀开头                                                       |
 | `startsWithText`    | `(u8[], u64, string)` → `bool`  | 判断从指定偏移起的后缀是否以给定文本前缀开头                                                   |
 | `allEqual`          | `(u8[], u64, u64, u8)` → `bool` | 判断半开区间 [start, end) 内的字节是否全部等于给定值。空区间返回 true，越界报 IndexOutOfBounds |

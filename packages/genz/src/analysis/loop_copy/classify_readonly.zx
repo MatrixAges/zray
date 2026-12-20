@@ -1,0 +1,186 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { objectMember } from "../uniqueness/function/levels"
+import { ConflictReason } from "./model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { BindingsState } from "./control_bindings"
+
+export type Input = {
+    expressions: Expressions,
+    bindings: BindingsState,
+    expr_id: u32,
+    field?: u32
+}
+
+export type Output = ConflictReason?
+
+export default function (in: Input): Output {
+    const empty_reason: ConflictReason? = null
+
+    return loop({
+        cur: in.expr_id,
+        pending_field: in.field,
+        steps: 0,
+        done: false,
+        reason: empty_reason
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const id: u64 = s.cur
+
+            if (id >= in.expressions.kinds.length) {
+                s.done = true
+            } else {
+                const kind = in.expressions.kinds[id]
+
+                if (
+                    kind == ExpressionKind.String ||
+                        kind == ExpressionKind.List
+                ) {
+                    s.reason = ConflictReason.ReadonlyConstant
+                    s.done = true
+                } else if (kind == ExpressionKind.Object) {
+                    const pending = s.pending_field
+
+                    if (pending.isNotNull) {
+                        const lhs: u64 = in.expressions.lhs[id]
+                        const target = objectMember({
+                            expressions: in.expressions,
+                            first: in.expressions.lhs[id] + 1,
+                            count: in.expressions.rhs[id],
+                            index: pending
+                        })
+
+                        if (target.isNotNull) {
+                            s.cur = target
+                            s.pending_field = null
+                            s.steps += 1
+                        } else if (lhs < in.expressions.extra.length) {
+                            const spread =
+                                decodeOptional(in.expressions.extra[lhs])
+
+                            if (spread.isNotNull) {
+                                s.cur = spread
+                                s.steps += 1
+                            } else {
+                                s.done = true
+                            }
+                        } else {
+                            s.done = true
+                        }
+                    } else if (s.steps.isZero) {
+                        s.reason = ConflictReason.ReadonlyConstant
+                        s.done = true
+                    } else {
+                        s.done = true
+                    }
+                } else if (kind == ExpressionKind.Tuple) {
+                    const pending = s.pending_field
+
+                    if (
+                        pending.isNotNull &&
+                            pending < in.expressions.rhs[id]
+                    ) {
+                        const lhs: u64 = in.expressions.lhs[id]
+                        const pf: u64 = pending
+
+                        if (lhs + pf < in.expressions.extra.length) {
+                            s.cur = in.expressions.extra[lhs + pf]
+                            s.pending_field = null
+                            s.steps += 1
+                        } else {
+                            s.done = true
+                        }
+                    } else {
+                        s.done = true
+                    }
+                } else if (kind == ExpressionKind.Unary) {
+                    const op = decodeUnaryOperator(in.expressions.rhs[id])
+
+                    const is_readonly_view = match op {
+                        UnaryOperator.StringBytes => true,
+                        UnaryOperator.StringTrim => true,
+                        UnaryOperator.StringTrimStart => true,
+                        UnaryOperator.StringTrimEnd => true,
+                        UnaryOperator.BytesToString => true,
+                        UnaryOperator.TagName => true,
+                        UnaryOperator.ErrorName => true,
+                        _ => false
+                    }
+
+                    if (is_readonly_view) {
+                        s.reason = ConflictReason.ReadonlyConstant
+                    }
+
+                    s.done = true
+                } else if (kind == ExpressionKind.Reference) {
+                    const sym: u64 = in.expressions.lhs[id]
+
+                    if (
+                        sym >= in.bindings.is_local.length ||
+                            !in.bindings.is_local[sym]
+                    ) {
+                        s.reason = ConflictReason.BorrowedInput
+                        s.done = true
+                    } else if (in.bindings.has_rhs[sym]) {
+                        s.cur = in.bindings.rhs[sym]
+                        s.steps += 1
+                    } else if (in.bindings.is_part[sym]) {
+                        s.cur = in.bindings.part_rhs[sym]
+                        s.pending_field = in.bindings.part_index[sym]
+                        s.steps += 1
+                    } else {
+                        s.done = true
+                    }
+                } else if (
+                    kind == ExpressionKind.Field ||
+                        kind == ExpressionKind.TupleField
+                ) {
+                    s.pending_field = in.expressions.rhs[id]
+                    s.cur = in.expressions.lhs[id]
+                    s.steps += 1
+                } else if (
+                    kind == ExpressionKind.OptionalValue ||
+                        kind == ExpressionKind.Some
+                ) {
+                    s.cur = in.expressions.lhs[id]
+                    s.steps += 1
+                } else if (kind == ExpressionKind.Scope) {
+                    const off: u64 = in.expressions.lhs[id]
+
+                    if (off < in.expressions.extra.length) {
+                        s.cur = in.expressions.extra[off]
+                        s.steps += 1
+                    } else {
+                        s.done = true
+                    }
+                } else if (kind == ExpressionKind.ListOperation) {
+                    const off: u64 = in.expressions.lhs[id]
+
+                    if (
+                        off + 1 < in.expressions.extra.length &&
+                            decodeCollectionKind(in.expressions.extra[off]) ==
+                            CollectionKind.Slice
+                    ) {
+                        s.cur = in.expressions.extra[off + 1]
+                        s.pending_field = null
+                        s.steps += 1
+                    } else {
+                        s.done = true
+                    }
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.reason
+    })
+}

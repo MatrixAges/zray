@@ -230,7 +230,8 @@ fn checkRequirements(allocator: std.mem.Allocator, options: Options, program: co
     var first_src: ?usize = null;
 
     for (conflicts, 0..) |c, idx| {
-        const path = if (c.function_index) |fi| if (fi < program.functions.files.len) program.functions.files[fi] else options.project.entry else options.project.entry;
+        const raw_path = if (c.function_index) |fi| if (fi < program.functions.files.len) program.functions.files[fi] else options.project.entry else options.project.entry;
+        const path = if (std.mem.indexOfScalar(u8, raw_path, '#')) |hash| raw_path[0..hash] else raw_path;
         const si = findSource(options.sources, path);
         const text = if (si) |i| options.sources[i].original orelse options.sources[i].source else "";
 

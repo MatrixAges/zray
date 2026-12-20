@@ -17,8 +17,7 @@ import row from "core/type_table/row"
 import widens from "core/type_table/widens"
 
 import { isCapability } from "../../capability"
-import describeType from "../describe_type"
-import integerMismatch from "../integer_mismatch"
+import mismatchDetail from "../mismatch_detail"
 import finishBinary from "./binary_finish"
 import classify from "./classify"
 import comparable from "./comparable"
@@ -116,28 +115,18 @@ export default function (in: Input): Output {
     const incompatible = mismatch && !widen_left && !widen_right
 
     if (incompatible) {
-        const detail = integerMismatch({
-            actual: right_type,
-            expected: left_type
-        })
-
-        const expected_name = describeType({
-            tables,
-            id: left_type
-        })
-
-        const actual_name = describeType({
-            tables,
-            id: right_type
-        })
-
         return {
             state: {
                 ...in.state,
                 diagnostic: {
                     code: "type_mismatch",
-                    message: detail ??
-                        `expression type does not match its context (expected ${expected_name}, got ${actual_name})`,
+                    message: mismatchDetail({
+                        tables,
+                        nominal_base: in.state.types.nominal_base,
+                        nominal_delta: in.state.types.nominal_delta,
+                        expected: left_type,
+                        actual: right_type
+                    }),
                     start: in.span.start,
                     end: in.span.end
                 }

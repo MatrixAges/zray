@@ -1,8 +1,10 @@
+import type { Bindings } from "core/type_table/nominal"
 import type { Context } from "@/zx/analysis/semantic/resolving"
 import type { Analysis, Resolution } from "../model"
 
 export type Input = {
     context: Context,
+    nominal_base: Bindings,
     result: Resolution
 }
 
@@ -32,6 +34,7 @@ export default function (in: Input): Output {
                     ids: []
                 }
             },
+            nominal_base: in.nominal_base,
             nominal_delta: match {
                 in.result.publish => in.result.origins,
                 _ => {

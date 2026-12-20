@@ -1,0 +1,53 @@
+import equals from "./equals"
+import lastIndexOfScalar from "./last_index_of_scalar"
+
+export type Input = [u8[], u8[]]
+
+export type Output = u64?
+
+export default function lastIndexOfSlice(in: Input): Output {
+    const haystack = in[0]
+    const needle = in[1]
+
+    if (needle.isEmpty) {
+        return haystack.length
+    }
+
+    if (needle.length > haystack.length) {
+        return null
+    }
+
+    if (needle.isSingle) {
+        return lastIndexOfScalar([haystack, needle[0]])
+    }
+
+    const needle_len = needle.length
+    const last_offset = needle_len - 1
+    const first = needle[0]
+    const last = needle[last_offset]
+    const found: u64? = null
+
+    return loop({ remaining: haystack.length - needle_len + 1, found }, {
+        while: s => s.remaining.isNotZero && s.found.isNull,
+        next: s => {
+            const pos = s.remaining - 1
+            const first_ok = haystack[pos] == first
+            const last_ok = haystack[pos + last_offset] == last
+
+            if (first_ok && last_ok) {
+                if (
+                    needle_len == 2 ||
+                        equals([
+                            haystack.slice(pos, pos + needle_len),
+                            needle
+                        ])
+                ) {
+                    s.found = pos
+                }
+            }
+
+            s.remaining = pos
+        },
+        return: s => s.found
+    })
+}

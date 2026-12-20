@@ -5,13 +5,9 @@ export type Input = Planned.Omit("renewals")
 export type Output = Input
 
 export default function (in: Input): Output {
-    const bytes: u8[] = []
-    const words: u32[] = []
-    const wide: u64[] = []
-
     return {
-        flags: bytes.concat(in.flags).value,
-        transfers: wide.concat(in.transfers).value,
-        slot_first: words.concat(in.slot_first).value
+        flags: copy(in.flags),
+        transfers: copy(in.transfers),
+        slot_first: copy(in.slot_first)
     }
 }

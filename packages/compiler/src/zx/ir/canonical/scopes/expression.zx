@@ -1,8 +1,9 @@
 import integers from "std:integer"
-import strings from "std:string"
 import { max_nesting_depth } from "core/const"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { SlotKind } from "core/store_table/model"
+import slotKind from "core/store_table/slot_kind"
 
 import { containsValue as contains } from "../refinement/facts"
 import callback from "./callback"
@@ -45,7 +46,7 @@ export default function (in: Input): Output {
         const paths = program.body.stores.paths
 
         const is_lref =
-            slot < paths.length && strings.startsWith(paths[slot], "$lref.")
+            slot < paths.length && slotKind(paths[slot]) == SlotKind.LocalRef
 
         const ok = flags.isZero || (!in_task && is_lref)
 

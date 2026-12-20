@@ -221,7 +221,10 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
 }
 
 fn publishSourceCapabilitiesAndHooks(state: *State, analyzed: Analyzed, surface: anytype) State.Error!void {
-    switch (try source_capabilities.publishBindings(state.allocator, state.scratch.allocator(), analyzed.parsed.*, .{ analyzed.bindings.functions, analyzed.bindings.published }, .{ surface.exports, analyzed.signature.type_imports }, &state.types.items, state.functions.files.items, surface.members)) {
+    const path = state.graph.modules.items(.path)[analyzed.index];
+    const cap_origin = (try frontend.project.standardOrigin(state.scratch.allocator(), path, false)) orelse path;
+
+    switch (try source_capabilities.publishBindings(state.allocator, state.scratch.allocator(), analyzed.parsed.*, .{ analyzed.bindings.functions, analyzed.bindings.published }, .{ surface.exports, analyzed.signature.type_imports }, &state.types.items, state.functions.files.items, surface.members, cap_origin)) {
         .none => {},
         .ok => |members| surface.members = members,
         .diagnostic => |d| return diagnostic(state, d.source, d.value),

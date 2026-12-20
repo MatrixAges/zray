@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -21,25 +22,43 @@ export default function (in: Input): Output {
 
     const walk = loop({
         cur: start_cur,
-        parts: empty_parts
+        parts: empty_parts,
+        saw_bytes: false,
+        done: false
     }, {
-        while: s => in.expressions.kinds[s.cur] == ExpressionKind.Field,
+        while: s => !s.done && s.parts.length < 32,
         next: s => {
-            const target: u64 = in.expressions.lhs[s.cur]
-            const f_idx: u64 = in.expressions.rhs[s.cur]
-            const bt: u64 = in.expressions.types[target]
-            const valid_obj =
-                kind(in.types.kinds[bt]) == Kind.Object &&
-                f_idx < in.types.second[bt]
-            const f_offset = in.types.first[bt] + f_idx
-            const f_name = valid_obj ? in.types.field_names[f_offset] : "field"
+            const k = in.expressions.kinds[s.cur]
 
-            s.parts = s.parts.push(f_name).value
-            s.cur = target
+            if (k == ExpressionKind.Field) {
+                const target: u64 = in.expressions.lhs[s.cur]
+                const f_idx: u64 = in.expressions.rhs[s.cur]
+                const bt: u64 = in.expressions.types[target]
+                const valid_obj =
+                    kind(in.types.kinds[bt]) == Kind.Object &&
+                    f_idx < in.types.second[bt]
+                const f_offset = in.types.first[bt] + f_idx
+                const f_name =
+                    valid_obj ? in.types.field_names[f_offset] : "field"
+
+                s.parts = s.parts.push(f_name).value
+                s.cur = target
+            } else if (
+                k == ExpressionKind.Unary &&
+                    decodeUnaryOperator(in.expressions.rhs[s.cur]) ==
+                    UnaryOperator.StringBytes
+            ) {
+                s.parts = s.parts.push("bytes").value
+                s.saw_bytes = true
+                s.cur = in.expressions.lhs[s.cur]
+            } else {
+                s.done = true
+            }
         },
         return: s => ({
             cur: s.cur,
-            parts: s.parts
+            parts: s.parts,
+            saw_bytes: s.saw_bytes
         })
     })
 
@@ -54,7 +73,8 @@ export default function (in: Input): Output {
                 },
             _ => "value"
         },
-        _ => "list"
+        ExpressionKind.String => "string",
+        _ => walk.saw_bytes ? "string" : "list"
     }
 
     return loop({

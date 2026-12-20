@@ -46,10 +46,14 @@ pub const PublicModule = struct {
     requires_process: bool = false,
 };
 
+pub const SourceRoot = struct { prefix: []const u8 = "", path: []const u8 };
+
 pub const Options = struct {
     signatures: bool = false,
     type_names: bool = true,
     ownership_audit_io: ?std.Io = null,
+    source_roots: []const SourceRoot = &.{},
+    ownership_audit_writer: ?*std.Io.Writer = null,
 };
 
 pub const Bundle = struct {
@@ -129,7 +133,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         errdefer analysis.deinit();
         prof.mark("05_genz_analysis_done");
 
-        if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, program, analysis.value);
+        if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, options.source_roots, options.ownership_audit_writer, program, analysis.value);
 
         var identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
 
@@ -286,10 +290,32 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     };
 }
 
-fn auditOwnershipFromAnalysis(io: std.Io, program: zx.ir.Program, analyzed: @import("genz").zx.function_analysis) Error!void {
+fn resolveAuditSource(io: std.Io, alloc: std.mem.Allocator, source_roots: []const SourceRoot, raw_path: []const u8) struct { path: []const u8, text: []const u8 } {
+    const file_part = if (std.mem.indexOfScalar(u8, raw_path, '#')) |hash| raw_path[0..hash] else raw_path;
+
+    if (file_part.len == 0 or file_part[0] == '<') return .{ .path = raw_path, .text = "" };
+
+    var best: ?SourceRoot = null;
+
+    for (source_roots) |root| {
+        if (std.mem.startsWith(u8, file_part, root.prefix) and (best == null or root.prefix.len > best.?.prefix.len)) best = root;
+    }
+
+    if (best) |root| {
+        const rel = std.mem.trimStart(u8, file_part[root.prefix.len..], "/\\");
+
+        if (std.fs.path.join(alloc, &.{ root.path, rel })) |full| {
+            if (std.Io.Dir.cwd().readFileAlloc(io, full, alloc, .limited(8 * 1024 * 1024))) |text| return .{ .path = full, .text = text } else |_| {}
+        } else |_| {}
+    }
+
+    return .{ .path = file_part, .text = std.Io.Dir.cwd().readFileAlloc(io, file_part, alloc, .limited(8 * 1024 * 1024)) catch "" };
+}
+
+fn auditOwnershipFromAnalysis(io: std.Io, source_roots: []const SourceRoot, writer: ?*std.Io.Writer, program: zx.ir.Program, analyzed: @import("genz").zx.function_analysis) Error!void {
     const raw = if (std.c.getenv("ZXC_CHECK_OWNERSHIP")) |val| std.mem.span(val) else "";
 
-    if (std.mem.eql(u8, raw, "0")) return;
+    if (writer == null and std.mem.eql(u8, raw, "0")) return;
 
     const print_summary = std.mem.eql(u8, raw, "1") or std.mem.eql(u8, raw, "audit");
     var audit_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -304,20 +330,22 @@ fn auditOwnershipFromAnalysis(io: std.Io, program: zx.ir.Program, analyzed: @imp
 
     if (conflicts.len == 0 and !print_summary) return;
 
-    var counts: [5]usize = .{ 0, 0, 0, 0, 0 };
+    var counts: [@typeInfo(loop_copy.Reason).@"enum".field_names.len]usize = @splat(0);
     var buf: std.Io.Writer.Allocating = .init(alloc);
 
     for (conflicts) |c| {
         counts[@backingInt(c.reason)] += 1;
 
-        const path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
-        const text = if (path.len != 0 and path[0] != '<') std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(8 * 1024 * 1024)) catch "" else "";
+        const raw_path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
+        const resolved = resolveAuditSource(io, alloc, source_roots, raw_path);
 
-        loop_copy.formatConflict(&buf.writer, path, text, c) catch return error.OutOfMemory;
+        loop_copy.formatConflict(&buf.writer, resolved.path, resolved.text, c) catch return error.OutOfMemory;
     }
 
-    std.debug.print("{s}[ownership-audit] total={d} subsequent_ref={d} alias_binding={d} loop_capture={d} borrowed_input={d} shared_storage={d}\n", .{ buf.written(), conflicts.len, counts[0], counts[1], counts[2], counts[3], counts[4] });
+    const fmt = "{s}[ownership-audit] total={d} subsequent_ref={d} alias_binding={d} loop_capture={d} borrowed_input={d} shared_storage={d} missing_capacity={d} readonly_constant={d}\n";
+    const args = .{ buf.written(), conflicts.len, counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6] };
 
+    if (writer) |w| w.print(fmt, args) catch return error.OutOfMemory else std.debug.print(fmt, args);
     if (conflicts.len > 0) return error.OwnershipConflict;
 }
 
