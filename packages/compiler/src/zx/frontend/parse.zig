@@ -179,7 +179,7 @@ pub const NativeTree = struct {
             } else if (row.capability) blk: {
                 const cap_type = try allocator.create(zx.ast.Type);
 
-                cap_type.* = .{ .enumeration = &.{} };
+                cap_type.* = .capability;
 
                 break :blk cap_type;
             } else &context.types[@intCast(row.value)];

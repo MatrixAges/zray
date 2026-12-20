@@ -1,0 +1,198 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { capability_enum_member } from "@/zx/modules/intrinsic"
+
+import { DiagnosticCode } from "./model"
+import stepCapability from "./step_capability"
+
+import type {
+    CapabilityMember,
+    CapabilityState,
+    DeclRow,
+    Diagnostic,
+    FileTagUpdate,
+    HookMember,
+    HookResult,
+    Input,
+    Output,
+    TypeCandidateRow,
+    TypeTableView
+} from "./model"
+
+export type { Input, Output } from "./model"
+
+export default function resolve(in: Input): Output {
+    const empty_cap: CapabilityMember[] = []
+    const empty_hook: HookMember[] = []
+    const empty_files: FileTagUpdate[] = []
+    const no_diag: Diagnostic? = null
+
+    if (!hasAnyDecl(in.declarations)) {
+        return {
+            has_any: false,
+            capability_members: empty_cap,
+            hook_members: empty_hook,
+            file_updates: empty_files,
+            diagnostic: no_diag
+        }
+    }
+
+    const empty_seen: string[] = []
+
+    const result = loop({
+        index: 0,
+        capability_members: empty_cap,
+        hook_members: empty_hook,
+        file_updates: empty_files,
+        diagnostic: no_diag
+    }, {
+        while: s => s.diagnostic.isNull && s.index < in.declarations.length,
+        next: s => {
+            const decl = in.declarations[s.index]
+
+            if (decl.capability) {
+                const cap = resolveCapability(in, decl, {
+                    index: 0,
+                    seen: empty_seen,
+                    capability_members: s.capability_members,
+                    file_updates: s.file_updates,
+                    diagnostic: no_diag
+                })
+
+                s.capability_members = cap.capability_members
+                s.file_updates = cap.file_updates
+                s.diagnostic = cap.diagnostic
+            } else if (decl.hook) {
+                const h = resolveHook(in, decl)
+
+                if (h.diagnostic.isNotNull) {
+                    s.diagnostic = h.diagnostic
+                } else if (h.member.isNotNull) {
+                    s.hook_members = s.hook_members.push(h.member).value
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s
+    })
+
+    return {
+        has_any: true,
+        capability_members: result.capability_members,
+        hook_members: result.hook_members,
+        file_updates: result.file_updates,
+        diagnostic: result.diagnostic
+    }
+}
+
+function hasAnyDecl(decls: DeclRow[]): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < decls.length,
+        next: s => {
+            s.found = decls[s.i].capability || decls[s.i].hook
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function resolveCapability(req: Input, decl: DeclRow, initial: CapabilityState):
+    CapabilityState {
+        return loop(initial, {
+            while: s => s.diagnostic.isNull && s.index < decl.count,
+            next: s => {
+                const next = stepCapability({
+                    request: req,
+                    decl,
+                    state: s
+                })
+
+                s.seen = next.seen
+                s.capability_members = next.capability_members
+                s.file_updates = next.file_updates
+                s.diagnostic = next.diagnostic
+                s.index += 1
+            },
+            return: s => s
+        })
+    }
+
+function resolveHook(req: Input, decl: DeclRow): HookResult {
+    const no_member: HookMember? = null
+    const no_diag: Diagnostic? = null
+    const hook_name = encoding.sliceBytes(req.source, decl.name.start, decl.name.end)
+    const cap_msg = "export hook must return a capability type"
+    const bad_name = !strings.startsWith(hook_name, "use") || hook_name.length <= 3
+
+    const bad_node =
+        decl.value >= req.type_nodes.length || !req.type_nodes[decl.value].is_named
+
+    if (bad_name || bad_node) {
+        const msg =
+            match { bad_name => "export hook name must start with 'use'", _ => cap_msg }
+
+        return {
+            member: no_member,
+            diagnostic: {
+                code: DiagnosticCode.Contract,
+                span: decl.name,
+                message: msg
+            }
+        }
+    }
+
+    const ret_span = req.type_nodes[decl.value].name
+    const ret_name = encoding.sliceBytes(req.source, ret_span.start, ret_span.end)
+    const tid = findTypeCandidate(req.type_candidates, ret_name)
+
+    if (tid.isNull || !isCapabilityEnumType(req.type_table, tid)) {
+        return {
+            member: no_member,
+            diagnostic: {
+                code: DiagnosticCode.Contract,
+                span: decl.name,
+                message: cap_msg
+            }
+        }
+    }
+
+    return { member: { name: hook_name, output_type: tid }, diagnostic: no_diag }
+}
+
+function findTypeCandidate(candidates: TypeCandidateRow[], name: string): u32? {
+    const none: u32? = null
+
+    return loop({ i: 0, found: none }, {
+        while: s => s.found.isNull && s.i < candidates.length,
+        next: s => {
+            if (candidates[s.i].name == name) {
+                s.found = candidates[s.i].type_id
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function isCapabilityEnumType(table: TypeTableView, type_id: u32): bool {
+    const out_of_bounds =
+        type_id >= table.kinds.length ||
+        type_id >= table.first.length ||
+        type_id >= table.second.length
+
+    if (out_of_bounds) {
+        return false
+    }
+
+    if (table.kinds[type_id] != table.enum_kind || table.second[type_id] != 1) {
+        return false
+    }
+
+    const name_idx = table.first[type_id]
+
+    return name_idx < table.names.length &&
+        table.names[name_idx] == capability_enum_member
+}

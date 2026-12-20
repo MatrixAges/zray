@@ -1,0 +1,214 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { capability_method_prefix } from "@/zx/modules/intrinsic"
+
+import { DiagnosticCode, TargetKind } from "./model"
+
+import type {
+    CapabilityState,
+    DeclRow,
+    FileTagUpdate,
+    Input as Request,
+    TargetRow
+} from "./model"
+
+export type Input = {
+    request: Request,
+    decl: DeclRow,
+    state: CapabilityState
+}
+
+export type Output = CapabilityState
+
+export default function (in: Input): Output {
+    const req = in.request
+    const decl = in.decl
+    const idx = in.state.index
+    const cur_seen = in.state.seen
+    const cur_caps = in.state.capability_members
+    const cur_files = in.state.file_updates
+    const no_diag = in.state.diagnostic
+    const mem_idx = decl.first + 2 * idx
+    const tgt_idx = mem_idx + 1
+
+    if (tgt_idx >= req.members.length) {
+        return {
+            index: idx,
+            seen: cur_seen,
+            capability_members: cur_caps,
+            file_updates: cur_files,
+            diagnostic: {
+                code: DiagnosticCode.Capability,
+                span: decl.name,
+                message: "capability member target function is missing"
+            }
+        }
+    }
+
+    const mem_span = req.members[mem_idx]
+    const tgt_span = req.members[tgt_idx]
+    const cap_name = encoding.sliceBytes(req.source, decl.name.start, decl.name.end)
+    const mem_name = encoding.sliceBytes(req.source, mem_span.start, mem_span.end)
+    const tgt_name = encoding.sliceBytes(req.source, tgt_span.start, tgt_span.end)
+
+    if (containsString(cur_seen, mem_name)) {
+        return {
+            index: idx,
+            seen: cur_seen,
+            capability_members: cur_caps,
+            file_updates: cur_files,
+            diagnostic: {
+                code: DiagnosticCode.Name,
+                span: mem_span,
+                message: "duplicate capability member"
+            }
+        }
+    }
+
+    const seen = cur_seen.push(mem_name).value
+    const target_pos = findTargetIndex(req.targets, tgt_name)
+
+    if (target_pos.isNull) {
+        return {
+            index: idx,
+            seen,
+            capability_members: cur_caps,
+            file_updates: cur_files,
+            diagnostic: {
+                code: DiagnosticCode.Capability,
+                span: tgt_span,
+                message: "capability member target function is missing"
+            }
+        }
+    }
+
+    const target = req.targets[target_pos]
+
+    const kind_err = match {
+        target.kind == TargetKind.Intrinsic =>
+            "capability member cannot reference an intrinsic",
+        target.kind == TargetKind.NonCallable =>
+            "capability member must reference a concrete function",
+        _ => ""
+    }
+
+    if (kind_err.isNotEmpty) {
+        return {
+            index: idx,
+            seen,
+            capability_members: cur_caps,
+            file_updates: cur_files,
+            diagnostic: {
+                code: DiagnosticCode.Capability,
+                span: tgt_span,
+                message: kind_err
+            }
+        }
+    }
+
+    const tag = `${capability_method_prefix}${cap_name}__${mem_name}`
+
+    const cap_members = cur_caps.push(
+        {
+            name: tag,
+            target_index: target.target_index
+        }
+    ).value
+
+    if (!req.check_function_files) {
+        return {
+            index: idx,
+            seen,
+            capability_members: cap_members,
+            file_updates: cur_files,
+            diagnostic: no_diag
+        }
+    }
+
+    const existing = findEffectiveFile(cur_files, target)
+
+    const marker_pos =
+        bytes.indexOfText(existing.bytes, 0, `#${capability_method_prefix}`)
+
+    if (marker_pos.isNotNull) {
+        if (encoding.sliceBytes(existing, marker_pos + 1, existing.length) != tag) {
+            return {
+                index: idx,
+                seen,
+                capability_members: cap_members,
+                file_updates: cur_files,
+                diagnostic: {
+                    code: DiagnosticCode.Capability,
+                    span: tgt_span,
+                    message: "function cannot belong to multiple capability methods"
+                }
+            }
+        }
+
+        return {
+            index: idx,
+            seen,
+            capability_members: cap_members,
+            file_updates: cur_files,
+            diagnostic: no_diag
+        }
+    }
+
+    const tagged = {
+        target_index: target.target_index,
+        tagged_file: `${existing}#${tag}`
+    }
+
+    return {
+        index: idx,
+        seen,
+        file_updates: cur_files.push(tagged).value,
+        capability_members: cap_members,
+        diagnostic: no_diag
+    }
+}
+
+function containsString(items: string[], target: string): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < items.length,
+        next: s => {
+            s.found = items[s.i] == target
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function findTargetIndex(targets: TargetRow[], name: string): u64? {
+    const none: u64? = null
+
+    return loop({ i: 0, found: none }, {
+        while: s => s.found.isNull && s.i < targets.length,
+        next: s => {
+            if (targets[s.i].name == name) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function findEffectiveFile(updates: FileTagUpdate[], target: TargetRow): string {
+    return loop({ i: updates.length, found: false, file: target.existing_file }, {
+        while: s => !s.found && s.i.isPositive,
+        next: s => {
+            const pos = s.i - 1
+
+            if (updates[pos].target_index == target.target_index) {
+                s.file = updates[pos].tagged_file
+                s.found = true
+            }
+
+            s.i = pos
+        },
+        return: s => s.file
+    })
+}

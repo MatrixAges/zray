@@ -46,6 +46,7 @@ pub const ProgramEffects = @import("ir/validate.zig").ProgramEffects;
 pub const analyzeWithContext = @import("analysis/analyze.zig").analyzeWithContext;
 pub const Context = @import("analysis/analyze.zig").Context;
 pub const project = @import("modules/project.zig");
+pub const source_capabilities = @import("modules/source_capabilities.zig");
 pub const SourceIndex = @import("modules/source_index.zig").Growing;
 pub const types = @import("analysis/types.zig");
 pub const reportTypeConstruction = types.reportConstruction;

@@ -13,6 +13,7 @@ pub const Type = union(enum) {
     selection: struct { name: Name, base: *const Type, keys: []const Name },
     intersection: struct { left: *const Type, right: *const Type, span: Span },
     tagged_union: []const EnumVariant,
+    capability,
 };
 
 pub const EnumVariant = struct { name: Name, payload: ?*const Type = null };

@@ -18,6 +18,23 @@ export default function (in: Input): Output {
     if (native.isNotNull) {
         const row = native.nodes[in.reference.index]
 
+        if (row.kind == NodeKind.Capability) {
+            return {
+                kind: NodeKind.Enumeration,
+                name: {
+                    text: "",
+                    start: 0,
+                    end: 0
+                },
+                child: {
+                    enumeration: false,
+                    index: 0
+                },
+                count: 1,
+                position: 0
+            }
+        }
+
         const name = row.name ?? {
             text: "",
             start: 0,

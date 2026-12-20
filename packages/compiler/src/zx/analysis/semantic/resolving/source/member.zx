@@ -1,5 +1,6 @@
 import { capability_enum_member } from "@/zx/modules/intrinsic"
 
+import { NodeKind } from "./model"
 import text from "./text"
 
 import type { Source, Name } from "./model"
@@ -16,6 +17,14 @@ export default function (in: Input): Output {
     const native = in.source.native
 
     if (native.isNotNull) {
+        if (native.nodes[in.enumeration].kind == NodeKind.Capability) {
+            return {
+                text: capability_enum_member,
+                start: 0,
+                end: 0
+            }
+        }
+
         return native.nodes[in.enumeration].names[in.index]
     }
 

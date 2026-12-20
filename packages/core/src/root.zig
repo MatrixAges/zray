@@ -14,7 +14,9 @@ pub const Arena = memory.ScratchArena;
 
 pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.Allocator.Error!?[]const []const u8 {
     const generated = @import("generated_core_facade");
-    const Request = @typeInfo(@TypeOf(generated.error_effects)).@"fn".param_types[1].?;
+    const Param = @typeInfo(@TypeOf(generated.error_effects)).@"fn".param_types[1].?;
+    const by_ptr = @typeInfo(Param) == .pointer and @typeInfo(Param).pointer.size == .one;
+    const Request = facade.DerefOne(Param);
     const Context = @FieldType(Request, "context");
     const Types = @FieldType(Context, "types");
     const TypeTable = @FieldType(Types, "base");
@@ -48,7 +50,7 @@ pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.All
         .known = null,
     };
 
-    const effects = (generated.error_effects(arena.allocator(), request) catch |err| switch (err) {
+    const effects = (generated.error_effects(arena.allocator(), if (by_ptr) &request else request) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     }) orelse return null;

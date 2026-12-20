@@ -176,7 +176,7 @@ const NativeInput = struct {
         const index = self.references.count();
         const found = try self.references.getOrPut(self.allocator, value);
 
-        if (!found.found_existing) found.value_ptr.* = .{ .index = index, .enumeration = value.* == .enumeration or value.* == .tagged_union };
+        if (!found.found_existing) found.value_ptr.* = .{ .index = index, .enumeration = value.* == .enumeration or value.* == .tagged_union or value.* == .capability };
 
         return found.value_ptr.*;
     }
@@ -245,6 +245,7 @@ const NativeInput = struct {
 
                 result.variants = rows;
             },
+            .capability => {},
         }
 
         return result;

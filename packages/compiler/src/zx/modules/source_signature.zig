@@ -2,6 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Types = @import("../analysis/types.zig");
+const source_capabilities = @import("source_capabilities.zig");
 pub const Ports = SignaturePorts;
 
 const SignaturePorts = struct {
@@ -139,152 +140,12 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     try publishSourceCapabilitiesAndHooks(project, frame, signature, type_table);
 }
 
-fn findBindingByName(items: []const @import("project.zig").FunctionImport, name: []const u8) ?@import("project.zig").FunctionImport {
-    for (items) |item| {
-        if (std.mem.eql(u8, item.name, name)) return item;
-    }
-
-    return null;
-}
-
-fn findMemberByName(items: []const Member, name: []const u8) ?Member {
-    for (items) |item| {
-        if (std.mem.eql(u8, item.name, name)) return item;
-    }
-
-    return null;
-}
-
-fn findExportTypeByName(items: []const ir.Export, name: []const u8) ?ir.TypeId {
-    for (items) |item| {
-        if (std.mem.eql(u8, item.name, name)) return item.type_id;
-    }
-
-    return null;
-}
-
-fn toSpan(raw: anytype) zx.Span {
-    return .{ .start = @intCast(raw.start), .end = @intCast(raw.end) };
-}
-
 fn publishSourceCapabilitiesAndHooks(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result, type_table: *const ir.TypeStorage) zx.Error!void {
-    return switch (frame.parsed.result.*) {
-        .native => |r| publishSourceCapabilitiesAndHooksParsed(project, frame, signature, type_table, r.value.parsed.source, r.value.parsed.output),
-        .indexed => |*r| publishSourceCapabilitiesAndHooksParsed(project, frame, signature, type_table, r.source, r.output),
-    };
-}
-
-fn publishSourceCapabilitiesAndHooksParsed(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result, type_table: *const ir.TypeStorage, source: []const u8, output: anytype) zx.Error!void {
-    var has_any = false;
-
-    for (output.declarations) |decl| {
-        if (decl.capability or decl.hook) {
-            has_any = true;
-
-            break;
-        }
+    switch (try source_capabilities.publishSignatureMembers(project.allocator, project.scratch(), frame.parsed.result.*, .{ frame.imports.items, frame.signature_imports.items, frame.signature_members.items, frame.export_functions.items }, .{ signature.exports, frame.aliases.items }, type_table, Types.scalarId(.void), signature.members)) {
+        .none => {},
+        .ok => |members| signature.members = members,
+        .diagnostic => |d| return project.reporter.fail(d.code, d.span, d.message),
     }
-
-    if (!has_any) return;
-
-    const allocator = project.allocator;
-    var members: std.ArrayList(Member) = .empty;
-
-    try members.appendSlice(allocator, signature.members);
-
-    for (output.declarations) |decl| {
-        if (decl.capability) {
-            const cap_name = source[@intCast(decl.name.start)..@intCast(decl.name.end)];
-            var seen: std.ArrayList([]const u8) = .empty;
-
-            defer seen.deinit(project.scratch());
-
-            const pair_count: usize = @intCast(decl.count);
-            const first: usize = @intCast(decl.first);
-
-            for (0..pair_count) |i| {
-                const mem_span = output.members[first + 2 * i];
-                const tgt_span = output.members[first + 2 * i + 1];
-                const mem_name = source[@intCast(mem_span.start)..@intCast(mem_span.end)];
-                const tgt_name = source[@intCast(tgt_span.start)..@intCast(tgt_span.end)];
-
-                for (seen.items) |prev| {
-                    if (std.mem.eql(u8, prev, mem_name)) {
-                        return project.reporter.fail(.name, toSpan(mem_span), "duplicate capability member");
-                    }
-                }
-
-                try seen.append(project.scratch(), mem_name);
-
-                const ports: Ports = if (findBindingByName(frame.imports.items, tgt_name)) |imp| blk: {
-                    if (imp.intrinsic != null) return project.reporter.fail(.capability, toSpan(tgt_span), "capability member cannot reference an intrinsic");
-
-                    break :blk .{
-                        .input_type = imp.input_type orelse return project.reporter.fail(.capability, toSpan(tgt_span), "capability member must reference a concrete function"),
-                        .output_type = imp.output_type orelse return project.reporter.fail(.capability, toSpan(tgt_span), "capability member must reference a concrete function"),
-                    };
-                } else if (findMemberByName(frame.signature_imports.items, tgt_name)) |mem| blk: {
-                    if (mem.kind != .callable) return project.reporter.fail(.capability, toSpan(tgt_span), "capability member must reference a concrete function");
-
-                    break :blk mem.ports;
-                } else if (findMemberByName(frame.signature_members.items, tgt_name)) |mem| blk: {
-                    if (mem.kind != .callable) return project.reporter.fail(.capability, toSpan(tgt_span), "capability member must reference a concrete function");
-
-                    break :blk mem.ports;
-                } else if (findBindingByName(frame.export_functions.items, tgt_name)) |imp| blk: {
-                    if (imp.intrinsic != null) return project.reporter.fail(.capability, toSpan(tgt_span), "capability member cannot reference an intrinsic");
-
-                    break :blk .{
-                        .input_type = imp.input_type orelse return project.reporter.fail(.capability, toSpan(tgt_span), "capability member must reference a concrete function"),
-                        .output_type = imp.output_type orelse return project.reporter.fail(.capability, toSpan(tgt_span), "capability member must reference a concrete function"),
-                    };
-                } else return project.reporter.fail(.capability, toSpan(tgt_span), "capability member target function is missing");
-
-                const tag = try std.fmt.allocPrint(allocator, "__zx_cap_{s}__{s}", .{ cap_name, mem_name });
-
-                try members.append(allocator, .{
-                    .name = tag,
-                    .kind = .callable,
-                    .ports = ports,
-                    .has_store = false,
-                });
-            }
-        } else if (decl.hook) {
-            const hook_name = source[@intCast(decl.name.start)..@intCast(decl.name.end)];
-
-            if (!std.mem.startsWith(u8, hook_name, "use") or hook_name.len <= 3) {
-                return project.reporter.fail(.contract, toSpan(decl.name), "export hook name must start with 'use'");
-            }
-
-            const ret_node = output.types.nodes[@intCast(decl.value)];
-
-            if (ret_node.kind != .Named) {
-                return project.reporter.fail(.contract, toSpan(decl.name), "export hook must return a capability type");
-            }
-
-            const ret_name = source[@intCast(ret_node.name.start)..@intCast(ret_node.name.end)];
-
-            const cap_type_id = findExportTypeByName(signature.exports, ret_name) orelse
-                findExportTypeByName(frame.aliases.items, ret_name) orelse
-
-                return project.reporter.fail(.contract, toSpan(decl.name), "export hook must return a capability type");
-
-            const tv = type_table.view().get(cap_type_id);
-
-            if (tv != .enumeration or tv.enumeration.members.len != 1 or !std.mem.eql(u8, tv.enumeration.members[0], "capability")) {
-                return project.reporter.fail(.contract, toSpan(decl.name), "export hook must return a capability type");
-            }
-
-            try members.append(allocator, .{
-                .name = try allocator.dupe(u8, hook_name),
-                .kind = .intrinsic,
-                .ports = .{ .input_type = Types.scalarId(.void), .output_type = cap_type_id },
-                .has_store = false,
-            });
-        }
-    }
-
-    signature.members = members.items;
 }
 
 pub const Project = struct {

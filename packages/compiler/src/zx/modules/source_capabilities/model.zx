@@ -1,0 +1,100 @@
+import type { Span } from "@/zx/frontend/lexer"
+
+export enum TargetKind {
+    Concrete,
+    Intrinsic,
+    NonCallable
+}
+
+export enum DiagnosticCode {
+    Name,
+    Capability,
+    Contract
+}
+
+export type DeclRow = {
+    name: Span,
+    capability: bool,
+    hook: bool,
+    value: u64,
+    first: u64,
+    count: u64
+}
+
+export type TypeNodeRow = {
+    is_named: bool,
+    name: Span
+}
+
+export type TargetRow = {
+    name: string,
+    kind: TargetKind,
+    target_index: u32,
+    existing_file: string
+}
+
+export type TypeCandidateRow = {
+    name: string,
+    type_id: u32
+}
+
+export type TypeTableView = {
+    kinds: u8[],
+    first: u32[],
+    second: u32[],
+    names: string[],
+    enum_kind: u8
+}
+
+export type Input = {
+    source: string,
+    declarations: DeclRow[],
+    members: Span[],
+    type_nodes: TypeNodeRow[],
+    targets: TargetRow[],
+    type_candidates: TypeCandidateRow[],
+    type_table: TypeTableView,
+    check_function_files: bool
+}
+
+export type CapabilityMember = {
+    name: string,
+    target_index: u32
+}
+
+export type HookMember = {
+    name: string,
+    output_type: u32
+}
+
+export type FileTagUpdate = {
+    target_index: u32,
+    tagged_file: string
+}
+
+export type Diagnostic = {
+    code: DiagnosticCode,
+    span: Span,
+    message: string
+}
+
+export type Output = {
+    has_any: bool,
+    capability_members: CapabilityMember[],
+    hook_members: HookMember[],
+    file_updates: FileTagUpdate[],
+    diagnostic?: Diagnostic
+}
+
+export type CapabilityState = {
+    index: u64,
+    seen: string[],
+    capability_members: CapabilityMember[],
+    file_updates: FileTagUpdate[],
+    diagnostic?: Diagnostic
+}
+
+export type HookResult = {
+    member?: HookMember,
+    diagnostic?: Diagnostic
+}

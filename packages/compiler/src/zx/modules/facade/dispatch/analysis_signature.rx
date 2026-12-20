@@ -35,6 +35,21 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.ResolveSourceCapabilities}>
+            <If on={$in.resolve_source_capabilities.isNotNull}>
+                <Call
+                    fn="../../source_capabilities/resolve"
+                    in={$in.resolve_source_capabilities}
+                />
+
+                <Return
+                    value={{
+                        resolve_source_capabilities: $ctx.resolve
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />
