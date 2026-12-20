@@ -1,0 +1,10 @@
+export declare capability SysCrypto {
+    randomBytes(allocator, io, length: u64): u8[] throws { OutOfMemory } concurrent,
+    blake3(allocator, data: u8[]): u8[] throws { OutOfMemory } concurrent,
+    blake3File(allocator, io, path: string): u8[] throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir, OutOfMemory,
+        PermissionDenied, SystemResources, Unexpected
+    } concurrent,
+    sha256(allocator, data: u8[]): u8[] throws { OutOfMemory } concurrent
+}

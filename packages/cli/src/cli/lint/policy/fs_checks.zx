@@ -29,6 +29,17 @@ export default function (in: Input): Output {
     const current = paths.directory
 
     if (item.kind == zig_import) {
+        if (strings.startsWith(item.text, "std:sys/")) {
+            if (isSystemSource(paths.directory)) {
+                return {}
+            }
+
+            return {
+                message:
+                    `forbidden 'std:sys/*' import '${item.text}'; restricted to std/src/ or cli/src/`
+            }
+        }
+
         if (!paths.in_core && hasLocalNativeInterface([current, item.extra])) {
             return {}
         }
@@ -124,4 +135,18 @@ export default function (in: Input): Output {
     return {
         target
     }
+}
+
+function isSystemSource(dir: string): bool {
+    if (strings.indexOf(dir, "/../").isNotNull) {
+        return false
+    }
+
+    const in_std_src = strings.indexOf(dir, "/std/src/").isNotNull ||
+        strings.endsWith(dir, "/std/src")
+
+    const in_cli_src = strings.indexOf(dir, "/cli/src/").isNotNull ||
+        strings.endsWith(dir, "/cli/src")
+
+    return in_std_src || in_cli_src
 }

@@ -1,0 +1,64 @@
+export declare capability SysIo {
+    readFile(allocator, io, in: { path: string, max_bytes: u64 }): u8[] throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, FileTooBig, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir, OutOfMemory,
+        PermissionDenied, StreamTooLong, SystemResources, Timeout, Unexpected
+    } concurrent,
+    writeFile(io, in: { path: string, data: u8[] }): void throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, FileTooBig, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    writeFileAtomic(io, in: { path: u8[], data: u8[], make_path: bool }): void throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, FileTooBig, InputOutput,
+        InvalidPath, IsDir, NameTooLong, NotDir,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    mkdir(io, in: { path: string, recursive: bool }): void throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    readdir(allocator, io, path: string): string[] throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, NameTooLong, NotDir, OutOfMemory,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    remove(io, in: { path: string, recursive: bool }): void throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    rename(io, in: { from: string, to: string }): void throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    exists(io, path: string): bool throws {
+        AccessDenied, BadPathName, Canceled, InputOutput,
+        InvalidPath, InvalidUtf8, NameTooLong, NotDir,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    realpath(allocator, io, path: string): string throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, NameTooLong, NotDir, OutOfMemory,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    chmod(io, in: { path: string, mode: u32 }): void throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, NameTooLong, NotDir,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    monotonicNs(io): u64 concurrent,
+    nowUnixNs(io): i64 concurrent,
+    sleepMs(io, ms: u64): void throws { Canceled, Timeout } concurrent,
+    readStdin(allocator, io, max_bytes: u64): u8[] throws {
+        Canceled, InputOutput, OutOfMemory, StreamTooLong, Timeout, Unexpected
+    } concurrent,
+    writeStdout(io, data: u8[]): void throws {
+        Canceled, InputOutput, Timeout, Unexpected
+    } concurrent,
+    writeStderr(io, data: u8[]): void throws {
+        Canceled, InputOutput, Timeout, Unexpected
+    } concurrent
+}

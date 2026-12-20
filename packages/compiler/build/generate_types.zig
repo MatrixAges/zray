@@ -17,7 +17,7 @@ pub fn generate(init: std.process.Init, output_path: []const u8) !void {
     for (order) |index| {
         const module = compiler.project.standard[index];
 
-        if (std.mem.eql(u8, module.specifier, "std:state")) continue;
+        if (std.mem.eql(u8, module.specifier, "std:state") or std.mem.startsWith(u8, module.specifier, "std:sys/")) continue;
         try source.writer.print("import module{d} from \"{f}\"\n", .{ index, std.zig.fmtString(module.specifier) });
     }
 

@@ -54,8 +54,14 @@ export default function (in: Input): Output {
             if (end > start + 2) {
                 const raw = source.slice(start + 1, end - 1)
 
-                if (bytes.startsWithText(raw, 0, "zig:")) {
-                    const module_name = raw.slice(4, raw.length)
+                const is_zig = bytes.startsWithText(raw, 0, "zig:")
+                const is_sys = bytes.startsWithText(raw, 0, "std:sys/")
+
+                if (is_zig || is_sys) {
+                    const module_name = match {
+                        is_zig => raw.slice(4, raw.length),
+                        _ => raw
+                    }
 
                     state.items = state.items.push(finding({
                         source,

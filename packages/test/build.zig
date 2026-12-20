@@ -397,6 +397,42 @@ pub fn build(b: *std.Build) void {
     fs2c_step.dependOn(&b.addRunArtifact(fs2c_test).step);
     test_step.dependOn(fs2c_step);
 
+    const fs2d_step = b.step("test-fs2d", "Run FS-2d privileged typed Zig std binding tests");
+    const fs2d_options = b.addOptions();
+    const cwd = std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("OOM");
+
+    const resolveRel = struct {
+        fn call(alloc: std.mem.Allocator, base: []const u8, rel: []const u8) []const u8 {
+            return std.fs.path.resolve(alloc, &.{ base, rel }) catch @panic("OOM");
+        }
+    }.call;
+
+    fs2d_options.addOption([]const u8, "std_root_path", resolveRel(b.allocator, cwd, "../std/src/root.zig"));
+    fs2d_options.addOption([]const u8, "sha256_backend_path", resolveRel(b.allocator, cwd, "../std/src/crypto/sha256.zig"));
+    fs2d_options.addOption([]const u8, "bytes_backend_path", resolveRel(b.allocator, cwd, "../std/src/bytes/fast.zig"));
+
+    const fs2d_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/fs2d_privileged_bindings_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    fs2d_mod.addOptions("options", fs2d_options);
+
+    const fs2d_test = b.addTest(.{
+        .name = "fs2d-tests",
+        .root_module = fs2d_mod,
+    });
+
+    fs2d_step.dependOn(&b.addRunArtifact(fs2d_test).step);
+    test_step.dependOn(fs2d_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

@@ -1,0 +1,32 @@
+export declare capability SysProcess {
+    argv(allocator, process): string[] throws { InvalidUtf8, OutOfMemory } concurrent,
+    getEnv(allocator, process, key: string): string? throws {
+        InvalidEnvironmentKey, InvalidUtf8, OutOfMemory
+    } concurrent,
+    cwd(allocator, io): string throws {
+        AccessDenied, Canceled, FileNotFound, InputOutput, InvalidUtf8,
+        NameTooLong, OutOfMemory, Unexpected
+    } concurrent,
+    cpuCount(): u32 concurrent,
+    execStatus(allocator, io, in: {
+        argv: string[],
+        cwd: string,
+        stdin: u8[],
+        timeout_ms: u64
+    }): i32 throws {
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, NameTooLong, OutOfMemory,
+        PermissionDenied, SystemResources, Timeout, Unexpected
+    } concurrent,
+    execStdout(allocator, io, in: {
+        argv: string[],
+        cwd: string,
+        stdin: u8[],
+        max_output_bytes: u64,
+        timeout_ms: u64
+    }): u8[] throws {
+        AccessDenied, BadPathName, Canceled, ChildFailed, FileNotFound, InputOutput,
+        InvalidPath, InvalidUtf8, NameTooLong, OutOfMemory,
+        PermissionDenied, StreamTooLong, SystemResources, Timeout, Unexpected
+    } concurrent
+}

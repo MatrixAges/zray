@@ -1,0 +1,27 @@
+export declare capability SysHttp {
+    fetch(allocator, io, in: {
+        method: string,
+        url: string,
+        body: u8[],
+        header_names: string[],
+        header_values: string[],
+        timeout_ms: u64,
+        max_body_bytes: u64
+    }): u8[] throws {
+        Canceled, ConnectionRefused, ConnectionResetByPeer, ConnectionTimedOut,
+        HttpHeadersOversize, InvalidHttpHeader, InvalidUrl, NetworkUnreachable,
+        OutOfMemory, ResponseTooBig, Timeout, TlsFailure, Unexpected
+    } concurrent,
+    fetchStatus(allocator, io, in: {
+        method: string,
+        url: string,
+        body: u8[],
+        header_names: string[],
+        header_values: string[],
+        timeout_ms: u64
+    }): u16 throws {
+        Canceled, ConnectionRefused, ConnectionResetByPeer, ConnectionTimedOut,
+        HttpHeadersOversize, InvalidHttpHeader, InvalidUrl, NetworkUnreachable,
+        OutOfMemory, Timeout, TlsFailure, Unexpected
+    } concurrent
+}

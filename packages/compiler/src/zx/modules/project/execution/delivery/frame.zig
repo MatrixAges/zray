@@ -50,6 +50,33 @@ fn reject(self: *Self, issue: anytype) error{InvalidSource}!void {
     return @errorCast(self.walk.project.reporter.fail(code, span, issue.message));
 }
 
+fn isPrivilegedSpecifier(spec: []const u8) bool {
+    return std.mem.startsWith(u8, spec, "std:sys/") or std.mem.startsWith(u8, spec, "zig:std");
+}
+
+fn isPrivilegedCallerPath(raw_path: []const u8) bool {
+    var prev: []const u8 = "";
+    var has_root = false;
+    var has_file = false;
+    var it = std.mem.tokenizeAny(u8, raw_path, "/\\");
+
+    while (it.next()) |seg| {
+        if (std.mem.eql(u8, seg, "..")) return false;
+        if (has_root and !std.mem.eql(u8, seg, ".")) has_file = true;
+        if (std.mem.eql(u8, seg, "src") and (std.mem.eql(u8, prev, "std") or std.mem.eql(u8, prev, "cli"))) has_root = true;
+
+        prev = seg;
+    }
+
+    return has_file;
+}
+
+fn checkPrivilegedBinding(project: *owner.Project, caller_path: []const u8, spec: []const u8, span: zx.Span) zx.Error!void {
+    if (isPrivilegedSpecifier(spec) and !isPrivilegedCallerPath(caller_path)) {
+        return project.reporter.fail(.capability, span, "privileged Zig standard library binding is restricted to system modules (std/src/ or cli/src/)");
+    }
+}
+
 pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     const Legacy = @typeInfo(@FieldType(DeliveryInput, "legacy")).optional.child;
     var route: RouteView = undefined;
@@ -82,6 +109,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
         switch (frame.item) {
             inline else => |item| {
+                try checkPrivilegedBinding(project, from, item.path, item.span);
                 try route.bind(project.scratch(), &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item);
 
                 file.bind(.{ .from = from, .path = item.path, .root = options.aliasRoot(from, frame.scope.root(options.root_dir)), .table = index, .scope = frame.scope, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
@@ -402,6 +430,8 @@ fn findNativeBySpec(list: []const owner.NativeInterface, spec: []const u8) ?*con
 }
 
 pub fn resolveNativeExports(project: *owner.Project, owner_path: []const u8, spec: []const u8, span: zx.Span) zx.Error!?[]const zx.ir.Export {
+    try checkPrivilegedBinding(project, owner_path, spec, span);
+
     const scope = Target.Scope.init(project.options.package_scopes, owner_path);
 
     const native = findNativeBySpec(scope.nativeInterfaces(project.options.native_interfaces), spec) orelse
