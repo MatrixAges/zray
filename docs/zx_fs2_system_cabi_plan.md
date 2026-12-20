@@ -68,7 +68,7 @@
     - 作为无状态编译器内建，IR 独立操作码，`genz` 直降 `std.atomic.spinLoopHint()`。
 4. **验收门禁**：按 `utf8.zig` -> `memory/arena.zig` -> `parallel.zig` 顺序逐文件做 A/B 实测（`test-arena`、`ReleaseSafe`、并发压测与冷态 `main.json` 耗时/RSS 对齐原生 ≤ 6%），全过后物理删除原 `.zig`。
 
-> **注（`FS-4` 评估补充）**：在 `FS-4` 实际迁移评估中识别出若干仍待补齐的实用缺口（可写/可偏移 `AlignedSlice` 与 `PageRegion`、定长内联数组、缓存行对齐、线程与 futex 原语），详见 [zx_missing_features_proposal.md](zx_missing_features_proposal.md)。
+> **注（深度源码核查定案补充）**：后续 `FS-4` 核查确认 `packages/core/src/utf8.zig` 已在纯 ZX 实现两遍且生产未用（可直接清理），`packages/core/src/memory/arena.zig` 保留为 Zig 底层 `std.mem.Allocator` 虚表白名单；本节 `AlignedSlice` 与 `PageRegion` 现行实现为只读切片，待按已确认的 `M2-a`（补独占可写、栈定长数组与缓存行对齐）及 `M2-b`（编译器内建动态数据并行原语替代裸线程/Futex）完善，详见 [zx_missing_features_proposal.md](zx_missing_features_proposal.md)。
 
 ---
 
@@ -87,7 +87,7 @@
     - 在模块导出表中记录 `ExportConvention.C` 与符号名、布局签名；`genz` 结构化生成 `export fn ... callconv(.c)`（零字符串模板）。
 4. **验收门禁**：正反例语义测试（合法导出、非法托管类型拒绝、非法错误联合拒绝、悬垂 `ref` 拒绝）+ Node N-API 回归测试全过并物理删除 `packages/napi/src/*.zig`。
 
-> **注（`FS-4` 评估补充）**：在 `FS-4` 实际迁移评估中识别出若干 C-ABI 互操作缺口（`extern "c"` 导入声明、out-pointer、以 `\0` 结尾的 `CStr`、以及静态 C 回调函数指针），详见 [zx_missing_features_proposal.md](zx_missing_features_proposal.md)。
+> **注（深度源码核查定案补充）**：后续 `FS-4` 核查确认 `packages/napi/src/{root,read,write,value}.zig`（336L）为零引用废弃死代码可直接删除、`declarations.zig`（159L）可直接迁纯 ZX，且 `zxc` 已内置半套 `"c:"` + `translate-c` 管线；已确认先走 `M3` 方案 B（清死代码 + 迁 `declarations.zig` + 补 `"c:"` 端到端测试，保留 185L 嵌入式 `api.zig` 胶水），`extern "c"` 导入 / `out` / `CStr` / 静态 C 回调按需后置，详见 [zx_missing_features_proposal.md](zx_missing_features_proposal.md)。
 
 ---
 

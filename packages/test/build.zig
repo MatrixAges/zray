@@ -457,6 +457,31 @@ pub fn build(b: *std.Build) void {
     fs3a_step.dependOn(&b.addRunArtifact(fs3a_test).step);
     test_step.dependOn(fs3a_step);
 
+    const dx123_step = b.step("test-dx123", "Run DX-1..3 diagnostic wording, detail, and CLI caret tests");
+    const dx123_options = b.addOptions();
+
+    dx123_options.addOption([]const u8, "zxc_path", resolveRel(b.allocator, cwd, "../cli/zig-out/bin/zxc"));
+
+    const dx123_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/dx123_diagnostics_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    dx123_mod.addOptions("options", dx123_options);
+
+    const dx123_test = b.addTest(.{
+        .name = "dx123-tests",
+        .root_module = dx123_mod,
+    });
+
+    dx123_step.dependOn(&b.addRunArtifact(dx123_test).step);
+    test_step.dependOn(dx123_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

@@ -848,7 +848,7 @@ test "file-private helpers: reject forbidden modifiers, signatures, cycles, unus
         \\function bad($store: u64): u64 {
         \\    return $store
         \\}
-    , "contract", "cannot access stores");
+    , "contract", "cannot access shared state");
 
     try expectCompileError(allocator,
         \\export type Input = u64

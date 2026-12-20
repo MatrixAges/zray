@@ -80,7 +80,7 @@ test('compiled Store transaction authorization and required initializers remain 
             {
                 name: 'ZX cannot call a public bare transaction',
                 file: 'call.rx',
-                diagnostic: /Store functions require an explicitly authorized orchestration Call/
+                diagnostic: /State functions require an explicitly authorized orchestration Call/
             }
         ])
             await context.test(entry.name, () => reject(entry.file, entry.diagnostic))

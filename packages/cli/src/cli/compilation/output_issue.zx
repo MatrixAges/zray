@@ -1,4 +1,10 @@
-import { ascii_line_feed } from "core/ascii/const"
+import encoding from "std:encoding"
+import {
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
 
 import type { OutputIssue } from "compilation_host"
 
@@ -15,8 +21,9 @@ export default function (in: Input): Output {
 
     const end = offset < source.length ? offset : source.length
 
-    return loop({
+    const scan = loop({
         index: 0,
+        line_start: 0,
         line: 1,
         column: 1
     }, {
@@ -25,12 +32,97 @@ export default function (in: Input): Output {
             if (source[state.index] == ascii_line_feed) {
                 state.line += 1
                 state.column = 1
+                state.line_start = state.index + 1
             } else {
                 state.column += 1
             }
 
             state.index += 1
         },
-        return: state => `${path}:${state.line}:${state.column}: ${code}: ${message}\n`
+        return: state => state
     })
+
+    const header = `${path}:${scan.line}:${scan.column}: ${code}: ${message}\n`
+    const snippet = sourceSnippet(source, scan.line_start, end)
+
+    if (snippet.isNull) {
+        return header
+    }
+
+    return `${header}${snippet}`
+}
+
+function sourceSnippet(source: u8[], line_start: u64, end: u64): string? {
+    const max_source_line_bytes: u64 = 240
+
+    if (source.isEmpty) {
+        return null
+    }
+
+    const raw_end = loop({
+        index: end
+    }, {
+        while: state =>
+            state.index < source.length && source[state.index] != ascii_line_feed,
+        next: state => {
+            state.index += 1
+        },
+        return: state => state.index
+    })
+
+    const has_cr = raw_end > line_start && source[raw_end - 1] == ascii_carriage_return
+    const line_end = has_cr ? raw_end - 1 : raw_end
+
+    if (line_end <= line_start || line_end - line_start > max_source_line_bytes) {
+        return null
+    }
+
+    const [line_err, line_text] =
+        try encoding.decodeUtf8(source.slice(line_start, line_end))
+
+    if (line_err.isNotNull) {
+        return null
+    }
+
+    const caret_end = end < line_end ? end : line_end
+    const caret_pad = buildCaretPad(source, line_start, caret_end)
+
+    if (caret_pad.isNull) {
+        return null
+    }
+
+    return `  ${line_text}\n  ${caret_pad}^\n`
+}
+
+function buildCaretPad(source: u8[], line_start: u64, caret_end: u64): string? {
+    const utf8_continuation_mask: u8 = 0xC0
+    const utf8_continuation_tag: u8 = 0x80
+    const empty: u8[] = []
+
+    const pad_bytes = loop({
+        index: line_start,
+        bytes: empty
+    }, {
+        while: state => state.index < caret_end,
+        next: state => {
+            const byte = source[state.index]
+
+            if (byte == ascii_tab) {
+                state.bytes = state.bytes.push(ascii_tab).value
+            } else if ((byte & utf8_continuation_mask) != utf8_continuation_tag) {
+                state.bytes = state.bytes.push(ascii_space).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.bytes
+    })
+
+    const [pad_err, pad_text] = try encoding.decodeUtf8(pad_bytes)
+
+    if (pad_err.isNotNull) {
+        return null
+    }
+
+    return pad_text
 }

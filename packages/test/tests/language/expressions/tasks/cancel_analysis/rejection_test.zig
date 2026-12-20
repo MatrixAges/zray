@@ -34,5 +34,5 @@ test "cancel preserves immutable captured list access" {
 }
 
 test "void cancellation result cannot satisfy a scalar return" {
-    try f.rejected(std.testing.allocator, .{ .body = "const work = async in\nreturn cancel work" }, .{ .code = .type_mismatch, .message = "expression type does not match its context" });
+    try f.rejected(std.testing.allocator, .{ .body = "const work = async in\nreturn cancel work" }, .{ .code = .type_mismatch, .message = "expression type does not match its context (expected u64, got void)" });
 }

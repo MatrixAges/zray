@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         return fail({
             work,
             code: "name",
-            message: "unknown Atomic method",
+            message: `unknown Atomic method '${name}'`,
             span
         })
     }
@@ -96,7 +96,8 @@ export default function (in: Input): Output {
         return fail({
             work,
             code: "type_mismatch",
-            message: "wrong number of arguments for atomic method",
+            message:
+                `wrong number of arguments for Atomic.${name}: expected ${expected_count}, got ${args.length}`,
             span
         })
     }

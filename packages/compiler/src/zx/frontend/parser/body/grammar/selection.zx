@@ -15,7 +15,7 @@ export default function (in: Input): Output {
             state: in,
             symbol: Symbol.OpenParen,
             phase: Phase.BeginSwitch,
-            message: "("
+            message: "expected ("
         })
     }
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             state: state,
             symbol: Symbol.CloseParen,
             phase: Phase.SwitchBrace,
-            message: ")"
+            message: "expected )"
         })
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             state: in,
             symbol: Symbol.OpenBrace,
             phase: Phase.SwitchCase,
-            message: "{"
+            message: "expected {"
         })
     }
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
             return fail({
                 state: in,
                 code: "syntax",
-                message: "default"
+                message: "expected default"
             })
         }
 
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
             state: in,
             symbol: Symbol.Colon,
             phase: Phase.CaseBody,
-            message: ":"
+            message: "expected :"
         })
 
         return state

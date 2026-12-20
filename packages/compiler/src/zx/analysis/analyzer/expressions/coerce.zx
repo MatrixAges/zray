@@ -8,6 +8,7 @@ import row from "core/type_table/row"
 import widens from "core/type_table/widens"
 
 import { contains as containsCapability } from "../capability"
+import describeType from "./describe_type"
 import integerMismatch from "./integer_mismatch"
 
 import type { Span } from "@/zx/frontend/lexer"
@@ -84,12 +85,23 @@ export default function (in: Input): Output {
             expected: path.expected
         })
 
+        const expected_name = describeType({
+            tables,
+            id: path.expected
+        })
+
+        const actual_name = describeType({
+            tables,
+            id: path.actual
+        })
+
         return {
             state: {
                 ...in.state,
                 diagnostic: {
                     code: "type_mismatch",
-                    message: detail ?? "expression type does not match its context",
+                    message: detail ??
+                        `expression type does not match its context (expected ${expected_name}, got ${actual_name})`,
                     start: in.span.start,
                     end: in.span.end
                 }

@@ -150,3 +150,75 @@
 | 文档代码示例再次失真漂移                                                                                        | 排入 [todos_self_hosted.md](todos_self_hosted.md) `DX-5`（文档编译防漂移回归测试）                                                                                                                                                                                                                                                                                                                                                                                                                               | 待实施     |
 | `genz`/`compiler` 脆弱点（漏处理新类型、唯一性/栈帧/内存退化）                                                  | 排入 [todos_self_hosted.md](todos_self_hosted.md) `DX-6`                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 待实施     |
 | 缺失语言/编译器系统能力（`std:sys/*` 闭环、可写内存/并发、C-ABI 导入、静态泛型/回调、局部区域、人体工学小特性） | 汇总为 [zx_missing_features_proposal.md](zx_missing_features_proposal.md) `M1..6`，并同步登记至 [todos_self_hosted.md](todos_self_hosted.md)                                                                                                                                                                                                                                                                                                                                                                     | 待用户确认 |
+
+---
+
+## 4. 深度源码核查纠偏（推翻浅层误判，还原真实瓶颈）
+
+本节记录针对第 1–3 节初步诊断的逐项源码深挖复核结果，推翻按文件粗计数与局部表面现象得出的浅层判断，保留经实证核验的真实代码瓶颈与修复边界。
+
+### 纠偏 1：`packages/napi` 归属与 `"c:"` 互操作现状
+
+- **`packages/napi` 并非整体受阻于“缺少 C 导入”**：
+    - `packages/napi/src/{root,read,write,value}.zig`（336 行）是**全仓零引用的废弃死代码**，早已被纯 ZX/RX 的 `packages/genz/src/analysis/host/node/napi/` 编译期静态生成取代；
+    - `packages/napi/src/declarations.zig`（159 行）是纯 IR → `.d.ts` 渲染器，**今天无需任何新语言特性即可迁入纯 ZX**；
+    - 仅 `packages/napi/src/api.zig`（185 行）是嵌入生成 `.node` 插件的目标运行胶水。
+- **`"c:"` 互操作已内置半套管线，而非空白**：
+    - `zxc` **已经内置了半套 `"c:"` 协议 + `zig translate-c` 头文件翻译管线**（`packages/compiler/src/zx/modules/specifier/check.zx`、`packages/cli/src/cli/rx/execution/backend/modules/translate.rx`、`packages/genz/src/analysis/host/bindings/c_adapter.zx`、`packages/genz/src/analysis/host/library/translate.zx`）；
+    - `packages/cli/zig-pkg/aro` + `translate_c` 仅在 CLI 构建时翻译 `libyaml`，并非用于用户 `"c:"` 模块。
+    - 真正缺少的是**端到端测试**，以及 `.d.zx` 对 **C 指针 / `out` 参数 / `[*:0]const u8` / C 回调** 与 **无头文件 `extern "c"` 符号导入**的表达能力。
+
+### 纠偏 2：`211` 个 `@typeInfo` / `186` 个 `comptime` / `150` 个 `anytype` 与用户泛型杠杆
+
+- 跨 10 包 386 份非测试 `.zig` 精确统计：共 **634 处 `@typeInfo`**、**1,079 处 `comptime`**、**647 处 `anytype`**。
+- 其中 **73.4% `@typeInfo`（465/634）**、**35.3% `comptime`（381/1,079）** 及绝大多数 `anytype` 全是 **Zig↔ZX 过渡桥税**（`zx.facade` / `zx.columns` / `column_transfer` / `partition/bridge.zig`，151 文件 1,098 处），另 **12–15%** 是 Zig-only IR/AST 表包装；真正算法/框架反射仅占 **2.2%（14/634）**，集中在 Zig-only `dsl`（9）与已废弃的 `napi`（4）。
+- `compiler` **已经内置纯 ZX 的调用图静态单态化引擎**（`packages/compiler/src/rx/analysis/context/plan_cap_clones.zx` `<Provider>` 克隆，当前仅 `validate_cap_provider.zx:78-99` 白名单锁死了 17 个 std 能力名）。
+- **结论**：全套用户泛型 `<T>` 对剩余约 6.8 万行 `compiler` / `genz` / `cli` / `core` 几乎零杠杆；真正阻塞它们的是**动态数据并行批处理**（RX `<Parallel>` 仅支持编译期固定分支数，无法对动态切片 `items[]` 做 work-stealing 并行）与 **Zig 宿主状态机 / 跨请求缓存**。
+
+### 纠偏 3：`264` 个分配器文件与 `genz` 自动内存池的真实机制
+
+- 5 核心包 288 个触及分配器的 Zig 文件中，**76.8%（221/288）** 只是传递 `std.mem.Allocator`（118，ZX 已自动注入）、一次性作用域 arena（63），或 **~90% 的 `FixedBufferAllocator` / `BufferFirstAllocator` 仅包裹 Zig→ZX facade 调用**（40，宿主迁完即自动消失）。
+- **严正撤回此前“放开 `placement_candidate.zx:53-60` 对非循环非状态函数启用 `zx_scratch_arena`”的草率方案**——实查源码发现该改动会导致 6 项严重问题：
+    1. `64B header + 512B min_chunk = 576B` 在 bump 父分配器下无法释放，造成 **11.7× 内存放大泄漏**；
+    2. 调用栈嵌套双层 arena；
+    3. `program_needs_arena.zx` 漏发射 `zx.Arena` 导致编译失败；
+    4. `lower_with_plan.rx:146` 在 `placement.sites` 非空时静默跳过 FMV SIMD 识别；
+    5. `placement_call.zx` 仅看 `OutOfMemory` 错误集导致对不分配函数误建 arena；
+    6. 破坏 `returns_test.zig:2149`。
+- 实扫 `packages/cli` 全部 **1,741 份生成 Zig 文件**证实的真实漏洞：
+    1. `zx_abi.zx.Arena` 已有 64B 对齐、1.5× 增长、`rewindRetainingCapacity()` 与原地 `resize`，缺的是 **`reset(limit)` 高水位大块释放** 与 **小栈快路径**；
+    2. 526 个生成循环中仅 **24 个（4.5%）** 启用 `zx_iteration_arena`，**RX `<Loop>` 为 0%**，根因是 `placement_observes.zx:60-71` 将只读 IO 参数一律标为 `Use.Escape`，且 RX `<Loop>` 未将循环级 scratch 作为独立参数下传给单步调用体；
+    3. 全仓真正跨请求 / 多 worker 持久缓存仅 **5 个文件**（`parse_cache.zig`、`resident/{files,state}.zig`、`generate_parser.zig`、`backends/zig/cache.zig`）。
+
+### 纠偏 4：`core/utf8.zig`、`core/memory/arena.zig`、`std/gateway` 与 `FS-2b` 半成品缺陷
+
+- `packages/core/src/utf8.zig`（173L）已在纯 ZX 中实现两遍（`packages/std/src/utf/validate_utf8.zx`、`packages/compiler/src/zx/frontend/lexer/utf8/validate.zx`）且生产代码未用，**零新特性即可直接清理**。
+- `packages/std/src/gateway/`（15,770L）拆为三层：
+    - **4,272L** 纯 OS 内核反应堆（`kqueue` / `io_uring` / `epoll` / `RIO` / `IOCP`），按平台无关红线应留 Zig；
+    - **1,994L** 纯字节编解码器（`http1_parse` / `ws_codec` / `mqtt_codec` / `h2_hpack`），**今天无需新特性即可迁纯 ZX**；
+    - **9,504L** 协议状态机与 PQC / TLS 引擎。
+- `packages/core/src/memory/arena.zig`（315L）实现 Zig `std.mem.Allocator` 虚表与裸指针运算，强迁 ZX 违背安全红线；真正需要修的是 **`FS-2b` 已落地的 `AlignedSlice<T,A>` 和 `PageRegion` 目前降级为 100% 只读 `[]align(A) const T`**，无法写入任何字节。
+
+### 纠偏 5：`std:sys/*` 真实进度、冗余绑定与精确缺口
+
+- `FS-2d` 与 `FS-3a` 已完成，但 **`FS-3b` 当前为 0%**；
+- `std:random`（37L）与 `std:log`（27L）**今天即可直迁**；
+- `std:sys/compress`（51L）与 `std:sys/crypto.sha256` 重复了已纯 ZX 的 `std:compress` / `std:crypto`；
+- `packages/std/src/sys/*.zig` 仍在底层 `@import` 旧 `src/{fs,http,child_process,process,time}/*.zig`；
+- `std:sys/{io,process,http}` 存在明确的方法与错误码鸿沟：含 `readFile` `max_bytes` vs `max_bytes +| 1` 差 1 字节 bug、`fs` 缺 12+ 方法与细粒度错误码、`child_process` 缺完整 `stdout + stderr + env + batch`、`http` 缺 `{status, headers, body}` 与 `max_header_bytes`、缺 `request_context` 三钩子（`useRequest` / `useSignal` / `useDeadline`）以及整个 `std:os` 与流式 `blake3UpdateFile`。
+
+### 纠偏 6：`DX-1` / `DX-4` / `DX-6`、`M6` 与 Lint 级别纠偏
+
+- **`DX-4`**：在应用/库构建中，`loop_copy` 早已在代码生成前拦截 `AppendAssumeCapacity` 并报出 ZX `path:line:col`。真 bug 为：
+    1. 对 `[1,2]` / `copy(xs)` 缺少 `MissingCapacity` 分类，误落 `SharedStorage` 并谎称“套一层 `copy()`”；
+    2. 对空字面量 `[]`，`resolve.zx:122-126` 错给 `Knowledge.All`，编译放行但运行时崩（`cap == 0`）；
+    3. 27 个测试文件（40 处）绕过 `verified_compile` 直接调 `genz.zx.emit`，且 `loop_copy` 与 `assume_capacity.zx` 存在 `buffered_flag` / `store_backed` / `!in.selected` 三处口径不一致。
+- **`DX-1`**：首轮清理后全仓尚余 **37 处** `"Store"` 报错文案未清零。
+- **`DX-6`**：实锤 `Kind.Atomic` / `Kind.AlignedSlice` / `Kind.PageRegion` 已在 `genz` 7 处分析文件（`state/{roots,has_list,small_value_table}.zx`、`state/borrowing/{collect,eligible_non_atomic,select,select_fixpoint}.zx`、`iteration/supported.zx`）悄然掉入 `_ =>` 默认分支。
+- **`M6`**：
+    - `M6-1` 不需伪造循环错误状态（`loop` / `walk` 早已直出 Zig `return error.*` + `guard/failure.zx`，只需表达式级 `Throw` `noreturn` 类型，且不混入 `cursor`）；
+    - `M6-2` 声明顺序早已由 `pre_private.zx` + `zxc format` 支持，0 参数已完成 95%（仅 2 处 `c_extern` 门控）；
+    - `M6-3` 须同步双词法器（状态机 + SIMD `compaction` `scan_string.zx` / `scan_literal.zx`）并修 `analyzer/expressions/string.zx` 未接 `InvalidUtf8` 崩溃隐患；
+    - `M6-4` 浮点 `.toF32` 已存在，真缺 `<int>.toF32` / `.tryU64` / `.tryI32` / `.tryI64` / `.truncU*` / 浮点转整数；
+    - `M6-5` 现成 `zx.mem.eql` 可直用（6 处改动含 IR 校验）。
+- **Lint 级别**：常规 `zxc lint` 仅阻断语法风格与语法快捷规则；语义快捷规则（`b == 65`、`narrow_append`、线性搜索循环）在 `zxc check` 为 warning，仅单文件 `zxc lint --semantic` 升级为 error。

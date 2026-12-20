@@ -24,7 +24,7 @@ test "task handles cannot be placed in a homogeneous list" {
 }
 
 test "task and scalar cannot share an inferred list element type" {
-    try f.rejected(std.testing.allocator, .{ .body = prefix ++ "const values = [work, in]\nreturn in" }, .{ .code = .type_mismatch, .message = "expression type does not match its context" });
+    try f.rejected(std.testing.allocator, .{ .body = prefix ++ "const values = [work, in]\nreturn in" }, .{ .code = .type_mismatch, .message = "expression type does not match its context (expected Task<u64>, got u64)" });
 }
 
 test "task handles cannot be placed in an object" {
@@ -96,5 +96,5 @@ test "parallel does not permit unsafe native branches" {
 }
 
 test "nonvoid await statement cannot silently discard its result" {
-    try f.rejected(std.testing.allocator, .{ .body = prefix ++ "await work\nreturn in" }, .{ .code = .type_mismatch, .message = "expression type does not match its context" });
+    try f.rejected(std.testing.allocator, .{ .body = prefix ++ "await work\nreturn in" }, .{ .code = .type_mismatch, .message = "expression type does not match its context (expected void, got u64)" });
 }

@@ -1,3 +1,7 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import { ascii_line_feed } from "core/ascii/const"
+
 import { outputIssue } from "../../compilation"
 import issueText from "../../lint/source/issue_text"
 
@@ -26,7 +30,7 @@ export default function (in: Input): Output {
 
     if (code.isNotNull) {
         if (position.isNotNull) {
-            return issueText({
+            const header = issueText({
                 path,
                 issue: {
                     ...position,
@@ -34,6 +38,16 @@ export default function (in: Input): Output {
                     message
                 }
             })
+
+            if (source.isNotNull) {
+                const snippet = sourceContext(source)
+
+                if (snippet.isNotNull) {
+                    return `${header}${snippet}`
+                }
+            }
+
+            return header
         }
 
         if (source.isNotNull) {
@@ -54,4 +68,32 @@ export default function (in: Input): Output {
     }
 
     return `${path}: ${message}\n`
+}
+
+function sourceContext(source: Source): string? {
+    const rendered = outputIssue({
+        path: "",
+        code: "",
+        message: "",
+        source: source.bytes,
+        offset: source.offset
+    })
+
+    if (rendered.isNull) {
+        return null
+    }
+
+    const newline = bytes.indexOfScalar(rendered.bytes, 0, ascii_line_feed)
+
+    if (newline.isNull || newline + 1 >= rendered.length) {
+        return null
+    }
+
+    const [err, snippet] = try encoding.sliceBytes(rendered, newline + 1, rendered.length)
+
+    if (err.isNotNull) {
+        return null
+    }
+
+    return snippet
 }

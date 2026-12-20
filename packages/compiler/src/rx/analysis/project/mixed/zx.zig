@@ -50,7 +50,7 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
 
     if (Imports.hasStateHooks(prepared.bindings)) {
         if (setter != null) {
-            return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "contract", "State hooks cannot be combined with legacy Store setter");
+            return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "contract", "State hooks cannot be combined with legacy state writer");
         }
 
         return @import("state_hooks.zig").compile(state, cache, index, prepared, destination);
@@ -86,7 +86,7 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
     if (setter == null) releaseSyntax(state, cache, index);
 }
 
-/// Drops a module's retained AST syntax in one-shot builds once linking has consumed it (excluding Store setters, which may be compiled per call site).
+/// Drops a module's retained AST syntax in one-shot builds once linking has consumed it (excluding State writers, which may be compiled per call site).
 pub fn releaseSyntax(state: *const State, cache: *frontend.project.ParseCache, index: usize) void {
     if (state.finished.generatorModule(index) != null) return;
 

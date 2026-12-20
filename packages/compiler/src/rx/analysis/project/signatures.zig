@@ -106,7 +106,7 @@ pub const SignatureIndex = struct {
             else => unreachable,
         };
     }
-    /// Source signatures use one-based indices; a negative index identifies a Store setter.
+    /// Source signatures use one-based indices; a negative index identifies a State writer.
     pub fn indexAt(indices: []const i64, target: usize) ?usize {
         if (target >= indices.len) return null;
 

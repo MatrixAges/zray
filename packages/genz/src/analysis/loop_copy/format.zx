@@ -86,15 +86,15 @@ export default function (in: Input): Output {
 
         return match in.warning.reason {
             ConflictReason.SubsequentRef =>
-                `${prefix} because '${alias_label}' is still live at line ${witness_line}; remove the later reference, wrap with explicit copy(${target}), or move shared state to <Store>\n`,
+                `${prefix} because '${alias_label}' is still live at line ${witness_line}; remove the later reference, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.LoopCapture =>
-                `${prefix} because '${target}' is captured from outside the enclosing loop at line ${witness_line}; pass it through loop state, wrap with explicit copy(${target}), or move shared state to <Store>\n`,
+                `${prefix} because '${target}' is captured from outside the enclosing loop at line ${witness_line}; pass it through loop state, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.AliasBinding =>
-                `${prefix} because '${alias_label}' at line ${witness_line} aliases it across line ${loc.line}; remove the alias, wrap with explicit copy(${target}), or move shared state to <Store>\n`,
+                `${prefix} because '${alias_label}' at line ${witness_line} aliases it across line ${loc.line}; remove the alias, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.BorrowedInput =>
-                `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <Store>\n`,
+                `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`,
             _ =>
-                `${prefix} because its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(${target}), or move shared state to <Store>\n`
+                `${prefix} because its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(${target}), or move shared state to <State>\n`
         }
     }
 

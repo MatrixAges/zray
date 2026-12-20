@@ -195,7 +195,7 @@ export default function (in: Input): Output {
         })
 
         const diagnostic = match {
-            result.diagnostic.message == "unknown object field" &&
+            strings.startsWith(result.diagnostic.message, "unknown object field") &&
                 (name.text == "isNull" || name.text == "isNotNull") => {
                     code: type_code,
                     message: optional_only_message,

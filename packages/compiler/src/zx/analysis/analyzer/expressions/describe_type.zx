@@ -1,0 +1,269 @@
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_i32,
+    scalar_i64,
+    scalar_string,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_u8,
+    scalar_void
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Tables, TypeRow } from "core/type_table/model"
+
+export type Input = {
+    tables: Tables,
+    id: u32
+}
+
+export type Output = string
+
+export type Part = {
+    is_type: bool,
+    type_id: u32,
+    depth: u32,
+    text: string
+}
+
+export default function (in: Input): Output {
+    const max_depth: u32 = 4
+    const max_steps: u64 = 64
+    const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
+    const stack: Part[] = [typePart(in.id, 0)]
+
+    const result = loop({
+        tables: in.tables,
+        total,
+        stack,
+        out: "",
+        steps: 0
+    }, {
+        while: st => st.stack.isNotEmpty && st.steps < max_steps,
+        next: st => {
+            const popped = st.stack.pop()
+            st.stack = popped[0]
+            st.steps += 1
+            const part = popped[1]
+
+            if (part.isNotNull) {
+                if (!part.is_type) {
+                    st.out = `${st.out}${part.text}`
+                } else {
+                    const id: u64 = part.type_id
+
+                    if (id >= st.total) {
+                        st.out = `${st.out}unknown`
+                    } else {
+                        const target = row({
+                            tables: st.tables,
+                            id: part.type_id
+                        })
+
+                        if (part.depth >= max_depth && isWrapper(target.kind)) {
+                            st.out = `${st.out}${fallbackLabel(target.kind)}`
+                        } else {
+                            const next_depth = part.depth + 1
+
+                            if (target.kind == Kind.List) {
+                                st.stack = st.stack
+                                    .push(textPart("[]")).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                            } else if (target.kind == Kind.Optional) {
+                                st.stack = st.stack
+                                    .push(textPart("?")).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                            } else if (target.kind == Kind.Map) {
+                                st.stack = st.stack
+                                    .push(textPart(">")).value
+                                    .push(
+                                        typePart(
+                                            target.second,
+                                            next_depth
+                                        )
+                                    ).value
+                                    .push(textPart(
+                                        ", "
+                                    )).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                                    .push(textPart(
+                                        "Map<"
+                                    )).value
+                            } else if (target.kind == Kind.Set) {
+                                st.stack = st.stack
+                                    .push(textPart(">")).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                                    .push(textPart(
+                                        "Set<"
+                                    )).value
+                            } else if (target.kind == Kind.Vector) {
+                                st.stack = st.stack
+                                    .push(
+                                        textPart(
+                                            `, ${target.second}>`
+                                        )
+                                    ).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                                    .push(textPart(
+                                        "Vec<"
+                                    )).value
+                            } else if (target.kind == Kind.Atomic) {
+                                st.stack = st.stack
+                                    .push(textPart(">")).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                                    .push(textPart(
+                                        "Atomic<"
+                                    )).value
+                            } else if (target.kind == Kind.AlignedSlice) {
+                                st.stack = st.stack
+                                    .push(
+                                        textPart(
+                                            `, ${target.second}>`
+                                        )
+                                    ).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                                    .push(
+                                        textPart(
+                                            "AlignedSlice<"
+                                        )
+                                    ).value
+                            } else if (target.kind == Kind.Task) {
+                                st.stack = st.stack
+                                    .push(textPart(">")).value
+                                    .push(
+                                        typePart(
+                                            target.first,
+                                            next_depth
+                                        )
+                                    ).value
+                                    .push(textPart(
+                                        "Task<"
+                                    )).value
+                            } else {
+                                st.out = `${st.out}${leafName(part.type_id, target)}`
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    return result.out
+}
+
+function textPart(text: string): Part {
+    return {
+        is_type: false,
+        type_id: 0,
+        depth: 0,
+        text
+    }
+}
+
+function typePart(type_id: u32, depth: u32): Part {
+    return {
+        is_type: true,
+        type_id,
+        depth,
+        text: ""
+    }
+}
+
+function isWrapper(kind: Kind): bool {
+    return match kind {
+        Kind.List => true,
+        Kind.Optional => true,
+        Kind.Map => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        Kind.Task => true,
+        _ => false
+    }
+}
+
+function fallbackLabel(kind: Kind): string {
+    return match kind {
+        Kind.List => "List",
+        Kind.Optional => "Optional",
+        Kind.Map => "Map",
+        Kind.Set => "Set",
+        Kind.Vector => "Vec",
+        Kind.Atomic => "Atomic",
+        Kind.AlignedSlice => "AlignedSlice",
+        Kind.Task => "Task",
+        _ => "unknown"
+    }
+}
+
+function leafName(id: u32, target: TypeRow): string {
+    return match target.kind {
+        Kind.Scalar => scalarName(id),
+        Kind.PageRegion => "PageRegion",
+        Kind.Tuple => "Tuple",
+        Kind.Object => target.label.isNotEmpty ? target.label : "Object",
+        Kind.ErrorSet => target.label.isNotEmpty ? target.label : "ErrorSet",
+        Kind.Enumeration => target.label.isNotEmpty ? target.label : "Enum",
+        Kind.TaggedUnion => target.label.isNotEmpty ? target.label : "Union",
+        Kind.NativeReference => target.label.isNotEmpty ? target.label : "Ref",
+        _ => "unknown"
+    }
+}
+
+function scalarName(id: u32): string {
+    return match id {
+        scalar_void => "void",
+        scalar_bool => "bool",
+        scalar_u8 => "u8",
+        scalar_u16 => "u16",
+        scalar_u32 => "u32",
+        scalar_u64 => "u64",
+        scalar_i32 => "i32",
+        scalar_i64 => "i64",
+        scalar_f32 => "f32",
+        scalar_f64 => "f64",
+        scalar_string => "string",
+        _ => "scalar"
+    }
+}

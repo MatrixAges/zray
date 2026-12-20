@@ -122,7 +122,7 @@ export default function (in: Input): Output {
             }).kind != Kind.Optional) {
                 current.state.diagnostic = {
                     code: "type_mismatch",
-                    message: "missing required object field",
+                    message: `missing required object field '${name}'`,
                     start: current.span.start,
                     end: current.span.end
                 }
@@ -151,10 +151,26 @@ export default function (in: Input): Output {
     const extra = result.state.diagnostic.message.isEmpty &&
         result.entries.names.length != count
 
+    const extra_name = match {
+        extra => firstExtraField({
+            actual: result.entries.names,
+            expected: table.field_names,
+            first,
+            count
+        }),
+        _ => null
+    }
+
+    const extra_message = match {
+        extra_name.isNotNull =>
+            `spread introduces unknown field '${extra_name}' outside the required object type`,
+        _ => "spread introduces fields outside the required object type"
+    }
+
     const diagnostic = match {
         extra => {
             code: "type_mismatch",
-            message: "spread introduces fields outside the required object type",
+            message: extra_message,
             start: in.span.start,
             end: in.span.end
         },
@@ -169,4 +185,49 @@ export default function (in: Input): Output {
         entries: result.entries,
         evaluation: result.evaluation
     }
+}
+
+function firstExtraField(req: {
+    actual: string[],
+    expected: string[],
+    first: u64,
+    count: u64
+}): string? {
+    const none: string? = null
+
+    const scan = loop({
+        actual: req.actual,
+        expected: req.expected,
+        first: req.first,
+        count: req.count,
+        index: 0,
+        found: none
+    }, {
+        while: current =>
+            current.index < current.actual.length && current.found.isNull,
+        next: current => {
+            const name = current.actual[current.index]
+
+            const match_pos = loop({
+                expected: current.expected,
+                first: current.first,
+                count: current.count,
+                name,
+                pos: 0
+            }, {
+                while: inner =>
+                    inner.pos < inner.count &&
+                    inner.expected[inner.first + inner.pos] != inner.name,
+                next: inner => { inner.pos += 1 }
+            })
+
+            if (match_pos.pos == match_pos.count) {
+                current.found = name
+            }
+
+            current.index += 1
+        }
+    })
+
+    return scan.found
 }
