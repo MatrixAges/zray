@@ -234,3 +234,78 @@ test "DX-3: CLI renders source line and aligned caret for diagnostics" {
         return error.TestExpectedCaret;
     }
 }
+
+test "DX-8: reserved private function parameter 'in' caught by compiler and zxc lint" {
+    const bad_src =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return helper(in)
+        \\}
+        \\
+        \\function helper(in: u64): u64 {
+        \\    return in
+        \\}
+        \\
+    ;
+
+    const good_src =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return helper(in)
+        \\}
+        \\
+        \\function helper(req: u64): u64 {
+        \\    return req
+        \\}
+        \\
+    ;
+
+    try expectDiagContains(bad_src, .name, "parameter name 'in' is reserved");
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "bad.zx", .data = bad_src });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "good.zx", .data = good_src });
+
+    const bad_path = try tmp.dir.realPathFileAlloc(testing.io, "bad.zx", testing.allocator);
+
+    defer testing.allocator.free(bad_path);
+
+    const good_path = try tmp.dir.realPathFileAlloc(testing.io, "good.zx", testing.allocator);
+
+    defer testing.allocator.free(good_path);
+
+    const bad_out = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ options.zxc_path, "lint", bad_path },
+        .stdout_limit = .limited(64 * 1024),
+        .stderr_limit = .limited(64 * 1024),
+    });
+
+    defer testing.allocator.free(bad_out.stdout);
+    defer testing.allocator.free(bad_out.stderr);
+
+    try testing.expect(bad_out.term != .exited or bad_out.term.exited != 0);
+
+    const bad_combined = if (bad_out.stderr.len > 0) bad_out.stderr else bad_out.stdout;
+
+    try testing.expect(std.mem.indexOf(u8, bad_combined, "parameter name 'in' is reserved") != null);
+
+    const good_out = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ options.zxc_path, "lint", good_path },
+        .stdout_limit = .limited(64 * 1024),
+        .stderr_limit = .limited(64 * 1024),
+    });
+
+    defer testing.allocator.free(good_out.stdout);
+    defer testing.allocator.free(good_out.stderr);
+
+    try testing.expect(good_out.term == .exited and good_out.term.exited == 0);
+}

@@ -1,4 +1,3 @@
-import encoding from "std:encoding"
 import integers from "std:integer"
 import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
@@ -9,6 +8,7 @@ import { cursorArgs } from "@/zx/frontend/parser/types"
 import { contains as containsCapability, isHookName } from "../../capability"
 import { annotation, construct } from "../../types"
 import cAbiType from "./c_abi_type"
+import checkName from "./check_name"
 import resolveParams from "./resolve_params"
 
 import type { ModuleInput } from "../../context"
@@ -60,36 +60,13 @@ export default function (in: Input): Output {
                 span: pf.name
             }).text
 
-            const fn_bytes = encoding.encodeUtf8(fn_text)
-            const dollar_name = fn_bytes.isNotEmpty && fn_bytes[0] == '$'
+            const name_err = checkName({
+                fn_text,
+                default_name,
+                signatures: cur.signatures
+            })
 
-            const reserved = (
-                - dollar_name
-                - or fn_text == "in"
-                - or fn_text == "_"
-                - or fn_text == "copy"
-                - or fn_text == "loop"
-                - or fn_text == "walk"
-                - or fn_text == "yield"
-                - or fn_text == "parallel"
-                - or fn_text == "match"
-            )
-
-            const matches_default =
-                default_name.isNotNull && fn_text == default_name
-
-            const duplicate = cur.signatures.some(item => item.name == fn_text)
-
-            const name_bad = reserved || matches_default || duplicate
-
-            if (name_bad) {
-                const name_err = match {
-                    reserved => "invalid private function name",
-                    matches_default =>
-                        "private function name cannot match default export function",
-                    _ => "duplicate private function name"
-                }
-
+            if (name_err.isNotEmpty) {
                 cur.state.diagnostic = {
                     code: "name",
                     message: name_err,

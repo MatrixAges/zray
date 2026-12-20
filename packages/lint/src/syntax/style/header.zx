@@ -1,8 +1,13 @@
+import { decodeUtf8 } from "std:encoding"
+import strings from "std:string"
+import { borrowU8Range } from "memory"
+
 import { ImportKind } from "../../../zx/frontend/parser/imports/model"
 import { NameKind } from "../../naming"
 import binding from "./binding"
 
 import type { PrivateFunction } from "../../../zx/frontend/parser/syntax/model"
+import type { Span } from "../../source"
 import type { Header, Issue } from "./model"
 
 export type Input = {
@@ -134,6 +139,12 @@ function privateFunctionIssue(
     }
 
     if (!fn_item.c_extern) {
+        const reserved = reservedFunctionIssue(source, fn_item.name)
+
+        if (reserved.isNotNull) {
+            return reserved
+        }
+
         const name_issue = binding({
             source,
             span: fn_item.name,
@@ -150,21 +161,98 @@ function privateFunctionIssue(
         fn_item.first_parameter + fn_item.parameter_count
     )
 
-    const bad_param = params.findIndex(
-        param => binding({
-            source,
-            span: param.name,
-            kind: NameKind.Value
-        }).isNotNull
+    const empty: Issue? = null
+
+    return loop({
+        row: 0,
+        issue: empty
+    }, {
+        while: state => state.issue.isNull && state.row < params.length,
+        next: state => {
+            const span = params[state.row].name
+            const reserved = reservedParameterIssue(source, span)
+
+            if (reserved.isNotNull) {
+                state.issue = reserved
+            } else {
+                state.issue = binding({
+                    source,
+                    span,
+                    kind: NameKind.Value
+                })
+            }
+            state.row += 1
+        },
+        return: state => state.issue
+    })
+}
+
+function reservedFunctionIssue(source: u8[], span: Span): Issue? {
+    const [failure, name] = try decodeUtf8(
+        borrowU8Range(source, span.start, span.end - span.start)
     )
 
-    if (bad_param.isNull) {
+    if (failure.isNotNull) {
         return null
     }
 
-    return binding({
-        source,
-        span: params[bad_param].name,
-        kind: NameKind.Value
-    })
+    if (strings.startsWith(name, "$")) {
+        return {
+            span,
+            naming: true,
+            message:
+                "private function names starting with '$' are reserved; remove the leading '$'"
+        }
+    }
+
+    const is_reserved = match name {
+        "in" => true,
+        "_" => true,
+        "copy" => true,
+        "loop" => true,
+        "walk" => true,
+        "yield" => true,
+        "parallel" => true,
+        "match" => true,
+        _ => false
+    }
+
+    if (!is_reserved) {
+        return null
+    }
+
+    return {
+        span,
+        naming: true,
+        message: `private function name '${name}' is reserved; choose another name`
+    }
+}
+
+function reservedParameterIssue(source: u8[], span: Span): Issue? {
+    const [failure, name] = try decodeUtf8(
+        borrowU8Range(source, span.start, span.end - span.start)
+    )
+
+    if (failure.isNotNull) {
+        return null
+    }
+
+    const message: string? = match {
+        name == "in" =>
+            "parameter name 'in' is reserved for the default export function; choose another name",
+        name == "_" => "parameter name '_' is reserved; choose a descriptive name",
+        strings.startsWith(name, "$") =>
+            "parameter names starting with '$' are reserved; remove the leading '$'",
+        _ => null
+    }
+
+    if (message.isNull) {
+        return null
+    }
+
+    return {
+        span,
+        naming: true,
+        message
+    }
 }

@@ -1,3 +1,4 @@
+import type { Table } from "core/type_table/model"
 import type { Span } from "@/zx/frontend/lexer"
 
 export enum TargetKind {
@@ -38,14 +39,6 @@ export type TypeCandidateRow = {
     type_id: u32
 }
 
-export type TypeTableView = {
-    kinds: u8[],
-    first: u32[],
-    second: u32[],
-    names: string[],
-    enum_kind: u8
-}
-
 export type Input = {
     source: string,
     declarations: DeclRow[],
@@ -53,7 +46,7 @@ export type Input = {
     type_nodes: TypeNodeRow[],
     targets: TargetRow[],
     type_candidates: TypeCandidateRow[],
-    type_table: TypeTableView,
+    type_table: Table,
     check_function_files: bool
 }
 

@@ -1,11 +1,12 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
-import { capability_enum_member } from "@/zx/modules/intrinsic"
+import { isCapability } from "@/zx/analysis/analyzer/capability"
 
 import { DiagnosticCode } from "./model"
 import stepCapability from "./step_capability"
 
+import type { Table } from "core/type_table/model"
 import type {
     CapabilityMember,
     CapabilityState,
@@ -16,8 +17,7 @@ import type {
     HookResult,
     Input,
     Output,
-    TypeCandidateRow,
-    TypeTableView
+    TypeCandidateRow
 } from "./model"
 
 export type { Input, Output } from "./model"
@@ -147,7 +147,27 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
     const ret_name = encoding.sliceBytes(req.source, ret_span.start, ret_span.end)
     const tid = findTypeCandidate(req.type_candidates, ret_name)
 
-    if (tid.isNull || !isCapabilityEnumType(req.type_table, tid)) {
+    const empty_table: Table = {
+        kinds: [],
+        first: [],
+        second: [],
+        labels: [],
+        children: [],
+        field_types: [],
+        field_names: [],
+        names: []
+    }
+
+    if (
+        tid.isNull ||
+            !isCapability({
+                tables: {
+                    base: req.type_table,
+                    delta: empty_table
+                },
+                id: tid
+            })
+    ) {
         return {
             member: no_member,
             diagnostic: {
@@ -175,24 +195,4 @@ function findTypeCandidate(candidates: TypeCandidateRow[], name: string): u32? {
         },
         return: s => s.found
     })
-}
-
-function isCapabilityEnumType(table: TypeTableView, type_id: u32): bool {
-    const out_of_bounds =
-        type_id >= table.kinds.length ||
-        type_id >= table.first.length ||
-        type_id >= table.second.length
-
-    if (out_of_bounds) {
-        return false
-    }
-
-    if (table.kinds[type_id] != table.enum_kind || table.second[type_id] != 1) {
-        return false
-    }
-
-    const name_idx = table.first[type_id]
-
-    return name_idx < table.names.length &&
-        table.names[name_idx] == capability_enum_member
 }

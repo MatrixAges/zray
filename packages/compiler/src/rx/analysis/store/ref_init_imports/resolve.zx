@@ -4,7 +4,10 @@ import integers from "std:integer"
 import strings from "std:string"
 
 import { ImportKind } from "@/zx/frontend/parser/imports"
-import { capability_method_prefix } from "@/zx/modules/intrinsic"
+import {
+    capability_enum_member,
+    capability_method_prefix
+} from "@/zx/modules/intrinsic"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { Import } from "@/zx/frontend/parser/imports"
@@ -210,5 +213,7 @@ function isCapability(req: Request, id: u32): bool {
         return false
     }
 
-    return req.type_names[req.type_first[id]] == "capability"
+    const idx = req.type_first[id]
+
+    return idx < req.type_names.length && req.type_names[idx] == capability_enum_member
 }

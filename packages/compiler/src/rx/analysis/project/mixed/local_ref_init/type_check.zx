@@ -1,7 +1,8 @@
-import strings from "std:string"
 import { type_id_void } from "core/const"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+
+import { capability_enum_member } from "@/zx/modules/intrinsic"
 
 import type { CheckTypeRequest } from "./model"
 
@@ -34,8 +35,14 @@ export default function (in: Input): Output {
 }
 
 function isCapability(req: CheckTypeRequest, id: u32): bool {
-    return req.second[id] == 1 &&
-        strings.startsWith(req.member_names[req.first[id]], "__capability")
+    if (req.second[id] != 1) {
+        return false
+    }
+
+    const idx = req.first[id]
+
+    return idx < req.member_names.length &&
+        req.member_names[idx] == capability_enum_member
 }
 
 function isValidMapKey(req: CheckTypeRequest, id: u32): bool {

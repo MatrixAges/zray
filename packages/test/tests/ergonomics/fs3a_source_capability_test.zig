@@ -1424,3 +1424,29 @@ test "FS-3a 7: coexist module (capability + hook + default) and barrel module (c
 
     try runGeneratedRunner(allocator, bundle, runner_code, false);
 }
+
+test "DX-8: user enum with member named 'capability' cannot spoof a capability type" {
+    const fake_zx =
+        \\export enum FakeCap {
+        \\    capability
+        \\}
+        \\
+        \\export hook useFake(): FakeCap
+        \\
+        \\export type Input = u32
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\}
+    ;
+
+    try expectProjectDiagnostic(
+        std.testing.allocator,
+        "app/fake.zx",
+        &.{.{ .path = "app/fake.zx", .source = fake_zx }},
+        .contract,
+        &.{"export hook must return a capability type"},
+    );
+}

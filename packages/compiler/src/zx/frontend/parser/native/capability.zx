@@ -37,18 +37,13 @@ export default function (in: Input): Output {
                 start: 0,
                 end: 0
             },
-            enumeration: true,
-            capability: false,
+            enumeration: false,
+            capability: true,
             hook: false,
             c_extern: false,
             value: 0,
             first: in.declarations.members.length,
-            count: 1
-        }
-
-        const kw_span = {
-            start: in.control.capability_kw.start,
-            end: in.control.capability_kw.end
+            count: 0
         }
 
         return advance({
@@ -56,8 +51,6 @@ export default function (in: Input): Output {
                 ...in,
                 declarations.declarations:
                     in.declarations.declarations.push(declaration).value,
-                declarations.members: in.declarations.members.push(kw_span).value,
-                declarations.member_types: in.declarations.member_types.push(null).value,
                 control.capability: cap_span
             },
             phase: Phase.CapabilityOpen,

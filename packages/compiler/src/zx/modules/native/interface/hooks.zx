@@ -1,9 +1,6 @@
-import { Kind } from "core/type_table/model"
-import row from "core/type_table/row"
-
+import { isCapability } from "@/zx/analysis/analyzer/capability"
 import { fail } from "@/zx/analysis/semantic/resolving"
 import { text } from "@/zx/analysis/semantic/resolving/source"
-import { capability_enum_member } from "@/zx/modules/intrinsic"
 
 import node from "../signatures/node"
 
@@ -51,16 +48,10 @@ export default function (in: Input): Output {
                     base: resolved.context.base,
                     delta: resolved.delta
                 }
-                const info = row({
+                const is_capability = isCapability({
                     tables,
                     id: resolved.result
                 })
-                const table = info.delta ? tables.delta : tables.base
-                const has_cap_member =
-                    info.first < table.names.length &&
-                    table.names[info.first] == capability_enum_member
-                const is_capability =
-                    info.kind == Kind.Enumeration && info.second == 1 && has_cap_member
 
                 const name = text({
                     source: resolved.context.source.indexed.bytes,

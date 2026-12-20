@@ -55,11 +55,20 @@ export default function (in: Input): Output {
             const duplicate = cur.params.some(item => item.name == param)
 
             if (reserved) {
+                const reserved_msg = match {
+                    param == "in" =>
+                        "parameter name 'in' is reserved for the default export function; choose another name",
+                    param == "_" =>
+                        "parameter name '_' is reserved; choose a descriptive name",
+                    _ =>
+                        "parameter names starting with '$' are reserved; remove the leading '$'"
+                }
+
                 cur.state = {
                     ...cur.state,
                     diagnostic: {
                         code: "name",
-                        message: "invalid parameter name",
+                        message: reserved_msg,
                         start: raw.name.start,
                         end: raw.name.end
                     }

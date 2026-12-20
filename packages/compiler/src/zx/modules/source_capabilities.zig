@@ -63,7 +63,7 @@ fn runResolve(
         .type_nodes = type_node_rows,
         .targets = targets,
         .type_candidates = candidates.items,
-        .type_table = .{ .kinds = type_table.kinds.items, .first = type_table.first.items, .second = type_table.second.items, .names = type_table.names.items, .enum_kind = @backingInt(zx.ir.TypeTable.Rows.Kind.enumeration) },
+        .type_table = zx.ir.TypeTable.borrow(@FieldType(Input, "type_table"), type_table.view()),
         .check_function_files = check_function_files,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
