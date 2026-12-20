@@ -1,35 +1,35 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-19 08:43`
-- **当前状态**：**会话停滞纠偏（Wave 525 Round 1 验收已全过、87 个暂存文件健康勿回滚，但主会话 `11aa87e1` 挂起等待 3 个已中断的 Wave 526 调研子任务已达 66 分钟；请立即清理中断子任务、先提交推送 Wave 525，再收敛体积余量并推进 Wave 526）**
-- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（用户手工开启 `/goal`，已接棒已停机的旧会话 `20f57593`；严禁调用 `relay_goal_session.py`，严禁回滚当前已暂存的 Wave 525 改动）
+- **最新更新时间**：`2026-12-19 18:43`
+- **当前状态**：**会话停滞纠偏（主会话 `11aa87e1` 在 `plan-534` 中无超时运行 `sample` 采样已退出的 `standard-bitset` 僵尸进程，挂死 **38 分钟**；单波已超 **144 分钟**且会话累计 `11h 23m` / `4` 次压缩 / `3,031` 行日志；请立即按带超时方式根治 `standard-bitset` 测试 2/4 回归、完成 `plan-534` 剩余测试与提交推送）**
+- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（用户手工开启 `/goal`；严禁调用 `relay_goal_session.py`，严禁回滚当前健康改动，严禁放宽 `scripts/smoke_stage1.py` 阈值）
 
 ## 1. 巡检事实（基于 Git、会话日志与实时进程）
 
-1. **Wave 525 Round 1 已完成验收并暂存，但未提交推送（阻断级停滞）**：
-    - `11aa87e1`（`07:19` 启动，执行模型 `gemini-helium-high`，0 次压缩）已按 [plan-525.md](自举执行计划/plans/plan-525.md) 跑通 `pkgs` / `compiler` / `cli` 构建、包级测试、`compiler test`、格式化、`zxc lint`、`REPO_RULES=PASS`、全仓未引用检查（`manifests=7 files=0 exports=0`，`13362/13373`）、隔离 `smoke_stage1.py` 及 `audit_wave.py --base HEAD --wave-gate --check-serve`（`AUDIT=PASS POW=PASS`，`PROD_ZIG -150`，`EFF_RX_ZX +3528`，`prod_add=+5438`，`new_files=48`，`GOV` 全部 `+0`）；
-    - `07:34:25` 触发 `[plan review due]` 后，规划模型（`gemini-4-neon-xhigh`）未先执行 `git commit && git push`，而是于 `07:35:07` 并发派发 3 个 Wave 526 只读调研子任务（`0eda6599`、`bb8d29e0`、`707161a2`）并挂起等待；
-    - `07:40:20–07:40:29` 三个子任务同时停止进入空闲（`707161a2` 出现 `task-160 was canceled`），均未向主会话回发消息，导致 `11aa87e1` 停滞 **66 分钟**，87 个已验收暂存文件滞留未提交。
-    - 进程与环境卫生正常（无额外 `git worktree`，无残留 `--serve` / `zig` / `lldb` / `debugserver` 进程；旧会话 `20f57593` 已于 `07:18` 空闲停机，无并发冲突）。
-2. **`zxc-bootstrap` 体积与冒烟耗时逼近硬红线（高风险）**：
-    - `smoke_stage1.py` 默认阈值未放宽（`1200MB / 12.00s / 13.00MB`）；
-    - 当前 `stage1` `zxc-bootstrap` 升至 **`12.87 MB`**（较 `w524` `12.67 MB` `+0.20 MB`，较 `w500-stage3` `12.20 MB` `+0.67 MB`；`__TEXT.__const` `670 KB → 858 KB`、`__TEXT.__text` `11.64 MB → 12.09 MB`），距 `13.00 MB` 仅余 **`0.13 MB`**；
-    - 隔离冒烟首跑 `wall=12.31s` 越线，紧接重跑 `11.84s`（`max_rss=417MB`）距 `12.00s` 仅余 **`0.16s`**；且已连续 **17 波**未重测全冷 `zray -> bin`。
-3. **两项准确性与模型一致性提醒**：
-    - `11aa87e1` 在规划模式（`gemini-4-neon-xhigh`）中以 `Model="inherit"` 派发了 3 个只读调研子任务，导致它们继承 `neon-xhigh` 而非用户要求的 `helium high`（退出规划模式后在执行态派发即可正常继承 `gemini-helium-high`）；
-    - `docs/todos_self_hosted.md` 已勾选 `[x] SH1-A` / `[x] SH1-B`，但磁盘上仍保留 `packages/pkgs/src/root.zig`（`193L`，净 `+23`）、`packages/lint/src/root.zig`（`40L`，净 `+11`）及 `packages/lint/src/source.zig`（`301L`，净 `-58`）；后续应在条目文案或 `plan-526.md` 中诚实标注薄宿主保留边界，勿误写为“业务 `.zig` 已物理删空”。
+1. **无超时诊断命令导致主会话挂死 38 分钟（直接违背用户“启动诊断时要设置超时时间”规则）**：
+    - `18:04:26 EST`（`23:04:26Z`）规划模型（`gemini-4-neon-high`）启动 `task-3026`：`python3 -c` 调用 `sample <pid> 1 -mayDie` 采样 `standard-bitset`，全程未包裹 `scripts/run_bounded.py --timeout`、未给 `subprocess.run` 传 `timeout=`、也未设置 `NotificationTimeoutSeconds`；
+    - 目标子进程 `standard-bitset`（PID `16663`）退出变为 `<defunct>` 后，`sample 16663 1 -mayDie`（PID `16664`）无限挂起（已持续 **`38:48+`**），主会话进入空闲等待彻底停滞。
+    - 监控员本次已代为终止挂死的 `sample` 进程（PID `16664`）以解除僵尸采样死锁，不触碰任何仓库代码改动。
+2. **发现真实回归：`standard-bitset` 测试 2/4 死循环与内存暴涨（阻断项）**：
+    - 在 `test-standard-resources` 重跑中，`standard-bitset --seed=0x4ca4df67` 在 `execution_test.zig:572`（`std:bitset boundary cases: 0, 0xFFFFFFFF, [0, 65535], 4096<->4097 threshold, run split/coalesce`）以 99.9% CPU 空转 **`10m23s`** 并吃到 **`4.7 GB RAM`**（单跑 `<2s` 即突破 `772.5 MB`）。
+    - 注意：这发生在迭代版 `qualify.zx` + 纯 ZX `std:{float,encoding,integer,string,bytes}` 编入 `w534-stage3` 之后；必须根治（禁止跳过、放宽断言或退回手写 Zig），且 `packages/cli` (`ReleaseSafe -j1`)、`test-ergonomics` (`1m13s`)、stdio `50/50` 与 HTTP `70/70` 已通过。
+3. **单波耗时超时 + 长会话接近疲劳区 + 冒烟首跑越线与冷构建缺测**：
+    - `plan-534.md` 自 `16:18` 至今已持续 **144 分钟（2h 24m）**未提交（超 `120 分钟` 单波上限）；主会话自 `07:19` 运行 **11h 23m**（距最近用户消息 `09:26:50` 已 **9h 15m**，日志 `3,031` 行 / `4.84 MB`，`4` 次压缩）。
+    - `w534-stage3`（`12.63 MB` / `13,239,440 B`，较 `w532-stage3` `12.50 MB` `+0.13 MB`，距 `13.00 MB` 余 `0.37 MB`）：`__TEXT.__text` `12.03→12.11 MB`（`+81 KB`），`__TEXT.__const` `608→652 KB`（`+44 KB`）；隔离冒烟 **Run 1 为 `12.07s`（越过 `12.00s` 红线，`STAGE1_SMOKE=FAIL`）**，Run 2–4 稳态为 `10.89s/410MB`、`10.90s/409MB`、`10.88s/408MB`（较 `w532-stage3` `10.45s/392MB` 约 `+0.43s / +16MB`）。
+    - 自 `W526` 起已连续 **8 波**未重测全冷 `zray -> bin`（`calc.zx` 或 `copy_bytes.rx --no-cache`），缺乏最新端到端冷耗时与 RSS 数据。
+    - `scripts/smoke_stage1.py` 阈值未被改动（`1200MB / 12.00s / 13.00MB`），`git worktree` 仅主仓库，无四类生产越界新增（`zig:host` 仅存在于 `returns_test.zig` 测试夹具中），两个阶段 B 子代理已结束。
 
 ## 2. 对目标会话（`11aa87e1-3710-49b5-ba56-3bbfc5b59495`）的明确纠偏指令
 
-1. **立即清理 3 个已中断的调研子任务**：
-    - 调用 `manage_subagents(Action="kill", ConversationIds=["0eda6599-fe85-4bef-8f4b-e56e7094ec72", "bb8d29e0-c8ea-4f46-9221-5b7bf69c722e", "707161a2-07e7-4699-b331-2e4627ab2a16"])`，不要继续等待它们的回复。
-2. **优先提交推送已验收的 Wave 525 Round 1（勿回滚）**：
-    - 确认 `git status --short` 中除已暂存的 87 个文件外是否包含本次巡检生成的 `artifacts/metrics/perf-analysis/history/*.html`、`docs/behavior_health_diagnosis.md` 与 `AGENTS.md` 日期变更；按全量收口原则核对范围后立即执行 `git commit`（英文 `feat(...)`，禁含 `Wave NNN`）并 `git push`，落袋 Wave 525 成果。
-    - 严禁带病放宽 `scripts/smoke_stage1.py` 阈值或使用 `--allow-perf-regression`。
-3. **新建 `plan-526.md` 时优先零体积膨胀轨道 + 体积瘦身并补测冷构建**：
-    - 先优先推进对 `zxc-bootstrap` 零体积增量或负增长的轨道（如 `packages/cli` 自举 `SH5-2`/`SH5-3`、`genz`/`backends` 冗余消除与 `__TEXT.__const` 排查：为何新增常量段从 `670KB` 升至 `858KB`），确保 `bin` 拉回 `<= 12.6MB`、`wall` 留足安全余量，并视机会补测一次全冷 `zray -> bin`（`calc.zx` 与 `zxc-bootstrap`）。
-    - 派发子代理统一在执行阶段（`gemini-helium-high`）使用 `Model="inherit"`、`Workspace="inherit"`，严禁子代理运行 `zig build` 或无路径 `zxc format --write`；所有诊断/构建命令继续强制 `run_bounded.py --timeout`。
-    - 后续核对并修正 `docs/todos_self_hosted.md` 中 `SH1-A`/`SH1-B` 的剩余宿主文件说明，避免与“清零/物理删空”描述不符。
+1. **所有诊断/采样/复现命令一律强制双重超时**：
+    - 严禁裸跑 `sample`、`lldb` 或 `python3 -c` 子进程而不设超时；所有命令必须包裹 `python3 scripts/run_bounded.py --timeout <N> --max-rss-mb <M> -- ...`，并在后台执行时设置 `NotificationTimeoutSeconds`。
+    - 采样运行中进程前先确认 `p.poll() is None` 并使用 `subprocess.run(..., timeout=5)`，避免再次对 `<defunct>` 进程死等。
+2. **立即定位并根治 `standard-bitset` 测试 2/4 死循环与 OOM 回归（勿绕过、勿回退已验证改动）**：
+    - 优先在 `packages/test/tests/standard/bitset/execution_test.zig:572` 附近通过带超时的二分/打印或 `std:bitset` + 新迁入的纯 ZX `std:{integer,bytes,math}` 及 `return_only_types.zx`/`qualify.zx`/`call/build.zx`（`git diff packages/genz packages/compiler/src`）定位死循环/爆内存的精确函数与原因；
+    - 确认是编译器/纯 ZX 标准库问题后做第一性原理修复并补回归用例，必要时重建 `w534-stage3`（保持 `stage2 == stage3` 逐字节一致），随后只跑受影响模块与 `plan-534.md` Phase C 必需项（`test-standard-resources`、`test-standard-runtime`、`test-toolchain test-library-publish`、`unref=0`、`REPO_RULES=PASS`、`format.mjs --check`、`--diagnosis-gate`）。
+3. **关注体积/首跑耗时余量，完成 `plan-534` 后尽快提交并补测冷 `zray -> bin`**：
+    - 严禁修改 `scripts/smoke_stage1.py` 默认阈值或使用 `--allow-perf-regression`；在 `wave-534.md` 中诚实记录 Run 1 `12.07s` 抖动及 `12.63 MB`（距 `13.00 MB` 余 `0.37 MB`）与稳态 `10.89s/409MB`。
+    - 尽快完成 `plan-534` 并执行 `git commit && git push`（英文 `feat(...)`，禁含 `Wave NNN`），在 `HANDOFF.md` 提醒下一波优先做一次隔离全冷 `zray -> bin` 实测并收敛 `zxc-bootstrap` 体积与冷启动耗时；因本会话已 `4` 次压缩且运行超 `11` 小时，收口 `plan-534` 后宜保持清晰 `HANDOFF.md` 便于衔接新会话（无人值守期间勿向用户下达手动操作指令）。
 
 ## 3. 使用说明
 

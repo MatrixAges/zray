@@ -5985,6 +5985,144 @@ test "unreachable barrel caller does not poison shared helper uniqueness" {
     try std.testing.expectEqual(@as(usize, 0), conflicts.len);
 }
 
+test "pure concurrent external functions returning Vec preserve return_only readonly borrow" {
+    const d_zx_src =
+        \\export declare function loadVec(data: u8[], offset: u64): Vec<u8, 4> concurrent
+    ;
+    const zig_host_src =
+        \\pub fn loadVec(data: []const u8, offset: u64) @Vector(4, u8) {
+        \\    const i: usize = @intCast(offset);
+        \\    return .{ data[i], data[i + 1], data[i + 2], data[i + 3] };
+        \\}
+    ;
+    const main_src =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u8[] = [1, 2, 3, 4]
+        \\    const total = helper(buf)
+        \\    const [next, _] = buf.push(5)
+        \\
+        \\    return total + next.length + next[4]
+        \\}
+    ;
+    const helper_src =
+        \\import host from "zig:host"
+        \\
+        \\export type Input = u8[]
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const v = host.loadVec(in, 0)
+        \\    const sum: u8 = v.reduceAdd
+        \\
+        \\    return sum
+        \\}
+    ;
+
+    try runEmittedModulesWithNativeTest(
+        std.testing.allocator,
+        &.{
+            .{ .path = "main.zx", .source = main_src },
+            .{ .path = "helper.zx", .source = helper_src },
+        },
+        &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = d_zx_src, .module = "host" }},
+        .{ .name = "host", .source = zig_host_src },
+        expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 20), out);
+        \\}
+        ,
+    );
+}
+
+test "abi_state entry with capacity list and large record input calls helper with input" {
+    const main_src =
+        \\import compute from "./compute"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = compute({
+        \\        a: [1, 2],
+        \\        b: [3],
+        \\        c: [4, 5, 6],
+        \\        d: [7],
+        \\        tag: 10,
+        \\        flag: true
+        \\    })
+        \\
+        \\    return out.length * 100 + out[0] + out[1]
+        \\}
+    ;
+    const compute_src =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = {
+        \\    a: u64[],
+        \\    b: u64[],
+        \\    c: u64[],
+        \\    d: u64[],
+        \\    tag: u64,
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const base = helper(in)
+        \\    const out: u64[] = Array.withCapacity(in.a.length)
+        \\
+        \\    return loop({ i: 0, out }, {
+        \\        while: s => s.i < in.a.length,
+        \\        next: s => {
+        \\            s.out = s.out.appendAssumeCapacity(in.a[s.i] + base)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+    ;
+    const helper_src =
+        \\export type Input = {
+        \\    a: u64[],
+        \\    b: u64[],
+        \\    c: u64[],
+        \\    d: u64[],
+        \\    tag: u64,
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return (in.flag ? in.tag : 0) + in.a.length + in.b.length + in.c.length + in.d.length
+        \\}
+    ;
+
+    try runEmittedModulesTest(
+        std.testing.allocator,
+        &.{
+            .{ .path = "main.zx", .source = main_src },
+            .{ .path = "compute.zx", .source = compute_src },
+            .{ .path = "helper.zx", .source = helper_src },
+        },
+        null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 237), out);
+        \\}
+        ,
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

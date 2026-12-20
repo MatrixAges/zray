@@ -2,11 +2,7 @@ const std = @import("std");
 const shared = @import("shared_standard");
 const columns = @import("zx").columns;
 const FileSystem = @import("cli_abi").native.@"std:fs";
-pub const bytes = shared.bytes;
 pub const crypto = shared.crypto;
-pub const encoding = shared.encoding;
-pub const float = shared.float;
-pub const integer = shared.integer;
 pub const os = shared.os;
 pub const simd = shared.simd;
 

@@ -145,7 +145,6 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
         run.setCwd(b.path("src"));
         run.addArg("--manifest");
         run.addFileArg(declarations.manifests.path(b, name));
-        run.addFileInput(b.dependency("zxc_std", .{}).path("interfaces/string.d.zx"));
         run.addFileInput(declarations.index);
         run.addFileInput(declarations.columns);
         run.addFileInput(ast_rows);
@@ -294,15 +293,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     standard.addImport("sha256_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("sha256_backend"));
     standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
 
-    const string = b.createModule(.{
-        .root_source_file = b.dependency("zxc_std", .{}).path("src/string.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = strip,
-        .unwind_tables = unwind_tables,
-        .omit_frame_pointer = omit_fp,
-    });
-
     const generated = b.createModule(.{
         .root_source_file = source.main.path(b, "root.zig"),
         .target = target,
@@ -313,7 +303,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = standard },
-            .{ .name = "zxc_string", .module = string },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
         },
@@ -345,7 +334,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .imports = &.{
                 .{ .name = "zxc_abi", .module = abi },
                 .{ .name = "zxc_standard", .module = standard },
-                .{ .name = "zxc_string", .module = string },
                 .{ .name = "memory", .module = memory },
                 .{ .name = memory_columns, .module = memory },
             },
@@ -366,7 +354,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .imports = &.{
             .{ .name = "zxc_abi", .module = execution_abi },
             .{ .name = "zxc_standard", .module = standard },
-            .{ .name = "zxc_string", .module = string },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
         },
@@ -382,7 +369,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .imports = &.{
             .{ .name = "zxc_abi", .module = io_abi },
             .{ .name = "zxc_standard", .module = standard },
-            .{ .name = "zxc_string", .module = string },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
         },
@@ -432,7 +418,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .imports = &.{
                 .{ .name = "zxc_abi", .module = execution_abi },
                 .{ .name = "zxc_standard", .module = standard },
-                .{ .name = "zxc_string", .module = string },
                 .{ .name = "memory", .module = memory },
                 .{ .name = memory_columns, .module = memory },
                 .{ .name = "ast_rows", .module = exec_host },
@@ -571,8 +556,6 @@ fn cachedObjectsFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
     run.addArgs(module_flags);
     run.addPrefixedFileArg("-Mbytes_backend=", standard.path("src/bytes/fast.zig"));
     run.addArgs(module_flags);
-    run.addPrefixedFileArg("-Mzxc_string=", standard.path("src/string.zig"));
-    run.addArgs(module_flags);
     run.addArgs(&.{ "--dep", "sha256_backend" });
     run.addPrefixedFileArg("-Mmemory=", memory.path(b, "root.zig"));
     run.addArgs(module_flags);
@@ -589,9 +572,9 @@ fn cachedObjectsFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
     run.addArgs(module_flags);
 
     if (is_execution) {
-        run.addArgs(&.{ "--dep", "zxc_abi", "--dep", "zxc_standard", "--dep", "zxc_string", "--dep", "memory", "--dep", memory_columns ++ "=memory", "--dep", "zxc_bridge", "--dep", "zxc_signatures", "--dep", "ast_rows", "--dep", "lowering_host=ast_rows", "-Mzxc_functions=%generated%/part_%index%/functions.zig" });
+        run.addArgs(&.{ "--dep", "zxc_abi", "--dep", "zxc_standard", "--dep", "memory", "--dep", memory_columns ++ "=memory", "--dep", "zxc_bridge", "--dep", "zxc_signatures", "--dep", "ast_rows", "--dep", "lowering_host=ast_rows", "-Mzxc_functions=%generated%/part_%index%/functions.zig" });
     } else {
-        run.addArgs(&.{ "--dep", "zxc_abi", "--dep", "zxc_standard", "--dep", "zxc_string", "--dep", "memory", "--dep", memory_columns ++ "=memory", "--dep", "zxc_bridge", "--dep", "zxc_signatures", "-Mzxc_functions=%generated%/part_%index%/functions.zig" });
+        run.addArgs(&.{ "--dep", "zxc_abi", "--dep", "zxc_standard", "--dep", "memory", "--dep", memory_columns ++ "=memory", "--dep", "zxc_bridge", "--dep", "zxc_signatures", "-Mzxc_functions=%generated%/part_%index%/functions.zig" });
     }
 
     run.addArgs(&.{ "--name", if (is_execution) "zxc_exec_partition_%index%" else if (llvm) "zxc_partition_%index%" else "zxc_partition_%index%_self_hosted", "-femit-bin=%objects%/zxc_partition_%index%.o" });
@@ -608,7 +591,6 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
 
     const host = @import("host_metadata.zig").generated(b, source.host, target, optimize, strip, .{
         .standard = natives.generated.import_table.get("zxc_standard").?,
-        .string = natives.generated.import_table.get("zxc_string").?,
     });
 
     for (entries.module_entries, bindings) |metadata, *binding| {

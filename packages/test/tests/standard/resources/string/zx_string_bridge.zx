@@ -1,0 +1,82 @@
+import str from "std:string"
+
+export type Input = {
+    op: u8,
+    text: string,
+    other: string
+}
+
+export type Output = {
+    flag: bool,
+    found: u64?,
+    text: string,
+    items: string[]
+}
+
+export default function (in: Input): Output {
+    switch (in.op) {
+        case 0:
+            return {
+                flag: false,
+                found: null,
+                text: str.trim(in.text),
+                items: []
+            }
+        case 1:
+            return {
+                flag: false,
+                found: null,
+                text: str.trimStart(in.text),
+                items: []
+            }
+        case 2:
+            return {
+                flag: false,
+                found: null,
+                text: str.trimEnd(in.text),
+                items: []
+            }
+        case 3:
+            return {
+                flag: str.startsWith([in.text, in.other]),
+                found: null,
+                text: "",
+                items: []
+            }
+        case 4:
+            return {
+                flag: str.endsWith([in.text, in.other]),
+                found: null,
+                text: "",
+                items: []
+            }
+        case 5:
+            return {
+                flag: false,
+                found: str.indexOf([in.text, in.other]),
+                text: "",
+                items: []
+            }
+        case 6:
+            return {
+                flag: false,
+                found: null,
+                text: "",
+                items: str.split([in.text, in.other])
+            }
+        case 7:
+            return {
+                flag: false,
+                found: null,
+                text: "",
+                items: str.lines(in.text)
+            }
+        default:
+            return {
+                flag: str.sameStorage([in.text, in.other]),
+                found: null,
+                text: "",
+                items: []
+            }
+    }
+}

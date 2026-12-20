@@ -81,12 +81,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         },
     });
 
-    const bench_string = b.createModule(.{
-        .root_source_file = zxc_std_dep.path("src/string.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-
     const bench_memory = b.createModule(.{
         .root_source_file = b.path("../core/src/memory/root.zig"),
         .target = target,
@@ -100,7 +94,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .imports = &.{
             .{ .name = "zxc_abi", .module = bench_abi },
             .{ .name = "zxc_standard", .module = bench_standard },
-            .{ .name = "zxc_string", .module = bench_string },
             .{ .name = "memory", .module = bench_memory },
             .{ .name = "memory/columns", .module = bench_memory },
         },

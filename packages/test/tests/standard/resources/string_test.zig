@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const string = @import("string");
+const string = @import("string_zx");
 
 fn expectSubSlice(parent: []const u8, child: []const u8) !void {
     const parent_start = @intFromPtr(parent.ptr);

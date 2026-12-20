@@ -1530,18 +1530,37 @@ pub fn build(b: *std.Build) void {
     const path_zx = @import("build/path_zx_impl.zig").create(b, compiler, target, optimize);
     const math_zx = @import("build/math_zx_impl.zig").create(b, compiler, target, optimize);
     const crypto_zx = @import("build/crypto_zx_impl.zig").create(b, compiler, target, optimize);
+    const encoding_zx = @import("build/encoding_zx_impl.zig").create(b, compiler, target, optimize);
+    const bytes_zx = @import("build/bytes_zx_impl.zig").create(b, compiler, target, optimize);
+    const string_zx = @import("build/string_zx_impl.zig").create(b, compiler, target, optimize);
 
     const standard_resources_mod = consolidate.addDirectoryTestModule(
         b,
         "tests/standard/resources",
-        &.{ "allocation", "bytes", "crypto", "math", "string", "time" },
+        &.{ "bytes", "crypto", "math", "string", "time" },
         target,
         optimize,
         &.{
             .{ .name = "standard", .module = compiler.module("standard") },
             .{ .name = "math_zx", .module = math_zx },
             .{ .name = "crypto_zx", .module = crypto_zx },
-            .{ .name = "string", .module = compiler.module("generated_string") },
+            .{ .name = "bytes_zx", .module = bytes_zx },
+            .{ .name = "string_zx", .module = string_zx },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
+
+    const encoding_crypto_zx = @import("build/crypto_zx_impl.zig").createWithStandard(b, compiler, target, optimize, encoding_zx.standard);
+
+    const encoding_resources_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/standard/resources",
+        &.{"allocation"},
+        target,
+        optimize,
+        &.{
+            .{ .name = "crypto_zx", .module = encoding_crypto_zx },
+            .{ .name = "encoding_zx", .module = encoding_zx.module },
             .{ .name = "allocation_testing", .module = allocation_testing },
         },
     );
@@ -1578,6 +1597,7 @@ pub fn build(b: *std.Build) void {
     path_resources_step.dependOn(&b.addRunArtifact(path_resources_tests).step);
     standard_step.dependOn(path_resources_step);
     standard_step.dependOn(consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod));
+    standard_step.dependOn(consolidate.addTestRun(b, "encoding-resources", optimize, encoding_resources_mod));
     standard_step.dependOn(consolidate.addTestRun(b, "zlib-resources", optimize, zlib_resources_mod));
 
     const url_zx = @import("build/url_zx_impl.zig").create(b, compiler, target, optimize);

@@ -28,7 +28,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = compiler.module("standard") },
-            .{ .name = "zxc_string", .module = compiler.module("generated_string") },
         },
     });
 

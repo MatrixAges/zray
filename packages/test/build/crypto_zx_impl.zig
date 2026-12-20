@@ -1,6 +1,10 @@
 const std = @import("std");
 
 pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    return createWithStandard(b, compiler, target, optimize, compiler.module("standard"));
+}
+
+pub fn createWithStandard(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, standard: *std.Build.Module) *std.Build.Module {
     const generated_objects = compiler.builder.modules.get("generated_objects");
 
     const tool = b.addExecutable(.{
@@ -27,8 +31,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
         .optimize = optimize,
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
-            .{ .name = "zxc_standard", .module = compiler.module("standard") },
-            .{ .name = "zxc_string", .module = compiler.module("generated_string") },
+            .{ .name = "zxc_standard", .module = standard },
         },
     });
 

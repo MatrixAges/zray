@@ -34,7 +34,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = compiler.module("generated_standard") },
-            .{ .name = "zxc_string", .module = compiler.module("generated_string") },
         },
     });
 

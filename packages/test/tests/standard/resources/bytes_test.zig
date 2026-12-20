@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const bytes = @import("standard").bytes;
+const bytes = @import("bytes_zx");
 
 test "bytes.indexOfAny covers empty, scalar, <=4 SIMD, and >4 fallback paths" {
     const long = "0123456789abcdef0123456789abcdefX\nY\tZ";

@@ -1,0 +1,114 @@
+import bytes from "std:bytes"
+
+export type Input = {
+    op: u8,
+    data: u8[],
+    other: u8[],
+    chunks: u8[][],
+    offset: u64,
+    byte: u8,
+    flag: bool
+}
+
+export type Output = {
+    flag: bool,
+    value: u64,
+    found: u64?,
+    data: u8[]
+}
+
+export default function (in: Input): Output {
+    switch (in.op) {
+        case 0:
+            return {
+                flag: false,
+                value: 0,
+                found: bytes.indexOfAny([in.data, in.offset, in.other]),
+                data: []
+            }
+        case 1:
+            return {
+                flag: false,
+                value: bytes.spanAsciiWhitespace([in.data, in.offset]),
+                found: null,
+                data: []
+            }
+        case 2:
+            return {
+                flag: false,
+                value: bytes.readU16([in.data, in.offset, in.flag]),
+                found: null,
+                data: []
+            }
+        case 3:
+            return {
+                flag: false,
+                value: bytes.readU16Le([in.data, in.offset]),
+                found: null,
+                data: []
+            }
+        case 4:
+            return {
+                flag: false,
+                value: bytes.readU16Native([in.data, in.offset]),
+                found: null,
+                data: []
+            }
+        case 5:
+            return {
+                flag: false,
+                value: bytes.readU32Le([in.data, in.offset]),
+                found: null,
+                data: []
+            }
+        case 6:
+            return {
+                flag: false,
+                value: bytes.readU32Native([in.data, in.offset]),
+                found: null,
+                data: []
+            }
+        case 7:
+            return {
+                flag: false,
+                value: bytes.readU64Le([in.data, in.offset]),
+                found: null,
+                data: []
+            }
+        case 8:
+            return {
+                flag: false,
+                value: bytes.readU64Native([in.data, in.offset]),
+                found: null,
+                data: []
+            }
+        case 9:
+            return {
+                flag: false,
+                value: 0,
+                found: null,
+                data: bytes.concatAll(in.chunks)
+            }
+        case 10:
+            return {
+                flag: false,
+                value: bytes.count([in.data, in.byte]),
+                found: null,
+                data: []
+            }
+        case 11:
+            return {
+                flag: false,
+                value: 0,
+                found: bytes.indexOfSlice([in.data, in.offset, in.other]),
+                data: []
+            }
+        default:
+            return {
+                flag: bytes.startsWith([in.data, in.offset, in.other]),
+                value: 0,
+                found: null,
+                data: []
+            }
+    }
+}

@@ -1,0 +1,40 @@
+const std = @import("std");
+
+pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    const generated_objects = compiler.builder.modules.get("generated_objects");
+
+    const tool = b.addExecutable(.{
+        .name = "compile-string-zx",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/standard/resources/string/compile_zx_string.zig"),
+            .target = target,
+            .optimize = optimize,
+            .strip = if (optimize == .safe) true else null,
+            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
+        }),
+    });
+
+    if (generated_objects) |objects| tool.root_module.addImport("zxc_generated_objects", objects);
+
+    const compile = b.addRunArtifact(tool);
+    const source = compile.addOutputFileArg("source.zig");
+    const types = compile.addOutputFileArg("source_abi.zig");
+    const abi = b.createModule(.{ .root_source_file = types, .target = target, .optimize = optimize });
+
+    const program = b.createModule(.{
+        .root_source_file = source,
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "zxc_abi", .module = abi },
+            .{ .name = "zxc_standard", .module = compiler.module("standard") },
+        },
+    });
+
+    return b.createModule(.{
+        .root_source_file = b.path("tests/standard/resources/string/zx_impl.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "program", .module = program }},
+    });
+}

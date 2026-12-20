@@ -1,5 +1,5 @@
 const std = @import("std");
-const bytes = @import("standard").bytes;
+const bytes = @import("bytes_zx");
 const source = @import("core_source");
 const testing = std.testing;
 

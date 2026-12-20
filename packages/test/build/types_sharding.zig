@@ -31,7 +31,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     inline for (.{ "sha256_backend", "bytes_backend" }) |name| standard.addImport(name, native.import_table.get(name).?);
     sharder.addImport("zxc_abi", abi);
     sharder.addImport("zxc_standard", standard);
-    sharder.addImport("zxc_string", compiler.module("generated_string"));
 
     const tool = b.addExecutable(.{ .name = "check-types-sharding", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/incremental/types_sharding/check.zig"),

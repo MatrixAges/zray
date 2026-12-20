@@ -28,7 +28,8 @@ pub fn build(b: *std.Build) void {
     const generated_partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects; artifacts link them by importing `generated_objects` (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const parser_source = parser.generate(b, target, optimize, stage0, generated_partitions, generator);
     const generated_debug = b.option(bool, "generated-debug", "Keep debug information in generated bootstrap modules (slower and heavier zxc compiles)") orelse false;
-    const generated_strip: ?bool = if (generated_debug) null else true;
+    // Zig 0.17.1 LLVM DIBuilder crashes when mixing `-fstrip` modules into an unstripped `-Odebug` unit.
+    const generated_strip: ?bool = if (generated_debug or optimize == .debug) null else true;
 
     b.addNamedLazyPath("source_generator", if (stage0.len == 0) generator.? else .{ .cwd_relative = stage0 });
     b.addNamedLazyPath("generated", parser_source.main);
@@ -76,10 +77,10 @@ pub fn build(b: *std.Build) void {
 
     b.modules.put(b.allocator, "frontend", frontend) catch @panic("out of memory");
     b.modules.put(b.allocator, "compiler", module) catch @panic("out of memory");
+
     if (natives.objects) |objects| b.modules.put(b.allocator, "generated_objects", objects) catch @panic("out of memory");
 
     b.modules.put(b.allocator, "generated_standard", natives.generated.import_table.get("zxc_standard").?) catch @panic("out of memory");
-    b.modules.put(b.allocator, "generated_string", natives.generated.import_table.get("zxc_string").?) catch @panic("out of memory");
 
     if (natives.self_hosted_objects) |objects| b.addNamedLazyPath("generated_objects_self_hosted", objects);
 

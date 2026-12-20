@@ -1,8 +1,7 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const standard = @import("standard");
 const crypto_zx = @import("crypto_zx");
-const encoding = standard.encoding;
+const encoding = @import("encoding_zx");
 const Operation = enum { base64_encode, base64_decode, hex_encode, hex_decode, utf8_encode, utf8_decode, sha256, sha512 };
 
 test "standard operations release every successful direct allocation" {

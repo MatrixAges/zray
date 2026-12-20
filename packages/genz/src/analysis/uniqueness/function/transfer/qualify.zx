@@ -13,6 +13,7 @@ import repetitionTargets from "./repetition_targets"
 import terminalStep from "./terminal_step"
 
 import type { Body } from "../levels"
+import type { Output as Step } from "./terminal_step"
 
 export type Input = {
     body: Body,
@@ -30,212 +31,406 @@ export type Output = bool
 export default function qualify(in: Input): Output {
     const body = in.body
     const expressions = body.expressions
-    const node: u64 = in.node
+    const nodes: u32[] = [in.node]
+    const slots: u32[] = [in.slot]
+    const checks: bool[] = [in.check_body]
 
-    if (node < in.limit && in.needed[node]) {
-        const cached = cachedTransfer({
-            body,
-            node,
-            slot: in.slot,
-            transfers: in.transfers
-        })
+    return loop({
+        nodes,
+        slots,
+        checks,
+        top: 1,
+        valid: true
+    }, {
+        while: state => state.valid && state.top > 0,
+        next: state => {
+            const next_top = state.top - 1
+            const cur_node = state.nodes[next_top]
+            const cur_slot = state.slots[next_top]
+            const cur_check = state.checks[next_top]
+            const node: u64 = cur_node
 
-        const cached_ok = cached.hit && (in.check_body || cached.value)
+            state.top = next_top
 
-        if (cached_ok) {
-            return cached.value
-        }
-    }
-
-    const kind = expressions.kinds[node]
-    const offset: u64 = expressions.lhs[node]
-
-    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
-        const selected = projection({
-            body,
-            slot: in.slot,
-            target: expressions.lhs[node],
-            index: expressions.rhs[node]
-        })
-
-        if (selected.isNull) {
-            return false
-        }
-
-        return qualify({ ...in, node: selected.node, slot: selected.slot })
-    }
-
-    if (kind == ExpressionKind.Reference) {
-        const step = referenceStep({
-            body,
-            node,
-            symbol: expressions.lhs[node],
-            slot: in.slot,
-            check_body: in.check_body,
-            rep_body_ok: in.rep_body_ok
-        })
-
-        if (step.done) {
-            return step.valid
-        }
-
-        if (!qualify({ ...in, node: step.next_node, slot: step.next_slot })) {
-            return false
-        }
-
-        const step_body = step.body_node
-
-        return !in.check_body ||
-            step_body.isNull ||
-            qualify({
-                ...in,
-                node: step_body,
-                slot: step.next_slot,
-                check_body: false
-            })
-    }
-
-    if (!usage({
-        body,
-        root: integers.narrow(body.symbols + node),
-        slot: in.slot,
-        observe: false
-    })) {
-        return emptyOrigin({ body, node: in.node, slot: in.slot })
-    }
-
-    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
-        const selected = aggregate({ body, node: in.node, slot: in.slot })
-
-        return selected.isNotNull &&
-            qualify({ ...in, node: selected.node, slot: selected.slot })
-    }
-
-    if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
-        const count: u64 = expressions.rhs[node]
-        const union_match = kind == ExpressionKind.UnionMatch
-        const first = union_match ? offset + 2 + 2 * count : offset + 2 + count
-        const fallback = decodeOptional(expressions.extra[offset + 1])
-
-        if (fallback.isNotNull && !qualify({ ...in, node: fallback })) {
-            return false
-        }
-
-        return loop({ index: 0, valid: true }, {
-            while: state => state.valid && state.index < count,
-            next: state => {
-                state.valid = qualify({
-                    ...in,
-                    node: expressions.extra[first + state.index]
+            const in_cache = node < in.limit && in.needed[node]
+            const cache_hit = match {
+                in_cache => cachedTransfer({
+                    body,
+                    node,
+                    slot: cur_slot,
+                    transfers: in.transfers
+                }),
+                _ => ({
+                    hit: false,
+                    value: false
                 })
-                state.index += 1
-            },
-            return: state => state.valid
-        })
-    }
-
-    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {
-        if (kind == ExpressionKind.Binary) {
-            const binary_step = terminalStep({
-                body,
-                node,
-                offset,
-                kind
-            })
-
-            if (binary_step.done) {
-                return binary_step.valid
             }
-        }
+            const cache_ok = cache_hit.hit && (cur_check || cache_hit.value)
 
-        const branches = peelTarget({
-            body,
-            left: expressions.extra[offset],
-            right: expressions.extra[offset + 1],
-            slot: in.slot
-        })
-
-        const left_ok = qualify({
-            ...in,
-            node: branches.left_node,
-            slot: branches.left_slot
-        })
-
-        return left_ok &&
-            (branches.same ||
-                qualify({
-                    ...in,
-                    node: branches.right_node,
-                    slot: branches.right_slot
-                }))
-    }
-
-    if (kind == ExpressionKind.Iteration || kind == ExpressionKind.Transform) {
-        const rep = repetitionTargets({
-            body,
-            owner: in.node,
-            slot: in.slot,
-            check_body: in.check_body,
-            rep_body_ok: in.rep_body_ok
-        })
-
-        if (!rep.matched) {
-            return true
-        }
-
-        const init_ok = rep.valid && qualify({ ...in, node: rep.initial })
-        const skip_rep_body = !in.check_body || rep.skip_body
-
-        return init_ok &&
-            (skip_rep_body ||
-                qualify({ ...in, node: rep.body, check_body: false }))
-    }
-
-    if (kind == ExpressionKind.Call) {
-        const held = callHeldSlots({ body, node, slot: in.slot })
-
-        if (held.mode.isZero) {
-            return true
-        }
-
-        const arg = expressions.extra[offset + 1]
-        const use_matrix = held.mode == 1
-
-        return loop({ idx: held.start, valid: true }, {
-            while: s => s.valid && s.idx < held.end,
-            next: s => {
-                const idx = s.idx
-                const entry = use_matrix ? body.out_held[held.callee][idx] : 0
-                const matched = match {
-                    use_matrix => entry >= shallow_edge_bit,
-                    _ => body.held[held.callee][idx]
+            if (cache_ok) {
+                if (!cache_hit.value) {
+                    state.valid = false
                 }
+            } else {
+                const kind = expressions.kinds[node]
+                const offset: u64 = expressions.lhs[node]
+                const is_field = kind == ExpressionKind.Field
+                const is_tuple_field = kind == ExpressionKind.TupleField
 
-                if (matched) {
-                    const target_slot = match {
-                        use_matrix => entry - shallow_edge_bit,
-                        _ => integers.narrow(idx)
+                if (is_field || is_tuple_field) {
+                    const selected = projection({
+                        body,
+                        slot: cur_slot,
+                        target: expressions.lhs[node],
+                        index: expressions.rhs[node]
+                    })
+
+                    if (selected.isNull) {
+                        state.valid = false
+                    } else if (state.top < state.nodes.length) {
+                        state.nodes[state.top] = selected.node
+                        state.slots[state.top] = selected.slot
+                        state.checks[state.top] = cur_check
+                        state.top += 1
+                    } else {
+                        state.nodes = state.nodes.push(selected.node).value
+                        state.slots = state.slots.push(selected.slot).value
+                        state.checks = state.checks.push(cur_check).value
+                        state.top += 1
                     }
+                } else if (kind == ExpressionKind.Reference) {
+                    const step = referenceStep({
+                        body,
+                        node,
+                        symbol: expressions.lhs[node],
+                        slot: cur_slot,
+                        check_body: cur_check,
+                        rep_body_ok: in.rep_body_ok
+                    })
 
-                    s.valid = qualify({ ...in, node: arg, slot: target_slot })
+                    if (step.done) {
+                        if (!step.valid) {
+                            state.valid = false
+                        }
+                    } else {
+                        const step_body = step.body_node
+
+                        if (cur_check && step_body.isNotNull) {
+                            if (state.top < state.nodes.length) {
+                                state.nodes[state.top] = step_body
+                                state.slots[state.top] = step.next_slot
+                                state.checks[state.top] = false
+                                state.top += 1
+                            } else {
+                                state.nodes = state.nodes.push(step_body).value
+                                state.slots = state.slots.push(step.next_slot).value
+                                state.checks = state.checks.push(false).value
+                                state.top += 1
+                            }
+                        }
+
+                        if (state.top < state.nodes.length) {
+                            state.nodes[state.top] = step.next_node
+                            state.slots[state.top] = step.next_slot
+                            state.checks[state.top] = cur_check
+                            state.top += 1
+                        } else {
+                            state.nodes = state.nodes.push(step.next_node).value
+                            state.slots = state.slots.push(step.next_slot).value
+                            state.checks = state.checks.push(cur_check).value
+                            state.top += 1
+                        }
+                    }
+                } else if (!usage({
+                    body,
+                    root: integers.narrow(body.symbols + node),
+                    slot: cur_slot,
+                    observe: false
+                })) {
+                    if (!emptyOrigin({
+                        body,
+                        node: cur_node,
+                        slot: cur_slot
+                    })) {
+                        state.valid = false
+                    }
+                } else {
+                    const is_object = kind == ExpressionKind.Object
+                    const is_tuple = kind == ExpressionKind.Tuple
+                    const is_match = kind == ExpressionKind.Match
+                    const is_union_match = kind == ExpressionKind.UnionMatch
+                    const is_cond = kind == ExpressionKind.Conditional
+                    const is_binary = kind == ExpressionKind.Binary
+                    const is_iter = kind == ExpressionKind.Iteration
+                    const is_transform = kind == ExpressionKind.Transform
+
+                    if (is_object || is_tuple) {
+                        const selected = aggregate({
+                            body,
+                            node: cur_node,
+                            slot: cur_slot
+                        })
+
+                        if (selected.isNull) {
+                            state.valid = false
+                        } else if (state.top < state.nodes.length) {
+                            state.nodes[state.top] = selected.node
+                            state.slots[state.top] = selected.slot
+                            state.checks[state.top] = cur_check
+                            state.top += 1
+                        } else {
+                            state.nodes = state.nodes.push(selected.node).value
+                            state.slots = state.slots.push(selected.slot).value
+                            state.checks = state.checks.push(cur_check).value
+                            state.top += 1
+                        }
+                    } else if (is_match || is_union_match) {
+                        const count: u64 = expressions.rhs[node]
+                        const first = match {
+                            is_union_match => offset + 2 + 2 * count,
+                            _ => offset + 2 + count
+                        }
+                        const fallback = decodeOptional(expressions.extra[offset + 1])
+
+                        const pushed = loop({
+                            nodes: state.nodes,
+                            slots: state.slots,
+                            checks: state.checks,
+                            top: state.top,
+                            index: count
+                        }, {
+                            while: arm => arm.index > 0,
+                            next: arm => {
+                                const next_idx = arm.index - 1
+                                const arm_node = expressions.extra[first + next_idx]
+
+                                if (arm.top < arm.nodes.length) {
+                                    arm.nodes[arm.top] = arm_node
+                                    arm.slots[arm.top] = cur_slot
+                                    arm.checks[arm.top] = cur_check
+                                    arm.top += 1
+                                } else {
+                                    arm.nodes = arm.nodes.push(arm_node).value
+                                    arm.slots = arm.slots.push(cur_slot).value
+                                    arm.checks = arm.checks.push(cur_check).value
+                                    arm.top += 1
+                                }
+
+                                arm.index = next_idx
+                            },
+                            return: arm => arm.pick(
+                                "nodes",
+                                "slots",
+                                "checks",
+                                "top"
+                            )
+                        })
+
+                        state.nodes = pushed.nodes
+                        state.slots = pushed.slots
+                        state.checks = pushed.checks
+                        state.top = pushed.top
+
+                        if (fallback.isNotNull) {
+                            if (state.top < state.nodes.length) {
+                                state.nodes[state.top] = fallback
+                                state.slots[state.top] = cur_slot
+                                state.checks[state.top] = cur_check
+                                state.top += 1
+                            } else {
+                                state.nodes = state.nodes.push(fallback).value
+                                state.slots = state.slots.push(cur_slot).value
+                                state.checks = state.checks.push(cur_check).value
+                                state.top += 1
+                            }
+                        }
+                    } else if (is_cond || is_binary) {
+                        const binary_step: Step = match {
+                            is_binary => terminalStep({
+                                body,
+                                node,
+                                offset,
+                                kind
+                            }),
+                            _ => ({
+                                done: false,
+                                valid: true,
+                                next_node: null
+                            })
+                        }
+
+                        if (binary_step.done) {
+                            if (!binary_step.valid) {
+                                state.valid = false
+                            }
+                        } else {
+                            const branches = peelTarget({
+                                body,
+                                left: expressions.extra[offset],
+                                right: expressions.extra[offset + 1],
+                                slot: cur_slot
+                            })
+
+                            if (!branches.same) {
+                                if (state.top < state.nodes.length) {
+                                    state.nodes[state.top] = branches.right_node
+                                    state.slots[state.top] = branches.right_slot
+                                    state.checks[state.top] = cur_check
+                                    state.top += 1
+                                } else {
+                                    state.nodes =
+                                        state.nodes.push(branches.right_node).value
+                                    state.slots =
+                                        state.slots.push(branches.right_slot).value
+                                    state.checks = state.checks.push(cur_check).value
+                                    state.top += 1
+                                }
+                            }
+
+                            if (state.top < state.nodes.length) {
+                                state.nodes[state.top] = branches.left_node
+                                state.slots[state.top] = branches.left_slot
+                                state.checks[state.top] = cur_check
+                                state.top += 1
+                            } else {
+                                state.nodes = state.nodes.push(branches.left_node).value
+                                state.slots = state.slots.push(branches.left_slot).value
+                                state.checks = state.checks.push(cur_check).value
+                                state.top += 1
+                            }
+                        }
+                    } else if (is_iter || is_transform) {
+                        const rep = repetitionTargets({
+                            body,
+                            owner: cur_node,
+                            slot: cur_slot,
+                            check_body: cur_check,
+                            rep_body_ok: in.rep_body_ok
+                        })
+
+                        if (rep.matched) {
+                            if (!rep.valid) {
+                                state.valid = false
+                            } else {
+                                if (cur_check && !rep.skip_body) {
+                                    if (state.top < state.nodes.length) {
+                                        state.nodes[state.top] = rep.body
+                                        state.slots[state.top] = cur_slot
+                                        state.checks[state.top] = false
+                                        state.top += 1
+                                    } else {
+                                        state.nodes = state.nodes.push(rep.body).value
+                                        state.slots = state.slots.push(cur_slot).value
+                                        state.checks = state.checks.push(false).value
+                                        state.top += 1
+                                    }
+                                }
+
+                                if (state.top < state.nodes.length) {
+                                    state.nodes[state.top] = rep.initial
+                                    state.slots[state.top] = cur_slot
+                                    state.checks[state.top] = cur_check
+                                    state.top += 1
+                                } else {
+                                    state.nodes = state.nodes.push(rep.initial).value
+                                    state.slots = state.slots.push(cur_slot).value
+                                    state.checks = state.checks.push(cur_check).value
+                                    state.top += 1
+                                }
+                            }
+                        }
+                    } else if (kind == ExpressionKind.Call) {
+                        const held = callHeldSlots({
+                            body,
+                            node,
+                            slot: cur_slot
+                        })
+
+                        if (!held.mode.isZero) {
+                            const arg = expressions.extra[offset + 1]
+                            const use_matrix = held.mode == 1
+
+                            const pushed = loop({
+                                nodes: state.nodes,
+                                slots: state.slots,
+                                checks: state.checks,
+                                top: state.top,
+                                idx: held.start
+                            }, {
+                                while: s => s.idx < held.end,
+                                next: s => {
+                                    const idx = s.idx
+                                    const entry = match {
+                                        use_matrix =>
+                                            body.out_held[held.callee][idx],
+                                        _ => 0
+                                    }
+                                    const matched = match {
+                                        use_matrix => entry >= shallow_edge_bit,
+                                        _ => body.held[held.callee][idx]
+                                    }
+
+                                    if (matched) {
+                                        const target_slot = match {
+                                            use_matrix => entry - shallow_edge_bit,
+                                            _ => integers.narrow(idx)
+                                        }
+
+                                        if (s.top < s.nodes.length) {
+                                            s.nodes[s.top] = arg
+                                            s.slots[s.top] = target_slot
+                                            s.checks[s.top] = cur_check
+                                            s.top += 1
+                                        } else {
+                                            s.nodes = s.nodes.push(arg).value
+                                            s.slots = s.slots.push(target_slot).value
+                                            s.checks = s.checks.push(cur_check).value
+                                            s.top += 1
+                                        }
+                                    }
+
+                                    s.idx += 1
+                                },
+                                return: s => s.pick(
+                                    "nodes",
+                                    "slots",
+                                    "checks",
+                                    "top"
+                                )
+                            })
+
+                            state.nodes = pushed.nodes
+                            state.slots = pushed.slots
+                            state.checks = pushed.checks
+                            state.top = pushed.top
+                        }
+                    } else {
+                        const leaf = terminalStep({
+                            body,
+                            node,
+                            offset,
+                            kind
+                        })
+
+                        if (leaf.done || leaf.next_node.isNull) {
+                            if (!leaf.valid) {
+                                state.valid = false
+                            }
+                        } else if (state.top < state.nodes.length) {
+                            state.nodes[state.top] = leaf.next_node
+                            state.slots[state.top] = cur_slot
+                            state.checks[state.top] = cur_check
+                            state.top += 1
+                        } else {
+                            state.nodes = state.nodes.push(leaf.next_node).value
+                            state.slots = state.slots.push(cur_slot).value
+                            state.checks = state.checks.push(cur_check).value
+                            state.top += 1
+                        }
+                    }
                 }
-
-                s.idx += 1
-            },
-            return: s => s.valid
-        })
-    }
-
-    const leaf = terminalStep({
-        body,
-        node,
-        offset,
-        kind
+            }
+        },
+        return: state => state.valid
     })
-
-    if (leaf.done || leaf.next_node.isNull) {
-        return leaf.valid
-    }
-
-    return qualify({ ...in, node: leaf.next_node })
 }

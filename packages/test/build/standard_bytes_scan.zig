@@ -70,6 +70,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         .imports = &.{.{ .name = "memory", .module = memory }},
     });
 
+    const bytes_zx = @import("bytes_zx_impl.zig").create(b, compiler, target, optimize);
+
     const native = b.addTest(.{
         .name = "native-bytes-scan",
         .root_module = b.createModule(.{
@@ -77,7 +79,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "standard", .module = standard },
+                .{ .name = "bytes_zx", .module = bytes_zx },
                 .{ .name = "core_source", .module = core_source },
             },
         }),

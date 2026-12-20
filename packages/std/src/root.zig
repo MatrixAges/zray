@@ -1,5 +1,4 @@
 pub const Sha256 = @import("sha256_backend").Sha256;
-pub const encoding = @import("encoding.zig");
 pub const crypto = @import("crypto/root.zig");
 pub const resolvePathParts = @import("std").fs.path.resolve;
 pub const pathParent = @import("std").fs.path.dirname;
@@ -9,9 +8,6 @@ pub const fs = @import("fs/root.zig");
 pub const child_process = @import("child_process/root.zig");
 pub const process = @import("process.zig");
 pub const http = @import("http/root.zig");
-pub const integer = @import("integer.zig");
-pub const float = @import("float.zig");
-pub const bytes = @import("bytes.zig");
 pub const simd = @import("simd.zig");
 pub const time = @import("time.zig");
 pub const random = @import("crypto/random.zig");

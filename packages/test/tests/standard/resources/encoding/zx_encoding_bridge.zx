@@ -1,0 +1,29 @@
+import encoding from "std:encoding"
+
+export type Input = {
+    op: u8,
+    data: u8[],
+    text: string
+}
+
+export type Output = {
+    data: u8[],
+    text: string
+}
+
+export default function (in: Input): Output {
+    switch (in.op) {
+        case 0:
+            return { data: [], text: encoding.encodeBase64(in.data) }
+        case 1:
+            return { data: encoding.decodeBase64(in.text), text: "" }
+        case 2:
+            return { data: [], text: encoding.encodeHex(in.data) }
+        case 3:
+            return { data: encoding.decodeHex(in.text), text: "" }
+        case 4:
+            return { data: encoding.encodeUtf8(in.text), text: "" }
+        default:
+            return { data: [], text: encoding.decodeUtf8(in.data) }
+    }
+}

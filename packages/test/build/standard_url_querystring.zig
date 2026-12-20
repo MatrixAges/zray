@@ -40,12 +40,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         standard.addImport("sha256_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("sha256_backend"));
         standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
 
-        const string_mod = b.createModule(.{
-            .root_source_file = b.dependency("zxc_std", .{}).path("src/string.zig"),
-            .target = target,
-            .optimize = optimize,
-        });
-
         const program = b.createModule(.{
             .root_source_file = source,
             .target = target,
@@ -53,7 +47,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .imports = &.{
                 .{ .name = "zxc_abi", .module = abi },
                 .{ .name = "zxc_standard", .module = standard },
-                .{ .name = "zxc_string", .module = string_mod },
             },
         });
 

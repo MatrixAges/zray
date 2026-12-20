@@ -68,7 +68,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = shared.import_table.get("zxc_standard").? },
-            .{ .name = "zxc_string", .module = shared.import_table.get("zxc_string").? },
             .{ .name = "memory", .module = shared.import_table.get("memory").? },
         },
     });

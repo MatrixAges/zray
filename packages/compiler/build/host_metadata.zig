@@ -37,7 +37,7 @@ pub fn create(b: *std.Build, source: std.Build.LazyPath) *std.Build.Step.Compile
     });
 }
 
-const NativeImports = struct { standard: *std.Build.Module, string: *std.Build.Module };
+const NativeImports = struct { standard: *std.Build.Module };
 
 pub fn generated(b: *std.Build, source: std.Build.LazyPath, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: ?bool, shared: ?NativeImports) *std.Build.Module {
     const abi = b.createModule(.{ .root_source_file = source.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
@@ -50,7 +50,6 @@ pub fn generated(b: *std.Build, source: std.Build.LazyPath, target: std.Build.Re
 
     const natives = shared orelse NativeImports{
         .standard = standardModule(b, target, optimize, abi),
-        .string = b.createModule(.{ .root_source_file = b.dependency("zxc_std", .{}).path("src/string.zig"), .target = target, .optimize = optimize, .strip = strip }),
     };
 
     const memory = core.module("memory");
@@ -65,7 +64,6 @@ pub fn generated(b: *std.Build, source: std.Build.LazyPath, target: std.Build.Re
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = natives.standard },
-            .{ .name = "zxc_string", .module = natives.string },
             .{ .name = "memory", .module = memory },
             .{ .name = "memory/columns", .module = memory },
         },

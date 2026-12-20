@@ -14,12 +14,7 @@ pub const os = struct {
     }
 };
 
-pub const encoding = shared.encoding;
-pub const bytes = shared.bytes;
 pub const simd = shared.simd;
-pub const integer = shared.integer;
-pub const float = shared.float;
-pub const math = shared.math;
 pub const crypto = shared.crypto;
 pub const fs = shared.fs;
 pub const child_process = shared.child_process;
