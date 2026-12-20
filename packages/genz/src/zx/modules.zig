@@ -213,7 +213,7 @@ fn entryWithMembers(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
 
     defer arena.deinit();
 
-    var lower = try initialize(arena.allocator(), backing, program, names, facts, null, !program.type_only);
+    var lower = try initialize(arena.allocator(), backing, program, names, facts, null, !program.type_only or program.c_exports.len != 0);
     const range = try @import("module/execution/frame.zig").lowerPublic(&lower, members);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, range);

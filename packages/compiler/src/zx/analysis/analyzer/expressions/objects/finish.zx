@@ -8,6 +8,7 @@ import { construct } from "../../types"
 import conform from "./conform"
 import { indexed_field_minimum } from "./const"
 
+import type { Tables } from "core/type_table/model"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../../model"
 import type { Result } from "../model"
@@ -51,17 +52,40 @@ export default function (in: Input): Output {
         }
     })
 
+    const checked_tables = {
+        base: checked.state.types.context.base,
+        delta: checked.state.types.delta
+    }
+
+    const hint_id = in.hint
+
+    const ordered = match {
+        hint_id.isNull => {
+            names: checked.entries.names,
+            values: checked.entries.values,
+            types: fields.output,
+            label: ""
+        },
+        _ => reorderForHint({
+            tables: checked_tables,
+            hint_id,
+            names: checked.entries.names,
+            values: checked.entries.values,
+            types: fields.output
+        })
+    }
+
     const constructed = construct({
         state: checked.state,
         candidate: {
             kind: Kind.Object,
             first: 0,
             second: 0,
-            label: "",
+            label: ordered.label,
             children: [],
             fields: {
-                names: checked.entries.names,
-                types: fields.output
+                names: ordered.names,
+                types: ordered.types
             },
             names: []
         },
@@ -90,11 +114,14 @@ export default function (in: Input): Output {
     const first: u64 = target.first
     const count: u64 = target.second
 
+    const linear_lookup = target.label.isNotEmpty || count < indexed_field_minimum
+
     const indexed = loop({
-        names: checked.entries.names,
+        names: ordered.names,
         fields: table.field_names,
         first,
         count,
+        linear_lookup,
         indices,
         index: 0
     }, {
@@ -102,7 +129,7 @@ export default function (in: Input): Output {
         next: current => {
             const name = current.names[current.index]
             const found = match {
-                current.count < indexed_field_minimum => loop(0, {
+                current.linear_lookup => loop(0, {
                     while: index => index < current.count &&
                         current.fields[current.first + index] != name,
                     next: index => { index += 1 }
@@ -144,7 +171,7 @@ export default function (in: Input): Output {
             span_end: in.span.end
         },
         indices: indexed.indices,
-        values: checked.entries.values,
+        values: ordered.values,
         evaluation: checked.evaluation
     })
 
@@ -155,4 +182,64 @@ export default function (in: Input): Output {
         },
         value: result.id
     }
+}
+
+function reorderForHint(args: {
+    tables: Tables,
+    hint_id: u32,
+    names: string[],
+    values: u32[],
+    types: u32[]
+}): {
+    names: string[],
+    values: u32[],
+    types: u32[],
+    label: string
+} {
+    const h_row = row({
+        tables: args.tables,
+        id: args.hint_id
+    })
+
+    if (h_row.kind != Kind.Object || h_row.label.isEmpty) {
+        return {
+            names: args.names,
+            values: args.values,
+            types: args.types,
+            label: ""
+        }
+    }
+
+    const h_tbl = h_row.delta ? args.tables.delta : args.tables.base
+    const h_first: u64 = h_row.first
+    const h_count: u64 = h_row.second
+    const empty_names: string[] = []
+    const empty_u32s: u32[] = []
+
+    return loop({
+        pos: 0,
+        names: empty_names,
+        values: empty_u32s,
+        types: empty_u32s
+    }, {
+        while: s => s.pos < h_count,
+        next: s => {
+            const want = h_tbl.field_names[h_first + s.pos]
+            const src_idx = loop(0, {
+                while: k => k < args.names.length && args.names[k] != want,
+                next: k => { k += 1 }
+            })
+
+            s.names = s.names.push(want).value
+            s.values = s.values.push(args.values[src_idx]).value
+            s.types = s.types.push(args.types[src_idx]).value
+            s.pos += 1
+        },
+        return: s => ({
+            names: s.names,
+            values: s.values,
+            types: s.types,
+            label: h_row.label
+        })
+    })
 }

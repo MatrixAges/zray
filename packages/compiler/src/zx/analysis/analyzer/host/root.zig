@@ -198,6 +198,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         .contracts = if (published.contracts) |rows| borrow.view(ir.ContractTable, rows) else .{},
         .exports = try interface.exportRows(analyzer.allocator, published.exports),
         .constant_exports = if (published.constants) |rows| try interface.constantRows(analyzer.allocator, rows) else &.{},
+        .c_exports = try interface.cExportRows(allocator, output.analysis.c_exports),
         .type_only = output.analysis.type_only,
     } };
 
@@ -229,6 +230,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
 
             var checked = program.*;
 
+            if (checked.c_exports.len != 0 and checked.types.kinds.len == 0) checked.types = analyzer.types.view();
             if (result.suffix) |rows| checked.functions = try @import("../../../modules/link/function_table.zig").join(temporary.allocator(), program.functions, rows.*);
             if (try checks.validateExtending(temporary.allocator(), checked, verified)) |issue| return analyzer.reporter.fail(issue.code, issue.span, issue.message);
         };
@@ -308,6 +310,32 @@ pub const Published = struct {
 
     pub fn exportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const zx.ir.Export {
         return columns.bridge([]const ir.Export, allocator, rows);
+    }
+    pub fn cExportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.CExport {
+        if (rows.len == 0) return &.{};
+
+        const out = try allocator.alloc(ir.CExport, rows.len);
+
+        for (rows, out) |ce, *slot| {
+            const pnames = try allocator.alloc([]const u8, ce.param_names.len);
+
+            for (ce.param_names, pnames) |pn, *dst| dst.* = try allocator.dupe(u8, pn);
+
+            const ptypes = try allocator.alloc(ir.TypeId, ce.param_types.len);
+
+            for (ce.param_types, ptypes) |pt, *dst| dst.* = @fromBackingInt(pt);
+
+            slot.* = .{
+                .symbol_name = try allocator.dupe(u8, ce.symbol_name),
+                .function_id = @fromBackingInt(ce.function_id),
+                .param_names = pnames,
+                .param_types = ptypes,
+                .return_type = @fromBackingInt(ce.return_type),
+                .convention = .c,
+            };
+        }
+
+        return out;
     }
     pub fn constantRows(allocator: std.mem.Allocator, output: anytype) std.mem.Allocator.Error![]const zx.ir.Constant {
         if (!output.valid) unreachable;

@@ -11,7 +11,8 @@ import type { PrivateParameter } from "../../syntax/model"
 export type Input = {
     prepared: PreparedInput,
     types: TypeState,
-    index: u64
+    index: u64,
+    allow_empty: bool
 }
 
 export type Output = {
@@ -67,7 +68,24 @@ export default function (in: Input): Output {
         index: in.index + 1
     })
 
+    const empty: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
     if (first_at.symbol == Symbol.CloseParen) {
+        if (in.allow_empty) {
+            return {
+                types: in.types,
+                added: empty_params,
+                count: 0,
+                index: in.index + 2,
+                diagnostic: empty
+            }
+        }
+
         return {
             types: in.types,
             added: empty_params,
@@ -80,13 +98,6 @@ export default function (in: Input): Output {
                 message: "private functions require 1 to 3 parameters"
             }
         }
-    }
-
-    const empty: Diagnostic = {
-        code: "",
-        start: 0,
-        end: 0,
-        message: ""
     }
 
     return loop({

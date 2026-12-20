@@ -12,7 +12,10 @@ import type { State } from "./model"
 export type Input = {
     prepared: PreparedInput,
     state: State,
-    before_default: bool
+    before_default: bool,
+    fn_index: u64,
+    c_extern: bool,
+    export_start: u64
 }
 
 export type Output = State
@@ -21,9 +24,8 @@ export default function (in: Input): Output {
     const { prepared, state } = in
 
     const tokens = prepared.lexical.lexed.tokens
-    const tok = tokenAt({ prepared, index: state.index })
-    const start = tok.span.start
-    const maybe_star = tokenAt({ prepared, index: state.index + 1 })
+    const start = in.export_start
+    const maybe_star = tokenAt({ prepared, index: in.fn_index + 1 })
 
     if (maybe_star.symbol == Symbol.Star) {
         return {
@@ -38,7 +40,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const name_index = state.index + 1
+    const name_index = in.fn_index + 1
     const name_tok = tokenAt({ prepared, index: name_index })
 
     if (name_tok.symbol == Symbol.Less) {
@@ -82,7 +84,8 @@ export default function (in: Input): Output {
     const params = parseParams({
         prepared,
         types: state.types,
-        index: name_index + 1
+        index: name_index + 1,
+        allow_empty: in.c_extern
     })
 
     if (params.diagnostic.message.isNotEmpty) {
@@ -131,7 +134,41 @@ export default function (in: Input): Output {
         id: ret.result
     })
 
+    if (in.c_extern && generator) {
+        const end_tok = tokenAt({
+            prepared,
+            index: ret.index.isNotZero ? ret.index - 1 : 0
+        })
+
+        return {
+            ...state,
+            types: ret.types,
+            index: ret.index,
+            diagnostic: {
+                code: "contract",
+                start,
+                end: end_tok.span.end,
+                message: "extern \"c\" functions cannot be generators"
+            }
+        }
+    }
+
     const after_ret = tokenAt({ prepared, index: ret.index })
+
+    if (in.c_extern && after_ret.word == Keyword.Throws) {
+        return {
+            ...state,
+            types: ret.types,
+            index: ret.index,
+            diagnostic: {
+                code: "contract",
+                start: after_ret.span.start,
+                end: after_ret.span.end,
+                message:
+                    "extern \"c\" functions cannot declare throws; map errors to status codes or enums"
+            }
+        }
+    }
 
     const is_contract = match after_ret.word {
         Keyword.Requires => true,
@@ -183,7 +220,8 @@ export default function (in: Input): Output {
         return_type: ret.result,
         body: body.body,
         generator,
-        before_default: in.before_default
+        before_default: in.before_default,
+        c_extern: in.c_extern
     }).value
 
     const parameters = state.private_parameters.concat(params.added).value

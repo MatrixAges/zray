@@ -1,6 +1,7 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import { scalar_string } from "core/type_table/const"
+import { c_abi_label_prefix, scalar_string } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -48,8 +49,12 @@ export default function (in: Input): Output {
             const second = current.source.types.second[index]
             const string = target == Kind.Scalar && first == scalar_string
             const map_or_set = target == Kind.Map || target == Kind.Set
+            const label = current.source.types.labels[index]
+            const c_abi = bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
+            const c_abi_enum = target == Kind.Enumeration && c_abi
             const count = match {
                 (named && target == Kind.NativeReference) || map_or_set => pointer_nodes,
+                c_abi_enum => pointer_nodes,
                 named || string || target == Kind.PageRegion => wrapped_nodes,
                 target == Kind.Vector || target == Kind.Atomic => 4,
                 target == Kind.Task => task_nodes,
@@ -69,12 +74,18 @@ export default function (in: Input): Output {
                 const value = match {
                     (named && target == Kind.NativeReference) || map_or_set =>
                         start + 2,
+                    c_abi_enum => start + 2,
                     named || string || target == Kind.PageRegion => start + 1,
                     target == Kind.Vector || target == Kind.Atomic => start + 3,
                     target == Kind.Task => start + 4,
                     _ => start
                 }
-                const layout = named ? start + 1 : value
+                const layout = match {
+                    c_abi_enum => start + 2,
+                    named => start + 1,
+                    _ => value
+                }
+                const decl_value = c_abi_enum ? start + 1 : start
 
                 if (named) {
                     const name = typeName({
@@ -86,7 +97,8 @@ export default function (in: Input): Output {
                         state: current,
                         target,
                         first,
-                        count: second
+                        count: second,
+                        c_abi
                     })
 
                     const slot = match {
@@ -105,7 +117,7 @@ export default function (in: Input): Output {
                             value: {
                                 name,
                                 type_expr: null,
-                                value: start,
+                                value: decl_value,
                                 exported: current.source.exported
                             }
                         })

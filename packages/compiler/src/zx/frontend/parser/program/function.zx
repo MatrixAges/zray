@@ -70,12 +70,15 @@ export default function (in: Input): Output {
     }
 
     if (token.kind == Kind.Eof) {
-        const has_privates = in.privates.private_functions.isNotEmpty
+        const has_c_extern = in.privates.private_functions.some(item => item.c_extern)
+        const has_privates = in.privates.private_functions.isNotEmpty && !has_c_extern
 
-        const empty_types =
+        const no_type_exports =
             declarations_stage.declarations.declarations.isEmpty &&
             declarations_stage.constants.isEmpty &&
             !declarations_stage.prefix.imports.imports.some(item => item.exported)
+
+        const empty_types = !has_c_extern && no_type_exports
 
         return {
             index,

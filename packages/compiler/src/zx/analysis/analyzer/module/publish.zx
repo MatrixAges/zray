@@ -12,6 +12,11 @@ export default function (in: Input): Output {
 
     const type_only = in.type_only || in.is_generator_module
 
+    const c_exports = match {
+        diagnostic.isNull => in.c_exports,
+        _ => []
+    }
+
     return {
         type_delta: in.state.types.delta,
         nominal_delta: in.state.types.nominal_delta,
@@ -26,6 +31,7 @@ export default function (in: Input): Output {
         contracts: in.contracts,
         export_names: in.names,
         export_types: in.types,
+        c_exports,
         constant_scope: in.constant_scope,
         constant_first: in.constant_first,
         input_type: in.state.input_type,

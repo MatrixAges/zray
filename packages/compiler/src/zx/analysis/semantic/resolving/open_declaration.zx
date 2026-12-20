@@ -1,7 +1,10 @@
+import strings from "std:string"
+import { c_abi_label_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import construct from "./construct"
 import enumeration from "./enumeration"
+import fail from "./fail"
 import frame from "./frame"
 import { Operation } from "./model"
 import recursiveDecl from "./recursive_decl"
@@ -31,16 +34,48 @@ export default function (in: Input): Output {
         reference: declared.value
     })
 
+    const is_c_extern = declared.c_extern
+    const is_enum = value.kind == NodeKind.Enumeration
+    const is_obj = value.kind == NodeKind.Object
+
+    if (is_c_extern && !is_enum) {
+        if (!is_obj) {
+            return fail({
+                state: in.state,
+                code: "type_mismatch",
+                message: "extern \"c\" type declaration must be a struct type",
+                name: declared.name
+            })
+        }
+    }
+
+    const c_label = match {
+        is_c_extern => strings.join("", [
+            c_abi_label_prefix,
+            declared.name.text
+        ]),
+        _ => ""
+    }
+
     const is_tagged = value.kind == NodeKind.TaggedUnion
 
     const is_recursive_object =
-        value.kind == NodeKind.Object &&
+        is_obj &&
         recursiveDecl({
             source: in.state.context.source,
             declaration_index: in.declaration_index,
             start: declared.value,
             target: name
         })
+
+    if (is_c_extern && is_recursive_object) {
+        return fail({
+            state: in.state,
+            code: "type_mismatch",
+            message: "extern \"c\" struct cannot be recursive",
+            name: declared.name
+        })
+    }
 
     const is_shell = is_tagged || is_recursive_object
 
@@ -78,7 +113,8 @@ export default function (in: Input): Output {
             operation: Operation.FinishName,
             reference: declared.value,
             declaration: declared.name,
-            shell_id
+            shell_id,
+            c_extern_label: is_c_extern && is_enum ? c_label : ""
         }
     })
 
@@ -180,6 +216,10 @@ export default function (in: Input): Output {
 
     return {
         ...entered,
-        frames: entered.frames.push(child).value
+        frames: entered.frames.push({
+            ...child,
+            declaration: is_c_extern ? declared.name : child.declaration,
+            c_extern_label: is_c_extern ? c_label : ""
+        }).value
     }
 }

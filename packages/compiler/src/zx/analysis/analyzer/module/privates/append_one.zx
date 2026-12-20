@@ -1,9 +1,11 @@
 import integers from "std:integer"
 import strings from "std:string"
+import analyzeErrors from "core/error_effects/analyze"
 import { StoreMode } from "core/function_table/complete"
 
 import { hasEffect, isHookName } from "../../capability"
 import finishOwnership from "../../ownership/finish"
+import combineFunctions from "./combine"
 
 import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
@@ -32,9 +34,16 @@ export default function (in: Input): Output {
     const idx = loop_state.order[loop_state.pos]
     const sig = loop_state.signatures[idx]
 
+    const no_diag = state.diagnostic.message.isEmpty
+
+    const check_pure = (
+        - no_diag
+        - and !sig.c_extern
+        - and !isHookName(sig.name)
+    )
+
     const impure_private =
-        state.diagnostic.message.isEmpty &&
-        !isHookName(sig.name) &&
+        check_pure &&
         hasEffect({
             functions: loop_state.base_functions,
             extra: loop_state.privates,
@@ -48,11 +57,56 @@ export default function (in: Input): Output {
             self_fn: loop_state.base_count + loop_state.privates.files.length
         })
 
+    const empty_contracts: Contracts = {
+        kinds: [],
+        predicates: [],
+        symbols: [],
+        expressions: [],
+        span_start: [],
+        span_end: []
+    }
+
+    const c_error_check = sig.c_extern && state.diagnostic.message.isEmpty
+    const c_empty_errs: string[]? = []
+
+    const c_has_unhandled = match {
+        !c_error_check => c_empty_errs,
+        _ => analyzeErrors({
+            context: {
+                types: {
+                    base: state.types.context.base,
+                    delta: state.types.delta
+                },
+                functions: combineFunctions({
+                    base: loop_state.base_functions,
+                    extra: loop_state.privates
+                })
+            },
+            expressions: state.local.expressions,
+            control: state.local.control,
+            root,
+            contracts: empty_contracts,
+            stores: false,
+            expression: 0,
+            program: true
+        })
+    }
+
+    const c_err_bad =
+        c_error_check && (c_has_unhandled.isNull || c_has_unhandled.isNotEmpty)
+
     const fail_diag = match {
         state.diagnostic.message.isNotEmpty => state.diagnostic,
         impure_private => {
             code: "contract",
             message: "private pure functions cannot perform capability effects",
+            start: sig.name_span.start,
+            end: sig.name_span.end
+        },
+        c_err_bad => {
+            code: "contract",
+            message:
+                "extern \"c\" function cannot have unhandled errors across C-ABI boundary; handle errors with try or use wrapping arithmetic",
             start: sig.name_span.start,
             end: sig.name_span.end
         },
@@ -78,15 +132,6 @@ export default function (in: Input): Output {
         "#",
         sig.name
     ])
-
-    const empty_contracts: Contracts = {
-        kinds: [],
-        predicates: [],
-        symbols: [],
-        expressions: [],
-        span_start: [],
-        span_end: []
-    }
 
     const ext_null: u32? = null
 
@@ -117,6 +162,18 @@ export default function (in: Input): Output {
 
     const tuples = loop_state.tuples.push(sig.params.length > 1).value
     const spans = loop_state.spans.push(sig.name_span).value
+
+    const c_exports = match {
+        !sig.c_extern => loop_state.c_exports,
+        _ => loop_state.c_exports.push({
+            symbol_name: sig.name,
+            function_id: fn_id,
+            param_names: sig.params.map(p => p.name).value,
+            param_types: sig.params.map(p => p.type_id).value,
+            return_type: sig.output_type
+        }).value
+    }
+
     const next_pos = loop_state.pos + 1
 
     return {
@@ -127,7 +184,8 @@ export default function (in: Input): Output {
             privates,
             bindings,
             tuples,
-            spans
+            spans,
+            c_exports
         },
         running: next_pos < loop_state.order.length
     }

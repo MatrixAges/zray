@@ -9,7 +9,9 @@ import type { State } from "./model"
 
 export type Input = {
     state: State,
-    token: Token
+    token: Token,
+    source: u8[],
+    tokens: Token[]
 }
 
 export type Output = State
@@ -33,11 +35,17 @@ export default function (in: Input): Output {
         control.token: in.token
     }
 
+    const head_input = {
+        state,
+        source: in.source,
+        tokens: in.tokens
+    }
+
     switch (state.control.phase) {
         case Phase.Start: return begin(state)
-        case Phase.Kind: return header(state)
-        case Phase.Name: return header(state)
-        case Phase.Open: return header(state)
+        case Phase.Kind: return header(head_input)
+        case Phase.Name: return header(head_input)
+        case Phase.Open: return header(head_input)
         case Phase.Value: return typed(state)
         case Phase.Member: return enumeration(state)
         case Phase.MemberOpen: return enumeration(state)

@@ -355,6 +355,17 @@ pub const Function = struct {
     body: ControlBody,
 };
 
+pub const ExportConvention = enum(u8) { c = 0 };
+
+pub const CExport = struct {
+    symbol_name: []const u8,
+    function_id: FunctionId,
+    param_names: []const []const u8,
+    param_types: []const TypeId,
+    return_type: TypeId,
+    convention: ExportConvention = .c,
+};
+
 pub const Program = struct {
     output_ownership: Ownership = .borrowed,
     version: u32 = @import("root.zig").ir_version,
@@ -369,6 +380,7 @@ pub const Program = struct {
     body: ControlBody,
     exports: []const Export = &.{},
     constant_exports: []const Constant = &.{},
+    c_exports: []const CExport = &.{},
     functions: FunctionTable = .{},
     native_modules: NativeModuleTable = .{},
     stores: StoreTable = .{},

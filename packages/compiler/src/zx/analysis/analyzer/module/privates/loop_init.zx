@@ -10,7 +10,7 @@ import type {
     PreparedGenModule
 } from "../../expressions/traversal/generator/state/model"
 import type { Prepared } from "../../model"
-import type { LoopState, ResolvedSignature } from "./model"
+import type { CExportRow, LoopState, ResolvedSignature } from "./model"
 
 export type Input = {
     module: ModuleInput,
@@ -45,6 +45,7 @@ export default function (in: Input): Output {
     const empty_bindings: FunctionBinding[] = []
     const empty_tuples: bool[] = []
     const empty_spans: Span[] = []
+    const empty_c_exports: CExportRow[] = []
     const base_generators: GeneratorInfo[] = []
 
     const own_generators = loop({
@@ -89,6 +90,7 @@ export default function (in: Input): Output {
         bindings: empty_bindings,
         tuples: empty_tuples,
         spans: empty_spans,
+        c_exports: empty_c_exports,
         base_count: in.module.context.functions.input_types.length,
         default_name: in.default_name
     }

@@ -184,6 +184,10 @@ export default function (in: Input): Output {
 
                         const is_rec_kind = lk == Kind.Object || lk == Kind.TaggedUnion
 
+                        if (s.ok && lk == Kind.Object) {
+                            s.ok = in.source.labels[l_local] == r_tbl.labels[r_local]
+                        }
+
                         if (s.ok && is_rec_kind) {
                             const is_union = lk == Kind.TaggedUnion
 

@@ -72,7 +72,57 @@ fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: 
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
     const result = try execute(scratch.allocator(), program, verified, previous, false) orelse return invalid;
 
-    return if (result.valid) null else invalid;
+    if (!result.valid or !validateCExports(program)) return invalid;
+
+    return null;
+}
+
+fn isValidCAbiType(types: ir.TypeTable, type_id: ir.TypeId, is_return: bool) bool {
+    const id = @backingInt(type_id);
+
+    if (id >= types.kinds.len) return false;
+
+    const kind: ir.TypeTable.Rows.Kind = @fromBackingInt(types.kinds[id]);
+
+    if (kind == .scalar) {
+        const s = types.first[id];
+
+        if (s == @backingInt(ir.Scalar.void)) return is_return;
+
+        return s >= @backingInt(ir.Scalar.bool) and s <= @backingInt(ir.Scalar.f64);
+    }
+
+    if (kind == .object or kind == .enumeration) {
+        return std.mem.startsWith(u8, types.labels[id], ir.TypeTable.c_abi_label_prefix);
+    }
+
+    if (kind == .native_reference) {
+        return !is_return or types.first[id] == 1;
+    }
+
+    return false;
+}
+
+fn validateCExports(program: *const ir.Program) bool {
+    const exports = program.c_exports;
+    const fn_count = program.functions.count();
+
+    for (exports, 0..) |ce, i| {
+        if (ce.symbol_name.len == 0) return false;
+        if (@backingInt(ce.function_id) >= fn_count) return false;
+        if (ce.param_names.len != ce.param_types.len) return false;
+        if (!isValidCAbiType(program.types, ce.return_type, true)) return false;
+
+        for (ce.param_types) |pt| {
+            if (!isValidCAbiType(program.types, pt, false)) return false;
+        }
+
+        for (exports[0..i]) |prev| {
+            if (std.mem.eql(u8, prev.symbol_name, ce.symbol_name)) return false;
+        }
+    }
+
+    return true;
 }
 
 fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable, details: bool) zx.HostError!?generated.Output {

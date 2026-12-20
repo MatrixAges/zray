@@ -178,7 +178,7 @@ pub const NativeTree = struct {
                 break :blk enumeration;
             } else &context.types[@intCast(row.value)];
 
-            value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = zx.syntax.header.span(row.span), .value = declared_type };
+            value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = zx.syntax.header.span(row.span), .value = declared_type, .c_extern = row.c_extern };
         }
 
         const contracts = try materialize(context, []const zx.ast.Contract, header.contracts);

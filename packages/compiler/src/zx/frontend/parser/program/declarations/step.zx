@@ -50,12 +50,15 @@ export default function (in: Input): Output {
         index: in.declarations.control.index
     })
 
+    const tokens = in.prefix.prepared.lexical.lexed.tokens
+
     const declarations = step({
         state: in.declarations,
-        token: token
+        token: token,
+        source: in.prefix.prepared.source,
+        tokens
     })
 
-    const tokens = in.prefix.prepared.lexical.lexed.tokens
     const index = declarations.control.index
     const done = declarations.control.phase == Phase.Done
 

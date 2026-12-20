@@ -38,7 +38,12 @@ export default function (in: Input): Output {
     })
 
     const tag = kind(source.kinds[index])
-    const label = tag == Kind.TaggedUnion ? source.labels[index] : ""
+
+    const label = match tag {
+        Kind.TaggedUnion => source.labels[index],
+        Kind.Object => source.labels[index],
+        _ => ""
+    }
 
     return {
         ...delta,

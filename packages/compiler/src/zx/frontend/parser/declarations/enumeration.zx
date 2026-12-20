@@ -14,6 +14,16 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (in.control.phase == Phase.MemberOpen) {
+        const is_payload = in.control.token.symbol == Symbol.OpenParen ||
+            in.control.token.symbol == Symbol.Colon
+
+        if (is_payload && in.control.c_extern) {
+            return fail({
+                state: in,
+                message: "extern \"c\" enum cannot have payloads"
+            })
+        }
+
         if (in.control.token.symbol == Symbol.OpenParen) {
             const index = in.control.index + 1
 

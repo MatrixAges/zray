@@ -72,13 +72,18 @@ export default function (in: Input): Output {
         }
     }
 
+    const label = match {
+        head.c_extern_label.isNotEmpty => head.c_extern_label,
+        _ => head.declaration.text
+    }
+
     return construct({
         state: in,
         candidate: {
             kind: Kind.Enumeration,
             first: 0,
             second: 0,
-            label: head.declaration.text,
+            label,
             children: [],
             fields: {
                 names: [],

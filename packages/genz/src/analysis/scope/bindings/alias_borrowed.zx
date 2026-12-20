@@ -38,10 +38,7 @@ export default function (in: Input): Output {
     const empty_updates: Alias[] = []
     const empty_restore: Alias[] = []
 
-    const has_any_atomic = source.types.kinds.some(k => k == kind_atomic)
-    const skip_alias = source.matching.isNull && !has_any_atomic
-
-    if (count.isZero || skip_alias) {
+    if (count.isZero) {
         return {
             borrowed: [],
             alias_sources: [],
@@ -51,6 +48,10 @@ export default function (in: Input): Output {
     }
 
     const kinds = source.expressions.kinds
+    const type_kinds = source.types.kinds
+    const type_count = type_kinds.length
+    const symbol_types = source.symbol_types
+    const has_match = source.matching.isNotNull
 
     const candidate = loop({
         index: 0,
@@ -60,14 +61,24 @@ export default function (in: Input): Output {
         next: state => {
             const pos = state.index
             const sym = decodeOptional(symbols[pos])
-            const kind = kinds[values[pos]]
-            const is_ref = kind == ExpressionKind.Reference
-            const is_tup = has_any_atomic && kind == ExpressionKind.TupleField
+            const expr_kind = kinds[values[pos]]
+            const is_ref = expr_kind == ExpressionKind.Reference
+            const is_tup = expr_kind == ExpressionKind.TupleField
+            const is_candidate_kind = is_ref || is_tup
 
-            const hit = is_ref || is_tup
+            if (sym.isNotNull && is_candidate_kind) {
+                const sym_idx: u64 = sym
+                const sym_type: u64 = match {
+                    sym_idx < symbol_types.length => symbol_types[sym_idx],
+                    _ => type_count
+                }
+                const is_atomic =
+                    sym_type < type_count && type_kinds[sym_type] == kind_atomic
+                const match_ref = has_match && is_ref
 
-            if (sym.isNotNull && hit) {
-                state.found = true
+                if (match_ref || is_atomic) {
+                    state.found = true
+                }
             }
 
             state.index += 1

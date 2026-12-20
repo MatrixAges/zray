@@ -80,7 +80,7 @@ pub fn run(self: *Self, comptime entry: type, input: entry.ValueInput) Lower.Err
     return outcome.valid;
 }
 
-fn openTarget(lowering: *Lower, id: ir.FunctionId) Lower.Error!void {
+pub fn openTarget(lowering: *Lower, id: ir.FunctionId) Lower.Error!void {
     const context = @import("../../functions/context.zig");
 
     try lowering.selectFunction(id);
@@ -228,7 +228,7 @@ pub fn lowerPublic(self: *Lower, members: []const @import("../../modules.zig").P
 
     defer frame.deinit();
 
-    const local_functions = if (local and !type_only) self.program.functions.count() else 0;
+    const local_functions = if (local and (!type_only or self.program.c_exports.len != 0)) self.program.functions.count() else 0;
 
     const initial_requests = requests_facade.executeState(self.allocator, std.mem.zeroInit(RequestsRequest, .{
         .op = .FunctionRequestsCreate,
@@ -322,7 +322,13 @@ pub fn lowerPublic(self: *Lower, members: []const @import("../../modules.zig").P
         .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Input, "public_exports"), &pub_exports) else null,
     };
 
-    return frame.execute(entry, input);
+    _ = try frame.run(entry, input);
+
+    if (self.program.c_exports.len != 0) {
+        try @import("../../c_abi_exports.zig").emit(self, &frame);
+    }
+
+    return frame.output.spans.finish(self.allocator);
 }
 
 pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool, thread: bool) Lower.Error!Stored {

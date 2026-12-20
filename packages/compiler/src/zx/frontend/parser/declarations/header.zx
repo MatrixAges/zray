@@ -1,92 +1,177 @@
+import bytes from "std:bytes"
+
 import { Keyword, Kind, Symbol } from "../../lexer"
 import { initial as typeInitial } from "../types"
 import consume from "./consume"
 import fail from "./fail"
 import { Phase } from "./model"
 
+import type { Token } from "../../lexer"
 import type { State } from "./model"
 
-export type Input = State
+export type Input = {
+    state: State,
+    source: u8[],
+    tokens: Token[]
+}
 
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.control.phase == Phase.Kind) {
-        if (
-            in.control.token.word != Keyword.Type && in.control.token.word != Keyword.Enum
-        ) {
-            const index = in.control.opening_index
+    const state = in.state
+
+    if (state.control.phase == Phase.Kind) {
+        const token = state.control.token
+        const is_extern = isWord(in.source, token, "extern")
+
+        if (is_extern) {
+            const index = state.control.index
+
+            if (index + 1 >= in.tokens.length) {
+                return fail({
+                    state,
+                    message: "expected \"c\" calling convention after extern"
+                })
+            }
+
+            const conv = in.tokens[index + 1]
+            const conv_text = in.source.slice(conv.span.start, conv.span.end)
+
+            const is_c =
+                conv.kind == Kind.String && bytes.equals(conv_text, "\"c\"")
+
+            if (!is_c) {
+                return fail({
+                    state: {
+                        ...state,
+                        control.token: copyToken(conv)
+                    },
+                    message: "expected \"c\" calling convention after extern"
+                })
+            }
+
+            if (index + 2 >= in.tokens.length) {
+                return fail({
+                    state: {
+                        ...state,
+                        control.token: copyToken(conv)
+                    },
+                    message: "expected type, enum, fn, or function after extern \"c\""
+                })
+            }
+
+            const after = in.tokens[index + 2]
+
+            const is_type_or_enum =
+                after.word == Keyword.Type || after.word == Keyword.Enum
+
+            if (is_type_or_enum) {
+                return {
+                    ...state,
+                    control.phase: Phase.Name,
+                    control.index: index + 3,
+                    control.last_end: after.span.end,
+                    control.enumeration: after.word == Keyword.Enum,
+                    control.c_extern: true
+                }
+            }
+
+            const is_fn = after.word == Keyword.Function ||
+                isWord(in.source, after, "fn")
+
+            if (is_fn) {
+                return {
+                    ...state,
+                    control.phase: Phase.Done,
+                    control.index: state.control.opening_index
+                }
+            }
+
+            return fail({
+                state: {
+                    ...state,
+                    control.token: copyToken(after)
+                },
+                message: "expected type, enum, fn, or function after extern \"c\""
+            })
+        }
+
+        const is_decl = token.word == Keyword.Type || token.word == Keyword.Enum
+
+        if (!is_decl) {
+            const index = state.control.opening_index
 
             return {
-                ...in,
+                ...state,
                 control.phase: Phase.Done,
                 control.index: index
             }
         }
 
-        const name = in.control.token.word == Keyword.Enum
+        const name = token.word == Keyword.Enum
 
         return consume({
             state: {
-                ...in,
-                control.enumeration: name
+                ...state,
+                control.enumeration: name,
+                control.c_extern: false
             },
             phase: Phase.Name
         })
     }
 
-    if (in.control.phase == Phase.Name) {
-        if (in.control.token.kind != Kind.Identifier) {
+    if (state.control.phase == Phase.Name) {
+        if (state.control.token.kind != Kind.Identifier) {
             return fail({
-                state: in,
+                state,
                 message: "expected an identifier"
             })
         }
 
         const types = {
-            start: in.control.token.span.start,
-            end: in.control.token.span.end
+            start: state.control.token.span.start,
+            end: state.control.token.span.end
         }
 
         return consume({
             state: {
-                ...in,
+                ...state,
                 control.name: types
             },
             phase: Phase.Open
         })
     }
 
-    if (in.control.enumeration) {
-        if (in.control.token.symbol != Symbol.OpenBrace) {
+    if (state.control.enumeration) {
+        if (state.control.token.symbol != Symbol.OpenBrace) {
             return fail({
-                state: in,
+                state,
                 message: "expected {"
             })
         }
 
         return consume({
-            state: in,
+            state,
             phase: Phase.Member
         })
     }
 
-    if (in.control.token.symbol != Symbol.Assign) {
+    if (state.control.token.symbol != Symbol.Assign) {
         return fail({
-            state: in,
+            state,
             message: "expected ="
         })
     }
 
-    const index = in.control.index + 1
+    const index = state.control.index + 1
 
     const initial = typeInitial({
         start: index,
-        depth: in.control.depth
+        depth: state.control.depth
     })
 
     const return_input = {
-        tree: in.types.tree,
+        tree: state.types.tree,
         frames: initial.frames,
         control: {
             ...initial.control,
@@ -96,9 +181,28 @@ export default function (in: Input): Output {
 
     return consume({
         state: {
-            ...in,
+            ...state,
             types: return_input
         },
         phase: Phase.Value
     })
+}
+
+function isWord(source: u8[], token: Token, word: string): bool {
+    return token.kind == Kind.Identifier &&
+        bytes.equals(source.slice(token.span.start, token.span.end), word)
+}
+
+function copyToken(token: Token): Token {
+    return {
+        kind: token.kind,
+        word: token.word,
+        symbol: token.symbol,
+        span: {
+            start: token.span.start,
+            end: token.span.end
+        },
+        line_break: token.line_break,
+        dollar: token.dollar
+    }
 }

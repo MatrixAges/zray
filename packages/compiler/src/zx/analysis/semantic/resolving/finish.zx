@@ -1,7 +1,15 @@
+import strings from "std:string"
+import {
+    c_abi_label_prefix,
+    scalar_bool,
+    scalar_f64
+} from "core/type_table/const"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import construct from "./construct"
 import current from "./current"
+import fail from "./fail"
 import { Operation } from "./model"
 import shellCommit from "./shell_commit"
 
@@ -19,12 +27,63 @@ export default function (in: Input): Output {
     const names = in.scratch.names.slice(head.fields, in.scratch.names.length)
 
     const object = head.operation == Operation.Object
+    const c_extern = object && head.c_extern_label.isNotEmpty
+
+    if (c_extern) {
+        const tables = {
+            base: in.context.base,
+            delta: in.delta
+        }
+
+        const invalid_field = loop({
+            index: 0,
+            bad: false
+        }, {
+            while: s => !s.bad && s.index < types.length,
+            next: s => {
+                const tid = types[s.index]
+                const info = row({
+                    tables,
+                    id: tid
+                })
+
+                const ok = match info.kind {
+                    Kind.Scalar => tid >= scalar_bool && tid <= scalar_f64,
+                    Kind.NativeReference => true,
+                    Kind.Object => strings.startsWith(info.label, c_abi_label_prefix),
+                    Kind.Enumeration =>
+                        strings.startsWith(info.label, c_abi_label_prefix),
+                    _ => false
+                }
+
+                s.bad = !ok
+                s.index += 1
+            },
+            return: s => s.bad
+        })
+
+        if (invalid_field) {
+            return fail({
+                state: {
+                    ...in,
+                    scratch: {
+                        types: in.scratch.types.slice(0, head.children),
+                        names: in.scratch.names.slice(0, head.fields)
+                    },
+                    frames: in.frames.pop().value
+                },
+                code: "type_mismatch",
+                message: "extern \"c\" struct field has non-C-ABI type",
+                name: head.declaration
+            })
+        }
+    }
 
     const candidate: Candidate = {
         kind: object ? Kind.Object : Kind.Tuple,
         first: 0,
         second: 0,
-        label: "",
+        label: object ? head.c_extern_label : "",
         children: match {
             object => [],
             _ => types

@@ -338,7 +338,7 @@ fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: st
     else
         try Analysis.analyze(temporary, workspace, program, &.{}, basis, null);
 
-    return initializeAnalyzed(temporary, workspace, program, facts, null, !program.type_only);
+    return initializeAnalyzed(temporary, workspace, program, facts, null, !program.type_only or program.c_exports.len != 0);
 }
 
 const TypeScratch = @import("types.zig").TypeScratch;

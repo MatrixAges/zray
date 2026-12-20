@@ -66,10 +66,14 @@ export default function (in: Input): Output {
         return source.label == target.label && source.first == target.first
     }
 
-    const nominal_enum =
-        source.kind == Kind.Enumeration || source.kind == Kind.TaggedUnion
+    const labeled = match source.kind {
+        Kind.Enumeration => true,
+        Kind.TaggedUnion => true,
+        Kind.Object => true,
+        _ => false
+    }
 
-    if (nominal_enum && source.label != target.label) {
+    if (labeled && source.label != target.label) {
         return false
     }
 

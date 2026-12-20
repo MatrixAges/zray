@@ -52,6 +52,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: match kind {
                     ExpressionsKind.UnionType => Token.UnionOpen,
+                    ExpressionsKind.ExternStructType => Token.ExternStructOpen,
                     _ => Token.StructOpen
                 }
             },
@@ -65,6 +66,7 @@ export default function (in: Input): Output {
     const field_first = match kind {
         ExpressionsKind.Object => tree.object_fields_start[row],
         ExpressionsKind.StructType => tree.struct_type_start[row],
+        ExpressionsKind.ExternStructType => tree.extern_struct_type_start[row],
         ExpressionsKind.UnionType => tree.union_type_start[row],
         ExpressionsKind.ContainerType => tree.container_type_fields_start[row],
         _ => 0,
@@ -73,6 +75,7 @@ export default function (in: Input): Output {
     const field_count = match kind {
         ExpressionsKind.Object => tree.object_fields_len[row],
         ExpressionsKind.StructType => tree.struct_type_len[row],
+        ExpressionsKind.ExternStructType => tree.extern_struct_type_len[row],
         ExpressionsKind.UnionType => tree.union_type_len[row],
         ExpressionsKind.ContainerType => tree.container_type_fields_len[row],
         _ => 0,

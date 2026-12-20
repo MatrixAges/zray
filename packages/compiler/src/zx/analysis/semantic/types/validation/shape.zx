@@ -1,4 +1,5 @@
-import { kind_page_region } from "core/type_table/const"
+import strings from "std:string"
+import { c_abi_label_prefix, kind_page_region } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -84,13 +85,20 @@ export default function (in: Input): Output {
             const count: u64 = current.table.second[current.index]
             const type_kind = kind(code)
 
-            const unnamed = type_kind != Kind.Enumeration &&
-                type_kind != Kind.NativeReference &&
-                type_kind != Kind.TaggedUnion
+            const lbl = current.table.labels[current.index]
+            const c_obj = type_kind == Kind.Object &&
+                strings.startsWith(lbl, c_abi_label_prefix)
+
+            const unnamed = match type_kind {
+                Kind.Enumeration => false,
+                Kind.NativeReference => false,
+                Kind.TaggedUnion => false,
+                _ => !c_obj
+            }
 
             const condition_2 = match {
                 code > kind_page_region => true,
-                unnamed => current.table.labels[current.index].isNotEmpty,
+                unnamed => lbl.isNotEmpty,
                 _ => false
             }
 

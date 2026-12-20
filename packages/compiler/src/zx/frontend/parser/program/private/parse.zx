@@ -1,4 +1,6 @@
-import { Keyword, Symbol } from "@/zx/frontend/lexer"
+import bytes from "std:bytes"
+
+import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
 
 import parseOne from "./parse_one"
 import tokenAt from "./token"
@@ -61,13 +63,25 @@ export default function (in: Input): Output {
                 cur.state = parseOne({
                     prepared: in.prepared,
                     state: cur.state,
-                    before_default: in.before_default
+                    before_default: in.before_default,
+                    fn_index: cur.state.index,
+                    c_extern: false,
+                    export_start: tok.span.start
                 })
             } else if (tok.word == Keyword.Export) {
                 const next = tokenAt({
                     prepared: in.prepared,
                     index: cur.state.index + 1
                 })
+
+                const is_extern = next.kind == Kind.Identifier &&
+                    bytes.equals(
+                        in.prepared.source.slice(
+                            next.span.start,
+                            next.span.end
+                        ),
+                        "extern"
+                    )
 
                 if (next.word == Keyword.Function) {
                     cur.state = {
@@ -78,6 +92,72 @@ export default function (in: Input): Output {
                             end: next.span.end,
                             message:
                                 "private functions must not be exported; remove export"
+                        }
+                    }
+                } else if (is_extern) {
+                    const conv = tokenAt({
+                        prepared: in.prepared,
+                        index: cur.state.index + 2
+                    })
+
+                    const is_c = conv.kind == Kind.String &&
+                        bytes.equals(
+                            in.prepared.source.slice(
+                                conv.span.start,
+                                conv.span.end
+                            ),
+                            "\"c\""
+                        )
+
+                    if (!is_c) {
+                        cur.state = {
+                            ...cur.state,
+                            diagnostic: {
+                                code: "syntax",
+                                start: conv.span.start,
+                                end: conv.span.end,
+                                message:
+                                    "expected \"c\" calling convention after extern"
+                            }
+                        }
+                    } else {
+                        const fn_tok = tokenAt({
+                            prepared: in.prepared,
+                            index: cur.state.index + 3
+                        })
+
+                        const is_fn_word = fn_tok.kind == Kind.Identifier &&
+                            bytes.equals(
+                                in.prepared.source.slice(
+                                    fn_tok.span.start,
+                                    fn_tok.span.end
+                                ),
+                                "fn"
+                            )
+
+                        const is_fn =
+                            fn_tok.word == Keyword.Function || is_fn_word
+
+                        if (!is_fn) {
+                            cur.state = {
+                                ...cur.state,
+                                diagnostic: {
+                                    code: "syntax",
+                                    start: fn_tok.span.start,
+                                    end: fn_tok.span.end,
+                                    message:
+                                        "expected fn or function after extern \"c\""
+                                }
+                            }
+                        } else {
+                            cur.state = parseOne({
+                                prepared: in.prepared,
+                                state: cur.state,
+                                before_default: in.before_default,
+                                fn_index: cur.state.index + 3,
+                                c_extern: true,
+                                export_start: tok.span.start
+                            })
                         }
                     }
                 } else {

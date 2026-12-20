@@ -19,6 +19,19 @@ export default function (in: Input): Output {
     const header = frame(tag(target).bytes)
 
     if (target == Kind.Object) {
+        const label = in.types.labels[in.index]
+
+        if (label.isNotEmpty) {
+            return bytes.join(
+                "",
+                [
+                    header,
+                    frame(label.bytes),
+                    fields(in)
+                ]
+            )
+        }
+
         return bytes.join(
             "",
             [

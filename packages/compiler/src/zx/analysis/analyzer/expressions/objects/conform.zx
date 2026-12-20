@@ -45,8 +45,10 @@ export default function (in: Input): Output {
     const table = target.delta ? tables.delta : tables.base
     const count: u64 = target.second
 
-    const use_sorted_lookup = in.entries.names.length >= indexed_field_minimum &&
+    const enough_fields = in.entries.names.length >= indexed_field_minimum &&
         count >= indexed_field_minimum
+
+    const use_sorted_lookup = target.label.isEmpty && enough_fields
 
     const indices: u32[] = match {
         use_sorted_lookup => order(in.entries.names),

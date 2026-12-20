@@ -1,0 +1,67 @@
+import strings from "std:string"
+import {
+    c_abi_label_prefix,
+    scalar_bool,
+    scalar_f64,
+    scalar_string,
+    scalar_void
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Tables } from "core/type_table/model"
+
+export type Input = {
+    tables: Tables,
+    type_id: u32,
+    is_return: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const info = row({
+        tables: in.tables,
+        id: in.type_id
+    })
+
+    if (info.kind == Kind.Scalar) {
+        if (in.type_id == scalar_void) {
+            return in.is_return ? "" : "extern \"c\" parameter cannot have type void"
+        }
+
+        if (in.type_id == scalar_string) {
+            return "extern \"c\" boundary does not allow managed string"
+        }
+
+        const ok = in.type_id >= scalar_bool && in.type_id <= scalar_f64
+
+        return ok ? "" : "extern \"c\" boundary has unsupported scalar type"
+    }
+
+    if (info.kind == Kind.List) {
+        return "extern \"c\" boundary does not allow managed slice/list"
+    }
+
+    if (info.kind == Kind.Optional) {
+        return "extern \"c\" boundary does not allow optional type"
+    }
+
+    if (info.kind == Kind.Object || info.kind == Kind.Enumeration) {
+        if (strings.startsWith(info.label, c_abi_label_prefix)) {
+            return ""
+        }
+
+        return "extern \"c\" boundary requires extern \"c\" struct or enum layout"
+    }
+
+    if (info.kind == Kind.NativeReference) {
+        if (in.is_return && info.first != 1) {
+            return "extern \"c\" function cannot return borrowed ref handle"
+        }
+
+        return ""
+    }
+
+    return "extern \"c\" boundary does not allow non-C-ABI type"
+}

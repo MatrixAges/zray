@@ -25,7 +25,9 @@ export default function (in: Input): Output {
 
         const declarations = declarationStep({
             state: in.declarations,
-            token: token
+            token: token,
+            source: in.source,
+            tokens: in.lexed.tokens
         })
 
         const failed = declarations.control.diagnostic.message.isNotEmpty ||

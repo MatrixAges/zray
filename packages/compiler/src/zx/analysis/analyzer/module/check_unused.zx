@@ -17,9 +17,11 @@ export default function (in: Input): Output {
 
     const privates = analysis.privates
 
+    const skip_for_type_only = analysis.type_only && analysis.c_exports.isEmpty
+
     const skip =
         analysis.state.diagnostic.message.isNotEmpty ||
-        analysis.type_only ||
+        skip_for_type_only ||
         privates.isNull
 
     if (skip) {
@@ -47,11 +49,18 @@ export default function (in: Input): Output {
         return: cur => cur.items
     })
 
-    const root_calls = calls(analysis.state.local.expressions.pick(
-        "kinds",
-        "lhs",
-        "extra"
-    ))
+    const empty_u32s: u32[] = []
+
+    const root_calls = match {
+        analysis.type_only => empty_u32s,
+        _ => calls(
+            analysis.state.local.expressions.pick(
+                "kinds",
+                "lhs",
+                "extra"
+            )
+        )
+    }
 
     const empty_u64s: u64[] = []
 
@@ -78,12 +87,35 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
+    const seeded_c = loop({
+        pos: 0,
+        visited: seeded.visited,
+        work: seeded.work
+    }, {
+        while: cur => cur.pos < analysis.c_exports.length,
+        next: cur => {
+            const target: u64 = analysis.c_exports[cur.pos].function_id
+
+            if (target >= base_count && target < base_count + count) {
+                const rel = target - base_count
+
+                if (!cur.visited[rel]) {
+                    cur.visited[rel] = true
+                    cur.work = cur.work.push(rel).value
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur
+    })
+
     const cursor_prefix = strings.join("", [module.file_name, "#$cursor_"])
 
     const seeded_cursors = loop({
         idx: 0,
-        visited: seeded.visited,
-        work: seeded.work
+        visited: seeded_c.visited,
+        work: seeded_c.work
     }, {
         while: cur => cur.idx < count,
         next: cur => {

@@ -8,6 +8,7 @@ import { cursorArgs } from "@/zx/frontend/parser/types"
 
 import { contains as containsCapability, isHookName } from "../../capability"
 import { annotation, construct } from "../../types"
+import cAbiType from "./c_abi_type"
 import resolveParams from "./resolve_params"
 
 import type { ModuleInput } from "../../context"
@@ -192,6 +193,10 @@ export default function (in: Input): Output {
                             state: Prepared,
                             id: u32
                         } = match {
+                            param_res.type_ids.isEmpty && pf.c_extern => {
+                                state: cur.state,
+                                id: scalar_void
+                            },
                             param_res.type_ids.isSingle => {
                                 state: cur.state,
                                 id: param_res.type_ids[0]
@@ -267,7 +272,55 @@ export default function (in: Input): Output {
                                 - or bad_out_cap
                             )
 
-                            if (cap_bad) {
+                            const c_gen_bad = pf.c_extern && (cursor || pf.generator)
+
+                            const c_param_err = match {
+                                !pf.c_extern || c_gen_bad => "",
+                                _ => loop({
+                                    pos: 0,
+                                    err: ""
+                                }, {
+                                    while: s =>
+                                        s.err.isEmpty &&
+                                        s.pos < param_res.type_ids.length,
+                                    next: s => {
+                                        s.err = cAbiType({
+                                            tables,
+                                            type_id: param_res.type_ids[s.pos],
+                                            is_return: false
+                                        })
+                                        s.pos += 1
+                                    },
+                                    return: s => s.err
+                                })
+                            }
+
+                            const c_ret_err = match {
+                                !pf.c_extern || c_gen_bad => "",
+                                c_param_err.isNotEmpty => c_param_err,
+                                _ => cAbiType({
+                                    tables,
+                                    type_id: ret.id,
+                                    is_return: true
+                                })
+                            }
+
+                            if (c_gen_bad) {
+                                cur.state.diagnostic = {
+                                    code: "contract",
+                                    message:
+                                        "extern \"c\" functions cannot be generators",
+                                    start: pf.name.start,
+                                    end: pf.name.end
+                                }
+                            } else if (c_ret_err.isNotEmpty) {
+                                cur.state.diagnostic = {
+                                    code: "type_mismatch",
+                                    message: c_ret_err,
+                                    start: pf.name.start,
+                                    end: pf.name.end
+                                }
+                            } else if (cap_bad) {
                                 const cap_err = match {
                                     invalid_container =>
                                         {
@@ -303,6 +356,7 @@ export default function (in: Input): Output {
                                     output_type: ret.id,
                                     body: pf.body,
                                     generator: !cursor && pf.generator,
+                                    c_extern: pf.c_extern,
                                     cursor,
                                     cursor_arity: integers.narrowByte(count),
                                     cursor_return_type: returned.id,

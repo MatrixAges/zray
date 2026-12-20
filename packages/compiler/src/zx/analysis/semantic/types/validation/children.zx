@@ -50,14 +50,34 @@ export default function (in: Input): Output {
             if (current.valid && current.object) {
                 const name = current.table.field_names[position]
                 const named_child = child.isNotZero && name.isNotEmpty
+                const is_c_layout = current.table.labels[current.owner].isNotEmpty
 
-                current.valid = match {
-                    !named_child => false,
-                    current.index.isZero => true,
-                    _ => ascending({
-                        left: current.table.field_names[position - 1],
-                        right: name
+                if (!named_child) {
+                    current.valid = false
+                } else if (is_c_layout) {
+                    current.valid = loop({
+                        names: current.table.field_names,
+                        first: current.first,
+                        limit: current.index,
+                        index: 0,
+                        unique: true,
+                        name
+                    }, {
+                        while: s => s.unique && s.index < s.limit,
+                        next: s => {
+                            s.unique = s.names[s.first + s.index] != s.name
+                            s.index += 1
+                        },
+                        return: s => s.unique
                     })
+                } else {
+                    current.valid = match {
+                        current.index.isZero => true,
+                        _ => ascending({
+                            left: current.table.field_names[position - 1],
+                            right: name
+                        })
+                    }
                 }
             } else if (current.valid && current.tagged_union) {
                 const name = current.table.field_names[position]

@@ -49,9 +49,14 @@ export default function (in: Input): Output {
         return in.left.label == in.right.label && in.left.first == in.right.first
     }
 
-    const nominal_enum = kind == Kind.Enumeration || kind == Kind.TaggedUnion
+    const labeled = match kind {
+        Kind.Enumeration => true,
+        Kind.TaggedUnion => true,
+        Kind.Object => true,
+        _ => false
+    }
 
-    if (nominal_enum && in.left.label != in.right.label) {
+    if (labeled && in.left.label != in.right.label) {
         return false
     }
 

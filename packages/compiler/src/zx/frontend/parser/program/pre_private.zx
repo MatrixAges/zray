@@ -1,4 +1,6 @@
-import { Keyword } from "../../lexer"
+import bytes from "std:bytes"
+
+import { Keyword, Kind } from "../../lexer"
 import { emptyTree as emptyBlockTree } from "../body/state"
 import { emptyTree as emptyExprTree } from "../expressions/state"
 import { parse, token as tokenAt } from "./private"
@@ -44,9 +46,17 @@ export default function (in: Input): Output {
         index: idx + 1
     })
 
+    const is_extern = next.kind == Kind.Identifier &&
+        bytes.equals(
+            in.prefix.prepared.source.slice(next.span.start, next.span.end),
+            "extern"
+        )
+
+    const export_starts = next.word == Keyword.Function || is_extern
+
     const starts_private = match tok.word {
         Keyword.Function => true,
-        Keyword.Export => next.word == Keyword.Function,
+        Keyword.Export => export_starts,
         Keyword.Async => next.word == Keyword.Function,
         _ => false
     }

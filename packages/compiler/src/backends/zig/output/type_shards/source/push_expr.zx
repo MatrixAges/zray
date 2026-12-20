@@ -126,6 +126,15 @@ export default function (in: Input): Output {
                 exprs: work.exprs
             })
         },
+        ExpressionsKind.ExternStructType => {
+            ...work,
+            exprs: pushFields({
+                ast,
+                start: exprs.extern_struct_type_start[slot],
+                len: exprs.extern_struct_type_len[slot],
+                exprs: work.exprs
+            })
+        },
         ExpressionsKind.UnionType => {
             ...work,
             exprs: pushFields({

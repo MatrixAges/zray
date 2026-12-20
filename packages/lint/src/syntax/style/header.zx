@@ -116,7 +116,13 @@ function privateFunctionIssue(
     header: Header,
     fn_item: PrivateFunction
 ): Issue? {
-    if (fn_item.before_default) {
+    const must_follow = (
+        - fn_item.before_default
+        - and !fn_item.c_extern
+        - and header.function_name.isNotNull
+    )
+
+    if (must_follow) {
         return {
             span: fn_item.span,
             naming: false,
@@ -125,14 +131,16 @@ function privateFunctionIssue(
         }
     }
 
-    const name_issue = binding({
-        source,
-        span: fn_item.name,
-        kind: NameKind.Callable
-    })
+    if (!fn_item.c_extern) {
+        const name_issue = binding({
+            source,
+            span: fn_item.name,
+            kind: NameKind.Callable
+        })
 
-    if (name_issue.isNotNull) {
-        return name_issue
+        if (name_issue.isNotNull) {
+            return name_issue
+        }
     }
 
     const params = header.private_parameters.slice(

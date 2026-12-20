@@ -377,6 +377,26 @@ pub fn build(b: *std.Build) void {
     fs2b_step.dependOn(&b.addRunArtifact(fs2b_test).step);
     test_step.dependOn(fs2b_step);
 
+    const fs2c_step = b.step("test-fs2c", "Run FS-2c C-ABI export declaration tests");
+
+    const fs2c_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/fs2c_cabi_export_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const fs2c_test = b.addTest(.{
+        .name = "fs2c-tests",
+        .root_module = fs2c_mod,
+    });
+
+    fs2c_step.dependOn(&b.addRunArtifact(fs2c_test).step);
+    test_step.dependOn(fs2c_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

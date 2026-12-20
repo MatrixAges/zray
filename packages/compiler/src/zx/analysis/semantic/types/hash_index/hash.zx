@@ -57,6 +57,9 @@ export default function (in: Input): Output {
 
     const first: u64 = in.first
 
+    const named_object = kind == Kind.Object && in.label.isNotEmpty
+    const root_hash = named_object ? bytes.hashSeeded(seed, in.label.bytes) : seed
+
     const result = match {
         page_region => seed,
         direct => mix([
@@ -73,7 +76,7 @@ export default function (in: Input): Output {
         _ => loop({
             index: 0,
             hash: mix([
-                seed,
+                root_hash,
                 in.count
             ])
         }, {

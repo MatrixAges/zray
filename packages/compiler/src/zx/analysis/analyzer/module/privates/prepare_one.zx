@@ -42,15 +42,20 @@ export default function (in: Input): Output {
         allow_store: false
     })
 
+    const no_params = sig.params.isEmpty
     const single = sig.params.isSingle
-    const first_param = sig.params[0]
+    const direct_in = single || no_params
+
+    const bound_name = single ? sig.params[0].name : "in"
+    const bound_start = single ? sig.params[0].span.start : sig.name_span.start
+    const bound_end = single ? sig.params[0].span.end : sig.name_span.end
 
     const bound_sym0 = bind({
         local: base_local,
         name: {
-            text: single ? first_param.name : "in",
-            start: single ? first_param.span.start : sig.name_span.start,
-            end: single ? first_param.span.end : sig.name_span.end
+            text: bound_name,
+            start: bound_start,
+            end: bound_end
         },
         type_id: sig.input_type,
         scope_start: 0
@@ -93,7 +98,7 @@ export default function (in: Input): Output {
         block: sig.body
     })
 
-    if (single || prepared_state.diagnostic.message.isNotEmpty) {
+    if (direct_in || prepared_state.diagnostic.message.isNotEmpty) {
         return {
             loop_state: in,
             body: initial_body

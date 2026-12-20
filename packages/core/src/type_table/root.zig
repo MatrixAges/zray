@@ -3,6 +3,8 @@ const Layouts = @import("../ir.zig").Layouts;
 const model = @import("root.zig").Rows;
 const Self = @This();
 
+pub const c_abi_label_prefix = "extern:c:";
+
 kinds: []const u8 = &.{},
 first: []const u32 = &.{},
 second: []const u32 = &.{},
@@ -110,8 +112,9 @@ pub fn validStructure(table: Self) bool {
 
     for (table.kinds, table.first, table.second, table.labels) |code, first, second, label| {
         const kind = std.enums.fromInt(model.Kind, code) orelse return false;
+        const has_c_abi_label = kind == .object and std.mem.startsWith(u8, label, c_abi_label_prefix);
 
-        if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and label.len != 0) return false;
+        if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and !has_c_abi_label and label.len != 0) return false;
 
         switch (kind) {
             .object, .tagged_union => {

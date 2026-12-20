@@ -9,6 +9,14 @@ import type { Plan } from "../semantic/merging/publication"
 import type { Diagnostic } from "../semantic/resolving"
 import type { Update } from "../semantic/types/hash_index"
 
+export type CExportRow = {
+    symbol_name: string,
+    function_id: u32,
+    param_names: string[],
+    param_types: u32[],
+    return_type: u32
+}
+
 export type ModuleOutput = {
     type_delta: Table
     nominal_delta: Bindings
@@ -17,6 +25,7 @@ export type ModuleOutput = {
     contracts: Contracts
     export_names: string[]
     export_types: u32[]
+    c_exports: CExportRow[]
     constant_scope?: Values
     constant_first: u64
     input_type: u32

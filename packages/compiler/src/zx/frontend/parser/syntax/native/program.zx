@@ -23,7 +23,8 @@ export type Declaration = {
     span: Span,
     enumeration?: Name[],
     tagged_union?: Variant[],
-    value: u64
+    value: u64,
+    c_extern: bool
 }
 
 export type Constant = {
@@ -56,7 +57,8 @@ export type PrivateFunction = {
     return_type: u64,
     body: u64,
     generator: bool,
-    before_default: bool
+    before_default: bool,
+    c_extern: bool
 }
 
 export type Output = Program.Pick(
@@ -120,7 +122,8 @@ export default function (in: Input): Output {
             span: row.span,
             enumeration: has_payload ? null : member_names,
             tagged_union: variants,
-            value: row.value
+            value: row.value,
+            c_extern: row.c_extern
         }
     }).value
 
@@ -186,7 +189,8 @@ export default function (in: Input): Output {
             return_type: row.return_type,
             body: row.body,
             generator: row.generator,
-            before_default: row.before_default
+            before_default: row.before_default,
+            c_extern: row.c_extern
         }
     }).value
 

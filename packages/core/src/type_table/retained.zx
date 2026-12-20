@@ -1,7 +1,9 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { max_u32 } from "../const"
 import {
+    c_abi_label_prefix,
     kind_aligned_slice,
     kind_atomic,
     kind_enumeration,
@@ -72,11 +74,16 @@ export default function (in: Input): Output {
             const end = first + length
 
             if (in.validate) {
+                const label = in.table.labels[index]
+
                 const nominal = code == kind_enumeration ||
                     code == kind_native_reference ||
                     code == kind_tagged_union
 
-                state.valid = nominal || in.table.labels[index].isEmpty
+                const c_abi_object = code == kind_object &&
+                    bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
+
+                state.valid = nominal || c_abi_object || label.isEmpty
 
                 state.valid = state.valid && match code {
                     kind_object =>

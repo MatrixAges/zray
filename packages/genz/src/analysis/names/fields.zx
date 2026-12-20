@@ -13,6 +13,7 @@ import {
     type_name_string
 } from "core/const"
 import { isStructuralUnion } from "core/type_table"
+import { c_abi_label_prefix } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -147,10 +148,15 @@ export default function (in: Input): Output {
         }
     }
 
+    const label = types.labels[in.index]
+
+    const is_c_object = tag == Kind.Object &&
+        bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
+
     const is_nominal = match tag {
         Kind.Enumeration => true,
         Kind.NativeReference => true,
-        Kind.TaggedUnion => !isStructuralUnion(types.labels[in.index]),
+        Kind.TaggedUnion => !isStructuralUnion(label),
         _ => false
     }
 
@@ -162,7 +168,10 @@ export default function (in: Input): Output {
             fields
         }),
         tag == Kind.TaggedUnion => fields.push(
-            types.labels[in.index].bytes
+            label.bytes
+        ).value,
+        is_c_object => fields.push(
+            label.bytes
         ).value,
         _ => fields
     }
