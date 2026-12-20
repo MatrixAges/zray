@@ -1,7 +1,7 @@
 import header from "core/expression_table/header"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import eligibleInput from "../../state/borrowing/eligible_input"
+import eligibleNonAtomic from "../../state/borrowing/eligible_non_atomic"
 import { needed } from "../../state/ownership"
 import hasAtomic from "../../types/has_atomic"
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         has_atomic_input ||
         (
             !external &&
-                eligibleInput({
+                eligibleNonAtomic({
                     types: in.types,
                     id: input
                 })
