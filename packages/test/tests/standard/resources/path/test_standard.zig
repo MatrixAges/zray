@@ -1,13 +1,16 @@
 const shared = @import("real_standard");
-
+const test_standard = @This();
 pub var force_windows: bool = false;
 
 pub const os = struct {
     pub const arch = shared.os.arch;
     pub const endianness = shared.os.endianness;
-    pub const cpuFeatures = shared.os.cpuFeatures;
+    pub const cpuFeatureBits = shared.os.cpuFeatureBits;
+    pub const SimdTier = shared.os.SimdTier;
+    pub const simdTierValue = shared.os.simdTierValue;
     pub const simdTier = shared.os.simdTier;
-    pub const simdTierName = shared.os.simdTierName;
+    pub const probeCallCount = shared.os.probeCallCount;
+    pub const Dispatcher = shared.os.Dispatcher;
 
     pub fn platform() []const u8 {
         return if (force_windows) "win32" else "darwin";
@@ -15,14 +18,16 @@ pub const os = struct {
 };
 
 pub const simd = shared.simd;
-pub const crypto = shared.crypto;
-pub const fs = shared.fs;
-pub const child_process = shared.child_process;
-pub const process = shared.process;
-pub const http = shared.http;
-pub const time = shared.time;
-pub const random = shared.random;
-pub const log = shared.log;
+
+pub const sys = struct {
+    pub const io = shared.sys.io;
+    pub const http = shared.sys.http;
+    pub const crypto = shared.sys.crypto;
+    pub const process = shared.sys.process;
+    pub const context = shared.sys.context;
+    pub const os = test_standard.os;
+};
+
 pub const request_context = shared.request_context;
 pub const gateway = shared.gateway;
 pub const Sha256 = shared.Sha256;

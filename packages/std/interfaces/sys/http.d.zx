@@ -1,3 +1,35 @@
+export enum Method {
+    Get,
+    Head,
+    Post,
+    Put,
+    Patch,
+    Delete,
+    Options
+}
+
+export type Header = {
+    name: string,
+    value: u8[]
+}
+
+export type RequestOptions = {
+    url: string,
+    method: Method,
+    headers: Header[],
+    body?: u8[],
+    max_body_bytes: u64,
+    max_header_bytes: u64,
+    timeout_ms?: u64,
+    discard_redirect_body?: bool
+}
+
+export type Response = {
+    status: u16,
+    headers: Header[],
+    body: u8[]
+}
+
 export declare capability SysHttp {
     fetch(allocator, io, in: {
         method: string,
@@ -23,5 +55,23 @@ export declare capability SysHttp {
         Canceled, ConnectionRefused, ConnectionResetByPeer, ConnectionTimedOut,
         HttpHeadersOversize, InvalidHttpHeader, InvalidUrl, NetworkUnreachable,
         OutOfMemory, Timeout, TlsFailure, Unexpected
+    } concurrent,
+    request(allocator, io, in: RequestOptions): Response throws {
+        AccessDenied, AddressFamilyUnsupported, AddressInUse, AddressUnavailable, Canceled,
+        CertificateBundleLoadFailure, ConnectionPending, ConnectionRefused,
+        ConnectionResetByPeer, DetectingNetworkConfigurationFailed, HostUnreachable,
+        HttpChunkInvalid, HttpChunkTruncated, HttpConnectionClosing,
+        HttpContentEncodingUnsupported, HttpHeadersInvalid, HttpHeadersOversize,
+        HttpHeadersTooLarge, HttpRequestTruncated, HttpUpgradeUnsupported,
+        InvalidDnsAAAARecord, InvalidDnsARecord, InvalidDnsCnameRecord, InvalidFormat,
+        InvalidHeaderLimit, InvalidHostName, InvalidHttpHeader, InvalidPort, InvalidUrl,
+        InvalidUtf8, ManagedHttpHeader, NameServerFailure, NetworkDown, NetworkUnreachable,
+        NoAddressReturned, OptionUnsupported, OutOfMemory, ProcessFdQuotaExceeded,
+        ProtocolUnsupportedByAddressFamily, ProtocolUnsupportedBySystem, ReadFailed,
+        RedirectRequiresResend, ResolvConfParseFailed, SocketModeUnsupported, StreamTooLong,
+        SystemFdQuotaExceeded, SystemResources, Timeout, TlsDisabled, TlsInitializationFailed,
+        TooManyHttpRedirects, Unexpected, UnexpectedCharacter, UnknownHostName,
+        UnsupportedRequestBody, UnsupportedUriScheme, UriMissingHost, UrlCredentialsUnsupported,
+        WouldBlock, WriteFailed
     } concurrent
 }

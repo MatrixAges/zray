@@ -156,7 +156,7 @@ export default function (in: Input): Output {
     }
 
     const tagged = {
-        target_index: target.target_index,
+        fn_id: target.fn_id,
         tagged_file: `${existing}#${tag}`
     }
 
@@ -202,7 +202,7 @@ function findEffectiveFile(updates: FileTagUpdate[], target: TargetRow): string 
         next: s => {
             const pos = s.i - 1
 
-            if (updates[pos].target_index == target.target_index) {
+            if (updates[pos].fn_id == target.fn_id) {
                 s.file = updates[pos].tagged_file
                 s.found = true
             }

@@ -100,12 +100,12 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
             store.reused += 1;
         } else {
             store.analyzed += 1;
-            analysis_res = try analyzeParsed(project, frame, unit.path, is_entry);
+            analysis_res = try analyzeParsed(project, frame, unit, is_entry);
             program = analysis_res.program;
             gen_constants = analysis_res.generator_constants;
         }
     } else {
-        analysis_res = try analyzeParsed(project, frame, unit.path, is_entry);
+        analysis_res = try analyzeParsed(project, frame, unit, is_entry);
         program = analysis_res.program;
         gen_constants = analysis_res.generator_constants;
     }
@@ -249,22 +249,22 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     }
 }
 
-fn analyzeParsed(project: *Project, frame: *LoadFrame, path: []const u8, is_entry: bool) zx.Error!@import("../../../analysis/analyze.zig").BodyAnalysis {
+fn analyzeParsed(project: *Project, frame: *LoadFrame, unit: *const project_api.Unit, is_entry: bool) zx.Error!@import("../../../analysis/analyze.zig").BodyAnalysis {
     const has_gens = frame.generator_imports.items.len != 0;
 
     var analyzer: @import("../../../analysis/analyzer/host/root.zig").Context = .{
         .allocator = project.allocator, .scratch_allocator = project.scratch(), .reporter = project.reporter, .mode = .project,
         .base_types = project.types.view(), .base_index = &project.type_index, .base_origins = project.nominal_origins.items.view(),
         .native_modules = project.native_modules.view(), .types = &project.types, .aliases = frame.aliases.items, .origins = &project.nominal_origins,
-        .origin = .{ .source = path }, .function_imports = frame.imports.items, .constant_imports = frame.constant_imports.items,
+        .origin = .{ .source = unit.nominalOrigin() }, .function_imports = frame.imports.items, .constant_imports = frame.constant_imports.items,
         .functions = project.functions.view(), .store_bindings = if (is_entry) project.options.context.stores else &.{},
         .store_type_count = project.options.context.types.count(),
         .generator_modules = if (has_gens) project.generator_modules.items else &.{}, .generator_imports = frame.generator_imports.items,
     };
 
     return switch (frame.parsed.result.*) {
-        .native => |result| @import("../../../analysis/analyze.zig").analyzeBodyResult(result.value.parsed, &analyzer, path),
-        .indexed => |*result| @import("../../../analysis/analyze.zig").analyzeBodyResult(result, &analyzer, path),
+        .native => |result| @import("../../../analysis/analyze.zig").analyzeBodyResult(result.value.parsed, &analyzer, unit.path),
+        .indexed => |*result| @import("../../../analysis/analyze.zig").analyzeBodyResult(result, &analyzer, unit.path),
     };
 }
 

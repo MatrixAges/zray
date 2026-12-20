@@ -1,0 +1,38 @@
+import process from "std:process"
+
+export type Input = {
+    op: u8,
+    max_bytes: u64,
+    data: u8[],
+    text: string
+}
+
+export type Output = {
+    data: u8[],
+    text: string
+}
+
+export default function (in: Input): Output {
+    switch (in.op) {
+        case 0:
+            return { data: process.readStdin(in.max_bytes), text: "" }
+        case 1:
+            return { data: [], text: process.readStdinText(in.max_bytes) }
+        case 2:
+            process.writeStdout(in.data)
+
+            return { data: [], text: "" }
+        case 3:
+            process.writeStdoutText(in.text)
+
+            return { data: [], text: "" }
+        case 4:
+            process.writeStderr(in.data)
+
+            return { data: [], text: "" }
+        default:
+            process.writeStderrText(in.text)
+
+            return { data: [], text: "" }
+    }
+}

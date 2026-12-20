@@ -1,0 +1,14 @@
+import { blake3Update as sysBlake3Update } from "std:sys/crypto"
+
+import type { Blake3State } from "./model"
+
+export type Input = {
+    state: Blake3State,
+    data: u8[]
+}
+
+export type Output = Blake3State
+
+export default function blake3Update(in: Input): Output {
+    return sysBlake3Update(in)
+}

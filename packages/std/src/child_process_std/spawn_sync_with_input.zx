@@ -1,0 +1,22 @@
+import sysProcess from "std:sys/process"
+
+import fromSysResult from "./from_sys_result"
+import toSysOptions from "./to_sys_options"
+import validateOptions from "./validate_options"
+
+import type { InputOptions, Result } from "./model"
+
+export type Input = InputOptions
+
+export type Output = Result
+
+export default function spawnSyncWithInput(in: Input): Output {
+    validateOptions(in.options)
+
+    return fromSysResult(
+        sysProcess.spawnSyncWithInput({
+            options: toSysOptions(in.options),
+            input: in.input
+        })
+    )
+}

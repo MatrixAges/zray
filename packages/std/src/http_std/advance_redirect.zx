@@ -1,0 +1,204 @@
+import { Method as SysMethod } from "std:sys/http"
+import url from "std:url"
+import utf from "std:utf"
+
+import eqlIgnoreAsciiCase from "./ascii_eq"
+import filterHeaders from "./filter_headers"
+
+import type { Header as SysHeader } from "std:sys/http"
+import type { Url } from "std:url"
+
+export type Input = {
+    current_url: string,
+    current_parsed: Url,
+    current_method: SysMethod,
+    current_headers: SysHeader[],
+    current_body?: u8[],
+    response_status: u16,
+    response_headers: SysHeader[],
+    redirects_followed: u32,
+    max_redirects: u32
+}
+
+export type Output = {
+    url: string,
+    parsed: Url,
+    method: SysMethod,
+    headers: SysHeader[],
+    body?: u8[],
+    redirects_followed: u32
+}
+
+export default function advanceRedirect(in: Input): Output {
+    const raw_location = findLocation(in.response_headers)
+
+    if (raw_location.isNull) {
+        throw error.HttpRedirectLocationMissing
+    }
+
+    if (in.redirects_followed >= in.max_redirects) {
+        throw error.TooManyRedirects
+    }
+
+    if (raw_location.length.isZero || hasInvalidLocationByte(raw_location)) {
+        throw error.HttpRedirectLocationInvalid
+    }
+
+    if (!utf.validateUtf8(raw_location)) {
+        throw error.HttpRedirectLocationInvalid
+    }
+
+    const location = raw_location.unsafeUtf8String
+
+    const [err, next_parsed] = try url.resolve({
+        input: location,
+        base: in.current_url
+    })
+
+    if (err == error.OutOfMemory) {
+        throw error.OutOfMemory
+    }
+
+    if (err.isNotNull) {
+        throw error.HttpRedirectLocationInvalid
+    }
+
+    if (next_parsed.scheme != "http" && next_parsed.scheme != "https") {
+        throw error.UnsupportedUriScheme
+    }
+
+    const has_parsed_creds =
+        next_parsed.username.isNotEmpty || next_parsed.password.isNotEmpty
+
+    if (has_parsed_creds || hasAuthorityCredentials(raw_location)) {
+        throw error.UrlCredentialsUnsupported
+    }
+
+    if (next_parsed.host.isNull || next_parsed.host.isEmpty) {
+        throw error.UriMissingHost
+    }
+
+    const next_url = url.stringify({ ...next_parsed, fragment: null })
+    const cross_origin = url.origin(in.current_parsed) != url.origin(next_parsed)
+
+    const is_301_or_302 = in.response_status == 301 || in.response_status == 302
+    const is_post_301_302 = is_301_or_302 && in.current_method == SysMethod.Post
+
+    const rewrite_to_get = in.response_status == 303 || is_post_301_302
+    const next_method = rewrite_to_get ? SysMethod.Get : in.current_method
+    const no_body: u8[]? = null
+    const next_body: u8[]? = rewrite_to_get ? no_body : in.current_body
+
+    const next_headers = filterHeaders({
+        headers: in.current_headers,
+        strip_sensitive: cross_origin,
+        strip_content_type: rewrite_to_get
+    })
+
+    return {
+        url: next_url,
+        parsed: next_parsed,
+        method: next_method,
+        headers: next_headers,
+        body: next_body,
+        redirects_followed: in.redirects_followed + 1
+    }
+}
+
+function findLocation(headers: SysHeader[]): u8[]? {
+    const none: u8[]? = null
+
+    return loop({ i: 0, found: none }, {
+        while: s => s.i < headers.length,
+        next: s => {
+            const entry = headers[s.i]
+
+            if (
+                eqlIgnoreAsciiCase({
+                    left: entry.name.bytes,
+                    right: "location".bytes
+                })
+            ) {
+                s.found = entry.value
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function hasInvalidLocationByte(bytes: u8[]): bool {
+    return loop({ i: 0, bad: false }, {
+        while: s => !s.bad && s.i < bytes.length,
+        next: s => {
+            const b = bytes[s.i]
+
+            if (b <= 32 || b == 127) {
+                s.bad = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.bad
+    })
+}
+
+function hasAuthorityCredentials(raw: u8[]): bool {
+    const is_scheme_relative = raw.length >= 2 && raw[0] == '/' && raw[1] == '/'
+
+    if (is_scheme_relative) {
+        const auth_end = findAuthorityEnd(raw, 2)
+
+        return raw.slice(2, auth_end).includes('@')
+    }
+
+    const colon = findSchemeEnd(raw)
+
+    const has_authority = (
+        - colon + 2 < raw.length
+        - and raw[colon] == ':'
+        - and raw[colon + 1] == '/'
+        - and raw[colon + 2] == '/'
+    )
+
+    if (!has_authority) {
+        return false
+    }
+
+    const auth_start = colon + 3
+    const auth_end = findAuthorityEnd(raw, auth_start)
+
+    return raw.slice(auth_start, auth_end).includes('@')
+}
+
+function findSchemeEnd(raw: u8[]): u64 {
+    return loop({ i: 0 }, {
+        while: s => (
+            - s.i < raw.length
+            - and raw[s.i] != ':'
+            - and raw[s.i] != '/'
+            - and raw[s.i] != '?'
+            - and raw[s.i] != '#'
+        ),
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+}
+
+function findAuthorityEnd(raw: u8[], start: u64): u64 {
+    return loop({ i: start }, {
+        while: s => (
+            - s.i < raw.length
+            - and raw[s.i] != '/'
+            - and raw[s.i] != '?'
+            - and raw[s.i] != '#'
+        ),
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+}

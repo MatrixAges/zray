@@ -1,0 +1,23 @@
+import sysIo from "std:sys/io"
+
+export type Input = u64
+
+export type Output = u8[]
+
+export default function readStdin(in: Input): Output {
+    const [err, data] = try sysIo.readStdin(in)
+
+    if (err.isNotNull) {
+        if (err == error.OutOfMemory) {
+            throw error.OutOfMemory
+        }
+
+        if (err == error.StreamTooLong) {
+            throw error.StreamTooLong
+        }
+
+        throw error.ReadFailed
+    }
+
+    return data
+}

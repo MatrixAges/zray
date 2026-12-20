@@ -1,11 +1,58 @@
+export enum TerminationKind {
+    Exited,
+    Signal,
+    Stopped,
+    Unknown
+}
+
+export type EnvironmentEntry = {
+    name: string,
+    value: string
+}
+
+export type Options = {
+    command: string,
+    args: string[],
+    cwd?: string,
+    env?: EnvironmentEntry[],
+    max_stdout_bytes: u64,
+    max_stderr_bytes: u64,
+    timeout_ms?: u64
+}
+
+export type ByteArguments = {
+    argv: u8[][],
+    max_stdout_bytes: u64,
+    max_stderr_bytes: u64,
+    timeout_ms?: u64
+}
+
+export type InputOptions = {
+    options: Options,
+    input: u8[]
+}
+
+export type Result = {
+    stdout: u8[],
+    stderr: u8[],
+    kind: TerminationKind,
+    code: u32
+}
+
+export type BatchFailure = {
+    spawn_error?: string,
+    termination?: string,
+    stderr: u8[]
+}
+
 export declare capability SysProcess {
     argv(allocator, process): string[] throws { InvalidUtf8, OutOfMemory } concurrent,
     getEnv(allocator, process, key: string): string? throws {
         InvalidEnvironmentKey, InvalidUtf8, OutOfMemory
     } concurrent,
     cwd(allocator, io): string throws {
-        AccessDenied, Canceled, FileNotFound, InputOutput, InvalidUtf8,
-        NameTooLong, OutOfMemory, Unexpected
+        AccessDenied, Canceled, CurrentDirUnlinked, FileNotFound, InputOutput, InvalidUtf8,
+        NameTooLong, OutOfMemory, PathExceedsLimit, Unexpected
     } concurrent,
     cpuCount(): u32 concurrent,
     execStatus(allocator, io, in: {
@@ -28,5 +75,47 @@ export declare capability SysProcess {
         AccessDenied, BadPathName, Canceled, ChildFailed, FileNotFound, InputOutput,
         InvalidPath, InvalidUtf8, NameTooLong, OutOfMemory,
         PermissionDenied, StreamTooLong, SystemResources, Timeout, Unexpected
+    } concurrent,
+    spawnBatchSync(allocator, io, in: string[][]): BatchFailure?[] throws {
+        Canceled, OutOfMemory
+    } concurrent,
+    spawnSync(allocator, io, in: Options): Result throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
+        ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
+        FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
+        InvalidBatchScriptArg, InvalidEnvironmentName, InvalidExe, InvalidName,
+        InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidUtf8, InvalidWtf8,
+        IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
+        StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
+        UnrecognizedVolume, WouldBlock
+    } concurrent,
+    spawnSyncBytes(allocator, io, in: ByteArguments): Result throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
+        ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
+        FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
+        InvalidBatchScriptArg, InvalidExe, InvalidName,
+        InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidWtf8,
+        IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
+        StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
+        UnrecognizedVolume, WouldBlock
+    } concurrent,
+    spawnSyncWithInput(allocator, io, in: InputOptions): Result throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
+        ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
+        FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
+        InvalidBatchScriptArg, InvalidEnvironmentName, InvalidExe, InvalidName,
+        InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidUtf8, InvalidWtf8,
+        IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
+        StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
+        UnrecognizedVolume, WouldBlock
     } concurrent
 }

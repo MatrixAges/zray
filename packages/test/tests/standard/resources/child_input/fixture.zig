@@ -1,5 +1,17 @@
 const std = @import("std");
-pub const child = @import("standard").child_process;
+const sys_process = @import("standard").sys.process;
+
+pub const child = struct {
+    pub const spawnSync = sys_process.spawnSync;
+    pub const spawnSyncWithInput = sys_process.spawnSyncWithInput;
+    pub const spawnSyncBytes = sys_process.spawnSyncBytes;
+    pub const spawnBatchSync = sys_process.spawnBatchSync;
+    pub const InputOptions = @typeInfo(@TypeOf(sys_process.spawnSyncWithInput)).@"fn".param_types[2].?;
+    pub const Options = @FieldType(InputOptions, "options");
+    pub const Result = @typeInfo(@typeInfo(@TypeOf(sys_process.spawnSyncWithInput)).@"fn".return_type.?).error_union.payload;
+    pub const TerminationKind = @FieldType(Result, "kind");
+};
+
 const build_options = @import("options");
 pub const executable = if (std.fs.path.isAbsolute(build_options.child)) build_options.child else std.fmt.comptimePrint("{s}/{s}", .{ build_options.root, build_options.child });
 pub const Options = child.Options;

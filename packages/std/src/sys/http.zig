@@ -1,7 +1,11 @@
 const std = @import("std");
-const transport = @import("../http/transport.zig");
+const http_headers = @import("http_headers.zig");
+const http_request = @import("http_request.zig");
+pub const transport = @import("http_transport.zig");
 const request_context = @import("../request_context.zig");
 const Allocator = std.mem.Allocator;
+pub const RequestError = http_request.RequestError;
+pub const request = http_request.request;
 
 pub const FetchError = error{
     Canceled,
@@ -86,81 +90,6 @@ fn mapStatusError(err: anyerror) StatusError {
     };
 }
 
-fn parseMethod(raw: []const u8) FetchError!std.http.Method {
-    if (std.ascii.eqlIgnoreCase(raw, "GET")) return .GET;
-    if (std.ascii.eqlIgnoreCase(raw, "HEAD")) return .HEAD;
-    if (std.ascii.eqlIgnoreCase(raw, "POST")) return .POST;
-    if (std.ascii.eqlIgnoreCase(raw, "PUT")) return .PUT;
-    if (std.ascii.eqlIgnoreCase(raw, "DELETE")) return .DELETE;
-    if (std.ascii.eqlIgnoreCase(raw, "PATCH")) return .PATCH;
-    if (std.ascii.eqlIgnoreCase(raw, "OPTIONS")) return .OPTIONS;
-    if (std.ascii.eqlIgnoreCase(raw, "CONNECT")) return .CONNECT;
-    if (std.ascii.eqlIgnoreCase(raw, "TRACE")) return .TRACE;
-    if (std.ascii.eqlIgnoreCase(raw, "QUERY")) return .QUERY;
-
-    return error.Unexpected;
-}
-
-fn parseUrl(raw: []const u8) FetchError!std.Uri {
-    if (raw.len == 0) return error.InvalidUrl;
-
-    for (raw) |byte| {
-        if (byte <= 0x20 or byte == 0x7f) return error.InvalidUrl;
-    }
-
-    var uri = std.Uri.parse(raw) catch return error.InvalidUrl;
-
-    if (!std.ascii.eqlIgnoreCase(uri.scheme, "http") and !std.ascii.eqlIgnoreCase(uri.scheme, "https")) {
-        return error.InvalidUrl;
-    }
-
-    if (uri.user != null or uri.password != null) return error.InvalidUrl;
-    if (uri.host == null) return error.InvalidUrl;
-
-    const empty_host = switch (uri.host.?) {
-        .raw => |host| host.len == 0,
-        .percent_encoded => |host| host.len == 0,
-    };
-
-    if (empty_host) return error.InvalidUrl;
-
-    uri.scheme = if (std.ascii.eqlIgnoreCase(uri.scheme, "https")) "https" else "http";
-
-    return uri;
-}
-
-fn validateHeader(name: []const u8, value: []const u8) FetchError!void {
-    if (name.len == 0) return error.InvalidHttpHeader;
-
-    for (name) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and std.mem.indexOfScalar(u8, "!#$%&'*+-.^_`|~", byte) == null) {
-            return error.InvalidHttpHeader;
-        }
-    }
-
-    for (value) |byte| {
-        if (byte == '\r' or byte == '\n' or byte == 0) return error.InvalidHttpHeader;
-        if ((byte < 0x20 and byte != '\t') or byte == 0x7f) return error.InvalidHttpHeader;
-    }
-}
-
-fn prepareHeaders(allocator: Allocator, names: []const []const u8, values: []const []const u8) FetchError![]std.http.Header {
-    if (names.len != values.len) return error.InvalidHttpHeader;
-    if (names.len == 0) return &.{};
-
-    const headers = allocator.alloc(std.http.Header, names.len) catch return error.OutOfMemory;
-
-    errdefer allocator.free(headers);
-
-    for (names, values, headers) |name, value, *out| {
-        try validateHeader(name, value);
-
-        out.* = .{ .name = name, .value = value };
-    }
-
-    return headers;
-}
-
 fn executeOnce(
     allocator: Allocator,
     io: std.Io,
@@ -222,9 +151,7 @@ fn executeOnce(
     var response = req.receiveHead(&.{}) catch |err| return mapFetchError(err);
     const status: u16 = @backingInt(response.head.status);
 
-    if (!want_body) {
-        return .{ .status = status, .body = null };
-    }
+    if (!want_body) return .{ .status = status, .body = null };
 
     const no_body = method == .HEAD or response.head.status == .no_content or response.head.status == .not_modified;
 
@@ -241,7 +168,71 @@ fn executeOnce(
     return .{ .status = status, .body = bytes };
 }
 
-fn sleepTimeout(outer_io: std.Io, inner_io: std.Io, timeout_ms: u64) error{Canceled}!void {
+fn parseMethod(raw: []const u8) error{Unexpected}!std.http.Method {
+    if (std.ascii.eqlIgnoreCase(raw, "GET")) return .GET;
+    if (std.ascii.eqlIgnoreCase(raw, "HEAD")) return .HEAD;
+    if (std.ascii.eqlIgnoreCase(raw, "POST")) return .POST;
+    if (std.ascii.eqlIgnoreCase(raw, "PUT")) return .PUT;
+    if (std.ascii.eqlIgnoreCase(raw, "DELETE")) return .DELETE;
+    if (std.ascii.eqlIgnoreCase(raw, "PATCH")) return .PATCH;
+    if (std.ascii.eqlIgnoreCase(raw, "OPTIONS")) return .OPTIONS;
+    if (std.ascii.eqlIgnoreCase(raw, "CONNECT")) return .CONNECT;
+    if (std.ascii.eqlIgnoreCase(raw, "TRACE")) return .TRACE;
+    if (std.ascii.eqlIgnoreCase(raw, "QUERY")) return .QUERY;
+
+    return error.Unexpected;
+}
+
+fn parseUrl(raw: []const u8) error{InvalidUrl}!std.Uri {
+    if (raw.len == 0) return error.InvalidUrl;
+
+    for (raw) |byte| {
+        if (byte <= 0x20 or byte == 0x7f) return error.InvalidUrl;
+    }
+
+    var uri = std.Uri.parse(raw) catch return error.InvalidUrl;
+
+    if (!std.ascii.eqlIgnoreCase(uri.scheme, "http") and !std.ascii.eqlIgnoreCase(uri.scheme, "https")) {
+        return error.InvalidUrl;
+    }
+
+    if (uri.user != null or uri.password != null) return error.InvalidUrl;
+    if (uri.host == null) return error.InvalidUrl;
+
+    const empty_host = switch (uri.host.?) {
+        .raw => |host| host.len == 0,
+        .percent_encoded => |host| host.len == 0,
+    };
+
+    if (empty_host) return error.InvalidUrl;
+
+    uri.scheme = if (std.ascii.eqlIgnoreCase(uri.scheme, "https")) "https" else "http";
+
+    return uri;
+}
+
+fn prepareHeaders(
+    allocator: Allocator,
+    names: []const []const u8,
+    values: []const []const u8,
+) error{ InvalidHttpHeader, OutOfMemory }![]std.http.Header {
+    if (names.len != values.len) return error.InvalidHttpHeader;
+    if (names.len == 0) return &.{};
+
+    const headers = allocator.alloc(std.http.Header, names.len) catch return error.OutOfMemory;
+
+    errdefer allocator.free(headers);
+
+    for (names, values, headers) |name, value, *out| {
+        http_headers.validate(name, value) catch |err| return err;
+
+        out.* = .{ .name = name, .value = value };
+    }
+
+    return headers;
+}
+
+pub fn sleepTimeout(outer_io: std.Io, inner_io: std.Io, timeout_ms: u64) error{Canceled}!void {
     if (request_context.fromIo(outer_io) == null and !request_context.hasProcessSignalHandler()) {
         const clamped: i64 = @intCast(@min(timeout_ms, @as(u64, std.math.maxInt(i64))));
 

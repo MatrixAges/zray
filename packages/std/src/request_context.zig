@@ -1,6 +1,5 @@
 const std = @import("std");
 const builtin = @import("builtin");
-const http_api = @import("zxc_abi").native.@"std:http";
 var process_aborted: std.atomic.Value(bool) = .init(false);
 var signal_handler_state: std.atomic.Value(u8) = .init(0);
 
@@ -289,12 +288,12 @@ pub fn requestQuery(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.
     return allocator.dupe(u8, s.query);
 }
 
-pub fn requestHeaders(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const http_api.Header {
+pub fn requestHeadersAs(comptime HeaderType: type, allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const HeaderType {
     const s = fromIo(io) orelse return &.{};
 
     if (s.raw_head.len == 0 or std.mem.findPosLinear(u8, s.raw_head, 0, "\r\n") == null) return &.{};
 
-    var out: std.ArrayList(http_api.Header) = .empty;
+    var out: std.ArrayList(HeaderType) = .empty;
 
     errdefer {
         for (out.items) |h| {

@@ -1,0 +1,43 @@
+import type {
+    EnvironmentEntry as SysEnvironmentEntry,
+    Options as SysOptions
+} from "std:sys/process"
+import type { EnvironmentEntry, Options } from "./model"
+
+export type Input = Options
+
+export type Output = SysOptions
+
+export default function toSysOptions(in: Input): Output {
+    return {
+        command: in.command,
+        args: in.args,
+        cwd: in.cwd,
+        env: mapEnv(in.env),
+        max_stdout_bytes: in.max_stdout_bytes,
+        max_stderr_bytes: in.max_stderr_bytes,
+        timeout_ms: in.timeout_ms
+    }
+}
+
+function mapEnv(entries: EnvironmentEntry[]?): SysEnvironmentEntry[]? {
+    if (entries.isNull) {
+        return null
+    }
+
+    const init: SysEnvironmentEntry[] = Array.withCapacity(entries.length)
+
+    return loop({ pos: 0, out: init }, {
+        while: s => s.pos < entries.length,
+        next: s => {
+            const entry = entries[s.pos]
+
+            s.out = s.out.appendAssumeCapacity({
+                name: entry.name,
+                value: entry.value
+            })
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

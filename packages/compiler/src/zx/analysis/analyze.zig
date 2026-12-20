@@ -95,6 +95,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
     var copied_types: zx.ir.TypeStorage = .{};
     var origins = Origins{ .allocator = allocator };
     const functions = if (resolved) |bindings| bindings.functions else zx.ir.FunctionTable{};
+    const origin_path = (try @import("../modules/project.zig").standardOrigin(allocator, file_name, false)) orelse file_name;
 
     var analyzer = HostContext{
         .allocator = allocator,
@@ -114,7 +115,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
         .types = &copied_types,
         .aliases = if (resolved) |bindings| bindings.aliases else &.{},
         .origins = &origins,
-        .origin = .{ .source = file_name },
+        .origin = .{ .source = origin_path },
         .generator_modules = if (resolved) |bindings| bindings.generator_modules else &.{},
         .generator_imports = if (resolved) |bindings| bindings.generator_imports else &.{},
     };

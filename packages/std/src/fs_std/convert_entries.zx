@@ -1,0 +1,45 @@
+import convertKind from "./convert_kind"
+
+import type {
+    DirectoryEntry as SysDirectoryEntry,
+    TimestampNs as SysTimestampNs
+} from "std:sys/io"
+import type { DirectoryEntry, TimestampNs } from "./model"
+
+export type Input = SysDirectoryEntry[]
+
+export type Output = DirectoryEntry[]
+
+export default function convertEntries(in: Input): Output {
+    const init: DirectoryEntry[] = Array.withCapacity(in.length)
+
+    return loop({ i: 0, out: init }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const entry = in[s.i]
+            const item: DirectoryEntry = {
+                name: entry.name,
+                kind: convertKind(entry.kind),
+                inode: entry.inode,
+                size: entry.size,
+                mtime_ns: convertTimestamp(entry.mtime_ns),
+                ctime_ns: convertTimestamp(entry.ctime_ns)
+            }
+
+            s.out = s.out.appendAssumeCapacity(item)
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function convertTimestamp(value: SysTimestampNs?): TimestampNs? {
+    if (value.isNull) {
+        return null
+    }
+
+    return {
+        high: value.high,
+        low: value.low
+    }
+}

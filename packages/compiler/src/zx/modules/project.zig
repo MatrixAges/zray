@@ -137,6 +137,7 @@ pub const GeneratorModule = struct {
 
 pub const Unit = struct {
     path: []const u8,
+    origin: []const u8 = "",
     signature: ?@import("source_signature.zig").Result = null,
     signature_aliases: []const ir.Export = &.{},
     signature_imports: []const FunctionImport = &.{},
@@ -148,6 +149,7 @@ pub const Unit = struct {
     exports: []const ir.Export = &.{},
     constants: []const ir.Constant = &.{},
     members: []const FunctionImport = &.{},
+    pub fn nominalOrigin(self: Unit) []const u8 { return if (self.origin.len != 0) self.origin else self.path; }
 };
 
 pub const NativeUnit = struct { exports: []const ir.Export, members: []const FunctionImport };
@@ -286,7 +288,7 @@ pub const Project = struct {
             .reporter = self.reporter,
             .declarations = &.{},
             .aliases = frame.aliases.items,
-            .shared = .{ .origins = &self.nominal_origins, .origin = .{ .source = unit.path } },
+            .shared = .{ .origins = &self.nominal_origins, .origin = .{ .source = unit.nominalOrigin() } },
             .items = self.types,
             .construction_index = self.type_index,
             .index_allocator = self.scratch(),
@@ -505,9 +507,12 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
     const paths = if (prefetched) |batch| batch.paths else indexed_paths;
 
     if (paths) |canonical| {
-        for (units, canonical) |*unit, path| unit.* = .{ .path = path };
+        for (units, canonical, active_sources) |*unit, path, source| unit.* = .{ .path = path, .origin = (try standardOrigin(owned, source.path, true)) orelse path };
     } else {
-        for (units, active_sources) |*unit, source| unit.* = .{ .path = try std.fs.path.resolve(owned, &.{ active_options.root_dir, source.path }) };
+        for (units, active_sources) |*unit, source| {
+            const resolved = try std.fs.path.resolve(owned, &.{ active_options.root_dir, source.path });
+            unit.* = .{ .path = resolved, .origin = (try standardOrigin(owned, source.path, true)) orelse resolved };
+        }
     }
 
     var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .sig_arena = zx.Arena.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = owned, .sources = active_sources, .parse_cache = cache, .prefetched = prefetched, .units = units, .load_states = load_states, .options = active_options, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
@@ -580,11 +585,14 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 
     defer allocator.free(load_states);
 
-    for (sources, 0..) |source, index| units[index] = .{ .path = try std.fs.path.resolve(temporary, &.{ active_options.root_dir, source.path }) };
+    for (sources, 0..) |source, index| {
+        const resolved = try std.fs.path.resolve(temporary, &.{ active_options.root_dir, source.path });
+
+        units[index] = .{ .path = resolved, .origin = (try standardOrigin(temporary, source.path, true)) orelse resolved };
+    }
 
     const backing = active_options.scratch_allocator orelse allocator;
     var normalized = active_options;
-
     normalized.entry = try std.fs.path.resolve(temporary, &.{ active_options.root_dir, active_options.entry });
 
     var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .sig_arena = zx.Arena.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = temporary, .sources = sources, .parse_cache = cache, .semantic_cache = semantic_cache, .restored_payloads = if (restored_payloads) |*payloads| payloads else null, .units = units, .load_states = load_states, .options = normalized, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
@@ -643,6 +651,30 @@ pub fn resolveModuleReference(allocator: std.mem.Allocator, from: []const u8, pa
 
 fn isAliasSep(b: u8) bool {
     return b == '/' or (@import("builtin").os.tag == .windows and b == '\\');
+}
+
+pub fn standardOrigin(allocator: std.mem.Allocator, path: []const u8, exact_only: bool) std.mem.Allocator.Error!?[]const u8 {
+    if (std.mem.indexOf(u8, path, "std/") == null and (@import("builtin").os.tag != .windows or std.mem.indexOf(u8, path, "std\\") == null)) return null;
+
+    for (standard_sources.catalog) |item| {
+        if (path.len < item.path.len) continue;
+
+        const offset = path.len - item.path.len;
+
+        if ((exact_only and offset != 0) or (offset > 0 and !isAliasSep(path[offset - 1]))) continue;
+
+        const tail = path[offset..];
+
+        const eq = if (@import("builtin").os.tag != .windows) std.mem.eql(u8, tail, item.path) else blk: {
+            for (tail, item.path) |a, b| if (a != b and !(b == '/' and a == '\\')) break :blk false;
+
+            break :blk true;
+        };
+
+        if (eq) return try std.fmt.allocPrint(allocator, "std:{s}", .{if (std.mem.startsWith(u8, item.path, "std/")) item.path["std/".len..] else item.path});
+    }
+
+    return null;
 }
 
 fn trimAliasEnd(p: []const u8) []const u8 {

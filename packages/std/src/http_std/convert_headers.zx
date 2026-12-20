@@ -1,0 +1,24 @@
+import type { Header as SysHeader } from "std:sys/http"
+import type { Header } from "./model"
+
+export type Input = Header[]
+
+export type Output = SysHeader[]
+
+export default function toSysHeaders(in: Input): Output {
+    const init: SysHeader[] = Array.withCapacity(in.length)
+
+    return loop({ i: 0, out: init }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const entry = in[s.i]
+
+            s.out = s.out.appendAssumeCapacity({
+                name: entry.name,
+                value: entry.value
+            })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

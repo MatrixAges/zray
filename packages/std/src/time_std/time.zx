@@ -1,0 +1,22 @@
+import check from "./check"
+import deadlineNs from "./deadline_ns"
+import isExpired from "./is_expired"
+import monotonicNs from "./monotonic_ns"
+import nowUnixNs from "./now_unix_ns"
+import remainingMs from "./remaining_ms"
+import sleepMs from "./sleep_ms"
+
+export capability Clock {
+    monotonicNs,
+    nowUnixNs,
+    sleepMs
+}
+
+export capability Deadline {
+    remainingMs,
+    isExpired,
+    deadlineNs,
+    check
+}
+
+export hook useDeadline(): Deadline

@@ -103,7 +103,7 @@ pub fn publishBindings(
             const idx: u32 = @intCast(bindings.items.len);
 
             try bindings.append(temp, imp);
-            try targets.append(temp, .{ .name = imp.name, .kind = if (imp.intrinsic != null) .Intrinsic else if (imp.id == null) .NonCallable else .Concrete, .target_index = idx, .existing_file = if (imp.id) |id| fn_files[@backingInt(id)] else "" });
+            try targets.append(temp, .{ .name = imp.name, .kind = if (imp.intrinsic != null) .Intrinsic else if (imp.id == null) .NonCallable else .Concrete, .target_index = idx, .fn_id = if (imp.id) |id| @backingInt(id) else 0, .existing_file = if (imp.id) |id| fn_files[@backingInt(id)] else "" });
         }
     }
 
@@ -127,7 +127,7 @@ pub fn publishBindings(
     }
 
     for (result.file_updates) |u| {
-        fn_files[@backingInt(bindings.items[u.target_index].id.?)] = try allocator.dupe(u8, u.tagged_file);
+        fn_files[u.fn_id] = try allocator.dupe(u8, u.tagged_file);
     }
 
     return .{ .ok = members.items };
@@ -167,7 +167,7 @@ pub fn publishSignatureMembers(
                 const idx: u32 = @intCast(ports_list.items.len);
 
                 if (mem.kind == .callable) try ports_list.append(temp, mem.ports);
-                try targets.append(temp, .{ .name = mem.name, .kind = if (mem.kind != .callable) .NonCallable else .Concrete, .target_index = idx, .existing_file = "" });
+                try targets.append(temp, .{ .name = mem.name, .kind = if (mem.kind != .callable) .NonCallable else .Concrete, .target_index = idx, .fn_id = 0, .existing_file = "" });
             }
         } else {
             for (list) |imp| {
@@ -175,7 +175,7 @@ pub fn publishSignatureMembers(
                 const concrete = imp.intrinsic == null and imp.input_type != null and imp.output_type != null;
 
                 if (concrete) try ports_list.append(temp, .{ .input_type = imp.input_type.?, .output_type = imp.output_type.? });
-                try targets.append(temp, .{ .name = imp.name, .kind = if (imp.intrinsic != null) .Intrinsic else if (!concrete) .NonCallable else .Concrete, .target_index = idx, .existing_file = "" });
+                try targets.append(temp, .{ .name = imp.name, .kind = if (imp.intrinsic != null) .Intrinsic else if (!concrete) .NonCallable else .Concrete, .target_index = idx, .fn_id = 0, .existing_file = "" });
             }
         }
     }

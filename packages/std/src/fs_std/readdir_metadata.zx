@@ -1,0 +1,13 @@
+import sysIo from "std:sys/io"
+
+import convertEntries from "./convert_entries"
+
+import type { DirectoryEntry } from "./model"
+
+export type Input = string
+
+export type Output = DirectoryEntry[]
+
+export default function readdirMetadata(in: Input): Output {
+    return convertEntries(sysIo.readdirMetadata(in))
+}

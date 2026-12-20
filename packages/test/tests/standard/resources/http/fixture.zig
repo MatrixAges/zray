@@ -1,5 +1,5 @@
 const std = @import("std");
-pub const api = @import("standard").http;
+pub const api = @import("http_zx");
 pub const allocator = std.testing.allocator;
 pub const Input = api.Options;
 pub const empty_response = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";

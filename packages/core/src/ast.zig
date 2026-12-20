@@ -18,7 +18,7 @@ pub const Type = union(enum) {
 
 pub const EnumVariant = struct { name: Name, payload: ?*const Type = null };
 pub const TypeField = struct { name: Name, value: *const Type };
-pub const Declaration = struct { name: Name, value: *const Type, span: Span, c_extern: bool = false };
+pub const Declaration = struct { name: Name, value: *const Type, span: Span, c_extern: bool = false, hook: bool = false };
 pub const Constant = struct { name: Name, annotation: *const Type, value: *const Expression, span: Span };
 pub const Match = struct { subject: ?*const Expression, arms: []const MatchArm, fallback: *const Expression, has_fallback: bool = true };
 pub const MatchArm = struct { condition: *const Expression, result: *const Expression };

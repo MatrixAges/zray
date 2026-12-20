@@ -1,4 +1,5 @@
 import crypto from "std:crypto"
+import random from "std:random"
 
 export type Input = {
     op: u8,
@@ -176,7 +177,7 @@ export default function (in: Input): Output {
                 }),
                 tag: []
             }
-        default:
+        case 18:
             return {
                 flag: false,
                 data: crypto.scrypt({
@@ -188,6 +189,12 @@ export default function (in: Input): Output {
                     length: in.length,
                     max_memory: in.max_memory
                 }),
+                tag: []
+            }
+        default:
+            return {
+                flag: false,
+                data: random.randomUuidV4().bytes,
                 tag: []
             }
     }

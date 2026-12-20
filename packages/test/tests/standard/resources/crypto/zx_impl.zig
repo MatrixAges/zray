@@ -37,8 +37,8 @@ const Args = struct {
     max_memory: u64 = 0,
 };
 
-fn invoke(arena: *std.heap.ArenaAllocator, args: Args) !program.Output {
-    const raw = try program.execute(arena, .{
+fn invoke(arena: *std.heap.ArenaAllocator, io: std.Io, args: Args) !program.Output {
+    const input: program.Input = .{
         .op = args.op,
         .data = args.data,
         .parts = args.parts,
@@ -53,7 +53,12 @@ fn invoke(arena: *std.heap.ArenaAllocator, args: Args) !program.Output {
         .parallelism = args.parallelism,
         .length = args.length,
         .max_memory = args.max_memory,
-    });
+    };
+
+    const raw = if (comptime @hasDecl(program, "requires_io") and program.requires_io)
+        try program.execute(arena, input, io)
+    else
+        try program.execute(arena, input);
 
     return if (@typeInfo(@TypeOf(raw)) == .pointer) raw.* else raw;
 }
@@ -63,7 +68,7 @@ fn callData(allocator: Allocator, args: Args) ![]u8 {
 
     defer arena.deinit();
 
-    const out = try invoke(&arena, args);
+    const out = try invoke(&arena, std.testing.io, args);
 
     return allocator.dupe(u8, out.data);
 }
@@ -73,7 +78,7 @@ fn callBool(args: Args) !bool {
 
     defer arena.deinit();
 
-    const out = try invoke(&arena, args);
+    const out = try invoke(&arena, std.testing.io, args);
 
     return out.flag;
 }
@@ -83,7 +88,7 @@ fn callEncrypt(allocator: Allocator, args: Args) !Encrypted {
 
     defer arena.deinit();
 
-    const out = try invoke(&arena, args);
+    const out = try invoke(&arena, std.testing.io, args);
     const ciphertext = try allocator.dupe(u8, out.data);
 
     errdefer allocator.free(ciphertext);
@@ -176,4 +181,14 @@ pub fn scrypt(allocator: Allocator, in: ScryptInput) ![]u8 {
         .length = in.length,
         .max_memory = in.max_memory,
     });
+}
+
+pub fn randomUuidV4(allocator: Allocator, io: std.Io) ![]u8 {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const out = try invoke(&arena, io, .{ .op = 19 });
+
+    return allocator.dupe(u8, out.data);
 }

@@ -71,23 +71,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     step.dependOn(&run_tests.step);
 
-    const core = b.addTest(.{
-        .name = "core-utf8",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/standard/utf/core_utf8_test.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
-    });
-
-    core.root_module.addAnonymousImport("core_utf8", .{
-        .root_source_file = b.path("../core/src/utf8.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-
-    step.dependOn(&b.addRunArtifact(core).step);
-
     const app = b.step("test-standard-utf-app", "Build and execute std:utf through an RX application");
     const build_app = @import("zxc.zig").run(b, cli);
 

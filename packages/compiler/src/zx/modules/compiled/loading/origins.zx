@@ -1,4 +1,4 @@
-import { scope } from "../identity"
+import { scope, standard } from "../identity"
 import nativeKey from "../identity/key/native_key"
 
 import type { Modules } from "core/native_module_table/model"
@@ -30,9 +30,8 @@ export default function (in: Input): Output {
             }
             const rebound =
                 match {
-                    current.input.origins.kinds[current.index].isZero => scope(
-                        request
-                    ),
+                    current.input.origins.kinds[current.index].isZero =>
+                        standard(owner) ? owner : scope(request),
                     _ => nativeKey({
                         ...request,
                         modules: current.input.modules

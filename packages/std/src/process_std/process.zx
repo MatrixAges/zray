@@ -1,0 +1,33 @@
+import argv from "./argv"
+import check from "./check"
+import cwd from "./cwd"
+import getEnv from "./get_env"
+import isAborted from "./is_aborted"
+import readStdin from "./read_stdin"
+import readStdinText from "./read_stdin_text"
+import writeStderr from "./write_stderr"
+import writeStderrText from "./write_stderr_text"
+import writeStdout from "./write_stdout"
+import writeStdoutText from "./write_stdout_text"
+
+export capability Process {
+    argv,
+    cwd,
+    readStdin,
+    readStdinText,
+    writeStdout,
+    writeStdoutText,
+    writeStderr,
+    writeStderrText
+}
+
+export capability Env {
+    getEnv
+}
+
+export capability Signal {
+    isAborted,
+    check
+}
+
+export hook useSignal(): Signal

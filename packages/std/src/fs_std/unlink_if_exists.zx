@@ -1,0 +1,19 @@
+import sysIo from "std:sys/io"
+
+export type Input = string
+
+export type Output = void
+
+export default function unlinkIfExists(in: Input): Output {
+    const [err, _] = try sysIo.unlink(in)
+
+    if (err.isNull) {
+        return
+    }
+
+    if (err == error.FileNotFound) {
+        return
+    }
+
+    throw err
+}

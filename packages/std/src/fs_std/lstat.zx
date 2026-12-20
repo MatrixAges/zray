@@ -1,0 +1,13 @@
+import sysIo from "std:sys/io"
+
+import convertStat from "./convert_stat"
+
+import type { Stat } from "./model"
+
+export type Input = string
+
+export type Output = Stat
+
+export default function lstat(in: Input): Output {
+    return convertStat(sysIo.lstat(in))
+}

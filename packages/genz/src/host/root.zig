@@ -158,5 +158,17 @@ pub const node = struct {
 
             return Printing.generatedChunks(allocator, allocator, entry, input, error.UnsupportedNodeType);
         }
+        pub fn declarations(allocator: std.mem.Allocator, types: zx.ir.TypeTable, input_id: zx.ir.TypeId, output_id: zx.ir.TypeId) Error![]u8 {
+            const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeNapiDeclarations", "node_napi_declarations");
+            const Input = entry.Input;
+
+            const input: Input = .{
+                .types = zx.ir.TypeTable.borrow(@FieldType(Input, "types"), types),
+                .input = @backingInt(input_id),
+                .output = @backingInt(output_id),
+            };
+
+            return Printing.generatedChunks(allocator, allocator, entry, input, error.UnsupportedNodeType);
+        }
     };
 };

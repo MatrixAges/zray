@@ -1,0 +1,282 @@
+import {
+    ascii_close_brace,
+    ascii_close_bracket,
+    ascii_greater_than,
+    ascii_open_bracket,
+    ascii_question
+} from "core/ascii/const"
+import {
+    scalar_bool,
+    scalar_i64,
+    scalar_string,
+    scalar_u64,
+    scalar_u8,
+    scalar_void
+} from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { integer } from "@/printer/text"
+
+import {
+    array_in,
+    array_out,
+    bigint_text,
+    boolean_text,
+    bytes_in,
+    bytes_out,
+    colon_space,
+    input_prefix,
+    never_text,
+    number_text,
+    object_indent,
+    object_open,
+    optional_suffix,
+    output_prefix,
+    statement_end,
+    string_text,
+    tuple_in,
+    tuple_sep,
+    undefined_suffix,
+    union_sep,
+    union_tag_open,
+    union_value_prefix,
+    union_void_close,
+    void_text
+} from "./const"
+import quote from "./quote"
+
+import type { Table } from "core/type_table/model"
+import type {
+    DefinitionContext as Context,
+    DefinitionInput as Input
+} from "./model"
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { types, incoming } = in
+
+    const index: u64 = in.id
+    const target = kind(types.kinds[index])
+    const first: u64 = types.first[index]
+    const count: u64 = types.second[index]
+    const prefix = incoming ? input_prefix.bytes : output_prefix.bytes
+
+    const ctx: Context = {
+        types,
+        prefix,
+        first,
+        count,
+        incoming
+    }
+
+    return match target {
+        Kind.Scalar => in.output.concat(scalarText(types.first[index])).value,
+        Kind.Optional => renderOptional(in.output, ctx, types.first[index]),
+        Kind.List => renderList(in.output, ctx, types.first[index]),
+        Kind.Tuple => renderTuple(in.output, ctx),
+        Kind.Object => renderObject(in.output, ctx),
+        Kind.TaggedUnion => renderUnion(in.output, ctx),
+        Kind.Enumeration => renderNames(in.output, ctx, false),
+        Kind.ErrorSet => renderNames(in.output, ctx, true),
+        _ => in.output
+    }
+}
+
+function scalarText(code: u32): u8[] {
+    const label = match code {
+        scalar_void => void_text,
+        scalar_bool => boolean_text,
+        scalar_u64 => bigint_text,
+        scalar_i64 => bigint_text,
+        scalar_string => string_text,
+        _ => number_text
+    }
+
+    return label.bytes
+}
+
+function isVoid(types: Table, id: u32): bool {
+    const index: u64 = id
+
+    if (kind(types.kinds[index]) != Kind.Scalar) {
+        return false
+    }
+
+    return types.first[index] == scalar_void
+}
+
+function isU8(types: Table, id: u32): bool {
+    const index: u64 = id
+
+    if (kind(types.kinds[index]) != Kind.Scalar) {
+        return false
+    }
+
+    return types.first[index] == scalar_u8
+}
+
+function isOptional(types: Table, id: u32): bool {
+    const index: u64 = id
+
+    return kind(types.kinds[index]) == Kind.Optional
+}
+
+function renderRef(output: u8[], prefix: u8[], id: u32): u8[] {
+    const value: u64 = id
+
+    return integer({
+        output: output.concat(prefix).value,
+        value
+    })
+}
+
+function renderOptional(output: u8[], ctx: Context, child: u32): u8[] {
+    const base = renderRef(output, ctx.prefix, child).concat(optional_suffix.bytes).value
+
+    return ctx.incoming ? base.concat(undefined_suffix.bytes).value : base
+}
+
+function renderList(output: u8[], ctx: Context, child: u32): u8[] {
+    if (isU8(ctx.types, child)) {
+        const label = ctx.incoming ? bytes_in : bytes_out
+
+        return output.concat(label.bytes).value
+    }
+
+    const open = ctx.incoming ? array_in : array_out
+
+    return renderRef(output.concat(open.bytes).value, ctx.prefix, child).push(
+        ascii_greater_than
+    ).value
+}
+
+function renderTuple(output: u8[], ctx: Context): u8[] {
+    const opened = match ctx.incoming {
+        true => output.concat(tuple_in.bytes).value,
+        _ => output.push(ascii_open_bracket).value
+    }
+
+    const body = loop({
+        output: opened,
+        pos: 0
+    }, {
+        while: cur => cur.pos < ctx.count,
+        next: cur => {
+            if (cur.pos.isNotZero) {
+                cur.output = cur.output.concat(tuple_sep.bytes).value
+            }
+
+            const child = ctx.types.children[ctx.first + cur.pos]
+
+            cur.output = renderRef(cur.output, ctx.prefix, child)
+            cur.pos += 1
+        },
+        return: cur => cur.output
+    })
+
+    return body.push(ascii_close_bracket).value
+}
+
+function renderObject(output: u8[], ctx: Context): u8[] {
+    const body = loop({
+        output: output.concat(object_open.bytes).value,
+        pos: 0
+    }, {
+        while: cur => cur.pos < ctx.count,
+        next: cur => {
+            const slot = ctx.first + cur.pos
+            const field_type = ctx.types.field_types[slot]
+            const optional_in = ctx.incoming && isOptional(ctx.types, field_type)
+
+            const named = quote({
+                output: cur.output.concat(object_indent.bytes).value,
+                text: ctx.types.field_names[slot].bytes
+            })
+
+            const marked = optional_in ? named.push(ascii_question).value : named
+
+            cur.output = renderRef(
+                marked.concat(colon_space.bytes).value,
+                ctx.prefix,
+                field_type
+            ).concat(statement_end.bytes).value
+            cur.pos += 1
+        },
+        return: cur => cur.output
+    })
+
+    return body.push(ascii_close_brace).value
+}
+
+function renderUnion(output: u8[], ctx: Context): u8[] {
+    if (ctx.count.isZero) {
+        return output.concat(never_text.bytes).value
+    }
+
+    return loop({
+        output,
+        pos: 0
+    }, {
+        while: cur => cur.pos < ctx.count,
+        next: cur => {
+            if (cur.pos.isNotZero) {
+                cur.output = cur.output.concat(union_sep.bytes).value
+            }
+
+            const slot = ctx.first + cur.pos
+            const payload = ctx.types.field_types[slot]
+
+            const tagged = quote({
+                output: cur.output.concat(union_tag_open.bytes).value,
+                text: ctx.types.field_names[slot].bytes
+            })
+
+            if (isVoid(ctx.types, payload)) {
+                cur.output = tagged.concat(union_void_close.bytes).value
+            } else {
+                const optional_in = ctx.incoming && isOptional(ctx.types, payload)
+                const with_key = tagged.concat(union_value_prefix.bytes).value
+                const marked = match optional_in {
+                    true => with_key.push(ascii_question).value,
+                    _ => with_key
+                }
+
+                cur.output = renderRef(
+                    marked.concat(colon_space.bytes).value,
+                    ctx.prefix,
+                    payload
+                ).concat(union_void_close.bytes).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.output
+    })
+}
+
+function renderNames(output: u8[], ctx: Context, empty_is_never: bool): u8[] {
+    if (empty_is_never && ctx.count.isZero) {
+        return output.concat(never_text.bytes).value
+    }
+
+    return loop({
+        output,
+        pos: 0
+    }, {
+        while: cur => cur.pos < ctx.count,
+        next: cur => {
+            if (cur.pos.isNotZero) {
+                cur.output = cur.output.concat(union_sep.bytes).value
+            }
+
+            cur.output = quote({
+                output: cur.output,
+                text: ctx.types.names[ctx.first + cur.pos].bytes
+            })
+            cur.pos += 1
+        },
+        return: cur => cur.output
+    })
+}

@@ -1,0 +1,107 @@
+import bytes from "std:bytes"
+import {
+    ascii_backslash,
+    ascii_carriage_return,
+    ascii_double_quote,
+    ascii_line_feed,
+    ascii_lower_b,
+    ascii_lower_f,
+    ascii_lower_n,
+    ascii_lower_r,
+    ascii_lower_t,
+    ascii_lower_u,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
+import { hexadecimal_radix } from "core/const"
+
+import { hexadecimal_digits } from "@/const"
+
+import { ascii_backspace, ascii_form_feed } from "./const"
+
+import type { QuoteInput as Input } from "./model"
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { text } = in
+
+    const opened = in.output.push(ascii_double_quote).value
+
+    const escaped = loop({
+        output: opened,
+        index: 0
+    }, {
+        while: state => state.index < text.length,
+        next: state => {
+            const run_end = loop({
+                pos: state.index
+            }, {
+                while: scan => scan.pos < text.length && !needsEscape(text[scan.pos]),
+                next: scan => {
+                    scan.pos += 1
+                },
+                return: scan => scan.pos
+            })
+
+            if (run_end > state.index) {
+                state.output = state.output.concat(
+                    bytes.slice(
+                        text,
+                        state.index,
+                        run_end
+                    )
+                ).value
+                state.index = run_end
+            }
+
+            if (state.index < text.length) {
+                state.output = appendEscape(state.output, text[state.index])
+                state.index += 1
+            }
+        },
+        return: state => state.output
+    })
+
+    return escaped.push(ascii_double_quote).value
+}
+
+function needsEscape(byte: u8): bool {
+    if (byte < ascii_space) {
+        return true
+    }
+
+    return byte == ascii_double_quote || byte == ascii_backslash
+}
+
+function appendEscape(output: u8[], byte: u8): u8[] {
+    const with_slash = output.push(ascii_backslash).value
+
+    const simple: u8? = match byte {
+        ascii_backslash => ascii_backslash,
+        ascii_double_quote => ascii_double_quote,
+        ascii_backspace => ascii_lower_b,
+        ascii_form_feed => ascii_lower_f,
+        ascii_line_feed => ascii_lower_n,
+        ascii_carriage_return => ascii_lower_r,
+        ascii_tab => ascii_lower_t,
+        _ => null
+    }
+
+    if (simple.isNotNull) {
+        return with_slash.push(simple).value
+    }
+
+    const wide: u64 = byte
+    const high = hexadecimal_digits[wide / hexadecimal_radix]
+    const low = hexadecimal_digits[wide % hexadecimal_radix]
+    const zero = hexadecimal_digits[0]
+
+    return with_slash.concat([
+        ascii_lower_u,
+        zero,
+        zero,
+        high,
+        low
+    ]).value
+}

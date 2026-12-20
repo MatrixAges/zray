@@ -1,0 +1,103 @@
+import { validateUtf8 } from "std:utf"
+
+import type { EnvironmentEntry, Options } from "./model"
+
+export type Input = Options
+
+export type Output = void
+
+export default function validateOptions(in: Input): Output {
+    throwIfError(checkText(in.command))
+
+    if (in.command.length.isZero) {
+        throw error.EmptyCommand
+    }
+
+    if (in.cwd.isNotNull) {
+        throwIfError(checkText(in.cwd))
+    }
+
+    throwIfError(checkArgs(in.args))
+
+    if (in.env.isNotNull) {
+        throwIfError(checkEnv(in.env))
+    }
+}
+
+function checkArgs(args: string[]): u64 {
+    return loop({ pos: 0, err: 0 }, {
+        while: s => s.err.isZero && s.pos < args.length,
+        next: s => {
+            s.err = checkText(args[s.pos])
+            s.pos += 1
+        },
+        return: s => s.err
+    })
+}
+
+function checkEnv(entries: EnvironmentEntry[]): u64 {
+    return loop({ pos: 0, err: 0 }, {
+        while: s => s.err.isZero && s.pos < entries.length,
+        next: s => {
+            const entry = entries[s.pos]
+            const name_err = checkText(entry.name)
+
+            if (name_err.isNotZero) {
+                s.err = name_err
+            } else {
+                const value_err = checkText(entry.value)
+
+                if (value_err.isNotZero) {
+                    s.err = value_err
+                } else if (
+                    entry.name.length.isZero ||
+                        containsByte(entry.name.bytes, 61)
+                ) {
+                    s.err = 3
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.err
+    })
+}
+
+function checkText(value: string): u64 {
+    const raw = value.bytes
+
+    if (containsByte(raw, 0)) {
+        return 1
+    }
+
+    if (!validateUtf8(raw)) {
+        return 2
+    }
+
+    return 0
+}
+
+function containsByte(data: u8[], target: u8): bool {
+    return loop({ pos: 0, found: false }, {
+        while: s => !s.found && s.pos < data.length,
+        next: s => {
+            s.found = data[s.pos] == target
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function throwIfError(err: u64): void {
+    if (err == 1) {
+        throw error.InvalidProcessArgument
+    }
+
+    if (err == 2) {
+        throw error.InvalidUtf8
+    }
+
+    if (err == 3) {
+        throw error.InvalidEnvironmentName
+    }
+}

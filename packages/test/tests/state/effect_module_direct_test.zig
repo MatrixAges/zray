@@ -408,7 +408,7 @@ test "S2-rev Wave 1: direct namespace, named, aliased, re-exported capability im
         try expectZxErr(allocator, &.{.{
             .path = "main.zx",
             .source = src,
-        }}, &.{}, .module, "does not export");
+        }}, &.{}, .module, "the imported name is not exported by the module");
     }
 }
 

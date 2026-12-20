@@ -1,0 +1,39 @@
+import sysProcess from "std:sys/process"
+
+export type Input = void
+
+export type Output = string
+
+export default function cwd(in: Input): Output {
+    const [err, path] = try sysProcess.cwd()
+
+    if (err.isNotNull) {
+        if (err == error.Canceled) {
+            throw error.Canceled
+        }
+
+        if (err == error.CurrentDirUnlinked) {
+            throw error.CurrentDirUnlinked
+        }
+
+        if (err == error.InvalidUtf8) {
+            throw error.InvalidUtf8
+        }
+
+        if (err == error.NameTooLong) {
+            throw error.NameTooLong
+        }
+
+        if (err == error.OutOfMemory) {
+            throw error.OutOfMemory
+        }
+
+        if (err == error.PathExceedsLimit) {
+            throw error.PathExceedsLimit
+        }
+
+        throw error.Unexpected
+    }
+
+    return path
+}

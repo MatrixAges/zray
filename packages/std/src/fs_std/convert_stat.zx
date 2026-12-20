@@ -1,0 +1,18 @@
+import convertKind from "./convert_kind"
+
+import type { Stat as SysStat } from "std:sys/io"
+import type { Stat } from "./model"
+
+export type Input = SysStat
+
+export type Output = Stat
+
+export default function convertStat(in: Input): Output {
+    return {
+        kind: convertKind(in.kind),
+        size: in.size,
+        mtime_ms: in.mtime_ms,
+        ctime_ms: in.ctime_ms,
+        atime_ms: in.atime_ms
+    }
+}

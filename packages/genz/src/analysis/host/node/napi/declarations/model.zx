@@ -1,0 +1,48 @@
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    input: u32,
+    output: u32
+}
+
+export type Output = {
+    rejected: bool,
+    chunks?: u8[][]
+}
+
+export type MarkState = {
+    seen: bool[],
+    supported: bool
+}
+
+export type MarkInput = {
+    types: Table,
+    state: MarkState,
+    id: u32
+}
+
+export type DefinitionInput = {
+    output: u8[],
+    types: Table,
+    id: u64,
+    incoming: bool
+}
+
+export type DefinitionContext = {
+    types: Table,
+    prefix: u8[],
+    first: u64,
+    count: u64,
+    incoming: bool
+}
+
+export type SectionTarget = {
+    root: u32,
+    incoming: bool
+}
+
+export type QuoteInput = {
+    output: u8[],
+    text: u8[]
+}

@@ -1,0 +1,13 @@
+import sysIo from "std:sys/io"
+
+export type Input = u8[]
+
+export type Output = void
+
+export default function writeStderr(in: Input): Output {
+    const [err, _] = try sysIo.writeStderr(in)
+
+    if (err.isNotNull) {
+        throw error.WriteFailed
+    }
+}

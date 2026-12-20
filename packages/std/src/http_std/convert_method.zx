@@ -1,0 +1,19 @@
+import { Method as SysMethod } from "std:sys/http"
+
+import { Method } from "./model"
+
+export type Input = Method
+
+export type Output = SysMethod
+
+export default function convertMethod(in: Input): Output {
+    switch (in) {
+        case Method.Get: return SysMethod.Get
+        case Method.Head: return SysMethod.Head
+        case Method.Post: return SysMethod.Post
+        case Method.Put: return SysMethod.Put
+        case Method.Patch: return SysMethod.Patch
+        case Method.Delete: return SysMethod.Delete
+        case Method.Options: return SysMethod.Options
+    }
+}

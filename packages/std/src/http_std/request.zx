@@ -1,0 +1,36 @@
+import convertHeaders from "./convert_headers"
+import convertMethod from "./convert_method"
+import fromSysHeaders from "./from_sys_headers"
+import executeWithRedirects from "./redirect"
+import validateHeaders from "./validate_headers"
+import validateOptions from "./validate_options"
+
+import type { Options, Response } from "./model"
+
+export type Input = Options
+
+export type Output = Response
+
+export default function request(in: Input): Output {
+    const parsed = validateOptions(in)
+
+    validateHeaders(in.headers)
+
+    const resp = executeWithRedirects({
+        url: in.url,
+        parsed,
+        method: convertMethod(in.method),
+        headers: convertHeaders(in.headers),
+        body: in.body,
+        max_body_bytes: in.max_body_bytes,
+        max_header_bytes: in.max_header_bytes,
+        timeout_ms: in.timeout_ms,
+        max_redirects: in.max_redirects
+    })
+
+    return {
+        status: resp.status,
+        headers: fromSysHeaders(resp.headers),
+        body: resp.body
+    }
+}

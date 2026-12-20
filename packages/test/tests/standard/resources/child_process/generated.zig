@@ -2,18 +2,31 @@ const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const program = @import("program");
 const f = @import("fixture.zig");
+const Kind = @FieldType(program.Output, "kind");
+
+fn programOptions(args: []const []const u8) program.Input {
+    return .{
+        .command = f.executable,
+        .args = args,
+        .cwd = null,
+        .env = null,
+        .max_stdout_bytes = 1024 * 1024,
+        .max_stderr_bytes = 1024 * 1024,
+        .timeout_ms = null,
+    };
+}
 
 fn run(allocator: std.mem.Allocator) !void {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    const input = f.options(&.{"bytes"});
+    const input = programOptions(&.{"bytes"});
     const result = try program.execute(&arena, input, f.io);
 
     try std.testing.expectEqualSlices(u8, &.{ 0, 255, 128, 13, 10 }, result.stdout);
     try std.testing.expectEqualSlices(u8, &.{ 254, 0, 127 }, result.stderr);
-    try std.testing.expectEqual(f.child.TerminationKind.Exited, result.kind);
+    try std.testing.expectEqual(Kind.Exited, result.kind);
     try std.testing.expectEqual(@as(u32, 0), result.code);
 }
 
@@ -42,7 +55,7 @@ test "generated child process entry uses caller provided IO" {
 
     defer arena.deinit();
 
-    const input = f.options(&.{ "exit", "0" });
+    const input = programOptions(&.{ "exit", "0" });
 
     try std.testing.expectError(error.AccessDenied, program.execute(&arena, input, io));
 }
@@ -52,7 +65,7 @@ test "generated child process entry propagates limit failure and recovers" {
 
     defer arena.deinit();
 
-    var input = f.options(&.{"bytes"});
+    var input = programOptions(&.{"bytes"});
 
     input.max_stderr_bytes = 2;
 
@@ -70,9 +83,9 @@ test "generated child process entry preserves nonzero exit without throwing" {
 
     defer arena.deinit();
 
-    const input = f.options(&.{ "exit", "73" });
+    const input = programOptions(&.{ "exit", "73" });
     const result = try program.execute(&arena, input, f.io);
 
-    try std.testing.expectEqual(f.child.TerminationKind.Exited, result.kind);
+    try std.testing.expectEqual(Kind.Exited, result.kind);
     try std.testing.expectEqual(@as(u32, 73), result.code);
 }

@@ -1,0 +1,16 @@
+import sysCrypto from "std:sys/crypto"
+
+import type { Blake3State } from "./model"
+
+export type Input = {
+    state: Blake3State,
+    path: string,
+    size: u64,
+    prefix?: u8[]
+}
+
+export type Output = Blake3State
+
+export default function blake3UpdateFile(in: Input): Output {
+    return sysCrypto.blake3UpdateFile(in)
+}

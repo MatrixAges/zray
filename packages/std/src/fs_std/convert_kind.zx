@@ -1,0 +1,20 @@
+import { Kind as SysKind } from "std:sys/io"
+
+import { Kind } from "./model"
+
+export type Input = SysKind
+
+export type Output = Kind
+
+export default function convertKind(in: Input): Output {
+    switch (in) {
+        case SysKind.File: return Kind.File
+        case SysKind.Directory: return Kind.Directory
+        case SysKind.SymbolicLink: return Kind.SymbolicLink
+        case SysKind.BlockDevice: return Kind.BlockDevice
+        case SysKind.CharacterDevice: return Kind.CharacterDevice
+        case SysKind.Fifo: return Kind.Fifo
+        case SysKind.Socket: return Kind.Socket
+        case SysKind.Unknown: return Kind.Unknown
+    }
+}

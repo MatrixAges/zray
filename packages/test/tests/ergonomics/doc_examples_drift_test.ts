@@ -20,7 +20,7 @@ interface Failure {
     file: string
     line: number
     tag: string
-    phase: 'check' | 'lint'
+    phase: 'check' | 'lint' | 'syntax-rx' | 'syntax-state' | 'lint-cursor'
     diagnostic: string
 }
 

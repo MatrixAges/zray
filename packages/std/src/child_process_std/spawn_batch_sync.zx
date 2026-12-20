@@ -1,0 +1,34 @@
+import sysProcess from "std:sys/process"
+
+import type { BatchFailure as SysBatchFailure } from "std:sys/process"
+import type { BatchFailure } from "./model"
+
+export type Input = string[][]
+
+export type Output = BatchFailure?[]
+
+export default function spawnBatchSync(in: Input): Output {
+    const raw = sysProcess.spawnBatchSync(in)
+    const init: BatchFailure?[] = Array.withCapacity(raw.length)
+
+    return loop({ pos: 0, out: init }, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(mapFailure(raw[s.pos]))
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function mapFailure(item: SysBatchFailure?): BatchFailure? {
+    if (item.isNull) {
+        return null
+    }
+
+    return {
+        spawn_error: item.spawn_error,
+        termination: item.termination,
+        stderr: item.stderr
+    }
+}

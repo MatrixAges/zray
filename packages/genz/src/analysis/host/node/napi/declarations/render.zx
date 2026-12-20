@@ -1,0 +1,135 @@
+import { ascii_line_feed } from "core/ascii/const"
+import { scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { integer } from "@/printer/text"
+
+import {
+    execute_value,
+    execute_void,
+    export_input_prefix,
+    export_output_prefix,
+    export_types_end,
+    header_text,
+    input_prefix,
+    output_prefix,
+    statement_end,
+    type_assign,
+    type_keyword
+} from "./const"
+import definition from "./definition"
+import mark from "./mark"
+
+import type { Table } from "core/type_table/model"
+import type { Input, Output, SectionTarget } from "./model"
+
+export default function (in: Input): Output {
+    const { types } = in
+
+    const empty_seen = types.kinds.map(row => false).value
+
+    const after_input = mark({
+        types,
+        state: {
+            seen: empty_seen,
+            supported: true
+        },
+        id: in.input
+    })
+
+    const after_output = mark({
+        types,
+        state: after_input,
+        id: in.output
+    })
+
+    if (!after_output.supported) {
+        return {
+            rejected: true,
+            chunks: null
+        }
+    }
+
+    const with_header = copy(header_text.bytes)
+
+    const with_inputs = renderSection(with_header, types, {
+        root: in.input,
+        incoming: true
+    })
+
+    const with_outputs = renderSection(with_inputs, types, {
+        root: in.output,
+        incoming: false
+    })
+
+    const with_export_in = integer({
+        output: with_outputs.concat(export_input_prefix.bytes).value,
+        value: in.input
+    })
+
+    const with_export_out = integer({
+        output: with_export_in.concat(export_output_prefix.bytes).value,
+        value: in.output
+    }).concat(export_types_end.bytes).value
+
+    const input_index: u64 = in.input
+    const void_kind = kind(types.kinds[input_index]) == Kind.Scalar
+    const input_is_void = void_kind && types.first[input_index] == scalar_void
+    const functions = input_is_void ? execute_void : execute_value
+    const final_output = with_export_out.concat(functions.bytes).value
+
+    return {
+        rejected: false,
+        chunks: [final_output]
+    }
+}
+
+function renderSection(
+    output: u8[],
+    types: Table,
+    target: SectionTarget
+): u8[] {
+    const marked = mark({
+        types,
+        state: {
+            seen: types.kinds.map(row => false).value,
+            supported: true
+        },
+        id: target.root
+    })
+
+    const prefix = target.incoming ? input_prefix : output_prefix
+    const count = types.kinds.length
+
+    const body = loop({
+        output,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            if (marked.seen[cur.index]) {
+                const header =
+                    cur.output.concat(type_keyword.bytes).value.concat(
+                        prefix.bytes
+                    ).value
+                const numbered = integer({
+                    output: header,
+                    value: cur.index
+                }).concat(type_assign.bytes).value
+
+                cur.output = definition({
+                    output: numbered,
+                    types,
+                    id: cur.index,
+                    incoming: target.incoming
+                }).concat(statement_end.bytes).value
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.output
+    })
+
+    return body.push(ascii_line_feed).value
+}

@@ -1,0 +1,47 @@
+import eqlIgnoreAsciiCase from "./ascii_eq"
+
+import type { Header as SysHeader } from "std:sys/http"
+
+export type Input = {
+    headers: SysHeader[],
+    strip_sensitive: bool,
+    strip_content_type: bool
+}
+
+export type Output = SysHeader[]
+
+export default function filterHeaders(in: Input): Output {
+    if (!in.strip_sensitive && !in.strip_content_type) {
+        return in.headers
+    }
+
+    const init: SysHeader[] = Array.withCapacity(in.headers.length)
+
+    return loop({ i: 0, out: init }, {
+        while: s => s.i < in.headers.length,
+        next: s => {
+            const entry = in.headers[s.i]
+            const name = entry.name.bytes
+
+            const is_auth =
+                eqlIgnoreAsciiCase({ left: name, right: "authorization".bytes })
+
+            const is_cookie =
+                eqlIgnoreAsciiCase({ left: name, right: "cookie".bytes })
+
+            const drop_sensitive = in.strip_sensitive && (is_auth || is_cookie)
+
+            const is_content_type =
+                eqlIgnoreAsciiCase({ left: name, right: "content-type".bytes })
+
+            const drop_content_type = in.strip_content_type && is_content_type
+
+            if (!drop_sensitive && !drop_content_type) {
+                s.out = s.out.appendAssumeCapacity(entry)
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

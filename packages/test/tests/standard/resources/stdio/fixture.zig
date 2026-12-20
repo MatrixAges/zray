@@ -1,5 +1,5 @@
 const std = @import("std");
-pub const api = @import("standard").process;
+pub const api = @import("stdio_zx");
 pub const allocator = std.testing.allocator;
 
 pub const Stream = struct {

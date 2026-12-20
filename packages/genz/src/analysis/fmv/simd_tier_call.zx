@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import { ExpressionKind } from "core/expression_table/kinds"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -36,32 +37,39 @@ export default function (in: Input): Output {
 
     const ext_slot = body.placement.externals[callee]
 
-    if (ext_slot.isNull) {
-        return null
-    }
+    if (ext_slot.isNotNull) {
+        const ext: u64 = ext_slot
+        const ext_info = functions.external
+        const has_effects = ext_info.io[ext] || ext_info.process[ext]
 
-    const ext: u64 = ext_slot
-    const ext_info = functions.external
-    const has_effects = ext_info.io[ext] || ext_info.process[ext]
+        const has_runtime =
+            ext_info.fallible[ext] || ext_info.allocators[ext] || has_effects
 
-    const has_runtime =
-        ext_info.fallible[ext] || ext_info.allocators[ext] || has_effects
+        if (has_runtime) {
+            return null
+        }
 
-    if (has_runtime) {
-        return null
-    }
+        const member = functions.external.members[ext]
 
-    const member = functions.external.members[ext]
+        if (member.length != 2) {
+            return null
+        }
 
-    if (member.length != 2) {
-        return null
-    }
+        const os_ns: string = "os"
+        const simd_fn: string = "simdTier"
 
-    const os_ns: string = "os"
-    const simd_fn: string = "simdTier"
+        if (member[0] != os_ns || member[1] != simd_fn) {
+            return null
+        }
+    } else {
+        const function_files = body.transaction.source.function_files
 
-    if (member[0] != os_ns || member[1] != simd_fn) {
-        return null
+        if (
+            callee >= function_files.length ||
+                !isStdOsSimdTierFile(function_files[callee])
+        ) {
+            return null
+        }
     }
 
     const type_id: u64 = expressions.types[row]
@@ -96,4 +104,30 @@ export default function (in: Input): Output {
     }
 
     return expressions.types[row]
+}
+
+function isStdOsSimdTierFile(file: u8[]): bool {
+    const exact_file = bytes.equals(file, "os_std/simd_tier.zx".bytes)
+    const exact_fn = bytes.equals(file, "os_std/simd_tier.zx::simdTier".bytes)
+    const suffix_file = endsWithText(file, "/os_std/simd_tier.zx")
+    const suffix_fn = endsWithText(file, "/os_std/simd_tier.zx::simdTier")
+
+    return (
+        - exact_file
+        - or exact_fn
+        - or suffix_file
+        - or suffix_fn
+    )
+}
+
+function endsWithText(haystack: u8[], suffix: string): bool {
+    if (haystack.length < suffix.length) {
+        return false
+    }
+
+    return bytes.startsWithText(
+        haystack,
+        haystack.length - suffix.length,
+        suffix
+    )
 }

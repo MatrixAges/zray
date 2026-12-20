@@ -1,0 +1,44 @@
+import sysCrypto from "std:sys/crypto"
+
+export type Input = void
+
+export type Output = string
+
+export default function randomUuidV4(in: Input): Output {
+    const raw = sysCrypto.randomBytes(16)
+    const hex: u8[] = "0123456789abcdef"
+    const init: u8[] = Array.withCapacity(36)
+
+    const out = loop({ pos: 0, buf: init }, {
+        while: s => s.pos < 16 && s.pos < raw.length,
+        next: s => {
+            const p = s.pos
+            const needs_dash = (
+                - p == 4
+                - or p == 6
+                - or p == 8
+                - or p == 10
+            )
+
+            if (needs_dash) {
+                s.buf = s.buf.appendAssumeCapacity(45)
+            }
+
+            const orig = raw[p]
+
+            const byte: u8 = match {
+                p == 6 => (orig & 15) | 64,
+                p == 8 => (orig & 63) | 128,
+                _ => orig
+            }
+
+            const with_hi = s.buf.appendAssumeCapacity(hex[byte >> 4])
+
+            s.buf = with_hi.appendAssumeCapacity(hex[byte & 15])
+            s.pos = p + 1
+        },
+        return: s => s.buf
+    })
+
+    return out.unsafeUtf8String
+}

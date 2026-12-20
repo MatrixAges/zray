@@ -1,0 +1,26 @@
+import { TerminationKind as SysTerminationKind } from "std:sys/process"
+
+import { TerminationKind } from "./model"
+
+import type { Result as SysResult } from "std:sys/process"
+import type { Result } from "./model"
+
+export type Input = SysResult
+
+export type Output = Result
+
+export default function fromSysResult(in: Input): Output {
+    const kind = match {
+        in.kind == SysTerminationKind.Exited => TerminationKind.Exited,
+        in.kind == SysTerminationKind.Signal => TerminationKind.Signal,
+        in.kind == SysTerminationKind.Stopped => TerminationKind.Stopped,
+        _ => TerminationKind.Unknown
+    }
+
+    return {
+        stdout: in.stdout,
+        stderr: in.stderr,
+        kind,
+        code: in.code
+    }
+}

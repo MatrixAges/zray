@@ -1,6 +1,9 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
 import integers from "std:integer"
 import strings from "std:string"
 
+import { library_scope_prefix } from "@/zx/modules/compiled/constants/const"
 import { capability_method_prefix } from "@/zx/modules/intrinsic"
 
 import type { Modules } from "core/native_module_table/model"
@@ -27,11 +30,14 @@ export default function (in: Input): Output {
     const externals = in.functions.externals
     const ext_table = in.functions.external
     const none_fn: u32? = null
+    const none_str: string? = null
 
     const scan = loop({
         pos: 0,
         fn_id: none_fn,
         tuple: false,
+        std_path: none_str,
+        is_library: false,
         ambiguous: false
     }, {
         while: st => {
@@ -59,12 +65,44 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (mod_idx.isNull && st.pos < in.fn_files.length) {
-                if (strings.endsWith(in.fn_files[st.pos], tag_suffix)) {
-                    if (st.fn_id.isNull) {
+                const file = in.fn_files[st.pos]
+
+                if (strings.endsWith(file, tag_suffix)) {
+                    const candidate = canonicalStdPath(file, tag_suffix.length)
+                    const prev_fn = st.fn_id
+
+                    if (prev_fn.isNull) {
                         st.fn_id = integers.narrow(st.pos)
                         st.tuple = false
+                        st.std_path = candidate.std_path
+                        st.is_library = candidate.is_library
                     } else {
-                        st.ambiguous = true
+                        const prev_pos: u64 = prev_fn
+                        const prev_std = st.std_path
+                        const cur_std = candidate.std_path
+
+                        const same_in =
+                            in.functions.input_types[prev_pos] ==
+                            in.functions.input_types[st.pos]
+
+                        const same_out =
+                            in.functions.output_types[prev_pos] ==
+                            in.functions.output_types[st.pos]
+
+                        const same_sig = same_in && same_out
+
+                        if (prev_std.isNotNull && cur_std.isNotNull) {
+                            if (same_sig && sameStdPath(prev_std, cur_std)) {
+                                if (st.is_library && !candidate.is_library) {
+                                    st.fn_id = integers.narrow(st.pos)
+                                    st.is_library = false
+                                }
+                            } else {
+                                st.ambiguous = true
+                            }
+                        } else {
+                            st.ambiguous = true
+                        }
                     }
                 }
             }
@@ -102,5 +140,164 @@ function findModuleIndex(type_ids: u32[][], target: u32): u64? {
             st.i += 1
         },
         return: st => st.found
+    })
+}
+
+function stripLibraryScopes(file: string): { path: string, is_library: bool } {
+    const zero: u64 = 0
+
+    return loop({
+        cur: file,
+        is_library: false,
+        more: true
+    }, {
+        while: st => st.more && strings.startsWith(st.cur, library_scope_prefix),
+        next: st => {
+            const parsed = loop({
+                pos: library_scope_prefix.length,
+                len: zero,
+                digits: false,
+                ok: true
+            }, {
+                while: p =>
+                    p.ok && p.pos < st.cur.length && st.cur.bytes[p.pos] != 58,
+                next: p => {
+                    const ch = st.cur.bytes[p.pos]
+                    const valid_digit = (
+                        - ch >= 48
+                        - and ch <= 57
+                        - and p.len <= st.cur.length
+                    )
+
+                    if (valid_digit) {
+                        const digit: u64 = ch - 48
+
+                        p.len = p.len * 10 + digit
+                        p.digits = true
+                        p.pos += 1
+                    } else {
+                        p.ok = false
+                    }
+                },
+                return: p => p
+            })
+
+            const has_colon = (
+                - parsed.ok
+                - and parsed.digits
+                - and parsed.pos < st.cur.length
+                - and st.cur.bytes[parsed.pos] == 58
+            )
+
+            if (has_colon) {
+                const val_sep = parsed.pos + 1 + parsed.len
+
+                if (val_sep < st.cur.length && st.cur.bytes[val_sep] == 58) {
+                    st.cur = encoding.sliceBytes(st.cur, val_sep + 1, st.cur.length)
+                    st.is_library = true
+                } else {
+                    st.more = false
+                }
+            } else {
+                st.more = false
+            }
+        },
+        return: st => ({
+            path: st.cur,
+            is_library: st.is_library
+        })
+    })
+}
+
+function canonicalStdPath(
+    file: string,
+    suffix_len: u64
+): { std_path?: string, is_library: bool } {
+    const base = encoding.sliceBytes(file, 0, file.length - suffix_len)
+    const unscoped = stripLibraryScopes(base)
+    const raw = unscoped.path
+
+    if (strings.startsWith(raw, "std/src/") || strings.startsWith(raw, "std\\src\\")) {
+        return {
+            std_path: raw,
+            is_library: unscoped.is_library
+        }
+    }
+
+    const slash_hit = lastIndexOfText(raw, "/std/src/")
+
+    if (slash_hit.isNotNull) {
+        return {
+            std_path: encoding.sliceBytes(raw, slash_hit + 1, raw.length),
+            is_library: unscoped.is_library
+        }
+    }
+
+    const back_hit = lastIndexOfText(raw, "\\std\\src\\")
+
+    if (back_hit.isNotNull) {
+        return {
+            std_path: encoding.sliceBytes(raw, back_hit + 1, raw.length),
+            is_library: unscoped.is_library
+        }
+    }
+
+    return {
+        std_path: null,
+        is_library: unscoped.is_library
+    }
+}
+
+function lastIndexOfText(haystack: string, needle: string): u64? {
+    const none: u64? = null
+
+    return loop({
+        pos: 0,
+        last: none,
+        more: true
+    }, {
+        while: st => st.more && st.pos < haystack.length,
+        next: st => {
+            const hit = bytes.indexOfText(haystack.bytes, st.pos, needle)
+
+            if (hit.isNotNull) {
+                st.last = hit
+                st.pos = hit + 1
+            } else {
+                st.more = false
+            }
+        },
+        return: st => st.last
+    })
+}
+
+function sameStdPath(left: string, right: string): bool {
+    if (left == right) {
+        return true
+    }
+
+    if (left.length != right.length) {
+        return false
+    }
+
+    return loop({
+        i: 0,
+        ok: true
+    }, {
+        while: st => st.ok && st.i < left.length,
+        next: st => {
+            const a = left.bytes[st.i]
+            const b = right.bytes[st.i]
+            const a_sep = a == 47 || a == 92
+            const b_sep = b == 47 || b == 92
+            const both_sep = a_sep && b_sep
+
+            if (a != b && !both_sep) {
+                st.ok = false
+            }
+
+            st.i += 1
+        },
+        return: st => st.ok
     })
 }

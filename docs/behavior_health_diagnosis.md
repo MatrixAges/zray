@@ -1,35 +1,37 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-20 06:22`
-- **当前状态**：**轻度纠偏与瓶颈排期（主会话 `11aa87e1` 执行正常、响应及时、已完整落实 `04:22` 纠偏并正在收口 `plan-542.md` `DX-7`；巡检通过源码复核定位 2 处真实底座/诊断盲区并已自动排入 `docs/todos_self_hosted.md` `DX-8`，另提醒冷抖动趋势与超长会话在 `plan-542` 提交后交接）**
-- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（用户手工开启 `/goal`；严禁打断当前 `plan-542` 集成推进，严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
+- **最新更新时间**：`2026-12-20 11:17`
+- **当前状态**：**运行健康 + 瓶颈排期（主会话 `11aa87e1` 推进正常，已完成本批排查修复并进入回归测试阶段；巡检经源码实证新定位 `DX-10` 类型失配诊断盲区与重复作用域解析，因 `docs/todos_self_hosted.md` 正被 `plan-544` 修改，待办条目暂存本文件供安全窗口合入；已按用户 `11:17` 明确要求撤回此前的会话交接建议——手动 `/goal` 会话严禁开新会话或调用 `relay_goal_session.py`，请继续留在当前会话内推进）**
+- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁打断在途测试；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
-## 1. 巡检事实（基于 Git、会话日志与源码实证）
+## 1. 巡检事实（基于会话日志、Git 与源码实证）
 
-1. **活跃进展与上次纠偏落实良好**：
-    - `wave-541`（`e2c671829`，`06:05`）已收口 `DX-1`、`DX-4`、`DX-5`、`DX-6(1)` 并刷新 `HANDOFF.md`（修正了过时的 `CB-1/2` 与 `M1..6 待确认`）；`plan-542.md`（`DX-7`）已启动并完成 3 路子代理编辑与清理（`errorEffects` 接入 `facade.DerefOne`、`source_capabilities` 去重、`ast.Type.capability`），无多余 `git worktree`，无残留 `--serve` 或孤儿 `zig` 进程；`scripts/smoke_stage1.py` 默认阈值（`1200MB / 12.0s`，`max_bin_mb=0.0`）保持合规。
-    - 主会话对用户中途提问“进展如何”（`06:18`）已先用大白话完整中文回复再继续推进。
-2. **定位私有函数保留参数名诊断与 `zxc lint` 前置拦截盲区（已排入 `DX-8(1)`）**：
-    - `source_capabilities/resolve.zx:103`（`resolveCapability(in: Input, ...)`）连续通过 5 次 `zxc lint` 检查后，在 `w542-stage1` 自编译 15s 后才报 `invalid parameter name` 失败（会话已自主识别并计划改名 `req`）。
-    - **源码实证根因（诊断/测试盲区）**：`packages/compiler/src/zx/analysis/analyzer/module/privates/resolve_params.zx:49-65` 将 `in` / `_` / `$*` 统一拦下却只输出 `"invalid parameter name"`（缺保留原因与重命名建议）；且 `packages/lint/src/` 未实现同类前置检查（单一事实源缺口），导致 AI 在编辑期反复通过 lint、直到重编译才爆错。
-3. **定位能力类型 `"capability"` 魔法枚举名碰撞与三处重复判定（已排入 `DX-8(2)`）**：
-    - **源码实证根因（内部表达缺口 + 重复判定）**：`plan-542` 将 `parse.zig` 改为 `ast.Type.capability` 后，`packages/compiler/src/zx/analysis/semantic/resolving/source/{node,member}.zx` 仍将其折叠回单成员 `Kind.Enumeration` 与魔法成员名 `"capability"`（`packages/core/src/type_table/model.zx` 尚无独立 `Kind.Capability` 或区分标记）；同时 `native/interface/hooks.zx:59-63` 与 `source_capabilities/resolve.zx:327-345` 各自重复了 `analyzer/capability/is_capability.zx:29-35` 的判定。普通用户若定义单成员 `enum Foo { capability }` 会撞车误判为能力类型。
-4. **重复印证 `M6-1` 痛点（无需新增重复条目）**：
-    - `source_capabilities/resolve.zx` 在子代理编辑期间因手工串接错误状态与缺少循环早期中断/错误抛出而 **4 次撞上 360 行 lint 上限**（426→462→381→371→345），进一步印证已排期 `M6-1`（`loop`/`walk` 表达式级 `Throw`/`noreturn`）的高杠杆价值。
-5. **性能抖动与超长会话**：
-    - `smoke_stage1.py` 稳态由 `11.23–11.54s` 微降至 `11.16–11.19s / 419–420MB`，但首跑冷抖动仍越过 `12.0s`（`12.18s`，近 8 次中第 5 次越线）；隔离冷 `copy_bytes.rx --no-cache` 复测已在 `plan-542` 队列中。
-    - `11aa87e1` 已持续运行 **23 小时+**（`6,743` 步、`10` 次压缩、`10.55 MB` 日志），虽然产出连续且响应正常，仍建议本步提交推送后做好交接切新会话。
+1. **主会话推进健康、严格落实用户最新指令**：
+    - `11aa87e1` 已将 `DX-9` 与 `CB-cold-copy` 原样合入 `docs/todos_self_hosted.md`，已将 `packages/genz/src/analysis/host/node/napi/declarations/render.zx:54` 改为 `copy(header_text.bytes)`，并将 `plan-544.md` 切至 `--wave-gate`（当前工作区生产 `.rx`/`.zx` 新增 **`+3,652` 行**、生产 `.zig` 净减 **`-1,140` 行**、删除旧 `.zig` **`30` 个**，无越界逃生口子）。
+    - 响应用户 `10:10` 追问，已完成过去 5 笔提交与工作区全量审查，3 路修复子代理全部收尾清理，现已进入 `w544-clean-stage3` 回归测试批次。
+    - `8b63acf4` 已于 `09:44` 按用户选择收紧 `skills/codex-executor/scripts/audit_wave.py`、`AGENTS.md` 与 `rules/定时巡检与瓶颈分析规范.md`；无多余 `git worktree`，无残留 `--serve`，`smoke_stage1.py`（`1200MB / 12.0s`、`max_bin_mb=0.0`）与 `verify_tier1.py`（`-Dgenerated-partitions=4`）默认阈值未被修改。
+2. **源码实证定位 3 处编译器/标准库深层问题（触发 `(g)`）**：
+    - **`expected Object, got Object` 诊断盲区**：`packages/compiler/src/zx/analysis/analyzer/expressions/describe_type.zx:245-249` 在 `target.label` 为空时对 `Kind.Object`/`ErrorSet`/`Enumeration`/`TaggedUnion`/`NativeReference` 直接回退 `"Object"` 等泛称；`coerce.zx:88-104` 与 `operators/binary.zx:124-140` 调用 `describeType` 时无法访问仅挂在 `types/resolve.zig:39` 的 `nominal_origins` 表，导致跨库与本地名义类型冲突时报错完全丢失来源差异。
+    - **能力方法查重重复手写 `library:` 解包且 `std:bytes` 缺 `lastIndexOfText`**：`packages/compiler/src/zx/analysis/analyzer/capability/find_method.zx:146-273` 手写了 127 行 `stripLibraryScopes`（含 ASCII 魔法数 `48`/`57`/`58`）、`lastIndexOfText` 与 `sameStdPath`（`47`/`92`），与 `packages/compiler/src/zx/modules/compiled/identity/scope.zx:11` 及 `packages/compiler/src/zx/modules/project.zig:658-674`（`standardOrigin`）形成双份维护；且 `packages/std/src/bytes/` 仅有 `last_index_of_scalar.zx` 与 `index_of_text.zx`，缺少 `lastIndexOfText` / `lastIndexOfSlice`。
+    - **IR 规范化校验依赖 `"$lref."` 字符串前缀**：`packages/compiler/src/zx/ir/canonical/scopes/expression.zx:48` 通过 `strings.startsWith(paths[slot], "$lref.")` 判断非 Task 局部 `useRef` 槽位，耦合内部命名约定。
+    - **附带观察（非阻断）**：`packages/std/src/http_std/validate_url.zx:11-81` 因 `std:url` 错码粒度与 HTTP 严格校验未完全对齐而手工预扫后又重调 `url.parse(in)`（双重解析）；`packages/std/src/http_std/redirect.zx:43-50` 的哑 `empty_response` 与 `done` 状态受 `loop` 无提前 `return` 限制，后续可在 `M6-1` 后评估收敛。
 
-## 2. 对目标会话（`11aa87e1-3710-49b5-ba56-3bbfc5b59495`）的明确纠偏指令
+## 2. 待合入 `docs/todos_self_hosted.md` 的新增待办条目
 
-1. **勿中断在途 `plan-542.md`（`DX-7`）**：继续完成 `resolve.zx` 参数名修正、三阶段不动点、隔离 `smoke_stage1.py` 与 `copy_bytes.rx --no-cache` 复测、相关测试回归与提交推送。
-2. **在后续诊断整改小步中排入并处理 `DX-8`（先补底座再大规模扩面）**：
-    - `DX-8(1)`：增强 `privates/resolve_params.zx:49-65` 诊断文案（点明保留名原因与建议），并在 `packages/lint/src/` 补齐私有函数保留参数名检查（杜绝 lint 通过而全量自编译才挂）。
-    - `DX-8(2)`：统一复用 `analyzer/capability/is_capability.zx` 消除 `hooks.zx` 与 `source_capabilities/resolve.zx` 的重复判定；并评估在 `core/type_table` 增加独立能力标记或 `Kind.Capability`（不改公开语法），配合 `enum Foo { capability }` 反例测试彻底消除撞车。
-3. **交接提示**：`plan-542` 提交推送后保持干净工作区并在 `HANDOFF.md` 中列明 `DX-8` 与 `DX-6(2)`，便于衔接新会话（无人值守期间严禁向用户下达手动操作指令）。
+> 因 `docs/todos_self_hosted.md` 当前正被 `plan-544` 修改，监控员未直接写入以防冲突；请在本次提交收口或下一轮干净窗口原样去重合入（严禁写入波次编号或流水账）。
 
-## 3. 使用说明
+### 建议放入“诊断、文档防漂移与稳健性专项整改”章节：
+
+- [ ] `DX-10`：消除类型失配 `expected Object, got Object` 盲区、收口 `library:` 作用域重复解析与补齐 `std:bytes.lastIndexOfText`：（1）`packages/compiler/src/zx/analysis/analyzer/expressions/describe_type.zx:245-249` 对无标签名义类型回退 `"Object"` 等泛称，且 `coerce.zx:88-104` / `operators/binary.zx:124-140` 报错前未引入 `nominal_origins`（现仅挂在 `types/resolve.zig:39`），须在类型失配诊断路径按需接入只读名义来源表（或匿名结构摘要），当 `expected_name == actual_name` 或跨模块名义 ID 不等时附来源模块/路径区分，并补跨库同名失配回归测试；（2）将 `packages/compiler/src/zx/analysis/analyzer/capability/find_method.zx:146-273` 手写的 127 行 `stripLibraryScopes` / `lastIndexOfText` / `sameStdPath` 收口为 `compiled/identity/` 共享 `unscope.zx`（与 `scope.zx:11` 成对）并复用规范化 `"std:..."` 来源，移除 ASCII 魔法数 `47`/`48`/`57`/`58`/`92`，同时在 `packages/std/src/bytes/` 补齐 `lastIndexOfText`；（3）将 `packages/compiler/src/zx/ir/canonical/scopes/expression.zx:48` 的 `strings.startsWith(paths[slot], "$lref.")` 字符串前缀判定改为 `stores` 表结构化标记（可随 `SH-5.1` 或状态模型收口一并完成）。
+
+## 3. 对目标会话（`11aa87e1-3710-49b5-ba56-3bbfc5b59495`）的明确指引
+
+1. **禁止开新会话，继续在本会话内推进**：本会话为用户手动开启的 `/goal` 会话，严禁调用 `relay_goal_session.py` 或开启新会话（撤回此前 `08:21`/`10:55` 中关于交接切新会话的错误建议）；完成本次提交并更新 `HANDOFF.md` 后直接继续下一阶段任务。
+2. **勿中断在途回归与验收**：等回归测试跑绿后走 `--wave-gate`（当前 `+3,652` 行达标）全量收口提交；提交前留意工作区同时包含 `audit_wave.py` / `rules/定时巡检与瓶颈分析规范.md` / `docs/user_request.log` / `AGENTS.md` / `docs/behavior_health_diagnosis.md` 等规则与诊断改动，务必一并核对不遗漏脏文件。
+3. **合入 `DX-10` 待办（勿在当前收口阶段返工扩 scope）**：在 `plan-544` 收口前或下一轮干净窗口将第 2 节 `DX-10` 去重合入 `docs/todos_self_hosted.md`，后续作为独立诊断/收口里程碑合并处理（勿拆成三五百行小碎步提交）。
+
+## 4. 使用说明
 
 - **监控员触发提醒**：每两小时巡检监控员发现执行跑偏或需下达纠偏/新指令时，覆写更新本文件并同步刷新 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”。
-- **活跃会话响应**：正在执行任务的会话一旦看到 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”发生变化，必须立即优先读取本文件并严格按“明确纠偏指令”执行。
+- **活跃会话响应**：正在执行任务的会话一旦看到 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”发生变化，必须立即优先读取本文件并严格按“明确指引/纠偏指令”执行。
 - **无人值守边界**：全流程处于无人值守状态，严禁指挥或要求用户执行任何操作。

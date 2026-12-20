@@ -1,0 +1,193 @@
+import url from "std:url"
+
+import eqlIgnoreAsciiCase from "./ascii_eq"
+
+import type { Url } from "std:url"
+
+export type Input = string
+
+export type Output = Url
+
+export default function validateUrl(in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.length.isZero) {
+        throw error.InvalidFormat
+    }
+
+    const colon = findSchemeEnd(raw)
+
+    if (colon >= raw.length || raw[colon] != ':') {
+        throw error.InvalidFormat
+    }
+
+    const scheme = raw.slice(0, colon)
+    const is_http = eqlIgnoreAsciiCase({ left: scheme, right: "http".bytes })
+    const is_https = eqlIgnoreAsciiCase({ left: scheme, right: "https".bytes })
+
+    if (!is_http && !is_https) {
+        throw error.UnsupportedUriScheme
+    }
+
+    const has_authority =
+        colon + 2 < raw.length && raw[colon + 1] == '/' && raw[colon + 2] == '/'
+
+    if (!has_authority) {
+        throw error.UriMissingHost
+    }
+
+    const auth_start = colon + 3
+    const auth_end = findAuthorityEnd(raw, auth_start)
+    const authority = raw.slice(auth_start, auth_end)
+
+    if (authority.length.isZero) {
+        throw error.UriMissingHost
+    }
+
+    if (authority.includes('@')) {
+        throw error.UrlCredentialsUnsupported
+    }
+
+    if (hasEmptyHost(authority)) {
+        throw error.UriMissingHost
+    }
+
+    if (hasInvalidPort(authority)) {
+        throw error.InvalidPort
+    }
+
+    const [err, parsed] = try url.parse(in)
+
+    if (err == error.OutOfMemory) {
+        throw error.OutOfMemory
+    }
+
+    if (err.isNotNull) {
+        throw error.InvalidUrl
+    }
+
+    if (parsed.scheme != "http" && parsed.scheme != "https") {
+        throw error.UnsupportedUriScheme
+    }
+
+    if (parsed.username.isNotEmpty || parsed.password.isNotEmpty) {
+        throw error.UrlCredentialsUnsupported
+    }
+
+    if (parsed.host.isNull || parsed.host.isEmpty) {
+        throw error.UriMissingHost
+    }
+
+    return parsed
+}
+
+function findSchemeEnd(raw: u8[]): u64 {
+    return loop({ i: 0 }, {
+        while: s => (
+            - s.i < raw.length
+            - and raw[s.i] != ':'
+            - and raw[s.i] != '/'
+            - and raw[s.i] != '?'
+            - and raw[s.i] != '#'
+        ),
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+}
+
+function findAuthorityEnd(raw: u8[], start: u64): u64 {
+    return loop({ i: start }, {
+        while: s => (
+            - s.i < raw.length
+            - and raw[s.i] != '/'
+            - and raw[s.i] != '?'
+            - and raw[s.i] != '#'
+        ),
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+}
+
+function hasEmptyHost(authority: u8[]): bool {
+    if (authority[0] == ':') {
+        return true
+    }
+
+    const empty_ipv6 =
+        authority[0] == '[' && authority.length > 1 && authority[1] == ']'
+
+    if (empty_ipv6) {
+        return true
+    }
+
+    return false
+}
+
+function hasInvalidPort(authority: u8[]): bool {
+    const colon = findPortColon(authority)
+
+    if (colon >= authority.length) {
+        return false
+    }
+
+    const port = authority.slice(colon + 1, authority.length)
+
+    if (port.length.isZero) {
+        return true
+    }
+
+    const zero: u64 = 0
+
+    return loop({ i: 0, value: zero, invalid: false }, {
+        while: s => !s.invalid && s.i < port.length,
+        next: s => {
+            const b = port[s.i]
+
+            if (b < '0' || b > '9') {
+                s.invalid = true
+            } else {
+                const digit: u64 = b - '0'
+                const next_value = s.value * 10 + digit
+
+                if (next_value > 65535) {
+                    s.invalid = true
+                } else {
+                    s.value = next_value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.invalid
+    })
+}
+
+function findPortColon(authority: u8[]): u64 {
+    if (authority[0] == '[') {
+        const close = loop({ i: 1 }, {
+            while: s => s.i < authority.length && authority[s.i] != ']',
+            next: s => {
+                s.i += 1
+            },
+            return: s => s.i
+        })
+
+        if (close + 1 < authority.length && authority[close + 1] == ':') {
+            return close + 1
+        }
+
+        return authority.length
+    }
+
+    return loop({ i: 0 }, {
+        while: s => s.i < authority.length && authority[s.i] != ':',
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+}

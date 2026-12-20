@@ -1,26 +1,26 @@
 const std = @import("std");
-const Sha256 = @import("sha256_backend").Sha256;
-const fs_path = @import("../fs/path.zig");
+const bytes_backend = @import("bytes_backend");
+const blake3_stream = @import("crypto_blake3.zig");
 const Allocator = std.mem.Allocator;
 const Blake3 = std.crypto.hash.Blake3;
 const file_buffer_size = 64 * 1024;
 
 pub const Blake3FileError = error{
-    AccessDenied,
-    BadPathName,
-    Canceled,
-    FileNotFound,
-    InputOutput,
-    InvalidPath,
-    InvalidUtf8,
-    IsDir,
-    NameTooLong,
-    NotDir,
-    OutOfMemory,
-    PermissionDenied,
-    SystemResources,
-    Unexpected,
+    AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+    InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
+    OutOfMemory, PermissionDenied, SystemResources, Unexpected,
 };
+
+pub const Blake3UpdateFileError = blake3_stream.Blake3UpdateFileError;
+pub const blake3Init = blake3_stream.blake3Init;
+pub const blake3Update = blake3_stream.blake3Update;
+pub const blake3UpdateFile = blake3_stream.blake3UpdateFile;
+pub const blake3FinalHex = blake3_stream.blake3FinalHex;
+
+fn validatePath(path: []const u8) error{ InvalidPath, InvalidUtf8 }!void {
+    if (std.mem.indexOfScalar(u8, path, 0) != null) return error.InvalidPath;
+    if (!bytes_backend.isValidUtf8(path)) return error.InvalidUtf8;
+}
 
 fn mapFileError(err: anyerror) Blake3FileError {
     return switch (err) {
@@ -60,7 +60,7 @@ pub fn blake3(allocator: Allocator, data: []const u8) Allocator.Error![]const u8
 }
 
 pub fn blake3File(allocator: Allocator, io: std.Io, path: []const u8) Blake3FileError![]const u8 {
-    fs_path.validate(path) catch |err| return mapFileError(err);
+    validatePath(path) catch |err| return mapFileError(err);
 
     const file = std.Io.Dir.cwd().openFile(io, path, .{ .allow_directory = false }) catch |err| return mapFileError(err);
 
@@ -88,14 +88,6 @@ pub fn blake3File(allocator: Allocator, io: std.Io, path: []const u8) Blake3File
     const output = allocator.create([Blake3.digest_length]u8) catch return error.OutOfMemory;
 
     hasher.final(output);
-
-    return output;
-}
-
-pub fn sha256(allocator: Allocator, data: []const u8) Allocator.Error![]const u8 {
-    const output = try allocator.create([Sha256.digest_length]u8);
-
-    Sha256.hash(data, output, .{});
 
     return output;
 }

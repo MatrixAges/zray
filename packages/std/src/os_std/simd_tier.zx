@@ -1,0 +1,21 @@
+import sysOs from "std:sys/os"
+
+import { SimdTier } from "./model"
+
+export type Input = void
+
+export type Output = SimdTier
+
+export default function simdTier(in: Input): Output {
+    const bits = sysOs.cpuFeatureBits()
+    const tier_code = (bits >> 2) & 7
+
+    return match tier_code {
+        1 => SimdTier.Neon,
+        2 => SimdTier.NeonAes,
+        3 => SimdTier.Sse42,
+        4 => SimdTier.Avx2,
+        5 => SimdTier.Avx512,
+        _ => SimdTier.Scalar
+    }
+}

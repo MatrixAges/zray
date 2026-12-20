@@ -158,7 +158,7 @@ const NativeInput = struct {
             .name = sourceName(declaration.name),
             .value = try self.reference(declaration.value),
             .c_extern = if (@hasField(ast.Declaration, "c_extern")) declaration.c_extern else false,
-            .hook = false,
+            .hook = if (@hasField(ast.Declaration, "hook")) declaration.hook else false,
         };
 
         const selected = if (root) |value| try self.reference(value) else Abi.empty_reference;

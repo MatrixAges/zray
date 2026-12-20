@@ -1,5 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import { kind_error_set } from "core/type_table/const"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import { inline_budget, small_inline_budget } from "../../const"
 import simple from "../control/simple"
@@ -81,6 +83,19 @@ export default function (in: Input): Output {
             )
 
             const max_cost = primitives ? small_inline_budget : inline_budget
+
+            if (local && empty) {
+                const is_simd_source = isSimdTierSourceFn({
+                    types: current.types,
+                    functions,
+                    simd_tier: current.simd_tier,
+                    index
+                })
+
+                if (is_simd_source) {
+                    current.simd_tier[index] = true
+                }
+            }
 
             if (
                 candidate &&
@@ -172,5 +187,96 @@ export default function (in: Input): Output {
             current.step += 1
         },
         return: state => state.pick("costs", "available")
+    })
+}
+
+function isSimdTierSourceFn(req: {
+    types: Table,
+    functions: Functions,
+    simd_tier: bool[],
+    index: u64
+}): bool {
+    const out_type: u64 = req.functions.output_types[req.index]
+
+    if (typeKind(req.types.kinds[out_type]) != Kind.Enumeration) {
+        return false
+    }
+
+    const simd_tier_count: u64 = 6
+
+    if (req.types.second[out_type] != simd_tier_count) {
+        return false
+    }
+
+    const first: u64 = req.types.first[out_type]
+
+    const names_ok = loop({
+        idx: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.idx < simd_tier_count,
+        next: s => {
+            const expected = match s.idx {
+                0 => "Scalar",
+                1 => "Neon",
+                2 => "NeonAes",
+                3 => "Sse42",
+                4 => "Avx2",
+                _ => "Avx512"
+            }
+
+            if (req.types.names[first + s.idx] != expected) {
+                s.ok = false
+            }
+
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!names_ok) {
+        return false
+    }
+
+    const table = req.functions.expressions[req.index]
+
+    return loop({
+        pos: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.pos < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.pos] == ExpressionKind.Call) {
+                const child: u64 = table.extra[table.lhs[s.pos]]
+                const ext_slot = req.functions.externals[child]
+
+                if (ext_slot.isNotNull) {
+                    const ext: u64 = ext_slot
+                    const member = req.functions.external.members[ext]
+
+                    const is_cpu_bits = (
+                        - member.length == 3
+                        - and member[0] == "sys"
+                        - and member[1] == "os"
+                        - and member[2] == "cpuFeatureBits"
+                    )
+
+                    const is_simd_tier = (
+                        - member.length == 2
+                        - and member[0] == "os"
+                        - and member[1] == "simdTier"
+                    )
+
+                    if (is_cpu_bits || is_simd_tier) {
+                        s.found = true
+                    }
+                } else if (child < req.simd_tier.length && req.simd_tier[child]) {
+                    s.found = true
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
     })
 }

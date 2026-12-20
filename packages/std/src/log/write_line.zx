@@ -1,0 +1,23 @@
+import sysIo from "std:sys/io"
+
+export type Input = {
+    prefix: string,
+    message: string
+}
+
+export type Output = void
+
+export default function writeLine(in: Input): Output {
+    const prefix_bytes = in.prefix.bytes
+    const msg_bytes = in.message.bytes
+    const init: u8[] = Array.withCapacity(prefix_bytes.length + msg_bytes.length + 1)
+    const with_prefix = init.appendSliceAssumeCapacity(prefix_bytes)
+    const with_msg = with_prefix.appendSliceAssumeCapacity(msg_bytes)
+    const buf = with_msg.appendAssumeCapacity(10)
+
+    const [err, _] = try sysIo.writeStderr(buf)
+
+    if (err.isNotNull) {
+        return
+    }
+}

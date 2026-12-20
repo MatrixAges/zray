@@ -1,64 +1,221 @@
+export enum Kind {
+    File,
+    Directory,
+    SymbolicLink,
+    BlockDevice,
+    CharacterDevice,
+    Fifo,
+    Socket,
+    Unknown
+}
+
+export type Stat = {
+    kind: Kind,
+    size: u64,
+    mtime_ms: i64,
+    ctime_ms: i64,
+    atime_ms?: i64
+}
+
+export type TimestampNs = {
+    high: i32,
+    low: u64
+}
+
+export type DirectoryEntry = {
+    name: string,
+    kind: Kind,
+    inode?: u64,
+    size?: u64,
+    mtime_ns?: TimestampNs,
+    ctime_ns?: TimestampNs
+}
+
 export declare capability SysIo {
     readFile(allocator, io, in: { path: string, max_bytes: u64 }): u8[] throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, FileTooBig, InputOutput,
-        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir, OutOfMemory,
-        PermissionDenied, StreamTooLong, SystemResources, Timeout, Unexpected
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, ConnectionResetByPeer,
+        DeviceBusy, FileBusy, FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice,
+        NoSpaceLeft, NotDir, NotOpenForReading, OutOfMemory, PathAlreadyExists,
+        PermissionDenied, PipeBusy, ProcessFdQuotaExceeded, ReadOnlyFileSystem,
+        SocketUnconnected, StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources,
+        Timeout, Unexpected, WouldBlock
+    } concurrent,
+    readFilePrefix(allocator, io, in: { path: string, max_bytes: u64 }): u8[]? throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, ConnectionResetByPeer,
+        DeviceBusy, FileBusy, FileLocksUnsupported, FileTooBig, InputOutput, InvalidPath,
+        InvalidUtf8, IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft,
+        NotDir, NotOpenForReading, OutOfMemory, PathAlreadyExists, PermissionDenied, PipeBusy,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, SocketUnconnected, SymLinkLoop,
+        SystemFdQuotaExceeded, SystemResources, Unexpected, WouldBlock
+    } concurrent,
+    readFileOptional(allocator, io, path: string): u8[]? throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, ConnectionResetByPeer,
+        DeviceBusy, FileBusy, FileLocksUnsupported, FileTooBig, InputOutput, InvalidPath,
+        InvalidUtf8, IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft,
+        NotDir, NotOpenForReading, OutOfMemory, PathAlreadyExists, PermissionDenied, PipeBusy,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, SocketUnconnected, StreamTooLong, SymLinkLoop,
+        SystemFdQuotaExceeded, SystemResources, Unexpected, WouldBlock
     } concurrent,
     writeFile(io, in: { path: string, data: u8[] }): void throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, FileTooBig, InputOutput,
-        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled, DeviceBusy,
+        DiskQuota, FileBusy, FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput,
+        InvalidPath, InvalidUtf8, IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice,
+        NoSpaceLeft, NotDir, NotOpenForWriting, PathAlreadyExists, PermissionDenied, PipeBusy,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded,
+        SystemResources, Timeout, Unexpected, WouldBlock
     } concurrent,
     writeFileAtomic(io, in: { path: u8[], data: u8[], make_path: bool }): void throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, FileTooBig, InputOutput,
-        InvalidPath, IsDir, NameTooLong, NotDir,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled, CrossDevice,
+        DeviceBusy, DirNotEmpty, DiskQuota, FileBusy, FileNotFound, FileTooBig,
+        HardwareFailure, InputOutput, InvalidPath, IsDir, LinkQuotaExceeded,
+        LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForWriting, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded, ReadOnlyFileSystem,
+        SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected, WouldBlock
+    } concurrent,
+    truncate(io, in: { path: string, length: u64 }): void throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput, InvalidPath, InvalidUtf8,
+        IsDir, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NonResizable, NotDir,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded,
+        ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Unexpected,
+        WouldBlock
+    } concurrent,
+    readRange(allocator, io, in: { path: string, offset: u64, length: u64 }): u8[] throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput, InvalidPath, InvalidUtf8,
+        IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForReading, OutOfMemory, PathAlreadyExists, PermissionDenied, PipeBusy,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, Streaming, SymLinkLoop,
+        SystemFdQuotaExceeded, SystemResources, Unexpected, Unseekable, WouldBlock
     } concurrent,
     mkdir(io, in: { path: string, recursive: bool }): void throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
-        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, DiskQuota,
+        FileBusy, FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput, InvalidPath,
+        InvalidUtf8, IsDir, LinkQuotaExceeded, NameTooLong, NetworkNotFound, NoDevice,
+        NoSpaceLeft, NotDir, PathAlreadyExists, PermissionDenied, PipeBusy,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, Streaming, SymLinkLoop,
+        SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected, WouldBlock
     } concurrent,
     readdir(allocator, io, path: string): string[] throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
-        InvalidPath, InvalidUtf8, NameTooLong, NotDir, OutOfMemory,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput, InvalidPath, InvalidUtf8,
+        NameTooLong, NetworkNotFound, NoDevice, NotDir, OutOfMemory, PermissionDenied,
+        ProcessFdQuotaExceeded, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout,
+        Unexpected
+    } concurrent,
+    readdirMetadata(allocator, io, path: string): DirectoryEntry[] throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, InvalidPath, IsDir,
+        NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, OutOfMemory,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded, ReadOnlyFileSystem,
+        Streaming, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Unexpected, WouldBlock
+    } concurrent,
+    readdirMetadataBytes(allocator, io, path: u8[]): DirectoryEntry[] throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, InvalidPath, IsDir,
+        NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, OutOfMemory,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded, ReadOnlyFileSystem,
+        Streaming, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Unexpected, WouldBlock
+    } concurrent,
+    mkdtemp(allocator, io, prefix: string): string throws {
+        AccessDenied, BadPathName, Canceled, DiskQuota, FileNotFound, InvalidPath, InvalidUtf8,
+        LinkQuotaExceeded, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        OutOfMemory, PathAlreadyExists, PermissionDenied, ReadOnlyFileSystem, SymLinkLoop,
+        SystemResources, Unexpected
+    } concurrent,
+    rmdir(io, path: string): void throws {
+        AccessDenied, BadPathName, Canceled, DirNotEmpty, FileBusy, FileNotFound, FileSystem,
+        InvalidPath, InvalidUtf8, NameTooLong, NetworkNotFound, NotDir, PermissionDenied,
+        ReadOnlyFileSystem, SymLinkLoop, SystemResources, Unexpected
+    } concurrent,
+    stat(allocator, io, path: string): Stat throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, InvalidPath, InvalidUtf8, IsDir,
+        NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, OutOfMemory,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded,
+        ReadOnlyFileSystem, Streaming, SymLinkLoop, SystemFdQuotaExceeded, SystemResources,
+        TimestampOutOfRange, Unexpected, WouldBlock
+    } concurrent,
+    statBytes(allocator, io, path: u8[]): Stat throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, InvalidPath, IsDir, NameTooLong,
+        NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, OutOfMemory, PathAlreadyExists,
+        PermissionDenied, PipeBusy, ProcessFdQuotaExceeded, ReadOnlyFileSystem, Streaming,
+        SymLinkLoop, SystemFdQuotaExceeded, SystemResources, TimestampOutOfRange, Unexpected,
+        WouldBlock
+    } concurrent,
+    lstat(allocator, io, path: string): Stat throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, InvalidPath, InvalidUtf8, IsDir,
+        NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, OutOfMemory,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded,
+        ReadOnlyFileSystem, Streaming, SymLinkLoop, SystemFdQuotaExceeded, SystemResources,
+        TimestampOutOfRange, Unexpected, WouldBlock
+    } concurrent,
+    unlink(io, path: string): void throws {
+        AccessDenied, BadPathName, Canceled, FileBusy, FileNotFound, FileSystem, InvalidPath,
+        InvalidUtf8, IsDir, NameTooLong, NetworkNotFound, NotDir, PermissionDenied,
+        ReadOnlyFileSystem, SymLinkLoop, SystemResources, Unexpected
     } concurrent,
     remove(io, in: { path: string, recursive: bool }): void throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
-        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, BadPathName, Canceled, DirNotEmpty, FileBusy, FileNotFound, FileSystem,
+        InputOutput, InvalidPath, InvalidUtf8, IsDir, NameTooLong, NetworkNotFound, NotDir,
+        PermissionDenied, ReadOnlyFileSystem, SymLinkLoop, SystemResources, Timeout, Unexpected
     } concurrent,
     rename(io, in: { from: string, to: string }): void throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
-        InvalidPath, InvalidUtf8, IsDir, NameTooLong, NotDir,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, CrossDevice, DirNotEmpty,
+        DiskQuota, FileBusy, FileNotFound, HardwareFailure, InputOutput, InvalidPath,
+        InvalidUtf8, IsDir, LinkQuotaExceeded, NameTooLong, NetworkNotFound, NoDevice,
+        NoSpaceLeft, NotDir, PermissionDenied, PipeBusy, ReadOnlyFileSystem, SymLinkLoop,
+        SystemResources, Timeout, Unexpected
+    } concurrent,
+    copyFile(io, in: { from: string, to: string, exclusive: bool }): void throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
+        ConnectionResetByPeer, CrossDevice, DeviceBusy, DirNotEmpty, DiskQuota, FileBusy,
+        FileLocksUnsupported, FileNotFound, FileTooBig, HardwareFailure, InputOutput,
+        InvalidFileName, InvalidPath, InvalidUtf8, IsDir, LinkQuotaExceeded, LockViolation,
+        NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, NotOpenForReading,
+        NotOpenForWriting, OperationUnsupported, PathAlreadyExists, PermissionDenied, PipeBusy,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, SocketUnconnected, Streaming, SymLinkLoop,
+        SystemFdQuotaExceeded, SystemResources, Unexpected, WouldBlock
     } concurrent,
     exists(io, path: string): bool throws {
-        AccessDenied, BadPathName, Canceled, InputOutput,
-        InvalidPath, InvalidUtf8, NameTooLong, NotDir,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileLocksUnsupported, FileTooBig, InputOutput, InvalidPath, InvalidUtf8, IsDir,
+        NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, PathAlreadyExists,
+        PermissionDenied, PipeBusy, ProcessFdQuotaExceeded, ReadOnlyFileSystem, Streaming,
+        SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected, WouldBlock
     } concurrent,
     realpath(allocator, io, path: string): string throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
-        InvalidPath, InvalidUtf8, NameTooLong, NotDir, OutOfMemory,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+        FileNotFound, FileSystem, FileTooBig, InputOutput, InvalidPath, InvalidUtf8, IsDir,
+        NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir, OperationUnsupported,
+        OutOfMemory, PathAlreadyExists, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded,
+        SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
+        UnrecognizedVolume
+    } concurrent,
+    readlink(allocator, io, path: string): string throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, FileBusy, FileNotFound,
+        FileSystem, InvalidPath, InvalidUtf8, NameTooLong, NetworkNotFound, NotDir, NotLink,
+        OutOfMemory, PermissionDenied, SymLinkLoop, SystemResources, Unexpected,
+        UnsupportedReparsePointType
     } concurrent,
     chmod(io, in: { path: string, mode: u32 }): void throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
-        InvalidPath, InvalidUtf8, NameTooLong, NotDir,
-        PermissionDenied, SystemResources, Timeout, Unexpected
+        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput, InvalidPath,
+        InvalidUtf8, NameTooLong, NotDir, OperationUnsupported, PermissionDenied,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded,
+        SystemResources, Timeout, Unexpected
     } concurrent,
     monotonicNs(io): u64 concurrent,
     nowUnixNs(io): i64 concurrent,
     sleepMs(io, ms: u64): void throws { Canceled, Timeout } concurrent,
     readStdin(allocator, io, max_bytes: u64): u8[] throws {
-        Canceled, InputOutput, OutOfMemory, StreamTooLong, Timeout, Unexpected
+        Canceled, InputOutput, OutOfMemory, ReadFailed, StreamTooLong, Timeout, Unexpected
     } concurrent,
     writeStdout(io, data: u8[]): void throws {
-        Canceled, InputOutput, Timeout, Unexpected
+        Canceled, InputOutput, Timeout, Unexpected, WriteFailed
     } concurrent,
     writeStderr(io, data: u8[]): void throws {
-        Canceled, InputOutput, Timeout, Unexpected
+        Canceled, InputOutput, Timeout, Unexpected, WriteFailed
     } concurrent
 }

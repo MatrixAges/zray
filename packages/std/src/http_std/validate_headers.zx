@@ -1,0 +1,113 @@
+import eqlIgnoreAsciiCase from "./ascii_eq"
+
+import type { Header } from "./model"
+
+export type Input = Header[]
+
+export type Output = void
+
+export default function validateHeaders(in: Input): Output {
+    const status = loop({ i: 0, code: 0 }, {
+        while: s => s.code.isZero && s.i < in.length,
+        next: s => {
+            const entry = in[s.i]
+
+            if (!isValidHeader(entry.name.bytes, entry.value)) {
+                s.code = 1
+            } else if (isManagedHeader(entry.name.bytes)) {
+                s.code = 2
+            }
+
+            s.i += 1
+        },
+        return: s => s.code
+    })
+
+    if (status == 1) {
+        throw error.InvalidHttpHeader
+    }
+
+    if (status == 2) {
+        throw error.ManagedHttpHeader
+    }
+}
+
+function isValidHeader(name: u8[], value: u8[]): bool {
+    if (name.length.isZero) {
+        return false
+    }
+
+    const valid_name = loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < name.length,
+        next: s => {
+            s.ok = isTokenChar(name[s.i])
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!valid_name) {
+        return false
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < value.length,
+        next: s => {
+            const b = value[s.i]
+
+            const bad = (b < 32 && b != 9) || b == 127
+
+            if (bad) {
+                s.ok = false
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function isTokenChar(b: u8): bool {
+    const is_lower = b >= 'a' && b <= 'z'
+    const is_upper = b >= 'A' && b <= 'Z'
+    const is_digit = b >= '0' && b <= '9'
+
+    const is_alnum = is_lower || is_upper || is_digit
+
+    if (is_alnum) {
+        return true
+    }
+
+    return "!#$%&'*+-.^_`|~".bytes.includes(b)
+}
+
+function isManagedHeader(name: u8[]): bool {
+    const host = eqlIgnoreAsciiCase({ left: name, right: "host".bytes })
+
+    const content_len = eqlIgnoreAsciiCase({
+        left: name,
+        right: "content-length".bytes
+    })
+
+    const transfer_enc = eqlIgnoreAsciiCase({
+        left: name,
+        right: "transfer-encoding".bytes
+    })
+
+    const connection = eqlIgnoreAsciiCase({
+        left: name,
+        right: "connection".bytes
+    })
+
+    const expect = eqlIgnoreAsciiCase({ left: name, right: "expect".bytes })
+    const upgrade = eqlIgnoreAsciiCase({ left: name, right: "upgrade".bytes })
+
+    return (
+        - host
+        - or content_len
+        - or transfer_enc
+        - or connection
+        - or expect
+        - or upgrade
+    )
+}

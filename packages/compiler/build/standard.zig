@@ -85,11 +85,20 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
         if (std.mem.eql(u8, module.specifier, "std:cli") or
             std.mem.eql(u8, module.specifier, "std:path") or
             std.mem.eql(u8, module.specifier, "std:crypto") or
+            std.mem.eql(u8, module.specifier, "std:crypto/blake3") or
             std.mem.eql(u8, module.specifier, "std:float") or
             std.mem.eql(u8, module.specifier, "std:encoding") or
             std.mem.eql(u8, module.specifier, "std:integer") or
             std.mem.eql(u8, module.specifier, "std:string") or
-            std.mem.eql(u8, module.specifier, "std:bytes"))
+            std.mem.eql(u8, module.specifier, "std:bytes") or
+            std.mem.eql(u8, module.specifier, "std:utf") or
+            std.mem.eql(u8, module.specifier, "std:url") or
+            std.mem.eql(u8, module.specifier, "std:os") or
+            std.mem.eql(u8, module.specifier, "std:time") or
+            std.mem.eql(u8, module.specifier, "std:process") or
+            std.mem.eql(u8, module.specifier, "std:child_process") or
+            std.mem.eql(u8, module.specifier, "std:fs") or
+            std.mem.eql(u8, module.specifier, "std:http"))
         {
             try bootstrap_modules.append(b.allocator, collected);
         }

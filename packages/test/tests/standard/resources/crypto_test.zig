@@ -1,6 +1,6 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const crypto = @import("standard").crypto;
+const sys_crypto = @import("standard").sys.crypto;
 const crypto_zx = @import("crypto_zx");
 const Cipher = enum { aes128, aes256, chacha };
 
@@ -107,7 +107,7 @@ fn checkBlake3OneShot(allocator: std.mem.Allocator) !void {
 
         std.crypto.hash.Blake3.hash(input, &expected, .{});
 
-        const actual = try crypto.blake3.blake3(allocator, input);
+        const actual = try sys_crypto.blake3(allocator, input);
 
         defer allocator.free(actual);
 
@@ -117,7 +117,7 @@ fn checkBlake3OneShot(allocator: std.mem.Allocator) !void {
 
 fn checkBlake3CompactState(allocator: std.mem.Allocator) !void {
     // Short input (< 1 KiB) has stack_depth == 0 so state snapshot must be compact (107 bytes, not 1835 bytes).
-    const short_state = try crypto.blake3.blake3Init(allocator, "short input");
+    const short_state = try sys_crypto.blake3Init(allocator, "short input");
 
     defer allocator.free(short_state.bytes);
 
@@ -125,14 +125,14 @@ fn checkBlake3CompactState(allocator: std.mem.Allocator) !void {
 
     // Multi-chunk update grows snapshot dynamically by stack_depth * 32 and matches stdlib Blake3.
     const chunk: [2048]u8 = @splat('x');
-    const updated = try crypto.blake3.blake3Update(allocator, .{ .state = short_state, .data = &chunk });
+    const updated = try sys_crypto.blake3Update(allocator, .{ .state = short_state, .data = &chunk });
 
     defer allocator.free(updated.bytes);
 
     try std.testing.expect(updated.bytes.len > short_state.bytes.len);
     try std.testing.expect(updated.bytes.len < 1835);
 
-    const actual_hex = try crypto.blake3.blake3FinalHex(allocator, updated);
+    const actual_hex = try sys_crypto.blake3FinalHex(allocator, updated);
 
     defer allocator.free(actual_hex);
 
@@ -155,17 +155,17 @@ test "crypto CSPRNG randomBytes and randomUuidV4 honor RFC 4122 and OOM cleanup"
 }
 
 fn checkCsprng(allocator: std.mem.Allocator) !void {
-    const empty = try crypto.randomBytes(allocator, std.testing.io, 0);
+    const empty = try sys_crypto.randomBytes(allocator, std.testing.io, 0);
 
     defer allocator.free(empty);
 
     try std.testing.expectEqual(@as(usize, 0), empty.len);
 
-    const first = try crypto.randomBytes(allocator, std.testing.io, 32);
+    const first = try sys_crypto.randomBytes(allocator, std.testing.io, 32);
 
     defer allocator.free(first);
 
-    const second = try crypto.randomBytes(allocator, std.testing.io, 32);
+    const second = try sys_crypto.randomBytes(allocator, std.testing.io, 32);
 
     defer allocator.free(second);
 
@@ -173,11 +173,11 @@ fn checkCsprng(allocator: std.mem.Allocator) !void {
     try std.testing.expectEqual(@as(usize, 32), second.len);
     try std.testing.expect(!std.mem.eql(u8, first, second));
 
-    const uuid_a = try crypto.randomUuidV4(allocator, std.testing.io);
+    const uuid_a = try crypto_zx.randomUuidV4(allocator, std.testing.io);
 
     defer allocator.free(uuid_a);
 
-    const uuid_b = try crypto.randomUuidV4(allocator, std.testing.io);
+    const uuid_b = try crypto_zx.randomUuidV4(allocator, std.testing.io);
 
     defer allocator.free(uuid_b);
 

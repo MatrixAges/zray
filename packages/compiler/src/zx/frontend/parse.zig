@@ -184,7 +184,7 @@ pub const NativeTree = struct {
                 break :blk cap_type;
             } else &context.types[@intCast(row.value)];
 
-            value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = zx.syntax.header.span(row.span), .value = declared_type, .c_extern = row.c_extern };
+            value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = zx.syntax.header.span(row.span), .value = declared_type, .c_extern = row.c_extern, .hook = row.hook };
         }
 
         const contracts = try materialize(context, []const zx.ast.Contract, header.contracts);

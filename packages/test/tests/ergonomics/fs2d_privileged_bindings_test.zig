@@ -526,30 +526,47 @@ test "FS-2d runtime 1: std:sys/io fs and clock operations in temp dir" {
     try runGeneratedSysRunner(allocator, bundle, runner_code);
 }
 
-test "FS-2d runtime 2: std:sys/crypto randomBytes, blake3, sha256, and blake3File reference digests" {
+test "FS-2d runtime 2: std:sys/crypto randomBytes, blake3, blake3File, and streaming blake3" {
     const allocator = std.testing.allocator;
 
     const src =
+        \\import bytes from "std:bytes"
         \\import sys_crypto from "std:sys/crypto"
         \\
         \\export type Input = {
         \\    data: u8[],
-        \\    path: string
+        \\    path: string,
+        \\    size: u64
         \\}
         \\
         \\export type Output = {
         \\    rand: u8[],
         \\    blake3_mem: u8[],
-        \\    sha256_mem: u8[],
-        \\    blake3_file: u8[]
+        \\    blake3_file: u8[],
+        \\    blake3_stream_hex: u8[],
+        \\    blake3_file_hex: u8[],
+        \\    stream_matches_file: bool
         \\}
         \\
         \\export default function (in: Input): Output {
+        \\    const empty: u8[] = []
+        \\    const s0 = sys_crypto.blake3Init(empty)
+        \\    const s1 = sys_crypto.blake3Update({ state: s0, data: in.data })
+        \\    const s2 = sys_crypto.blake3UpdateFile({
+        \\        state: s0,
+        \\        path: in.path,
+        \\        size: in.size
+        \\    })
+        \\    const hex_stream = sys_crypto.blake3FinalHex(s1)
+        \\    const hex_file = sys_crypto.blake3FinalHex(s2)
+        \\
         \\    return {
         \\        rand: sys_crypto.randomBytes(32),
         \\        blake3_mem: sys_crypto.blake3(in.data),
-        \\        sha256_mem: sys_crypto.sha256(in.data),
-        \\        blake3_file: sys_crypto.blake3File(in.path)
+        \\        blake3_file: sys_crypto.blake3File(in.path),
+        \\        blake3_stream_hex: hex_stream,
+        \\        blake3_file_hex: hex_file,
+        \\        stream_matches_file: bytes.equals(hex_stream, hex_file)
         \\    }
         \\}
     ;
@@ -579,58 +596,79 @@ test "FS-2d runtime 2: std:sys/crypto randomBytes, blake3, sha256, and blake3Fil
         \\    const out = try gen.executeIn(a, .{
         \\        .data = "abc",
         \\        .path = abc_path,
+        \\        .size = 3,
         \\    }, std.testing.io);
         \\
-        \\    var expected_sha256: [32]u8 = undefined;
-        \\    _ = try std.fmt.hexToBytes(&expected_sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        \\
         \\    var expected_blake3: [32]u8 = undefined;
-        \\    _ = try std.fmt.hexToBytes(&expected_blake3, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85");
+        \\    const expected_hex = "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85";
+        \\    _ = try std.fmt.hexToBytes(&expected_blake3, expected_hex);
         \\
         \\    try std.testing.expectEqual(@as(usize, 32), out.rand.len);
-        \\    try std.testing.expectEqualSlices(u8, &expected_sha256, out.sha256_mem);
         \\    try std.testing.expectEqualSlices(u8, &expected_blake3, out.blake3_mem);
         \\    try std.testing.expectEqualSlices(u8, &expected_blake3, out.blake3_file);
+        \\    try std.testing.expectEqualStrings(expected_hex, out.blake3_stream_hex);
+        \\    try std.testing.expectEqualStrings(expected_hex, out.blake3_file_hex);
+        \\    try std.testing.expect(out.stream_matches_file);
         \\}
     ;
 
     try runGeneratedSysRunner(allocator, bundle, runner_code);
 }
 
-test "FS-2d runtime 3: std:sys/compress inflateRaw, inflateZlib, inflateGzip, corrupt and oversize errors" {
+test "M1 runtime 3: std:sys/io exact max_bytes boundary, metadata, range, truncate, and fine-grained errors" {
     const allocator = std.testing.allocator;
 
     const src =
-        \\import sys_compress from "std:sys/compress"
+        \\import sys_io from "std:sys/io"
         \\
         \\export type Input = {
-        \\    mode: u8,
-        \\    data: u8[],
-        \\    max_output_bytes: u64
+        \\    base_dir: string,
+        \\    file_path: string,
+        \\    copy_path: string,
+        \\    max_bytes: u64
         \\}
         \\
-        \\export type Output = u8[]
+        \\export type Output = {
+        \\    exact: u8[],
+        \\    prefix_len: u64,
+        \\    optional_present: bool,
+        \\    range_bytes: u8[],
+        \\    stat_size: u64,
+        \\    meta_count: u64,
+        \\    mkdir_exists: bool
+        \\}
         \\
         \\export default function (in: Input): Output {
-        \\    return match in.mode {
-        \\        0 => sys_compress.inflateRaw({
-        \\            data: in.data,
-        \\            max_output_bytes: in.max_output_bytes
-        \\        }),
-        \\        1 => sys_compress.inflateZlib({
-        \\            data: in.data,
-        \\            max_output_bytes: in.max_output_bytes
-        \\        }),
-        \\        _ => sys_compress.inflateGzip({
-        \\            data: in.data,
-        \\            max_output_bytes: in.max_output_bytes
-        \\        })
+        \\    const exact = sys_io.readFile({ path: in.file_path, max_bytes: in.max_bytes })
+        \\    const prefix = sys_io.readFilePrefix({ path: in.file_path, max_bytes: 3 })
+        \\    const prefix_len = prefix.orEmpty.length
+        \\    const missing = sys_io.readFileOptional(`${in.base_dir}/missing.txt`)
+        \\    const optional_present = missing.isNotNull
+        \\    const range_bytes = sys_io.readRange({ path: in.file_path, offset: 2, length: 4 })
+        \\    const info = sys_io.stat(in.file_path)
+        \\    sys_io.copyFile({ from: in.file_path, to: in.copy_path, exclusive: true })
+        \\    sys_io.truncate({ path: in.copy_path, length: 3 })
+        \\    const entries = sys_io.readdirMetadata(in.base_dir)
+        \\    const tmp_dir = sys_io.mkdtemp(`${in.base_dir}/sub-`)
+        \\    const [mk_err, _] = try sys_io.mkdir({ path: tmp_dir, recursive: false })
+        \\    const mkdir_exists = mk_err == error.PathAlreadyExists
+        \\    sys_io.rmdir(tmp_dir)
+        \\    sys_io.unlink(in.copy_path)
+        \\
+        \\    return {
+        \\        exact,
+        \\        prefix_len,
+        \\        optional_present,
+        \\        range_bytes,
+        \\        stat_size: info.size,
+        \\        meta_count: entries.length,
+        \\        mkdir_exists
         \\    }
         \\}
     ;
 
-    const bundle = try compileProjectBundle(allocator, "std/src/compress_pilot/main.zx", &.{
-        .{ .path = "std/src/compress_pilot/main.zx", .source = src },
+    const bundle = try compileProjectBundle(allocator, "std/src/io_m1_pilot/main.zx", &.{
+        .{ .path = "std/src/io_m1_pilot/main.zx", .source = src },
     });
 
     defer bundle.deinit(allocator);
@@ -639,42 +677,260 @@ test "FS-2d runtime 3: std:sys/compress inflateRaw, inflateZlib, inflateGzip, co
         \\const std = @import("std");
         \\const gen = @import("gen");
         \\
-        \\test "std:sys/compress runtime" {
+        \\test "std:sys/io M1 runtime" {
         \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         \\    defer arena.deinit();
         \\    const a = arena.allocator();
         \\
-        \\    const raw_hello = [_]u8{ 203, 72, 205, 201, 201, 7, 0 };
-        \\    const zlib_hello = [_]u8{ 120, 156, 203, 72, 205, 201, 201, 7, 0, 6, 44, 2, 21 };
-        \\    const gzip_hello = [_]u8{ 31, 139, 8, 0, 0, 0, 0, 0, 0, 19, 203, 72, 205, 201, 201, 7, 0, 134, 166, 16, 54, 5, 0, 0, 0 };
-        \\    const corrupt = [_]u8{ 0xff, 0x00, 0xde, 0xad };
+        \\    var tmp = std.testing.tmpDir(.{});
+        \\    defer tmp.cleanup();
         \\
-        \\    try std.testing.expectEqualStrings("hello", try gen.executeIn(a, .{
-        \\        .mode = 0,
-        \\        .data = &raw_hello,
-        \\        .max_output_bytes = 64,
-        \\    }));
-        \\    try std.testing.expectEqualStrings("hello", try gen.executeIn(a, .{
-        \\        .mode = 1,
-        \\        .data = &zlib_hello,
-        \\        .max_output_bytes = 64,
-        \\    }));
-        \\    try std.testing.expectEqualStrings("hello", try gen.executeIn(a, .{
-        \\        .mode = 2,
-        \\        .data = &gzip_hello,
-        \\        .max_output_bytes = 64,
-        \\    }));
+        \\    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "data.txt", .data = "abcdef" });
+        \\    const root = try tmp.dir.realPathFileAlloc(std.testing.io, ".", a);
+        \\    const file_path = try std.fs.path.join(a, &.{ root, "data.txt" });
+        \\    const copy_path = try std.fs.path.join(a, &.{ root, "copy.txt" });
         \\
-        \\    try std.testing.expectError(error.InvalidCompressedData, gen.executeIn(a, .{
-        \\        .mode = 1,
-        \\        .data = &corrupt,
-        \\        .max_output_bytes = 64,
-        \\    }));
-        \\    try std.testing.expectError(error.OutputTooBig, gen.executeIn(a, .{
-        \\        .mode = 2,
-        \\        .data = &gzip_hello,
-        \\        .max_output_bytes = 2,
-        \\    }));
+        \\    const out = try gen.executeIn(a, .{
+        \\        .base_dir = root,
+        \\        .file_path = file_path,
+        \\        .copy_path = copy_path,
+        \\        .max_bytes = 6,
+        \\    }, std.testing.io);
+        \\
+        \\    try std.testing.expectEqualStrings("abcdef", out.exact);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.prefix_len);
+        \\    try std.testing.expect(!out.optional_present);
+        \\    try std.testing.expectEqualStrings("cdef", out.range_bytes);
+        \\    try std.testing.expectEqual(@as(u64, 6), out.stat_size);
+        \\    try std.testing.expectEqual(@as(u64, 2), out.meta_count);
+        \\    try std.testing.expect(out.mkdir_exists);
+        \\
+        \\    try std.testing.expectError(error.StreamTooLong, gen.executeIn(a, .{
+        \\        .base_dir = root,
+        \\        .file_path = file_path,
+        \\        .copy_path = copy_path,
+        \\        .max_bytes = 5,
+        \\    }, std.testing.io));
+        \\}
+    ;
+
+    try runGeneratedSysRunner(allocator, bundle, runner_code);
+}
+
+test "M1 runtime 3b: std:sys/os reports target info and cpuFeatureBits" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\import sys_os from "std:sys/os"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = {
+        \\    arch: string,
+        \\    platform: string,
+        \\    endianness: string,
+        \\    bits: u32
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        arch: sys_os.arch(),
+        \\        platform: sys_os.platform(),
+        \\        endianness: sys_os.endianness(),
+        \\        bits: sys_os.cpuFeatureBits()
+        \\    }
+        \\}
+    ;
+
+    const bundle = try compileProjectBundle(allocator, "std/src/os_m1_pilot/main.zx", &.{
+        .{ .path = "std/src/os_m1_pilot/main.zx", .source = src },
+    });
+
+    defer bundle.deinit(allocator);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "std:sys/os runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const a = arena.allocator();
+        \\
+        \\    const out = try gen.executeIn(a, {});
+        \\    try std.testing.expect(out.arch.len > 0);
+        \\    try std.testing.expect(out.platform.len > 0);
+        \\    try std.testing.expect(std.mem.eql(u8, out.endianness, "LE") or std.mem.eql(u8, out.endianness, "BE"));
+        \\}
+    ;
+
+    try runGeneratedSysRunner(allocator, bundle, runner_code);
+}
+
+test "M1 runtime 3c: std:sys/process spawnSync and spawnBatchSync" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\import sys_process from "std:sys/process"
+        \\
+        \\export type Input = {
+        \\    work_dir: string,
+        \\    cmd: string,
+        \\    args: string[],
+        \\    batch: string[][]
+        \\}
+        \\
+        \\export type Output = {
+        \\    stdout: u8[],
+        \\    stderr: u8[],
+        \\    code: u32,
+        \\    batch_len: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res = sys_process.spawnSync({
+        \\        command: in.cmd,
+        \\        args: in.args,
+        \\        cwd: in.work_dir,
+        \\        max_stdout_bytes: 1024,
+        \\        max_stderr_bytes: 1024,
+        \\        timeout_ms: 5000
+        \\    })
+        \\    const batch_res = sys_process.spawnBatchSync(in.batch)
+        \\
+        \\    return {
+        \\        stdout: res.stdout,
+        \\        stderr: res.stderr,
+        \\        code: res.code,
+        \\        batch_len: batch_res.length
+        \\    }
+        \\}
+    ;
+
+    const bundle = try compileProjectBundle(allocator, "cli/src/spawn_m1_pilot/main.zx", &.{
+        .{ .path = "cli/src/spawn_m1_pilot/main.zx", .source = src },
+    });
+
+    defer bundle.deinit(allocator);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const builtin = @import("builtin");
+        \\const gen = @import("gen");
+        \\
+        \\test "std:sys/process spawnSync runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const a = arena.allocator();
+        \\
+        \\    var tmp = std.testing.tmpDir(.{});
+        \\    defer tmp.cleanup();
+        \\
+        \\    const work_dir = try tmp.dir.realPathFileAlloc(std.testing.io, ".", a);
+        \\    const is_windows = comptime builtin.os.tag == .windows;
+        \\    const cmd: []const u8 = if (is_windows) "cmd.exe" else "/bin/sh";
+        \\    const args: []const []const u8 = if (is_windows)
+        \\        &.{ "/C", "(<nul set /p=out)&(<nul set /p=err 1>&2)&exit /b 0" }
+        \\    else
+        \\        &.{ "-c", "printf out; printf err >&2; exit 0" };
+        \\    const b0: []const []const u8 = if (is_windows)
+        \\        &.{ "cmd.exe", "/C", "exit /b 0" }
+        \\    else
+        \\        &.{ "/bin/sh", "-c", "exit 0" };
+        \\    const batch: []const []const []const u8 = &.{b0};
+        \\
+        \\    const out = try gen.executeIn(a, .{
+        \\        .work_dir = work_dir,
+        \\        .cmd = cmd,
+        \\        .args = args,
+        \\        .batch = batch,
+        \\    }, std.testing.io);
+        \\
+        \\    try std.testing.expectEqual(@as(u32, 0), out.code);
+        \\    try std.testing.expectEqualStrings("out", out.stdout);
+        \\    try std.testing.expectEqualStrings("err", out.stderr);
+        \\    try std.testing.expectEqual(@as(u64, 1), out.batch_len);
+        \\}
+    ;
+
+    try runGeneratedSysRunner(allocator, bundle, runner_code);
+}
+
+test "M1 runtime 3d: std:sys/http one-shot request returns status, headers, and body" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\import sys_http from "std:sys/http"
+        \\import { Method } from "std:sys/http"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = {
+        \\    status: u16,
+        \\    header_count: u64,
+        \\    body: u8[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res = sys_http.request({
+        \\        url: in,
+        \\        method: Method.Get,
+        \\        headers: [],
+        \\        max_body_bytes: 1024,
+        \\        max_header_bytes: 4096,
+        \\        timeout_ms: 5000
+        \\    })
+        \\
+        \\    return {
+        \\        status: res.status,
+        \\        header_count: res.headers.length,
+        \\        body: res.body
+        \\    }
+        \\}
+    ;
+
+    const bundle = try compileProjectBundle(allocator, "std/src/http_m1_pilot/main.zx", &.{
+        .{ .path = "std/src/http_m1_pilot/main.zx", .source = src },
+    });
+
+    defer bundle.deinit(allocator);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\fn serveOne(io: std.Io, server: *std.Io.net.Server) !void {
+        \\    const stream = try server.accept(io);
+        \\    defer stream.close(io);
+        \\    var rbuf: [1024]u8 = undefined;
+        \\    var wbuf: [1024]u8 = undefined;
+        \\    var sr = stream.reader(io, &rbuf);
+        \\    var sw = stream.writer(io, &wbuf);
+        \\    var http_server = std.http.Server.init(&sr.interface, &sw.interface);
+        \\    var req = try http_server.receiveHead();
+        \\    try req.respond("hello-m1", .{
+        \\        .status = .ok,
+        \\        .keep_alive = false,
+        \\        .extra_headers = &.{.{ .name = "x-m1", .value = "ok" }},
+        \\    });
+        \\}
+        \\
+        \\test "std:sys/http request runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const a = arena.allocator();
+        \\    const io = std.testing.io;
+        \\    const addr = try std.Io.net.IpAddress.parseIp4("127.0.0.1", 0);
+        \\    var server = try addr.listen(io, .{ .reuse_address = true });
+        \\    defer server.deinit(io);
+        \\    const port = server.socket.address.getPort();
+        \\    const thread = try std.Thread.spawn(.{}, serveOne, .{ io, &server });
+        \\    defer thread.join();
+        \\    const url = try std.fmt.allocPrint(a, "http://127.0.0.1:{d}/hi", .{port});
+        \\    const out = try gen.executeIn(a, url, io);
+        \\    try std.testing.expectEqual(@as(u16, 200), out.status);
+        \\    try std.testing.expect(out.header_count >= 1);
+        \\    try std.testing.expectEqualStrings("hello-m1", out.body);
         \\}
     ;
 
@@ -889,22 +1145,34 @@ test "FS-2d effect inference 6: all 5 privileged std:sys/* modules report exact 
         },
     }, &.{"sys_crypto"});
 
-    try expectInferredEffects(allocator, "std/src/eff_compress/main.zx", &.{
+    try expectInferredEffects(allocator, "std/src/eff_context/main.zx", &.{
         .{
-            .path = "std/src/eff_compress/main.zx",
+            .path = "std/src/eff_context/main.zx",
             .source =
-            \\import sys_compress from "std:sys/compress"
+            \\import { useRequest, useSignal, useDeadline } from "std:sys/context"
             \\
-            \\export type Input = u8[]
+            \\export type Input = void
             \\
-            \\export type Output = u8[]
+            \\export type Output = {
+            \\    method: string,
+            \\    aborted: bool,
+            \\    expired: bool
+            \\}
             \\
             \\export default function (in: Input): Output {
-            \\    return sys_compress.inflateRaw({ data: in, max_output_bytes: 1024 })
+            \\    const req = useRequest()
+            \\    const sig = useSignal()
+            \\    const dl = useDeadline()
+            \\
+            \\    return {
+            \\        method: req.requestMethod(),
+            \\        aborted: sig.signalIsAborted(),
+            \\        expired: dl.deadlineIsExpired()
+            \\    }
             \\}
             ,
         },
-    }, &.{"sys_compress"});
+    }, &.{ "sys_deadline", "sys_request", "sys_signal" });
 
     try expectInferredEffects(allocator, "cli/src/eff_process/main.zx", &.{
         .{
@@ -948,7 +1216,7 @@ test "FS-2d pure isolation 7: private pure function inside system module cannot 
     }, null, &.{"private pure functions cannot perform capability effects"});
 }
 
-test "FS-2d provider 8: RX Provider statically substitutes sys_io and recognizes sys_compress" {
+test "FS-2d provider 8: RX Provider statically substitutes sys_io and recognizes sys_request" {
     const allocator = std.testing.allocator;
 
     const mock_mono_zx =
@@ -1018,29 +1286,29 @@ test "FS-2d provider 8: RX Provider statically substitutes sys_io and recognizes
     try std.testing.expectEqual(@as(usize, 0), report.count("pureAdd.zx::__cap_"));
     try std.testing.expect(std.mem.indexOf(u8, report.bundle, "4242") != null);
 
-    // Also verify sys_compress is accepted as a known capability by <Provider>
-    const compress_flow_rx =
+    // Also verify sys_request is accepted as a known capability by <Provider>
+    const request_flow_rx =
         \\<Module>
-        \\    <Provider capability="sys_compress" with="mock_compress" />
+        \\    <Provider capability="sys_request" with="mock_request" />
         \\    <Call fn="pureAdd" in={$in} />
         \\    <Return value={$ctx.pureAdd} />
         \\</Module>
     ;
 
-    const compress_report = try compileRxMulti(
+    const request_report = try compileRxMulti(
         allocator,
-        "std/src/mock_pilot/compress_flow.rx",
-        &.{.{ .path = "std/src/mock_pilot/compress_flow.rx", .text = compress_flow_rx }},
+        "std/src/mock_pilot/request_flow.rx",
+        &.{.{ .path = "std/src/mock_pilot/request_flow.rx", .text = request_flow_rx }},
         &.{
-            .{ .path = "std/src/mock_pilot/mock_compress.zx", .source = mock_io_zx },
+            .{ .path = "std/src/mock_pilot/mock_request.zx", .source = mock_io_zx },
             .{ .path = "std/src/mock_pilot/mock_mono.zx", .source = mock_mono_zx },
             .{ .path = "std/src/mock_pilot/pureAdd.zx", .source = pure_add_zx },
         },
     );
 
-    defer compress_report.deinit(allocator);
+    defer request_report.deinit(allocator);
 
-    try std.testing.expectEqual(@as(usize, 0), compress_report.count("pureAdd.zx::__cap_"));
+    try std.testing.expectEqual(@as(usize, 0), request_report.count("pureAdd.zx::__cap_"));
 }
 
 test "FS-2d privilege boundary 9: non-system paths and traversal are rejected" {
@@ -1059,8 +1327,9 @@ test "FS-2d privilege boundary 9: non-system paths and traversal are rejected" {
         "std:sys/io",
         "std:sys/http",
         "std:sys/crypto",
-        "std:sys/compress",
         "std:sys/process",
+        "std:sys/context",
+        "std:sys/os",
     };
 
     for (blocked_paths) |path| {

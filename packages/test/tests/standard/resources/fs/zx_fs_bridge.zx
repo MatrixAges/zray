@@ -1,0 +1,29 @@
+import fs from "std:fs"
+
+export type Input = {
+    op: u8,
+    path: string,
+    max_bytes: u64,
+    text: string
+}
+
+export type Output = {
+    text: string
+}
+
+export default function (in: Input): Output {
+    switch (in.op) {
+        case 0:
+            return {
+                text: fs.readText({ path: in.path, max_bytes: in.max_bytes })
+            }
+        case 1:
+            fs.writeText({ path: in.path, text: in.text })
+
+            return { text: "" }
+        default:
+            fs.unlinkIfExists(in.path)
+
+            return { text: "" }
+    }
+}

@@ -1,0 +1,23 @@
+import sysProcess from "std:sys/process"
+
+import fromSysResult from "./from_sys_result"
+import validateArgv from "./validate_argv"
+
+import type { ByteArguments, Result } from "./model"
+
+export type Input = ByteArguments
+
+export type Output = Result
+
+export default function spawnSyncBytes(in: Input): Output {
+    validateArgv(in.argv)
+
+    return fromSysResult(
+        sysProcess.spawnSyncBytes({
+            argv: in.argv,
+            max_stdout_bytes: in.max_stdout_bytes,
+            max_stderr_bytes: in.max_stderr_bytes,
+            timeout_ms: in.timeout_ms
+        })
+    )
+}

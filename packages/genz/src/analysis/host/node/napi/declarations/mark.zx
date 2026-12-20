@@ -1,0 +1,106 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { MarkInput as Input, MarkState as Output } from "./model"
+
+export default function mark(in: Input): Output {
+    const index: u64 = in.id
+
+    if (!in.state.supported || in.state.seen[index]) {
+        return in.state
+    }
+
+    const claimed = claimSeen(in.state, index)
+
+    const { types } = in
+
+    const target = kind(types.kinds[index])
+
+    if (isUnsupported(target)) {
+        return {
+            ...claimed,
+            supported: false
+        }
+    }
+
+    const single_child = target == Kind.Optional || target == Kind.List
+
+    if (single_child) {
+        return mark({
+            types,
+            state: claimed,
+            id: types.first[index]
+        })
+    }
+
+    const first: u64 = types.first[index]
+    const count: u64 = types.second[index]
+
+    if (target == Kind.Tuple) {
+        return loop({
+            state: claimed,
+            pos: 0
+        }, {
+            while: cur => cur.state.supported && cur.pos < count,
+            next: cur => {
+                cur.state = mark({
+                    types,
+                    state: cur.state,
+                    id: types.children[first + cur.pos]
+                })
+                cur.pos += 1
+            },
+            return: cur => cur.state
+        })
+    }
+
+    const has_fields = target == Kind.Object || target == Kind.TaggedUnion
+
+    if (!has_fields) {
+        return claimed
+    }
+
+    return loop({
+        state: claimed,
+        pos: 0
+    }, {
+        while: cur => cur.state.supported && cur.pos < count,
+        next: cur => {
+            cur.state = mark({
+                types,
+                state: cur.state,
+                id: types.field_types[first + cur.pos]
+            })
+            cur.pos += 1
+        },
+        return: cur => cur.state
+    })
+}
+
+function claimSeen(state: Output, index: u64): Output {
+    return loop({
+        value: state,
+        pending: true
+    }, {
+        while: cur => cur.pending,
+        next: cur => {
+            cur.value.seen[index] = true
+            cur.pending = false
+        },
+        return: cur => cur.value
+    })
+}
+
+function isUnsupported(target: Kind): bool {
+    return match target {
+        Kind.Task => true,
+        Kind.NativeReference => true,
+        Kind.Map => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        Kind.PageRegion => true,
+        _ => false
+    }
+}

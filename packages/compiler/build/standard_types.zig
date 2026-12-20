@@ -4,10 +4,11 @@ const io = @import("io");
 
 // Standard implementations share the types of the generated calls that use them.
 pub const native = struct {
-    pub const @"std:child_process" = io.native.@"std:child_process";
-    pub const @"std:crypto/blake3" = execution.native.@"std:crypto/blake3";
-    pub const @"std:fs" = io.native.@"std:fs";
-    pub const @"std:http" = main.native.@"std:http";
+    pub const @"std:sys/io" = if (@hasDecl(io.native, "std:sys/io")) io.native.@"std:sys/io" else if (@hasDecl(execution.native, "std:sys/io")) execution.native.@"std:sys/io" else if (@hasDecl(main.native, "std:sys/io")) main.native.@"std:sys/io" else struct {};
+    pub const @"std:sys/http" = if (@hasDecl(main.native, "std:sys/http")) main.native.@"std:sys/http" else struct {};
+    pub const @"std:sys/process" = if (@hasDecl(io.native, "std:sys/process")) io.native.@"std:sys/process" else struct {};
+    pub const @"std:sys/crypto" = if (@hasDecl(execution.native, "std:sys/crypto")) execution.native.@"std:sys/crypto" else if (@hasDecl(io.native, "std:sys/crypto")) io.native.@"std:sys/crypto" else if (@hasDecl(main.native, "std:sys/crypto")) main.native.@"std:sys/crypto" else struct {};
+    pub const @"std:sys/context" = if (@hasDecl(io.native, "std:sys/context")) io.native.@"std:sys/context" else if (@hasDecl(main.native, "std:sys/context")) main.native.@"std:sys/context" else struct {};
 };
 
 pub const layouts = main.layouts;

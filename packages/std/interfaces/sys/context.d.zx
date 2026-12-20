@@ -1,0 +1,28 @@
+export type Header = {
+    name: string,
+    value: u8[]
+}
+
+export declare capability SysRequest {
+    requestMethod(allocator, io): string throws { OutOfMemory } concurrent,
+    requestPath(allocator, io): string throws { OutOfMemory } concurrent,
+    requestQuery(allocator, io): string throws { OutOfMemory } concurrent,
+    requestHeaders(allocator, io): Header[] throws { OutOfMemory } concurrent,
+    requestHeader(allocator, io, name: string): u8[]? throws { OutOfMemory } concurrent
+}
+
+export declare capability SysSignal {
+    signalIsAborted(io): bool concurrent,
+    signalCheck(io): void throws { Canceled } concurrent
+}
+
+export declare capability SysDeadline {
+    deadlineRemainingMs(io): u64? concurrent,
+    deadlineIsExpired(io): bool concurrent,
+    deadlineNs(io): u64? concurrent,
+    deadlineCheck(io): void throws { Timeout } concurrent
+}
+
+export declare hook useRequest(): SysRequest
+export declare hook useSignal(): SysSignal
+export declare hook useDeadline(): SysDeadline

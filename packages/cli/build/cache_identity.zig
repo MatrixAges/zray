@@ -51,13 +51,24 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     source(run, "file", "std/modules.json", standard.path("modules.json"));
     source(run, "directory", "std/interfaces", standard.path("interfaces"));
     source(run, "directory", "std/src/bytes", standard.path("src/bytes"));
+    source(run, "directory", "std/src/child_process_std", standard.path("src/child_process_std"));
     source(run, "directory", "std/src/cli", standard.path("src/cli"));
     source(run, "directory", "std/src/crypto", standard.path("src/crypto"));
+    source(run, "directory", "std/src/crypto_blake3", standard.path("src/crypto_blake3"));
     source(run, "directory", "std/src/encoding_std", standard.path("src/encoding_std"));
     source(run, "directory", "std/src/float_std", standard.path("src/float_std"));
+    source(run, "directory", "std/src/fs_std", standard.path("src/fs_std"));
+    source(run, "directory", "std/src/http_std", standard.path("src/http_std"));
     source(run, "directory", "std/src/integer", standard.path("src/integer"));
+    source(run, "directory", "std/src/log", standard.path("src/log"));
+    source(run, "directory", "std/src/os_std", standard.path("src/os_std"));
     source(run, "directory", "std/src/path", standard.path("src/path"));
+    source(run, "directory", "std/src/process_std", standard.path("src/process_std"));
+    source(run, "directory", "std/src/random", standard.path("src/random"));
     source(run, "directory", "std/src/string", standard.path("src/string"));
+    source(run, "directory", "std/src/time_std", standard.path("src/time_std"));
+    source(run, "directory", "std/src/url", standard.path("src/url"));
+    source(run, "directory", "std/src/utf", standard.path("src/utf"));
     source(run, "file", "pkgs/build/pkg.yaml", pkgs.path("build/pkg.yaml"));
 
     for ([_][]const u8{ "compiler", "core", "dsl", "lint", "genz", "pkgs", "napi" }) |name| {

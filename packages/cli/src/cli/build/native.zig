@@ -183,7 +183,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .RenderBindings => {
                 const signature = bundle.signature.?;
 
-                invocation.declaration = @import("napi_declarations").render(scratch, signature.types, signature.input, signature.output) catch |err|
+                invocation.declaration = compiler.zig.host.node.napi.declarations(scratch, signature.types, signature.input, signature.output) catch |err|
                     return reportNodeRenderFailure(context, err);
             },
             .RenderResources => {

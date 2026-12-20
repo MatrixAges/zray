@@ -1,0 +1,54 @@
+import sysOs from "std:sys/os"
+
+import { CpuArch, SimdTier } from "./model"
+
+import type { CpuFeatures } from "./model"
+
+export type Input = void
+
+export type Output = CpuFeatures
+
+export default function cpuFeatures(in: Input): Output {
+    const bits = sysOs.cpuFeatureBits()
+    const arch_code = bits & 3
+    const tier_code = (bits >> 2) & 7
+
+    const arch: CpuArch = match arch_code {
+        0 => CpuArch.Aarch64,
+        1 => CpuArch.X86_64,
+        _ => CpuArch.Other
+    }
+
+    const tier: SimdTier = match tier_code {
+        1 => SimdTier.Neon,
+        2 => SimdTier.NeonAes,
+        3 => SimdTier.Sse42,
+        4 => SimdTier.Avx2,
+        5 => SimdTier.Avx512,
+        _ => SimdTier.Scalar
+    }
+
+    return {
+        arch,
+        tier,
+        neon: (bits & (1 << 5)).isNotZero,
+        arm_aes: (bits & (1 << 6)).isNotZero,
+        arm_pmull: (bits & (1 << 7)).isNotZero,
+        arm_crc32: (bits & (1 << 8)).isNotZero,
+        arm_sha3: (bits & (1 << 9)).isNotZero,
+        arm_dotprod: (bits & (1 << 10)).isNotZero,
+        arm_sve: (bits & (1 << 11)).isNotZero,
+        ssse3: (bits & (1 << 12)).isNotZero,
+        sse4_2: (bits & (1 << 13)).isNotZero,
+        pclmulqdq: (bits & (1 << 14)).isNotZero,
+        avx: (bits & (1 << 15)).isNotZero,
+        avx2: (bits & (1 << 16)).isNotZero,
+        bmi1: (bits & (1 << 17)).isNotZero,
+        bmi2: (bits & (1 << 18)).isNotZero,
+        avx512f: (bits & (1 << 19)).isNotZero,
+        avx512bw: (bits & (1 << 20)).isNotZero,
+        avx512dq: (bits & (1 << 21)).isNotZero,
+        avx512vl: (bits & (1 << 22)).isNotZero,
+        avx512vbmi: (bits & (1 << 23)).isNotZero
+    }
+}

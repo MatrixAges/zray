@@ -223,7 +223,8 @@ def main() -> int:
     ap.add_argument("--cap", type=int, default=50, help="Max allowed net add per prod .zig file (default: 50)")
     ap.add_argument("--max-ratio", type=float, default=0.0, help="Max allowed prod Zig add/del ratio (default: 0 disables ratio gating; observational only)")
     ap.add_argument("--wave-gate", action="store_true", help="Enforce Proof-of-Work & whole-file retirement release gate (blocks if unmet)")
-    ap.add_argument("--diagnosis-gate", action="store_true", help="Carbon diagnosis phase gate: enforce architecture/governance/hygiene/unref checks while exempting self-hosting Zig-cut, deleted-file count, and +50 single-file cap")
+    ap.add_argument("--diagnosis-gate", action="store_true", help="Diagnosis/feature/perf gate: enforce architecture/governance/hygiene/unref checks while exempting 3000-line PoW ONLY when no Zig-to-RX/ZX migration is mixed in")
+    ap.add_argument("--allow-retire-only", action="store_true", help="With --diagnosis-gate, allow post-stage0 Zig retirement + minor edits to existing RX/ZX (still rejects any newly added .rx/.zx files)")
     ap.add_argument("--min-eff-rxzx", type=int, default=0, help="PoW floor: net effective RX/ZX lines added (default: 0, disabled per DeepThink Phase 1)")
     ap.add_argument("--min-rxzx-add", type=int, default=3000, help="PoW commit floor: production .rx/.zx added lines required before git commit (default: 3000; 0 disables)")
     ap.add_argument("--no-require-plan", action="store_true", help="Disable requiring an independent plan file under docs/自举执行计划/plans/ in --wave-gate")
@@ -569,6 +570,24 @@ def main() -> int:
     if args.wave_gate and not args.diagnosis_gate and pow_fails:
         hard_fails.extend(pow_fails)
 
+    diagnosis_migration_bypass = False
+    if args.diagnosis_gate:
+        if not args.no_require_plan and not args.commit and not plan_files:
+            hard_fails.append("missing_plan_file(docs/自举执行计划/plans/*.md)")
+        new_prod_rxzx = [p for p in new_rxzx_files if not is_test_path(p) and not p.endswith(".d.zx")]
+        migration_in_diagnosis = (
+            (prod_zig_net <= -50 or len(deleted_prod_zig) > 0)
+            and (len(new_prod_rxzx) > 0 or prod_rx_a >= 150)
+        )
+        retire_only_ok = args.allow_retire_only and len(new_prod_rxzx) == 0
+        if migration_in_diagnosis and not retire_only_ok and pow_fails:
+            diagnosis_migration_bypass = True
+            hard_fails.append(
+                f"diagnosis_gate_migration_bypass(prod_zig_net={prod_zig_net:+d}, del_zig={len(deleted_prod_zig)}, "
+                f"new_prod_rxzx={len(new_prod_rxzx)}, prod_rxzx_add={prod_rx_a}<{args.min_rxzx_add}; "
+                f"Zig-to-RX/ZX migration cannot bypass the {args.min_rxzx_add}-line floor via --diagnosis-gate)"
+            )
+
     extra_worktrees = check_extra_worktrees(workdir)
     if extra_worktrees:
         hard_fails.append(f"extra_worktrees({len(extra_worktrees)}): {', '.join(extra_worktrees[:3])}")
@@ -581,7 +600,10 @@ def main() -> int:
         hard_fails.append(f"lingering_zig_procs({zig_proc_count})")
 
     gate_mode = "diagnosis" if args.diagnosis_gate else ("wave" if args.wave_gate else "pass")
-    pow_status = "EXEMPT(diagnosis)" if args.diagnosis_gate else ("PASS" if not pow_fails else "UNMET")
+    if args.diagnosis_gate:
+        pow_status = "FAIL(migration-bypass)" if diagnosis_migration_bypass else ("PASS" if not pow_fails else "EXEMPT(diagnosis)")
+    else:
+        pow_status = "PASS" if not pow_fails else "UNMET"
     report = {
         "audit_status": "FAIL" if hard_fails else "PASS",
         "pow_status": pow_status,

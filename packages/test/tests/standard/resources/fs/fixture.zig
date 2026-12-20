@@ -1,6 +1,37 @@
 const std = @import("std");
+const sys_io = @import("standard").sys.io;
+const fs_zx = @import("fs_zx");
 const Fixture = @This();
-pub const fs = @import("standard").fs;
+
+pub const fs = struct {
+    pub const Kind = @FieldType(@typeInfo(@typeInfo(@TypeOf(sys_io.stat)).@"fn".return_type.?).error_union.payload, "kind");
+    pub const readFile = sys_io.readFile;
+    pub const readFilePrefix = sys_io.readFilePrefix;
+    pub const readFileOptional = sys_io.readFileOptional;
+    pub const readText = fs_zx.readText;
+    pub const writeFile = sys_io.writeFile;
+    pub const writeFileAtomic = sys_io.writeFileAtomic;
+    pub const writeText = fs_zx.writeText;
+    pub const truncate = sys_io.truncate;
+    pub const readRange = sys_io.readRange;
+    pub const chmod = sys_io.chmod;
+    pub const mkdir = sys_io.mkdir;
+    pub const readdir = sys_io.readdir;
+    pub const readdirMetadata = sys_io.readdirMetadata;
+    pub const readdirMetadataBytes = sys_io.readdirMetadataBytes;
+    pub const mkdtemp = sys_io.mkdtemp;
+    pub const rmdir = sys_io.rmdir;
+    pub const stat = sys_io.stat;
+    pub const statBytes = sys_io.statBytes;
+    pub const lstat = sys_io.lstat;
+    pub const unlink = sys_io.unlink;
+    pub const unlinkIfExists = fs_zx.unlinkIfExists;
+    pub const rename = sys_io.rename;
+    pub const copyFile = sys_io.copyFile;
+    pub const realpath = sys_io.realpath;
+    pub const readlink = sys_io.readlink;
+};
+
 pub const io = std.testing.io;
 pub const allocator = std.testing.allocator;
 

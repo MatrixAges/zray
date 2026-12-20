@@ -1,0 +1,46 @@
+export enum TerminationKind {
+    Exited,
+    Signal,
+    Stopped,
+    Unknown
+}
+
+export type EnvironmentEntry = {
+    name: string,
+    value: string
+}
+
+export type Options = {
+    command: string,
+    args: string[],
+    cwd?: string,
+    env?: EnvironmentEntry[],
+    max_stdout_bytes: u64,
+    max_stderr_bytes: u64,
+    timeout_ms?: u64
+}
+
+export type ByteArguments = {
+    argv: u8[][],
+    max_stdout_bytes: u64,
+    max_stderr_bytes: u64,
+    timeout_ms?: u64
+}
+
+export type InputOptions = {
+    options: Options,
+    input: u8[]
+}
+
+export type Result = {
+    stdout: u8[],
+    stderr: u8[],
+    kind: TerminationKind,
+    code: u32
+}
+
+export type BatchFailure = {
+    spawn_error?: string,
+    termination?: string,
+    stderr: u8[]
+}

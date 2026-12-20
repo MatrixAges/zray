@@ -1,0 +1,27 @@
+import { useRequest } from "std:sys/context"
+
+import type { Header } from "./model"
+
+export type Input = void
+
+export type Output = Header[]
+
+export default function headers(in: Input): Output {
+    const req = useRequest()
+    const raw = req.requestHeaders()
+    const init: Header[] = Array.withCapacity(raw.length)
+
+    return loop({ i: 0, out: init }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const entry = raw[s.i]
+
+            s.out = s.out.appendAssumeCapacity({
+                name: entry.name,
+                value: entry.value
+            })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -6,6 +6,10 @@ import type {
 } from "../host/library/model"
 import type { Input as RawNodeHostInput } from "../host/node/model"
 import type {
+    Input as RawNodeNapiDeclarationsInput,
+    Output as RawNodeNapiDeclarationsOutput
+} from "../host/node/napi/declarations/model"
+import type {
     RenderInput as RawNodeNapiInput,
     Rendered as RawNodeNapiOutput
 } from "../host/node/napi/module/model"
@@ -44,6 +48,10 @@ export type NodeNapiInput = RawNodeNapiInput
 
 export type NodeNapiOutput = RawNodeNapiOutput
 
+export type NodeNapiDeclarationsInput = RawNodeNapiDeclarationsInput
+
+export type NodeNapiDeclarationsOutput = RawNodeNapiDeclarationsOutput
+
 export type NodeHostInput = RawNodeHostInput
 
 export type NodeBlockCollectInput = RawNodeBlockCollectInput
@@ -65,6 +73,7 @@ export enum Request {
     LibraryBuild(LibraryBuildInput),
     CliHost(CliHostInput),
     NodeNapi(NodeNapiInput),
+    NodeNapiDeclarations(NodeNapiDeclarationsInput),
     NodeHost(NodeHostInput),
     WasmHost(CliHostInput),
     NodeBlockCollect(NodeBlockCollectInput),
@@ -78,6 +87,7 @@ export enum Response {
     LibraryBuild(LibraryBuildOutput),
     CliHost(TextBatch),
     NodeNapi(NodeNapiOutput),
+    NodeNapiDeclarations(NodeNapiDeclarationsOutput),
     NodeHost(TextBatch),
     WasmHost(TextBatch),
     NodeBlockCollect(NodeBlockCollectOutput),

@@ -1,0 +1,28 @@
+import sysIo from "std:sys/io"
+import utf from "std:utf"
+
+export type Input = {
+    path: string,
+    text: string
+}
+
+export type Output = void
+
+export default function writeText(in: Input): Output {
+    const path_bytes = in.path.bytes
+    const nul: u8 = 0
+
+    if (path_bytes.includes(nul)) {
+        throw error.InvalidPath
+    }
+
+    if (!utf.validateUtf8(path_bytes)) {
+        throw error.InvalidUtf8
+    }
+
+    if (!utf.validateUtf8(in.text.bytes)) {
+        throw error.InvalidUtf8
+    }
+
+    sysIo.writeFile({ path: in.path, data: in.text.bytes })
+}

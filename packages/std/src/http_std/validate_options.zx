@@ -1,0 +1,49 @@
+import utf from "std:utf"
+
+import methodHasBody from "./method_has_body"
+import validateUrl from "./validate_url"
+
+import type { Url } from "std:url"
+import type { Options } from "./model"
+
+export type Input = Options
+
+export type Output = Url
+
+export default function validateOptions(in: Input): Output {
+    const url_bytes = in.url.bytes
+
+    if (!utf.validateUtf8(url_bytes)) {
+        throw error.InvalidUtf8
+    }
+
+    if (hasControlOrSpace(url_bytes)) {
+        throw error.InvalidUrl
+    }
+
+    if (in.max_header_bytes.isZero || in.max_header_bytes > 16777216) {
+        throw error.InvalidHeaderLimit
+    }
+
+    if (!methodHasBody(in.method) && in.body.isNotNull) {
+        throw error.UnsupportedRequestBody
+    }
+
+    return validateUrl(in.url)
+}
+
+function hasControlOrSpace(bytes: u8[]): bool {
+    return loop({ i: 0, bad: false }, {
+        while: s => !s.bad && s.i < bytes.length,
+        next: s => {
+            const b = bytes[s.i]
+
+            if (b <= 32 || b == 127) {
+                s.bad = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.bad
+    })
+}

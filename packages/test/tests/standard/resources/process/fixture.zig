@@ -1,5 +1,5 @@
 const std = @import("std");
-pub const api = @import("standard").process;
+pub const api = @import("standard").sys.process;
 pub const allocator = std.testing.allocator;
 
 pub fn context(args: []const [*:0]const u8, environ: [:null]const ?[*:0]const u8) !std.process.Init.Minimal {

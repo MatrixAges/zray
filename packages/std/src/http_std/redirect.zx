@@ -1,0 +1,149 @@
+import sysHttp from "std:sys/http"
+import sysIo from "std:sys/io"
+
+import advanceRedirect from "./advance_redirect"
+
+import type {
+    Header as SysHeader,
+    Method as SysMethod,
+    Response as SysResponse
+} from "std:sys/http"
+import type { Url } from "std:url"
+
+export type Input = {
+    url: string,
+    parsed: Url,
+    method: SysMethod,
+    headers: SysHeader[],
+    body?: u8[],
+    max_body_bytes: u64,
+    max_header_bytes: u64,
+    timeout_ms?: u64,
+    max_redirects?: u32
+}
+
+export type Output = SysResponse
+
+export default function executeWithRedirects(in: Input): Output {
+    const max_redirects: u32 = in.max_redirects.isNull ? 0 : in.max_redirects
+
+    if (max_redirects.isZero) {
+        return sysHttp.request({
+            url: in.url,
+            method: in.method,
+            headers: in.headers,
+            body: in.body,
+            max_body_bytes: in.max_body_bytes,
+            max_header_bytes: in.max_header_bytes,
+            timeout_ms: in.timeout_ms,
+            discard_redirect_body: false
+        })
+    }
+
+    const empty_headers: SysHeader[] = []
+    const empty_body: u8[] = []
+
+    const empty_response: SysResponse = {
+        status: 0,
+        headers: empty_headers,
+        body: empty_body
+    }
+
+    const zero_u32: u32 = 0
+    const zero_u64: u64 = 0
+    const has_budget = in.timeout_ms.isNotNull && in.timeout_ms.isPositive
+    const started_ns: u64 = has_budget ? sysIo.monotonicNs() : zero_u64
+
+    return loop({
+        done: false,
+        response: empty_response,
+        url: in.url,
+        parsed: in.parsed,
+        method: in.method,
+        headers: in.headers,
+        body: in.body,
+        redirects_followed: zero_u32
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const now_ns: u64 = has_budget ? sysIo.monotonicNs() : zero_u64
+            const hop_timeout = computeHopTimeout(
+                in.timeout_ms,
+                started_ns,
+                now_ns
+            )
+
+            const resp = sysHttp.request({
+                url: s.url,
+                method: s.method,
+                headers: s.headers,
+                body: s.body,
+                max_body_bytes: in.max_body_bytes,
+                max_header_bytes: in.max_header_bytes,
+                timeout_ms: hop_timeout,
+                discard_redirect_body: true
+            })
+
+            if (!isRedirectStatus(resp.status)) {
+                s.done = true
+                s.response = resp
+            } else {
+                const next = advanceRedirect({
+                    current_url: s.url,
+                    current_parsed: s.parsed,
+                    current_method: s.method,
+                    current_headers: s.headers,
+                    current_body: s.body,
+                    response_status: resp.status,
+                    response_headers: resp.headers,
+                    redirects_followed: s.redirects_followed,
+                    max_redirects
+                })
+
+                s.url = next.url
+                s.parsed = next.parsed
+                s.method = next.method
+                s.headers = next.headers
+                s.body = next.body
+                s.redirects_followed = next.redirects_followed
+            }
+        },
+        return: s => s.response
+    })
+}
+
+function isRedirectStatus(status: u16): bool {
+    return (
+        - status == 301
+        - or status == 302
+        - or status == 303
+        - or status == 307
+        - or status == 308
+    )
+}
+
+function computeHopTimeout(
+    budget: u64?,
+    started_ns: u64,
+    now_ns: u64
+): u64? {
+    if (budget.isNull) {
+        return null
+    }
+
+    if (budget.isZero) {
+        return budget
+    }
+
+    const zero_u64: u64 = 0
+    const elapsed_ns = now_ns > started_ns ? now_ns - started_ns : zero_u64
+    const elapsed_ms = elapsed_ns / 1000000
+
+    if (elapsed_ms >= budget) {
+        throw error.Timeout
+    }
+
+    const remaining: u64 = budget - elapsed_ms
+
+    return remaining
+}

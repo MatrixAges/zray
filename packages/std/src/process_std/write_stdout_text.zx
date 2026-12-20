@@ -1,0 +1,20 @@
+import sysIo from "std:sys/io"
+import { validateUtf8 } from "std:utf"
+
+export type Input = string
+
+export type Output = void
+
+export default function writeStdoutText(in: Input): Output {
+    const data = in.bytes
+
+    if (!validateUtf8(data)) {
+        throw error.InvalidUtf8
+    }
+
+    const [err, _] = try sysIo.writeStdout(data)
+
+    if (err.isNotNull) {
+        throw error.WriteFailed
+    }
+}

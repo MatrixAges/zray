@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import strings from "std:string"
 import { max_nesting_depth } from "core/const"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -38,10 +39,20 @@ export default function (in: Input): Output {
     const kind = expressions.kinds[payload]
 
     if (kind == ExpressionKind.StoreGet) {
+        const flags = in.walk_context.flags
+        const in_task = flags == 2 || flags == 3
+        const slot: u64 = expressions.lhs[payload]
+        const paths = program.body.stores.paths
+
+        const is_lref =
+            slot < paths.length && strings.startsWith(paths[slot], "$lref.")
+
+        const ok = flags.isZero || (!in_task && is_lref)
+
         return {
             state: in.state,
             local: in.local,
-            next: StepNext.Done(in.walk_context.flags.isZero)
+            next: StepNext.Done(ok)
         }
     }
 
