@@ -1,7 +1,7 @@
 import strings from "std:string"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { capability_method_prefix } from "@/zx/modules/intrinsic"
+import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
 
 import isCapability from "./is_capability"
 
@@ -19,6 +19,7 @@ export type DfsState = {
 
 export type Input = {
     functions: Functions,
+    fn_files: string[],
     extra?: Complete,
     tables: Tables,
     initial_fn?: u64,
@@ -109,7 +110,11 @@ export default function (in: Input): Output {
                         st.hit = true
                     }
                 } else if (fn_id < base_len) {
-                    if (in.functions.stores[fn_id].paths.isNotEmpty) {
+                    const cap_tagged =
+                        fn_id < in.fn_files.length &&
+                        parseCapTag(in.fn_files[fn_id]).isNotNull
+
+                    if (cap_tagged || in.functions.stores[fn_id].paths.isNotEmpty) {
                         st.hit = true
                     } else {
                         const scanned = scanExprs(
@@ -131,7 +136,11 @@ export default function (in: Input): Output {
                     const rel = fn_id - base_len
 
                     if (rel < extra.stores.length) {
-                        if (extra.stores[rel].paths.isNotEmpty) {
+                        const extra_cap =
+                            rel < extra.files.length &&
+                            parseCapTag(extra.files[rel]).isNotNull
+
+                        if (extra_cap || extra.stores[rel].paths.isNotEmpty) {
                             st.hit = true
                         } else {
                             const scanned = scanExprs(

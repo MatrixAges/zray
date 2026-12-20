@@ -72,15 +72,17 @@ export default function (in: Input): Output {
         decl => binding({
             source,
             span: decl.name,
-            kind: NameKind.TypeDecl
+            kind: decl.hook ? NameKind.Callable : NameKind.TypeDecl
         }).isNotNull
     )
 
     if (decl_idx.isNotNull) {
+        const decl = header.declarations[decl_idx]
+
         return binding({
             source,
-            span: header.declarations[decl_idx].name,
-            kind: NameKind.TypeDecl
+            span: decl.name,
+            kind: decl.hook ? NameKind.Callable : NameKind.TypeDecl
         })
     }
 

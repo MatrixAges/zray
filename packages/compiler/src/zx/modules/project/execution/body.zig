@@ -194,6 +194,8 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         if (reserve.records) |count| try project.modules.ensureTotalCapacityPrecise(project.allocator, @intCast(count));
     }
 
+    var has_cap_or_hook = false;
+
     if (outcome.record) |pending| {
         const merged = outcome.merged.?;
         unit.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
@@ -202,6 +204,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
 
         if (cursor) |key| unit.members = try cursorMembers(project.allocator, &project.functions, first_function, key, unit.members);
 
+        has_cap_or_hook = try publishSourceCapabilitiesAndHooks(project, frame, unit);
         unit.function = if (pending.entry) |id| @fromBackingInt(id) else null;
 
         if (restored == null and is_generator) try registerGenModule(project, frame, unit, program, first_function, gen_constants);
@@ -232,7 +235,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         }
     }
 
-    const skip_cache = has_privates or is_generator or frame.generator_imports.items.len != 0;
+    const skip_cache = has_privates or is_generator or frame.generator_imports.items.len != 0 or has_cap_or_hook;
 
     if (!skip_cache) {
         if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
@@ -350,4 +353,150 @@ pub fn remapCursor(allocator: std.mem.Allocator, table: *ir.TypeStorage, functio
         std.mem.replaceScalar(u32, @constCast(functions.symbols.items[i].types), from, to);
         std.mem.replaceScalar(u32, @constCast(functions.expressions.items[i].types), from, to);
     }
+}
+
+fn findBindingByName(items: []const Binding, name: []const u8) ?Binding {
+    for (items) |item| {
+        if (std.mem.eql(u8, item.name, name)) return item;
+    }
+
+    return null;
+}
+
+fn findExportTypeByName(items: []const ir.Export, name: []const u8) ?ir.TypeId {
+    for (items) |item| {
+        if (std.mem.eql(u8, item.name, name)) return item.type_id;
+    }
+
+    return null;
+}
+
+fn toSpan(raw: anytype) zx.Span {
+    return .{ .start = @intCast(raw.start), .end = @intCast(raw.end) };
+}
+
+fn publishSourceCapabilitiesAndHooks(project: *Project, frame: *const LoadFrame, unit: *project_api.Unit) zx.Error!bool {
+    return switch (frame.parsed.result.*) {
+        .native => |r| publishSourceCapabilitiesAndHooksParsed(project, frame, unit, r.value.parsed.source, r.value.parsed.output),
+        .indexed => |*r| publishSourceCapabilitiesAndHooksParsed(project, frame, unit, r.source, r.output),
+    };
+}
+
+fn publishSourceCapabilitiesAndHooksParsed(project: *Project, frame: *const LoadFrame, unit: *project_api.Unit, source: []const u8, output: anytype) zx.Error!bool {
+    var has_any = false;
+
+    for (output.declarations) |decl| {
+        if (decl.capability or decl.hook) {
+            has_any = true;
+
+            break;
+        }
+    }
+
+    if (!has_any) return false;
+
+    var members: std.ArrayList(Binding) = .empty;
+
+    try members.appendSlice(project.allocator, unit.members);
+
+    const cap_marker = "#__zx_cap_";
+
+    for (output.declarations) |decl| {
+        if (decl.capability) {
+            const cap_name = source[@intCast(decl.name.start)..@intCast(decl.name.end)];
+            var seen: std.ArrayList([]const u8) = .empty;
+
+            defer seen.deinit(project.scratch());
+
+            const pair_count: usize = @intCast(decl.count);
+            const first: usize = @intCast(decl.first);
+
+            for (0..pair_count) |i| {
+                const mem_span = output.members[first + 2 * i];
+                const tgt_span = output.members[first + 2 * i + 1];
+                const mem_name = source[@intCast(mem_span.start)..@intCast(mem_span.end)];
+                const tgt_name = source[@intCast(tgt_span.start)..@intCast(tgt_span.end)];
+
+                for (seen.items) |prev| {
+                    if (std.mem.eql(u8, prev, mem_name)) {
+                        return project.reporter.fail(.name, toSpan(mem_span), "duplicate capability member");
+                    }
+                }
+
+                try seen.append(project.scratch(), mem_name);
+
+                const imp = findBindingByName(frame.imports.items, tgt_name) orelse
+                    findBindingByName(frame.export_functions.items, tgt_name) orelse
+
+                    return project.reporter.fail(.capability, toSpan(tgt_span), "capability member target function is missing");
+
+                const fn_id = imp.id orelse
+                    return project.reporter.fail(.capability, toSpan(tgt_span), "capability member must reference a concrete function");
+
+                if (imp.intrinsic != null) {
+                    return project.reporter.fail(.capability, toSpan(tgt_span), "capability member cannot reference an intrinsic");
+                }
+
+                const tag = try std.fmt.allocPrint(project.allocator, "__zx_cap_{s}__{s}", .{ cap_name, mem_name });
+
+                try members.append(project.allocator, .{
+                    .name = tag,
+                    .id = fn_id,
+                    .input_type = imp.input_type,
+                    .output_type = imp.output_type,
+                    .intrinsic = null,
+                });
+
+                const fn_idx: usize = @backingInt(fn_id);
+                const existing = project.functions.files.items[fn_idx];
+
+                if (std.mem.indexOf(u8, existing, cap_marker)) |sep| {
+                    const existing_tag = existing[sep + 1 ..];
+
+                    if (!std.mem.eql(u8, existing_tag, tag)) {
+                        return project.reporter.fail(.capability, toSpan(tgt_span), "function cannot belong to multiple capability methods");
+                    }
+                } else {
+                    project.functions.files.items[fn_idx] = try std.fmt.allocPrint(project.allocator, "{s}#{s}", .{ existing, tag });
+                }
+            }
+        } else if (decl.hook) {
+            const hook_name = source[@intCast(decl.name.start)..@intCast(decl.name.end)];
+
+            if (!std.mem.startsWith(u8, hook_name, "use") or hook_name.len <= 3) {
+                return project.reporter.fail(.contract, toSpan(decl.name), "export hook name must start with 'use'");
+            }
+
+            const ret_node = output.types.nodes[@intCast(decl.value)];
+
+            if (ret_node.kind != .Named) {
+                return project.reporter.fail(.contract, toSpan(decl.name), "export hook must return a capability type");
+            }
+
+            const ret_name = source[@intCast(ret_node.name.start)..@intCast(ret_node.name.end)];
+
+            const cap_type_id = findExportTypeByName(unit.exports, ret_name) orelse
+                findExportTypeByName(frame.aliases.items, ret_name) orelse
+
+                return project.reporter.fail(.contract, toSpan(decl.name), "export hook must return a capability type");
+
+            const tv = project.types.view().get(cap_type_id);
+
+            if (tv != .enumeration or tv.enumeration.members.len != 1 or !std.mem.eql(u8, tv.enumeration.members[0], "capability")) {
+                return project.reporter.fail(.contract, toSpan(decl.name), "export hook must return a capability type");
+            }
+
+            try members.append(project.allocator, .{
+                .name = try project.allocator.dupe(u8, hook_name),
+                .id = null,
+                .input_type = null,
+                .output_type = cap_type_id,
+                .intrinsic = .capabilityHook,
+            });
+        }
+    }
+
+    unit.members = members.items;
+
+    return true;
 }

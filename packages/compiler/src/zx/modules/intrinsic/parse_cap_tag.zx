@@ -1,0 +1,40 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { capability_method_prefix } from "./const"
+
+export type CapTag = {
+    cap: string,
+    method: string
+}
+
+export type Input = string
+
+export type Output = CapTag?
+
+export default function (in: Input): Output {
+    const marker = `#${capability_method_prefix}`
+    const start = bytes.indexOfText(in.bytes, 0, marker)
+
+    if (start.isNull) {
+        return null
+    }
+
+    const cap_start = start + marker.length
+    const sep = bytes.indexOfText(in.bytes, cap_start, "__")
+
+    if (sep.isNull || sep <= cap_start) {
+        return null
+    }
+
+    const method_start = sep + 2
+
+    if (method_start >= in.length) {
+        return null
+    }
+
+    return {
+        cap: encoding.sliceBytes(in, cap_start, sep),
+        method: encoding.sliceBytes(in, method_start, in.length)
+    }
+}

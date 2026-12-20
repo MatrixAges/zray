@@ -4,7 +4,7 @@ import integers from "std:integer"
 import strings from "std:string"
 
 import pascalToSnake from "@/zx/analysis/analyzer/module/effects/pascal_to_snake"
-import { capability_method_prefix } from "@/zx/modules/intrinsic"
+import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
 
 export type MatchSpec = {
     fn_id: u32,
@@ -18,6 +18,7 @@ export type Input = {
     norm_cap: string,
     fn_inputs: u32[],
     fn_outputs: u32[],
+    fn_files: string[],
     fn_externals: u32?[],
     ext_exports: string?[]
 }
@@ -66,6 +67,23 @@ export default function (in: Input): Output {
                                 output_type: in.fn_outputs[c.pos]
                             }).value
                         }
+                    }
+                }
+            } else if (c.pos < in.fn_files.length) {
+                const tag = parseCapTag(in.fn_files[c.pos])
+
+                if (tag.isNotNull) {
+                    const same =
+                        tag.cap == in.raw_cap ||
+                        pascalToSnake(tag.cap) == in.norm_cap
+
+                    if (same) {
+                        c.out = c.out.push({
+                            fn_id: integers.narrow(c.pos),
+                            method: tag.method,
+                            input_type: in.fn_inputs[c.pos],
+                            output_type: in.fn_outputs[c.pos]
+                        }).value
                     }
                 }
             }

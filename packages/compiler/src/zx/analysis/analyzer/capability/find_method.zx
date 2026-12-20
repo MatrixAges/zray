@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import strings from "std:string"
 
 import { capability_method_prefix } from "@/zx/modules/intrinsic"
 
@@ -8,6 +9,7 @@ import type { Functions } from "../functions"
 export type Input = {
     native_modules: Modules,
     functions: Functions,
+    fn_files: string[],
     cap_type: u32,
     cap_label: string,
     method: string
@@ -21,6 +23,7 @@ export type Output = {
 export default function (in: Input): Output {
     const mod_idx = findModuleIndex(in.native_modules.type_ids, in.cap_type)
     const expected = `${capability_method_prefix}${in.cap_label}__${in.method}`
+    const tag_suffix = `#${expected}`
     const externals = in.functions.externals
     const ext_table = in.functions.external
     const none_fn: u32? = null
@@ -51,6 +54,15 @@ export default function (in: Input): Output {
                     } else if (st.fn_id.isNull) {
                         st.fn_id = integers.narrow(st.pos)
                         st.tuple = ext_table.tuples[ext]
+                    } else {
+                        st.ambiguous = true
+                    }
+                }
+            } else if (mod_idx.isNull && st.pos < in.fn_files.length) {
+                if (strings.endsWith(in.fn_files[st.pos], tag_suffix)) {
+                    if (st.fn_id.isNull) {
+                        st.fn_id = integers.narrow(st.pos)
+                        st.tuple = false
                     } else {
                         st.ambiguous = true
                     }

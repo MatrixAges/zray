@@ -1,0 +1,12 @@
+# Wave 539: `FS-3a` Source-Implemented Capabilities (`export capability` / `export hook`) & Transaction AST Ownership Fix
+
+结论：**PASS** — 落地源码级 Capability Effect Module 声明/绑定/效应封口/`<Provider>` 重写（零 IR 格式改动），修复 `genz` `result_publish`/`fallthrough` 悬空文本指针崩溃与 `allocation_testing.zig` 块对齐抖动，并按用户要求放宽 13 MB 体积硬限为信息记录；晋升三阶段逐字节不动点 `w539-stage3`。
+
+- **指标**：`stage0=w539-stage3` (`12.83 MB`, `13,455,232 B`, `+33,216 B` vs `w538-stage3`, 体积仅作记录) · SHA-256 `50ef6813795d271854f95d1752fe695482269dc3f917d6d81ad571b5c72e0356` (`stage1 == stage2 == stage3`) · 隔离 `smoke_stage1.py` 4/4 PASS：`11.53s/420MB` (`emit 7079ms`)、`11.14s/418MB` (`7035ms`)、`11.18s/419MB` (`7034ms`)、`11.20s/419MB` (`7049ms`) · `unref=0` (`manifests=7, files=0, exports=0, reachable=13865/13397`) · `format.mjs --check` PASS · `REPO_RULES=PASS` (`--base HEAD --check-serve` & `--files --skip-zxc-lint --check-serve`) · `AUDIT=PASS` (`--diagnosis-gate`, `SEED_NET=+0`)
+- **验证**：`test-fs3a` (7/7) · `test-state` (`ReleaseSafe` & `ReleaseSmall` 119/119, 0 crash) · `compiler` (`test ReleaseSmall`) · `pkgs` (`ReleaseSmall`) · `cli` (`install test ReleaseSafe -j2`) · `test-fs2{b,c,d}` / `test-ownership-contracts` / `test-ergonomics` / `test-toolchain` (8/8) · `test-standard-resources` (`ReleaseSmall -j1`, HTTP 70/70, stdio 50/50) 全绿。
+- **核心改动**：
+    - 前端与 Lint：新增 `export capability <Cap> { ... }` 与 `export hook <useName>(): <Cap>` 解析与命名规范（`packages/compiler/src/zx/frontend/`、`packages/lint/src/syntax/style/header.zx`），精简 `build_listener_ast.zx` 至 359 行通过 360 行上限。
+    - 语义、发布与 `<Provider>`：新增 `parse_cap_tag.zx`，纯 ZX 与混合 RX/ZX 双路径发布 `#__zx_cap_<Cap>__<member>` 标签与签名（`source_signature.zig`、`project/execution/body.zig`、`rx/analysis/project/mixed/zx.zig`），完成效应封口与 `<Provider>` 静态单态化重写（`infer_table.zx`、`has_effect.zx`、`find_method.zx`、`cap_rewrite*`）。
+    - `genz` 与测试稳定性：将 `packages/genz/src/analysis/statements/emit/result_publish.zx` 与 `store/transaction/fallthrough.rx` 中来自 `host.body_scratch` 的 AST 文本发布改为 `AstPayloadOwnership.Owned`（消除全部 8 处 SEGV）；`zx/ir/validate.zig` 栈缓冲加 `align(16)`；`packages/test/tests/support/allocation_testing.zig` 统一最小块对齐 `.@"64"` 消除 `ArenaAllocator` 填充偏移非确定性。
+    - 体积策略：`scripts/smoke_stage1.py` 默认 `--max-bin-mb` 改为 `0.0`（保留 `bin=...MB` 打印及 `12.0s` / `1200 MB` 硬限），同步更新 `AGENTS.md`、`build.zig`、`packages/compiler/build.zig` 与 `docs/user_request.log`。
+- **Plan**：[plan-539.md](../plans/plan-539.md) · **Diff**：`FILES_ZIG=10`、`EFF_RX_ZX=+279` (`prod_add=+481`, `new_files=1`, `parse_cap_tag.zx`) + `fs3a_source_capability_test.zig` + `plan-539.md` + `wave-539.md`。

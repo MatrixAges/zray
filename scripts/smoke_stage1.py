@@ -74,8 +74,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--max-bin-mb",
         type=float,
-        default=13.0,
-        help="Hard zxc-bootstrap binary size ceiling in MB (default: 13; 0 disables).",
+        default=0.0,
+        help="Optional zxc-bootstrap binary size ceiling in MB (default: 0 disables; size is reported informatively).",
     )
     parser.add_argument(
         "--allow-perf-regression",

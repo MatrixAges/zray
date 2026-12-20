@@ -68,6 +68,8 @@
     - 作为无状态编译器内建，IR 独立操作码，`genz` 直降 `std.atomic.spinLoopHint()`。
 4. **验收门禁**：按 `utf8.zig` -> `memory/arena.zig` -> `parallel.zig` 顺序逐文件做 A/B 实测（`test-arena`、`ReleaseSafe`、并发压测与冷态 `main.json` 耗时/RSS 对齐原生 ≤ 6%），全过后物理删除原 `.zig`。
 
+> **注（`FS-4` 评估补充）**：在 `FS-4` 实际迁移评估中识别出若干仍待补齐的实用缺口（可写/可偏移 `AlignedSlice` 与 `PageRegion`、定长内联数组、缓存行对齐、线程与 futex 原语），详见 [zx_missing_features_proposal.md](zx_missing_features_proposal.md)。
+
 ---
 
 ## `FS-2c`：C-ABI 导出声明（解锁 `FS-4` 轨 2）
@@ -78,12 +80,14 @@
     - `export extern "c" fn name(args...): ReturnType { ... }`（或导出既有 RX/ZX 入口的 `export extern "c"` 声明）。
     - 允许与 `extern "c"` 结构体/枚举布局注解组合（显式 `extern` 布局语义）。
 2. **C-ABI 类型与布局校验**
-    - 参数与返回类型仅允许 C-ABI 兼容集合：标量整数（`u8..u64`/`i32`/`i64`/`usize`/`isize`）、`f32`/`f64`、`bool`、`void`、明确标注 C 布局的 struct/enum、以及 `S3` `ref` 句柄/只读切片指针描述符。
+    - 参数与返回类型仅允许 C-ABI 兼容集合：标量整数（ZX 当前仅支持 `u8` / `u16` / `u32` / `u64` / `i32` / `i64`，不支持 `usize` / `isize`）、`f32`/`f64`、`bool`、`void`、明确标注 C 布局的 struct/enum、以及 `S3` `ref` 句柄/只读切片指针描述符。
     - 禁止在 C-ABI 边界直接暴露托管 `string`、`T[]`、optional 泛型聚合、closure 或 error union；跨边界错误须显式映射为错误码或状态枚举。
     - 校验符号名冲突、调用约定与空指针安全契约（配合 `S3` `ref` 生命周期规则，禁止返回栈上局部变量引用）。
 3. **IR 与后端**
     - 在模块导出表中记录 `ExportConvention.C` 与符号名、布局签名；`genz` 结构化生成 `export fn ... callconv(.c)`（零字符串模板）。
 4. **验收门禁**：正反例语义测试（合法导出、非法托管类型拒绝、非法错误联合拒绝、悬垂 `ref` 拒绝）+ Node N-API 回归测试全过并物理删除 `packages/napi/src/*.zig`。
+
+> **注（`FS-4` 评估补充）**：在 `FS-4` 实际迁移评估中识别出若干 C-ABI 互操作缺口（`extern "c"` 导入声明、out-pointer、以 `\0` 结尾的 `CStr`、以及静态 C 回调函数指针），详见 [zx_missing_features_proposal.md](zx_missing_features_proposal.md)。
 
 ---
 

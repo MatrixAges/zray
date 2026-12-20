@@ -11,48 +11,49 @@
 它的基本模型是：
 
 ```text
-Call Input + optional { store setter } → computation → Output
+Call Input → computation (with inferred State/hooks/effect rows) → Output
 ```
 
 核心约束：
 
-1. 一个可执行 `.zx` 文件只有一个函数；
-2. 函数只有一个业务输入值和一个输出值；Store 句柄由 Call 单独注入；
+1. 一个可执行 `.zx` 文件只有一个公开默认导出函数；
+2. 函数只有一个业务输入值（`in: Input`）和一个输出值（`Output`）；不再通过第二参数注入 Store 句柄；
 3. 局部变量只能使用 `const`；
 4. 函数不保存任何私有或隐式的跨调用状态；
 5. 函数结束后，局部变量和调用帧全部销毁；
-6. 业务失败作为普通输出值返回，不使用异常控制流；
-7. Store 和 `ctx.*` 的读取由 `<Call in="...">` 精确传入，Store 更新使用 Runtime 注入的受限 `store` setter；
-8. 数据库等其他 Runtime 能力也通过 `in` 精确传入，不使用特殊 import；
+6. 业务失败优先作为普通输出值返回；有限错误通道仅支持静态错误集的 `throw error.<Name>` / `throw <err>` 与 `try` / `try!`，不使用动态异常对象或 `try { ... } catch`；
+7. 业务数据通过 `<Call in={...}>` 传入；共享状态通过 `import { useState, useSelector, useDispatch } from "std:state"` 读写 `*.state.zx` 切片，由编译器自动推断读写集合并结合 `<Module>` 中的 `<State from="..." as="..." />` 静态校验；
+8. 无状态环境能力（如 `std:fs` / `std:time` / `std:http` / `std:log`）通过 `export declare capability` Effect Module 直接导入调用，并支持 RX `<Provider>` 静态单态化替换；数据库能力仍为保留设计；
 9. `.zx` 由 `zxc` 直接解析并 AOT 转译为 Zig，不依赖 TypeScript 编译器、Node.js 或 JavaScript Runtime。
 
 `.zx` 是类 TypeScript 语法，不是 TypeScript 的完整实现。任何未列入本文白名单的语法默认不支持。
 
-这里的“无状态”是指函数不能拥有自己的常驻变量、缓存或隐藏状态。Store 为 zray 提供显式、受控的全局共享内存状态，由 Module 声明访问范围、编译器生成具体状态代码。它跨调用和请求存活到应用结束，不属于函数自身，也不自动落盘或重启恢复。详见 [Store 设计](archive/Store设计.md)。
+这里的“无状态”是指函数不能拥有自己的常驻变量、缓存或隐藏状态。State 为 zray 提供显式、受控的全局共享内存状态，由 `*.state.zx` 定义、Module 通过 `<State>` 声明边界、编译器生成具体状态代码。它跨调用和请求存活到应用结束，不属于函数自身，也不自动落盘或重启恢复。旧版规范已归档至 [Store 设计](archive/Store设计.md)。
 
-> **待实现（2026-12-10 定案；2026-12-13 修订方案 A）**：[State 与 Hooks 重设计](zx_state_hooks_plan.md) 将取代本节的 Store 句柄注入：ZX 处理函数和自定义 `use*` hook 通过 `useState` / `setState` / `useSelector` / `useDispatch` 使用 State，通过 `useContext` 读取 RX `<Provider>` 注入的值，通过 `ref` / `useRef` 对接外部句柄，通过 `useRequest` / `useSignal` / `useDeadline` 获取请求上下文；位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）以 RX `<Call>` 位置为身份，由编译器纳入 State 树管理。无状态环境能力（`std:fs` / `std:http` / `std:process` / `std:child_process` / `std:time` / `std:random` / `std:log` / `std:crypto/blake3` `blake3UpdateFile`）以 `export declare capability` Effect Module 直接导入调用（`import fs from "std:fs"` 等），由编译器自动推导 effect 行并支持 RX `<Provider>` 静态单态化替换（不再对无状态能力使用 `useFs` 等无参 hook；所有 hooks、State API 与能力模块一律 `import … from` 导入）。effect 行由编译器推断，不调用 hook 且 effect 行为空的函数由编译器担保为纯函数。在方案 S6 完成前，上述第 2、7 条与本节规则继续有效。
+> **已落地（2026-12-10 定案；2026-12-13 修订方案 A）**：[State 与 Hooks 重设计](zx_state_hooks_plan.md) 已取代旧版 Store 句柄注入：ZX 处理函数和自定义 `use*` hook 通过 `useState` / `setState` / `useSelector` / `useDispatch` 使用 State，通过 `useContext` 读取 RX `<Provider>` 注入的值，通过 `ref` / `useRef` 对接外部句柄，通过 `useRequest` / `useSignal` / `useDeadline` 获取请求上下文；位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）以 RX `<Call>` 位置为身份，由编译器纳入 State 树管理。无状态环境能力（`std:fs` / `std:http` / `std:process` / `std:child_process` / `std:time` / `std:random` / `std:log` / `std:crypto/blake3` `blake3UpdateFile`）以 `export declare capability` Effect Module 直接导入调用（`import fs from "std:fs"` 等），由编译器自动推导 effect 行并支持 RX `<Provider>` 静态单态化替换（所有 hooks、State API 与能力模块一律 `import … from` 导入）。effect 行由编译器推断，不调用 hook 且 effect 行为空的函数由编译器担保为纯函数。
 
 ---
 
 ## 2. 与其他文件的职责边界
 
-| 文件           | 职责                                                   |
-| -------------- | ------------------------------------------------------ |
-| 普通 `*.rx`    | Pipeline、Task、分支、并发和调用拓扑                   |
-| `*.gateway.rx` | API、RPC、Socket 等对外接口                            |
-| `*.store.rx`   | 应用生命周期内的共享内存状态定义                       |
-| `*.zx`         | 不可变计算、Module 授权的 Store 更新和显式 effect 描述 |
-| `app.rx`       | 程序总体配置，内部 schema 尚未确定                     |
+| 文件            | 职责                                                  |
+| --------------- | ----------------------------------------------------- |
+| 普通 `*.rx`     | Pipeline、Task、分支、并发和调用拓扑                  |
+| `*.gateway.rx`  | API、RPC、Socket 等对外接口                           |
+| `*.state.zx`    | 应用生命周期内的共享内存 State 切片、动作与选择器定义 |
+| `*.listener.zx` | State 提交后触发的事件监听器                          |
+| `*.zx`          | 不可变计算、hooks/State 读写与 Effect Module 调用     |
+| `app.rx`        | 程序总体配置，内部 schema 尚未确定                    |
 
 具体边界如下：
 
 - 宏观分支和并发编排属于 `.rx`；
-- 单个计算内部的 `if`、`switch` 和集合变换属于 `.zx`；
-- Store 在 `.rx` 的 Module 中声明引用；编译器静态绑定访问权限，实际状态在应用初始化时建立一次，模块引用不创建副本；
-- `<Call in="...">` 读取 Store 快照，`<Call setter="[...]">` 选择允许注入 `.zx` 的 setter；
-- 未在当前 Module 中声明的 Store 对 `.zx` 不可见，访问时必须编译失败；
-- Store 的使用由共享范围和存活期决定；需要跨重启保存的数据由独立外部能力处理；
-- 数据库命令在 `.zx` 中描述，连接、事务和实际 I/O 由 Runtime 管理。
+- 单个计算内部的 `if`、`switch`、`match`、`loop`、`walk` 和集合变换属于 `.zx`；
+- State 在 `.rx` 的 Module 中通过 `<State from="..." as="..." />` 声明边界；编译器静态推断读写集合并绑定访问权限，实际状态在应用初始化时建立一次，模块引用不创建副本；
+- RX 属性表达式可通过 `$state.<alias>...` 只读读取当前快照；ZX 通过 `useState` / `setState` / `useSelector` / `useDispatch` 读写授权 slice；
+- 未在当前 Module 中声明 `<State>` 的 slice 对 `.zx` 不可见，访问时必须编译失败；
+- State 的使用由共享范围和存活期决定；需要跨重启保存的数据由独立外部能力处理；
+- 数据库命令（保留设计）在 `.zx` 中描述，连接、事务和实际 I/O 由 Runtime 管理。
 
 ---
 
@@ -65,31 +66,26 @@ Call Input + optional { store setter } → computation → Output
 纯计算 `.zx` 必须遵循固定结构：
 
 ```ts
-// 1. 可选导入
-import type { Money } from "@/types/money";
+import type { Money } from "@/types/money"
 
-// 2. 固定输入契约
 export type Input = {
-  price: Money;
-  is_vip: bool;
-};
+  price: Money
+  is_vip: bool
+}
 
-// 3. 固定输出契约
-export type Output = Money;
+export type Output = Money
 
-// 4. 唯一默认导出函数
 export default function (in: Input): Output {
-  const rate = in.is_vip ? 80 : 100;
+  const rate = computeRate(in.is_vip)
 
   return {
     amount: (in.price.amount * rate) / 100,
     currency: in.price.currency,
-  };
+  }
 }
 
-// 5. 可选：文件内私有纯函数（位于默认导出之后，不导出、无递归）
 function computeRate(is_vip: bool): u64 {
-  return is_vip ? 80 : 100;
+  return is_vip ? 80 : 100
 }
 ```
 
@@ -101,21 +97,20 @@ function computeRate(is_vip: bool): u64 {
 - `Input` 还可以包含由 Call `in` 精确传入的内置 Runtime capability；`Output` 可以是 `void` 或内置 effect 类型；
 - 默认导出必须是匿名函数，文件名承担函数语义；
 - 参数名固定为 `in`；
-- `<Call>` 未声明 setter 时，函数签名固定为 `(in: Input): Output`；
-- `<Call>` 声明 setter 时，函数签名固定为 `(in: Input, { store }): Output`；
-- Store 能力通过 Call 注入的 `$name` 句柄提供；旧 `{ store }` 参数仅保留兼容；
-- 文件内可选声明位于 `export default function` 之后的文件内私有纯函数 `function name(a: T1, ...): R { ... }`（1–3 个显式标注类型的简单位置参数，禁止 `export`、`async`、泛型、`requires`/`ensures` 契约、`$store` 参数、直接/间接递归与调用默认导出函数；必须被调用，文件内呈无环 DAG；超过 6 个触发非致命 lint 提示）；除此之外不再允许其他顶层或嵌套函数（受限集合 lambda 除外）；
-- 不允许具名函数导出；
+- 可执行文件默认函数签名统一固定为 `(in: Input): Output`；
+- 共享 State 通过 `import { useState, useSelector, useDispatch } from "std:state"` 访问，旧式 `{ store }` / `{ $store }` 第二参数与 `$name` 句柄注入已移除；
+- 文件内可选声明位于 `export default function` 之后的文件内私有纯函数 `function name(a: T1, ...): R { ... }`（1–3 个显式标注类型的简单位置参数，禁止 0 参数——仅 `export extern "c"` 除外；禁止 `export`、`async`、泛型、`requires`/`ensures` 契约、`$store` 参数、直接/间接递归与调用默认导出函数；必须被调用，文件内呈无环 DAG；超过 6 个触发非致命 lint 提示）；除此之外不再允许其他顶层或嵌套函数（受限集合 lambda 除外）；
+- 不允许具名函数导出（`export extern "c"` C-ABI 导出除外）；
 - 不允许在 `.rx` 中内联 `.zx` 代码。
 
 标量可以直接作为完整契约：
 
 ```ts
-export type Input = u64;
-export type Output = bool;
+export type Input = u64
+export type Output = bool
 
 export default function (in: Input): Output {
-  return in > 0;
+  return in > 0
 }
 ```
 
@@ -124,16 +119,16 @@ export default function (in: Input): Output {
 普通业务数据通过 Call 的 `in` 映射传入。共享应用 State 与局部状态不再通过 `{ $store }` 或隐式 `$store_*` 句柄注入，而是通过显式导入 `std:state` hooks（`useState` / `setState` / `useSelector` / `useDispatch`）读写由 `*.state.zx`（`createState`）定义的 slice：
 
 ```ts
-import { useState } from "std:state";
+import { useState } from "std:state"
 
-import counter from "./counter.state";
+import counter from "./counter.state"
 
 export default function (in: Input): Output {
-  const [current, set_current] = useState(counter);
+  const [current, set_current] = useState(counter)
 
-  set_current({ ...current, count: current.count + in.increment });
+  set_current({ ...current, count: current.count + in.increment })
 
-  return current.count + in.increment;
+  return current.count + in.increment
 }
 ```
 
@@ -166,13 +161,13 @@ export enum Currency {
 ### 3.4 词法与命名约定
 
 - 代码块使用 `{}`；
-- 语句使用 `;` 结束；
+- 语句不使用 `;` 结束（仅 `throw` 后允许可选分号，其余位置使用 `;` 会报错）；
 - 多行对象、列表和参数允许尾随逗号；
-- 支持 `//` 单行注释和 `/* ... */` 块注释；
+- 词法支持 `//` 单行注释和 `/* ... */` 块注释，但本仓源码通过 `zxc lint --no-comments` 禁用注释；
 - 文件名、字段名和局部变量推荐 `snake_case`；
 - 导入的可调用符号推荐 `camelCase`；
 - 类型和枚举使用 `PascalCase`；
-- 字符串使用双引号，动态字符串使用反引号模板；
+- 双引号字符串仅支持 `\"`、`\\`、`\n`、`\r`、`\t` 转义；动态字符串使用反引号模板；单引号为单字节 ASCII `u8` 字符字面量（仅支持 ASCII `0–127` 与 `\'`、`\"`、`\\`、`\n`、`\r`、`\t`、`\xNN`）；
 - 导出的 `Input`、`Output` 以及函数参数 `in` 是固定名称，不能重命名。
 
 ---
@@ -181,7 +176,9 @@ export enum Currency {
 
 `.zx` 类型必须能够确定性映射到 Zig 内存布局，不提供 TypeScript 的高级类型系统。
 
-### 4.1 标量
+### 4.1 标量与内置容器/向量/系统类型
+
+ZX 共提供 11 个基础标量类型：
 
 | `.zx` 类型                | Zig 映射      | 说明                 |
 | ------------------------- | ------------- | -------------------- |
@@ -194,7 +191,18 @@ export enum Currency {
 
 `number` 是 `f64` 的内建别名，`boolean` 是 `bool` 的内建别名。两种拼写分别获得相同的规范类型，不生成新的运行时包装。`number` 使用 IEEE 754 双精度浮点，可表达普通整数和小数；精确整数范围为 ±(2^53 − 1)。需要更大精确整数或固定宽度时显式使用 `u64`、`i64` 等类型。金额仍推荐最小货币单位的整数表示。
 
-`string` 保持 UTF-8 不可变字节序列，`void` 表示无业务输出。`Array<T>` 等价于 `T[]`，对象与元组保持静态布局。类型映射不意味着自动初始化为 0、false 或空字符串，也不改变已有字面量推断规则。
+标量类型约束：
+
+- 不提供 `usize`、`isize`、`i8`、`i16`、`u128`、`i128`；
+- 不支持 `as` 类型强转；
+- 移位运算（`<<` / `>>`）右操作数必须为无符号整数；
+- `u8[] == u8[]` 不可直接比较，字节切片相等需使用 `bytes.equals`（`string` 支持 `==` / `!=`）。
+
+`string` 保持 UTF-8 不可变字节序列，`void` 表示无业务输出。`Array<T>` 等价于 `T[]`，对象与元组保持静态布局。除 11 个标量外，语言已内置以下容器、SIMD 与系统原语类型：
+
+- **键值集合**：`Map<K, V>`（字面量 `#{ k: v }`）与 `Set<T>`；
+- **SIMD 向量**：`Vec<T, N>`（如 `const v: Vec<u8, 16> = Vec.splat(0)`，调用省略 `<T, N>` 由目标类型推导；不提供 `Vec.from`；支持 `cond.select(a, b)` 及零参数规约属性 `.reduceOr` / `.reduceMax` / `.reduceMin` / `.reduceAdd` / `.reduceAnd`）；
+- **系统与 C-ABI 原语**：`u32.toF32Bits` / `u64.toF64Bits`、`.sameStorage`、`std/src/` 限定的 `.unsafeUtf8String`、`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, Align>`、`PageRegion`、`spinLoopHint` 以及 `export extern "c"`。
 
 不提供 `bigint`、`symbol`、`any`、`unknown`、动态 `object`、独立 `undefined` / `null` 类型或 `never`。`null` 继续作为 `T?` 的空值；不能将任意精度 `bigint` 偷换为定宽 `i64`。
 
@@ -259,7 +267,10 @@ export type Input = {
 }
 ```
 
-列表在 ZX 中不可直接修改，索引赋值始终非法。独占所有者可以执行消费式操作；旧绑定失效，结果统一为 `[新所有者, 业务值]`，必须显式解构：
+列表在 ZX 中默认不可直接修改，仅当缓冲由 `Array.withCapacity(cap)` 或 `Array.filled(len, value)` 创建（调用省略 `<T>`，由目标类型如 `const buf: u8[] = Array.withCapacity(cap)` 推导）且位于 `loop` 状态参数内通过唯一性校验时，允许原地写入 `s.buf[i] = v` 以及 `appendAssumeCapacity` / `appendSliceAssumeCapacity` / `assumeCapacitySlice`。其余情形的独占所有者可执行消费式操作；旧绑定失效：
+
+- `.with` / `.slice` / `*AssumeCapacity` 直接返回 `T[]`；
+- `.push` / `.pop` / `.concat` / `.splice` / `.reverse` / `.sort` / `.map` / `.filter` / `.reduce` 返回 `[T[], Payload]`，须显式解构：
 
 ```ts
 const items = [1, 2]
@@ -275,7 +286,7 @@ const [next_items, _] = items.push(3)
 | `concat(other)`                     | void   | 连接同类型列表                                      |
 | `splice(start, count, replacement)` | T[]    | 返回被删除元素；范围越界失败                        |
 
-`clone()` 显式获得独立所有权。输入、Store getter 及借用的嵌套列表均保持只读；读取它们不需要 clone。只有要对共享容器执行消费操作时，才需要取得独占所有权。
+前置内建 `copy(x)`（无 `clone()` 方法）显式获得独立所有权。输入、`$state.*` 只读快照及借用的嵌套列表均保持只读；读取它们不需要 `copy`。只有要对共享容器执行消费操作时，才需要取得独占所有权。
 
 赋值和容器构造会转移本地独占所有者；包含列表的字段被提取时，当前实现保守地移动整个根所有者。分支中任一继续执行的路径消费了值，后续不得继续使用旧绑定。详见[不可变值与 Store 句柄契约](2026-09-22/不可变值与存储句柄契约.md)。
 
@@ -290,7 +301,7 @@ Db
 DbEffect<Order?>
 ```
 
-`Db` 是只能由 `<Call in="...">` 传入的受限 Runtime capability；`DbEffect<T>` 是它产生的命令描述。用户不能声明泛型。这些类型由编译器内置，不需要从任何模块导入，也不能被保存到 Store 或作为普通业务数据返回。
+`Db` 是只能由 `<Call in={...}>` 传入的受限 Runtime capability；`DbEffect<T>` 是它产生的命令描述。用户不能声明泛型。这些类型由编译器内置，不需要从任何模块导入，也不能被保存到 State 或作为普通业务数据返回。
 
 ### 4.7 内建生成器类型
 
@@ -367,22 +378,24 @@ import crypto from 'lib:crypto'
 
 支持：
 
-- 整数和浮点数字面量；
+- 整数（十进制与 `0x...` 十六进制，不支持 `0b` / `0o`）和浮点数字面量；
 - ASCII 字符字面量 `'a'`（仅单引号 ASCII `0–127` 与 `\'`、`\"`、`\\`、`\n`、`\r`、`\t`、`\xNN`，固定类型 `u8`，可按整数 Lattice 无损隐式拓宽）；
 - `true`、`false`；
-- 双引号字符串（支持零拷贝隐式视图转换为只读 `u8[]`，无目标类型处可用显式 `: u8[]` 或 `.bytes`，禁止反向 `u8[] -> string`）；
+- 双引号字符串（仅支持 `\"`、`\\`、`\n`、`\r`、`\t`；支持零拷贝隐式视图转换为只读 `u8[]`，无目标类型处可用显式 `: u8[]` 或 `.bytes`，禁止反向 `u8[] -> string`）；
 - 模板字符串；
 - `null`；
-- 对象字面量；
-- 列表字面量。
+- 对象字面量、列表字面量与 Map 字面量 `#{ k: v }`；
+- 一维 `export const` 标量/枚举数组及纯常量文件 `*.const.zx`（禁止包含函数）。
 
 ```ts
-const active = true;
-const ch: u8 = 'a';
-const header: u8[] = "GET ";
-const label = `ORDER-${in.order_id}`;
-const result = { id: in.order_id, active: active };
-const ids = [1, 2, 3];
+const active = true
+const ch: u8 = 'a'
+const mask: u32 = 0xff
+const header: u8[] = "GET "
+const label = `ORDER-${in.order_id}`
+const result = { id: in.order_id, active: active }
+const ids = [1, 2, 3]
+const scores = #{ alice: 100, bob: 90 }
 ```
 
 `match` 与 `switch` 整数/字符分支同时支持常量端点包含式区间模式 `lo..hi`（`lo <= hi`，校验分支重叠）及编译期整型/字符常量折叠（如 `case ascii_a + 1:`）。
@@ -395,19 +408,21 @@ in.items[0]
 in.items.length
 ```
 
-对象字段和列表元素都是只读值。由 Store getter 取得的快照作为 `in` 的普通字段传入后，同样不可修改。
+对象字段和列表元素都是只读值。由 `$state.*` 只读快照或 `useState` / `useSelector` 取得的当前视图同样不可原地修改。
 
 ### 6.3 操作符
 
-| 类别     | 操作符                           |
-| -------- | -------------------------------- |
-| 算术     | `+`、`-`、`*`、`/`、`%`          |
-| 比较     | `==`、`!=`、`<`、`<=`、`>`、`>=` |
-| 逻辑     | `!`、`&&`、`                     |     | `   |
-| 条件     | `condition ? a : b`              |
-| 空值回退 | `value ?? fallback`              |
+| 类别      | 操作符                                              |
+| --------- | --------------------------------------------------- |
+| 算术      | `+`、`-`、`*`、`/`、`%`                             |
+| 回绕/饱和 | `+%`、`-%`、`*%`、`-\|`（不提供 `+\|`、`*\|`）      |
+| 位运算    | `&`、`\|`、`^`、`~`、`<<`、`>>`（右操作数须无符号） |
+| 比较      | `==`、`!=`、`<`、`<=`、`>`、`>=`                    |
+| 逻辑      | `!`、`&&`、`\|\|`                                   |
+| 条件      | `condition ? a : b`                                 |
+| 空值回退  | `value ?? fallback`                                 |
 
-字符串支持 `==` 和 `!=`，由 `zxc` 转译为 Zig 字节切片比较。
+混用不同操作符家族（如位运算与算术/逻辑，或 `??` 与 `&&` / `||`）时必须显式加括号。字符串支持 `==` 和 `!=`（由 `zxc` 转译为 Zig 字节切片比较）；`u8[]` 相等比较须使用 `bytes.equals`。
 
 ### 6.4 对象构造与更新
 
@@ -418,13 +433,13 @@ const next_state = {
   ...in.state,
   cursor: in.state.cursor + in.batch_size,
   meta.updated: true,
-};
+}
 ```
 
 嵌套子字段更新可直接写点路径展开（如 `{ ...s, a.b: v }`），无需逐层展开外层字段。对象展开不会修改 `in.state`，而是创建一个新的不可变值。普通对象禁止属性赋值：
 
 ```ts
-in.state.cursor = 10; // 非法
+in.state.cursor = 10
 ```
 
 唯一需要更新共享状态时通过 `std:state` 提供的 `setState` / `useDispatch`（及位置局部 `useState` / `useReducer` / `useRef`）提交，见第 7.5 节和第 10 节。
@@ -434,12 +449,12 @@ in.state.cursor = 10; // 非法
 项目内默认函数接收一个与 Input 类型匹配的参数，Input 可以是标量、对象或列表；Input 为 void 时允许无实参调用：
 
 ```ts
-import normalizePrice from "./normalize_price";
+import normalizePrice from "./normalize_price"
 
 const normalized_price = normalizePrice({
   amount: in.amount,
   currency: in.currency,
-});
+})
 ```
 
 文件内私有纯函数允许声明 1–3 个具名位置参数；`std:*` / `zig:*` / `lib:*` 提供的编译器已知 API 拥有各自固定签名，其中 State hooks 与 Effect Module 的 effect 行与权限由编译器沿调用图自动推断。
@@ -460,10 +475,10 @@ const normalized_price = normalizePrice({
 ### 7.1 const
 
 ```ts
-const base_price = in.raw_price;
+const base_price = in.raw_price
 const final_price = in.is_vip
   ? (base_price * 80) / 100
-  : base_price;
+  : base_price
 ```
 
 变量声明后不能重新赋值。`let`、`var`、`++`、`--` 和复合赋值全部非法。
@@ -476,10 +491,10 @@ const final_price = in.is_vip
 
 ```ts
 if (!in.enabled) {
-  return { ok: false, error: ErrorCode.Disabled };
+  return { ok: false, error: ErrorCode.Disabled }
 }
 
-return { ok: true, value: in.value };
+return { ok: true, value: in.value }
 ```
 
 ### 7.3 switch
@@ -489,11 +504,11 @@ return { ok: true, value: in.value };
 ```ts
 switch (in.status) {
   case PaymentStatus.Success:
-    return { label: "paid" };
+    return { label: "paid" }
   case PaymentStatus.Pending:
-    return { label: "pending" };
+    return { label: "pending" }
   default:
-    return { label: "failed" };
+    return { label: "failed" }
 }
 ```
 
@@ -505,13 +520,13 @@ ZX 采用双模式 `match` 表达式：无操作数时按完整布尔条件选�
 const shipping = match {
   discounted >= in.free_shipping_minimum => 0,
   _ => in.shipping_fee
-};
+}
 
 const label = match status {
   "paid" => "ready",
   "pending" => "waiting",
   _ => "blocked"
-};
+}
 ```
 
 编译器支持这两种形式。必须有唯一的末尾 `_`，匹配项按顺序检查，结果类型统一，值模式的目标只求值一次。逻辑连接符使用 `&&`。完整实现契约见 [ZX match 设计](zx_match设计.md)。
@@ -520,7 +535,7 @@ const label = match status {
 
 - 普通函数中非 `void` Output 的每条可达路径都必须返回值；
 - 普通函数返回值必须与 `Output` 完全匹配；
-- `void` 函数可以使用 `return;`，也可以在函数末尾隐式结束；
+- `void` 函数可以使用 `return`，也可以在函数末尾隐式结束；
 - 每次 return 返回一个值；多个业务结果可以组成对象或显式元组。
 
 ### 7.5 State 更新与原子提交
@@ -550,9 +565,9 @@ set_state({
 
 | 操作        | 签名                  | 语义                                                                                |
 | ----------- | --------------------- | ----------------------------------------------------------------------------------- |
-| `map`       | `T[] → U[]`           | 把每个元素映射为新元素，返回等长新列表                                              |
-| `filter`    | `T[] → T[]`           | 保留满足条件的元素，返回新列表                                                      |
-| `reduce`    | `T[] → A`             | 把列表归约为一个值                                                                  |
+| `map`       | `T[] → [U[], void]`   | 把每个元素映射为新元素，返回等长新列表（结果在 `.value`）                           |
+| `filter`    | `T[] → [T[], void]`   | 保留满足条件的元素，返回新列表（结果在 `.value`）                                   |
+| `reduce`    | `T[] → [T[], A]`      | 把列表归约为一个值（归约结果在 `.result`）                                          |
 | `find`      | `T[] → T?`            | 返回第一个满足断言的元素（借用视图，零拷贝，提前终止），无匹配返回 `null`           |
 | `findIndex` | `T[] → u64?`          | 返回第一个满足断言的元素下标（提前终止），无匹配返回 `null`                         |
 | `indexOf`   | `T[] / string → u64?` | 按值相等查找（支持标量、`string`、枚举及字节级 `string.indexOf(b)`），无匹配 `null` |
@@ -561,22 +576,22 @@ set_state({
 
 ```ts
 export type Input = {
-  scores: u64[];
-};
+  scores: u64[]
+}
 
-export type Output = u64[];
+export type Output = u64[]
 
 export default function (in: Input): Output {
   return in.scores
-    .filter((score) => score >= 60)
-    .map((score) => score + 10);
+    .filter((score) => score >= 60).value
+    .map((score) => score + 10).value
 }
 ```
 
 集合 lambda 是唯一允许的内联函数形式，并受到严格限制：
 
-- 只能出现在 `map`、`filter`、`reduce` 参数位置；
-- ZX 不支持闭包。集合 lambda 只能读取自身显式参数和自身局部绑定，不能捕获外层局部变量、外层 lambda 参数、`in` 或注入的 Store 句柄；
+- 只能出现在 `map`、`filter`、`reduce`、`find`、`findIndex` 等集合操作参数位置；
+- 内联集合 lambda **可以只读捕获**外层局部变量和 `in`，但不能修改外层绑定，也不能逃逸；
 - 类型、枚举和已导入纯函数的静态名称解析不属于变量捕获，不创建运行时环境；
 - 不能赋值、逃逸、保存或作为返回值；
 - 不能执行 effect；
@@ -620,9 +635,9 @@ const out = walk({
 
 ---
 
-## 9. 错误作为值
+## 9. 错误处理与错误作为值
 
-业务错误不使用 `throw`、`try` 或 `catch`，而是定义为普通 Output：
+业务失败优先作为普通 `Output` 返回；有限错误通道支持 `throw error.<Name>` / `throw <err>`、`const [err, val] = try ...`（平坦双槽）与 `try!`（无空格），禁止在 `loop` / `walk` / `cursor` 内部使用 `throw`，仍禁止动态异常对象与 `try { ... } catch` / `finally`：
 
 ```ts
 export enum ErrorCode {
@@ -631,37 +646,37 @@ export enum ErrorCode {
 }
 
 export type Input = {
-  balance: u64;
-  amount: u64;
-};
+  balance: u64
+  amount: u64
+}
 
 export type Output = {
-  ok: bool;
-  remaining_balance?: u64;
-  error?: ErrorCode;
-};
+  ok: bool
+  remaining_balance?: u64
+  error?: ErrorCode
+}
 
 export default function (in: Input): Output {
   if (in.amount > in.balance) {
     return {
       ok: false,
       error: ErrorCode.InsufficientBalance,
-    };
+    }
   }
 
   return {
     ok: true,
     remaining_balance: in.balance - in.amount,
-  };
+  }
 }
 ```
 
-这样 `.rx` 可以像判断普通字段一样，根据 `ctx.result.ok` 或 `ctx.result.error` 选择分支。
+这样 `.rx` 可以像判断普通字段一样，根据 `$ctx.result.ok` 或 `$ctx.result.error` 选择分支。
 
 需要区分两类失败：
 
 - **业务失败**：属于 `Output`，必须显式建模并正常返回；
-- **有限类型化错误通道**：支持通过 `throw error.<Name>` 或 `throw <err>`（`<err>` 须为有限错误集类型，通常源自 `const [err, value] = try ...` 判空窄化）提前退出并经底层零开销错误通道向上传播（`core/error_effects` 静态推导全量错误集合并合并至外层 `try` / Zig `error{...}!T`，触发出错路径时跳过事务提交与 `Output` 包装，不可用于 `loop`/`walk`/`cursor` 内部）；禁止动态异常对象、`try { ... } catch` 或 `finally`。
+- **有限类型化错误通道**：支持通过 `throw error.<Name>` 或 `throw <err>`（`<err>` 须为有限错误集类型，通常源自 `const [err, value] = try ...` 判空窄化）提前退出，或使用 `try!`（无空格）向上传播（`core/error_effects` 静态推导全量错误集合并合并至外层 `try` / Zig `error{...}!T`，触发出错路径时跳过事务提交与 `Output` 包装，不可用于 `loop`/`walk`/`cursor` 内部）；禁止动态异常对象、`try { ... } catch` 或 `finally`。
 
 ---
 
@@ -689,26 +704,25 @@ export default function (in: Input): Output {
 ```xml
 <Call
   fn="query_order"
-  in="{order_id:$in.order_id,db:ctx.db}"
-  out="ctx.order"
+  in={{ order_id: $in.order_id, db: $ctx.db }}
 />
 ```
 
 ```ts
-import type { Order } from "@/types/order";
+import type { Order } from "@/types/order"
 
 export type Input = {
-  order_id: u64;
-  db: Db;
-};
+  order_id: u64
+  db: Db
+}
 
-export type Output = DbEffect<Order?>;
+export type Output = DbEffect<Order?>
 
 export default function (in: Input): Output {
   return in.db.queryOne<Order>(
     "SELECT order_id, amount, status FROM orders WHERE order_id = $1",
     [in.order_id],
-  );
+  )
 }
 ```
 
@@ -734,7 +748,7 @@ Runtime 负责：
 - 把 effect 的解析结果交给 `<Call>` 的 `out`；
 - 释放所有数据库资源。
 
-数据库 effect 与 Store setter 不得出现在同一个 `.zx` 调用中。需要“查数据库 → 计算 → 更新 Store”时，应拆成多个 RX Call，从而让数据库执行和 Store 提交保持可验证边界。
+数据库 effect 与 State 写入不得出现在同一个 `.zx` 调用中。需要“查数据库 → 计算 → 更新 State”时，应拆成多个 RX Call，从而让数据库执行和 State 提交保持可验证边界。
 
 除通过 `in` 传入的 `Db` 外，网络、文件、时钟、随机数等 Runtime 能力只有在单独完成设计后才能加入；在 `.zx` 中书写未知的全局名称不能获得新权限。
 
@@ -742,14 +756,13 @@ Runtime 负责：
 
 ## 12. 并发模型
 
-当前最小集合不在 `.zx` 中提供：
+当前 `.zx` 支持结构化任务并发表达式 `async` / `await` / `cancel` 与线性 `Task` 句柄（任务句柄须显式消费，不可逃逸或重复 await/cancel），但不提供：
 
-- `async` / `await`；
-- `Promise`；
+- JavaScript `Promise` 与 `async function` 函数染色声明；
 - `parallel`；
 - `parallelMap`；
 - `race`；
-- 线程、锁、Fiber 或调度器对象。
+- 裸线程、锁、Fiber 或自定义调度器对象。
 
 多个独立业务步骤的并发由普通 RX 的 `<Parallel>` 表达。`.zx` 集合操作保持确定性的顺序语义，`zxc` 可以在不改变结果的前提下自动进行循环融合、SIMD 或安全并行化。
 
@@ -778,7 +791,7 @@ Runtime 负责：
 - 线程、Fiber、锁；
 - 指向局部调用帧的引用。
 
-函数调用结束后不留下模块级变量、缓存、连接或后台任务。通过 `store.*` 成功提交的状态属于应用实例的共享 Store，不属于函数调用帧。
+函数调用结束后不留下模块级变量、缓存、连接或后台任务。通过 `setState` / `useDispatch` 成功提交的状态属于应用实例的共享 State，不属于函数调用帧。
 
 ---
 
@@ -787,8 +800,8 @@ Runtime 负责：
 ### 14.1 可变状态
 
 - `let`、`var`；
-- 重新赋值；
-- 普通对象的属性或索引赋值；
+- 重新赋值（仅 `loop` 状态参数内的唯一可写缓冲 `s.buf[i] = v` 为受控例外）；
+- 普通对象的属性或非受控索引赋值；
 - `++`、`--`、`+=` 等复合赋值；
 - 函数自行持有的可变全局变量、静态变量、单例和隐藏缓存；应用级共享状态必须通过 `*.state.zx` 与 `<State>` 显式声明。
 
@@ -825,7 +838,7 @@ Runtime 负责：
 - 闭包捕获和可逃逸 lambda；
 - 嵌套函数、具名函数导出以及导出多个函数（文件内私有纯函数允许，禁止导出与递归）；
 - `function*`、`yield*` 及生成器外的 `yield`；
-- `async`、`await`、`Promise`。
+- `Promise` 与 `async function` 函数声明（允许表达式级 `async` / `await` / `cancel` 与线性 `Task` 句柄）。
 
 ### 14.5 隐式能力
 
@@ -845,7 +858,7 @@ Runtime 负责：
 `zxc` 至少执行以下检查：
 
 1. 文件角色只能是可执行文件、纯类型/导出文件或 `*.state.zx` / `*.listener.zx`；
-2. 可执行文件导出 `Input`、`Output` 与默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 1–3 个简单位置参数、呈无环 DAG 且均被默认导出可达调用；
+2. 可执行文件导出 `Input`、`Output` 与默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 1–3 个简单位置参数（禁止 0 参数，`export extern "c"` 除外）、呈无环 DAG 且均被默认导出可达调用；
 3. 默认函数统一使用 `(in: Input): Output`（不支持旧 `{ $store }` 参数）；
 4. `Input` 和 `Output` 都是受支持的有效类型，不要求对象结构；
 5. 所有非 `void` 路径都返回与 `Output` 匹配的值；
@@ -870,11 +883,13 @@ Runtime 负责：
 下面是面向实现的简化语法轮廓，不替代正式 parser grammar：
 
 ```text
-ExecutableFile := Import* TypeDecl* InputDecl OutputDecl DefaultFunction
-TypeOnlyFile   := ImportType* ExportedType+
+ExecutableFile := Import* ExportConstDecl* TypeDecl* InputDecl OutputDecl DefaultFunction PrivateFn*
+TypeOnlyFile   := ImportType* ExportConstDecl* ExportedType+
+ConstOnlyFile  := ExportConstDecl+
 
-InputDecl      := "export type Input =" Type ";"
-OutputDecl     := "export type Output =" Type ";"
+ExportConstDecl:= "export const" Identifier (":" Type)? "=" ConstExpr
+InputDecl      := "export type Input =" Type
+OutputDecl     := "export type Output =" Type
 DefaultFunction:= "export default function" FunctionParams ":" ("Output" | GeneratorType) Block
 FunctionParams := "(in: Input)"
 
@@ -883,6 +898,13 @@ Type           := Scalar
                 | "void"
                 | Type "?"
                 | Type "[]"
+                | "Map<" Type "," Type ">"
+                | "Set<" Type ">"
+                | "Vec<" Type "," IntLit ">"
+                | "Atomic<" Type ">"
+                | "AlignedSlice<" Type "," IntLit ">"
+                | "PageRegion"
+                | "Task<" Type ">"
                 | ObjectType
                 | EnumType
                 | "[" Type ("," Type)* "]"
@@ -898,15 +920,23 @@ Statement      := ConstDecl
                 | IfStatement
                 | SwitchStatement
                 | ReturnStatement
+                | ThrowStatement
                 | LoopStatement
                 | YieldStatement
                 | ExpressionStatement
 
+ThrowStatement := "throw" Expression ";"?
 YieldStatement := "yield" Expression | "yield" "..." FunctionCall
 
 Expression     := Literal
+                | MapLiteral
                 | "yield" Expression              // 双向游标接收答复
                 | "yield" "..." FunctionCall     // 接收子游标终值
+                | "async" Expression             // 生成线性 Task 句柄
+                | "await" Expression             // 消费并等待 Task
+                | "cancel" Expression            // 消费并取消 Task
+                | "try" Expression               // 平坦双槽 [err, val]
+                | "try!" Expression              // 无空格错误传播
                 | Identifier
                 | FieldAccess
                 | IndexAccess
@@ -925,14 +955,15 @@ Expression     := Literal
 绝对核心可以压缩为：
 
 ```text
-Input / Output / export default function
-const / tuple destructuring / if / switch / match / loop / walk / return / yield / yield ...
+Input / Output / export default function / export const
+const / tuple destructuring / if / switch / match / loop / walk / return / throw / try / try! / yield / yield ...
+async / await / cancel / Task<T>
 Seq<T> / Cursor<T> / Cursor<Y, R> / Cursor<Y, R, N> / CursorStep<Y, R>
 std:state hooks (useState / useSelector / useDispatch) & useContext / useRef / useEffect / useEmit
 Direct Effect Modules (std:fs / std:time / std:http / ...)
-scalar / string / optional / object / enum / immutable list / tuple / Map / Set
-operators / template string / map / filter / reduce / copy / consuming list operations
-import / import type
+scalar / string / optional / object / enum / immutable & loop-writable list / tuple / Map / Set / Vec / Atomic / AlignedSlice / PageRegion
+operators (arith, wrapping/saturating, bitwise, cmp, logic, ??) / template string / map / filter / reduce / copy / consuming list operations
+import / import type / export extern "c"
 ```
 
 按需能力包括：

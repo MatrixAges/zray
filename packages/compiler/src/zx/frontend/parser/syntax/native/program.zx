@@ -24,7 +24,9 @@ export type Declaration = {
     enumeration?: Name[],
     tagged_union?: Variant[],
     value: u64,
-    c_extern: bool
+    c_extern: bool,
+    capability: bool,
+    hook: bool
 }
 
 export type Constant = {
@@ -123,7 +125,9 @@ export default function (in: Input): Output {
             enumeration: has_payload ? null : member_names,
             tagged_union: variants,
             value: row.value,
-            c_extern: row.c_extern
+            c_extern: row.c_extern,
+            capability: row.capability,
+            hook: row.hook
         }
     }).value
 

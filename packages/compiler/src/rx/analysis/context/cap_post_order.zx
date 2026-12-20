@@ -5,6 +5,7 @@ export type DfsFrame = {
 
 export type Input = {
     root_fn_id: u32,
+    stop_ids: u32[],
     fn_externals: u32?[],
     fn_callee_starts: u32[],
     fn_callee_counts: u32[],
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
         return []
     }
 
-    if (in.fn_externals[root_idx].isNotNull) {
+    if (in.fn_externals[root_idx].isNotNull || in.stop_ids.includes(in.root_fn_id)) {
         return []
     }
 
@@ -64,7 +65,12 @@ export default function (in: Input): Output {
                     const can_visit =
                         child != top.fn_id && child_idx < in.fn_externals.length
 
-                    if (can_visit && in.fn_externals[child_idx].isNull) {
+                    const should_descend =
+                        can_visit &&
+                        in.fn_externals[child_idx].isNull &&
+                        !in.stop_ids.includes(child)
+
+                    if (should_descend) {
                         const already = st.seen.some(item => item == child)
 
                         if (!already) {

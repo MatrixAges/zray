@@ -22,16 +22,20 @@ export default function (in: Input): Output {
                 source: current.state.context.source,
                 index: current.index
             })
-            const entry = frame({
-                operation: Operation.Name,
-                name: selected.name,
-                reference: selected.value
-            })
 
-            current.state = run({
-                ...current.state,
-                frames: current.state.frames.push(entry).value
-            })
+            if (!selected.hook) {
+                const entry = frame({
+                    operation: Operation.Name,
+                    name: selected.name,
+                    reference: selected.value
+                })
+
+                current.state = run({
+                    ...current.state,
+                    frames: current.state.frames.push(entry).value
+                })
+            }
+
             current.index += 1
         },
         return: state => state.state

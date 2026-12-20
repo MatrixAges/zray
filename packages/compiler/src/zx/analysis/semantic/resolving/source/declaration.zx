@@ -17,6 +17,7 @@ export default function (in: Input): Output {
     }
 
     const declaration = in.source.indexed.declarations[in.index]
+    const is_enum = declaration.enumeration || declaration.capability
 
     return {
         name: text({
@@ -24,9 +25,10 @@ export default function (in: Input): Output {
             span: declaration.name
         }),
         value: {
-            enumeration: declaration.enumeration,
-            index: declaration.enumeration ? in.index : declaration.value
+            enumeration: is_enum,
+            index: is_enum ? in.index : declaration.value
         },
-        c_extern: declaration.c_extern
+        c_extern: declaration.c_extern,
+        hook: declaration.hook
     }
 }

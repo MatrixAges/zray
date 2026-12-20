@@ -21,6 +21,7 @@ export type Input = {
     source: Source,
     imports: FunctionImports,
     functions: Functions,
+    fn_files: string[],
     extra_functions?: Complete,
     native_modules: Modules,
     hook_allowed: bool,
@@ -51,6 +52,7 @@ export default function (in: Input): Output {
 
     const expression = {
         ...base_expression,
+        fn_files: in.fn_files,
         extra_functions: in.extra_functions,
         native_modules: in.native_modules,
         hook_allowed: in.hook_allowed,

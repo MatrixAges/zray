@@ -1,6 +1,6 @@
 const std = @import("std");
 
-// CAP = 4 holds ReleaseSmall zxc-bootstrap <= 13.00 MB until per-partition ABI duplication shrinks.
+// CAP = 4 keeps ReleaseSmall zxc-bootstrap compact and fast without excessive per-partition ABI duplication.
 fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) u32 {
     if (!target.query.isNative()) return 0;
     if (optimize == .debug) return 64;

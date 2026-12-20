@@ -121,6 +121,8 @@ export default function (in: Input): Output {
             span: zero_sp,
             enumeration: false,
             c_extern: false,
+            capability: false,
+            hook: false,
             value: in_tid,
             first: 0,
             count: 0
@@ -130,19 +132,19 @@ export default function (in: Input): Output {
             span: zero_sp,
             enumeration: false,
             c_extern: false,
+            capability: false,
+            hook: false,
             value: out_tid,
             first: 0,
             count: 0
         }
     ]
 
-    const buf0: AstBuf = {
+    const built = buildRootBlock({
         pool: ro.pool,
         expressions: rebased.expressions,
         blocks: rebased.blocks
-    }
-
-    const built = buildRootBlock(buf0, {
+    }, {
         root: in.root,
         is_block: in.is_block,
         param_name: in.param_name,

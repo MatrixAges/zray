@@ -47,6 +47,24 @@ export default function (in: Input): Output {
 
     if (in.reference.enumeration) {
         const declaration = in.source.indexed.declarations[in.reference.index]
+
+        if (declaration.capability) {
+            return {
+                kind: NodeKind.Enumeration,
+                name: {
+                    text: "",
+                    start: 0,
+                    end: 0
+                },
+                child: {
+                    enumeration: false,
+                    index: 0
+                },
+                count: 1,
+                position: 0
+            }
+        }
+
         const first = declaration.first
         const count = declaration.count
 

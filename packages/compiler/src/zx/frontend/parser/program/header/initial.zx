@@ -31,7 +31,9 @@ export default function (in: Input): Output {
 
             const args = {source, tree: in.privates.types.tree, id: decl.value}
 
-            const output = !decl.enumeration && bytes.equals(name_bytes, "Output")
+            const is_type_decl =
+                !decl.enumeration && !decl.capability && !decl.hook
+            const output = is_type_decl && bytes.equals(name_bytes, "Output")
             const matches_output =
                 output && (isSeqType(args) || cursorArgs(args).isNotZero)
 

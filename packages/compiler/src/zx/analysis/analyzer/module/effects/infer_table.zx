@@ -1,6 +1,9 @@
+import { parseCapTag } from "@/zx/modules/intrinsic"
+
 import externalEffects from "./external_effects"
 import inputEffects from "./input_effects"
 import merge from "./merge"
+import pascalToSnake from "./pascal_to_snake"
 import scanBody from "./scan_body"
 
 import type { Complete } from "core/function_table/complete"
@@ -28,6 +31,7 @@ export default function (in: Input): Output {
         while: st => st.pos < count,
         next: st => {
             const ext = in.functions.externals[st.pos]
+            const cap_tag = ext.isNull ? parseCapTag(in.functions.files[st.pos]) : null
 
             const eff = match {
                 ext.isNotNull => merge({
@@ -35,6 +39,13 @@ export default function (in: Input): Output {
                         external: in.functions.external,
                         ext
                     }),
+                    right: inputEffects({
+                        tables: in.tables,
+                        id: in.functions.input_types[st.pos]
+                    })
+                }),
+                cap_tag.isNotNull => merge({
+                    left: [pascalToSnake(cap_tag.cap)],
                     right: inputEffects({
                         tables: in.tables,
                         id: in.functions.input_types[st.pos]

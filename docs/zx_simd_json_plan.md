@@ -78,15 +78,15 @@
 1. **类型系统与 `core/type_table` 建模**：
     - 支持元素标量 `T ∈ { u8, u16, u32, u64, i32, i64, f32, f64, bool }`，通道数 `N ∈ { 2, 4, 8, 16, 32, 64 }`（总位宽 64/128/256/512 bit）；
     - 在 `packages/core/src/type_table/` 扩展对应 `Kind.Vector`（复用固定 `(element_type_id, lanes)` 字段，保持值语义按 Zig `@Vector(N, T)` 传值/寄存器传参）。
-2. **核心向量原语集合**（通过编译期/内建泛型方法与静态模块 `std:simd` 导出，零堆分配、零 `mutable_opaque`）：
-    - **构造与访存**：`Vec<T, N>.splat(v)`、`Vec<T, N>.from(...)`、`bytes.loadVec16(raw, pos)` / `bytes.loadVec32` / `bytes.loadVec64`（边界已由外层循环守卫）、`vec.storeInto(buf, pos)`；
-    - **按道算术、位运算与比较**：`+` / `-` / `+%` / `-%` / `*%` / `saturatingSub` / `&` / `|` / `^` / `<<` / `>>`、`eq` / `ne` / `lt` / `lteq` / `gt` / `gteq` 返回 `Vec<bool, N>` 或 0/0xFF 掩码、`select(cond_vec, a, b)`；
+2. **核心向量原语集合**（注：以下已按已落地的编译器实现校正早期草案语法，避免误用无效调用；通过内建方法与静态模块 `std:simd` 导出，零堆分配、零 `mutable_opaque`）：
+    - **构造与访存**：`const v: Vec<T, N> = Vec.splat(val)`（调用省略 `<T, N>`，由目标类型推导；`Vec.from` 未实现）、`bytes.loadVec16(raw, pos)` / `bytes.loadVec32` / `bytes.loadVec64`（边界已由外层循环守卫）、`vec.storeInto(buf, pos)`；
+    - **按道算术、位运算与比较**：`+` / `-` / `+%` / `-%` / `*%` / `saturatingSub` / `&` / `|` / `^` / `<<` / `>>`、`eq` / `ne` / `lt` / `lteq` / `gt` / `gteq` 返回 `Vec<bool, N>` 或 0/0xFF 掩码、`cond_vec.select(a, b)`（方法调用形式，而非全局 `select(cond_vec, a, b)`）；
     - **跨道置换与查表（`simdjson` 命脉）**：
         - `shufflePrev(cur, prev, count)`（编译期 `count`；映射 NEON `vextq_u8` / `@shuffle(u8, cur, prev, mask)`）；
         - `tableLookup16(table, idx)`（`idx >= 16` 归零；ARM64 生成 NEON `tbl.16b`、x86_64 SSSE3+ 生成 `pshufb`、非 LLVM/通用靶走 `for` 循环）；
         - `tableLookup16Or(base, table, idx)`（`idx >= 16` 保留 `base`；ARM64 生成 NEON `tbx.16b`，其余目标由 `@select` + `tableLookup16` 结构化组合）；
     - **规约与位掩码提取**：
-        - `pairAdd(a, b)`（ARM64 生成 `addp.16b`）、`movemask16(v)`、`movemaskBulk64(v0, v1, v2, v3)`（ARM64 走 3 级 `addp` 归约至 `u64`，x86_64 走 `pmovmskb`）、`prefixXor64(mask)`（x86_64 PCLMULQDQ `pclmulqdq` / 其他架构 GPR 6 步异或移位）、`reduceMax` / `reduceOr` / `reduceAnd` / `reduceAdd`。
+        - `pairAdd(a, b)`（ARM64 生成 `addp.16b`）、`movemask16(v)`、`movemaskBulk64(v0, v1, v2, v3)`（ARM64 走 3 级 `addp` 归约至 `u64`，x86_64 走 `pmovmskb`）、`prefixXor64(mask)`（x86_64 PCLMULQDQ `pclmulqdq` / 其他架构 GPR 6 步异或移位）、零参数属性 `v.reduceMax` / `v.reduceOr` / `v.reduceAnd` / `v.reduceAdd`（无 `()`）。
 3. **纯结构化 `genz` AST 生成（禁 `RawCode`）**：
     - 检查现行 [genz/src/node.zig](../packages/genz/src/node.zig#L51) 可见已预留 `Vector`、`splat`、`clz`、`ctz`、`popCount`、`byteSwap`、`bitCast`、`branchHint`、`abs`；在 `genz` AST 增量补齐少量结构化 SIMD/内置节点（如 `@select`、`@shuffle`、向量类型前缀 `@Vector(N, T)`、SIMD 扩展指令受控内置结构或 LLVM 目标内建节点）及 `printer` 渲染规则；
     - 当 `builtin.zig_backend != .stage2_llvm` 时，按 [packages/simd/README.md](../packages/simd/README.md) 契约自动降级为编译期标量路径。
@@ -95,8 +95,8 @@
 ### 2.3 `SJ-3`：预分配可写局部缓冲区、受控可信 UTF-8 转换与 `stage0` 晋升
 
 1. **受唯一性校验保护的可写局部缓冲区原语**：
-    - 新增局部独占缓冲构造：`Array.withCapacity<T>(cap)` 与 `Array.filled<T>(len, value)`（编译为 Zig `ArrayListUnmanaged` 栈上预分配句柄或已知精确大小切片分配，失败传播 `error.OutOfMemory` 且自带 `errdefer` 清理）；
-    - 当 `genz/src/zx/uniqueness/` 静态证明局部缓冲具备**唯一可变所有权**（未逃逸至共享借用）时，直接开放零开销原地写入 `buf[i] = val`、`buf.appendAssumeCapacity(v)`、`buf.appendSliceAssumeCapacity(slice)`、`buf.assumeCapacitySlice(len)`（用于写输出游标与扁平 `u32[]` Stage 1 索引、`u64[]` Tape 与未转义字符串重整，彻底消除逐字节 `.push` 重分配与类似现行 `stringify_value.zx` 的 `ownership-conflict`）。
+    - 局部独占缓冲构造：`const buf: T[] = Array.withCapacity(cap)` 与 `const buf: T[] = Array.filled(len, value)`（已按落地实现校正：调用省略 `<T>`，由目标类型推导；编译为 Zig `ArrayListUnmanaged` 栈上预分配句柄或已知精确大小切片分配，失败传播 `error.OutOfMemory` 且自带 `errdefer` 清理）；
+    - 当 `genz/src/zx/uniqueness/` 静态证明局部缓冲具备**唯一可变所有权**（未逃逸至共享借用）且索引写入位于 `loop` 状态参数内（`s.buf[i] = val`）时，直接开放零开销原地写入以及 `buf.appendAssumeCapacity(v)`、`buf.appendSliceAssumeCapacity(slice)`、`buf.assumeCapacitySlice(len)`（用于写输出游标与扁平 `u32[]` Stage 1 索引、`u64[]` Tape 与未转义字符串重整，彻底消除逐字节 `.push` 重分配与类似现行 `stringify_value.zx` 的 `ownership-conflict`）。
 2. **`std:` 内部受控可信 UTF-8 切片转换**：
     - 在前置调用经 SIMD lookup4 完成整块 UTF-8 合法性校验的前提下，在 `packages/std` 内部受保护模块提供 `encoding.trustValidatedUtf8Slice(bytes)`（外层非 `std:` 用户代码由编译器/lint 禁止直接越过校验构建未验证字符串，维持语言级内存与 UTF-8 安全不变式），避免 Stage 2 对每一个子串和容器重复遍历 UTF-8。
 3. **三阶段不动点验收与 `stage0` 晋升**：

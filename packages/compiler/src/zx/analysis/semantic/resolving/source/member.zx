@@ -1,3 +1,5 @@
+import { capability_enum_member } from "@/zx/modules/intrinsic"
+
 import text from "./text"
 
 import type { Source, Name } from "./model"
@@ -18,6 +20,14 @@ export default function (in: Input): Output {
     }
 
     const declaration = in.source.indexed.declarations[in.enumeration]
+
+    if (declaration.capability) {
+        return {
+            text: capability_enum_member,
+            start: declaration.name.start,
+            end: declaration.name.end
+        }
+    }
 
     return text({
         source: in.source.indexed.bytes,

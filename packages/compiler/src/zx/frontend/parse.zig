@@ -176,6 +176,12 @@ pub const NativeTree = struct {
                 enumeration.* = .{ .enumeration = try materialize(context, []const zx.ast.Name, items) };
 
                 break :blk enumeration;
+            } else if (row.capability) blk: {
+                const cap_type = try allocator.create(zx.ast.Type);
+
+                cap_type.* = .{ .enumeration = &.{} };
+
+                break :blk cap_type;
             } else &context.types[@intCast(row.value)];
 
             value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = zx.syntax.header.span(row.span), .value = declared_type, .c_extern = row.c_extern };

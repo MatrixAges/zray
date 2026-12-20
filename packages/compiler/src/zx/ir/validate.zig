@@ -64,7 +64,7 @@ pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified
 }
 
 fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) zx.HostError!?zx.Diagnostic {
-    var buffer: [2048]u8 = undefined;
+    var buffer: [2048]u8 align(16) = undefined;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -154,7 +154,7 @@ pub fn validateTypes(types: ir.TypeTable) bool {
     const Input = @typeInfo(@FieldType(Request, "types")).optional.child;
     const Table = @FieldType(Input, "table");
     const table = ir.TypeTable.borrow(Table, types);
-    var buffer: [2048]u8 = undefined;
+    var buffer: [2048]u8 align(16) = undefined;
     var arena = std.heap.ArenaAllocator.init(if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.page_allocator);
 
     defer arena.deinit();

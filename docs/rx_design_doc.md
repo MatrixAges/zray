@@ -2,7 +2,7 @@
 
 > 统一模块与 lib（2026-10-05）：RX 是模块内部的编排层，ZX 是逻辑层，类似同一组件的模板与逻辑。lib 以模块公共接口及实现闭包为单位，不按 RX/ZX 分类，也不以扩展源码入口作为统一方案。完整边界、实现差距及验收见 [统一库设计](2026-10-05/统一库设计.md)。
 
-> 模块语法更新（2026-09-22）：普通 RX 现以完整文件路径作为唯一模块标识，取消 `Module.name`、`Pipeline` 和模块别名。流程直接放在 `Module` 下，使用 `Call service="users"` 调用同目录的 `users.rx`；跨目录引用按当前文件目录解析。模块组合与直接调用必须无环。下文保留早期设计背景，当前已实现语法及准确边界以 [RX 包文档](../packages/rx/README.md) 为准。
+> 模块语法更新（2026-09-22）：普通 RX 现以完整文件路径作为唯一模块标识，取消 `Module.name`、`Pipeline`、`out="ctx.x"` 和引号式 `in="{...}"`。流程直接放在 `<Module>` 下，使用 `<Type>`、`<Args>`、`<Call module="users" in={...} />` 或 `<Call fn="query_user" in={...} />` 编排（跨目录引用按当前文件目录解析）。模块组合与直接调用必须无环。下文保留早期设计背景，当前已实现语法及准确边界以 [RX 包文档](../packages/compiler/src/rx/README.md) 为准。
 
 > 目标：用一组有限、稳定、可静态验证的能力，让 AI 通过组合配置、实现领域函数和扩展数据内容，完成开放式需求，而不是不断发明新标签或绕过运行时边界。
 
@@ -76,39 +76,40 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 ### 3.1 绝对核心标签
 
-| 标签         | 作用                                          | 必要性 |
-| ------------ | --------------------------------------------- | ------ |
-| `<Module>`   | 文件级边界，声明模块身份                      | 必需   |
-| `<Pipeline>` | 定义一个可执行流程                            | 必需   |
-| `<Call>`     | 调用 `.zx` 函数，是业务能力的唯一基础执行节点 | 必需   |
+| 标签       | 作用                                               | 必要性 |
+| ---------- | -------------------------------------------------- | ------ |
+| `<Module>` | 文件级边界（以文件路径为唯一标识，无 `name` 属性） | 必需   |
+| `<Type>`   | 声明 ZX 公开类型来源（`from` / `as`）              | 可选   |
+| `<Args>`   | 声明模块输入/输出契约（`in={...}` / `out={...}`）  | 推荐   |
+| `<Call>`   | 调用 `.zx` 函数（`fn`）或子模块（`module`）        | 必需   |
 
-最小合法 Pipeline：
+最小合法 Module：
 
 ```xml
-<Module name="user">
-  <Pipeline name="get_user" in="GetUserInput" out="User">
-    <Call
-      fn="query_user"
-      in="{id:$in.id}"
-      out="ctx.user"
-    />
-  </Pipeline>
+<Module>
+  <Type from="./get_user_types" as="User" />
+  <Args in={User.Input} out={User.Output} />
+
+  <Call fn="query_user" in={{ id: $in.id }} />
 </Module>
 ```
 
-这里没有显式返回节点。`ctx.user` 是该执行路径最后一个产生值的节点，因此自动成为 Pipeline 输出。
+这里没有显式返回节点。`$ctx.query_user` 是该执行路径最后一个产生值的节点，因此自动成为 Module 输出。
 
 ### 3.2 按场景启用的标签
 
-| 标签         | 作用                         | 使用条件                             |
-| ------------ | ---------------------------- | ------------------------------------ |
-| `<Return>`   | 显式选择返回值或提前终止     | 自动返回无法准确表达意图时           |
-| `<Task>`     | 给一组步骤命名，形成局部边界 | 一个 Pipeline 内存在多个可理解阶段时 |
-| `<Parallel>` | 并发执行互不依赖的步骤       | 确实存在可并行节点时                 |
-| `<Switch>`   | 按值选择分支                 | 需要条件分流时                       |
-| `<Case>`     | 定义一个匹配分支             | 只能出现在 `<Switch>` 内             |
-| `<Default>`  | 定义兜底分支                 | 只能出现在 `<Switch>` 内             |
-| `<Emit>`     | 发出业务事件                 | 外部订阅者需要接收事件时             |
+| 标签         | 作用                         | 使用条件                           |
+| ------------ | ---------------------------- | ---------------------------------- |
+| `<Return>`   | 显式选择返回值或提前终止     | 自动返回无法准确表达意图时         |
+| `<Task>`     | 给一组步骤命名，形成局部边界 | 一个 Module 内存在多个可理解阶段时 |
+| `<Parallel>` | 并发执行互不依赖的步骤       | 确实存在可并行节点时               |
+| `<If>`       | 按布尔表达式条件分支         | 需要二路/多路条件分流时            |
+| `<Else>`     | `<If>` 的兜底分支            | 只能出现在 `<If>` 末尾             |
+| `<Loop>`     | 按条件循环调用单一步骤       | 需要显式状态迭代编排时             |
+| `<Switch>`   | 按值选择分支                 | 需要枚举/联合/标量条件分流时       |
+| `<Case>`     | 定义一个匹配分支             | 只能出现在 `<Switch>` 内           |
+| `<Default>`  | 定义兜底分支                 | 只能出现在 `<Switch>` 内           |
+| `<Emit>`     | 发出业务事件                 | 外部订阅者需要接收事件时           |
 
 ### 3.3 Module 级 State 能力声明（`<State>` / `<Provider>` / `<Dispatch>` / `<Transaction>`）
 
@@ -154,10 +155,10 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 产生值的节点包括：
 
-- 带 `out` 的 `<Call>`；
+- 产生值的 `<Call>`（输出自动绑定为 `$ctx.<名称>`，不再使用 `out` 属性）；
 - 有有效结果的 `<Task>`；
 - 已完成聚合的 `<Parallel>`；
-- 各分支输出类型一致的 `<Switch>`。
+- 各分支输出类型一致的 `<If>` / `<Switch>`。
 
 `<Emit>` 只产生事件，不替换隐式返回候选值。
 
@@ -264,11 +265,11 @@ State 访问遵循统一规则：
 
 - 编写业务逻辑；
 - 直接调用 `.zx`；
-- 读取或提交 Store；
+- 读取或提交 State；
 - 编写 SQL 或数据库事务；
 - 保存 Socket 连接等进程资源。
 
-Gateway 只能把外部输入映射为 Service 的输入，再把 Service 输出编码为协议响应。`service` 属性指向现有的 `<Module>.<Pipeline>`，这里只统一字段名称，不把普通 RX 中的 `<Pipeline>` 标签改名。
+Gateway 只能把外部输入映射为目标模块的输入，再把模块输出编码为协议响应。`service` 属性指向对应普通 RX 模块的文件路径标识（如 `order/create_order`），不再使用旧式 `<Module>.<Pipeline>` 命名。
 
 ### 7.2 文件与自动合并约定
 
@@ -286,7 +287,7 @@ Gateway 只能把外部输入映射为 Service 的输入，再把 Service 输出
 ```text
 src/
   app.gateway.rx
-  app.store.rx
+  app.state.zx
   gateways/
     order_socket.gateway.rx
   users/
@@ -309,7 +310,7 @@ src/
     <Route
       method="POST"
       path="/orders"
-      service="order.create_order"
+      service="orders/create_order"
     />
   </Group>
 </Gateway>
@@ -320,8 +321,8 @@ src/
 ```xml
 <Gateway name="public_api">
   <Group prefix="/api/v1/users">
-    <Route method="POST" path="/login" service="user.login" />
-    <Route method="GET" path="/:id" service="user.get_user" />
+    <Route method="POST" path="/login" service="users/login" />
+    <Route method="GET" path="/:id" service="users/get_user" />
   </Group>
 </Gateway>
 ```
@@ -338,9 +339,9 @@ src/
   protocol="websocket"
   listen="0.0.0.0:8081"
 >
-  <Route path="/orders/connect" service="realtime.connect" />
-  <Route path="/orders/message" service="realtime.handle_message" />
-  <Route path="/orders/close" service="realtime.disconnect" />
+  <Route path="/orders/connect" service="realtime/connect" />
+  <Route path="/orders/message" service="realtime/handle_message" />
+  <Route path="/orders/close" service="realtime/disconnect" />
 </Gateway>
 ```
 
@@ -352,7 +353,7 @@ Gateway 的所有请求、连接和消息入口都统一使用 `<Route>`，并�
 
 `path` 是统一寻址字段，由协议 adapter 解释。HTTP 中它是 URL path；WebSocket/TCP 中它是生命周期或消息分发路径；gRPC 中它可以规范化为 `/package.Service/Method`；MQTT 中它是 topic path。
 
-连接、监听器、缓冲区和文件描述符都是 Runtime 拥有的临时资源，不是 Store object，也不会在停机后恢复。需要在应用运行期间跨请求共享的普通值可以进入 Store；跨重启保存由独立外部能力负责。
+连接、监听器、缓冲区和文件描述符都是 Runtime 拥有的临时资源，不是 State slice，也不会在停机后恢复。需要在应用运行期间跨请求共享的普通值可以进入 State（`*.state.zx`）；跨重启保存由独立外部能力负责。
 
 ### 7.5 最小 Gateway 语法
 
@@ -370,7 +371,7 @@ Gateway 的所有请求、连接和消息入口都统一使用 `<Route>`，并�
 
 编译器必须完成以下检查：
 
-1. 每个 `<Route>` 的 `service` 指向一个存在的 `<Module>.<Pipeline>`；
+1. 每个 `<Route>` 的 `service` 指向一个存在的普通 RX 模块文件路径；
 2. 协议解码结果与目标 Service 的 `in` 类型兼容；
 3. Service 的 `out` 可被协议 adapter 编码；
 4. 同名 Gateway fragment 的 `protocol`、`listen` 等单值属性一致；
@@ -461,67 +462,66 @@ Module 通过 `<State>` 显式声明可访问边界，ZX 通过 `useState`/`setS
 需要更新 State 的 `.zx` 通过 `import { useState } from "std:state"` 读写：
 
 ```ts
-import { useState } from "std:state";
+import { useState } from "std:state"
 
-import dispatcher from "./scheduler.state";
+import dispatcher from "./scheduler.state"
 
 export type Input = {
-  batch_size: u64;
-};
+  batch_size: u64
+}
 
 export type Output = {
-  start: u64;
-  end: u64;
-};
+  start: u64
+  end: u64
+}
 
 export default function (in: Input): Output {
-  const [state, set_state] = useState(dispatcher);
-  const start = state.cursor;
-  const end = start + in.batch_size;
+  const [state, set_state] = useState(dispatcher)
+  const start = state.cursor
+  const end = start + in.batch_size
 
   set_state({
     ...state,
     cursor: end,
-  });
+  })
 
   return {
     start: start,
     end: end,
-  };
+  }
 }
 ```
 
 `.zx` 对 `.rx` 保持零导入依赖，State 访问权限与读写集合由编译器结合 Module `<State>` 与函数调用图静态证明。生成代码按单调事务/原子发布新内存值；State 不包含快照文件或自动持久化。
 
-### 9.2 数据库操作
+### 9.2 数据库操作（未开放的保留设计）
 
-数据库相关语义属于 `.zx`，普通 RX 不感知表、SQL、连接或事务。
+本节为未开放的保留设计，当前不实现数据库能力。数据库相关语义属于 `.zx`，普通 RX 不感知表、SQL、连接或事务。
 
-数据库连接池和事务由 Runtime 持有。Call 通过 `in` 只传入当前函数需要的 `ctx.db` capability，不使用 `zx:` import：
+数据库连接池和事务由 Runtime 持有。Call 通过 `in` 只传入当前函数需要的 `$ctx.db` capability，不使用 `zx:` import：
 
 ```xml
 <Call
   fn="query_order"
-  in="{order_id:$in.order_id,db:ctx.db}"
-  out="ctx.order"
+  in={{ order_id: $in.order_id, db: $ctx.db }}
 />
 ```
 
 ```ts
-import type { Order } from "@/types/order";
+import type { Order } from "@/types/order"
 
 export type Input = {
-  order_id: u64;
-  db: Db;
-};
+  order_id: u64
+  db: Db
+}
 
-export type Output = DbEffect<Order?>;
+export type Output = DbEffect<Order?>
 
 export default function (in: Input): Output {
   return in.db.queryOne<Order>(
     "SELECT order_id, amount, status FROM orders WHERE order_id = $1",
     [in.order_id],
-  );
+  )
 }
 ```
 
@@ -538,56 +538,59 @@ export default function (in: Input): Output {
 
 更复杂的查询通过这些能力的参数和 `.zx` 组合表达，不为每种数据库需求增加 RX 标签。
 
-数据库是真实的外部持久化系统，不属于 Store。领域实体、交易记录、关系、索引和需要查询的业务数据都由数据库保存，并由 `.zx` 数据库 effect 操作。Store 保存应用运行期间跨调用、跨请求共享的内存值，不承担重启恢复。
+数据库是真实的外部持久化系统，不属于 State。领域实体、交易记录、关系、索引和需要查询的业务数据都由数据库保存，并由 `.zx` 数据库 effect 操作。State（`*.state.zx`）保存应用运行期间跨调用、跨请求共享的内存值，不承担重启恢复。
 
 ---
 
 ## 10. 完整示例
 
 ```xml
-<Module name="order">
-  <Pipeline name="create_order" in="CreateOrderInput" out="CreateOrderResult">
-    <Task name="validate">
-      <Call fn="validate_order" in="$in" out="ctx.validated" />
-    </Task>
+<Module>
+  <Type from="./create_order_types" as="Order" />
+  <Args in={Order.Input} out={Order.Output} />
 
-    <Parallel>
-      <Call fn="query_user" in="{id:$in.user_id}" out="ctx.user" />
-      <Call fn="query_inventory" in="$in.items" out="ctx.inventory" />
-    </Parallel>
+  <Task name="validate">
+    <Call fn="validate_order" in={$in} />
+  </Task>
 
-    <Call
-      fn="create_order_record"
-      in="{order:ctx.validated,user:ctx.user,inventory:ctx.inventory}"
-      out="ctx.order"
-    />
+  <Parallel>
+    <Call fn="query_user" in={{ id: $in.user_id }} />
+    <Call fn="query_inventory" in={$in.items} />
+  </Parallel>
 
-    <Emit event="order.created" value="ctx.order" />
-  </Pipeline>
+  <Call
+    fn="create_order_record"
+    in={{ order: $ctx.validate, user: $ctx.query_user, inventory: $ctx.query_inventory }}
+  />
+
+  <Emit event="order.created" value={$ctx.create_order_record} />
 </Module>
 ```
 
-这个 Pipeline 的行为是：
+这个 Module 的行为是：
 
 1. 纯函数校验输入；
-2. 并行执行两个由 `.zx` 描述的数据库查询；
-3. 由 `.zx` 返回数据库写入 effect，Runtime 创建并返回订单记录；
+2. 并行执行两个由 `.zx` 描述的查询步骤；
+3. 由 `.zx` 返回记录创建结果；
 4. 发出事件；
-5. `<Emit>` 不覆盖返回候选，因此 Pipeline 自动返回 `ctx.order`。
+5. `<Emit>` 不覆盖返回候选，因此 Module 自动返回 `$ctx.create_order_record`。
 
-订单是需要查询、关联和事务处理的领域实体，因此由数据库保存，而不是定义为 Store object。
+订单是需要查询、关联和事务处理的领域实体，因此由数据库保存，而不是定义为 State slice（`*.state.zx`）。
 
 ---
 
 ## 11. 嵌套约束
 
-| 父级                   | 允许的直接子级                                                                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<Module>`             | `<State>`、`<Provider>`、`<Dispatch>`、`<Transaction>`、`<Call>`、`<If>`、`<Switch>`、`<Parallel>`、`<Loop>`、`<Task>`、`<Emit>`、`<Return>` |
-| `<Task>`               | `<Call>`、`<Parallel>`、`<Switch>`、`<Emit>`、`<Return>`                                                                                     |
-| `<Parallel>`           | `<Task>`、`<Call>`                                                                                                                           |
-| `<Switch>`             | `<Case>`、`<Default>`                                                                                                                        |
-| `<Case>` / `<Default>` | `<Task>`、`<Call>`、`<Parallel>`、`<Switch>`、`<Emit>`、`<Return>`                                                                           |
+| 父级                   | 允许的直接子级                                                                                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<Module>`             | `<Type>`、`<Args>`、`<Import>`、`<State>`、`<Provider>`、`<Dispatch>`、`<Transaction>`、`<Call>`、`<If>`、`<Switch>`、`<Parallel>`、`<Loop>`、`<Task>`、`<Emit>`、`<Return>` |
+| `<Task>`               | `<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                   |
+| `<Parallel>`           | `<Task>`、`<Call>`                                                                                                                                                           |
+| `<If>`                 | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`、末尾 `<Else>`                                                                          |
+| `<Else>`               | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                         |
+| `<Loop>`               | 单个 `<Call>`                                                                                                                                                                |
+| `<Switch>`             | `<Case>`、`<Default>`                                                                                                                                                        |
+| `<Case>` / `<Default>` | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                         |
 
 Module 内的 `<State from="..." as="..." />` 是能力声明；已彻底移除旧版 `.store.rx`、`<Store>`、`$store` 与 `setter`。
 

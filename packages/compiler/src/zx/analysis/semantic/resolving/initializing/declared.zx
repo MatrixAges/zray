@@ -21,6 +21,10 @@ export default function (in: Input): Output {
         index: in.index
     })
 
+    if (selected.hook) {
+        return in.state
+    }
+
     if (builtin(selected.name.text).isNotZero || selected.name.text == "Array") {
         return fail({
             state: in.state,

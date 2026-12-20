@@ -49,7 +49,8 @@ export default function (in: Input): Output {
 
             const output =
                 source.native.isNull && !entry.value.enumeration && name.text == "Output"
-            const skip = output && (cursorArgs(args).isNotZero || isSeq(args))
+            const skip_output = output && (cursorArgs(args).isNotZero || isSeq(args))
+            const skip = entry.hook || skip_output
 
             if (!skip) {
                 const prepared = initial({

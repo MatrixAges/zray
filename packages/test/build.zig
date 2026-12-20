@@ -433,6 +433,30 @@ pub fn build(b: *std.Build) void {
     fs2d_step.dependOn(&b.addRunArtifact(fs2d_test).step);
     test_step.dependOn(fs2d_step);
 
+    const fs3a_step = b.step("test-fs3a", "Run FS-3a source-implemented capability and hook tests");
+
+    const fs3a_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/fs3a_source_capability_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    fs3a_mod.addOptions("options", fs2d_options);
+
+    const fs3a_test = b.addTest(.{
+        .name = "fs3a-tests",
+        .root_module = fs3a_mod,
+    });
+
+    fs3a_step.dependOn(&b.addRunArtifact(fs3a_test).step);
+    test_step.dependOn(fs3a_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

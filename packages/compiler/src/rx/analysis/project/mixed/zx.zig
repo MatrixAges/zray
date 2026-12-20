@@ -216,6 +216,153 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
     };
 
     if (isGenerator(analyzed.parsed)) try registerGenModule(state, analyzed, program, first_function);
+    try publishSourceCapabilitiesAndHooks(state, analyzed, surface);
+}
+
+fn findBindingByName(items: []const Binding, name: []const u8) ?Binding {
+    for (items) |item| {
+        if (std.mem.eql(u8, item.name, name)) return item;
+    }
+
+    return null;
+}
+
+fn findExportTypeByName(items: []const zx.ir.Export, name: []const u8) ?zx.ir.TypeId {
+    for (items) |item| {
+        if (std.mem.eql(u8, item.name, name)) return item.type_id;
+    }
+
+    return null;
+}
+
+fn toSpan(raw: anytype) zx.Span {
+    return .{ .start = @intCast(raw.start), .end = @intCast(raw.end) };
+}
+
+fn publishSourceCapabilitiesAndHooks(state: *State, analyzed: Analyzed, surface: anytype) State.Error!void {
+    return switch (analyzed.parsed.*) {
+        .native => |r| publishSourceCapabilitiesAndHooksParsed(state, analyzed, surface, r.value.parsed.source, r.value.parsed.output),
+        .indexed => |*r| publishSourceCapabilitiesAndHooksParsed(state, analyzed, surface, r.source, r.output),
+    };
+}
+
+fn publishSourceCapabilitiesAndHooksParsed(state: *State, analyzed: Analyzed, surface: anytype, source: []const u8, output: anytype) State.Error!void {
+    var has_any = false;
+
+    for (output.declarations) |decl| {
+        if (decl.capability or decl.hook) {
+            has_any = true;
+
+            break;
+        }
+    }
+
+    if (!has_any) return;
+
+    const allocator = state.allocator;
+    const temp = state.scratch.allocator();
+    var members: std.ArrayList(Binding) = .empty;
+
+    try members.appendSlice(allocator, surface.members);
+
+    const cap_marker = "#__zx_cap_";
+
+    for (output.declarations) |decl| {
+        if (decl.capability) {
+            const cap_name = source[@intCast(decl.name.start)..@intCast(decl.name.end)];
+            var seen: std.ArrayList([]const u8) = .empty;
+
+            defer seen.deinit(temp);
+
+            const pair_count: usize = @intCast(decl.count);
+            const first: usize = @intCast(decl.first);
+
+            for (0..pair_count) |i| {
+                const mem_span = output.members[first + 2 * i];
+                const tgt_span = output.members[first + 2 * i + 1];
+                const mem_name = source[@intCast(mem_span.start)..@intCast(mem_span.end)];
+                const tgt_name = source[@intCast(tgt_span.start)..@intCast(tgt_span.end)];
+
+                for (seen.items) |prev| {
+                    if (std.mem.eql(u8, prev, mem_name)) {
+                        return diagnostic(state, source, .{ .code = .name, .span = toSpan(mem_span), .message = "duplicate capability member" });
+                    }
+                }
+
+                try seen.append(temp, mem_name);
+
+                const imp = findBindingByName(analyzed.bindings.functions, tgt_name) orelse
+                    findBindingByName(analyzed.bindings.published, tgt_name) orelse
+
+                    return diagnostic(state, source, .{ .code = .capability, .span = toSpan(tgt_span), .message = "capability member target function is missing" });
+
+                const fn_id = imp.id orelse
+                    return diagnostic(state, source, .{ .code = .capability, .span = toSpan(tgt_span), .message = "capability member must reference a concrete function" });
+
+                if (imp.intrinsic != null) {
+                    return diagnostic(state, source, .{ .code = .capability, .span = toSpan(tgt_span), .message = "capability member cannot reference an intrinsic" });
+                }
+
+                const tag = try std.fmt.allocPrint(allocator, "__zx_cap_{s}__{s}", .{ cap_name, mem_name });
+
+                try members.append(allocator, .{
+                    .name = tag,
+                    .id = fn_id,
+                    .input_type = imp.input_type,
+                    .output_type = imp.output_type,
+                    .intrinsic = null,
+                });
+
+                const fn_idx: usize = @backingInt(fn_id);
+                const existing = state.functions.files.items[fn_idx];
+
+                if (std.mem.indexOf(u8, existing, cap_marker)) |sep| {
+                    const existing_tag = existing[sep + 1 ..];
+
+                    if (!std.mem.eql(u8, existing_tag, tag)) {
+                        return diagnostic(state, source, .{ .code = .capability, .span = toSpan(tgt_span), .message = "function cannot belong to multiple capability methods" });
+                    }
+                } else {
+                    state.functions.files.items[fn_idx] = try std.fmt.allocPrint(allocator, "{s}#{s}", .{ existing, tag });
+                }
+            }
+        } else if (decl.hook) {
+            const hook_name = source[@intCast(decl.name.start)..@intCast(decl.name.end)];
+
+            if (!std.mem.startsWith(u8, hook_name, "use") or hook_name.len <= 3) {
+                return diagnostic(state, source, .{ .code = .contract, .span = toSpan(decl.name), .message = "export hook name must start with 'use'" });
+            }
+
+            const ret_node = output.types.nodes[@intCast(decl.value)];
+
+            if (ret_node.kind != .Named) {
+                return diagnostic(state, source, .{ .code = .contract, .span = toSpan(decl.name), .message = "export hook must return a capability type" });
+            }
+
+            const ret_name = source[@intCast(ret_node.name.start)..@intCast(ret_node.name.end)];
+
+            const cap_type_id = findExportTypeByName(surface.exports, ret_name) orelse
+                findExportTypeByName(analyzed.signature.type_imports, ret_name) orelse
+
+                return diagnostic(state, source, .{ .code = .contract, .span = toSpan(decl.name), .message = "export hook must return a capability type" });
+
+            const tv = state.types.items.view().get(cap_type_id);
+
+            if (tv != .enumeration or tv.enumeration.members.len != 1 or !std.mem.eql(u8, tv.enumeration.members[0], "capability")) {
+                return diagnostic(state, source, .{ .code = .contract, .span = toSpan(decl.name), .message = "export hook must return a capability type" });
+            }
+
+            try members.append(allocator, .{
+                .name = try allocator.dupe(u8, hook_name),
+                .id = null,
+                .input_type = null,
+                .output_type = cap_type_id,
+                .intrinsic = .capabilityHook,
+            });
+        }
+    }
+
+    surface.members = members.items;
 }
 
 fn isGenerator(parsed: *const Parse) bool {

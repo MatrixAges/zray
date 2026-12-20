@@ -39,7 +39,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
     const facts = Signature.bindingFacts(Facts, member_view, project.functions.stores.items);
     const kinds = Signature.kinds(@FieldType(Reexports, "kinds"));
 
-    const reexports: ?Reexports = if (signature and exported) .{
+    const reexports: ?Reexports = if (signature) .{
         .signatures = signatures.len,
         .facts = facts,
         .kinds = kinds,
@@ -148,8 +148,8 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         }
     }
 
-    if (signature and exported and result.reexports.len != 0) {
-        const rows = &active.signature_members;
+    if (signature and result.reexports.len != 0) {
+        const rows = if (exported) &active.signature_members else &active.signature_imports;
 
         try rows.ensureUnusedCapacity(project.scratch(), result.reexports.len);
 

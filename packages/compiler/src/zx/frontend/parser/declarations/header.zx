@@ -72,6 +72,8 @@ export default function (in: Input): Output {
                     control.index: index + 3,
                     control.last_end: after.span.end,
                     control.enumeration: after.word == Keyword.Enum,
+                    control.capability: false,
+                    control.hook: false,
                     control.c_extern: true
                 }
             }
@@ -96,6 +98,36 @@ export default function (in: Input): Output {
             })
         }
 
+        const is_capability = isWord(in.source, token, "capability")
+
+        if (is_capability) {
+            return consume({
+                state: {
+                    ...state,
+                    control.enumeration: false,
+                    control.capability: true,
+                    control.hook: false,
+                    control.c_extern: false
+                },
+                phase: Phase.Name
+            })
+        }
+
+        const is_hook = isWord(in.source, token, "hook")
+
+        if (is_hook) {
+            return consume({
+                state: {
+                    ...state,
+                    control.enumeration: false,
+                    control.capability: false,
+                    control.hook: true,
+                    control.c_extern: false
+                },
+                phase: Phase.Name
+            })
+        }
+
         const is_decl = token.word == Keyword.Type || token.word == Keyword.Enum
 
         if (!is_decl) {
@@ -114,6 +146,8 @@ export default function (in: Input): Output {
             state: {
                 ...state,
                 control.enumeration: name,
+                control.capability: false,
+                control.hook: false,
                 control.c_extern: false
             },
             phase: Phase.Name
@@ -142,7 +176,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (state.control.enumeration) {
+    if (state.control.enumeration || state.control.capability) {
         if (state.control.token.symbol != Symbol.OpenBrace) {
             return fail({
                 state,
@@ -154,6 +188,82 @@ export default function (in: Input): Output {
             state,
             phase: Phase.Member
         })
+    }
+
+    if (state.control.hook) {
+        if (state.control.token.symbol != Symbol.OpenParen) {
+            return fail({
+                state,
+                message: "expected ("
+            })
+        }
+
+        const index = state.control.index
+
+        if (index + 1 >= in.tokens.length) {
+            return fail({
+                state,
+                message: "expected )"
+            })
+        }
+
+        const close = in.tokens[index + 1]
+
+        if (close.symbol != Symbol.CloseParen) {
+            return fail({
+                state: {
+                    ...state,
+                    control.token: copyToken(close)
+                },
+                message: "expected )"
+            })
+        }
+
+        if (index + 2 >= in.tokens.length) {
+            return fail({
+                state: {
+                    ...state,
+                    control.token: copyToken(close)
+                },
+                message: "expected :"
+            })
+        }
+
+        const colon = in.tokens[index + 2]
+
+        if (colon.symbol != Symbol.Colon) {
+            return fail({
+                state: {
+                    ...state,
+                    control.token: copyToken(colon)
+                },
+                message: "expected :"
+            })
+        }
+
+        const type_index = index + 3
+
+        const initial = typeInitial({
+            start: type_index,
+            depth: state.control.depth
+        })
+
+        const return_input = {
+            tree: state.types.tree,
+            frames: initial.frames,
+            control: {
+                ...initial.control,
+                index: type_index
+            }
+        }
+
+        return {
+            ...state,
+            types: return_input,
+            control.phase: Phase.Value,
+            control.index: type_index,
+            control.last_end: colon.span.end
+        }
     }
 
     if (state.control.token.symbol != Symbol.Assign) {

@@ -169,6 +169,7 @@ pub const LoadFrame = struct {
     export_constants: std.ArrayList(ir.Constant) = .empty,
     export_functions: std.ArrayList(FunctionImport) = .empty,
     signature_members: std.ArrayList(Signature.Member) = .empty,
+    signature_imports: std.ArrayList(Signature.Member) = .empty,
     pub fn packageScope(self: *LoadFrame, scopes: []const PackageScope, path: []const u8) Target.Scope {
         if (self.scope) |scope| return scope;
 
@@ -181,6 +182,7 @@ pub const LoadFrame = struct {
     pub fn deinitScratch(self: *LoadFrame, allocator: std.mem.Allocator) void {
         self.imported_names.deinit(allocator);
         self.signature_members.deinit(allocator);
+        self.signature_imports.deinit(allocator);
     }
 };
 
@@ -305,7 +307,7 @@ pub const Project = struct {
         unit.signature = try Signature.resolveParsed(&types, input, frame.constant_imports.items);
 
         {
-            try Signature.publish(self, frame, &unit.signature.?);
+            try Signature.publish(self, frame, &unit.signature.?, &types.items);
         }
 
         unit.signature_aliases = frame.aliases.items;

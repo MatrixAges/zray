@@ -56,6 +56,8 @@ export default function (in: Input): Output {
         _ => state.context
     }
 
+    const is_enum = declaration.enumeration || declaration.capability
+
     const entry = frame({
         operation: Operation.Node,
         name: {
@@ -64,8 +66,8 @@ export default function (in: Input): Output {
             end: 0
         },
         reference: {
-            enumeration: declaration.enumeration,
-            index: declaration.enumeration ? row : declaration.value
+            enumeration: is_enum,
+            index: is_enum ? row : declaration.value
         }
     })
 

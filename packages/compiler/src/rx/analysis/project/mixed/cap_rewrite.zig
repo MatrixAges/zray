@@ -32,6 +32,7 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
         .provider_decls = cap_in.decls,
         .fn_inputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.input_types.items)),
         .fn_outputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.output_types.items)),
+        .fn_files = state.functions.files.items,
         .fn_externals = state.functions.externals.items,
         .ext_exports = state.functions.external.exports.items,
         .fn_callee_starts = edges.starts,
