@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import { ExpressionKind, SystemOpKind } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
 import { uniform } from "@/zx/ownership/facts"
@@ -175,6 +176,55 @@ export default function (in: Input): Output {
                     index: 0
                 }
             })
+        }
+    }
+
+    if (in.kind == ExpressionKind.SystemOp) {
+        const expressions = in.machine.program.expressions
+        const lhs: u64 = expressions.lhs[in.payload]
+        const count: u64 = expressions.rhs[in.payload]
+        const op = decodeSystemOpKind(expressions.extra[lhs])
+        const is_release = op == SystemOpKind.PageRegionRelease
+
+        const is_owned_result =
+            op == SystemOpKind.PageRegionMap || op == SystemOpKind.AlignedSliceAlloc
+
+        const result_state = is_owned_result ? State.Owned : State.Copy
+
+        const with_finish = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.Sequence,
+                subject: in.frame.subject,
+                moving: false,
+                index: count
+            }
+        })
+
+        const work = loop({
+            rem: count,
+            stack: with_finish
+        }, {
+            while: cur => cur.rem.isPositive,
+            next: cur => {
+                cur.rem -= 1
+                cur.stack = push({
+                    work: cur.stack,
+                    frame: {
+                        action: WorkAction.Value,
+                        subject: expressions.extra[lhs + 2 + cur.rem],
+                        moving: is_release && cur.rem.isZero,
+                        index: 0
+                    }
+                })
+            },
+            return: cur => cur.stack
+        })
+
+        return {
+            ...in.machine,
+            values: in.machine.values.push(uniform(result_state)).value,
+            work
         }
     }
 

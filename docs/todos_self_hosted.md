@@ -389,7 +389,7 @@ flowchart TD
         - [x] 跑通全量 `packages/test` 标准库回归与 `failing_allocator` 零分配用例，冷态编译指标无回退
     - [ ] **`FS-2`：系统级内存/原子与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定（[方案](zx_fs2_system_cabi_plan.md)；前置：`State & Hooks (S2/S3)` + `SJ-1..3` `[x]`；SIMD 向量、原生位运算与可写缓冲能力已前移至 `SJ-1`–`SJ-3` 优先落地）**
         - [x] `FS-2a`：纯值级原语（`u32.toF32Bits` / `u64.toF64Bits`、`std/src/` 限定 `u8[].unsafeUtf8String`、`string`/`u8[]` `.sameStorage(b)`）全链路实现（前端语义、IR 校验、`genz` 结构化降级与正反例测试），并完成三阶段不动点晋升新 `stage0`，解锁 100% `FS-1`
-        - [ ] `FS-2b`：系统级内存与原子正式语言特性（`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, A>` / `PageRegion`、`spinLoopHint`），含完整前端语法、并发/内存安全校验、IR 表达、`genz` 降级与正反例测试，解锁 `FS-4` 轨 1
+        - [x] `FS-2b`：系统级内存与原子正式语言特性（`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, A>` / `PageRegion`、`spinLoopHint`），含完整前端语法、并发/内存安全校验、IR 表达、`genz` 降级与正反例测试，解锁 `FS-4` 轨 1
         - [ ] `FS-2c`：C-ABI 导出声明正式语言特性（`export extern "c"` 语法、C-ABI 布局与类型校验、结合 `S3` `ref` 的句柄契约、IR 表达、`genz` 降级与正反例测试），解锁 `FS-4` 轨 2
         - [ ] `FS-2d`：特权类型化 Zig 标准库绑定（`std.Io`/`std.posix`/`std.http`/`std.crypto`/`std.compress`/`std.process`）+ 规范文档更新与 Tier-2 三阶段不动点晋升新 `stage0`，解锁 `FS-3` 与 `FS-5`
     - [ ] **`FS-3`：`packages/std` 系统 / I/O / 密码学模块全迁 RX/ZX（3 轨并行，对齐 `use*` hooks，前置：`FS-1` + `FS-2` `[x]`）**

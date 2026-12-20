@@ -108,8 +108,11 @@ export default function (in: Input): Output {
 
     if (condition_2) {
         const is_app = selected.kind == NodeKind.Application
-        const is_vec = is_app && selected.name.text == "Vec"
-        const multi_arg = is_app && selected.count > 1 && !is_vec
+
+        const is_fixed_num = is_app &&
+            (selected.name.text == "Vec" || selected.name.text == "AlignedSlice")
+
+        const multi_arg = is_app && selected.count > 1 && !is_fixed_num
 
         if (multi_arg) {
             const empty_nodes: u64[] = []
@@ -164,7 +167,7 @@ export default function (in: Input): Output {
 
         const arg = match {
             selected.kind == NodeKind.Application &&
-                (selected.count == 1 || is_vec) => item({
+                (selected.count == 1 || is_fixed_num) => item({
                     source: state.source,
                     position: selected.position,
                     reference: ref

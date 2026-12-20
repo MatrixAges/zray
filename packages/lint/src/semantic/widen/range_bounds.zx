@@ -19,12 +19,16 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.kind != ExpressionKind.ListOperation && !in.exp) {
+    const is_op_header =
+        in.kind == ExpressionKind.ListOperation || in.kind == ExpressionKind.SystemOp
+
+    if (!is_op_header && !in.exp) {
         return null
     }
 
     const start = match in.kind {
         ExpressionKind.ListOperation => in.first + 2,
+        ExpressionKind.SystemOp => in.first + 2,
         ExpressionKind.Object => in.first + 1 + in.count,
         ExpressionKind.Match => in.first + 2 + in.count,
         ExpressionKind.UnionMatch => in.first + 2 + 2 * in.count,
@@ -52,6 +56,7 @@ export default function (in: Input): Output {
 function isRangeKind(kind: ExpressionKind): bool {
     return match kind {
         ExpressionKind.ListOperation => true,
+        ExpressionKind.SystemOp => true,
         ExpressionKind.Object => true,
         ExpressionKind.Tuple => true,
         ExpressionKind.List => true,

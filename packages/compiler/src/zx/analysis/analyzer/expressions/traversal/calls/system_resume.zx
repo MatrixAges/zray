@@ -1,0 +1,364 @@
+import { max_u32 } from "core/const"
+import append from "core/expression_table/append/system_op"
+import { ExpressionKind, SystemOpKind } from "core/expression_table/kinds"
+import { scalar_bool, scalar_i64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+import { isMemoryOrder } from "@/zx/analysis/semantic/types/memory_order"
+
+import { Action, Phase } from "../model"
+
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.system_ops.length - 1
+    const frame = in.frames.system_ops[position]
+    const node = in.source.tree.nodes[frame.node]
+    const actual = in.state.local.expressions.types[in.value]
+    const expected = frame.expected_args[frame.index]
+
+    if (frame.atomic_init) {
+        return finishAtomicInit({
+            work: in,
+            hint_result: frame.result_type,
+            expected_elem: expected,
+            actual,
+            span: node.span
+        })
+    }
+
+    if (actual != expected) {
+        return fail({
+            work: in,
+            code: "type_mismatch",
+            message: "argument type mismatch for system operation",
+            span: node.span
+        })
+    }
+
+    const values = frame.values.push(in.value).value
+    const next_index = frame.index + 1
+
+    if (next_index < frame.arguments.length) {
+        return {
+            ...in,
+            node: frame.arguments[next_index],
+            expected: frame.expected_args[next_index],
+            phase: Phase.Evaluate,
+            frames.actions: in.frames.actions.push(Action.SystemOp).value,
+            frames.system_ops: in.frames.system_ops.with(position, {
+                ...frame,
+                index: next_index,
+                values
+            })
+        }
+    }
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const exprs = in.state.local.expressions
+
+    const order_check = match {
+        frame.order_count == 1 => validateSingleOrder({
+            kinds: exprs.kinds,
+            types: exprs.types,
+            lhs: exprs.lhs,
+            tables,
+            op: frame.kind,
+            arg_id: values[values.length - 1]
+        }),
+        frame.order_count == 2 => validateCmpXchgOrder({
+            kinds: exprs.kinds,
+            types: exprs.types,
+            lhs: exprs.lhs,
+            tables,
+            ok_id: values[values.length - 2],
+            fail_id: values[values.length - 1]
+        }),
+        _ => { ok: true, flags: 0, message: "" }
+    }
+
+    if (!order_check.ok) {
+        return fail({
+            work: in,
+            code: "type_mismatch",
+            message: order_check.message,
+            span: node.span
+        })
+    }
+
+    const value_count = values.length - frame.order_count
+    const empty_args: u32[] = []
+
+    const base_args: u32[] = match {
+        frame.target.isNotNull => [frame.target],
+        _ => empty_args
+    }
+
+    const final_args = loop({
+        pos: 0,
+        args: base_args
+    }, {
+        while: cur => cur.pos < value_count,
+        next: cur => {
+            cur.args = cur.args.push(values[cur.pos]).value
+            cur.pos += 1
+        },
+        return: cur => cur.args
+    })
+
+    const emitted = append({
+        table: exprs,
+        metadata: {
+            type_id: frame.result_type,
+            span_start: node.span.start,
+            span_end: node.span.end
+        },
+        kind: frame.kind,
+        flags: order_check.flags,
+        arguments: final_args
+    })
+
+    return {
+        ...in,
+        state: { ...in.state, local.expressions: emitted.table },
+        value: emitted.id,
+        frames.system_ops: in.frames.system_ops.pop().value
+    }
+}
+
+function finishAtomicInit(req: {
+    work: Work,
+    hint_result: u32,
+    expected_elem: u32,
+    actual: u32,
+    span: Span
+}): Work {
+    const { work, hint_result, expected_elem, actual, span } = req
+
+    if (expected_elem != max_u32 && actual != expected_elem) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "Atomic.init argument does not match expected element type",
+            span
+        })
+    }
+
+    if (actual < scalar_bool || actual > scalar_i64) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "Atomic element type must be bool or an integer scalar",
+            span
+        })
+    }
+
+    const result_type = match {
+        hint_result != max_u32 => { state: work.state, id: hint_result },
+        _ => construct({
+            state: work.state,
+            candidate: {
+                kind: Kind.Atomic,
+                first: actual,
+                second: 0,
+                label: "",
+                children: [],
+                fields: { names: [], types: [] },
+                names: []
+            },
+            span
+        })
+    }
+
+    if (result_type.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...work,
+            state: result_type.state,
+            frames.system_ops: work.frames.system_ops.pop().value
+        }
+    }
+
+    const emitted = append({
+        table: result_type.state.local.expressions,
+        metadata: {
+            type_id: result_type.id,
+            span_start: span.start,
+            span_end: span.end
+        },
+        kind: SystemOpKind.AtomicInit,
+        flags: 0,
+        arguments: [work.value]
+    })
+
+    return {
+        ...work,
+        state: { ...result_type.state, local.expressions: emitted.table },
+        value: emitted.id,
+        frames.system_ops: work.frames.system_ops.pop().value
+    }
+}
+
+function validateSingleOrder(req: {
+    kinds: ExpressionKind[],
+    types: u32[],
+    lhs: u32[],
+    tables: Tables,
+    op: SystemOpKind,
+    arg_id: u32
+}): { ok: bool, flags: u32, message: string } {
+    const { kinds, types, lhs, tables, op, arg_id } = req
+
+    if (kinds[arg_id] != ExpressionKind.EnumValue) {
+        return {
+            ok: false,
+            flags: 0,
+            message: "atomic memory order must be a MemoryOrder literal"
+        }
+    }
+
+    if (!isMemoryOrder({ tables, id: types[arg_id] })) {
+        return {
+            ok: false,
+            flags: 0,
+            message: "atomic memory order must be a MemoryOrder literal"
+        }
+    }
+
+    const order = lhs[arg_id]
+
+    if (op == SystemOpKind.AtomicLoad) {
+        if (order == 3 || order == 4) {
+            return {
+                ok: false,
+                flags: 0,
+                message: "atomic load cannot use Release or AcqRel memory order"
+            }
+        }
+    } else if (op == SystemOpKind.AtomicStore) {
+        if (order == 2 || order == 4) {
+            return {
+                ok: false,
+                flags: 0,
+                message: "atomic store cannot use Acquire or AcqRel memory order"
+            }
+        }
+    } else if (order.isZero) {
+        return {
+            ok: false,
+            flags: 0,
+            message: "atomic fetch operation cannot use Unordered memory order"
+        }
+    }
+
+    return { ok: true, flags: order, message: "" }
+}
+
+function validateCmpXchgOrder(req: {
+    kinds: ExpressionKind[],
+    types: u32[],
+    lhs: u32[],
+    tables: Tables,
+    ok_id: u32,
+    fail_id: u32
+}): { ok: bool, flags: u32, message: string } {
+    const { kinds, types, lhs, tables, ok_id, fail_id } = req
+
+    if (
+        kinds[ok_id] != ExpressionKind.EnumValue ||
+            kinds[fail_id] != ExpressionKind.EnumValue
+    ) {
+        return {
+            ok: false,
+            flags: 0,
+            message: "atomic memory order must be a MemoryOrder literal"
+        }
+    }
+
+    if (
+        !isMemoryOrder({ tables, id: types[ok_id] }) ||
+            !isMemoryOrder({ tables, id: types[fail_id] })
+    ) {
+        return {
+            ok: false,
+            flags: 0,
+            message: "atomic memory order must be a MemoryOrder literal"
+        }
+    }
+
+    const ok_ord = lhs[ok_id]
+    const fail_ord = lhs[fail_id]
+
+    if (ok_ord.isZero) {
+        return {
+            ok: false,
+            flags: 0,
+            message: "compareExchange success order cannot be Unordered"
+        }
+    }
+
+    const fail_invalid = match fail_ord {
+        1 => false,
+        2 => false,
+        5 => false,
+        _ => true
+    }
+
+    if (fail_invalid) {
+        return {
+            ok: false,
+            flags: 0,
+            message:
+                "compareExchange failure order cannot be Unordered, Release, or AcqRel"
+        }
+    }
+
+    const ok_has_acq = match ok_ord {
+        2 => true,
+        4 => true,
+        5 => true,
+        _ => false
+    }
+
+    const acq_bad = fail_ord == 2 && !ok_has_acq
+    const seq_bad = fail_ord == 5 && ok_ord != 5
+
+    if (acq_bad || seq_bad) {
+        return {
+            ok: false,
+            flags: 0,
+            message:
+                "compareExchange failure order cannot be stronger than success order"
+        }
+    }
+
+    return { ok: true, flags: ok_ord | (fail_ord << 8), message: "" }
+}
+
+function fail(req: {
+    work: Work,
+    code: string,
+    message: string,
+    span: Span
+}): Work {
+    return {
+        ...req.work,
+        frames.system_ops: req.work.frames.system_ops.pop().value,
+        state.diagnostic: {
+            code: req.code,
+            message: req.message,
+            start: req.span.start,
+            end: req.span.end
+        }
+    }
+}

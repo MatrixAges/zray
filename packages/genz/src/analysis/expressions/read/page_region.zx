@@ -1,0 +1,35 @@
+import { call, field, initialize } from "@/ast/context"
+import { origin } from "@/ast/rows"
+
+import { publish } from "../../vector_runtime"
+
+import type { Input, Outcome as Output } from "./progress"
+
+export default function (in: Input): Output {
+    const { cursor, value } = in
+    const { writer } = cursor.source
+
+    if (value.isNull) {
+        return {
+            work: {
+                cursor,
+                operand: { id: cursor.source.operand, layout: false }
+            }
+        }
+    }
+
+    const state = initialize(origin(writer))
+    const len_fn = field({ state, target: value, name: "len".bytes })
+
+    return {
+        expression: publish([
+            writer,
+            call({
+                state: len_fn.state,
+                callee: len_fn.id,
+                arguments: [],
+                fallible: false
+            })
+        ])
+    }
+}

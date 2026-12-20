@@ -1,0 +1,38 @@
+import { namespace_name } from "@/analysis/runtime/const"
+import { ExpressionsKind } from "@/printer/model"
+
+import { page_region_name } from "../../abi"
+
+import type { Build } from "../model"
+
+export type Input = {
+    state: Build,
+    start: u32
+}
+
+export type Output = Build
+
+export default function (in: Input): Output {
+    const { state, start } = in
+    const [identifier, ident_off] = state.identifier.append(namespace_name.bytes)
+    const [field_target, field_off] = state.field_target.append(start)
+
+    const tags = state.tags.concat([
+        ExpressionsKind.Identifier,
+        ExpressionsKind.Field
+    ]).value
+
+    const offsets = state.offsets.concat([
+        ident_off,
+        field_off
+    ]).value
+
+    return {
+        ...state,
+        tags,
+        offsets,
+        identifier,
+        field_target,
+        field_name: state.field_name.push(page_region_name.bytes).value
+    }
+}

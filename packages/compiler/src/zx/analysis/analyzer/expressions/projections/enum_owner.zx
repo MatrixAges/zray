@@ -3,6 +3,10 @@ import row from "core/type_table/row"
 
 import { lookup as constant } from "@/zx/analysis/constants"
 import { aliasId, aliasName } from "@/zx/analysis/semantic/resolving"
+import {
+    findMemoryOrder,
+    memory_order_label
+} from "@/zx/analysis/semantic/types/memory_order"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { lookup } from "../../bindings"
@@ -117,14 +121,25 @@ export default function (in: Input): Output {
             id: type_id.id
         }).kind
 
-        return match {
-            type_id.found &&
-                (
-                    matched_kind == Kind.Enumeration ||
-                        matched_kind == Kind.TaggedUnion
-                ) => type_id,
-            _ => missing
+        const owner_kind =
+            matched_kind == Kind.Enumeration || matched_kind == Kind.TaggedUnion
+
+        if (type_id.found && owner_kind) {
+            return type_id
         }
+
+        if (!type_id.found && root.text == memory_order_label) {
+            const mo = findMemoryOrder(tables)
+
+            if (mo.isNotNull) {
+                return {
+                    found: true,
+                    id: mo
+                }
+            }
+        }
+
+        return missing
     }
 
     const candidate = loop({

@@ -1,0 +1,43 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { memory_order_label, memory_order_members } from "./const"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    table: Table,
+    index: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, index } = in
+
+    if (index >= table.kinds.length) {
+        return false
+    }
+
+    if (kind(table.kinds[index]) != Kind.Enumeration) {
+        return false
+    }
+
+    if (table.labels[index] != memory_order_label || table.second[index] != 6) {
+        return false
+    }
+
+    const first: u64 = table.first[index]
+
+    return loop({
+        pos: 0,
+        ok: true
+    }, {
+        while: cur => cur.ok && cur.pos < 6,
+        next: cur => {
+            cur.ok = table.names[first + cur.pos] == memory_order_members[cur.pos]
+            cur.pos += 1
+        },
+        return: cur => cur.ok
+    })
+}

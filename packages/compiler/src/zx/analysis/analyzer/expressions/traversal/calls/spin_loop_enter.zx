@@ -1,0 +1,49 @@
+import append from "core/expression_table/append/system_op"
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_void } from "core/type_table/const"
+
+import { Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+
+    if (node.count.isNotZero) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "spinLoopHint expects no arguments",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    const emitted = append({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: scalar_void,
+            span_start: node.span.start,
+            span_end: node.span.end
+        },
+        kind: SystemOpKind.SpinLoopHint,
+        flags: 0,
+        arguments: []
+    })
+
+    return {
+        ...in,
+        state: {
+            ...in.state,
+            local.expressions: emitted.table
+        },
+        value: emitted.id,
+        phase: Phase.Complete
+    }
+}

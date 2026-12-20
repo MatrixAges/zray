@@ -54,7 +54,13 @@ export default function (in: Input): Output {
         )
     }
 
-    const pair = target == Kind.Task || target == Kind.Map || target == Kind.Vector
+    const pair = match target {
+        Kind.Task => true,
+        Kind.Map => true,
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        _ => false
+    }
 
     if (pair) {
         return bytes.join(

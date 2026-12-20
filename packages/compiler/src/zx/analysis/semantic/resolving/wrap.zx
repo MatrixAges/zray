@@ -1,4 +1,4 @@
-import { scalar_bool, scalar_f64 } from "core/type_table/const"
+import { scalar_bool, scalar_f64, scalar_i64, scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import hashableKey from "../types/validation/hashable_key"
@@ -27,6 +27,26 @@ export default function (in: Input): Output {
         })
     }
 
+    const atomic_elem = in.result >= scalar_bool && in.result <= scalar_i64
+
+    if (head.atomic && !atomic_elem) {
+        return fail({
+            state: in,
+            code: "type_mismatch",
+            message: "Atomic element type must be bool or an integer scalar",
+            name: head.name
+        })
+    }
+
+    if (head.aligned_slice_align.isNotZero && in.result == scalar_void) {
+        return fail({
+            state: in,
+            code: "type_mismatch",
+            message: "AlignedSlice element type cannot be void",
+            name: head.name
+        })
+    }
+
     if (head.set) {
         const valid_key = hashableKey({
             tables: {
@@ -49,9 +69,17 @@ export default function (in: Input): Output {
 
     const wrapped_kind = match {
         head.vector_lanes.isNotZero => Kind.Vector,
+        head.atomic => Kind.Atomic,
+        head.aligned_slice_align.isNotZero => Kind.AlignedSlice,
         head.set => Kind.Set,
         head.list => Kind.List,
         _ => Kind.Optional
+    }
+
+    const wrapped_second = match {
+        head.vector_lanes.isNotZero => head.vector_lanes,
+        head.aligned_slice_align.isNotZero => head.aligned_slice_align,
+        _ => 0
     }
 
     const result = construct({
@@ -59,7 +87,7 @@ export default function (in: Input): Output {
         candidate: {
             kind: wrapped_kind,
             first: in.result,
-            second: head.vector_lanes,
+            second: wrapped_second,
             label: "",
             children: [],
             fields: {

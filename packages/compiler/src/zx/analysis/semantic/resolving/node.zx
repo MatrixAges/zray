@@ -4,6 +4,7 @@ import frame from "./frame"
 import { Operation } from "./model"
 import replace from "./replace"
 import { item, NodeKind, node } from "./source"
+import systemNode from "./system_node"
 
 import type { State } from "./model"
 
@@ -140,6 +141,10 @@ export default function (in: Input): Output {
                     ...state,
                     frames: state.frames.push(child).value
                 }
+            }
+
+            if (name == "Atomic" || name == "AlignedSlice") {
+                return systemNode({ state: in, value })
             }
 
             if (name == "Cursor") {

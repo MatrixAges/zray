@@ -54,6 +54,10 @@ const Outcome = union(enum) {
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
+    if (self.program.expressions.kinds[@backingInt(id)] == .SystemOp) {
+        return @import("system_op.zig").lower(self, id);
+    }
+
     if (active == null) {
         if (self.string_appends) |appends| {
             if (self.program.expressions.kinds[@backingInt(id)] == .Template) {
@@ -682,6 +686,10 @@ fn regularMode(self: *Lower, id: ir.ExprId, mode: Mode) Lower.Error!Outcome {
 }
 
 fn valueMode(self: *Lower, id: ir.ExprId, mode: ValueMode) Lower.Error!node.ExpressionId {
+    if (self.program.expressions.kinds[@backingInt(id)] == .SystemOp) {
+        return @import("system_op.zig").lower(self, id);
+    }
+
     return switch (try regularMode(self, id, .{ .value_mode = mode })) {
         .ready => |expression| expression,
         .term => |term| Terms.term(self, term.id, term.operation),

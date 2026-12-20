@@ -1,0 +1,27 @@
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Build } from "../model"
+
+export type Input = {
+    state: Build,
+    first: u32,
+    second: u32
+}
+
+export type Output = Build
+
+export default function (in: Input): Output {
+    const { state, first, second } = in
+
+    const [aligned_const_slice_alignment, off] =
+        state.aligned_const_slice_alignment.append(second)
+
+    return {
+        ...state,
+        tags: state.tags.push(ExpressionsKind.AlignedConstSlice).value,
+        offsets: state.offsets.push(off).value,
+        aligned_const_slice_alignment,
+        aligned_const_slice_element:
+            state.aligned_const_slice_element.push(state.values[first]).value
+    }
+}

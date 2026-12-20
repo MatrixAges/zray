@@ -91,16 +91,29 @@ export default function (in: Input): Output {
                 id: work.state.local.expressions.types[work.value]
             })
 
-            if (
+            const is_cursor =
                 target.kind == Kind.TaggedUnion &&
-                    strings.startsWith(target.label, cursor_state_prefix)
-            ) {
+                strings.startsWith(target.label, cursor_state_prefix)
+
+            const non_copyable = match target.kind {
+                Kind.PageRegion => true,
+                Kind.Atomic => true,
+                _ => is_cursor
+            }
+
+            if (non_copyable) {
                 return {
                     ...work,
                     frames.singles: work.frames.singles.pop().value,
                     state.diagnostic: {
                         code: "ownership",
-                        message: "Cursor handles are affine and cannot be copied",
+                        message: match {
+                            target.kind == Kind.PageRegion =>
+                                "PageRegion handles are affine and cannot be copied",
+                            target.kind == Kind.Atomic =>
+                                "Atomic handles cannot be copied",
+                            _ => "Cursor handles are affine and cannot be copied"
+                        },
                         start: node.span.start,
                         end: node.span.end
                     }

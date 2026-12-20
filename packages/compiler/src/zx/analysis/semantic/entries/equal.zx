@@ -16,11 +16,16 @@ export default function (in: Input): Output {
         return false
     }
 
+    if (kind == Kind.PageRegion) {
+        return true
+    }
+
     const first_only = match kind {
         Kind.Scalar => true,
         Kind.Optional => true,
         Kind.List => true,
         Kind.Set => true,
+        Kind.Atomic => true,
         _ => false
     }
 
@@ -28,7 +33,13 @@ export default function (in: Input): Output {
         return in.left.first == in.right.first
     }
 
-    const pair = kind == Kind.Task || kind == Kind.Map || kind == Kind.Vector
+    const pair = match kind {
+        Kind.Task => true,
+        Kind.Map => true,
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        _ => false
+    }
 
     if (pair) {
         return in.left.first == in.right.first && in.left.second == in.right.second

@@ -1,6 +1,12 @@
 import asynchronous from "./asynchronous"
 import binary from "./binary"
-import { arrayResume, target, unionResume as unionPayload, vectorResume } from "./calls"
+import {
+    arrayResume,
+    systemResume,
+    target,
+    unionResume as unionPayload,
+    vectorResume
+} from "./calls"
 import coercion from "./coercion"
 import conditional from "./conditional"
 import cursorReply from "./cursor/reply"
@@ -143,6 +149,10 @@ export default function (in: Input): Output {
 
     if (vector) {
         return vectorResume({work, action})
+    }
+
+    if (action == Action.SystemOp) {
+        return systemResume(work)
     }
 
     if (action == Action.UnionPayload) {

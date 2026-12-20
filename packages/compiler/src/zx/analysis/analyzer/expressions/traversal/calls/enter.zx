@@ -9,7 +9,9 @@ import { constructor as walkConstructor, enter as walkEnter } from "../walk"
 import arrayStatic from "./array_static"
 import copyEnter from "./copy_enter"
 import emptyCollection from "./empty_collection"
+import spinLoopEnter from "./spin_loop_enter"
 import staticOwner from "./static_owner"
+import systemStatic from "./system_static"
 import unionConstructor from "./union_constructor"
 import vectorStatic from "./vector_static"
 
@@ -68,6 +70,13 @@ export default function (in: Input): Output {
             return vectorStatic(collection.work)
         }
 
+        const is_system =
+            owner == "Atomic" || owner == "AlignedSlice" || owner == "PageRegion"
+
+        if (is_system) {
+            return systemStatic({ work: collection.work, owner })
+        }
+
         const current = collection.work
 
         const callee = current.source.tree
@@ -90,6 +99,7 @@ export default function (in: Input): Output {
     return match result.route {
         Route.Failed => work,
         Route.Copy => copyEnter(work),
+        Route.SpinLoopHint => spinLoopEnter(work),
         Route.Imported => imported({
             work,
             index: result.index

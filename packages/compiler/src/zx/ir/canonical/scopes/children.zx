@@ -60,6 +60,14 @@ export default function (in: Input): Output {
         return doneStep(in)
     }
 
+    if (kind == ExpressionKind.SystemOp) {
+        if (step < rhs) {
+            return visitChild(in, step + 1, expressions.extra[lhs + 2 + step])
+        }
+
+        return doneStep(in)
+    }
+
     if (kind == ExpressionKind.ListOperation) {
         if (step.isZero) {
             return visitChild(in, 1, expressions.extra[lhs + 1])

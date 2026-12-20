@@ -1,0 +1,52 @@
+import { ExpressionsKind } from "@/printer/model"
+
+import { standard_binding } from "../const"
+
+import type { Expressions } from "../model"
+
+export type Input = {
+    table: Expressions,
+    start: u32,
+    child: u32
+}
+
+export type Output = Expressions
+
+export default function (in: Input): Output {
+    const { table, start, child } = in
+
+    const arguments: u32[] = [child]
+
+    const [identifier, ident_off] = table.identifier.append(standard_binding.bytes)
+    const [ft1, field_off0] = table.field_target.append(start)
+    const [field_target, field_off1] = ft1.append(start + 1)
+    const [call_callee, call_off] = table.call_callee.append(start + 2)
+
+    const tags = table.tags.concat([
+        ExpressionsKind.Identifier,
+        ExpressionsKind.Field,
+        ExpressionsKind.Field,
+        ExpressionsKind.Call
+    ]).value
+
+    const offsets = table.offsets.concat([
+        ident_off,
+        field_off0,
+        field_off1,
+        call_off
+    ]).value
+
+    return {
+        ...table,
+        tags,
+        offsets,
+        identifier,
+        field_target,
+        field_name: table.field_name.concat([
+            "atomic".bytes,
+            "Value".bytes
+        ]).value,
+        call_callee,
+        call_arguments: table.call_arguments.push(arguments).value
+    }
+}

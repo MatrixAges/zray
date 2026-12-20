@@ -25,6 +25,10 @@ export default function (in: Input): Output {
         return source.first == target.first
     }
 
+    if (source.kind == Kind.PageRegion) {
+        return true
+    }
+
     const condition = (
         match source.kind {
             Kind.Optional => true,
@@ -33,6 +37,8 @@ export default function (in: Input): Output {
             Kind.Map => true,
             Kind.Set => true,
             Kind.Vector => true,
+            Kind.Atomic => true,
+            Kind.AlignedSlice => true,
             _ => false
         }
     )
@@ -43,7 +49,7 @@ export default function (in: Input): Output {
             id: source.first
         }) == target.first
 
-        if (source.kind == Kind.Vector) {
+        if (source.kind == Kind.Vector || source.kind == Kind.AlignedSlice) {
             return first && source.second == target.second
         }
 

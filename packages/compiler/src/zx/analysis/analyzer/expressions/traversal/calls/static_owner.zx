@@ -34,7 +34,16 @@ export default function (in: Input): Output {
 
     const collection = owner_name == "Map" || owner_name == "Set"
 
-    const builtin = collection || owner_name == "Vec" || owner_name == "Array"
+    const system = owner_name == "Atomic" || owner_name == "AlignedSlice" ||
+        owner_name == "PageRegion"
+
+    const builtin = match {
+        collection => true,
+        system => true,
+        owner_name == "Vec" => true,
+        owner_name == "Array" => true,
+        _ => false
+    }
 
     if (!builtin) {
         return ""

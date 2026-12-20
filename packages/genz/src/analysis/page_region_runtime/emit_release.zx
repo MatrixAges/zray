@@ -1,0 +1,111 @@
+import {
+    binary,
+    builtin,
+    call,
+    expressionStatement,
+    field,
+    result,
+    slice
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import {
+    addFn,
+    branchStmt,
+    stdPath,
+    stmtPos
+} from "../map_runtime/declarations/ast"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    state: State,
+    syms: Prepared
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const s = in.state
+    const p = in.syms
+    const syms = s.symbols
+
+    const ret_start = stmtPos(s)
+    const ret_unit = result({ state: s.context, value: syms.unit_val })
+    const pre = { ...s, context: ret_unit }
+    const body_start = stmtPos(pre)
+
+    const len_fld = field({
+        state: pre.context,
+        target: p.self_id,
+        name: "length".bytes
+    })
+
+    const is_zero = binary({
+        state: len_fld.state,
+        operator: Op.Equal,
+        left: len_fld.id,
+        right: syms.zero
+    })
+
+    const if_empty = branchStmt({
+        state: { ...pre, context: is_zero.state },
+        condition: is_zero.id,
+        yes_start: ret_start,
+        yes_count: 1,
+        no_start: ret_start,
+        no_count: 0
+    })
+
+    const unmap_fn = stdPath({
+        state: if_empty,
+        parts: ["heap", "PageAllocator", "unmap"]
+    })
+
+    const ptr_fld = field({
+        state: unmap_fn.state.context,
+        target: p.self_id,
+        name: "ptr".bytes
+    })
+
+    const full_slice = slice({
+        state: ptr_fld.state,
+        target: ptr_fld.id,
+        start: syms.zero,
+        end: len_fld.id
+    })
+
+    const aligned = builtin({
+        state: full_slice.state,
+        name: B.AlignCast,
+        arguments: [full_slice.id]
+    })
+
+    const unmap_call = call({
+        state: aligned.state,
+        callee: unmap_fn.id,
+        arguments: [aligned.id],
+        fallible: false
+    })
+
+    const unmap_stmt = expressionStatement({
+        state: unmap_call.state,
+        value: unmap_call.id
+    })
+
+    const after = { ...unmap_fn.state, context: unmap_stmt }
+
+    return addFn({
+        state: after,
+        name: "release",
+        params: [{ name: "self", value: p.page_region_id }],
+        return_type: syms.void_prim,
+        body_start,
+        body_count: stmtPos(after) - body_start,
+        exported: true
+    })
+}

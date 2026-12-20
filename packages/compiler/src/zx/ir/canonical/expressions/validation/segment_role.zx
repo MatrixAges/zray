@@ -28,6 +28,7 @@ export default function (in: Input): Output {
         ExpressionKind.Task => index.isZero ? Role.Expression : Role.Symbol,
         ExpressionKind.Parallel => index < count ? Role.Expression : Role.Optional,
         ExpressionKind.ListOperation => index.isZero ? Role.Collection : Role.Expression,
+        ExpressionKind.SystemOp => index < 2 ? Role.Required : Role.Expression,
         ExpressionKind.Transform => match index {
             0 => Role.Transform,
             3 => Role.OptionalExpression,

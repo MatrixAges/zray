@@ -24,6 +24,14 @@
 
     <If on={$in.source.prototype_only}>
         <Call
+            fn="@/analysis/types/has_atomic"
+            in={{
+                types: $in.source.placement.types,
+                id: $in.source.input_id
+            }}
+        />
+
+        <Call
             module="signature"
             in={{
                 source: {
@@ -43,6 +51,7 @@
                     ),
                     value: $in.value,
                     borrow_input: $in.borrow_input,
+                    has_atomic: $ctx.has_atomic,
                     tasks: $in.source.placement.tasks || $in.source.parallel,
                     abi_state: false,
                     state_active: null

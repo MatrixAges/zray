@@ -1,0 +1,46 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { empty as emptyExpressions } from "@/ast/expressions"
+import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const wrapped = astExpressionCount(in.writer)
+
+    const appended = publishAstRows([
+        in.writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Pointer],
+                    offsets: [0]
+                },
+                details: {
+                    layouts: {
+                        optional_type: [],
+                        pointer: [in.value],
+                        const_pointer: [],
+                        const_slice: [],
+                        primitive: [],
+                        tuple_type: [],
+                        struct_type_start: [],
+                        struct_type_len: []
+                    }
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    ])
+
+    return wrapped
+}

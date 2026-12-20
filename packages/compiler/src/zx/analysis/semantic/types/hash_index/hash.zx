@@ -21,10 +21,19 @@ export default function (in: Input): Output {
         Kind.Optional => true,
         Kind.List => true,
         Kind.Set => true,
+        Kind.Atomic => true,
         _ => false
     }
 
-    const pair = kind == Kind.Task || kind == Kind.Map || kind == Kind.Vector
+    const pair = match kind {
+        Kind.Task => true,
+        Kind.Map => true,
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        _ => false
+    }
+
+    const page_region = kind == Kind.PageRegion
 
     const composite = match kind {
         Kind.Object => true,
@@ -34,7 +43,13 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const structural = direct || pair || composite
+    const structural = match {
+        direct => true,
+        pair => true,
+        page_region => true,
+        composite => true,
+        _ => false
+    }
 
     if (!structural) {
         return 0
@@ -43,6 +58,7 @@ export default function (in: Input): Output {
     const first: u64 = in.first
 
     const result = match {
+        page_region => seed,
         direct => mix([
             seed,
             first

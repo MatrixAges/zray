@@ -1,8 +1,11 @@
 import { scalar_u8 } from "core/type_table/const"
 
+import { memoryOrderCandidate } from "@/zx/analysis/semantic/types/memory_order"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
+import { construct } from "../../types"
 import leaf from "../leaf"
+import member from "../projections/member"
 import dispatch from "./dispatch"
 import { Phase, Action } from "./model"
 import { enter as pipeline, placeholder } from "./pipeline"
@@ -36,20 +39,20 @@ export default function (in: Input): Output {
         return pipeline(in)
     }
 
-    const checked = match {
-        in.context.pipelines.isNotEmpty && first_node.kind == ExprKind.Identifier =>
-            placeholder(in),
-        _ => {
-            handled: false,
-            work: in
+    if (in.context.pipelines.isNotEmpty && first_node.kind == ExprKind.Identifier) {
+        const checked = placeholder(in)
+
+        if (checked.handled) {
+            return checked.work
         }
+
+        return enterWork(checked.work)
     }
 
-    if (checked.handled) {
-        return checked.work
-    }
+    return enterWork(in)
+}
 
-    const current = checked.work
+function enterWork(current: Work): Output {
     const node = current.source.tree.nodes[current.node]
     const expected = current.expected
 
@@ -86,6 +89,42 @@ export default function (in: Input): Output {
 
     const leaf_handled = result.handled
     const leaf_value = result.result.value
+    const pending_mo = result.memory_order
+
+    if (pending_mo.isNotNull) {
+        const ensured = construct({
+            state: result.result.state,
+            candidate: memoryOrderCandidate({}),
+            span: pending_mo.span
+        })
+
+        if (ensured.state.diagnostic.message.isNotEmpty) {
+            return {
+                ...current,
+                frames,
+                state: ensured.state,
+                value: 0,
+                phase: Phase.Complete
+            }
+        }
+
+        const resolved = member({
+            state: ensured.state,
+            type_id: ensured.id,
+            name: pending_mo.name,
+            span: pending_mo.span,
+            error_member: false,
+            union_tag_label: ensured.state.local.refinement.facts.union_tag_label
+        })
+
+        return {
+            ...current,
+            frames,
+            state: resolved.state,
+            value: resolved.value,
+            phase: Phase.Complete
+        }
+    }
 
     if (leaf_handled) {
         return {

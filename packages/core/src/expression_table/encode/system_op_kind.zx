@@ -1,0 +1,27 @@
+import { SystemOpKind } from "../kinds"
+
+export type Input = SystemOpKind
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return match in {
+        SystemOpKind.SpinLoopHint => 0,
+        SystemOpKind.AtomicInit => 1,
+        SystemOpKind.AtomicLoad => 2,
+        SystemOpKind.AtomicStore => 3,
+        SystemOpKind.AtomicFetchAdd => 4,
+        SystemOpKind.AtomicFetchSub => 5,
+        SystemOpKind.AtomicFetchOr => 6,
+        SystemOpKind.AtomicFetchAnd => 7,
+        SystemOpKind.AtomicFetchXor => 8,
+        SystemOpKind.AtomicCmpXchgWeak => 9,
+        SystemOpKind.AtomicCmpXchgStrong => 10,
+        SystemOpKind.AlignedSliceAlloc => 11,
+        SystemOpKind.AlignedSliceAsSlice => 12,
+        SystemOpKind.PageRegionMap => 13,
+        SystemOpKind.PageRegionCommit => 14,
+        SystemOpKind.PageRegionRelease => 15,
+        _ => 16
+    }
+}

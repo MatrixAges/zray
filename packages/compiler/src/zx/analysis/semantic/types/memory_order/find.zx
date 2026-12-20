@@ -1,0 +1,47 @@
+import integers from "std:integer"
+
+import isRow from "./is_row"
+
+import type { Table, Tables } from "core/type_table/model"
+
+export type Input = Tables
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const base_hit = scanTable(in.base)
+
+    if (base_hit.isNotNull) {
+        return base_hit
+    }
+
+    const delta_hit = scanTable(in.delta)
+
+    if (delta_hit.isNull) {
+        return null
+    }
+
+    return integers.narrow(in.base.kinds.length + delta_hit)
+}
+
+function scanTable(table: Table): u32? {
+    const none: u32? = null
+
+    return loop({
+        pos: 0,
+        found: none
+    }, {
+        while: cur => cur.found.isNull && cur.pos < table.kinds.length,
+        next: cur => {
+            if (isRow({
+                table,
+                index: cur.pos
+            })) {
+                cur.found = integers.narrow(cur.pos)
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}

@@ -87,12 +87,18 @@ export default function (in: Input): Output {
                         Kind.Enumeration => true,
                         Kind.ErrorSet => true,
                         Kind.NativeReference => true,
+                        Kind.PageRegion => true,
+                        _ => false
+                    }
+                    const unary_leaf = match target {
+                        Kind.Optional => true,
+                        Kind.List => true,
+                        Kind.AlignedSlice => true,
                         _ => false
                     }
                     const leaf = match {
                         primitive => true,
-                        target == Kind.Optional || target == Kind.List =>
-                            current.values[first] == Layout.Leaf,
+                        unary_leaf => current.values[first] == Layout.Leaf,
                         _ => false
                     }
                     const represented = match target {
@@ -186,12 +192,18 @@ export default function (in: Input): Output {
                         Kind.Enumeration => true,
                         Kind.ErrorSet => true,
                         Kind.NativeReference => true,
+                        Kind.PageRegion => true,
+                        _ => false
+                    }
+                    const unary_leaf = match target {
+                        Kind.Optional => true,
+                        Kind.List => true,
+                        Kind.AlignedSlice => true,
                         _ => false
                     }
                     const leaf = match {
                         primitive => true,
-                        target == Kind.Optional || target == Kind.List =>
-                            cur.values[first] == Layout.Leaf,
+                        unary_leaf => cur.values[first] == Layout.Leaf,
                         _ => false
                     }
                     const represented = match target {

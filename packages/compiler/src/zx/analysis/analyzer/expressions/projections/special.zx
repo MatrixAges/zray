@@ -2,6 +2,10 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { lookup as constant } from "@/zx/analysis/constants"
+import {
+    findMemoryOrder,
+    memory_order_label
+} from "@/zx/analysis/semantic/types/memory_order"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { lookup } from "../../bindings"
@@ -9,6 +13,7 @@ import { isCapability } from "../../capability"
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
 import readStore from "../../stores/read"
+import { named } from "../../types"
 import { lookup as injected } from "../injected"
 import { resolveTypeConstant } from "./builtin"
 import enumOwner from "./enum_owner"
@@ -23,22 +28,20 @@ import type { Request } from "../request"
 
 export type Input = Request
 
+export type MemoryOrderMember = {
+    name: Name,
+    span: Span
+}
+
 export type Output = {
     handled: bool,
-    result: Result
+    result: Result,
+    memory_order?: MemoryOrderMember
 }
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
     const owner = in.source.tree.nodes[node.first]
-
-    const unhandled: Output = {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
 
     if (owner.kind != ExprKind.Identifier) {
         const aliases = in.state.types.context.aliases
@@ -51,12 +54,14 @@ export default function (in: Input): Output {
         }
 
         if (condition) {
-            return unhandled
+            return makeUnhandled(in.state)
         }
 
         const type_id = enumOwner({
-            ...in,
-            node: node.first
+            state: in.state,
+            source: in.source,
+            node: node.first,
+            expected: in.expected
         })
 
         if (type_id.found) {
@@ -87,7 +92,7 @@ export default function (in: Input): Output {
             }
         }
 
-        return unhandled
+        return makeUnhandled(in.state)
     }
 
     const root = readName({
@@ -126,11 +131,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
-
     const builtin_error = match {
         root.text != "error" => false,
         _ => lookup({
@@ -153,22 +153,35 @@ export default function (in: Input): Output {
     }
 
     if (condition_3) {
-        return specialError({
+        const res = specialError({
             state: in.state,
-            tables,
+            tables: {
+                base: in.state.types.context.base,
+                delta: in.state.types.delta
+            },
             expected: in.expected,
             name,
             span: node.span
         })
+
+        return {
+            handled: res.handled,
+            result: res.result
+        }
     }
 
     const type_id = enumOwner({
-        ...in,
-        node: node.first
+        state: in.state,
+        source: in.source,
+        node: node.first,
+        expected: in.expected
     })
 
     const owner_kind = row({
-        tables,
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
         id: type_id.id
     }).kind
 
@@ -177,7 +190,10 @@ export default function (in: Input): Output {
 
     if (type_id.found && enum_or_union) {
         if (isCapability({
-            tables,
+            tables: {
+                base: in.state.types.context.base,
+                delta: in.state.types.delta
+            },
             id: type_id.id
         })) {
             return capTypeError(in.state, node.span)
@@ -192,13 +208,114 @@ export default function (in: Input): Output {
         })
     }
 
-    return resolveTypeConstant({
-        state: in.state,
-        constant_values: in.source.constant_values,
-        type_name: root,
-        property: name,
-        span: node.span
+    const existing_mo = match {
+        root.text == memory_order_label && !type_id.found =>
+            isUnshadowedMemoryOrder(in),
+        _ => false
+    }
+
+    if (!existing_mo) {
+        const res = resolveTypeConstant({
+            state: in.state,
+            constant_values: in.source.constant_values,
+            type_name: root,
+            property: name,
+            span: node.span
+        })
+
+        return {
+            handled: res.handled,
+            result: res.result
+        }
+    }
+
+    const existing = findMemoryOrder({
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
     })
+
+    if (existing.isNotNull) {
+        return enumMember(in.state, {
+            type_id: existing,
+            name,
+            span: node.span,
+            error_member: false,
+            union_tag_label: in.state.local.refinement.facts.union_tag_label
+        })
+    }
+
+    return {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        },
+        memory_order: {
+            name,
+            span: node.span
+        }
+    }
+}
+
+function makeUnhandled(state: Prepared): Output {
+    return {
+        handled: false,
+        result: {
+            state,
+            value: 0
+        }
+    }
+}
+
+function isUnshadowedMemoryOrder(req: Request): bool {
+    const root = readName({
+        source: req.source,
+        kind: NameKind.Expression,
+        index: req.node
+    })
+
+    const has_injected =
+        req.state.local.expression_bindings.isNotEmpty ||
+        req.state.local.expression_units.isNotEmpty
+
+    if (has_injected) {
+        const binding = injected({
+            local: req.state.local,
+            source: req.source,
+            node: req.node
+        })
+
+        if (binding.symbol.isNotNull || binding.unit) {
+            return false
+        }
+    }
+
+    const shadowed = lookup({
+        active: req.state.local.active,
+        names: req.state.local.symbols.names,
+        scope_floor: 0,
+        name: root.text
+    }).isNotNull
+
+    if (shadowed) {
+        return false
+    }
+
+    const const_shadowed = req.source.constant_values.isNotNull && constant({
+        active: req.state.local.active,
+        names: req.state.local.symbols.names,
+        constants: req.source.constant_values,
+        name: root.text
+    }).isNotNull
+
+    if (const_shadowed) {
+        return false
+    }
+
+    return !named({
+        types: req.state.types,
+        name: root.text
+    }).found
 }
 
 function enumMember(

@@ -44,12 +44,24 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    const has_length =
-        target.kind == Kind.List || target.kind == Kind.Vector ||
-        type_id == type_id_string
+    const is_system_len =
+        target.kind == Kind.AlignedSlice || target.kind == Kind.PageRegion
+
+    const has_length = match target.kind {
+        Kind.List => true,
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        Kind.PageRegion => true,
+        _ => type_id == type_id_string
+    }
 
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
-    const is_length = has_length && in.name.text == "length"
+
+    const len_name =
+        in.name.text == "length" || (is_system_len && in.name.text == "len")
+
+    const is_length = has_length && len_name
+
     const is_size = has_size && in.name.text == "size"
 
     if (is_length || is_size) {

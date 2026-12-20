@@ -179,10 +179,39 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="page_region"
+        in={{
+            layout: {
+                ...$in.pick(
+                    "origin",
+                    "declaration_base",
+                    "exported",
+                    "growth_scan",
+                    "has_stores"
+                ),
+                abi: $ctx.fields,
+                state: $ctx.build,
+                growth: $ctx.growth,
+                maps: $ctx.map
+            },
+            arena: $ctx.arena,
+            vectors: $ctx.vector,
+            mem: $ctx.mem,
+            kinds: $in.types.kinds,
+            first: $in.types.first
+        }}
+    />
+
+    <If on={$ctx.page_region.isNotNull && !$ctx.page_region.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
             vectors: $ctx.vector,
             mem: $ctx.mem,
+            page_region: $ctx.page_region,
             abi: {
                 ...$ctx.fields.types,
                 fields: $ctx.fields.fields

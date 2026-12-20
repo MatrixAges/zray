@@ -1,0 +1,27 @@
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Expressions } from "../model"
+
+export type Input = {
+    table: Expressions,
+    child: u32,
+    alignment: u32
+}
+
+export type Output = Expressions
+
+export default function (in: Input): Output {
+    const { table, child, alignment } = in
+
+    const [aligned_const_slice_alignment, off] =
+        table.aligned_const_slice_alignment.append(alignment)
+
+    return {
+        ...table,
+        tags: table.tags.push(ExpressionsKind.AlignedConstSlice).value,
+        offsets: table.offsets.push(off).value,
+        aligned_const_slice_alignment,
+        aligned_const_slice_element:
+            table.aligned_const_slice_element.push(child).value
+    }
+}

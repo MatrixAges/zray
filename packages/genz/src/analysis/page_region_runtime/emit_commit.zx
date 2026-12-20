@@ -1,0 +1,174 @@
+import {
+    binary,
+    binding,
+    builtin,
+    expressionStatement,
+    field,
+    result,
+    slice,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind
+} from "@/printer/model"
+
+import {
+    addFn,
+    branchStmt,
+    errorUnion,
+    stmtPos
+} from "../map_runtime/declarations/ast"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    state: State,
+    syms: Prepared
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const s = in.state
+    const p = in.syms
+    const syms = s.symbols
+
+    const oob_err = text({
+        state: s.context,
+        kind: ExpressionsKind.ErrorValue,
+        value: "IndexOutOfBounds".bytes
+    })
+
+    const ret_state = { ...s, context: oob_err.state }
+    const ret_start = stmtPos(ret_state)
+    const ret_oob = result({ state: oob_err.state, value: oob_err.id })
+
+    const pre = { ...ret_state, context: ret_oob }
+    const body_start = stmtPos(pre)
+
+    const off_cast = builtin({
+        state: pre.context,
+        name: B.IntCast,
+        arguments: [p.offset_id]
+    })
+
+    const off_bind = binding({
+        state: off_cast.state,
+        name: "off".bytes,
+        type_expr: syms.usize_prim,
+        value: off_cast.id
+    })
+
+    const cnt_cast = builtin({
+        state: off_bind,
+        name: B.IntCast,
+        arguments: [p.size_id]
+    })
+
+    const cnt_bind = binding({
+        state: cnt_cast.state,
+        name: "count".bytes,
+        type_expr: syms.usize_prim,
+        value: cnt_cast.id
+    })
+
+    const len_fld = field({
+        state: cnt_bind,
+        target: p.self_id,
+        name: "length".bytes
+    })
+
+    const off_gt = binary({
+        state: len_fld.state,
+        operator: Op.Greater,
+        left: p.off_id,
+        right: len_fld.id
+    })
+
+    const if1 = branchStmt({
+        state: { ...pre, context: off_gt.state },
+        condition: off_gt.id,
+        yes_start: ret_start,
+        yes_count: 1,
+        no_start: ret_start,
+        no_count: 0
+    })
+
+    const rem = binary({
+        state: if1.context,
+        operator: Op.Subtract,
+        left: len_fld.id,
+        right: p.off_id
+    })
+
+    const cnt_gt = binary({
+        state: rem.state,
+        operator: Op.Greater,
+        left: p.count_id,
+        right: rem.id
+    })
+
+    const if2 = branchStmt({
+        state: { ...if1, context: cnt_gt.state },
+        condition: cnt_gt.id,
+        yes_start: ret_start,
+        yes_count: 1,
+        no_start: ret_start,
+        no_count: 0
+    })
+
+    const end_expr = binary({
+        state: if2.context,
+        operator: Op.Add,
+        left: p.off_id,
+        right: p.count_id
+    })
+
+    const ptr_fld = field({
+        state: end_expr.state,
+        target: p.self_id,
+        name: "ptr".bytes
+    })
+
+    const sub_slice = slice({
+        state: ptr_fld.state,
+        target: ptr_fld.id,
+        start: p.off_id,
+        end: end_expr.id
+    })
+
+    const memset_call = builtin({
+        state: sub_slice.state,
+        name: B.Memset,
+        arguments: [sub_slice.id, syms.zero]
+    })
+
+    const memset_stmt = expressionStatement({
+        state: memset_call.state,
+        value: memset_call.id
+    })
+
+    const ret_type = errorUnion({
+        state: { ...if2, context: memset_stmt },
+        payload: syms.void_prim,
+        errors: ["IndexOutOfBounds"],
+        inferred: false
+    })
+
+    return addFn({
+        state: ret_type.state,
+        name: "commit",
+        params: [
+            { name: "self", value: p.page_region_id },
+            { name: "offset", value: syms.u64_prim },
+            { name: "size", value: syms.u64_prim }
+        ],
+        return_type: ret_type.id,
+        body_start,
+        body_count: stmtPos(ret_type.state) - body_start,
+        exported: true
+    })
+}

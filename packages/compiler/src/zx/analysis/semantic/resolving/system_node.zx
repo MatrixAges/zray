@@ -1,0 +1,159 @@
+import integers from "std:integer"
+
+import current from "./current"
+import fail from "./fail"
+import frame from "./frame"
+import { Operation } from "./model"
+import replace from "./replace"
+import { item, NodeKind, node } from "./source"
+
+import type { State } from "./model"
+import type { Node } from "./source/model"
+
+export type Input = {
+    state: State,
+    value: Node
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const state = in.state
+    const value = in.value
+    const head = current(state.frames)
+    const name = value.name.text
+
+    if (name == "Atomic") {
+        if (value.count > 1) {
+            return fail({
+                state,
+                code: "type_mismatch",
+                message: "Atomic<T> requires 1 type argument",
+                name: value.name
+            })
+        }
+
+        const arg = match {
+            value.count == 1 => item({
+                source: state.context.source,
+                position: value.position,
+                reference: head.reference
+            }).value,
+            _ => value.child
+        }
+
+        const updated = replace({
+            state,
+            frame: {
+                ...head,
+                operation: Operation.Wrap,
+                name: value.name,
+                atomic: true
+            }
+        })
+
+        return {
+            ...updated,
+            frames: updated.frames.push(frame({
+                operation: Operation.Node,
+                name: { text: "", start: 0, end: 0 },
+                reference: arg
+            })).value
+        }
+    }
+
+    if (value.count != 2) {
+        return fail({
+            state,
+            code: "type_mismatch",
+            message: "AlignedSlice<T, Align> requires 2 type arguments",
+            name: value.name
+        })
+    }
+
+    const element = item({
+        source: state.context.source,
+        position: value.position,
+        reference: head.reference
+    })
+
+    const align_node = node({
+        source: state.context.source,
+        reference: item({
+            source: state.context.source,
+            position: element.next,
+            reference: head.reference
+        }).value
+    })
+
+    const parsed_align = parseAlignment(align_node.name.text)
+
+    if (align_node.kind != NodeKind.Named || parsed_align.isZero) {
+        return fail({
+            state,
+            code: "type_mismatch",
+            message:
+                "AlignedSlice alignment must be a power of two between 1 and 536870912",
+            name: value.name
+        })
+    }
+
+    const updated = replace({
+        state,
+        frame: {
+            ...head,
+            operation: Operation.Wrap,
+            name: value.name,
+            aligned_slice_align: parsed_align
+        }
+    })
+
+    return {
+        ...updated,
+        frames: updated.frames.push(frame({
+            operation: Operation.Node,
+            name: { text: "", start: 0, end: 0 },
+            reference: element.value
+        })).value
+    }
+}
+
+function parseAlignment(text: string): u32 {
+    if (text.isEmpty || text.length > 9) {
+        return 0
+    }
+
+    const parsed = loop({
+        pos: 0,
+        value: 0,
+        ok: true
+    }, {
+        while: cur => cur.ok && cur.pos < text.length,
+        next: cur => {
+            const ch = text[cur.pos]
+
+            if (ch < '0' || ch > '9') {
+                cur.ok = false
+            } else {
+                const digit: u32 = ch - '0'
+                const next_val = cur.value * 10 + digit
+
+                if (next_val > 536870912) {
+                    cur.ok = false
+                } else {
+                    cur.value = next_val
+                }
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (!parsed.ok || parsed.value.isZero) {
+        return 0
+    }
+
+    const pow2 = (parsed.value & (parsed.value - 1)).isZero
+
+    return pow2 ? integers.narrow(parsed.value) : 0
+}

@@ -12,10 +12,19 @@ export default function (in: Input): Output {
         Kind.Set => true,
         Kind.Vector => true,
         Kind.Map => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
         _ => false
     }
 
-    const has_second = kind == Kind.Task || kind == Kind.Map || kind == Kind.Vector
+    const has_second = match kind {
+        Kind.Task => true,
+        Kind.Map => true,
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        _ => false
+    }
+
     const has_fields = kind == Kind.Object || kind == Kind.TaggedUnion
 
     return {

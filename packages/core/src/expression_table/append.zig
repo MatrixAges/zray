@@ -55,6 +55,7 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
         .task => |value| .{ .Task, task(self, value), @intCast(value.captures.len) },
         .parallel => |items| .{ .Parallel, parallel(self, items), @intCast(items.len) },
         .list_operation => |value| .{ .ListOperation, collection(self, value), @intCast(value.arguments.len) },
+        .system_op => |value| .{ .SystemOp, systemOp(self, value), @intCast(value.arguments.len) },
         .transform => |value| .{ .Transform, transform(self, value), @intCast(value.parameters.len) },
         .scope => |value| .{ .Scope, scope(self, value), @intCast(value.bindings.len) },
         .iteration => |value| .{ .Iteration, iteration(self, value), @intFromBool(value.postcondition) },
@@ -139,6 +140,14 @@ fn collection(self: *Storage, value: @FieldType(Value, "list_operation")) u32 {
     return first;
 }
 
+fn systemOp(self: *Storage, value: @FieldType(Value, "system_op")) u32 {
+    const first = appendWords(self, &.{ operator(model.SystemOpKind, value.kind), value.flags });
+
+    _ = appendIds(self, value.arguments);
+
+    return first;
+}
+
 fn transform(self: *Storage, value: ir.Transform) u32 {
     const first = appendWords(self, &.{
         operator(model.TransformKind, value.kind),
@@ -216,6 +225,7 @@ fn retainedOffset(self: *const Storage, source: ir.Expression) ?usize {
         .list, .tuple, .template => |values| locateRetained(self.extra.items, values),
         .task => |value| locateRetained(self.extra.items, value.captures),
         .list_operation => |value| locateRetained(self.extra.items, value.arguments),
+        .system_op => |value| locateRetained(self.extra.items, value.arguments),
         .transform => |value| locateRetained(self.extra.items, value.parameters),
         .call => |value| locateRetained(self.extra.items, value.stores),
         .object => |value| locateRetained(self.extra.items, value.evaluation),
@@ -230,6 +240,7 @@ fn restoreRetained(self: *const Storage, source: *ir.Expression, first: usize) v
         .template => |values| source.value.template = retainedSlice(ir.ExprId, self.extra.items, first, values.len),
         .task => |value| source.value.task.captures = retainedSlice(ir.SymbolId, self.extra.items, first, value.captures.len),
         .list_operation => |value| source.value.list_operation.arguments = retainedSlice(ir.ExprId, self.extra.items, first, value.arguments.len),
+        .system_op => |value| source.value.system_op.arguments = retainedSlice(ir.ExprId, self.extra.items, first, value.arguments.len),
         .transform => |value| source.value.transform.parameters = retainedSlice(ir.SymbolId, self.extra.items, first, value.parameters.len),
         .call => |value| source.value.call.stores = self.extra.items[first..][0..value.stores.len],
         .object => |value| source.value.object.evaluation = retainedSlice(ir.ExprId, self.extra.items, first, value.evaluation.len),

@@ -176,6 +176,7 @@ export default function (in: Input): Output {
                         ExpressionKind.Map => true,
                         ExpressionKind.Parallel => true,
                         ExpressionKind.Match => true,
+                        ExpressionKind.SystemOp => true,
                         _ => false
                     }
 
@@ -184,6 +185,7 @@ export default function (in: Input): Output {
                         const count: u64 = rhs
                         const base = match kind {
                             ExpressionKind.Match => pos + 2,
+                            ExpressionKind.SystemOp => pos + 2,
                             _ => pos
                         }
                         const span = match kind {

@@ -142,6 +142,8 @@ export default function (in: Input): Output {
         const cursor = child.kind == Kind.TaggedUnion &&
             strings.startsWith(child.label, cursor_state_prefix)
 
+        const move_arg = cursor || child.kind == Kind.PageRegion
+
         const captured = save({
             memory: in.machine.memory,
             stack: in.machine.snapshots,
@@ -166,7 +168,7 @@ export default function (in: Input): Output {
                 frame: {
                     action: WorkAction.Value,
                     subject: argument,
-                    moving: cursor,
+                    moving: move_arg,
                     index: 0
                 }
             })

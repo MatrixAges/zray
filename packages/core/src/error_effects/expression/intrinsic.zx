@@ -5,12 +5,14 @@ import {
     BinaryOperator,
     ExpressionKind,
     CollectionKind,
+    SystemOpKind,
     TransformKind,
     UnaryOperator
 } from "../../expression_table"
 import {
     binaryOperator as decodeBinaryOperator,
     collectionKind as decodeCollectionKind,
+    systemOpKind as decodeSystemOpKind,
     transformKind as decodeTransformKind,
     unaryOperator as decodeUnaryOperator
 } from "../../expression_table/decode"
@@ -118,6 +120,22 @@ export default function (in: Input): Output {
                 in.bits,
                 bit_out_of_memory + bit_index_out_of_bounds
             ),
+            names: in.names
+        }
+    }
+
+    if (kind == ExpressionKind.SystemOp) {
+        const operation = decodeSystemOpKind(expressions.extra[first])
+
+        const mask: u64 = match operation {
+            SystemOpKind.AlignedSliceAlloc => bit_out_of_memory,
+            SystemOpKind.PageRegionMap => bit_out_of_memory,
+            SystemOpKind.PageRegionCommit => bit_index_out_of_bounds,
+            _ => 0
+        }
+
+        return {
+            bits: mask.isZero ? in.bits : integers.orBits(in.bits, mask),
             names: in.names
         }
     }

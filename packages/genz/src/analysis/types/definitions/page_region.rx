@@ -1,0 +1,21 @@
+<Module>
+    <Type from="../../map_runtime/declarations/model" as="Rows" />
+    <Type from="page_region_origin" as="PageRegion" />
+
+    <Args in={PageRegion.Input} out={Rows.Output?} />
+
+    <Call
+        fn="../../page_region_runtime/program_has_page_region"
+        in={{ kinds: $in.kinds }}
+    />
+
+    <If on={!$ctx.program_has_page_region}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="page_region_origin" in={$in} />
+
+    <Call fn="../../page_region_runtime/build" />
+
+    <Return value={$ctx.build} />
+</Module>

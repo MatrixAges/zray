@@ -48,7 +48,8 @@ export enum ExpressionsKind {
     Builtin,
     Call,
     Conditional,
-    Object
+    Object,
+    AlignedConstSlice
 }
 
 export enum ExpressionsUnaryOperator {
@@ -135,7 +136,13 @@ export enum ExpressionsBuiltinName {
     Truncate,
     Reduce,
     Select,
-    Memset
+    Memset,
+    AtomicLoad,
+    AtomicStore,
+    AtomicRmw,
+    CmpxchgWeak,
+    CmpxchgStrong,
+    PtrFromInt
 }
 
 export type ExpressionRows = {
@@ -215,6 +222,8 @@ export type ExpressionForms = {
     address_of: u32[],
     optional_unwrap: u32[],
     const_slice: u32[],
+    aligned_const_slice_alignment: u32[],
+    aligned_const_slice_element: u32[],
     pointer: u32[],
     fixed_array_type_length: u32[],
     fixed_array_type_element: u32[],

@@ -9,6 +9,7 @@ comptime {
 
     for (.{
         .{ ir.ListOperation, model.CollectionKind },
+        .{ ir.SystemOpKind, model.SystemOpKind },
         .{ ir.Operator, model.BinaryOperator },
         .{ Unary, model.UnaryOperator },
     }) |pair| {
@@ -58,6 +59,7 @@ pub const Expression = struct {
         template: @FieldType(Original, "template"),
         map: MapEntries,
         list_operation: @FieldType(Original, "list_operation"),
+        system_op: @FieldType(Original, "system_op"),
         transform: @FieldType(Original, "transform"),
         scope: struct { bindings: Bindings, result: ir.ExprId },
         iteration: @FieldType(Original, "iteration"),
@@ -201,6 +203,11 @@ pub const Reader = struct {
             .ListOperation => .{ .list_operation = .{
                 .kind = reverse(ir.ListOperation, @as(model.CollectionKind, @fromBackingInt(@intCast(extra[first])))),
                 .target = @fromBackingInt(extra[first + 1]),
+                .arguments = ids(ir.ExprId, extra[first + 2 ..][0..count]),
+            } },
+            .SystemOp => .{ .system_op = .{
+                .kind = reverse(ir.SystemOpKind, @as(model.SystemOpKind, @fromBackingInt(@intCast(extra[first])))),
+                .flags = extra[first + 1],
                 .arguments = ids(ir.ExprId, extra[first + 2 ..][0..count]),
             } },
             .Transform => .{ .transform = .{

@@ -58,6 +58,7 @@ export default function (in: Input): Output {
         ExpressionKind.Tuple => true,
         ExpressionKind.Object => true,
         ExpressionKind.Map => true,
+        ExpressionKind.SystemOp => true,
         _ => false
     }
 
@@ -70,7 +71,11 @@ export default function (in: Input): Output {
             _ => count
         }
 
-        const start = object ? first + 1 + 2 * count : first
+        const start = match {
+            object => first + 1 + 2 * count,
+            kind == ExpressionKind.SystemOp => first + 2,
+            _ => first
+        }
 
         return {
             found: index < length,

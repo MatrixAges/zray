@@ -42,12 +42,12 @@ export default function pairType(in: Input): Output {
     const old_code = old_types.kinds[old_idx]
     const kind = kindOf(old_code)
 
-    if (kind == Kind.Vector) {
+    if (kind == Kind.Vector || kind == Kind.AlignedSlice) {
         const same_element = new_types.first[new_idx] == old_types.first[old_idx]
-        const same_lanes = new_types.second[new_idx] == old_types.second[old_idx]
-        const same_vector = new_types.kinds[new_idx] == old_code && same_element
+        const same_second = new_types.second[new_idx] == old_types.second[old_idx]
+        const same_kind = new_types.kinds[new_idx] == old_code && same_element
 
-        if (!same_vector || !same_lanes) {
+        if (!same_kind || !same_second) {
             return in.state
         }
     }
@@ -84,6 +84,8 @@ export default function pairType(in: Input): Output {
         Kind.List => true,
         Kind.Set => true,
         Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
         _ => false
     }
 

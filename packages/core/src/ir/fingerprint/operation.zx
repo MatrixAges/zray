@@ -53,6 +53,21 @@ export default function (in: Input): Output {
                 first: first + 2,
                 count
             })
+        case ExpressionKind.SystemOp:
+            const head = writeU64({
+                output: writeU64({
+                    output: out,
+                    value: extra[first]
+                }),
+                value: extra[first + 1]
+            })
+
+            return writeWords({
+                output: head,
+                values: extra,
+                first: first + 2,
+                count
+            })
         case ExpressionKind.Transform:
             const head = writeU64({
                 output: writeU64({

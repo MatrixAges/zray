@@ -65,6 +65,7 @@ function hasDisallowedValueType(req: CheckTypeRequest): bool {
                 Kind.List => true,
                 Kind.Set => true,
                 Kind.Vector => true,
+                Kind.AlignedSlice => true,
                 _ => false
             }
             const aggregate = kind == Kind.Tuple || kind == Kind.Object ||
@@ -72,7 +73,15 @@ function hasDisallowedValueType(req: CheckTypeRequest): bool {
 
             st.stack = st.stack.pop().value
 
-            if (kind == Kind.NativeReference || kind == Kind.Task) {
+            const disallowed = match kind {
+                Kind.NativeReference => true,
+                Kind.Task => true,
+                Kind.Atomic => true,
+                Kind.PageRegion => true,
+                _ => false
+            }
+
+            if (disallowed) {
                 st.invalid = true
             } else if (kind == Kind.Enumeration) {
                 st.invalid = isCapability(req, id)

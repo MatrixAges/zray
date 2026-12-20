@@ -38,6 +38,8 @@ export default function (in: Input): Output {
     const is_leaf = match root_kind {
         Kind.Scalar => true,
         Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.PageRegion => true,
         Kind.ErrorSet => true,
         Kind.NativeReference => true,
         _ => false
@@ -71,10 +73,13 @@ export default function (in: Input): Output {
                     const local = delta ? idx - base_count : idx
                     const tag = kind(tbl.kinds[local])
 
-                    const is_single =
-                        tag == Kind.List ||
-                        tag == Kind.Optional ||
-                        tag == Kind.Set
+                    const is_single = match tag {
+                        Kind.List => true,
+                        Kind.Optional => true,
+                        Kind.Set => true,
+                        Kind.AlignedSlice => true,
+                        _ => false
+                    }
 
                     const is_pair = tag == Kind.Map || tag == Kind.Task
 

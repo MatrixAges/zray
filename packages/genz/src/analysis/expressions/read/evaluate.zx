@@ -1,9 +1,14 @@
-import { kind_vector } from "core/type_table/const"
+import {
+    kind_aligned_slice,
+    kind_page_region,
+    kind_vector
+} from "core/type_table/const"
 
 import anchor from "./anchor"
 import complete from "./complete"
 import list from "./list"
 import { ReadAction } from "./model"
+import pageRegion from "./page_region"
 import path from "./path"
 import rawProjection from "./raw_projection"
 import vector from "./vector"
@@ -23,12 +28,33 @@ export default function (in: Input): Output {
         })
     }
 
-    if (source.members.type_kinds[source.target_type] == kind_vector) {
+    const target_kind = source.members.type_kinds[source.target_type]
+
+    if (target_kind == kind_vector) {
         const read = action == ReadAction.TupleField || action == ReadAction.Index ||
             action == ReadAction.Length
 
         if (read) {
             return vector(in)
+        }
+    }
+
+    if (target_kind == kind_page_region && action == ReadAction.Length) {
+        return pageRegion(in)
+    }
+
+    if (target_kind == kind_aligned_slice) {
+        const aligned_read =
+            action == ReadAction.Length || action == ReadAction.Index
+
+        const direct_aligned = aligned_read && value.isNotNull
+
+        if (direct_aligned && cursor.index_target.isNull) {
+            return list({
+                source,
+                value,
+                raw: true
+            })
         }
     }
 

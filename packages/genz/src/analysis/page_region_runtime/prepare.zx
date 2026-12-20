@@ -1,0 +1,131 @@
+import {
+    alignedConstSlice,
+    identifier,
+    initialize,
+    integer,
+    primitive,
+    unit
+} from "@/ast/context"
+import { create as makeDeclarations } from "@/ast/declarations/table"
+import { empty as makeFields } from "@/ast/fields"
+import { ExpressionsKind, ExpressionsPrimitive as P } from "@/printer/model"
+
+import { wrapper } from "../map_runtime/declarations/ast"
+
+import type { Input, State } from "../map_runtime/declarations/model"
+
+export type Prepared = {
+    state: State,
+    u8_many: u32,
+    u8_aligned_slice: u32,
+    self_id: u32,
+    size_id: u32,
+    offset_id: u32,
+    byte_len_id: u32,
+    off_id: u32,
+    count_id: u32,
+    raw_id: u32,
+    ptr_id: u32,
+    page_region_id: u32
+}
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    const start = initialize(in.bases)
+    const u8_prim = primitive({ state: start, value: P.U8 })
+    const u64_prim = primitive({ state: u8_prim.state, value: P.U64 })
+    const usize_prim = primitive({ state: u64_prim.state, value: P.Usize })
+    const void_prim = primitive({ state: usize_prim.state, value: P.Void })
+    const zero = integer({ state: void_prim.state, value: 0 })
+
+    const u8_aligned_slice = alignedConstSlice({
+        state: zero.state,
+        alignment: 4096,
+        element: u8_prim.id
+    })
+
+    const self_id = identifier({ state: u8_aligned_slice.state, name: "self".bytes })
+    const size_id = identifier({ state: self_id.state, name: "size".bytes })
+    const offset_id = identifier({ state: size_id.state, name: "offset".bytes })
+    const byte_len_id = identifier({ state: offset_id.state, name: "byte_len".bytes })
+    const off_id = identifier({ state: byte_len_id.state, name: "off".bytes })
+    const count_id = identifier({ state: off_id.state, name: "count".bytes })
+    const raw_id = identifier({ state: count_id.state, name: "raw".bytes })
+    const ptr_id = identifier({ state: raw_id.state, name: "ptr".bytes })
+    const page_region_id = identifier({ state: ptr_id.state, name: "PageRegion".bytes })
+    const unit_val = unit(page_region_id.state)
+
+    const base_state: State = {
+        source: in,
+        context: unit_val.state,
+        fields: makeFields({}),
+        declarations: makeDeclarations({}),
+        extra: {
+            optional_type: [],
+            mutable_slice: [],
+            many_pointer: [],
+            const_pointer: [],
+            tuple_type: [],
+            struct_type_start: [],
+            struct_type_len: [],
+            container_type_fields_start: [],
+            container_type_fields_len: [],
+            container_type_declarations_start: [],
+            container_type_declarations_len: [],
+            error_union_payload: [],
+            error_union_errors: [],
+            error_union_inferred: []
+        },
+        symbols: {
+            k: 0,
+            v: 0,
+            entry: 0,
+            u8_prim: u8_prim.id,
+            u32_prim: 0,
+            u64_prim: u64_prim.id,
+            usize_prim: usize_prim.id,
+            bool_prim: 0,
+            type_prim: 0,
+            void_prim: void_prim.id,
+            anytype_prim: 0,
+            zero: zero.id,
+            one: 0,
+            two: 0,
+            three: 0,
+            yes: 0,
+            no: 0,
+            null_val: 0,
+            unit_val: unit_val.id,
+            allocator: 0,
+            self_id: self_id.id,
+            this_type: page_region_id.id
+        },
+        map_decls_start: 0,
+        map_decls_count: 0,
+        map_container: 0,
+        set_container: 0,
+        valid: unit_val.state.valid
+    }
+
+    const u8_many = wrapper({
+        state: base_state,
+        kind: ExpressionsKind.ManyPointer,
+        value: u8_prim.id
+    })
+
+    return {
+        state: u8_many.state,
+        u8_many: u8_many.id,
+        u8_aligned_slice: u8_aligned_slice.id,
+        self_id: self_id.id,
+        size_id: size_id.id,
+        offset_id: offset_id.id,
+        byte_len_id: byte_len_id.id,
+        off_id: off_id.id,
+        count_id: count_id.id,
+        raw_id: raw_id.id,
+        ptr_id: ptr_id.id,
+        page_region_id: page_region_id.id
+    }
+}

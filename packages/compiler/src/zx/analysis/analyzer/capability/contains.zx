@@ -44,7 +44,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_scalar = root_kind == Kind.Scalar || root_kind == Kind.Vector
+    const is_scalar = match root_kind {
+        Kind.Scalar => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.PageRegion => true,
+        _ => false
+    }
+
     const is_error_set = root_kind == Kind.ErrorSet
     const is_native_ref = root_kind == Kind.NativeReference
     const is_leaf = is_scalar || is_error_set || is_native_ref
@@ -87,10 +94,13 @@ export default function (in: Input): Output {
                     const local = delta ? idx - base_count : idx
                     const tag = kind(tbl.kinds[local])
 
-                    const is_single =
-                        tag == Kind.List ||
-                        tag == Kind.Optional ||
-                        tag == Kind.Set
+                    const is_single = match tag {
+                        Kind.List => true,
+                        Kind.Optional => true,
+                        Kind.Set => true,
+                        Kind.AlignedSlice => true,
+                        _ => false
+                    }
 
                     const is_pair = tag == Kind.Map || tag == Kind.Task
 

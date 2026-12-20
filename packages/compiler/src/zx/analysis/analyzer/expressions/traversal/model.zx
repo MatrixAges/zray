@@ -1,4 +1,8 @@
-import type { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
+import type {
+    BinaryOperator,
+    CollectionKind,
+    SystemOpKind
+} from "core/expression_table/kinds"
 import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { Name } from "@/zx/analysis/semantic/resolving/source"
@@ -117,6 +121,22 @@ export type VectorCall = {
     yes: u32
 }
 
+export type SystemOpCall = {
+    node: u64,
+    kind: SystemOpKind,
+    target?: u32,
+    result_type: u32,
+    elem_type: u32,
+    flags: u32,
+    expected_args: u32[],
+    arguments: u64[],
+    index: u64,
+    values: u32[],
+    atomic_init: bool,
+    cmpxchg: bool,
+    order_count: u64
+}
+
 export type UnionValue = {
     node: u64,
     type_id: u32,
@@ -171,6 +191,7 @@ export type Frames = {
     imported: Imported[]
     methods: Method[]
     vectors: VectorCall[]
+    system_ops: SystemOpCall[]
     union_values: UnionValue[]
     lists: ListCall[]
     templates: Template[]

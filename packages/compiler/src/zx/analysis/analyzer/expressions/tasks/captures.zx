@@ -63,13 +63,18 @@ export default function (in: Input): Output {
                     const cursor = target.kind == Kind.TaggedUnion &&
                         strings.startsWith(target.label, cursor_state_prefix)
 
-                    const linear = cursor || target.kind == Kind.Task
+                    const linear =
+                        cursor ||
+                        target.kind == Kind.Task ||
+                        target.kind == Kind.PageRegion
 
                     if (host || linear) {
                         current.state.diagnostic = {
                             code: host && !cursor ? "capability" : "ownership",
                             message: match {
                                 cursor => "tasks cannot capture cursor handles",
+                                target.kind == Kind.PageRegion =>
+                                    "tasks cannot capture PageRegion handles",
                                 host => "tasks cannot capture host references",
                                 _ => "tasks cannot capture other task handles"
                             },

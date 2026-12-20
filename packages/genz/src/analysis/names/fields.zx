@@ -65,6 +65,9 @@ export default function (in: Input): Output {
         Kind.TaggedUnion => tagged_union_kind_tag,
         Kind.Map => map_kind_tag,
         Kind.Vector => "vector",
+        Kind.Atomic => "atomic",
+        Kind.AlignedSlice => "aligned_slice",
+        Kind.PageRegion => "page_region",
         Kind.Set => set_kind_tag,
         _ => native_reference_kind_tag
     }
@@ -109,7 +112,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (tag == Kind.Vector) {
+    if (tag == Kind.Vector || tag == Kind.AlignedSlice) {
         return {
             fields: fields.concat([
                 in.digests[first],
@@ -120,7 +123,21 @@ export default function (in: Input): Output {
         }
     }
 
-    const unary = tag == Kind.Optional || tag == Kind.List || tag == Kind.Set
+    if (tag == Kind.PageRegion) {
+        return {
+            fields,
+            digests: in.digests,
+            has_forward: false
+        }
+    }
+
+    const unary = match tag {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Atomic => true,
+        _ => false
+    }
 
     if (unary) {
         return {

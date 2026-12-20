@@ -49,7 +49,7 @@ fn hasUnsupportedType(types: ir.TypeTable, seen: []const bool) bool {
         if (!reachable) continue;
 
         switch (types.at(index)) {
-            .task, .native_reference, .map, .set, .vector => return true,
+            .task, .native_reference, .map, .set, .vector, .atomic, .aligned_slice, .page_region => return true,
             else => {},
         }
     }
@@ -82,7 +82,7 @@ fn definition(writer: *std.Io.Writer, types: ir.TypeTable, value: ir.Type, incom
     const name = prefix(incoming);
 
     switch (value) {
-        .task, .native_reference, .map, .set, .vector => unreachable,
+        .task, .native_reference, .map, .set, .vector, .atomic, .aligned_slice, .page_region => unreachable,
         .tagged_union => |tagged| {
             if (tagged.variants.len == 0) try writer.writeAll("never");
 

@@ -1,5 +1,9 @@
+import integers from "std:integer"
+
 import { max_u32 } from "../const"
 import {
+    kind_aligned_slice,
+    kind_atomic,
     kind_enumeration,
     kind_error_set,
     kind_list,
@@ -7,6 +11,7 @@ import {
     kind_native_reference,
     kind_object,
     kind_optional,
+    kind_page_region,
     kind_scalar,
     kind_set,
     kind_tagged_union,
@@ -15,7 +20,9 @@ import {
     kind_vector,
     scalar_bool,
     scalar_f64,
-    scalar_string
+    scalar_i64,
+    scalar_string,
+    scalar_void
 } from "./const"
 
 import type { Table } from "./model"
@@ -99,6 +106,17 @@ export default function (in: Input): Output {
                             64 => true,
                             _ => false
                         },
+                    kind_atomic =>
+                        first >= scalar_bool && first <= scalar_i64 &&
+                        length.isZero,
+                    kind_aligned_slice => match {
+                        first >= in.count => false,
+                        first == scalar_void => false,
+                        length < 1 => false,
+                        length > 536870912 => false,
+                        _ => integers.andBits(length, length - 1).isZero
+                    },
+                    kind_page_region => first.isZero && length.isZero,
                     kind_task => true,
                     kind_map => true,
                     _ => false

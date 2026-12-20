@@ -90,6 +90,9 @@ pub fn at(self: Self, index: usize) model.Type {
         .map => .{ .map = .{ .key = @fromBackingInt(@intCast(first)), .value = @fromBackingInt(@intCast(second)) } },
         .set => .{ .set = @fromBackingInt(@intCast(first)) },
         .vector => .{ .vector = .{ .element = @fromBackingInt(@intCast(first)), .lanes = @intCast(second) } },
+        .atomic => .{ .atomic = @fromBackingInt(@intCast(first)) },
+        .aligned_slice => .{ .aligned_slice = .{ .element = @fromBackingInt(@intCast(first)), .alignment = @intCast(second) } },
+        .page_region => .page_region,
     };
 }
 
@@ -137,6 +140,14 @@ pub fn validStructure(table: Self) bool {
                 }
             },
             .native_reference => if (first > 1 or second != 0) return false,
+            .atomic => {
+                if (first < @backingInt(model.Scalar.bool) or first > @backingInt(model.Scalar.i64) or second != 0) return false;
+            },
+            .aligned_slice => {
+                if (first >= rows or first == @backingInt(model.Scalar.void)) return false;
+                if (second < 1 or (second & (second - 1)) != 0 or second > 536_870_912) return false;
+            },
+            .page_region => if (first != 0 or second != 0) return false,
             .task, .map => {},
         }
     }
@@ -212,6 +223,9 @@ pub const Rows = struct {
         map = 10,
         set = 11,
         vector = 12,
+        atomic = 13,
+        aligned_slice = 14,
+        page_region = 15,
     };
 
     pub const Field = struct { name: []const u8, type_id: TypeId };
@@ -246,6 +260,9 @@ pub const Rows = struct {
         map: struct { key: TypeId, value: TypeId },
         set: TypeId,
         vector: struct { element: TypeId, lanes: u32 },
+        atomic: TypeId,
+        aligned_slice: struct { element: TypeId, alignment: u32 },
+        page_region,
         pub fn nominalName(self: Type) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,
@@ -270,6 +287,9 @@ pub const Rows = struct {
         map: struct { key: TypeId, value: TypeId },
         set: TypeId,
         vector: struct { element: TypeId, lanes: u32 },
+        atomic: TypeId,
+        aligned_slice: struct { element: TypeId, alignment: u32 },
+        page_region,
         pub fn nominalName(self: Value) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,

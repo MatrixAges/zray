@@ -44,7 +44,10 @@ export default function (in: Input): Output {
         const cursor = target.kind == Kind.TaggedUnion &&
             strings.startsWith(target.label, cursor_state_prefix)
 
-        if (target.kind == Kind.Task || cursor) {
+        const is_affine =
+            target.kind == Kind.Task || target.kind == Kind.PageRegion || cursor
+
+        if (is_affine) {
             return {
                 failed: false,
                 value: in.current,

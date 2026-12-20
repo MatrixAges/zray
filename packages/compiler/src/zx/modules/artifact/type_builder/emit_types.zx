@@ -1,5 +1,7 @@
 import integers from "std:integer"
 import {
+    kind_aligned_slice,
+    kind_atomic,
     kind_enumeration,
     kind_error_set,
     kind_list,
@@ -7,6 +9,7 @@ import {
     kind_native_reference,
     kind_object,
     kind_optional,
+    kind_page_region,
     kind_scalar,
     kind_set,
     kind_vector,
@@ -119,6 +122,8 @@ export default function (in: Input): Output {
                 kind_list => true,
                 kind_set => true,
                 kind_vector => true,
+                kind_atomic => true,
+                kind_aligned_slice => true,
                 _ => false
             }
 
@@ -126,13 +131,19 @@ export default function (in: Input): Output {
                 it.first = it.first.push(src_first).value
                 it.second = it.second.push(zero).value
                 it.labels = it.labels.push("").value
+            } else if (kind == kind_page_region) {
+                it.first = it.first.push(zero).value
+                it.second = it.second.push(zero).value
+                it.labels = it.labels.push("").value
             } else if (kind == kind_native_reference) {
                 it.first = it.first.push(zero).value
                 it.second = it.second.push(zero).value
                 it.labels = it.labels.push(source.labels[gid]).value
             } else if (single_ref) {
+                const keep_second = kind == kind_vector || kind == kind_aligned_slice
+
                 it.first = it.first.push(type_map[src_first]).value
-                it.second = it.second.push(kind == kind_vector ? src_second : zero).value
+                it.second = it.second.push(keep_second ? src_second : zero).value
                 it.labels = it.labels.push("").value
             } else if (kind == kind_task || kind == kind_map) {
                 it.first = it.first.push(type_map[src_first]).value

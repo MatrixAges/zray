@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import hasAtomic from "../../types/has_atomic"
 import { value_route } from "../block/const"
 
 import type { Input as Binding } from "../../binding/execute/model"
@@ -24,6 +25,8 @@ export default function (in: Input): Output {
 
     const row: u64 = symbol
     const used = context.used[row]
+    const type_id = used ? context.symbol_types[row] : 0
+    const mutable = used && hasAtomic({ types: context.types, id: type_id })
 
     return {
         publication: {
@@ -36,13 +39,13 @@ export default function (in: Input): Output {
                 used,
                 by_value,
                 loop_field: false,
-                mutable: false
+                mutable
             },
             name: match {
                 used => context.names[row],
                 _ => []
             },
-            type_id: used ? context.symbol_types[row] : 0,
+            type_id,
             value: prepared.root
         }
     }

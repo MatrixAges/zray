@@ -13,6 +13,7 @@ import operators from "./operators"
 import parallel from "./parallel"
 import scope from "./scope"
 import sequences from "./sequences"
+import systemOp from "./system_op"
 import tasks from "./tasks"
 import transform from "./transform"
 
@@ -86,6 +87,7 @@ export default function (in: Input): Output {
         ExpressionKind.ListUpdate => iteration(check),
         ExpressionKind.Scope => scope(check),
         ExpressionKind.ListOperation => operation(check),
+        ExpressionKind.SystemOp => systemOp(check),
         _ => atoms(check)
     }
 }

@@ -4,6 +4,14 @@
 
     <Args in={Phase.Resume} out={Function.Output} />
 
+    <Call
+        fn="@/analysis/types/has_atomic"
+        in={{
+            types: $in.source.placement.types,
+            id: $in.source.input_id
+        }}
+    />
+
     <If on={$in.source.adapter.isNotNull}>
         <Call
             module="../../adapter/sections"
@@ -37,6 +45,7 @@
                         "thread"
                     ),
                     borrow_input: $in.state.borrow_input,
+                    has_atomic: $ctx.has_atomic,
                     tasks: $in.source.placement.tasks || $in.source.parallel,
                     abi_state: $in.state.abi_state,
                     state_active: null
@@ -85,6 +94,7 @@
                     ),
                     inlined: false,
                     borrow_input: $in.state.borrow_input,
+                    has_atomic: $ctx.has_atomic,
                     tasks: $in.source.placement.tasks || $in.source.parallel,
                     abi_state: $in.state.abi_state,
                     state_active: null
@@ -158,6 +168,7 @@
                     "thread"
                 ),
                 borrow_input: $in.state.borrow_input,
+                has_atomic: $ctx.has_atomic,
                 tasks: $in.source.placement.tasks || $in.source.parallel,
                 abi_state: $in.state.abi_state,
                 state_active: null

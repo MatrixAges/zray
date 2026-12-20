@@ -1,4 +1,4 @@
-import { scalar_bool, scalar_f64 } from "core/type_table/const"
+import { scalar_bool, scalar_f64, scalar_i64 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { check as checkName, NameKind } from "lint/naming"
@@ -41,6 +41,24 @@ export default function (in: Input): Output {
         }
 
         return first >= scalar_bool && first <= scalar_f64 && valid_lanes
+    }
+
+    if (type_kind == Kind.Atomic) {
+        return first >= scalar_bool && first <= scalar_i64 && second.isZero
+    }
+
+    if (type_kind == Kind.AlignedSlice) {
+        const valid_align = second >= 1 && second <= 536870912 &&
+            (second & (second - 1)).isZero
+
+        const valid_elem = first.isNotZero && first < in.index &&
+            kind(in.table.kinds[first]) != Kind.Task
+
+        return valid_elem && valid_align
+    }
+
+    if (type_kind == Kind.PageRegion) {
+        return first.isZero && second.isZero
     }
 
     if (type_kind == Kind.NativeReference) {

@@ -1,5 +1,10 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import hasAtomic from "../../types/has_atomic"
 import { Action } from "./model"
 
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { Input as Publication } from "../../binding/execute/model"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Binding, Input as Scope } from "./model"
@@ -37,6 +42,19 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const type_id = used ? source.symbol_types[row] : 0
+    const is_var = position < variables.length && variables[position]
+    const raw_atomic = used && hasAtomic({ types: source.types, id: type_id })
+
+    const is_capture_tuple = raw_atomic &&
+        isAtomicCaptureTuple({
+            expressions: source.expressions,
+            types: source.types,
+            expr_id: binding.value
+        })
+
+    const is_atomic = raw_atomic && !is_capture_tuple
+
     return {
         publication: {
             writer,
@@ -51,15 +69,54 @@ export default function (in: Input): Output {
                 used,
                 by_value: action == Action.Value,
                 loop_field,
-                mutable: position < variables.length && variables[position]
+                mutable: is_var || is_atomic
             },
             name: match {
                 used => names[row],
                 _ => []
             },
-            type_id: used ? source.symbol_types[row] : 0,
+            type_id,
             loop_layout,
             value: lowered
         }
     }
+}
+
+function isAtomicCaptureTuple(req: {
+    expressions: Expressions,
+    types: Table,
+    expr_id: u32
+}): bool {
+    const idx: u64 = req.expr_id
+
+    if (req.expressions.kinds[idx] != ExpressionKind.Tuple) {
+        return false
+    }
+
+    const offset: u64 = req.expressions.lhs[idx]
+    const count: u64 = req.expressions.rhs[idx]
+
+    return loop({
+        j: 0,
+        ok: true
+    }, {
+        while: st => st.ok && st.j < count,
+        next: st => {
+            const elem: u64 = req.expressions.extra[offset + st.j]
+            const elem_atomic = hasAtomic({
+                types: req.types,
+                id: req.expressions.types[elem]
+            })
+
+            if (
+                elem_atomic &&
+                    req.expressions.kinds[elem] != ExpressionKind.Reference
+            ) {
+                st.ok = false
+            }
+
+            st.j += 1
+        },
+        return: st => st.ok
+    })
 }

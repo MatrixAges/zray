@@ -24,12 +24,13 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    const condition = (
-        - target.kind == Kind.List
-        - or target.kind == Kind.Vector
-        - or target.kind == Kind.Tuple
-        - or type_id == scalar_string
-    )
+    const condition = match target.kind {
+        Kind.List => true,
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        Kind.Tuple => true,
+        _ => type_id == scalar_string
+    }
 
     if (condition) {
         return in.state
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
         ...in.state,
         diagnostic: {
             code: "type_mismatch",
-            message: "indexing requires a list, vector, tuple or string",
+            message: "indexing requires a list, aligned slice, vector, tuple or string",
             start: in.span.start,
             end: in.span.end
         }

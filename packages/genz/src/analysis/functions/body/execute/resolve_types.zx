@@ -10,6 +10,7 @@ import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
 
 import { mode as plan, Representation } from "../../signature"
 import wrapConstPointer from "./wrap_const_pointer"
+import wrapPointer from "./wrap_pointer"
 
 import type { Input as Function } from "./model"
 
@@ -24,7 +25,8 @@ export type Input = Function.Pick(
 ) & {
     abi_state: bool,
     state_active?: bool,
-    borrow_input: bool
+    borrow_input: bool,
+    has_atomic?: bool
 }
 
 export type Output = {
@@ -80,6 +82,10 @@ export default function (in: Input): Output {
             host.materializeType(in.frame, in.input_id, StoredType.AbiType)
 
         const input_type = match {
+            in.has_atomic == true => wrapPointer({
+                writer: in.writer,
+                value: base_input_type
+            }),
             in.borrow_input => wrapConstPointer({
                 writer: in.writer,
                 value: base_input_type
@@ -117,6 +123,11 @@ export default function (in: Input): Output {
     }
 
     const input_type = match {
+        in.has_atomic == true && mode.input != Representation.View =>
+            wrapPointer({
+                writer: in.writer,
+                value: base_input_type
+            }),
         in.borrow_input && mode.input != Representation.View =>
             wrapConstPointer({
                 writer: in.writer,

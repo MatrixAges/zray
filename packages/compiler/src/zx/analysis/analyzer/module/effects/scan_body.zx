@@ -51,6 +51,17 @@ export default function (in: Input): Output {
                     left: st.effects,
                     right: ["state"]
                 })
+            } else if (kind == ExpressionKind.SystemOp) {
+                const op_code = in.expressions.extra[in.expressions.lhs[st.pos]]
+                const atomic_eff = op_code >= 2 && op_code <= 10
+                const page_eff = op_code >= 13 && op_code <= 15
+
+                if (atomic_eff || page_eff) {
+                    st.effects = merge({
+                        left: st.effects,
+                        right: ["system"]
+                    })
+                }
             } else if (kind == ExpressionKind.EnumValue) {
                 const type_id = in.expressions.types[st.pos]
 

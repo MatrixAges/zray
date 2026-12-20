@@ -15,14 +15,24 @@ export type Output = bool
 export default function (in: Input): Output {
     const { tables, candidate } = in
 
-    if (candidate.kind == Kind.Vector) {
+    const is_leaf_system = match candidate.kind {
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.PageRegion => true,
+        _ => false
+    }
+
+    if (is_leaf_system) {
         return false
     }
 
-    const is_single_wrapper =
-        candidate.kind == Kind.List ||
-        candidate.kind == Kind.Optional ||
-        candidate.kind == Kind.Set
+    const is_single_wrapper = match candidate.kind {
+        Kind.List => true,
+        Kind.Optional => true,
+        Kind.Set => true,
+        Kind.AlignedSlice => true,
+        _ => false
+    }
 
     if (is_single_wrapper) {
         return containsCapability({

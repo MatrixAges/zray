@@ -1,0 +1,123 @@
+import integers from "std:integer"
+
+import { builtin, field, result, slice } from "@/ast/context"
+import { ExpressionsBuiltinName as B } from "@/printer/model"
+
+import {
+    addConst,
+    addFn,
+    containerType,
+    stmtPos
+} from "../map_runtime/declarations/ast"
+import emitCommit from "./emit_commit"
+import emitMap from "./emit_map"
+import emitRelease from "./emit_release"
+import prepare from "./prepare"
+
+import type { Input, Output } from "../map_runtime/declarations/model"
+
+export default function (in: Input): Output {
+    const p = prepare(in)
+    const after_map = emitMap({ state: p.state, syms: p })
+    const after_commit = emitCommit({ state: after_map, syms: p })
+    const after_release = emitRelease({ state: after_commit, syms: p })
+
+    const syms = after_release.symbols
+    const len_start = stmtPos(after_release)
+
+    const len_fld = field({
+        state: after_release.context,
+        target: p.self_id,
+        name: "length".bytes
+    })
+
+    const len_cast = builtin({
+        state: len_fld.state,
+        name: B.IntCast,
+        arguments: [len_fld.id]
+    })
+
+    const len_ret = result({ state: len_cast.state, value: len_cast.id })
+
+    const after_len = addFn({
+        state: { ...after_release, context: len_ret },
+        name: "len",
+        params: [{ name: "self", value: p.page_region_id }],
+        return_type: syms.u64_prim,
+        body_start: len_start,
+        body_count: 1,
+        exported: true
+    })
+
+    const as_start = stmtPos(after_len)
+
+    const ptr_fld = field({
+        state: after_len.context,
+        target: p.self_id,
+        name: "ptr".bytes
+    })
+
+    const as_len_fld = field({
+        state: ptr_fld.state,
+        target: p.self_id,
+        name: "length".bytes
+    })
+
+    const full_slice = slice({
+        state: as_len_fld.state,
+        target: ptr_fld.id,
+        start: syms.zero,
+        end: as_len_fld.id
+    })
+
+    const aligned = builtin({
+        state: full_slice.state,
+        name: B.AlignCast,
+        arguments: [full_slice.id]
+    })
+
+    const as_ret = result({ state: aligned.state, value: aligned.id })
+
+    const after_as = addFn({
+        state: { ...after_len, context: as_ret },
+        name: "asAlignedSlice",
+        params: [{ name: "self", value: p.page_region_id }],
+        return_type: p.u8_aligned_slice,
+        body_start: as_start,
+        body_count: 1,
+        exported: true
+    })
+
+    const declaration_start = integers.narrow(after_as.declarations.tags.length)
+
+    const container = containerType({
+        state: after_as,
+        fields: [
+            { name: "ptr", value: p.u8_many },
+            { name: "length", value: syms.usize_prim }
+        ],
+        decls_start: after_as.source.declaration_base,
+        decls_count: declaration_start
+    })
+
+    const done = addConst({
+        state: container.state,
+        name: "PageRegion",
+        value: container.id,
+        exported: true
+    })
+
+    return {
+        ...done.pick(
+            "context",
+            "fields",
+            "declarations",
+            "extra"
+        ),
+        statements: done.context.statements,
+        variables: done.context.variables,
+        declaration_start,
+        uses_allocator: false,
+        valid: done.valid && done.context.valid
+    }
+}

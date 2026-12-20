@@ -176,6 +176,14 @@ function scanExprs(
 
             if (k == ExpressionKind.StoreGet) {
                 cur.hit = true
+            } else if (k == ExpressionKind.SystemOp) {
+                const op_code = exprs.extra[exprs.lhs[cur.pos]]
+                const atomic_eff = op_code >= 2 && op_code <= 10
+                const page_eff = op_code >= 13 && op_code <= 15
+
+                if (atomic_eff || page_eff) {
+                    cur.hit = true
+                }
             } else if (k == ExpressionKind.EnumValue) {
                 if (isCapability({ tables, id: exprs.types[cur.pos] })) {
                     cur.hit = true

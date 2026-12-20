@@ -78,16 +78,21 @@ export default function (in: Input): Output {
                     const lk = kind(in.source.kinds[l_local])
                     const rk = kind(r_tbl.kinds[r_local])
 
-                    const single_child =
-                        lk == Kind.Optional ||
-                        lk == Kind.List ||
-                        lk == Kind.Set
+                    const single_child = match lk {
+                        Kind.Optional => true,
+                        Kind.List => true,
+                        Kind.Set => true,
+                        Kind.Atomic => true,
+                        _ => false
+                    }
 
                     if (lk != rk) {
                         s.ok = false
                     } else if (lk == Kind.Scalar) {
                         s.ok = in.source.first[l_local] == r_tbl.first[r_local]
-                    } else if (lk == Kind.Vector) {
+                    } else if (lk == Kind.PageRegion) {
+                        s.ok = true
+                    } else if (lk == Kind.Vector || lk == Kind.AlignedSlice) {
                         s.ok = in.source.first[l_local] == r_tbl.first[r_local] &&
                             in.source.second[l_local] == r_tbl.second[r_local]
                     } else if (single_child) {

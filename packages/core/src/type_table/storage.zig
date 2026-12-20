@@ -69,14 +69,15 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zi
 
     const first: u32 = switch (value) {
         .scalar => |item| @intCast(@backingInt(item)),
-        .optional, .list, .set => |child| @backingInt(child),
+        .optional, .list, .set, .atomic => |child| @backingInt(child),
         .task => |task| @backingInt(task.result),
         .map => |pair| @backingInt(pair.key),
         .vector => |v| @backingInt(v.element),
+        .aligned_slice => |s| @backingInt(s.element),
         .object, .tagged_union => @intCast(self.field_types.items.len),
         .tuple => @intCast(self.children.items.len),
         .error_set, .enumeration => @intCast(self.names.items.len),
-        .native_reference => 0,
+        .native_reference, .page_region => 0,
     };
 
     const second: u32 = switch (value) {
@@ -86,6 +87,7 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zi
         .task => |task| @backingInt(task.errors),
         .map => |pair| @backingInt(pair.value),
         .vector => |v| v.lanes,
+        .aligned_slice => |s| s.alignment,
         else => 0,
     };
 

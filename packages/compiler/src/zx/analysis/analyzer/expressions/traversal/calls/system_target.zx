@@ -1,0 +1,296 @@
+import append from "core/expression_table/append/system_op"
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_u64, scalar_u8, scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+
+import items from "../../items"
+import { Action, Phase } from "../model"
+import atomicTarget from "./atomic_target"
+
+import type { TypeRow } from "core/type_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Work, Method } from "../model"
+
+export type Input = {
+    work: Work,
+    frame: Method,
+    name: string,
+    target: TypeRow
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const node = work.source.tree.nodes[in.frame.node]
+
+    const args = items({
+        extra_data: work.source.tree.extra_data,
+        head: node.head,
+        count: node.count
+    })
+
+    if (in.target.kind == Kind.AlignedSlice) {
+        return alignedSliceTarget({
+            work,
+            name: in.name,
+            target: in.target,
+            args,
+            span: node.span
+        })
+    }
+
+    if (in.target.kind == Kind.PageRegion) {
+        return pageRegionTarget({
+            work,
+            call_node: in.frame.node,
+            name: in.name,
+            args,
+            span: node.span
+        })
+    }
+
+    return atomicTarget({
+        work,
+        call_node: in.frame.node,
+        name: in.name,
+        target: in.target,
+        args,
+        span: node.span
+    })
+}
+
+function alignedSliceTarget(req: {
+    work: Work,
+    name: string,
+    target: TypeRow,
+    args: u64[],
+    span: Span
+}): Work {
+    const { work, name, target, args, span } = req
+
+    if (name != "asSlice") {
+        return fail({
+            work,
+            code: "name",
+            message: "unknown AlignedSlice method",
+            span
+        })
+    }
+
+    if (args.isNotEmpty) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "AlignedSlice.asSlice expects no arguments",
+            span
+        })
+    }
+
+    const slice_type = construct({
+        state: work.state,
+        candidate: {
+            kind: Kind.List,
+            first: target.first,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: [],
+                types: []
+            },
+            names: []
+        },
+        span
+    })
+
+    if (slice_type.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...work,
+            state: slice_type.state
+        }
+    }
+
+    const emitted = append({
+        table: slice_type.state.local.expressions,
+        metadata: {
+            type_id: slice_type.id,
+            span_start: span.start,
+            span_end: span.end
+        },
+        kind: SystemOpKind.AlignedSliceAsSlice,
+        flags: 0,
+        arguments: [work.value]
+    })
+
+    return {
+        ...work,
+        state: {
+            ...slice_type.state,
+            local.expressions: emitted.table
+        },
+        value: emitted.id,
+        frames.methods: work.frames.methods.pop().value
+    }
+}
+
+function pageRegionTarget(req: {
+    work: Work,
+    call_node: u64,
+    name: string,
+    args: u64[],
+    span: Span
+}): Work {
+    const { work, call_node, name, args, span } = req
+
+    if (name == "release") {
+        if (args.isNotEmpty) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "PageRegion.release expects no arguments",
+                span
+            })
+        }
+
+        const emitted = append({
+            table: work.state.local.expressions,
+            metadata: {
+                type_id: scalar_void,
+                span_start: span.start,
+                span_end: span.end
+            },
+            kind: SystemOpKind.PageRegionRelease,
+            flags: 0,
+            arguments: [work.value]
+        })
+
+        return {
+            ...work,
+            state: {
+                ...work.state,
+                local.expressions: emitted.table
+            },
+            value: emitted.id,
+            frames.methods: work.frames.methods.pop().value
+        }
+    }
+
+    if (name == "asAlignedSlice") {
+        if (args.isNotEmpty) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "PageRegion.asAlignedSlice expects no arguments",
+                span
+            })
+        }
+
+        const slice_type = construct({
+            state: work.state,
+            candidate: {
+                kind: Kind.AlignedSlice,
+                first: scalar_u8,
+                second: 4096,
+                label: "",
+                children: [],
+                fields: {
+                    names: [],
+                    types: []
+                },
+                names: []
+            },
+            span
+        })
+
+        if (slice_type.state.diagnostic.message.isNotEmpty) {
+            return {
+                ...work,
+                state: slice_type.state
+            }
+        }
+
+        const emitted = append({
+            table: slice_type.state.local.expressions,
+            metadata: {
+                type_id: slice_type.id,
+                span_start: span.start,
+                span_end: span.end
+            },
+            kind: SystemOpKind.PageRegionAsAlignedSlice,
+            flags: 0,
+            arguments: [work.value]
+        })
+
+        return {
+            ...work,
+            state: {
+                ...slice_type.state,
+                local.expressions: emitted.table
+            },
+            value: emitted.id,
+            frames.methods: work.frames.methods.pop().value
+        }
+    }
+
+    if (name != "commit") {
+        return fail({
+            work,
+            code: "name",
+            message: "unknown PageRegion method",
+            span
+        })
+    }
+
+    if (args.length != 2) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "PageRegion.commit requires two arguments",
+            span
+        })
+    }
+
+    return {
+        ...work,
+        node: args[0],
+        expected: scalar_u64,
+        phase: Phase.Evaluate,
+        frames.methods: work.frames.methods.pop().value,
+        frames.actions: work.frames.actions.push(Action.SystemOp).value,
+        frames.system_ops: work.frames.system_ops.push({
+            node: call_node,
+            kind: SystemOpKind.PageRegionCommit,
+            target: work.value,
+            result_type: scalar_void,
+            elem_type: 0,
+            flags: 0,
+            expected_args: [scalar_u64, scalar_u64],
+            arguments: args,
+            index: 0,
+            values: [],
+            atomic_init: false,
+            cmpxchg: false,
+            order_count: 0
+        }).value
+    }
+}
+
+function fail(req: {
+    work: Work,
+    code: string,
+    message: string,
+    span: Span
+}): Work {
+    return {
+        ...req.work,
+        state.diagnostic: {
+            code: req.code,
+            message: req.message,
+            start: req.span.start,
+            end: req.span.end
+        }
+    }
+}

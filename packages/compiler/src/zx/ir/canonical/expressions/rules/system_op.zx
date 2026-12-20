@@ -1,0 +1,260 @@
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import { SystemOpKind } from "core/expression_table/kinds"
+import {
+    scalar_bool,
+    scalar_i64,
+    scalar_u64,
+    scalar_u8,
+    scalar_void
+} from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import typed from "./typed"
+
+import type { Check } from "./model"
+
+export type Input = Check
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const context = in.context
+    const expressions = context.expressions
+    const table = context.table
+    const lhs: u64 = expressions.lhs[in.payload]
+    const count: u64 = expressions.rhs[in.payload]
+
+    if (lhs >= expressions.extra.length || lhs + 2 + count > expressions.extra.length) {
+        return false
+    }
+
+    const op_code = expressions.extra[lhs]
+
+    if (op_code > 16) {
+        return false
+    }
+
+    const op = decodeSystemOpKind(op_code)
+    const flags = expressions.extra[lhs + 1]
+    const first = lhs + 2
+
+    if (op == SystemOpKind.SpinLoopHint) {
+        return count.isZero && flags.isZero && in.type_id == scalar_void
+    }
+
+    if (op == SystemOpKind.AtomicInit) {
+        const header_ok = count == 1 && flags.isZero
+
+        if (!header_ok || in.target != Kind.Atomic) {
+            return false
+        }
+
+        const elem = table.first[in.type_id]
+
+        return elem >= scalar_bool && elem <= scalar_i64 &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first],
+                type_id: elem
+            })
+    }
+
+    if (op == SystemOpKind.AlignedSliceAlloc) {
+        const header_ok = count == 1 && flags.isZero
+        const kind_ok = in.target == Kind.AlignedSlice
+
+        return header_ok && kind_ok &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first],
+                type_id: scalar_u64
+            })
+    }
+
+    if (op == SystemOpKind.PageRegionMap) {
+        const header_ok = count == 1 && flags.isZero
+        const kind_ok = in.target == Kind.PageRegion
+
+        return header_ok && kind_ok &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first],
+                type_id: scalar_u64
+            })
+    }
+
+    if (count.isZero) {
+        return false
+    }
+
+    const target_id: u64 = expressions.extra[first]
+
+    if (target_id >= context.index) {
+        return false
+    }
+
+    const target_type = expressions.types[target_id]
+    const target_kind = kind(table.kinds[target_type])
+
+    if (op == SystemOpKind.AlignedSliceAsSlice) {
+        const header_ok = count == 1 && flags.isZero
+        const kinds_ok = target_kind == Kind.AlignedSlice && in.target == Kind.List
+
+        return header_ok && kinds_ok &&
+            table.first[in.type_id] == table.first[target_type]
+    }
+
+    if (op == SystemOpKind.PageRegionRelease) {
+        const header_ok = count == 1 && flags.isZero
+
+        return header_ok &&
+            target_kind == Kind.PageRegion &&
+            in.type_id == scalar_void
+    }
+
+    if (op == SystemOpKind.PageRegionAsAlignedSlice) {
+        const header_ok = count == 1 && flags.isZero
+
+        const kinds_ok =
+            target_kind == Kind.PageRegion && in.target == Kind.AlignedSlice
+
+        const shape_ok =
+            table.first[in.type_id] == scalar_u8 &&
+            table.second[in.type_id] == 4096
+
+        return header_ok && kinds_ok && shape_ok
+    }
+
+    if (op == SystemOpKind.PageRegionCommit) {
+        const header_ok = count == 3 && flags.isZero
+
+        if (!header_ok || target_kind != Kind.PageRegion) {
+            return false
+        }
+
+        return in.type_id == scalar_void &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first + 1],
+                type_id: scalar_u64
+            }) &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first + 2],
+                type_id: scalar_u64
+            })
+    }
+
+    if (target_kind != Kind.Atomic) {
+        return false
+    }
+
+    const elem = table.first[target_type]
+
+    if (elem < scalar_bool || elem > scalar_i64) {
+        return false
+    }
+
+    if (op == SystemOpKind.AtomicLoad) {
+        const shape_ok = count == 1 && in.type_id == elem
+        const order_ok = flags <= 5 && flags != 3 && flags != 4
+
+        return shape_ok && order_ok
+    }
+
+    if (op == SystemOpKind.AtomicStore) {
+        const shape_ok = count == 2 && in.type_id == scalar_void
+        const order_ok = flags <= 5 && flags != 2 && flags != 4
+
+        return shape_ok && order_ok &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first + 1],
+                type_id: elem
+            })
+    }
+
+    const is_cmpxchg =
+        op == SystemOpKind.AtomicCmpXchgWeak || op == SystemOpKind.AtomicCmpXchgStrong
+
+    if (is_cmpxchg) {
+        const ok_ord = flags & 255
+        const fail_ord = (flags >> 8) & 255
+        const extra_bits = flags >> 16
+
+        const header_ok = count == 3 && extra_bits.isZero
+
+        if (!header_ok || in.target != Kind.Optional) {
+            return false
+        }
+
+        if (table.first[in.type_id] != elem) {
+            return false
+        }
+
+        if (!validCmpXchgFlags(ok_ord, fail_ord)) {
+            return false
+        }
+
+        return typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first + 1],
+            type_id: elem
+        }) &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first + 2],
+                type_id: elem
+            })
+    }
+
+    const rmw_shape = count == 2 && elem != scalar_bool
+    const rmw_order = flags >= 1 && flags <= 5
+    const rmw_ok = rmw_shape && in.type_id == elem
+
+    return rmw_ok && rmw_order &&
+        typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first + 1],
+            type_id: elem
+        })
+}
+
+function validCmpXchgFlags(ok_ord: u32, fail_ord: u32): bool {
+    if (ok_ord < 1 || ok_ord > 5) {
+        return false
+    }
+
+    const fail_invalid = match fail_ord {
+        1 => false,
+        2 => false,
+        5 => false,
+        _ => true
+    }
+
+    if (fail_invalid) {
+        return false
+    }
+
+    const ok_has_acq = match ok_ord {
+        2 => true,
+        4 => true,
+        5 => true,
+        _ => false
+    }
+
+    const acq_bad = fail_ord == 2 && !ok_has_acq
+    const seq_bad = fail_ord == 5 && ok_ord != 5
+
+    return !acq_bad && !seq_bad
+}

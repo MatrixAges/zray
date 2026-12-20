@@ -11,7 +11,10 @@ import {
     kind_tagged_union,
     kind_map,
     kind_set,
-    kind_vector
+    kind_vector,
+    kind_atomic,
+    kind_aligned_slice,
+    kind_page_region
 } from "./const"
 import { Kind } from "./model"
 
@@ -33,6 +36,9 @@ export default function (in: Input): Output {
         Kind.Map => kind_map,
         Kind.Set => kind_set,
         Kind.Vector => kind_vector,
+        Kind.Atomic => kind_atomic,
+        Kind.AlignedSlice => kind_aligned_slice,
+        Kind.PageRegion => kind_page_region,
         _ => kind_tagged_union
     }
 }

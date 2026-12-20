@@ -2,6 +2,9 @@ import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
 
+import hasAtomic from "../../types/has_atomic"
+
+import type { Expressions } from "core/expression_table/model"
 import type { Active } from "../reuse/model"
 import type { Request } from "./model"
 
@@ -39,15 +42,13 @@ export default function (in: Input): Output {
     }
 
     const env = source.matching
-
-    if (env.isNull) {
-        return empty
-    }
-
     const sym = decodeOptional(source.selection.symbols[pos])
     const val = source.selection.values[pos]
     const row: u64 = val
     const is_ref = source.expressions.kinds[row] == ExpressionKind.Reference
+
+    const is_tuple_field =
+        source.expressions.kinds[row] == ExpressionKind.TupleField
 
     const has_borrow =
         pos < source.selection.borrows.length &&
@@ -63,9 +64,11 @@ export default function (in: Input): Output {
         _ => pos >= aliases.variables.length || !aliases.variables[pos]
     }
 
+    const kind_ok = is_ref || is_tuple_field
+
     const eligible = (
         - sym.isNotNull
-        - and is_ref
+        - and kind_ok
         - and not_reused
         - and not_mutated
     )
@@ -76,8 +79,33 @@ export default function (in: Input): Output {
 
     const sym_id = sym
     const sym_idx: u64 = sym_id
-    const src = source.expressions.lhs[row]
+
+    const is_atomic = hasAtomic({
+        types: source.types,
+        id: source.symbol_types[sym_idx]
+    })
+
+    const resolved_src: u32? = match {
+        is_ref => source.expressions.lhs[row],
+        is_atomic && is_tuple_field =>
+            resolveAtomicTupleSource({
+                expressions: source.expressions,
+                row
+            }),
+        _ => null
+    }
+
+    if (resolved_src.isNull) {
+        return empty
+    }
+
+    const src = resolved_src
     const src_idx: u64 = src
+
+    if (env.isNull && !is_atomic) {
+        return empty
+    }
+
     const fields = source.loop_fields
 
     const not_loop_field =
@@ -93,30 +121,34 @@ export default function (in: Input): Output {
     const safe_types =
         source.symbol_types[sym_idx] == source.symbol_types[src_idx]
 
-    const not_stack =
-        get({
+    const not_stack = match {
+        env.isNull => true,
+        _ => get({
             index: env.stack_members,
             key: sym_id
         }).isNull &&
-        get({
-            index: env.stack_members,
-            key: src
-        }).isNull
+            get({
+                index: env.stack_members,
+                key: src
+            }).isNull
+    }
 
-    const no_state_sym =
-        get({
+    const not_state = match {
+        env.isNull => true,
+        !env.state_active => true,
+        _ => get({
             index: env.state_members,
             key: sym_id
-        }).isNull
+        }).isNull &&
+            (
+                src.isZero ||
+                    get({
+                        index: env.state_members,
+                        key: src
+                    }).isNull
+            )
+    }
 
-    const no_state_src =
-        src.isZero ||
-        get({
-            index: env.state_members,
-            key: src
-        }).isNull
-
-    const not_state = !env.state_active || (no_state_sym && no_state_src)
     const distinct = sym_id != src
 
     const common = (
@@ -144,6 +176,7 @@ export default function (in: Input): Output {
         !aliases.alias_symbols.some(id => id == src)
 
     const mode_ok = match {
+        is_atomic => target_name.isNotEmpty,
         has_borrow => src_borrowed,
         _ => (
             - !src_borrowed
@@ -171,6 +204,81 @@ export default function (in: Input): Output {
         sym_idx,
         src_idx,
         prev_borrowed,
-        next_borrowed: has_borrow
+        next_borrowed: is_atomic ? src_borrowed : has_borrow
     }
+}
+
+function resolveAtomicTupleSource(req: {
+    expressions: Expressions,
+    row: u64
+}): u32? {
+    const expressions = req.expressions
+    const tuple_ref: u64 = expressions.lhs[req.row]
+    const field_idx: u64 = expressions.rhs[req.row]
+
+    if (expressions.kinds[tuple_ref] != ExpressionKind.Reference) {
+        return null
+    }
+
+    const tuple_sym = expressions.lhs[tuple_ref]
+    const expr_count = expressions.kinds.length
+    const no_sym: u32? = null
+
+    return loop({
+        idx: 0,
+        found: no_sym
+    }, {
+        while: st => st.found.isNull && st.idx < expr_count,
+        next: st => {
+            if (expressions.kinds[st.idx] == ExpressionKind.Scope) {
+                const offset: u64 = expressions.lhs[st.idx]
+                const sc: u64 = expressions.rhs[st.idx]
+
+                const hit = loop({
+                    j: 0,
+                    sym: no_sym
+                }, {
+                    while: bs => bs.sym.isNull && bs.j < sc,
+                    next: bs => {
+                        const bound =
+                            decodeOptional(expressions.extra[offset + 1 + bs.j])
+
+                        if (bound == tuple_sym) {
+                            const init_expr: u64 =
+                                expressions.extra[offset + 1 + sc + bs.j]
+
+                            const is_tuple =
+                                expressions.kinds[init_expr] == ExpressionKind.Tuple
+
+                            const in_range =
+                                is_tuple && field_idx < expressions.rhs[init_expr]
+
+                            if (in_range) {
+                                const elem_off: u64 = expressions.lhs[init_expr]
+                                const elem_expr: u64 =
+                                    expressions.extra[elem_off + field_idx]
+
+                                if (
+                                    expressions.kinds[elem_expr] ==
+                                        ExpressionKind.Reference
+                                ) {
+                                    bs.sym = expressions.lhs[elem_expr]
+                                }
+                            }
+                        }
+
+                        bs.j += 1
+                    },
+                    return: bs => bs.sym
+                })
+
+                if (hit.isNotNull) {
+                    st.found = hit
+                }
+            }
+
+            st.idx += 1
+        },
+        return: st => st.found
+    })
 }

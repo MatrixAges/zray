@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+import { systemOpKind as encodeSystemOpKind } from "../encode"
+import { ExpressionKind } from "../kinds"
+import header from "./header"
+
+import type { SystemOpKind } from "../kinds"
+import type { Expressions } from "../model"
+import type { Metadata, Result } from "./model"
+
+export type Input = {
+    table: Expressions,
+    metadata: Metadata,
+    kind: SystemOpKind,
+    flags: u32,
+    arguments: u32[]
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const [pushed, lhs] =
+        in.table.extra.append(encodeSystemOpKind(in.kind))
+
+    const extra = pushed
+        .push(
+            in.flags
+        ).value
+        .concat(
+            in.arguments
+        ).value
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
+        metadata: in.metadata,
+        kind: ExpressionKind.SystemOp,
+        lhs,
+        rhs: integers.narrow(in.arguments.length)
+    })
+}

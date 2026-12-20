@@ -79,6 +79,10 @@ export default function (in: Input): Output {
             ...work,
             exprs: work.exprs.push(exprs.const_slice[slot]).value
         },
+        ExpressionsKind.AlignedConstSlice => {
+            ...work,
+            exprs: work.exprs.push(exprs.aligned_const_slice_element[slot]).value
+        },
         ExpressionsKind.MutableSlice => {
             ...work,
             exprs: work.exprs.push(exprs.mutable_slice[slot]).value

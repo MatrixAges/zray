@@ -1,0 +1,52 @@
+import { ExpressionsKind } from "@/printer/model"
+
+import { standard_binding } from "../../abi"
+
+import type { Build } from "../model"
+
+export type Input = {
+    state: Build,
+    start: u32,
+    first: u32
+}
+
+export type Output = Build
+
+export default function (in: Input): Output {
+    const { state, start, first } = in
+
+    const args: u32[] = [state.values[first]]
+
+    const [identifier, ident_off] = state.identifier.append(standard_binding.bytes)
+    const [ft1, field_off0] = state.field_target.append(start)
+    const [field_target, field_off1] = ft1.append(start + 1)
+    const [call_callee, call_off] = state.call_callee.append(start + 2)
+
+    const tags = state.tags.concat([
+        ExpressionsKind.Identifier,
+        ExpressionsKind.Field,
+        ExpressionsKind.Field,
+        ExpressionsKind.Call
+    ]).value
+
+    const offsets = state.offsets.concat([
+        ident_off,
+        field_off0,
+        field_off1,
+        call_off
+    ]).value
+
+    return {
+        ...state,
+        tags,
+        offsets,
+        identifier,
+        field_target,
+        field_name: state.field_name.concat([
+            "atomic".bytes,
+            "Value".bytes
+        ]).value,
+        call_callee,
+        call_arguments: state.call_arguments.push(args).value
+    }
+}

@@ -1,4 +1,4 @@
-import { kind_vector } from "core/type_table/const"
+import { kind_page_region } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                 type_kind != Kind.TaggedUnion
 
             const condition_2 = match {
-                code > kind_vector => true,
+                code > kind_page_region => true,
                 unnamed => current.table.labels[current.index].isNotEmpty,
                 _ => false
             }
@@ -98,6 +98,7 @@ export default function (in: Input): Output {
                 Kind.Optional => true,
                 Kind.List => true,
                 Kind.Set => true,
+                Kind.Atomic => true,
                 _ => false
             }
 
@@ -136,6 +137,8 @@ export default function (in: Input): Output {
                 current.valid = count.isZero
             } else if (type_kind == Kind.NativeReference) {
                 current.valid = first <= 1 && count.isZero
+            } else if (type_kind == Kind.PageRegion) {
+                current.valid = first.isZero && count.isZero
             }
 
             current.index += 1

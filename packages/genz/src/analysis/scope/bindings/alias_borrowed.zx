@@ -1,5 +1,6 @@
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_atomic } from "core/type_table/const"
 
 import candidateAlias from "./alias_candidate"
 
@@ -37,7 +38,10 @@ export default function (in: Input): Output {
     const empty_updates: Alias[] = []
     const empty_restore: Alias[] = []
 
-    if (source.matching.isNull || count.isZero) {
+    const has_any_atomic = source.types.kinds.some(k => k == kind_atomic)
+    const skip_alias = source.matching.isNull && !has_any_atomic
+
+    if (count.isZero || skip_alias) {
         return {
             borrowed: [],
             alias_sources: [],
@@ -57,8 +61,12 @@ export default function (in: Input): Output {
             const pos = state.index
             const sym = decodeOptional(symbols[pos])
             const kind = kinds[values[pos]]
+            const is_ref = kind == ExpressionKind.Reference
+            const is_tup = has_any_atomic && kind == ExpressionKind.TupleField
 
-            if (sym.isNotNull && kind == ExpressionKind.Reference) {
+            const hit = is_ref || is_tup
+
+            if (sym.isNotNull && hit) {
                 state.found = true
             }
 

@@ -42,6 +42,27 @@ pub const ExpressionKind = if (Layouts != void) Layouts.ExpressionKind else enum
     UnionValue,
     UnionMatch,
     Map,
+    SystemOp,
+};
+
+pub const SystemOpKind = if (Layouts != void) Layouts.SystemOpKind else enum {
+    SpinLoopHint,
+    AtomicInit,
+    AtomicLoad,
+    AtomicStore,
+    AtomicFetchAdd,
+    AtomicFetchSub,
+    AtomicFetchOr,
+    AtomicFetchAnd,
+    AtomicFetchXor,
+    AtomicCmpXchgWeak,
+    AtomicCmpXchgStrong,
+    AlignedSliceAlloc,
+    AlignedSliceAsSlice,
+    PageRegionMap,
+    PageRegionCommit,
+    PageRegionRelease,
+    PageRegionAsAlignedSlice,
 };
 
 pub const CollectionKind = if (Layouts != void) Layouts.CollectionKind else enum {
@@ -274,7 +295,7 @@ pub const Validation = struct {
                 .Map => 2 * count,
                 .Task => 1 + count,
                 .Parallel => 2 * count,
-                .ListOperation, .Call => 2 + count,
+                .ListOperation, .SystemOp, .Call => 2 + count,
                 .Transform => 4 + count,
                 .Scope => 1 + 3 * count,
                 .Iteration => 6,
@@ -294,6 +315,7 @@ pub const Validation = struct {
             switch (kind) {
                 .Binary => if (rhs > @backingInt(BinaryOperator.SameStorage)) return false,
                 .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.AssumeCapacitySlice)) return false,
+                .SystemOp => if (table.extra[extra_cursor] > @backingInt(SystemOpKind.PageRegionAsAlignedSlice)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
                 .Iteration => if (rhs > 1) return false,
                 .Scope => for (table.extra[end - rhs .. end]) |borrow| {

@@ -31,6 +31,7 @@ import next from "../lists/next"
 import capabilityTarget from "./capability_target"
 import mapTarget from "./map_target"
 import selectionTarget from "./selection_target"
+import systemTarget from "./system_target"
 import transformTarget from "./transform_target"
 import vectorTarget from "./vector_target"
 
@@ -66,6 +67,19 @@ export default function (in: Input): Output {
 
     if (target.kind == Kind.Vector) {
         return vectorTarget({
+            work: in,
+            frame,
+            name: name.text,
+            target
+        })
+    }
+
+    const is_system_target = target.kind == Kind.Atomic ||
+        target.kind == Kind.AlignedSlice ||
+        target.kind == Kind.PageRegion
+
+    if (is_system_target) {
+        return systemTarget({
             work: in,
             frame,
             name: name.text,

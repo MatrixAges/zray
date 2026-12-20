@@ -1,0 +1,191 @@
+import {
+    binary,
+    binding,
+    builtin,
+    call,
+    object,
+    result,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind
+} from "@/printer/model"
+
+import {
+    addFn,
+    appendFields,
+    branchStmt,
+    errorUnion,
+    stdPath,
+    stmtPos
+} from "../map_runtime/declarations/ast"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    state: State,
+    syms: Prepared
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const s = in.state
+    const p = in.syms
+    const syms = s.symbols
+
+    const page_size = stdPath({
+        state: s,
+        parts: ["heap", "page_size_min"]
+    })
+
+    const empty_ptr = builtin({
+        state: page_size.state.context,
+        name: B.PtrFromInt,
+        arguments: [page_size.id]
+    })
+
+    const empty_fields = appendFields({
+        state: { ...page_size.state, context: empty_ptr.state },
+        fields: [
+            { name: "ptr", value: empty_ptr.id },
+            { name: "length", value: syms.zero }
+        ]
+    })
+
+    const empty_obj = object({
+        state: empty_fields.state.context,
+        first: empty_fields.start,
+        count: empty_fields.count
+    })
+
+    const zero_state = { ...empty_fields.state, context: empty_obj.state }
+    const zero_ret_start = stmtPos(zero_state)
+    const zero_ret = result({ state: empty_obj.state, value: empty_obj.id })
+
+    const ok_fields = appendFields({
+        state: { ...zero_state, context: zero_ret },
+        fields: [
+            { name: "ptr", value: p.ptr_id },
+            { name: "length", value: p.byte_len_id }
+        ]
+    })
+
+    const ok_obj = object({
+        state: ok_fields.state.context,
+        first: ok_fields.start,
+        count: ok_fields.count
+    })
+
+    const ok_state = { ...ok_fields.state, context: ok_obj.state }
+    const ok_start = stmtPos(ok_state)
+    const ok_ret = result({ state: ok_obj.state, value: ok_obj.id })
+
+    const oom_val = text({
+        state: ok_ret,
+        kind: ExpressionsKind.ErrorValue,
+        value: "OutOfMemory".bytes
+    })
+
+    const oom_state = { ...ok_state, context: oom_val.state }
+    const oom_start = stmtPos(oom_state)
+    const oom_ret = result({ state: oom_val.state, value: oom_val.id })
+
+    const pre = { ...oom_state, context: oom_ret }
+    const body_start = stmtPos(pre)
+
+    const len_cast = builtin({
+        state: pre.context,
+        name: B.IntCast,
+        arguments: [p.size_id]
+    })
+
+    const len_bind = binding({
+        state: len_cast.state,
+        name: "byte_len".bytes,
+        type_expr: syms.usize_prim,
+        value: len_cast.id
+    })
+
+    const is_zero = binary({
+        state: len_bind,
+        operator: Op.Equal,
+        left: p.byte_len_id,
+        right: syms.zero
+    })
+
+    const zero_if = branchStmt({
+        state: { ...pre, context: is_zero.state },
+        condition: is_zero.id,
+        yes_start: zero_ret_start,
+        yes_count: 1,
+        no_start: zero_ret_start,
+        no_count: 0
+    })
+
+    const map_fn = stdPath({
+        state: zero_if,
+        parts: ["heap", "PageAllocator", "map"]
+    })
+
+    const map_page_size = stdPath({
+        state: map_fn.state,
+        parts: ["heap", "page_size_min"]
+    })
+
+    const align_lit = text({
+        state: map_page_size.state.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "fromByteUnits".bytes
+    })
+
+    const align_call = call({
+        state: align_lit.state,
+        callee: align_lit.id,
+        arguments: [map_page_size.id],
+        fallible: false
+    })
+
+    const map_call = call({
+        state: align_call.state,
+        callee: map_fn.id,
+        arguments: [p.byte_len_id, align_call.id],
+        fallible: false
+    })
+
+    const raw_bind = binding({
+        state: map_call.state,
+        name: "raw".bytes,
+        value: map_call.id
+    })
+
+    const opt_if = branchStmt({
+        state: { ...map_fn.state, context: raw_bind },
+        condition: p.raw_id,
+        yes_start: ok_start,
+        yes_count: 1,
+        no_start: oom_start,
+        no_count: 1,
+        capture: "ptr".bytes
+    })
+
+    const ret_type = errorUnion({
+        state: opt_if,
+        payload: p.page_region_id,
+        errors: ["OutOfMemory"],
+        inferred: false
+    })
+
+    return addFn({
+        state: ret_type.state,
+        name: "map",
+        params: [{ name: "size", value: syms.u64_prim }],
+        return_type: ret_type.id,
+        body_start,
+        body_count: stmtPos(ret_type.state) - body_start,
+        exported: true
+    })
+}

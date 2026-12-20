@@ -1,0 +1,45 @@
+import integers from "std:integer"
+
+import memOrigin from "./mem_origin"
+
+import type { Input as Output } from "../../map_runtime/declarations/model"
+import type { ArenaLayout, Rows } from "./bundle_model"
+
+export type Input = Rows.Pick("arena", "vectors", "mem") & {
+    layout: ArenaLayout,
+    kinds: u8[],
+    first: u32[]
+}
+
+export default function (in: Input): Output {
+    const base = memOrigin({
+        layout: in.layout,
+        arena: in.arena,
+        vectors: in.vectors,
+        kinds: in.kinds,
+        first: in.first
+    })
+
+    const mem = in.mem
+
+    if (mem.isNull) {
+        return base
+    }
+
+    return {
+        bases: {
+            ...base.bases,
+            expression_base:
+                base.bases.expression_base +
+                integers.narrow(mem.context.expressions.tags.length),
+            statement_base:
+                base.bases.statement_base +
+                integers.narrow(mem.statements.tags.length),
+            field_base:
+                base.bases.field_base + integers.narrow(mem.fields.name.length)
+        },
+        exported: base.exported,
+        declaration_base:
+            base.declaration_base + integers.narrow(mem.declarations.tags.length)
+    }
+}

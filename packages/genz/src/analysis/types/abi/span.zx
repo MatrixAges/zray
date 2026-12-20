@@ -1,8 +1,10 @@
 import { Kind } from "core/type_table/model"
 
 import {
+    atomic_nodes,
     leaf_nodes,
     map_set_nodes,
+    page_region_nodes,
     pointer_nodes,
     task_nodes,
     vector_nodes,
@@ -23,6 +25,8 @@ export default function (in: Input): Output {
         in.target == Kind.Map || in.target == Kind.Set => map_set_nodes,
         in.named || in.string => wrapped_nodes,
         in.target == Kind.Vector => vector_nodes,
+        in.target == Kind.Atomic => atomic_nodes,
+        in.target == Kind.PageRegion => page_region_nodes,
         in.target == Kind.Task => task_nodes,
         _ => leaf_nodes
     }

@@ -3,6 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import eligibleInput from "../../state/borrowing/eligible_input"
 import { needed } from "../../state/ownership"
+import hasAtomic from "../../types/has_atomic"
 
 import type { Input as Header } from "core/expression_table/header"
 import type { Policy, Request, Source } from "./model"
@@ -48,12 +49,22 @@ export default function (in: Input): Output {
     const external = ext.isNotNull
     const input_index: u64 = input
 
-    const eligible_input =
+    const has_atomic_input =
         !external &&
-        eligibleInput({
+        hasAtomic({
             types: in.types,
             id: input
         })
+
+    const eligible_input =
+        has_atomic_input ||
+        (
+            !external &&
+                eligibleInput({
+                    types: in.types,
+                    id: input
+                })
+        )
 
     const borrowed_input =
         input_index < in.borrowed_types.length && in.borrowed_types[input_index]
@@ -61,7 +72,10 @@ export default function (in: Input): Output {
     const operand_row: u64 = in.operand
     const operand_symbol = in.expressions.lhs[operand_row]
     const operand_sym_idx: u64 = operand_symbol
-    const borrow_self = in.caller_borrow_input && operand_symbol.isZero
+
+    const borrow_self =
+        (in.caller_borrow_input || has_atomic_input) && operand_symbol.isZero
+
     const borrow_len = in.caller_borrowed_symbols.length
 
     const borrow_alias =

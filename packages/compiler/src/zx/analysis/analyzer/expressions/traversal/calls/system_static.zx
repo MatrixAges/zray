@@ -1,0 +1,255 @@
+import { max_u32 } from "core/const"
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { construct, payload } from "@/zx/analysis/analyzer/types"
+
+import items from "../../items"
+import { Action, Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    owner: string
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const owner = in.owner
+    const node = work.source.tree.nodes[work.node]
+
+    const method = readName({
+        source: work.source,
+        kind: NameKind.Expression,
+        index: node.first
+    })
+
+    const args = items({
+        extra_data: work.source.tree.extra_data,
+        head: node.head,
+        count: node.count
+    })
+
+    if (owner == "Atomic") {
+        if (method.text != "init") {
+            return fail({
+                work,
+                code: "name",
+                message: "unknown Atomic operation",
+                start: method.start,
+                end: method.end
+            })
+        }
+
+        if (node.count != 1) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "Atomic.init requires one argument",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
+
+        const hint = payload({
+            types: work.state.types,
+            expected: work.expected
+        })
+
+        const target = row({
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
+            id: hint.orZero
+        })
+
+        const expected_elem: u32? = match {
+            hint.isNotNull && target.kind == Kind.Atomic => target.first,
+            _ => null
+        }
+
+        const expected_arg = expected_elem ?? max_u32
+
+        return {
+            ...work,
+            node: args[0],
+            expected: expected_elem,
+            phase: Phase.Evaluate,
+            frames.actions: work.frames.actions.push(Action.SystemOp).value,
+            frames.system_ops: work.frames.system_ops.push({
+                node: work.node,
+                kind: SystemOpKind.AtomicInit,
+                target: null,
+                result_type: expected_elem.isNotNull ? hint.orZero : max_u32,
+                elem_type: expected_arg,
+                flags: 0,
+                expected_args: [expected_arg],
+                arguments: args,
+                index: 0,
+                values: [],
+                atomic_init: true,
+                cmpxchg: false,
+                order_count: 0
+            }).value
+        }
+    }
+
+    if (owner == "AlignedSlice") {
+        if (method.text != "alloc") {
+            return fail({
+                work,
+                code: "name",
+                message: "unknown AlignedSlice operation",
+                start: method.start,
+                end: method.end
+            })
+        }
+
+        if (node.count != 1) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "AlignedSlice.alloc requires one argument",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
+
+        const hint = payload({
+            types: work.state.types,
+            expected: work.expected
+        })
+
+        const target = row({
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
+            id: hint.orZero
+        })
+
+        if (hint.isNull || target.kind != Kind.AlignedSlice) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "AlignedSlice.alloc requires an AlignedSlice target type",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
+
+        return {
+            ...work,
+            node: args[0],
+            expected: scalar_u64,
+            phase: Phase.Evaluate,
+            frames.actions: work.frames.actions.push(Action.SystemOp).value,
+            frames.system_ops: work.frames.system_ops.push({
+                node: work.node,
+                kind: SystemOpKind.AlignedSliceAlloc,
+                target: null,
+                result_type: hint,
+                elem_type: target.first,
+                flags: 0,
+                expected_args: [scalar_u64],
+                arguments: args,
+                index: 0,
+                values: [],
+                atomic_init: false,
+                cmpxchg: false,
+                order_count: 0
+            }).value
+        }
+    }
+
+    if (method.text != "map") {
+        return fail({
+            work,
+            code: "name",
+            message: "unknown PageRegion operation",
+            start: method.start,
+            end: method.end
+        })
+    }
+
+    if (node.count != 1) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "PageRegion.map requires one argument",
+            start: node.span.start,
+            end: node.span.end
+        })
+    }
+
+    const region = construct({
+        state: work.state,
+        candidate: {
+            kind: Kind.PageRegion,
+            first: 0,
+            second: 0,
+            label: "",
+            children: [],
+            fields: { names: [], types: [] },
+            names: []
+        },
+        span: node.span
+    })
+
+    if (region.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...work,
+            state: region.state
+        }
+    }
+
+    return {
+        ...work,
+        state: region.state,
+        node: args[0],
+        expected: scalar_u64,
+        phase: Phase.Evaluate,
+        frames.actions: work.frames.actions.push(Action.SystemOp).value,
+        frames.system_ops: work.frames.system_ops.push({
+            node: work.node,
+            kind: SystemOpKind.PageRegionMap,
+            target: null,
+            result_type: region.id,
+            elem_type: 0,
+            flags: 0,
+            expected_args: [scalar_u64],
+            arguments: args,
+            index: 0,
+            values: [],
+            atomic_init: false,
+            cmpxchg: false,
+            order_count: 0
+        }).value
+    }
+}
+
+function fail(req: {
+    work: Work,
+    code: string,
+    message: string,
+    start: u64,
+    end: u64
+}): Work {
+    return {
+        ...req.work,
+        state.diagnostic: {
+            code: req.code,
+            message: req.message,
+            start: req.start,
+            end: req.end
+        }
+    }
+}

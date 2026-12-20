@@ -127,6 +127,15 @@ export default function (in: Input): Output {
         })
     }
 
+    if (kind == ExpressionKind.SystemOp) {
+        return range({
+            items: table.extra,
+            first: offset + 2,
+            count: count,
+            prefix: empty
+        })
+    }
+
     if (kind == ExpressionKind.Transform) {
         const initial =
             decodeOptional(table.extra[offset + 3])

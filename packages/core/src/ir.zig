@@ -140,6 +140,26 @@ pub const ListOperation = enum {
     assume_capacity_slice,
 };
 
+pub const SystemOpKind = enum {
+    spin_loop_hint,
+    atomic_init,
+    atomic_load,
+    atomic_store,
+    atomic_fetch_add,
+    atomic_fetch_sub,
+    atomic_fetch_or,
+    atomic_fetch_and,
+    atomic_fetch_xor,
+    atomic_cmp_xchg_weak,
+    atomic_cmp_xchg_strong,
+    aligned_slice_alloc,
+    aligned_slice_as_slice,
+    page_region_map,
+    page_region_commit,
+    page_region_release,
+    page_region_as_aligned_slice,
+};
+
 pub const MapEntry = struct { key: ExprId, value: ExprId };
 pub const Transform = struct { kind: enum { map, filter, reduce, every, some, sort }, target: ExprId, parameters: []const SymbolId, body: ExprId, initial: ?ExprId = null };
 pub const Projection = struct { target: ExprId, index: u32 };
@@ -195,6 +215,7 @@ pub const Expression = struct {
         template: []const ExprId,
         map: []const MapEntry,
         list_operation: struct { kind: ListOperation, target: ExprId, arguments: []const ExprId },
+        system_op: struct { kind: SystemOpKind, flags: u32 = 0, arguments: []const ExprId },
         transform: Transform,
         scope: Scope,
         iteration: Iteration,

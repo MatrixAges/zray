@@ -49,6 +49,8 @@ export default function (in: Input): Output {
     switch (kind) {
         case ExpressionKind.ListOperation:
             return index <= count ? extra[first + 1 + index] : null
+        case ExpressionKind.SystemOp:
+            return index < count ? extra[first + 2 + index] : null
         case ExpressionKind.Transform:
             return match index {
                 0 => extra[first + 1],

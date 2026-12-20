@@ -56,10 +56,14 @@ export default function (in: Input): Output {
                 Kind.List => true,
                 Kind.Set => true,
                 Kind.Vector => true,
+                Kind.Atomic => true,
+                Kind.AlignedSlice => true,
                 _ => false
             }
 
             if (single_child) {
+                const keep_second = kind == Kind.Vector || kind == Kind.AlignedSlice
+
                 state.first = state.first.push(
                     mapType({
                         type_map,
@@ -69,7 +73,7 @@ export default function (in: Input): Output {
                     })
                 ).value
                 state.second =
-                    state.second.push(kind == Kind.Vector ? old_second : 0).value
+                    state.second.push(keep_second ? old_second : 0).value
             } else if (kind == Kind.Task || kind == Kind.Map) {
                 state.first = state.first.push(
                     mapType({

@@ -1,0 +1,222 @@
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_bool, scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+import {
+    findMemoryOrder,
+    memoryOrderCandidate
+} from "@/zx/analysis/semantic/types/memory_order"
+
+import { Action, Phase } from "../model"
+
+import type { TypeRow } from "core/type_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Prepared } from "../../../model"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    call_node: u64,
+    name: string,
+    target: TypeRow,
+    args: u64[],
+    span: Span
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, call_node, name, target, args, span } = in
+
+    const in_draft =
+        work.frames.drafts.isNotEmpty || work.state.local.draft_symbol.isNotNull
+
+    if (in_draft) {
+        return fail({
+            work,
+            code: "capability",
+            message: "atomic operations are not allowed in reducers or updaters",
+            span
+        })
+    }
+
+    const op: SystemOpKind? = match name {
+        "load" => SystemOpKind.AtomicLoad,
+        "store" => SystemOpKind.AtomicStore,
+        "fetchAdd" => SystemOpKind.AtomicFetchAdd,
+        "fetchSub" => SystemOpKind.AtomicFetchSub,
+        "fetchOr" => SystemOpKind.AtomicFetchOr,
+        "fetchAnd" => SystemOpKind.AtomicFetchAnd,
+        "fetchXor" => SystemOpKind.AtomicFetchXor,
+        "compareExchangeWeak" => SystemOpKind.AtomicCmpXchgWeak,
+        "compareExchangeStrong" => SystemOpKind.AtomicCmpXchgStrong,
+        _ => null
+    }
+
+    if (op.isNull) {
+        return fail({
+            work,
+            code: "name",
+            message: "unknown Atomic method",
+            span
+        })
+    }
+
+    const is_fetch = match op {
+        SystemOpKind.AtomicFetchAdd => true,
+        SystemOpKind.AtomicFetchSub => true,
+        SystemOpKind.AtomicFetchOr => true,
+        SystemOpKind.AtomicFetchAnd => true,
+        SystemOpKind.AtomicFetchXor => true,
+        _ => false
+    }
+
+    const is_cmpxchg =
+        op == SystemOpKind.AtomicCmpXchgWeak || op == SystemOpKind.AtomicCmpXchgStrong
+
+    const elem = target.first
+
+    if (is_fetch && elem == scalar_bool) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "atomic fetch operations require an integer element type",
+            span
+        })
+    }
+
+    const expected_count: u64 = match {
+        op == SystemOpKind.AtomicLoad => 1,
+        is_cmpxchg => 4,
+        _ => 2
+    }
+
+    if (args.length != expected_count) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "wrong number of arguments for atomic method",
+            span
+        })
+    }
+
+    const mo = ensureMemoryOrder(work.state, span)
+
+    if (mo.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...work,
+            state: mo.state
+        }
+    }
+
+    const result_info = match {
+        op == SystemOpKind.AtomicStore => {
+            state: mo.state,
+            id: scalar_void
+        },
+        is_cmpxchg => construct({
+            state: mo.state,
+            candidate: {
+                kind: Kind.Optional,
+                first: elem,
+                second: 0,
+                label: "",
+                children: [],
+                fields: {
+                    names: [],
+                    types: []
+                },
+                names: []
+            },
+            span
+        }),
+        _ => {
+            state: mo.state,
+            id: elem
+        }
+    }
+
+    if (result_info.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...work,
+            state: result_info.state
+        }
+    }
+
+    const expected_args: u32[] = match {
+        op == SystemOpKind.AtomicLoad => [mo.id],
+        is_cmpxchg => [
+            elem,
+            elem,
+            mo.id,
+            mo.id
+        ],
+        _ => [elem, mo.id]
+    }
+
+    return {
+        ...work,
+        state: result_info.state,
+        node: args[0],
+        expected: expected_args[0],
+        phase: Phase.Evaluate,
+        frames.methods: work.frames.methods.pop().value,
+        frames.actions: work.frames.actions.push(Action.SystemOp).value,
+        frames.system_ops: work.frames.system_ops.push({
+            node: call_node,
+            kind: op,
+            target: work.value,
+            result_type: result_info.id,
+            elem_type: elem,
+            flags: 0,
+            expected_args,
+            arguments: args,
+            index: 0,
+            values: [],
+            atomic_init: false,
+            cmpxchg: is_cmpxchg,
+            order_count: is_cmpxchg ? 2 : 1
+        }).value
+    }
+}
+
+function ensureMemoryOrder(state: Prepared, span: Span): {
+    state: Prepared,
+    id: u32
+} {
+    const existing = findMemoryOrder({
+        base: state.types.context.base,
+        delta: state.types.delta
+    })
+
+    if (existing.isNotNull) {
+        return {
+            state,
+            id: existing
+        }
+    }
+
+    return construct({
+        state,
+        candidate: memoryOrderCandidate({}),
+        span
+    })
+}
+
+function fail(req: {
+    work: Work,
+    code: string,
+    message: string,
+    span: Span
+}): Work {
+    return {
+        ...req.work,
+        state.diagnostic: {
+            code: req.code,
+            message: req.message,
+            start: req.span.start,
+            end: req.span.end
+        }
+    }
+}

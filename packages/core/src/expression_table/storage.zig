@@ -53,6 +53,7 @@ pub const Capacity = struct {
             .task => |value| 1 + @as(u64, value.captures.len),
             .parallel => |items| 2 * @as(u64, items.len),
             .list_operation => |value| 2 + @as(u64, value.arguments.len),
+            .system_op => |value| 2 + @as(u64, value.arguments.len),
             .transform => |value| 4 + @as(u64, value.parameters.len),
             .scope => |value| 1 + 3 * @as(u64, value.bindings.len),
             .call => |value| 2 + @as(u64, value.stores.len),

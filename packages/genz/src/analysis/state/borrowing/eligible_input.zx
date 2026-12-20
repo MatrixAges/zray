@@ -3,6 +3,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { scalarWrapper, vectorWords } from "../../types"
+import hasAtomic from "../../types/has_atomic"
 import { list_words, minimum_words, string_words } from "./const"
 
 import type { Table } from "core/type_table/model"
@@ -33,6 +34,10 @@ export default function (in: Input): Output {
     }
 
     if (scalarWrapper(in).isNotNull) {
+        return false
+    }
+
+    if (hasAtomic(in)) {
         return false
     }
 

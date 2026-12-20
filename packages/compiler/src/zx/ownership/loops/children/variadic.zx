@@ -37,6 +37,19 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.SystemOp) {
+        const count: u64 = in.expressions.rhs[payload]
+        const first: u64 = in.expressions.lhs[payload] + 2
+
+        return {
+            found: in.index < count,
+            expression: match {
+                in.index < count => in.expressions.extra[first + in.index],
+                _ => 0
+            }
+        }
+    }
+
     if (kind == ExpressionKind.Parallel) {
         const count: u64 = in.expressions.rhs[payload]
         const first: u64 = in.expressions.lhs[payload]

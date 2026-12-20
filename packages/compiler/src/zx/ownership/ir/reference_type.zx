@@ -37,16 +37,20 @@ export default function (in: Input): Output {
 
     const union_type = result.kind == Kind.TaggedUnion
 
-    const collection =
-        result.kind == Kind.List ||
-        result.kind == Kind.Map ||
-        result.kind == Kind.Set
+    const collection = match result.kind {
+        Kind.List => true,
+        Kind.Map => true,
+        Kind.Set => true,
+        Kind.AlignedSlice => true,
+        _ => false
+    }
 
     return (
         - (collection)
         - or result.kind == Kind.Object
         - or result.kind == Kind.Tuple
         - or result.kind == Kind.Task
+        - or result.kind == Kind.PageRegion
         - or (union_type)
         - or (valid_result)
     )

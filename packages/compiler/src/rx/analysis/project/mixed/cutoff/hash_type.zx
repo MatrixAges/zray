@@ -37,7 +37,11 @@ export default function hashType(in: Input): Output {
         ])
     }
 
-    if (kind == Kind.Vector) {
+    if (kind == Kind.PageRegion) {
+        return [code]
+    }
+
+    if (kind == Kind.Vector || kind == Kind.AlignedSlice) {
         return bytes.concatAll([
             [code],
             bytes.encodeU64Le(first),
@@ -45,8 +49,13 @@ export default function hashType(in: Input): Output {
         ])
     }
 
-    const single_child =
-        kind == Kind.Optional || kind == Kind.List || kind == Kind.Set
+    const single_child = match kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Atomic => true,
+        _ => false
+    }
 
     if (single_child) {
         const child = hashType({

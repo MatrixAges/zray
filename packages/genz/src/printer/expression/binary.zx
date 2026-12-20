@@ -23,6 +23,31 @@ export default function (in: Input): Output {
         number: 0
     }
 
+    if (kind == ExpressionsKind.AlignedConstSlice) {
+        const alignment: u64 = tree.aligned_const_slice_alignment[row]
+
+        return [
+            {
+                ...frame,
+                token: Token.AlignedConstSliceOpen
+            },
+            {
+                ...frame,
+                action: Action.Integer,
+                number: alignment
+            },
+            {
+                ...frame,
+                token: Token.AlignedConstSliceClose
+            },
+            {
+                ...frame,
+                action: Action.Expression,
+                id: tree.aligned_const_slice_element[row]
+            }
+        ]
+    }
+
     if (kind == ExpressionsKind.Binary) {
         return [
             {
