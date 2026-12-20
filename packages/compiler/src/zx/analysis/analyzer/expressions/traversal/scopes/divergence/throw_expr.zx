@@ -1,0 +1,66 @@
+import appendUnary from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+
+export type Input = {
+    state: Prepared,
+    operand: u32,
+    type_id: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { state, operand, type_id, span } = in
+
+    const resolved = row({
+        tables: {
+            base: state.types.context.base,
+            delta: state.types.delta
+        },
+        id: state.local.expressions.types[operand]
+    })
+
+    if (resolved.kind != Kind.ErrorSet) {
+        return {
+            state: {
+                ...state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "throw requires an error literal (error.Name) or finite error-set value",
+                    start: span.start,
+                    end: span.end
+                }
+            },
+            value: 0
+        }
+    }
+
+    const appended = appendUnary({
+        table: state.local.expressions,
+        metadata: {
+            type_id,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: UnaryOperator.Throw,
+        operand
+    })
+
+    return {
+        state: {
+            ...state,
+            local.expressions: appended.table
+        },
+        value: appended.id
+    }
+}

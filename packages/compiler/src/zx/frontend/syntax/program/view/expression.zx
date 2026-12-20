@@ -18,6 +18,7 @@ export enum Kind {
     cancel_task,
     yield_value,
     yield_all,
+    throw_value,
     identifier,
     field,
     index,
@@ -52,6 +53,7 @@ export type Output = {
     cancel_task?: u64,
     yield_value?: u64,
     yield_all?: u64,
+    throw_value?: u64,
     field?: {
         target: u64
     },
@@ -185,6 +187,10 @@ export default function (in: Input): Output {
         ExprKind.YieldAll => {
             kind: Kind.yield_all,
             yield_all: first
+        },
+        ExprKind.Throw => {
+            kind: Kind.throw_value,
+            throw_value: first
         },
         ExprKind.StateBlock => {
             kind: Kind.state_block,

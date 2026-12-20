@@ -95,19 +95,78 @@ test "explicit null comparison narrows both the rethrow and the following return
     return error.MissingCapture;
 }
 
-test "throw cannot exit a loop next block" {
-    try reject(
+fn expectValidIr(comptime body: []const u8) !void {
+    var result = try analyze(body);
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("unexpected diagnostic ({s}): {s}\n", .{
+            @tagName(result.value.diagnostic.code),
+            result.value.diagnostic.message,
+        });
+    }
+
+    try testing.expect(result.value == .ir);
+    try testing.expect(try compiler.validateIr(testing.allocator, result.value.ir) == null);
+}
+
+fn rejectFull(comptime source: []const u8, code: @FieldType(compiler.Diagnostic, "code"), expected_substr: []const u8) !void {
+    var result = try compiler.project.analyze(testing.allocator, &.{
+        .{ .path = "main.zx", .source = source },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer result.deinit();
+
+    try testing.expect(result.value == .diagnostic);
+
+    const issue = result.value.diagnostic;
+
+    if (issue.code != code) std.debug.print("{s}\n{s}\n", .{ source, issue.message });
+    try testing.expectEqual(code, issue.code);
+
+    if (expected_substr.len > 0) {
+        try testing.expect(std.mem.indexOf(u8, issue.message, expected_substr) != null);
+    }
+}
+
+test "loop next block accepts throw and try narrowing with canonical IR" {
+    try expectValidIr(
         \\    return loop(in, {
         \\        while: current => current > 0,
         \\        next: current => {
-        \\            throw error.Bad
+        \\            if (current == 1) {
+        \\                throw error.Bad
+        \\            }
+        \\
+        \\            current -= 1
         \\        }
         \\    })
-    , .unsupported);
+    );
+
+    try expectValidIr(
+        \\    return loop({
+        \\        i: in,
+        \\        steps: 0
+        \\    }, {
+        \\        while: state => state.steps < 2,
+        \\        next: state => {
+        \\            const [err, next_val] = try helper(state.i)
+        \\
+        \\            if (err.isNotNull) {
+        \\                throw err
+        \\            }
+        \\
+        \\            state.i = next_val
+        \\            state.steps += 1
+        \\        },
+        \\        return: state => state.i
+        \\    })
+    );
 }
 
-test "throw cannot exit a walk step block" {
-    try reject(
+test "walk step block accepts guard if throw and if/else with canonical IR" {
+    try expectValidIr(
         \\    const result = walk({
         \\        state: 0,
         \\        node: in,
@@ -115,7 +174,7 @@ test "throw cannot exit a walk step block" {
         \\        local: 0
         \\    }, {
         \\        step: frame => {
-        \\            if (frame.node == 0) {
+        \\            if (frame.node.isZero) {
         \\                throw error.Bad
         \\            }
         \\
@@ -128,5 +187,146 @@ test "throw cannot exit a walk step block" {
         \\    })
         \\
         \\    return result.value
+    );
+}
+
+test "expression-level throw in match, conditional, coalesce, and capacity loop validates cleanly" {
+    try expectValidIr(
+        \\    const from_match = match in {
+        \\        0 => throw error.Zero,
+        \\        _ => in
+        \\    }
+        \\    const left = from_match == 1 ? throw error.One : from_match
+        \\    const right = left == 2 ? left : throw error.Two
+        \\    const opt: u64? = right == 3 ? null : right
+        \\
+        \\    return opt ?? throw error.Missing
+    );
+
+    var result = try analyze(
+        \\    const init_buf: u8[] = Array.withCapacity(in)
+        \\
+        \\    const out = loop({
+        \\        i: 0,
+        \\        buf: init_buf
+        \\    }, {
+        \\        while: state => state.i < in,
+        \\        next: state => {
+        \\            if (state.i == 3) {
+        \\                throw error.Bad
+        \\            }
+        \\
+        \\            state.buf = state.buf.appendAssumeCapacity(1)
+        \\            state.i += 1
+        \\        },
+        \\        return: state => state.buf
+        \\    })
+        \\
+        \\    return out.length
+    );
+
+    defer result.deinit();
+
+    try testing.expect(result.value == .ir);
+    try testing.expect(try compiler.validateIr(testing.allocator, result.value.ir) == null);
+
+    var exported: std.ArrayList(compiler.ir.FunctionId) = .empty;
+
+    defer exported.deinit(testing.allocator);
+
+    for (result.public_functions) |item| {
+        if (item.id) |fn_id| try exported.append(testing.allocator, fn_id);
+    }
+
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(
+        testing.allocator,
+        testing.allocator,
+        result.value.ir,
+        exported.items,
+    );
+
+    defer compiler.loop_copy.deinitWarnings(testing.allocator, conflicts);
+
+    try testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "cursor blocks still reject both statement and expression throw" {
+    try rejectFull(
+        \\export type Input = u64
+        \\
+        \\export default function (in: Input): Cursor<u64> {
+        \\    if (in.isZero) {
+        \\        throw error.Bad
+        \\    }
+        \\
+        \\    yield in
+        \\}
+    , .unsupported, "throw is not supported inside cursor blocks");
+
+    try rejectFull(
+        \\export type Input = u64
+        \\
+        \\export default function (in: Input): Cursor<u64> {
+        \\    yield (in.isPositive ? in : throw error.Bad)
+        \\}
+    , .unsupported, "throw is not supported inside cursor blocks");
+
+    try rejectFull(
+        \\export type Input = u64
+        \\
+        \\export default function (in: Input): Cursor<u64> {
+        \\    const total = loop(0, {
+        \\        while: i => i < in,
+        \\        next: i => {
+        \\            if (i == 2) {
+        \\                throw error.Bad
+        \\            }
+        \\
+        \\            i += 1
+        \\        }
+        \\    })
+        \\
+        \\    yield total
+        \\}
+    , .unsupported, "throw is not supported inside cursor blocks");
+}
+
+test "contracts, invalid throw expressions, non-throwing callback if, and unreachable code are rejected" {
+    try rejectFull(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output requires(in.isPositive ? true : throw error.Bad) {
+        \\    return in
+        \\}
+    , .contract, "throw");
+
+    try reject("    return in.isPositive ? in : throw 123", .type_mismatch);
+
+    try reject(
+        \\    return loop(in, {
+        \\        while: current => current > 0,
+        \\        next: current => {
+        \\            throw error.Bad
+        \\            current -= 1
+        \\        }
+        \\    })
+    , .return_path);
+
+    try reject(
+        \\    return loop(in, {
+        \\        while: current => false,
+        \\        next: current => {
+        \\            current += 1
+        \\        },
+        \\        return: current => {
+        \\            if (current.isPositive) {
+        \\                return current
+        \\            }
+        \\
+        \\            return 0
+        \\        }
+        \\    })
     , .unsupported);
 }

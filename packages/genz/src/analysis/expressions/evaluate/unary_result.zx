@@ -16,6 +16,7 @@ import emitBorrowed from "../../state/list/emit/emit_borrowed"
 import allocateArray from "./allocate_array"
 import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
+import throwResult from "./throw_result"
 import vector from "./vector_unary"
 import walkLimitResult from "./walk_limit"
 import widenResult from "./widen_result"
@@ -43,6 +44,15 @@ export default function (in: Input): Output {
 
     if (in.operator == UnaryOperator.WalkLimit) {
         return walkLimitResult(in)
+    }
+
+    if (in.operator == UnaryOperator.Throw) {
+        return throwResult({
+            writer: in.writer,
+            type_id: in.type_id,
+            type_expr: in.type_expr,
+            value: in.value
+        })
     }
 
     if (in.operator == UnaryOperator.StringBytes && in.wrap_bytes) {

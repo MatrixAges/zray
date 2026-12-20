@@ -257,6 +257,8 @@ pub const Value = struct {
     const Scope = struct {
         representation: @typeInfo(@typeInfo(@TypeOf(state.enter)).@"fn".return_type.?).error_union.payload = null,
         output: ?state.Scope.Frame(.Value) = null,
+        saved_state: @FieldType(@FieldType(Lower, "state_symbols"), "state") = undefined,
+        has_saved_state: bool = false,
         prior_abi_state: bool = false,
         has_abi_state: bool = false,
         fn open(self: *Scope, lowering: *Lower, mode: anytype, abi_state: bool) Error!void {
@@ -265,19 +267,20 @@ pub const Value = struct {
             lowering.abi_state = abi_state;
 
             if (mode.enter) self.representation = try state.enter(lowering);
-            if (mode.bind_input) try lowering.state_symbols.put(lowering.allocator, argument, {});
+
+            if (mode.bind_input) {
+                self.saved_state = lowering.state_symbols.current().*;
+                self.has_saved_state = true;
+
+                try lowering.state_symbols.put(lowering.allocator, argument, {});
+            }
 
             self.output = state.Scope.activate(lowering, .Value, .{ .value_output = mode.value_output });
         }
         fn close(self: *const Scope, lowering: *Lower) void {
             if (self.has_abi_state) lowering.abi_state = self.prior_abi_state;
-
-            if (self.output) |saved| {
-                saved.restore();
-
-                _ = lowering.state_symbols.remove(argument);
-            }
-
+            if (self.output) |saved| saved.restore();
+            if (self.has_saved_state) lowering.state_symbols.current().* = self.saved_state;
             if (self.representation) |saved| saved.restore();
         }
     };

@@ -60,7 +60,9 @@ export default function (in: Input): Output {
         position: head.position,
         index: 0,
         keys,
-        issue: ""
+        issue: "",
+        issue_code: "",
+        issue_name: head.name
     }, {
         while: state => state.index < head.count && state.issue.isEmpty,
         next: state => {
@@ -75,10 +77,20 @@ export default function (in: Input): Output {
                 template: false
             })
 
-            if (state.keys.some(previous => previous == key)) {
-                state.issue = duplicate_key
+            if (key.isNull) {
+                state.issue = "string literal must be valid UTF-8"
+                state.issue_code = "lexical"
+                state.issue_name = literal.name
             } else {
-                state.keys = state.keys.push(key).value
+                const text = key
+
+                if (state.keys.some(previous => previous == text)) {
+                    state.issue = duplicate_key
+                    state.issue_code = "name"
+                    state.issue_name = head.name
+                } else {
+                    state.keys = state.keys.push(text).value
+                }
             }
 
             state.position = literal.next
@@ -89,9 +101,9 @@ export default function (in: Input): Output {
     if (requested.issue.isNotEmpty) {
         return fail({
             state: in,
-            code: "name",
+            code: requested.issue_code,
             message: requested.issue,
-            name: head.name
+            name: requested.issue_name
         })
     }
 

@@ -1,0 +1,98 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+
+    return loop({
+        stack: [in.id],
+        diverging: true
+    }, {
+        while: state => state.diverging && state.stack.isNotEmpty,
+        next: state => {
+            const popped = state.stack.pop()
+            const cur = popped[1]
+
+            state.stack = popped[0]
+
+            if (cur.isNotNull) {
+                const row: u64 = cur
+                const kind = expressions.kinds[row]
+                const lhs: u64 = expressions.lhs[row]
+                const count: u64 = expressions.rhs[row]
+
+                if (kind == ExpressionKind.Unary) {
+                    if (
+                        decodeUnaryOperator(expressions.rhs[row]) !=
+                            UnaryOperator.Throw
+                    ) {
+                        state.diverging = false
+                    }
+                } else if (kind == ExpressionKind.Scope) {
+                    state.stack = state.stack.push(expressions.extra[lhs]).value
+                } else if (kind == ExpressionKind.Conditional) {
+                    state.stack = state.stack
+                        .push(expressions.extra[lhs]).value
+                        .push(
+                            expressions.extra[lhs + 1]
+                        ).value
+                } else if (kind == ExpressionKind.Match) {
+                    const with_fb = state.stack.push(expressions.extra[lhs + 1]).value
+
+                    state.stack = pushRange({
+                        extra: expressions.extra,
+                        stack: with_fb,
+                        start: lhs + 2 + count,
+                        count
+                    })
+                } else if (kind == ExpressionKind.UnionMatch) {
+                    const fb = decodeOptional(expressions.extra[lhs + 1])
+
+                    const with_fb = match {
+                        fb.isNotNull => state.stack.push(fb).value,
+                        _ => state.stack
+                    }
+
+                    state.stack = pushRange({
+                        extra: expressions.extra,
+                        stack: with_fb,
+                        start: lhs + 2 + 2 * count,
+                        count
+                    })
+                } else {
+                    state.diverging = false
+                }
+            }
+        },
+        return: state => state.diverging
+    })
+}
+
+function pushRange(req: {
+    extra: u32[],
+    stack: u32[],
+    start: u64,
+    count: u64
+}): u32[] {
+    return loop({
+        stack: req.stack,
+        index: 0
+    }, {
+        while: s => s.index < req.count,
+        next: s => {
+            s.stack = s.stack.push(req.extra[req.start + s.index]).value
+            s.index += 1
+        },
+        return: s => s.stack
+    })
+}

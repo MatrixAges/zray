@@ -147,6 +147,8 @@ pub const DiagnosticKind = enum {
     unterminated_template,
     unterminated_interpolation,
     invalid_hex_literal,
+    invalid_binary_literal,
+    invalid_octal_literal,
     invalid_number_separators,
     template_nesting_limit,
 };
@@ -391,6 +393,14 @@ inline fn isHexDigit(b: u8) bool {
     return isDigit(b) or (b >= 'A' and b <= 'F') or (b >= 'a' and b <= 'f');
 }
 
+inline fn isBinDigit(b: u8) bool {
+    return b == '0' or b == '1';
+}
+
+inline fn isOctDigit(b: u8) bool {
+    return b >= '0' and b <= '7';
+}
+
 inline fn isIdentStart(b: u8) bool {
     return isLetter(b) or b == '_' or b == '$';
 }
@@ -511,6 +521,10 @@ const NumberPhase = enum {
     Integer,
     HexPrefix,
     HexDigits,
+    BinPrefix,
+    BinDigits,
+    OctPrefix,
+    OctDigits,
     FractionStart,
     Fraction,
     ExponentStart,
@@ -582,6 +596,114 @@ fn stepNumber(state: NumberState, byte: u8) NumberState {
         };
     }
 
+    if (state.phase == .BinPrefix) {
+        if (isBinDigit(byte)) {
+            return .{
+                .end = state.end + 1,
+                .phase = .BinDigits,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid,
+            };
+        }
+
+        if (byte == '_') {
+            return .{
+                .end = state.end + 1,
+                .phase = .BinDigits,
+                .last_byte = byte,
+                .separators_valid = false,
+            };
+        }
+
+        return .{
+            .end = state.end,
+            .phase = .Done,
+            .last_byte = state.last_byte,
+            .separators_valid = state.separators_valid,
+        };
+    }
+
+    if (state.phase == .BinDigits) {
+        if (isBinDigit(byte)) {
+            return .{
+                .end = state.end + 1,
+                .phase = .BinDigits,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid,
+            };
+        }
+
+        if (byte == '_') {
+            return .{
+                .end = state.end + 1,
+                .phase = .BinDigits,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid and state.last_byte != '_',
+            };
+        }
+
+        return .{
+            .end = state.end,
+            .phase = .Done,
+            .last_byte = state.last_byte,
+            .separators_valid = state.separators_valid,
+        };
+    }
+
+    if (state.phase == .OctPrefix) {
+        if (isOctDigit(byte)) {
+            return .{
+                .end = state.end + 1,
+                .phase = .OctDigits,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid,
+            };
+        }
+
+        if (byte == '_') {
+            return .{
+                .end = state.end + 1,
+                .phase = .OctDigits,
+                .last_byte = byte,
+                .separators_valid = false,
+            };
+        }
+
+        return .{
+            .end = state.end,
+            .phase = .Done,
+            .last_byte = state.last_byte,
+            .separators_valid = state.separators_valid,
+        };
+    }
+
+    if (state.phase == .OctDigits) {
+        if (isOctDigit(byte)) {
+            return .{
+                .end = state.end + 1,
+                .phase = .OctDigits,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid,
+            };
+        }
+
+        if (byte == '_') {
+            return .{
+                .end = state.end + 1,
+                .phase = .OctDigits,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid and state.last_byte != '_',
+            };
+        }
+
+        return .{
+            .end = state.end,
+            .phase = .Done,
+            .last_byte = state.last_byte,
+            .separators_valid = state.separators_valid,
+        };
+    }
+
     if (state.phase == .FractionStart) {
         if (isDigit(byte)) {
             return .{
@@ -600,13 +722,35 @@ fn stepNumber(state: NumberState, byte: u8) NumberState {
         };
     }
 
-    if (state.phase == .Integer and state.end == 1 and state.last_byte == '0' and (byte == 'x' or byte == 'X')) {
-        return .{
-            .end = state.end + 1,
-            .phase = .HexPrefix,
-            .last_byte = byte,
-            .separators_valid = state.separators_valid,
-        };
+    if (state.phase == .Integer and state.end == 1 and state.last_byte == '0') {
+        const marker = byte | 32;
+
+        if (marker == 'x') {
+            return .{
+                .end = state.end + 1,
+                .phase = .HexPrefix,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid,
+            };
+        }
+
+        if (marker == 'b') {
+            return .{
+                .end = state.end + 1,
+                .phase = .BinPrefix,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid,
+            };
+        }
+
+        if (marker == 'o') {
+            return .{
+                .end = state.end + 1,
+                .phase = .OctPrefix,
+                .last_byte = byte,
+                .separators_valid = state.separators_valid,
+            };
+        }
     }
 
     if (isDigit(byte)) {
@@ -671,6 +815,22 @@ fn finishNumber(start: usize, state: NumberState) ?Diagnostic {
         };
     }
 
+    if (state.phase == .BinPrefix) {
+        return .{
+            .kind = .invalid_binary_literal,
+            .start = start,
+            .end = start + state.end,
+        };
+    }
+
+    if (state.phase == .OctPrefix) {
+        return .{
+            .kind = .invalid_octal_literal,
+            .start = start,
+            .end = start + state.end,
+        };
+    }
+
     if (!state.separators_valid or state.last_byte == '_') {
         return .{
             .kind = .invalid_number_separators,
@@ -679,7 +839,7 @@ fn finishNumber(start: usize, state: NumberState) ?Diagnostic {
         };
     }
 
-    if (state.phase == .HexDigits) return null;
+    if (state.phase == .HexDigits or state.phase == .BinDigits or state.phase == .OctDigits) return null;
 
     if (!isDigit(state.last_byte)) {
         return .{
@@ -882,7 +1042,7 @@ fn scanChar(source: []const u8, start: usize, saw_non_ascii: ?*bool) ScanError {
                 }
 
                 p += 1;
-            } else if (esc == '\'' or esc == '"' or esc == '\\' or esc == 'n' or esc == 'r' or esc == 't') {
+            } else if (esc == '\'' or esc == '"' or esc == '\\' or esc == 'n' or esc == 'r' or esc == 't' or esc == '0') {
                 p += 1;
             } else {
                 return .{
@@ -932,19 +1092,62 @@ fn scanStringScalar(source: []const u8, start: usize) ScanError {
         }
 
         if (b == '\\') {
+            const bs = p;
             p += 1;
 
             if (p >= source.len) break;
 
             const esc = source[p];
 
-            if (esc == '"' or esc == '\\' or esc == 'n' or esc == 'r' or esc == 't') {
+            if (esc == 'x') {
+                p += 1;
+
+                if (p >= source.len) break;
+
+                if (!isHexDigit(source[p])) {
+                    return .{
+                        .diag = .{
+                            .kind = .unsupported_string_escape,
+                            .start = bs,
+                            .end = p + 1,
+                        },
+                    };
+                }
+
+                p += 1;
+
+                if (p >= source.len) break;
+
+                if (!isHexDigit(source[p])) {
+                    return .{
+                        .diag = .{
+                            .kind = .unsupported_string_escape,
+                            .start = bs,
+                            .end = p + 1,
+                        },
+                    };
+                }
+
+                p += 1;
+            } else if (esc == '0') {
+                if (p + 1 < source.len and isDigit(source[p + 1])) {
+                    return .{
+                        .diag = .{
+                            .kind = .unsupported_string_escape,
+                            .start = bs,
+                            .end = p + 1,
+                        },
+                    };
+                }
+
+                p += 1;
+            } else if (esc == '"' or esc == '\\' or esc == 'n' or esc == 'r' or esc == 't') {
                 p += 1;
             } else {
                 return .{
                     .diag = .{
                         .kind = .unsupported_string_escape,
-                        .start = p - 1,
+                        .start = bs,
                         .end = p + 1,
                     },
                 };
@@ -1739,6 +1942,7 @@ fn scanStringSimdTracked(source: []const u8, start: usize, saw_non_ascii: *bool)
             }
 
             if (b == '\\') {
+                const bs = p;
                 p += 1;
 
                 if (p >= source.len) {
@@ -1753,6 +1957,72 @@ fn scanStringSimdTracked(source: []const u8, start: usize, saw_non_ascii: *bool)
 
                 const esc = source[p];
 
+                if (esc == 'x') {
+                    p += 1;
+
+                    if (p >= source.len) {
+                        return .{
+                            .diag = .{
+                                .kind = .unterminated_string,
+                                .start = start,
+                                .end = source.len,
+                            },
+                        };
+                    }
+
+                    if (!isHexDigit(source[p])) {
+                        return .{
+                            .diag = .{
+                                .kind = .unsupported_string_escape,
+                                .start = bs,
+                                .end = p + 1,
+                            },
+                        };
+                    }
+
+                    p += 1;
+
+                    if (p >= source.len) {
+                        return .{
+                            .diag = .{
+                                .kind = .unterminated_string,
+                                .start = start,
+                                .end = source.len,
+                            },
+                        };
+                    }
+
+                    if (!isHexDigit(source[p])) {
+                        return .{
+                            .diag = .{
+                                .kind = .unsupported_string_escape,
+                                .start = bs,
+                                .end = p + 1,
+                            },
+                        };
+                    }
+
+                    p += 1;
+
+                    break;
+                }
+
+                if (esc == '0') {
+                    if (p + 1 < source.len and isDigit(source[p + 1])) {
+                        return .{
+                            .diag = .{
+                                .kind = .unsupported_string_escape,
+                                .start = bs,
+                                .end = p + 1,
+                            },
+                        };
+                    }
+
+                    p += 1;
+
+                    break;
+                }
+
                 if (esc == '"' or esc == '\\' or esc == 'n' or esc == 'r' or esc == 't') {
                     p += 1;
 
@@ -1762,7 +2032,7 @@ fn scanStringSimdTracked(source: []const u8, start: usize, saw_non_ascii: *bool)
                 return .{
                     .diag = .{
                         .kind = .unsupported_string_escape,
-                        .start = p - 1,
+                        .start = bs,
                         .end = p + 1,
                     },
                 };
@@ -2046,9 +2316,10 @@ pub fn lexSimdInto(
 
                     if (end_pos < source.len) {
                         const next_c = source[end_pos];
+                        const next_lo = next_c | 32;
 
-                        if (next_c == '.' or next_c == 'e' or next_c == 'E' or next_c == '_' or
-                            ((next_c == 'x' or next_c == 'X') and end_pos == pos + 1 and b == '0'))
+                        if (next_c == '.' or next_lo == 'e' or next_c == '_' or
+                            ((next_lo == 'x' or next_lo == 'b' or next_lo == 'o') and end_pos == pos + 1 and b == '0'))
                         {
                             switch (@call(.never_inline, scanNumber, .{ source, pos })) {
                                 .ok => |num_end| end_pos = num_end,

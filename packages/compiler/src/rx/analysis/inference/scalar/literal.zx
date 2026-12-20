@@ -1,6 +1,8 @@
 import {
     ascii_dot,
+    ascii_lower_b,
     ascii_lower_e,
+    ascii_lower_o,
     ascii_lower_x,
     ascii_upper_e
 } from "core/ascii/const"
@@ -21,13 +23,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const is_hex = match {
-        in.text.length < 2 => false,
-        in.text[0] != ascii_digit_first => false,
-        _ => in.text[1] == ascii_lower_x || in.text[1] == 88
-    }
+    const marker: u8 =
+        in.text.length >= 2 && in.text[0] == ascii_digit_first ? in.text[1] | 32 : 0
 
-    const floating = !is_hex && in.text.some(
+    const is_prefixed =
+        marker == ascii_lower_x || marker == ascii_lower_b || marker == ascii_lower_o
+
+    const floating = !is_prefixed && in.text.some(
         byte =>
             byte == ascii_dot || byte == ascii_lower_e || byte == ascii_upper_e
     )

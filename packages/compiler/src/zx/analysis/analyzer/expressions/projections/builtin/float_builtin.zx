@@ -2,6 +2,10 @@ import {
     type_id_bool,
     type_id_f32,
     type_id_f64,
+    type_id_i32,
+    type_id_i64,
+    type_id_u8,
+    type_id_u16,
     type_id_u32,
     type_id_u64
 } from "core/const"
@@ -12,6 +16,7 @@ import { Operation } from "@/zx/modules/intrinsic"
 
 import { binary } from "../../operators"
 import { bindings, finish } from "../../utilities"
+import { optional } from "../../utilities/building"
 import unaryEmit from "./unary_emit"
 
 import type { Outcome, Request } from "./model"
@@ -194,6 +199,42 @@ export default function (in: Input): Output {
             target: in.target,
             type_id: in.type_id == type_id_f32 ? type_id_u32 : type_id_u64,
             operator: UnaryOperator.FloatBits,
+            span: in.span
+        })
+    }
+
+    const try_inner: u32? = match in.name.text {
+        "tryU8" => type_id_u8,
+        "tryU16" => type_id_u16,
+        "tryU32" => type_id_u32,
+        "tryU64" => type_id_u64,
+        "tryI32" => type_id_i32,
+        "tryI64" => type_id_i64,
+        _ => null
+    }
+
+    if (try_inner.isNotNull) {
+        const wrapped = optional({
+            state: in.state,
+            type_id: try_inner,
+            span: in.span
+        })
+
+        if (wrapped.state.diagnostic.message.isNotEmpty) {
+            return {
+                handled: true,
+                result: {
+                    state: wrapped.state,
+                    value: 0
+                }
+            }
+        }
+
+        return unaryEmit({
+            state: wrapped.state,
+            target: in.target,
+            type_id: wrapped.id,
+            operator: UnaryOperator.FloatTryInt,
             span: in.span
         })
     }

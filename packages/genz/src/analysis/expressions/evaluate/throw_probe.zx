@@ -1,0 +1,39 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+export type Input = {
+    kinds: ExpressionKind[],
+    lhs: u32[],
+    rhs: u32[],
+    types: u32[],
+    id: u32
+}
+
+export type Output = {
+    matched: bool,
+    operand: u32,
+    type_id: u32
+}
+
+export default function (in: Input): Output {
+    const pos: u64 = in.id
+
+    const matched =
+        pos < in.kinds.length &&
+        in.kinds[pos] == ExpressionKind.Unary &&
+        decodeUnaryOperator(in.rhs[pos]) == UnaryOperator.Throw
+
+    if (!matched) {
+        return {
+            matched: false,
+            operand: 0,
+            type_id: 0
+        }
+    }
+
+    return {
+        matched: true,
+        operand: in.lhs[pos],
+        type_id: in.types[pos]
+    }
+}

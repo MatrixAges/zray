@@ -1,15 +1,17 @@
 import append from "core/expression_table/append/match"
-import { scalar_i64, scalar_u8 } from "core/type_table/const"
+import { scalar_i64, scalar_u8, scalar_void } from "core/type_table/const"
 
 import { assume } from "@/zx/ir/canonical/refinement"
 import { mark, restore } from "@/zx/ir/canonical/refinement/facts"
 
+import { isDiverging } from "../../divergence"
 import { Phase, Action } from "../model"
 import conditional from "./conditional"
 import foldArm from "./fold_arm"
 import next from "./next"
 import rangeFinish from "./range_finish"
 import rangeStep from "./range_step"
+import retypeArms from "./retype_arms"
 import subject from "./subject"
 import unionFinish from "./union_finish"
 
@@ -126,9 +128,20 @@ export default function (in: Input): Output {
             _ => restored
         }
 
+        const arm_diverges = isDiverging({
+            expressions: work.state.local.expressions,
+            id: work.value
+        })
+
+        const next_expected: u32? = match {
+            frame.expected.isNotNull => frame.expected,
+            arm_diverges => null,
+            _ => type_id
+        }
+
         const selections = work.frames.selections.with(position, {
             ...frame,
-            expected: type_id,
+            expected: next_expected,
             index: frame.index + 1,
             results: frame.results.push(work.value).value
         })
@@ -161,9 +174,27 @@ export default function (in: Input): Output {
         })
     }
 
+    const fb_diverges = isDiverging({
+        expressions: work.state.local.expressions,
+        id: work.value
+    })
+
+    const result_type: u32 = match {
+        !fb_diverges => type_id,
+        frame.expected.isNotNull => frame.expected,
+        _ => scalar_void
+    }
+
+    const patched = retypeArms({
+        expressions: work.state.local.expressions,
+        results: frame.results,
+        fallback: work.value,
+        type_id: result_type
+    })
+
     const result = match {
         frame.subject.isNull => conditional({
-            table: work.state.local.expressions,
+            table: patched,
             conditions: frame.conditions,
             results: frame.results,
             fallback: work.value,
@@ -171,9 +202,9 @@ export default function (in: Input): Output {
             end: node.span.end
         }),
         _ => append({
-            table: work.state.local.expressions,
+            table: patched,
             metadata: {
-                type_id,
+                type_id: result_type,
                 span_start: node.span.start,
                 span_end: node.span.end
             },

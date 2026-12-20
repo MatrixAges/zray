@@ -6,6 +6,38 @@ import { ExpressionsKind, ExpressionsBuiltinName } from "../../printer/model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.in_comptime == true) {
+        const tags = [
+            ExpressionsKind.Array,
+            ExpressionsKind.AddressOf,
+            ExpressionsKind.Builtin
+        ]
+
+        const end = in.base + tags.length
+
+        return {
+            nodes: {
+                tags,
+                offsets: [
+                    0,
+                    0,
+                    0
+                ],
+                array_element_type: [in.element],
+                array_values: [in.values],
+                address_of: [in.base],
+                comptime_value: [],
+                builtin_name: [ExpressionsBuiltinName.As],
+                builtin_arguments: [[
+                    in.target,
+                    in.base + 1
+                ]]
+            },
+            root: integers.narrow(end - 1),
+            valid: end <= max_u32
+        }
+    }
+
     const tags = [
         ExpressionsKind.Array,
         ExpressionsKind.AddressOf,

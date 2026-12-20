@@ -4,6 +4,7 @@ import {
     scalar_f32,
     scalar_f64,
     scalar_i32,
+    scalar_i64,
     scalar_u8,
     scalar_u16,
     scalar_u32,
@@ -14,6 +15,7 @@ import {
     byteswap_only_message,
     narrow_try_message,
     signed_only_message,
+    trunc_wider_message,
     unsigned_only_message
 } from "@/zx/analysis/analyzer/expressions/projections/builtin"
 
@@ -34,28 +36,12 @@ export default function (in: Input): Output {
     const sid = in.type_argument
 
     if (sid == scalar_bool) {
-        if (in.name == "not") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_bool
-            }
+        return match in.name {
+            "not" => known(scalar_bool),
+            "toU8" => known(scalar_u8),
+            "toU64" => known(scalar_u64),
+            _ => null
         }
-
-        if (in.name == "toU8") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_u8
-            }
-        }
-
-        if (in.name == "toU64") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_u64
-            }
-        }
-
-        return null
     }
 
     if (sid < scalar_u8 || sid > scalar_f64) {
@@ -74,10 +60,7 @@ export default function (in: Input): Output {
     }
 
     if (zero_check) {
-        return {
-            route: Route.KnownMember,
-            value: scalar_bool
-        }
+        return known(scalar_bool)
     }
 
     const signed_cmp = in.name == "isNegative" ||
@@ -85,101 +68,85 @@ export default function (in: Input): Output {
         in.name == "isNonPositive"
 
     if (signed_cmp) {
-        if (!is_signed) {
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: signed_only_message
-            }
-        }
-
-        return {
-            route: Route.KnownMember,
-            value: scalar_bool
-        }
+        return is_signed ? known(scalar_bool) : rejected(signed_only_message)
     }
 
     const is_parity = !is_float && (in.name == "isEven" || in.name == "isOdd")
 
     if (is_parity) {
-        return {
-            route: Route.KnownMember,
-            value: scalar_bool
-        }
+        return known(scalar_bool)
     }
 
     if (in.name == "sign") {
         if (!is_signed) {
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: signed_only_message
-            }
+            return rejected(signed_only_message)
         }
 
-        return {
-            route: Route.KnownMember,
-            value: is_float ? in.argument : scalar_i32
-        }
+        return known(is_float ? in.argument : scalar_i32)
     }
 
     if (in.name == "abs") {
         if (!is_signed) {
-            return {
-                route: Route.Reject,
-                value: 0,
-                message: signed_only_message
-            }
+            return rejected(signed_only_message)
         }
 
         if (is_float) {
-            return {
-                route: Route.KnownMember,
-                value: sid
-            }
+            return known(sid)
         }
 
-        return {
-            route: Route.KnownMember,
-            value: sid == scalar_i32 ? scalar_u32 : scalar_u64
-        }
+        return known(sid == scalar_i32 ? scalar_u32 : scalar_u64)
     }
 
     if (!is_float) {
-        if (in.name == "toF64") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_f64
-            }
+        if (in.name == "toF64" || in.name == "toF32") {
+            return known(in.name == "toF64" ? scalar_f64 : scalar_f32)
         }
 
-        const is_try = (
-            - in.name == "tryU8"
-            - or in.name == "tryU16"
-            - or in.name == "tryU32"
-        )
+        const try_inner: u32? = match in.name {
+            "tryU8" => scalar_u8,
+            "tryU16" => scalar_u16,
+            "tryU32" => scalar_u32,
+            "tryU64" => scalar_u64,
+            "tryI32" => scalar_i32,
+            "tryI64" => scalar_i64,
+            _ => null
+        }
 
-        if (is_try) {
-            const inner_id: u32 = match in.name {
-                "tryU8" => scalar_u8,
-                "tryU16" => scalar_u16,
-                _ => scalar_u32
+        if (try_inner.isNotNull) {
+            const valid_src = match try_inner {
+                scalar_u8 => sid > scalar_u8,
+                scalar_u16 => sid > scalar_u16,
+                scalar_u32 => sid > scalar_u32,
+                scalar_u64 => is_signed,
+                scalar_i32 => sid >= scalar_u32 && sid != scalar_i32,
+                _ => sid == scalar_u64
             }
 
-            const valid_src = inner_id >= sid ? is_signed : true
-
             if (!valid_src) {
-                return {
-                    route: Route.Reject,
-                    value: 0,
-                    message: narrow_try_message
-                }
+                return rejected(narrow_try_message)
             }
 
             return {
                 route: Route.WrapKnownOptional,
-                value: inner_id
+                value: try_inner
             }
+        }
+
+        const trunc_dst: u32? = match in.name {
+            "truncU8" => scalar_u8,
+            "truncU16" => scalar_u16,
+            "truncU32" => scalar_u32,
+            _ => null
+        }
+
+        if (trunc_dst.isNotNull) {
+            const valid_trunc = match trunc_dst {
+                scalar_u8 => sid != scalar_u8,
+                scalar_u16 => sid >= scalar_u32,
+                _ => sid == scalar_u64 || sid == scalar_i64
+            }
+
+            return valid_trunc ? known(trunc_dst) : rejected(trunc_wider_message)
         }
 
         const bit_count = (
@@ -190,32 +157,18 @@ export default function (in: Input): Output {
 
         if (bit_count || in.name == "isPowerOfTwo") {
             if (!is_unsigned) {
-                return {
-                    route: Route.Reject,
-                    value: 0,
-                    message: unsigned_only_message
-                }
+                return rejected(unsigned_only_message)
             }
 
-            return {
-                route: Route.KnownMember,
-                value: in.name == "isPowerOfTwo" ? scalar_bool : scalar_u8
-            }
+            return known(in.name == "isPowerOfTwo" ? scalar_bool : scalar_u8)
         }
 
         if (in.name == "byteSwap") {
             if (!is_unsigned || sid < scalar_u16) {
-                return {
-                    route: Route.Reject,
-                    value: 0,
-                    message: byteswap_only_message
-                }
+                return rejected(byteswap_only_message)
             }
 
-            return {
-                route: Route.KnownMember,
-                value: sid
-            }
+            return known(sid)
         }
     }
 
@@ -230,10 +183,7 @@ export default function (in: Input): Output {
         }
 
         if (float_bool) {
-            return {
-                route: Route.KnownMember,
-                value: scalar_bool
-            }
+            return known(scalar_bool)
         }
 
         const float_same = match in.name {
@@ -247,30 +197,31 @@ export default function (in: Input): Output {
         }
 
         if (float_same) {
-            return {
-                route: Route.KnownMember,
-                value: sid
-            }
+            return known(sid)
         }
 
-        if (in.name == "toF64") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_f64
-            }
-        }
-
-        if (in.name == "toF32") {
-            return {
-                route: Route.KnownMember,
-                value: scalar_f32
-            }
+        if (in.name == "toF64" || in.name == "toF32") {
+            return known(in.name == "toF64" ? scalar_f64 : scalar_f32)
         }
 
         if (in.name == "bits") {
+            return known(sid == scalar_f32 ? scalar_u32 : scalar_u64)
+        }
+
+        const float_try_inner: u32? = match in.name {
+            "tryU8" => scalar_u8,
+            "tryU16" => scalar_u16,
+            "tryU32" => scalar_u32,
+            "tryU64" => scalar_u64,
+            "tryI32" => scalar_i32,
+            "tryI64" => scalar_i64,
+            _ => null
+        }
+
+        if (float_try_inner.isNotNull) {
             return {
-                route: Route.KnownMember,
-                value: sid == scalar_f32 ? scalar_u32 : scalar_u64
+                route: Route.WrapKnownOptional,
+                value: float_try_inner
             }
         }
 
@@ -282,10 +233,7 @@ export default function (in: Input): Output {
     }
 
     if (in.name == "toLower" || in.name == "toUpper") {
-        return {
-            route: Route.KnownMember,
-            value: scalar_u8
-        }
+        return known(scalar_u8)
     }
 
     const byte_pred = match in.name {
@@ -301,11 +249,23 @@ export default function (in: Input): Output {
     }
 
     if (byte_pred) {
-        return {
-            route: Route.KnownMember,
-            value: scalar_bool
-        }
+        return known(scalar_bool)
     }
 
     return null
+}
+
+function known(value: u32): Plan {
+    return {
+        route: Route.KnownMember,
+        value
+    }
+}
+
+function rejected(message: string): Plan {
+    return {
+        route: Route.Reject,
+        value: 0,
+        message
+    }
 }

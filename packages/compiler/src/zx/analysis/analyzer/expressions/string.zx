@@ -22,6 +22,21 @@ export default function (in: Input): Output {
         template: in.template
     })
 
+    if (text.isNull) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "lexical",
+                    message: "string literal must be valid UTF-8",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
+
     const result = append({
         table: in.state.local.expressions,
         metadata: {

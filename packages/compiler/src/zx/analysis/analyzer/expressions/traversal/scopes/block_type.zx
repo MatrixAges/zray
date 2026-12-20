@@ -1,0 +1,64 @@
+import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Frame } from "@/zx/analysis/analyzer/statements/scopes"
+import type { Span } from "@/zx/frontend/lexer"
+
+export type Input = {
+    state: Prepared,
+    frame: Frame,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    type_id: u32
+}
+
+export default function (in: Input): Output {
+    const { state, frame, span } = in
+
+    if (frame.value_block) {
+        return {
+            state,
+            type_id: frame.expected ?? scalar_void
+        }
+    }
+
+    const u_type = state.local.symbols.types[frame.state_symbol]
+    const gen_sym = frame.gen_symbol
+
+    if (gen_sym.isNotNull && gen_sym != frame.state_symbol) {
+        const g_type = state.local.symbols.types[gen_sym]
+
+        const tuple_type = construct({
+            state,
+            candidate: {
+                kind: Kind.Tuple,
+                first: 0,
+                second: 0,
+                label: "",
+                children: [u_type, g_type],
+                fields: {
+                    names: [],
+                    types: []
+                },
+                names: []
+            },
+            span
+        })
+
+        return {
+            state: tuple_type.state,
+            type_id: tuple_type.id
+        }
+    }
+
+    return {
+        state,
+        type_id: u_type
+    }
+}

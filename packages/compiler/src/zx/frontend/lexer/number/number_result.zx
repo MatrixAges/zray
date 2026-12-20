@@ -2,8 +2,10 @@ import { ascii_underscore } from "core/const"
 
 import {
     invalid_digit_separator,
+    missing_binary_digit,
     missing_exponent_digit,
-    missing_hex_digit
+    missing_hex_digit,
+    missing_octal_digit
 } from "../const"
 import isDigit from "./is_digit"
 import { Phase } from "./number_state"
@@ -22,6 +24,20 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.phase == Phase.BinPrefix) {
+        return {
+            end: in.end,
+            diagnostic: missing_binary_digit
+        }
+    }
+
+    if (in.phase == Phase.OctPrefix) {
+        return {
+            end: in.end,
+            diagnostic: missing_octal_digit
+        }
+    }
+
     if (!in.separators_valid || in.last_byte == ascii_underscore) {
         return {
             end: in.end,
@@ -29,7 +45,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.phase == Phase.HexDigits) {
+    const radix_digits =
+        in.phase == Phase.HexDigits ||
+        in.phase == Phase.BinDigits ||
+        in.phase == Phase.OctDigits
+
+    if (radix_digits) {
         return {
             end: in.end,
             diagnostic: ""

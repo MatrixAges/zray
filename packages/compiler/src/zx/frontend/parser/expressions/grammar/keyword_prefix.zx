@@ -69,6 +69,29 @@ export default function (in: Input): Output {
         return operand
     }
 
+    if (in.control.token.word == Keyword.Throw) {
+        const continuation = {
+            ...frame({
+                kind: FrameKind.Throw,
+                start,
+                depth
+            }),
+            minimum: in.control.minimum,
+            allow_lambda: in.control.allow_lambda
+        }
+
+        return consume({
+            state: {
+                ...in,
+                frames: in.frames.push(continuation).value,
+                control.minimum: 0,
+                control.allow_lambda: true,
+                control.fresh_family: true
+            },
+            phase: Phase.BeginBinary
+        })
+    }
+
     const is_not = has_next && tokens[next_index].symbol == Symbol.Not
 
     const attached =

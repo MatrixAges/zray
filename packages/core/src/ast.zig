@@ -41,6 +41,7 @@ pub const Expression = struct {
         cancel_task: *const Expression,
         yield_value: *const Expression,
         yield_all: *const Expression,
+        throw_value: *const Expression,
         identifier: Name,
         field: struct { target: *const Expression, name: Name },
         index: struct { target: *const Expression, index: *const Expression },

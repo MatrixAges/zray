@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import type { Work } from "../../expressions/traversal"
 import type { PredicateOutput } from "./model"
@@ -18,7 +19,13 @@ export default function (in: Input): Output {
             current.diagnostic.message.isEmpty,
         next: current => {
             const kind = current.expressions.kinds[current.index]
-            const forbidden =
+
+            const is_throw =
+                kind == ExpressionKind.Unary &&
+                decodeUnaryOperator(current.expressions.rhs[current.index]) ==
+                UnaryOperator.Throw
+
+            const forbidden = is_throw ||
                 (
                     match kind {
                         ExpressionKind.Call => true,
@@ -42,8 +49,11 @@ export default function (in: Input): Output {
             if (forbidden) {
                 current.diagnostic = {
                     code: "contract",
-                    message:
-                        "contracts cannot call functions, transform collections, capture errors, run tasks, unwrap optionals or access injected capabilities",
+                    message: match {
+                        is_throw => "contracts cannot throw errors",
+                        _ =>
+                            "contracts cannot call functions, transform collections, capture errors, run tasks, unwrap optionals or access injected capabilities"
+                    },
                     start: current.expressions.spans[current.index * 2],
                     end: current.expressions.spans[current.index * 2 + 1]
                 }

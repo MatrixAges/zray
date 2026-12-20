@@ -199,8 +199,11 @@ export default function (in: Input): Output {
         _ => native_tuple || (target.kind == Kind.Tuple && node.count > 1)
     }
 
+    const zero_local_private = is_local_private && input.isZero
+
     const valid = match {
         tuple => node.count == target.second,
+        zero_local_private => node.count.isZero,
         _ => node.count == 1 || (
             input.isZero && node.count.isZero
         )
@@ -210,6 +213,7 @@ export default function (in: Input): Output {
         const message = match {
             native_tuple => native_arity_message,
             tuple => tuple_arity_message,
+            zero_local_private => "zero-parameter private function takes no arguments",
             _ => input_arity_message
         }
 

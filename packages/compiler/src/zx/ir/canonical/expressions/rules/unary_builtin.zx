@@ -1,5 +1,14 @@
 import { UnaryOperator } from "core/expression_table/kinds"
-import { scalar_bool, scalar_u64 } from "core/type_table/const"
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_i32,
+    scalar_i64,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_u8
+} from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -26,6 +35,10 @@ export default function (in: Input): Output {
     const dst_row: u64 = dst
     const src_kind = kind(in.table.kinds[src_row])
     const dst_kind = kind(in.table.kinds[dst_row])
+
+    if (in.operator == UnaryOperator.Throw) {
+        return src_kind == Kind.ErrorSet
+    }
 
     if (in.operator == UnaryOperator.ArrayWithCapacity) {
         return dst_kind == Kind.List && src == scalar_u64
@@ -60,6 +73,46 @@ export default function (in: Input): Output {
 
     if (in.operator == UnaryOperator.IntToF64) {
         return src_int && dst == 9
+    }
+
+    if (in.operator == UnaryOperator.IntToF32) {
+        return src_int && dst == scalar_f32
+    }
+
+    if (in.operator == UnaryOperator.IntTryU64) {
+        return src_signed &&
+            dst_kind == Kind.Optional &&
+            in.table.first[dst_row] == scalar_u64
+    }
+
+    if (in.operator == UnaryOperator.IntTryI32) {
+        const valid_src = src == scalar_u32 || src == scalar_u64 || src == scalar_i64
+
+        return valid_src &&
+            dst_kind == Kind.Optional &&
+            in.table.first[dst_row] == scalar_i32
+    }
+
+    if (in.operator == UnaryOperator.IntTryI64) {
+        return src == scalar_u64 &&
+            dst_kind == Kind.Optional &&
+            in.table.first[dst_row] == scalar_i64
+    }
+
+    if (in.operator == UnaryOperator.IntTrunc) {
+        const valid_dst = dst == scalar_u8 || dst == scalar_u16 || dst == scalar_u32
+
+        return src_int && valid_dst && intBits(src) > intBits(dst)
+    }
+
+    if (in.operator == UnaryOperator.FloatTryInt) {
+        if (!src_float || dst_kind != Kind.Optional) {
+            return false
+        }
+
+        const inner = numeric(in.table.first[dst_row])
+
+        return inner == Numeric.Integer || inner == Numeric.Signed
     }
 
     const is_try = match in.operator {
@@ -205,4 +258,16 @@ export default function (in: Input): Output {
     const dummy = dst_num == Numeric.Other || src_signed
 
     return dummy && false
+}
+
+function intBits(id: u32): u32 {
+    return match id {
+        2 => 8,
+        3 => 16,
+        4 => 32,
+        5 => 64,
+        6 => 32,
+        7 => 64,
+        _ => 0
+    }
 }

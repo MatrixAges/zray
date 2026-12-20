@@ -44,7 +44,7 @@ const PreparedZX = struct {
 
 const Result = union(enum) {
     zx: PreparedZX,
-    rx: struct { options: Compilation.Options, value: ?Compilation.Value = null },
+    rx: struct { options: Compilation.Options, type_epoch: usize, value: ?Compilation.Value = null },
 };
 
 const SyncedAllocator = struct {
@@ -210,7 +210,7 @@ pub const Preparation = struct {
             .{ .zx = .{ .prepared = try Zx.prepare(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, index, false) } }
 
         else
-            .{ .rx = .{ .options = try self.prepareFlow(index, self.ahead.bindings.allocator(), true) } };
+            .{ .rx = .{ .options = try self.prepareFlow(index, self.ahead.bindings.allocator(), true), .type_epoch = self.state.type_epoch } };
 
         try self.ahead.items.append(self.ahead.bindings.child_allocator, .{ .position = position, .result = result });
     }
@@ -643,6 +643,7 @@ pub fn acceptedRX(self: *const Self, state: *const State, selected: ?usize) ?usi
     const item = &self.items.items(.result)[row];
 
     if (item.* != .rx) return null;
+    if (item.rx.type_epoch != state.type_epoch) return null;
 
     const value = if (item.rx.value) |*value| value else return null;
 

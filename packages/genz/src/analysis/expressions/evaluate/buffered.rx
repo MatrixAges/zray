@@ -119,6 +119,49 @@
         <Return value={$ctx.buffered_mutation} />
     </If>
 
+    <If on={$in.receipt.isNotNull}>
+        <Call
+            fn="throw_probe"
+            in={{
+                kinds: $in.expressions.kinds,
+                lhs: $in.expressions.lhs,
+                rhs: $in.expressions.rhs,
+                types: $in.expressions.types,
+                id: $in.id
+            }}
+        />
+
+        <If on={$ctx.throw_probe.matched}>
+            <Call
+                fn="../../types/lowering/type_expression"
+                in={[
+                    $in.frame,
+                    $ctx.throw_probe.type_id,
+                    true
+                ]}
+            />
+
+            <Call
+                fn="throw_result"
+                in={{
+                    writer: $in.writer,
+                    type_id: $ctx.throw_probe.type_id,
+                    type_expr: $ctx.type_expression,
+                    value: $in.receipt.value
+                }}
+            />
+
+            <Return
+                value={{
+                    ready: {
+                        expression: $ctx.throw_result,
+                        reused: false
+                    }
+                }}
+            />
+        </If>
+    </If>
+
     <If on={$in.condition.isNotNull}>
         <Call
             fn="conditional_result"
@@ -227,6 +270,28 @@
     </If>
 
     <If on={$ctx.plan.route == Evaluation.Route.Unpack}>
+        <Call
+            fn="throw_probe"
+            in={{
+                kinds: $in.expressions.kinds,
+                lhs: $in.expressions.lhs,
+                rhs: $in.expressions.rhs,
+                types: $in.expressions.types,
+                id: $in.id
+            }}
+        />
+
+        <If on={$ctx.throw_probe.matched}>
+            <Return
+                value={{
+                    work: {
+                        child: $ctx.throw_probe.operand,
+                        layout: false
+                    }
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 request: {

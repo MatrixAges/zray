@@ -31,6 +31,7 @@ pub const Analyzed = struct {
     result: frontend.ResolvedResult,
     functions: usize,
     types: usize,
+    type_epoch: usize,
     native_modules: usize,
     initializers: usize,
     signature: Signature,
@@ -148,6 +149,7 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: s
         .result = result,
         .functions = base.count(),
         .types = state.types.items.count(),
+        .type_epoch = state.type_epoch,
         .native_modules = state.native_modules.count(),
         .initializers = state.initializers.items.len,
         .signature = prepared.signature,
@@ -156,6 +158,8 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: s
 }
 
 pub fn current(state: *const State, analyzed: Analyzed) bool {
+    if (analyzed.type_epoch != state.type_epoch) return false;
+
     return Body.accept(state, analyzed.native_modules, analyzed.initializers, analyzed.functions, null);
 }
 
@@ -214,6 +218,8 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
         surface.output_type = signature.ports.output_type;
 
         state.types.base_index.invalidate();
+
+        state.type_epoch += 1;
     };
 
     if (isGenerator(analyzed.parsed)) try registerGenModule(state, analyzed, program, first_function);

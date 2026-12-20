@@ -65,6 +65,7 @@ export default function (in: Input): Output {
     const not_yield =
         expression_kind != ExprKind.Yield && expression_kind != ExprKind.YieldAll
 
+    const not_throw = expression_kind != ExprKind.Throw
     const not_propagate = expression_kind != ExprKind.Propagate
 
     const condition = (
@@ -74,6 +75,7 @@ export default function (in: Input): Output {
         - and not_await
         - and not_cancel
         - and not_yield
+        - and not_throw
         - and not_propagate
     )
 

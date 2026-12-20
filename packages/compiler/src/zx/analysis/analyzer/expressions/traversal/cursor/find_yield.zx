@@ -93,6 +93,13 @@ export default function (in: Input): Output {
                     yield_node: visit.id,
                     value_node: node.first
                 }
+            } else if (kind == ExprKind.Throw) {
+                s.result.diagnostic = {
+                    code: "unsupported",
+                    message: "throw is not supported inside cursor blocks",
+                    start: span.start,
+                    end: span.end
+                }
             } else if (callback || kind == ExprKind.StateBlock) {
                 const nested = tree.nodes.some(n => {
                     const inside = n.span.start >= span.start && n.span.end <= span.end

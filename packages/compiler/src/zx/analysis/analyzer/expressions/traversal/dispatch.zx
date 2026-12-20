@@ -1,5 +1,5 @@
 import { max_u32 } from "core/const"
-import { scalar_bool } from "core/type_table/const"
+import { scalar_bool, scalar_void } from "core/type_table/const"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
@@ -11,6 +11,7 @@ import mapLiteral from "./map/enter"
 import matching from "./matching/enter"
 import { Phase, Action } from "./model"
 import object from "./objects/enter"
+import { errorLiteral, isErrorLiteral, throwExpr } from "./scopes/divergence"
 import sequence from "./sequence/enter"
 import template from "./templates/enter"
 
@@ -51,6 +52,72 @@ export default function (in: Input): Output {
                 start: node.span.start,
                 end: node.span.end
             }
+        }
+    }
+
+    if (node.kind == ExprKind.Throw) {
+        if (
+            in.frames.drafts.isNotEmpty ||
+                in.state.local.draft_symbol.isNotNull
+        ) {
+            return {
+                ...in,
+                state.diagnostic: {
+                    code: "unsupported",
+                    message: "throw is not supported inside state draft blocks",
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+
+        if (isErrorLiteral({
+            source: in.source,
+            index: node.first
+        })) {
+            const lit = errorLiteral({
+                state: in.state,
+                source: in.source,
+                index: node.first
+            })
+
+            if (lit.state.diagnostic.message.isNotEmpty) {
+                return {
+                    ...in,
+                    state: lit.state
+                }
+            }
+
+            const thrown = throwExpr({
+                state: lit.state,
+                operand: lit.value,
+                type_id: in.expected ?? scalar_void,
+                span: node.span
+            })
+
+            return {
+                ...in,
+                state: thrown.state,
+                value: thrown.value,
+                phase: Phase.Complete
+            }
+        }
+
+        return {
+            ...in,
+            node: node.first,
+            expected: null,
+            frames.actions: in.frames.actions.push(Action.No).value,
+            frames.conditionals: in.frames.conditionals.push({
+                node: node_id,
+                expected: in.expected,
+                condition: 0,
+                yes: 0,
+                mark: {
+                    nonnull: 0,
+                    captures: 0
+                }
+            }).value
         }
     }
 

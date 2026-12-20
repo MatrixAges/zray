@@ -4,8 +4,10 @@ import {
     ascii_lower_n,
     ascii_lower_r,
     ascii_lower_t,
+    ascii_lower_x,
     ascii_space
 } from "core/ascii/const"
+import { ascii_digit_first } from "core/const"
 
 import {
     kind_string,
@@ -16,6 +18,7 @@ import {
 import emit from "./emit"
 import fail from "./fail"
 import { Mode } from "./model"
+import { isDigit } from "./number"
 
 import type { AdvanceInput, LexerState } from "./model"
 
@@ -25,6 +28,30 @@ export type Output = LexerState
 
 export default function (in: Input): Output {
     if (in.state.mode == Mode.StringEscape) {
+        if (in.byte == ascii_lower_x) {
+            return {
+                ...in.state,
+                mode: Mode.StringHex1
+            }
+        }
+
+        if (in.byte == ascii_digit_first) {
+            if (in.has_next && isDigit(in.next)) {
+                return fail({
+                    code: lexical_code,
+                    start: in.state.offset - 1,
+                    end: in.state.offset + 1,
+                    message: unsupported_string_escape,
+                    state: in.state
+                })
+            }
+
+            return {
+                ...in.state,
+                mode: Mode.String
+            }
+        }
+
         const is_quote_or_slash =
             in.byte == ascii_double_quote || in.byte == ascii_backslash
 
@@ -48,6 +75,31 @@ export default function (in: Input): Output {
         return {
             ...in.state,
             mode: Mode.String
+        }
+    }
+
+    if (in.state.mode == Mode.StringHex1 || in.state.mode == Mode.StringHex2) {
+        const is_digit = in.byte >= '0' && in.byte <= '9'
+        const is_upper = in.byte >= 'A' && in.byte <= 'F'
+        const is_lower = in.byte >= 'a' && in.byte <= 'f'
+        const hex_alpha = is_upper || is_lower
+        const is_hex = is_digit || hex_alpha
+
+        if (!is_hex) {
+            const back: u64 = in.state.mode == Mode.StringHex1 ? 2 : 3
+
+            return fail({
+                code: lexical_code,
+                start: in.state.offset - back,
+                end: in.state.offset + 1,
+                message: unsupported_string_escape,
+                state: in.state
+            })
+        }
+
+        return {
+            ...in.state,
+            mode: in.state.mode == Mode.StringHex1 ? Mode.StringHex2 : Mode.String
         }
     }
 

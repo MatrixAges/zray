@@ -1,10 +1,14 @@
 import append from "core/expression_table/append/conditional"
+import { scalar_void } from "core/type_table/const"
 
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 import { assume } from "@/zx/ir/canonical/refinement"
 import { mark, restore } from "@/zx/ir/canonical/refinement/facts"
 
+import { isDiverging, retypeDiverging } from "../divergence"
 import { conditional as hint } from "../hints"
 import { Phase, Action } from "./model"
+import { throwExpr } from "./scopes/divergence"
 
 import type { Work } from "./model"
 import type { Frame as Pipeline } from "./pipeline/state/model"
@@ -21,6 +25,22 @@ export default function (in: Input): Output {
     const position = work.frames.conditionals.length - 1
     const frame = work.frames.conditionals[position]
     const node = work.source.tree.nodes[frame.node]
+
+    if (node.kind == ExprKind.Throw) {
+        const thrown = throwExpr({
+            state: work.state,
+            operand: work.value,
+            type_id: frame.expected ?? scalar_void,
+            span: node.span
+        })
+
+        return {
+            ...work,
+            state: thrown.state,
+            value: thrown.value,
+            frames.conditionals: work.frames.conditionals.pop().value
+        }
+    }
 
     if (in.action == Action.Condition) {
         const pipeline: Pipeline? = match {
@@ -81,14 +101,19 @@ export default function (in: Input): Output {
             truth: false
         })
 
-        const yes_type = work.state.local.expressions
-            .types[work.value]
+        const yes_diverges = isDiverging({
+            expressions: work.state.local.expressions,
+            id: work.value
+        })
+
+        const yes_type = work.state.local.expressions.types[work.value]
+        const no_expected: u32? = yes_diverges ? frame.expected : yes_type
 
         return {
             ...work,
             state.local.refinement: refinement,
             node: node.third,
-            expected: yes_type,
+            expected: no_expected,
             phase: Phase.Evaluate,
             frames.actions: work.frames.actions.push(Action.No).value,
             frames.conditionals: work.frames.conditionals.with(position, {
@@ -98,10 +123,43 @@ export default function (in: Input): Output {
         }
     }
 
-    const result_type = work.state.local.expressions.types[frame.yes]
+    const yes_diverges = isDiverging({
+        expressions: work.state.local.expressions,
+        id: frame.yes
+    })
+
+    const no_diverges = isDiverging({
+        expressions: work.state.local.expressions,
+        id: work.value
+    })
+
+    const result_type: u32 = match {
+        yes_diverges && !no_diverges =>
+            work.state.local.expressions.types[work.value],
+        yes_diverges && no_diverges => frame.expected ?? scalar_void,
+        _ => work.state.local.expressions.types[frame.yes]
+    }
+
+    const patched_yes = match {
+        yes_diverges => retypeDiverging({
+            expressions: work.state.local.expressions,
+            id: frame.yes,
+            type_id: result_type
+        }),
+        _ => work.state.local.expressions
+    }
+
+    const patched = match {
+        no_diverges => retypeDiverging({
+            expressions: patched_yes,
+            id: work.value,
+            type_id: result_type
+        }),
+        _ => patched_yes
+    }
 
     const result = append({
-        table: work.state.local.expressions,
+        table: patched,
         metadata: {
             type_id: result_type,
             span_start: node.span.start,

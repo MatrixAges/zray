@@ -132,10 +132,9 @@ export default function (in: Input): Output {
             }
 
         case ExpressionKind.Unary:
-            if (
-                decodeUnaryOperator(expressions.rhs[node]) ==
-                    UnaryOperator.ArrayWithCapacity
-            ) {
+            const unary_op = decodeUnaryOperator(expressions.rhs[node])
+
+            if (unary_op == UnaryOperator.ArrayWithCapacity) {
                 return {
                     ...current,
                     empty: true,
@@ -143,9 +142,15 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (
-                decodeUnaryOperator(expressions.rhs[node]) == UnaryOperator.Copy
-            ) {
+            if (unary_op == UnaryOperator.Throw) {
+                return {
+                    ...base,
+                    empty: true,
+                    value: Knowledge.All
+                }
+            }
+
+            if (unary_op == UnaryOperator.Copy) {
                 return {
                     ...current,
                     value: Knowledge.Unique

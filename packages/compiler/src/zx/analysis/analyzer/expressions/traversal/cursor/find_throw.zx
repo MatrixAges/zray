@@ -1,0 +1,46 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+
+export type Input = {
+    expressions: Expressions,
+    first: u64
+}
+
+export type Output = Diagnostic?
+
+export default function (in: Input): Output {
+    const exprs = in.expressions
+    const no_throw: u64? = null
+
+    const found = loop({
+        pos: in.first,
+        found: no_throw
+    }, {
+        while: st => st.found.isNull && st.pos < exprs.kinds.length,
+        next: st => {
+            if (
+                exprs.kinds[st.pos] == ExpressionKind.Unary &&
+                    decodeUnaryOperator(exprs.rhs[st.pos]) == UnaryOperator.Throw
+            ) {
+                st.found = st.pos
+            }
+
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+
+    if (found.isNull) {
+        return null
+    }
+
+    return {
+        code: "unsupported",
+        message: "throw is not supported inside cursor blocks",
+        start: exprs.spans[found * 2],
+        end: exprs.spans[found * 2 + 1]
+    }
+}

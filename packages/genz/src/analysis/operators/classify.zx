@@ -31,6 +31,7 @@ export default function (in: Input): Output {
     const optional = target == Kind.Optional
     const scalar = target == Kind.Scalar
     const string = scalar && first == scalar_string
+    const byte_list = target == Kind.List && first == scalar_u8
     const left_none = in.expressions.kinds[left] == ExpressionKind.None
     const right_none = in.expressions.kinds[right] == ExpressionKind.None
     const nulls = left_none || right_none
@@ -41,7 +42,8 @@ export default function (in: Input): Output {
         - and nulls
     )
 
-    const comparison = equality && (optional || string)
+    const special_equality = optional || string || byte_list
+    const comparison = equality && special_equality
     const floating = scalar && (first == scalar_f32 || first == scalar_f64)
     const signed = scalar && (first == scalar_i32 || first == scalar_i64)
     const remainder = in.operator == BinaryOperator.Remainder

@@ -39,19 +39,15 @@ export default function (in: Input): Output {
             const sid: u64 = blocks.extra_data[b.head + b.pos]
             const stmt = blocks.statements[sid]
 
-            const has_tail =
-                stmt.kind == StatementKind.Result ||
-                stmt.kind == StatementKind.Yield ||
-                stmt.kind == StatementKind.YieldAll
+            const has_tail = match stmt.kind {
+                StatementKind.Result => true,
+                StatementKind.Throw => true,
+                StatementKind.Yield => true,
+                StatementKind.YieldAll => true,
+                _ => false
+            }
 
-            if (stmt.kind == StatementKind.Throw) {
-                b.probe.diagnostic = {
-                    code: "unsupported",
-                    message: "throw is not supported inside loop/walk/cursor blocks",
-                    start: stmt.span.start,
-                    end: stmt.span.end
-                }
-            } else if (stmt.kind == StatementKind.Constant) {
+            if (stmt.kind == StatementKind.Constant) {
                 b.probe = scanConst({
                     probe: b.probe,
                     source: in.source,

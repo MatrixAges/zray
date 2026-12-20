@@ -33,7 +33,9 @@ export type Unary = {
     writer: AstWriter,
     operator: UnaryOperator,
     operand: u32,
+    operand_type: u32,
     type_id: u32,
+    inner_type: u32,
     type_expr: u32,
     array?: ArrayLayout,
     wrap_bytes: bool,
@@ -98,6 +100,8 @@ export default function (in: Input): Output {
     }
 
     const operator = decodeUnaryOperator(expressions.rhs[id])
+    const operand = expressions.lhs[id]
+    const operand_type = expressions.types[operand]
 
     const wrap_bytes = match operator {
         UnaryOperator.StringBytes => selectListType({
@@ -107,7 +111,7 @@ export default function (in: Input): Output {
             type_kinds: types.kinds
         }),
         UnaryOperator.BytesToString => selectListType({
-            type_id: expressions.types[expressions.lhs[id]],
+            type_id: operand_type,
             state_active: in.state_active,
             represented: in.represented,
             type_kinds: types.kinds
@@ -121,11 +125,13 @@ export default function (in: Input): Output {
             writer,
             array,
             operator,
-            operand: expressions.lhs[id],
+            operand,
+            operand_type,
             type_id,
+            inner_type: types.first[type_id],
             type_expr: in.type_expr,
             wrap_bytes,
-            vector: types.kinds[expressions.types[expressions.lhs[id]]] == kind_vector,
+            vector: types.kinds[operand_type] == kind_vector,
             lanes: types.second[type_id],
             child: match {
                 operator == UnaryOperator.VecSplat => types.first[types.first[type_id]],

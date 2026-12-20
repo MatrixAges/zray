@@ -342,18 +342,18 @@ export default function (in: Input): Output {
 }
 
 function tryFastDecimal(source: u8[], pos: u64): u64 {
-    const len = source.length
-
     const p = loop(pos + 1, {
-        while: k => k < len && (source[k] -% 48) <= 9,
+        while: k => k < source.length && (source[k] -% 48) <= 9,
         next: k => {
             k += 1
         }
     })
 
-    const nc: u8 = p < len ? source[p] : 0
-    const hex = p == pos + 1 && source[pos] == '0' && (nc | 32) == 'x'
-    const dot_e = nc == '.' || nc == '_' || (nc | 32) == 'e'
+    const nc: u8 = p < source.length ? source[p] : 0
+    const ncl = nc | 32
+    const is_radix = ncl == 'x' || ncl == 'b' || ncl == 'o'
+    const prefixed = p == pos + 1 && source[pos] == '0' && is_radix
+    const dot_e = nc == '.' || nc == '_' || ncl == 'e'
 
-    return hex || dot_e ? 0 : p
+    return prefixed || dot_e ? 0 : p
 }

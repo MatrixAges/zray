@@ -1,13 +1,13 @@
-import append from "core/expression_table/append/conditional"
-
-import { advance, enter } from "@/zx/analysis/analyzer/statements/scopes"
+import { enter } from "@/zx/analysis/analyzer/statements/scopes"
 import { assume } from "@/zx/ir/canonical/refinement"
 import { mark, restore } from "@/zx/ir/canonical/refinement/facts"
 
+import { isDiverging } from "../../divergence"
 import { Phase, Action } from "../model"
-import joinState from "./join_state"
+import branchFinish from "./branch_finish"
 import pairState from "./pair_state"
 
+import type { Frame } from "@/zx/analysis/analyzer/statements/scopes"
 import type { Work } from "../model"
 
 export type Input = {
@@ -22,6 +22,8 @@ export default function (in: Input): Output {
     const position = work.frames.branches.length - 1
     const frame = work.frames.branches[position]
     const statement = work.source.blocks.statements[frame.statement]
+    const parent_pos = work.scopes.frames.length - 1
+    const parent_frame = work.scopes.frames[parent_pos]
 
     if (in.action == Action.StateCondition) {
         const before = mark(work.state.local.refinement.facts)
@@ -38,6 +40,12 @@ export default function (in: Input): Output {
             refinement: refinement
         }
 
+        const yes_expected: u32? = match {
+            parent_frame.value_block && statement.third.isNotZero =>
+                parent_frame.expected,
+            _ => null
+        }
+
         const scopes = enter({
             scopes: work.scopes,
             active_mark: local.active.length,
@@ -45,8 +53,8 @@ export default function (in: Input): Output {
             tree: work.source.blocks,
             block: statement.second,
             state_symbol: frame.state_symbol,
-            value_block: false,
-            expected: null
+            value_block: parent_frame.value_block,
+            expected: yes_expected
         })
 
         const branches = work.frames.branches.with(position, {
@@ -65,17 +73,138 @@ export default function (in: Input): Output {
         }
     }
 
-    const facts = restore({
-        facts: work.state.local.refinement.facts,
-        mark: frame.mark
-    })
-
-    const restored = {
-        ...work.state.local.refinement,
-        facts: facts
-    }
-
     if (in.action == Action.StateYes) {
+        const yes_diverges = isDiverging({
+            expressions: work.state.local.expressions,
+            id: work.value
+        })
+
+        if (statement.third.isZero) {
+            if (parent_frame.value_block && !yes_diverges) {
+                return {
+                    ...work,
+                    state.diagnostic: {
+                        code: "unsupported",
+                        message:
+                            "if without else in a callback block must end with throw",
+                        start: statement.span.start,
+                        end: statement.span.end
+                    }
+                }
+            }
+
+            const has_rest =
+                yes_diverges && parent_frame.next < parent_frame.statements.length
+
+            if (parent_frame.value_block && !has_rest) {
+                const block_span =
+                    work.source.blocks.blocks[parent_frame.source_block].span
+
+                return {
+                    ...work,
+                    state.diagnostic: {
+                        code: "return_path",
+                        message: "callback blocks require a final return value",
+                        start: block_span.start,
+                        end: block_span.end
+                    }
+                }
+            }
+
+            const facts = restore({
+                facts: work.state.local.refinement.facts,
+                mark: frame.mark
+            })
+
+            const restored = {
+                ...work.state.local.refinement,
+                facts: facts
+            }
+
+            const refinement = assume({
+                state: restored,
+                expressions: work.state.local.expressions,
+                condition: frame.condition,
+                truth: false
+            })
+
+            const state = {
+                ...work.state,
+                local.refinement: refinement
+            }
+
+            const branches = work.frames.branches.with(position, {
+                ...frame,
+                yes: work.value
+            })
+
+            const frames = {
+                ...work.frames,
+                branches: branches,
+                actions: work.frames.actions.push(Action.StateNo).value
+            }
+
+            if (has_rest) {
+                const rest = parent_frame.statements.slice(
+                    parent_frame.next,
+                    parent_frame.statements.length
+                )
+
+                const rest_frame: Frame = {
+                    source_block: parent_frame.source_block,
+                    state_symbol: parent_frame.state_symbol,
+                    gen_symbol: parent_frame.gen_symbol,
+                    value_block: parent_frame.value_block,
+                    expected: parent_frame.expected,
+                    result: null,
+                    statements: rest,
+                    next: 0,
+                    binding_mark: work.scopes.bindings.values.length,
+                    active_mark: parent_frame.active_mark,
+                    facts_mark: mark(state.local.refinement.facts)
+                }
+
+                const next_frames = work.scopes.frames
+                    .with(parent_pos, {
+                        ...parent_frame,
+                        next: parent_frame.statements.length
+                    })
+                    .push(rest_frame).value
+
+                return {
+                    ...work,
+                    state,
+                    scopes.frames: next_frames,
+                    phase: Phase.ScopeNext,
+                    frames
+                }
+            }
+
+            const fallback = pairState({
+                state,
+                frame: parent_frame,
+                span: statement.span
+            })
+
+            return {
+                ...work,
+                state: fallback.state,
+                value: fallback.value,
+                phase: Phase.Complete,
+                frames
+            }
+        }
+
+        const facts = restore({
+            facts: work.state.local.refinement.facts,
+            mark: frame.mark
+        })
+
+        const restored = {
+            ...work.state.local.refinement,
+            facts: facts
+        }
+
         const refinement = assume({
             state: restored,
             expressions: work.state.local.expressions,
@@ -99,22 +228,10 @@ export default function (in: Input): Output {
             actions: work.frames.actions.push(Action.StateNo).value
         }
 
-        if (statement.third.isZero) {
-            const parent_frame = work.scopes.frames[work.scopes.frames.length - 1]
-
-            const fallback = pairState({
-                state,
-                frame: parent_frame,
-                span: statement.span
-            })
-
-            return {
-                ...work,
-                state: fallback.state,
-                value: fallback.value,
-                phase: Phase.Complete,
-                frames
-            }
+        const no_expected: u32? = match {
+            !parent_frame.value_block => null,
+            yes_diverges => parent_frame.expected,
+            _ => state.local.expressions.types[work.value]
         }
 
         const scopes = enter({
@@ -124,8 +241,8 @@ export default function (in: Input): Output {
             tree: work.source.blocks,
             block: statement.third - 1,
             state_symbol: frame.state_symbol,
-            value_block: false,
-            expected: null
+            value_block: parent_frame.value_block,
+            expected: no_expected
         })
 
         return {
@@ -137,35 +254,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const value = append({
-        table: work.state.local.expressions,
-        metadata: {
-            type_id: work.state.local.expressions.types[frame.yes],
-            span_start: statement.span.start,
-            span_end: statement.span.end
-        },
-        condition: frame.condition,
-        yes: frame.yes,
-        no: work.value
+    const facts = restore({
+        facts: work.state.local.refinement.facts,
+        mark: frame.mark
     })
 
-    const result = joinState({
-        scopes: work.scopes,
-        local: {
-            ...work.state.local,
-            expressions: value.table,
-            refinement: restored
-        },
-        value: value.id,
-        span: statement.span
-    })
-
-    return {
+    return branchFinish({
         ...work,
-        state.local: result.local,
-        state.diagnostic: result.diagnostic,
-        scopes: result.scopes,
-        phase: Phase.ScopeNext,
-        frames.branches: work.frames.branches.pop().value
-    }
+        state.local.refinement.facts: facts
+    })
 }

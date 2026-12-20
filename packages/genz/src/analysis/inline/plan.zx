@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import { kind_error_set } from "core/type_table/const"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -8,6 +9,7 @@ import simple from "../control/simple"
 import { primitive } from "../types"
 import orderFunctions from "./order"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 import type { Functions } from "../model"
 
@@ -71,9 +73,14 @@ export default function (in: Input): Output {
                 current.types.first[input].isZero
 
             const table = functions.expressions[index]
-            const has_error = eligible && functions.control[index].results.some(
-                result => result.isNotNull &&
-                    current.types.kinds[table.types[result]] == kind_error_set
+
+            const has_throw = eligible && hasThrowExpr(table)
+
+            const has_error = has_throw || (
+                eligible && functions.control[index].results.some(
+                    result => result.isNotNull &&
+                        current.types.kinds[table.types[result]] == kind_error_set
+                )
             )
 
             const candidate = (
@@ -187,6 +194,26 @@ export default function (in: Input): Output {
             current.step += 1
         },
         return: state => state.pick("costs", "available")
+    })
+}
+
+function hasThrowExpr(table: Expressions): bool {
+    return loop({
+        pos: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.pos < table.kinds.length,
+        next: s => {
+            if (
+                table.kinds[s.pos] == ExpressionKind.Unary &&
+                    decodeUnaryOperator(table.rhs[s.pos]) == UnaryOperator.Throw
+            ) {
+                s.found = true
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
     })
 }
 

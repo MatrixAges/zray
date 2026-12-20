@@ -34,7 +34,19 @@ export default function (in: Input): Output {
 
             return in.value
 
-        default: return advance(in.value)
+        case 4: return advance(in.value)
+
+        case 5: return loopGuard(in.value)
+
+        case 6: return loopTryNarrow(in.value)
+
+        case 7: return walkGuard(in.value)
+
+        case 8: return tryLoopAndWalk(in.value)
+
+        case 9: return exprThrow(in.value)
+
+        default: return capacityGuard(in.value)
     }
 }
 
@@ -60,4 +72,164 @@ function advance(limit: u64): u64 {
     }
 
     return result
+}
+
+function loopGuard(limit: u64): u64 {
+    return loop(0, {
+        while: current => current < limit,
+        next: current => {
+            if (current == 3) {
+                throw error.InvalidInput
+            }
+
+            current += 1
+        }
+    })
+}
+
+function loopTryNarrow(limit: u64): u64 {
+    return loop({
+        i: 1,
+        steps: 0
+    }, {
+        while: state => state.steps < limit,
+        next: state => {
+            const [err, next_val] = try helper(state.i)
+
+            if (err.isNotNull) {
+                throw err
+            }
+
+            state.i = next_val
+            state.steps += 1
+        },
+        return: state => state.i
+    })
+}
+
+function walkGuard(start: u64): u64 {
+    const out = walk({
+        state: 0,
+        node: start,
+        context: 0,
+        local: 0
+    }, {
+        step: frame => {
+            if (frame.node.isZero) {
+                throw error.Empty
+            }
+
+            if (frame.node > 4) {
+                throw error.TooLarge
+            }
+
+            if (frame.node == 1) {
+                return {
+                    state: frame.state + 1,
+                    local: frame.local,
+                    next: Walk.Done(frame.node)
+                }
+            } else {
+                return match {
+                    frame.values.isEmpty => {
+                        state: frame.state + 1,
+                        local: 1,
+                        next: Walk.Visit({
+                            node: frame.node - 1,
+                            context: frame.context
+                        })
+                    },
+                    _ => {
+                        state: frame.state,
+                        local: frame.local,
+                        next: Walk.Done(frame.node + frame.values[0])
+                    }
+                }
+            }
+        }
+    })
+
+    return out.value
+}
+
+function tryLoopAndWalk(value: u64): u64 {
+    const [loop_err, loop_val] = try loop(value, {
+        while: current => current < 4,
+        next: current => {
+            if (current.isZero) {
+                throw error.Empty
+            }
+
+            current += 1
+        }
+    })
+
+    if (loop_err.isNotNull) {
+        return 100
+    }
+
+    const [walk_err, walk_val] = try walk({
+        state: 0,
+        node: value,
+        context: 0,
+        local: 0
+    }, {
+        step: frame => {
+            if (frame.node > 4) {
+                throw error.TooLarge
+            }
+
+            return {
+                state: frame.state,
+                local: frame.local,
+                next: Walk.Done(frame.node)
+            }
+        }
+    })
+
+    if (walk_err.isNotNull) {
+        if (walk_err == error.TooLarge) {
+            return 200
+        }
+
+        throw walk_err
+    }
+
+    return loop_val + walk_val.value
+}
+
+function exprThrow(value: u64): u64 {
+    const from_match = match value {
+        0 => throw error.Empty,
+        1 => throw error.InvalidInput,
+        _ => value
+    }
+
+    const from_left = from_match == 2 ? throw error.InvalidInput : from_match
+    const from_right = from_left != 3 ? from_left : throw error.TooLarge
+    const maybe: u64? = from_right == 4 ? null : from_right
+
+    return maybe ?? throw error.Missing
+}
+
+function capacityGuard(limit: u64): u64 {
+    const init_buf: u8[] = Array.withCapacity(limit)
+
+    const built = loop({
+        i: 0,
+        buf: init_buf
+    }, {
+        while: state => state.i < limit,
+        next: state => {
+            if (state.i == 3) {
+                throw error.InvalidInput
+            }
+
+            state.buf = state.buf.appendAssumeCapacity(1)
+            state.i += 1
+        },
+        return: state => state.buf
+    })
+
+    return built.length
 }

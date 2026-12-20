@@ -26,6 +26,7 @@ import {
     bit_table_full,
     bit_walk_depth_exceeded
 } from "../const"
+import mergeNames from "../functions/merge_names"
 import mayAllocateAggregate from "./may_allocate_aggregate"
 import taskErrors from "./task_errors"
 
@@ -99,27 +100,17 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Index) {
         const bounds = in.proven_bounds
-
-        const proven =
-            bounds.isNotNull &&
-            in.index < bounds.length &&
-            bounds[in.index]
+        const proven = bounds.isNotNull && in.index < bounds.length && bounds[in.index]
 
         return {
-            bits: match {
-                proven => in.bits,
-                _ => integers.orBits(in.bits, bit_index_out_of_bounds)
-            },
+            bits: proven ? in.bits : integers.orBits(in.bits, bit_index_out_of_bounds),
             names: in.names
         }
     }
 
     if (kind == ExpressionKind.ListUpdate) {
         return {
-            bits: integers.orBits(
-                in.bits,
-                bit_out_of_memory + bit_index_out_of_bounds
-            ),
+            bits: integers.orBits(in.bits, bit_out_of_memory + bit_index_out_of_bounds),
             names: in.names
         }
     }
@@ -154,25 +145,17 @@ export default function (in: Input): Output {
         }
 
         if (infallible) {
-            return {
-                bits: in.bits,
-                names: in.names
-            }
+            return { bits: in.bits, names: in.names }
         }
 
         if (operation == CollectionKind.Slice && expressions.rhs[in.index] == 2) {
             const bounds = in.proven_bounds
 
             const proven =
-                bounds.isNotNull &&
-                in.index < bounds.length &&
-                bounds[in.index]
+                bounds.isNotNull && in.index < bounds.length && bounds[in.index]
 
             if (expressions.types[in.index] != type_id_string && proven) {
-                return {
-                    bits: in.bits,
-                    names: in.names
-                }
+                return { bits: in.bits, names: in.names }
             }
 
             const slice_mask = match {
@@ -181,10 +164,7 @@ export default function (in: Input): Output {
                 _ => bit_index_out_of_bounds
             }
 
-            return {
-                bits: integers.orBits(in.bits, slice_mask),
-                names: in.names
-            }
+            return { bits: integers.orBits(in.bits, slice_mask), names: in.names }
         }
 
         const overflows = match operation {
@@ -217,10 +197,7 @@ export default function (in: Input): Output {
         const count = expressions.rhs[in.index]
 
         if (count.isZero) {
-            return {
-                bits: in.bits,
-                names: in.names
-            }
+            return { bits: in.bits, names: in.names }
         }
 
         const list = row({
@@ -281,16 +258,10 @@ export default function (in: Input): Output {
         const type_id = expressions.types[in.index]
 
         if (is_iteration) {
-            const target = row({
-                tables: in.tables,
-                id: type_id
-            })
+            const target = row({ tables: in.tables, id: type_id })
 
             if (target.kind != Kind.Object && target.kind != Kind.Tuple) {
-                return {
-                    bits: in.bits,
-                    names: in.names
-                }
+                return { bits: in.bits, names: in.names }
             }
         }
 
@@ -301,10 +272,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            bits: match {
-                allocates => integers.orBits(in.bits, bit_out_of_memory),
-                _ => in.bits
-            },
+            bits: allocates ? integers.orBits(in.bits, bit_out_of_memory) : in.bits,
             names: in.names
         }
     }
@@ -317,11 +285,32 @@ export default function (in: Input): Output {
             operation == TransformKind.Filter || operation == TransformKind.Sort
 
         return {
-            bits: match {
-                allocates => integers.orBits(in.bits, bit_out_of_memory),
-                _ => in.bits
-            },
+            bits: allocates ? integers.orBits(in.bits, bit_out_of_memory) : in.bits,
             names: in.names
+        }
+    }
+
+    if (
+        kind == ExpressionKind.Unary &&
+            decodeUnaryOperator(expressions.rhs[in.index]) == UnaryOperator.Throw
+    ) {
+        const thrown = row({
+            tables: in.tables,
+            id: expressions.types[first]
+        })
+
+        if (thrown.kind == Kind.ErrorSet) {
+            const table = thrown.delta ? in.tables.delta : in.tables.base
+            const start: u64 = thrown.first
+            const count: u64 = thrown.second
+
+            return {
+                bits: in.bits,
+                names: mergeNames({
+                    names: in.names,
+                    added: table.names.slice(start, start + count)
+                })
+            }
         }
     }
 

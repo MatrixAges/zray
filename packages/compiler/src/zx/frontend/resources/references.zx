@@ -60,25 +60,25 @@ export default function (in: Input): Output {
                     const start = value.start + 1
                     const length = value.end - start - 1
                     const literal = memory.borrowU8Range(source, start, length)
-                    const decoded = decodedBytes({
-                        source: literal,
-                        template: false
-                    })
-                    const path = decoded ??
-                        strings.copy(
-                            encoding.decodeUtf8(
-                                literal
-                            )
-                        ).bytes
+                    const path = decodePath(literal)
 
-                    current.references = current.references.push({
-                        span: {
-                            start: span.start,
-                            end: tokens[index + 3].span.end
-                        },
-                        path
-                    }).value
-                    current.index += 3
+                    if (path.isNull) {
+                        current.diagnostic = {
+                            code: "lexical",
+                            start: value.start,
+                            end: value.end,
+                            message: "string literal must be valid UTF-8"
+                        }
+                    } else {
+                        current.references = current.references.push({
+                            span: {
+                                start: span.start,
+                                end: tokens[index + 3].span.end
+                            },
+                            path
+                        }).value
+                        current.index += 3
+                    }
                 }
             }
         },
@@ -87,4 +87,29 @@ export default function (in: Input): Output {
             diagnostic: current.diagnostic
         }
     })
+}
+
+function decodePath(literal: u8[]): u8[]? {
+    const decoded = decodedBytes({
+        source: literal,
+        template: false
+    })
+
+    if (decoded.isNull) {
+        const [err, text] = try encoding.decodeUtf8(literal)
+
+        if (err.isNotNull) {
+            return null
+        }
+
+        return strings.copy(text).bytes
+    }
+
+    const [err, text] = try encoding.decodeUtf8(decoded)
+
+    if (err.isNotNull) {
+        return null
+    }
+
+    return text.bytes
 }

@@ -5,6 +5,7 @@ import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
 import { rangeCondition } from "@/zx/analysis/analyzer/statements/selection"
 
 import delegate from "./delegate"
+import findThrow from "./find_throw"
 import finish from "./finish"
 import { Mode, Op } from "./model"
 import resumePoint from "./resume_point"
@@ -25,6 +26,20 @@ export default function (in: Input): Output {
             points,
             arms,
             running: false
+        }
+    }
+
+    const bad_throw = findThrow(
+        { expressions: work.state.local.expressions, first: in.first }
+    )
+
+    if (bad_throw.isNotNull) {
+        return {
+            sig,
+            points,
+            arms,
+            running: false,
+            work: { ...work, state.diagnostic: bad_throw }
         }
     }
 

@@ -1,0 +1,283 @@
+import append from "core/expression_table/append/conditional"
+import appendUnary from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { scalar_bool, scalar_void } from "core/type_table/const"
+
+import { assume } from "@/zx/ir/canonical/refinement"
+import { mark } from "@/zx/ir/canonical/refinement/facts"
+
+import coerce from "../../coerce"
+import { isDiverging, retypeDiverging } from "../../divergence"
+import { Phase, Action } from "../model"
+import joinState from "./join_state"
+
+import type { Frame } from "@/zx/analysis/analyzer/statements/scopes"
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in
+
+    const position = work.frames.branches.length - 1
+    const frame = work.frames.branches[position]
+    const statement = work.source.blocks.statements[frame.statement]
+    const parent_pos = work.scopes.frames.length - 1
+    const parent_frame = work.scopes.frames[parent_pos]
+
+    const yes_diverges = isDiverging({
+        expressions: work.state.local.expressions,
+        id: frame.yes
+    })
+
+    const no_diverges = isDiverging({
+        expressions: work.state.local.expressions,
+        id: work.value
+    })
+
+    const defer_rest =
+        !parent_frame.value_block &&
+        parent_frame.next < parent_frame.statements.length &&
+        yes_diverges != no_diverges
+
+    if (defer_rest) {
+        const rest = parent_frame.statements.slice(
+            parent_frame.next,
+            parent_frame.statements.length
+        )
+
+        if (yes_diverges) {
+            const next_ref = assume({
+                state: work.state.local.refinement,
+                expressions: work.state.local.expressions,
+                condition: frame.condition,
+                truth: false
+            })
+
+            const rest_frame: Frame = {
+                source_block: parent_frame.source_block,
+                state_symbol: parent_frame.state_symbol,
+                gen_symbol: parent_frame.gen_symbol,
+                value_block: false,
+                expected: null,
+                result: null,
+                statements: rest,
+                next: 0,
+                binding_mark: work.scopes.bindings.values.length,
+                active_mark: parent_frame.active_mark,
+                facts_mark: mark(next_ref.facts)
+            }
+
+            const pushed_scopes = {
+                ...work.scopes,
+                frames: work.scopes.frames
+                    .with(parent_pos, {
+                        ...parent_frame,
+                        next: parent_frame.statements.length
+                    })
+                    .push(rest_frame).value
+            }
+
+            const joined = joinState({
+                scopes: pushed_scopes,
+                local: {
+                    ...work.state.local,
+                    refinement: next_ref
+                },
+                value: work.value,
+                span: statement.span
+            })
+
+            return {
+                ...work,
+                state.local: joined.local,
+                state.diagnostic: joined.diagnostic,
+                scopes: joined.scopes,
+                phase: Phase.ScopeNext,
+                frames.actions: work.frames.actions.push(Action.StateNo).value
+            }
+        }
+
+        const neg = appendUnary({
+            table: work.state.local.expressions,
+            metadata: {
+                type_id: scalar_bool,
+                span_start: statement.span.start,
+                span_end: statement.span.end
+            },
+            operator: UnaryOperator.Not,
+            operand: frame.condition
+        })
+
+        const next_ref = assume({
+            state: work.state.local.refinement,
+            expressions: neg.table,
+            condition: frame.condition,
+            truth: true
+        })
+
+        const rest_frame: Frame = {
+            source_block: parent_frame.source_block,
+            state_symbol: parent_frame.state_symbol,
+            gen_symbol: parent_frame.gen_symbol,
+            value_block: false,
+            expected: null,
+            result: null,
+            statements: rest,
+            next: 0,
+            binding_mark: work.scopes.bindings.values.length,
+            active_mark: parent_frame.active_mark,
+            facts_mark: mark(next_ref.facts)
+        }
+
+        const pushed_scopes = {
+            ...work.scopes,
+            frames: work.scopes.frames
+                .with(parent_pos, {
+                    ...parent_frame,
+                    next: parent_frame.statements.length
+                })
+                .push(rest_frame).value
+        }
+
+        const joined = joinState({
+            scopes: pushed_scopes,
+            local: {
+                ...work.state.local,
+                expressions: neg.table,
+                refinement: next_ref
+            },
+            value: frame.yes,
+            span: statement.span
+        })
+
+        return {
+            ...work,
+            state.local: joined.local,
+            state.diagnostic: joined.diagnostic,
+            scopes: joined.scopes,
+            phase: Phase.ScopeNext,
+            frames.branches: work.frames.branches.with(position, {
+                ...frame,
+                condition: neg.id,
+                yes: work.value
+            }),
+            frames.actions: work.frames.actions.push(Action.StateNo).value
+        }
+    }
+
+    const yes_type = work.state.local.expressions.types[frame.yes]
+    const no_type = work.state.local.expressions.types[work.value]
+
+    const result_type: u32 = match {
+        yes_diverges && !no_diverges => no_type,
+        yes_diverges && no_diverges =>
+            parent_frame.value_block ? (parent_frame.expected ?? scalar_void) : yes_type,
+        _ => yes_type
+    }
+
+    const need_coerce = (
+        - parent_frame.value_block
+        - and !yes_diverges
+        - and !no_diverges
+        - and no_type != result_type
+    )
+
+    const coerced = match {
+        need_coerce => coerce({
+            state: work.state,
+            value: work.value,
+            expected: result_type,
+            span: statement.span
+        }),
+        _ => {
+            state: work.state,
+            value: work.value
+        }
+    }
+
+    if (coerced.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...work,
+            state: coerced.state,
+            frames.branches: work.frames.branches.pop().value
+        }
+    }
+
+    const patched_yes = match {
+        yes_diverges => retypeDiverging({
+            expressions: coerced.state.local.expressions,
+            id: frame.yes,
+            type_id: result_type
+        }),
+        _ => coerced.state.local.expressions
+    }
+
+    const patched = match {
+        no_diverges => retypeDiverging({
+            expressions: patched_yes,
+            id: coerced.value,
+            type_id: result_type
+        }),
+        _ => patched_yes
+    }
+
+    const value = append({
+        table: patched,
+        metadata: {
+            type_id: result_type,
+            span_start: statement.span.start,
+            span_end: statement.span.end
+        },
+        condition: frame.condition,
+        yes: frame.yes,
+        no: coerced.value
+    })
+
+    const at_end = parent_frame.next == parent_frame.statements.length
+    const any_diverges = yes_diverges || no_diverges
+    const both_diverge = yes_diverges && no_diverges
+    const end_diverges = any_diverges && at_end
+
+    const sets_result = parent_frame.value_block || both_diverge || end_diverges
+
+    if (sets_result) {
+        return {
+            ...work,
+            state: {
+                ...coerced.state,
+                local.expressions: value.table
+            },
+            scopes.frames: work.scopes.frames.with(parent_pos, {
+                ...parent_frame,
+                result: value.id
+            }),
+            phase: Phase.ScopeNext,
+            frames.branches: work.frames.branches.pop().value
+        }
+    }
+
+    const result = joinState({
+        scopes: work.scopes,
+        local: {
+            ...coerced.state.local,
+            expressions: value.table
+        },
+        value: value.id,
+        span: statement.span
+    })
+
+    return {
+        ...work,
+        state: {
+            ...coerced.state,
+            local: result.local,
+            diagnostic: result.diagnostic
+        },
+        scopes: result.scopes,
+        phase: Phase.ScopeNext,
+        frames.branches: work.frames.branches.pop().value
+    }
+}

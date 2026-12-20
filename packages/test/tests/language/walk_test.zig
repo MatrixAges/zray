@@ -1910,3 +1910,203 @@ test "walk: multi-module dual-walk project compiles and runs accurately" {
 
     try runGeneratedRunner(allocator, code, runner);
 }
+
+test "walk: step guard throw, expression throw, propagation, and try recovery" {
+    const allocator = std.testing.allocator;
+
+    const direct_source =
+        \\export type TreeNode = {
+        \\    weight: u64,
+        \\    children: u64[]
+        \\}
+        \\
+        \\export type Input = {
+        \\    nodes: TreeNode[],
+        \\    root: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = walk({
+        \\        state: 0,
+        \\        node: in.root,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const n = in.nodes[frame.node]
+        \\
+        \\            if (n.weight.isZero) {
+        \\                throw error.ZeroWeight
+        \\            }
+        \\
+        \\            return match {
+        \\                n.weight > 100 => throw error.WeightTooLarge,
+        \\                frame.local < n.children.length => {
+        \\                    state: frame.state,
+        \\                    local: frame.local + 1,
+        \\                    next: Walk.Visit({
+        \\                        node: n.children[frame.local],
+        \\                        context: frame.context + 1
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(sumWeights(n.weight, frame.values))
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return out.value
+        \\}
+        \\
+        \\function sumWeights(base: u64, values: u64[]): u64 {
+        \\    return loop({
+        \\        i: 0,
+        \\        acc: base
+        \\    }, {
+        \\        while: cur => cur.i < values.length,
+        \\        next: cur => {
+        \\            cur.acc += values[cur.i]
+        \\            cur.i += 1
+        \\        },
+        \\        return: cur => cur.acc
+        \\    })
+        \\}
+    ;
+
+    const try_source =
+        \\export type TreeNode = {
+        \\    weight: u64,
+        \\    children: u64[]
+        \\}
+        \\
+        \\export type Input = {
+        \\    nodes: TreeNode[],
+        \\    root: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    ok: bool,
+        \\    value: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [err, res] = try walk({
+        \\        state: 0,
+        \\        node: in.root,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const n = in.nodes[frame.node]
+        \\
+        \\            if (n.weight.isZero) {
+        \\                throw error.ZeroWeight
+        \\            }
+        \\
+        \\            return match {
+        \\                frame.local < n.children.length => {
+        \\                    state: frame.state,
+        \\                    local: frame.local + 1,
+        \\                    next: Walk.Visit({
+        \\                        node: n.children[frame.local],
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(n.weight)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    if (err.isNotNull) {
+        \\        return {
+        \\            ok: false,
+        \\            value: 0
+        \\        }
+        \\    }
+        \\
+        \\    return {
+        \\        ok: true,
+        \\        value: res.value
+        \\    }
+        \\}
+    ;
+
+    const direct_code = try compileSingle(allocator, direct_source);
+
+    defer allocator.free(direct_code);
+
+    const try_code = try compileSingle(allocator, try_source);
+
+    defer allocator.free(try_code);
+
+    const direct_runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "walk step throw runtime propagation" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const children = [_]u64{ 1, 2 };
+        \\    const empty = [_]u64{};
+        \\    const ok_nodes = [_]std.meta.Elem(@FieldType(gen.Input, "nodes")){
+        \\        .{ .weight = 10, .children = &children },
+        \\        .{ .weight = 3, .children = &empty },
+        \\        .{ .weight = 7, .children = &empty },
+        \\    };
+        \\    try std.testing.expectEqual(@as(u64, 20), try gen.executeIn(arena.allocator(), .{ .nodes = &ok_nodes, .root = 0 }));
+        \\
+        \\    const zero_nodes = [_]std.meta.Elem(@FieldType(gen.Input, "nodes")){
+        \\        .{ .weight = 10, .children = &children },
+        \\        .{ .weight = 3, .children = &empty },
+        \\        .{ .weight = 0, .children = &empty },
+        \\    };
+        \\    try std.testing.expectError(error.ZeroWeight, gen.executeIn(arena.allocator(), .{ .nodes = &zero_nodes, .root = 0 }));
+        \\
+        \\    const big_nodes = [_]std.meta.Elem(@FieldType(gen.Input, "nodes")){
+        \\        .{ .weight = 10, .children = &children },
+        \\        .{ .weight = 101, .children = &empty },
+        \\        .{ .weight = 7, .children = &empty },
+        \\    };
+        \\    try std.testing.expectError(error.WeightTooLarge, gen.executeIn(arena.allocator(), .{ .nodes = &big_nodes, .root = 0 }));
+        \\}
+    ;
+
+    const try_runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "walk step throw try recovery" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const children = [_]u64{1};
+        \\    const empty = [_]u64{};
+        \\    const ok_nodes = [_]std.meta.Elem(@FieldType(gen.Input, "nodes")){
+        \\        .{ .weight = 5, .children = &children },
+        \\        .{ .weight = 9, .children = &empty },
+        \\    };
+        \\    const ok = try gen.executeIn(arena.allocator(), .{ .nodes = &ok_nodes, .root = 0 });
+        \\    try std.testing.expect(ok.ok);
+        \\    try std.testing.expectEqual(@as(u64, 5), ok.value);
+        \\
+        \\    const bad_nodes = [_]std.meta.Elem(@FieldType(gen.Input, "nodes")){
+        \\        .{ .weight = 5, .children = &children },
+        \\        .{ .weight = 0, .children = &empty },
+        \\    };
+        \\    const caught = try gen.executeIn(arena.allocator(), .{ .nodes = &bad_nodes, .root = 0 });
+        \\    try std.testing.expect(!caught.ok);
+        \\    try std.testing.expectEqual(@as(u64, 0), caught.value);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, direct_code, direct_runner);
+    try runGeneratedRunner(allocator, try_code, try_runner);
+}

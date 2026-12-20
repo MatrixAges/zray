@@ -6,8 +6,10 @@ import type { Input as DecodeInput } from "./decoded_bytes"
 
 export type Input = DecodeInput
 
-export type Output = string
+export type Output = string?
 
 export default function (in: Input): Output {
-    return encoding.decodeUtf8(decodedBytes(in) ?? in.source)
+    const [err, text] = try encoding.decodeUtf8(decodedBytes(in) ?? in.source)
+
+    return err.isNotNull ? null : text
 }

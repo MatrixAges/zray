@@ -1341,3 +1341,252 @@ test "bounds check elimination for LessConst scaled index on export const table"
 
     try std.testing.expect(std.mem.indexOf(u8, unsafe_code, "IndexOutOfBounds") != null);
 }
+
+test "binary and octal literals: widths, signs, floats, const arrays, methods, and RX props" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export const bin_table: u8[] = [0b0000_0001, 0B1010_0101, 0b1111_1111]
+        \\
+        \\export const oct_table: u16[] = [0o0, 0o755, 0O177777]
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = {
+        \\    b_zero: u64,
+        \\    b_byte: u8,
+        \\    b_upper: u8,
+        \\    b_max_u64: u64,
+        \\    b_min_i32: i32,
+        \\    b_min_i64: i64,
+        \\    b_long_zero: u64,
+        \\    o_zero: u64,
+        \\    o_mode: u16,
+        \\    o_upper: u16,
+        \\    o_max_u64: u64,
+        \\    o_min_i32: i32,
+        \\    o_min_i64: i64,
+        \\    f32_bin: f32,
+        \\    f32_oct_neg: f32,
+        \\    f64_bin: f64,
+        \\    f64_oct: f64,
+        \\    b_zero_prop: bool,
+        \\    o_zero_prop: bool,
+        \\    tbl_sum: u32
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const f32_bin: f32 = 0b1_0000_0000_0000_0000_0000_0000
+        \\    const f32_oct_neg: f32 = -0o755
+        \\    const f64_bin: f64 = 0b10_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000
+        \\    const f64_oct: f64 = 0o400000000000000000
+        \\
+        \\    return {
+        \\        b_zero: 0b0,
+        \\        b_byte: 0b1010_0101,
+        \\        b_upper: 0B1111_0000,
+        \\        b_max_u64: 0b1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111,
+        \\        b_min_i32: -0b1000_0000_0000_0000_0000_0000_0000_0000,
+        \\        b_min_i64: -0b1000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000,
+        \\        b_long_zero: 0b0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0001,
+        \\        o_zero: 0o0,
+        \\        o_mode: 0o755,
+        \\        o_upper: 0O06_44,
+        \\        o_max_u64: 0o177777_777777_777777_7777,
+        \\        o_min_i32: -0o20000000000,
+        \\        o_min_i64: -0o1000000000000000000000,
+        \\        f32_bin,
+        \\        f32_oct_neg,
+        \\        f64_bin,
+        \\        f64_oct,
+        \\        b_zero_prop: 0b0.isZero,
+        \\        o_zero_prop: 0o755.isZero,
+        \\        tbl_sum: bin_table[1] + oct_table[1]
+        \\    }
+        \\}
+    ;
+
+    const code = try compileSingle(allocator, source);
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "binary and octal literals runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), {});
+        \\    try std.testing.expectEqual(@as(u64, 0), out.b_zero);
+        \\    try std.testing.expectEqual(@as(u8, 0b1010_0101), out.b_byte);
+        \\    try std.testing.expectEqual(@as(u8, 0b1111_0000), out.b_upper);
+        \\    try std.testing.expectEqual(@as(u64, std.math.maxInt(u64)), out.b_max_u64);
+        \\    try std.testing.expectEqual(@as(i32, std.math.minInt(i32)), out.b_min_i32);
+        \\    try std.testing.expectEqual(@as(i64, std.math.minInt(i64)), out.b_min_i64);
+        \\    try std.testing.expectEqual(@as(u64, 1), out.b_long_zero);
+        \\    try std.testing.expectEqual(@as(u64, 0), out.o_zero);
+        \\    try std.testing.expectEqual(@as(u16, 0o755), out.o_mode);
+        \\    try std.testing.expectEqual(@as(u16, 0o644), out.o_upper);
+        \\    try std.testing.expectEqual(@as(u64, std.math.maxInt(u64)), out.o_max_u64);
+        \\    try std.testing.expectEqual(@as(i32, std.math.minInt(i32)), out.o_min_i32);
+        \\    try std.testing.expectEqual(@as(i64, std.math.minInt(i64)), out.o_min_i64);
+        \\    try std.testing.expectEqual(@as(f32, 16777216.0), out.f32_bin);
+        \\    try std.testing.expectEqual(@as(f32, -493.0), out.f32_oct_neg);
+        \\    try std.testing.expectEqual(@as(f64, 9007199254740992.0), out.f64_bin);
+        \\    try std.testing.expectEqual(@as(f64, 9007199254740992.0), out.f64_oct);
+        \\    try std.testing.expect(out.b_zero_prop);
+        \\    try std.testing.expect(!out.o_zero_prop);
+        \\    try std.testing.expectEqual(@as(u32, 0b1010_0101 + 0o755), out.tbl_sum);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+
+    const check_zx =
+        \\export type Input = { mask: u8, mode: u16 }
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.mask + in.mode
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u32} out={u32} />
+        \\
+        \\    <Call fn="check" in={{ mask: 0b1010_0101, mode: 0o755 }} />
+        \\
+        \\    <Return value={$ctx.check + $in} />
+        \\</Module>
+    ;
+
+    const rx_code = try compileRx(allocator, main_rx, &.{
+        .{ .path = "check.zx", .source = check_zx },
+    });
+
+    defer allocator.free(rx_code);
+
+    const rx_runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "rx binary and octal literal props runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    try std.testing.expectEqual(@as(u32, 0b1010_0101 + 0o755 + 7), try gen.executeIn(arena.allocator(), 7));
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, rx_code, rx_runner);
+}
+
+test "string and char null/hex escapes: runtime values and InvalidUtf8 diagnostics" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export type Input = void
+        \\
+        \\export type Output = {
+        \\    s_nul: string,
+        \\    s_x00: string,
+        \\    s_mix: string,
+        \\    s_utf8: string,
+        \\    s_tpl: string,
+        \\    as_bytes: u8[],
+        \\    ch_nul: u8
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const as_bytes: u8[] = "\x00\x41\0"
+        \\
+        \\    return {
+        \\        s_nul: "\0",
+        \\        s_x00: "\x00",
+        \\        s_mix: "\x41\0\x7f",
+        \\        s_utf8: "\xc3\xa9",
+        \\        s_tpl: `a${"\0"}b${"\x41"}`,
+        \\        as_bytes,
+        \\        ch_nul: '\0'
+        \\    }
+        \\}
+    ;
+
+    const code = try compileSingle(allocator, source);
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "string null and hex escape runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), {});
+        \\    try std.testing.expectEqualSlices(u8, &.{ 0 }, out.s_nul);
+        \\    try std.testing.expectEqualSlices(u8, &.{ 0 }, out.s_x00);
+        \\    try std.testing.expectEqualSlices(u8, &.{ 0x41, 0, 0x7f }, out.s_mix);
+        \\    try std.testing.expectEqualStrings("é", out.s_utf8);
+        \\    try std.testing.expectEqualSlices(u8, &.{ 'a', 0, 'b', 'A' }, out.s_tpl);
+        \\    try std.testing.expectEqualSlices(u8, &.{ 0, 'A', 0 }, out.as_bytes);
+        \\    try std.testing.expectEqual(@as(u8, 0), out.ch_nul);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+
+    // Invalid UTF-8 string escapes must produce clean lexical diagnostics across all callers
+    for ([_][]const u8{ "\"\\x80\"", "\"\\xff\"", "\"\\xc0\\xaf\"", "\"\\xed\\xa0\\x80\"" }) |lit| {
+        const expr_src = try std.fmt.allocPrint(allocator, "export type Input = void\n\nexport type Output = string\n\nexport default function (in: Input): Output {{ return {s} }}\n", .{lit});
+
+        defer allocator.free(expr_src);
+
+        try expectCompileError(allocator, expr_src, "lexical", "valid UTF-8");
+    }
+
+    try expectCompileError(
+        allocator,
+        "export type Input = { a: u64 }\n\nexport type Output = { a: u64 }\n\nexport default function (in: Input): Output { return in.pick(\"\\x80\") }\n",
+        "lexical",
+        "valid UTF-8",
+    );
+
+    try expectCompileError(
+        allocator,
+        "export type Base = { a: u64 }\n\nexport type Bad = Base.Pick(\"\\x80\")\n\nexport type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return 0 }\n",
+        "lexical",
+        "valid UTF-8",
+    );
+
+    // Reject C-octal and malformed hex string escapes
+    for ([_][]const u8{ "\"\\08\"", "\"\\052\"", "\"\\x\"", "\"\\x4\"", "\"\\xG0\"", "\"\\x4G\"", "\"\\X41\"" }) |lit| {
+        const bad_esc = try std.fmt.allocPrint(allocator, "export type Input = void\n\nexport type Output = string\n\nexport default function (in: Input): Output {{ return {s} }}\n", .{lit});
+
+        defer allocator.free(bad_esc);
+
+        try expectCompileError(allocator, bad_esc, "lexical", "unsupported string escape");
+    }
+
+    // Reject malformed / overflowing / inexact binary and octal literals
+    for ([_][]const u8{ "0b", "0B", "0b2", "0b.5" }) |tok| {
+        const src = try std.fmt.allocPrint(allocator, "export type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output {{ return {s} }}\n", .{tok});
+
+        defer allocator.free(src);
+
+        try expectCompileError(allocator, src, "lexical", "binary");
+    }
+
+    for ([_][]const u8{ "0o", "0O", "0o8", "0o.5" }) |tok| {
+        const src = try std.fmt.allocPrint(allocator, "export type Input = void\n\nexport type Output = u64\n\nexport default function (in: Input): Output {{ return {s} }}\n", .{tok});
+
+        defer allocator.free(src);
+
+        try expectCompileError(allocator, src, "lexical", "octal");
+    }
+
+    try expectCompileError(allocator, "export type Input = void\n\nexport type Output = f32\n\nexport default function (in: Input): Output { return 0b1_0000_0000_0000_0000_0000_0001 }\n", "type_mismatch", "exactly");
+    try expectCompileError(allocator, "export type Input = void\n\nexport type Output = f64\n\nexport default function (in: Input): Output { return 0o400000000000000001 }\n", "type_mismatch", "exactly");
+}

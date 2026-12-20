@@ -1,3 +1,4 @@
+import { scalar_u8 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -36,6 +37,9 @@ export default function (in: Input): Output {
                         id: current.id
                     })
 
+                const byte_list =
+                    value.kind == Kind.List && value.first == scalar_u8
+
                 current.comparable =
                     (
                         - value.kind == Kind.Scalar
@@ -43,6 +47,7 @@ export default function (in: Input): Output {
                         - or enum_ok
                         - or value.kind == Kind.Vector
                         - or value.kind == Kind.ErrorSet
+                        - or byte_list
                     )
                 current.done = true
             }

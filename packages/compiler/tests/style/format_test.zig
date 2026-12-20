@@ -303,6 +303,23 @@ test "style: formatter preserves hexadecimal prefixes, digit casing, and separat
     try expectFormatted(source, "hex.zx", source);
 }
 
+test "style: formatter preserves binary/octal literals and string/char null and hex escapes" {
+    const source =
+        "export const bits: u8 = 0b1010_0101\n\n" ++
+        "export const upper_bits: u8 = 0B1111_0000\n\n" ++
+        "export const mode: u16 = 0o755\n\n" ++
+        "export const upper_mode: u16 = 0O06_44\n\n" ++
+        "export const nul: u8 = '\\0'\n\n" ++
+        "export const msg: string = \"\\0\\x00\\x41\\xc3\\xa9\"\n\n" ++
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return in + bits + upper_bits + mode + upper_mode + nul + msg.bytes.length\n" ++
+        "}\n";
+
+    try expectFormatted(source, "radix_escapes.zx", source);
+}
+
 test "style: CT-2 formats pure numeric arrays into compact aligned multi-column rows within 90 cols" {
     const simd_vertical =
         "export type Input = u64\n\n" ++

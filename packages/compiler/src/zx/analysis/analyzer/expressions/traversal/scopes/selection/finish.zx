@@ -1,5 +1,7 @@
 import append from "core/expression_table/append/match"
 
+import { isDiverging } from "@/zx/analysis/analyzer/expressions/divergence"
+
 import { Phase } from "../../model"
 import joinState from "../join_state"
 import pairState from "../pair_state"
@@ -52,6 +54,27 @@ export default function (in: Input): Output {
         conditions: frame.conditions,
         results: frame.results
     })
+
+    if (isDiverging({
+        expressions: result.table,
+        id: result.id
+    })) {
+        const parent_pos = in.scopes.frames.length - 1
+
+        return {
+            ...in,
+            state: {
+                ...value.state,
+                local.expressions: result.table
+            },
+            scopes.frames: in.scopes.frames.with(parent_pos, {
+                ...parent_frame,
+                result: result.id
+            }),
+            phase: Phase.ScopeNext,
+            frames.switches: in.frames.switches.pop().value
+        }
+    }
 
     const advanced = joinState({
         scopes: in.scopes,

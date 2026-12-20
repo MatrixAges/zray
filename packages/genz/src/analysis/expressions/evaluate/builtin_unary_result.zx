@@ -1,11 +1,15 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { UnaryOperator } from "core/expression_table/kinds"
+import { scalar_i32, scalar_i64 } from "core/type_table/const"
 import { requireAllocation } from "memory"
 
 import { address, builtin, call, importPath, initialize, primitive } from "@/ast/context"
 import { origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsBuiltinName, ExpressionsPrimitive } from "@/printer/model"
 
+import floatTryInt from "./float_try_int"
+
+import type { Node, State } from "@/ast/context"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & {
@@ -15,14 +19,62 @@ export type Input = Unary.Omit("operand") & {
 export type Output = u32
 
 export default function (in: Input): Output {
+    if (in.operator == UnaryOperator.FloatTryInt) {
+        return floatTryInt(in)
+    }
+
     const { writer } = in
 
     const origin = astOrigin(writer)
+
+    if (in.operator == UnaryOperator.IntTrunc) {
+        const start = initialize(origin)
+        const is_signed = in.operand_type == scalar_i32 || in.operand_type == scalar_i64
+
+        const src_id: Node = match {
+            is_signed => buildSignedUnsignedCast(start, in.operand_type, in.value),
+            _ => {
+                state: start,
+                id: in.value
+            }
+        }
+
+        const trunc = builtin({
+            state: src_id.state,
+            name: ExpressionsBuiltinName.Truncate,
+            arguments: [src_id.id]
+        })
+
+        const cast = builtin({
+            state: trunc.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [
+                in.type_expr,
+                trunc.id
+            ]
+        })
+
+        requireAllocation(cast.state.valid)
+
+        const published = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: cast.state.expressions,
+                    forms: cast.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        return cast.id
+    }
 
     const missing_builtin: ExpressionsBuiltinName? = null
 
     const builtin_op: ExpressionsBuiltinName? = match in.operator {
         UnaryOperator.IntToF64 => ExpressionsBuiltinName.FloatFromInt,
+        UnaryOperator.IntToF32 => ExpressionsBuiltinName.FloatFromInt,
         UnaryOperator.Abs => ExpressionsBuiltinName.Abs,
         UnaryOperator.IntClz => ExpressionsBuiltinName.Clz,
         UnaryOperator.IntCtz => ExpressionsBuiltinName.Ctz,
@@ -128,6 +180,9 @@ export default function (in: Input): Output {
         UnaryOperator.IntTryU8 => ExpressionsPrimitive.U8,
         UnaryOperator.IntTryU16 => ExpressionsPrimitive.U16,
         UnaryOperator.IntTryU32 => ExpressionsPrimitive.U32,
+        UnaryOperator.IntTryU64 => ExpressionsPrimitive.U64,
+        UnaryOperator.IntTryI32 => ExpressionsPrimitive.I32,
+        UnaryOperator.IntTryI64 => ExpressionsPrimitive.I64,
         _ => missing_prim
     }
 
@@ -231,4 +286,33 @@ export default function (in: Input): Output {
     ])
 
     return invoked.id
+}
+
+function buildSignedUnsignedCast(
+    start: State,
+    operand_type: u32,
+    value: u32
+): Node {
+    const unsigned_prim =
+        operand_type == scalar_i32 ? ExpressionsPrimitive.U32 : ExpressionsPrimitive.U64
+
+    const unsigned_ty = primitive({
+        state: start,
+        value: unsigned_prim
+    })
+
+    const bits = builtin({
+        state: unsigned_ty.state,
+        name: ExpressionsBuiltinName.BitCast,
+        arguments: [value]
+    })
+
+    return builtin({
+        state: bits.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            unsigned_ty.id,
+            bits.id
+        ]
+    })
 }

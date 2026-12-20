@@ -1,0 +1,236 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { scalar_void } from "core/type_table/const"
+import { requireAllocation } from "memory"
+
+import { fresh } from "@/ast"
+import {
+    address,
+    binding,
+    block,
+    boolean,
+    builtin,
+    expressionStatement,
+    identifier,
+    initialize,
+    primitive,
+    result,
+    text,
+    undefined as undefinedValue,
+    unit,
+    variable
+} from "@/ast/context"
+import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
+import { branch, breakValue, header as statementHeader } from "@/ast/statements"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind,
+    ExpressionsPrimitive,
+    StatementsKind
+} from "@/printer/model"
+
+import { cold_hint } from "../../intrinsics/index"
+
+import type { AstWriter } from "ast_rows"
+import type { Node, State as Context } from "@/ast/context"
+
+export type Input = {
+    writer: AstWriter,
+    type_id: u32,
+    type_expr: u32,
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { writer } = in
+
+    const origin = astOrigin(writer)
+    const start = initialize(origin)
+
+    const label = fresh({
+        serial: start.serial,
+        prefix: "zx_throw_"
+    })
+
+    const cond_name = fresh({
+        serial: label.serial,
+        prefix: "zx_throw_cond_"
+    })
+
+    const ctx0: Context = {
+        ...start,
+        serial: cond_name.serial
+    }
+
+    const yes_start = origin.statement_base
+
+    const cold = text({
+        state: ctx0,
+        kind: ExpressionsKind.EnumLiteral,
+        value: cold_hint.bytes
+    })
+
+    const hint = builtin({
+        state: cold.state,
+        name: ExpressionsBuiltinName.BranchHint,
+        arguments: [cold.id]
+    })
+
+    const hinted = expressionStatement({
+        state: hint.state,
+        value: hint.id
+    })
+
+    const body = emitThrowBody(hinted, in.value)
+
+    const stmt_start = body.context.statements.tags.length
+
+    const bool_ty = primitive({
+        state: body.context,
+        value: ExpressionsPrimitive.Bool
+    })
+
+    const true_lit = boolean({
+        state: bool_ty.state,
+        value: true
+    })
+
+    const after_var = variable({
+        state: true_lit.state,
+        name: cond_name.name,
+        type_expr: bool_ty.id,
+        value: true_lit.id
+    })
+
+    const cond_ref = identifier({
+        state: after_var,
+        name: cond_name.name
+    })
+
+    const cond_addr = address({
+        state: cond_ref.state,
+        value: cond_ref.id
+    })
+
+    const discard_hdr = statementHeader({
+        ...cond_addr.state.statements.pick("tags", "offsets"),
+        base: origin.statement_base,
+        kind: StatementsKind.Discard,
+        offset: cond_addr.state.statements.discard.length
+    })
+
+    const after_discard: Context = {
+        ...cond_addr.state,
+        statements.tags: discard_hdr.tags,
+        statements.offsets: discard_hdr.offsets,
+        statements.discard:
+            cond_addr.state.statements.discard.push(cond_addr.id).value,
+        valid: cond_addr.state.valid && discard_hdr.valid
+    }
+
+    const guard_branch = branch({
+        table: after_discard.statements,
+        base: origin.statement_base,
+        condition: cond_ref.id,
+        yes_start,
+        yes_count: body.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const after_branch: Context = {
+        ...after_discard,
+        statements: guard_branch.table,
+        valid: after_discard.valid && guard_branch.valid
+    }
+
+    const fallback = emitFallback(after_branch, in.type_id, in.type_expr)
+
+    const wrapped = block({
+        state: fallback.state,
+        label: label.name,
+        first: stmt_start,
+        value: fallback.id
+    })
+
+    requireAllocation(wrapped.state.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: wrapped.state.expressions,
+                forms: wrapped.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: wrapped.state.statements,
+                variables: wrapped.state.variables,
+                ownership: AstPayloadOwnership.Owned
+            },
+            effects: effects([
+                wrapped.state.serial,
+                false
+            ])
+        }
+    ])
+
+    return wrapped.id
+}
+
+function emitThrowBody(hinted: Context, value: u32): {
+    context: Context,
+    count: u32
+} {
+    const capture = hinted.source.capture
+
+    if (capture.isNull) {
+        return {
+            context: result({
+                state: hinted,
+                value
+            }),
+            count: 2
+        }
+    }
+
+    const bound = binding({
+        state: hinted,
+        name: capture.name,
+        value
+    })
+
+    const exited = breakValue({
+        table: bound.statements,
+        base: bound.source.statement_base,
+        label: capture.label,
+        value: capture.failure
+    })
+
+    return {
+        context: {
+            ...bound,
+            statements: exited.table,
+            valid: bound.valid && exited.valid
+        },
+        count: 3
+    }
+}
+
+function emitFallback(state: Context, type_id: u32, type_expr: u32): Node {
+    if (type_id == scalar_void) {
+        return unit(state)
+    }
+
+    const undef = undefinedValue(state)
+
+    return builtin({
+        state: undef.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            type_expr,
+            undef.id
+        ]
+    })
+}

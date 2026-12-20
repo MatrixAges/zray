@@ -133,12 +133,16 @@ pub fn ScopeGuard(comptime Setup: type) type {
 
 pub const LoopParams = struct {
     previous: [2][]const u8 = undefined,
-    flags: [5]bool = @splat(false),
+    bound: bool = false,
+    saved_state: @FieldType(@FieldType(Lower, "state_symbols"), "state") = undefined,
+    saved_stack: @FieldType(@FieldType(Lower, "stack_symbols"), "state") = undefined,
     mutable: [2]bool = @splat(false),
     guard_name: ?[]const u8 = null,
     context: ?@import("../state_value/root.zig").Scope.Frame(.Iteration) = null,
     pub fn bind(self: *@This(), l: *Lower, c_id: u32, s_id: u32, b: anytype, deep: bool, iter: anytype) void {
-        self.flags = .{ true, b.remove_state_condition, b.remove_state_step, b.remove_stack_condition, b.remove_stack_step };
+        self.bound = true;
+        self.saved_state = l.state_symbols.current().*;
+        self.saved_stack = l.stack_symbols.current().*;
         self.previous = .{ b.previous_condition, b.previous_step };
 
         inline for (.{ c_id, s_id }, 0..) |id, i| {
@@ -165,13 +169,10 @@ pub const LoopParams = struct {
 
         self.restoreCtx();
 
-        if (!self.flags[0]) return;
+        if (!self.bound) return;
 
-        const rm = .{ .{ &l.state_symbols, c_id }, .{ &l.state_symbols, s_id }, .{ &l.stack_symbols, c_id }, .{ &l.stack_symbols, s_id } };
-
-        inline for (rm, 1..) |entry, i| if (self.flags[i]) {
-            _ = entry[0].remove(@fromBackingInt(entry[1]));
-        };
+        l.state_symbols.current().* = self.saved_state;
+        l.stack_symbols.current().* = self.saved_stack;
 
         l.names[s_id] = self.previous[1];
         l.names[c_id] = self.previous[0];

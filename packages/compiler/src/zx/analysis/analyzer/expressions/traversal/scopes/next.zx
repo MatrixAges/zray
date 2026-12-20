@@ -4,8 +4,10 @@ import { StatementKind } from "@/zx/frontend/parser/body"
 
 import { yieldEnter } from "../generator"
 import { Phase, Action } from "../model"
+import blockType from "./block_type"
 import complete from "./complete"
 import constantStmt from "./constant_stmt"
+import { errorLiteral, isErrorLiteral, throwExpr } from "./divergence"
 
 import type { Work } from "../model"
 
@@ -24,6 +26,18 @@ export default function (in: Input): Output {
     const id = frame.statements[frame.next]
     const statement = in.source.blocks.statements[id]
 
+    if (frame.result.isNotNull) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "return_path",
+                message: "unreachable statement after a terminating branch or return",
+                start: statement.span.start,
+                end: statement.span.end
+            }
+        }
+    }
+
     const scopes = {
         ...in.scopes,
         frames: in.scopes.frames.with(position, {
@@ -41,14 +55,77 @@ export default function (in: Input): Output {
     }
 
     if (statement.kind == StatementKind.Throw) {
+        if (
+            work.frames.drafts.isNotEmpty ||
+                work.state.local.draft_symbol.isNotNull
+        ) {
+            return {
+                ...work,
+                state.diagnostic: {
+                    code: "unsupported",
+                    message: "throw is not supported inside state draft blocks",
+                    start: statement.span.start,
+                    end: statement.span.end
+                }
+            }
+        }
+
+        const error_index = statement.first - 1
+
+        if (isErrorLiteral({
+            source: work.source,
+            index: error_index
+        })) {
+            const lit = errorLiteral({
+                state: work.state,
+                source: work.source,
+                index: error_index
+            })
+
+            if (lit.state.diagnostic.message.isNotEmpty) {
+                return {
+                    ...work,
+                    state: lit.state
+                }
+            }
+
+            const target = blockType({
+                state: lit.state,
+                frame,
+                span: statement.span
+            })
+
+            if (target.state.diagnostic.message.isNotEmpty) {
+                return {
+                    ...work,
+                    state: target.state
+                }
+            }
+
+            const thrown = throwExpr({
+                state: target.state,
+                operand: lit.value,
+                type_id: target.type_id,
+                span: statement.span
+            })
+
+            return {
+                ...work,
+                state: thrown.state,
+                scopes.frames: work.scopes.frames.with(position, {
+                    ...work.scopes.frames[position],
+                    result: thrown.value
+                }),
+                phase: Phase.ScopeNext
+            }
+        }
+
         return {
             ...work,
-            state.diagnostic: {
-                code: "unsupported",
-                message: "throw is not supported inside loop/walk/cursor blocks",
-                start: statement.span.start,
-                end: statement.span.end
-            }
+            node: error_index,
+            expected: null,
+            frames.statements: work.frames.statements.push(id).value,
+            frames.actions: work.frames.actions.push(Action.StateEvaluate).value
         }
     }
 
@@ -110,9 +187,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const local_statement = statement.kind == StatementKind.Constant ||
-        statement.kind == StatementKind.Destructure ||
-        statement.kind == StatementKind.Evaluate
+    const local_statement = match statement.kind {
+        StatementKind.Constant => true,
+        StatementKind.Destructure => true,
+        StatementKind.Evaluate => true,
+        StatementKind.Branch => true,
+        _ => false
+    }
 
     if (frame.value_block && !local_statement) {
         return {

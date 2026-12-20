@@ -85,15 +85,26 @@ export default function (in: Input): Output {
                     template: false
                 })
 
-                if (current.names.some(previous => previous == name)) {
+                if (name.isNull) {
                     current.diagnostic = {
-                        code: name_code,
-                        message: duplicate_field_message,
+                        code: "lexical",
+                        message: "string literal must be valid UTF-8",
                         start: value.span.start,
                         end: value.span.end
                     }
                 } else {
-                    current.names = current.names.push(name).value
+                    const resolved = name
+
+                    if (current.names.some(previous => previous == resolved)) {
+                        current.diagnostic = {
+                            code: name_code,
+                            message: duplicate_field_message,
+                            start: value.span.start,
+                            end: value.span.end
+                        }
+                    } else {
+                        current.names = current.names.push(resolved).value
+                    }
                 }
             }
 

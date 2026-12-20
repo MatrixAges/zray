@@ -4,10 +4,14 @@ import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { bind, evaluate } from "@/zx/analysis/analyzer/statements/scopes"
 import destructure from "@/zx/analysis/analyzer/statements/scopes/destructure/destructure"
+import { StatementKind } from "@/zx/frontend/parser/body"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import coerce from "../../coerce"
+import { isDiverging, retypeDiverging } from "../../divergence"
 import { Phase, Action } from "../model"
+import blockType from "./block_type"
+import { throwExpr } from "./divergence"
 
 import type { Source } from "../../request"
 import type { Work } from "../model"
@@ -30,7 +34,80 @@ export default function (in: Input): Output {
     }
 
     if (in.action == Action.StateEvaluate) {
-        const cur_frame = work.scopes.frames[work.scopes.frames.length - 1]
+        const frame_pos = work.scopes.frames.length - 1
+        const cur_frame = work.scopes.frames[frame_pos]
+
+        if (statement.kind == StatementKind.Throw) {
+            const target = blockType({
+                state: work.state,
+                frame: cur_frame,
+                span: statement.span
+            })
+
+            if (target.state.diagnostic.message.isNotEmpty) {
+                return {
+                    ...work,
+                    state: target.state
+                }
+            }
+
+            const thrown = throwExpr({
+                state: target.state,
+                operand: work.value,
+                type_id: target.type_id,
+                span: statement.span
+            })
+
+            if (thrown.state.diagnostic.message.isNotEmpty) {
+                return {
+                    ...work,
+                    state: thrown.state
+                }
+            }
+
+            return {
+                ...work,
+                state: thrown.state,
+                scopes.frames: work.scopes.frames.with(frame_pos, {
+                    ...cur_frame,
+                    result: thrown.value
+                })
+            }
+        }
+
+        if (isDiverging({
+            expressions: work.state.local.expressions,
+            id: work.value
+        })) {
+            const target = blockType({
+                state: work.state,
+                frame: cur_frame,
+                span: statement.span
+            })
+
+            if (target.state.diagnostic.message.isNotEmpty) {
+                return {
+                    ...work,
+                    state: target.state
+                }
+            }
+
+            return {
+                ...work,
+                state: {
+                    ...target.state,
+                    local.expressions: retypeDiverging({
+                        expressions: target.state.local.expressions,
+                        id: work.value,
+                        type_id: target.type_id
+                    })
+                },
+                scopes.frames: work.scopes.frames.with(frame_pos, {
+                    ...cur_frame,
+                    result: work.value
+                })
+            }
+        }
 
         const is_iter =
             work.state.local.expressions.kinds[work.value] ==

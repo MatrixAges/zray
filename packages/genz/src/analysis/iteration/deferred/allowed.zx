@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import type { Facts as Source } from "./model"
 
@@ -17,6 +18,11 @@ export default function (in: Input): Output {
         const return_input: u64 = in.source.expressions.types[target]
 
         return in.source.selected[return_input]
+    }
+
+    if (kind == ExpressionKind.Unary) {
+        return decodeUnaryOperator(in.source.expressions.rhs[in.id]) !=
+            UnaryOperator.Throw
     }
 
     return match kind {

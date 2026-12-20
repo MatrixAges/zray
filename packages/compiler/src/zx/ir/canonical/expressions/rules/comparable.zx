@@ -1,3 +1,4 @@
+import { scalar_u8 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -26,11 +27,15 @@ export default function (in: Input): Output {
 
     const target = kind(in.table.kinds[result.type_id])
 
+    const byte_list =
+        target == Kind.List && in.table.first[result.type_id] == scalar_u8
+
     return (
         - target == Kind.Scalar
         - and result.type_id.isNotZero
         - or target == Kind.Enumeration
         - or target == Kind.Vector
         - or target == Kind.ErrorSet
+        - or byte_list
     )
 }

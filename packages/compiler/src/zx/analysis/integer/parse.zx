@@ -1,4 +1,4 @@
-import { ascii_lower_x } from "core/ascii/const"
+import { ascii_lower_b, ascii_lower_o, ascii_lower_x } from "core/ascii/const"
 import { ascii_digit_first, ascii_underscore } from "core/const"
 
 import digit from "./digit"
@@ -8,14 +8,18 @@ export type Input = u8[]
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const is_hex = match {
-        in.length < 2 => false,
-        in[0] != ascii_digit_first => false,
-        _ => in[1] == ascii_lower_x || in[1] == 88
+    const prefix: u8 = in.length >= 2 && in[0] == ascii_digit_first ? in[1] | 32 : 0
+
+    if (prefix == ascii_lower_x) {
+        return parseRadix(in, 16, 1152921504606846975)
     }
 
-    if (is_hex) {
-        return parseHex(in)
+    if (prefix == ascii_lower_b) {
+        return parseRadix(in, 2, 9223372036854775807)
+    }
+
+    if (prefix == ascii_lower_o) {
+        return parseRadix(in, 8, 2305843009213693951)
     }
 
     const state = loop({
@@ -76,7 +80,7 @@ export default function (in: Input): Output {
     return state.valid && state.seen ? state.value : null
 }
 
-function parseHex(source: u8[]): u64? {
+function parseRadix(source: u8[], radix: u64, limit: u64): u64? {
     const state = loop({
         source,
         offset: 2,
@@ -89,12 +93,12 @@ function parseHex(source: u8[]): u64? {
             const byte = current.source[current.offset]
 
             if (byte != ascii_underscore) {
-                const decoded = hexDigit(byte)
+                const decoded = radixDigit(byte)
 
-                current.valid = decoded < 16 && current.value <= 1152921504606846975
+                current.valid = decoded < radix && current.value <= limit
 
                 if (current.valid) {
-                    current.value = current.value * 16 + decoded
+                    current.value = current.value * radix + decoded
                     current.seen = true
                 }
             }
@@ -106,7 +110,7 @@ function parseHex(source: u8[]): u64? {
     return state.valid && state.seen ? state.value : null
 }
 
-function hexDigit(byte: u8): u64 {
+function radixDigit(byte: u8): u64 {
     return match byte {
         '0'..'9' => byte - '0',
         'a'..'f' => byte - 'a' + 10,

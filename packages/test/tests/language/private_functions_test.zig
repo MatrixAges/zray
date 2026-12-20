@@ -800,13 +800,31 @@ test "file-private helpers: reject forbidden modifiers, signatures, cycles, unus
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    return bad()
+        \\    return bad(1)
         \\}
         \\
         \\function bad(): u64 {
         \\    return 1
         \\}
-    , "contract", "1 to 3 parameters");
+    , "type_mismatch", "takes no arguments");
+
+    try expectCompileError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return bad(noop())
+        \\}
+        \\
+        \\function noop(): void {
+        \\    return
+        \\}
+        \\
+        \\function bad(): u64 {
+        \\    return 1
+        \\}
+    , "type_mismatch", "takes no arguments");
 
     try expectCompileError(allocator,
         \\export type Input = u64
@@ -1025,4 +1043,120 @@ test "file-private helpers: reject forbidden modifiers, signatures, cycles, unus
         &.{.{ .path = "helper.zx", .source = helper_with_priv }},
         "",
     );
+}
+
+test "file-private helpers: zero-parameter pure functions execution, throwing, and rejections" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export type Pair = {
+        \\    tag: u64,
+        \\    ok: bool
+        \\}
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = {
+        \\    sum: u64,
+        \\    tag: u64,
+        \\    ok: bool,
+        \\    bytes_len: u64,
+        \\    caught: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    noop()
+        \\
+        \\    const pair = makePair()
+        \\    const bytes = defaultBytes()
+        \\
+        \\    const [err, _] = try alwaysFail()
+        \\
+        \\    return {
+        \\        sum: in + chainedBase(),
+        \\        tag: pair.tag,
+        \\        ok: pair.ok,
+        \\        bytes_len: bytes.length,
+        \\        caught: err.isNotNull
+        \\    }
+        \\}
+        \\
+        \\function baseSeed(): u64 {
+        \\    return 40
+        \\}
+        \\
+        \\function chainedBase(): u64 {
+        \\    return baseSeed() + 2
+        \\}
+        \\
+        \\function makePair(): Pair {
+        \\    return {
+        \\        tag: 7,
+        \\        ok: true
+        \\    }
+        \\}
+        \\
+        \\function defaultBytes(): u8[] {
+        \\    return [1, 2, 3]
+        \\}
+        \\
+        \\function noop(): void {
+        \\    return
+        \\}
+        \\
+        \\function alwaysFail(): u64 {
+        \\    throw error.ZeroParamBoom
+        \\}
+    ;
+
+    const code = try compileSingle(allocator, source);
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "zero-parameter private pure helpers" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), 5);
+        \\    try std.testing.expectEqual(@as(u64, 47), out.sum);
+        \\    try std.testing.expectEqual(@as(u64, 7), out.tag);
+        \\    try std.testing.expect(out.ok);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.bytes_len);
+        \\    try std.testing.expect(out.caught);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+    try expectCompileError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\}
+        \\
+        \\function unusedZero(): u64 {
+        \\    return 1
+        \\}
+    , "contract", "unused private function");
+
+    try expectCompileError(allocator,
+        \\import clock from "std:time"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return nowZero()
+        \\}
+        \\
+        \\function nowZero(): u64 {
+        \\    return clock.monotonicNs()
+        \\}
+    , "contract", "private pure functions cannot perform capability effects");
 }

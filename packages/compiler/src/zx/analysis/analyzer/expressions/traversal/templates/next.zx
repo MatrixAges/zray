@@ -25,6 +25,7 @@ export default function (in: Input): Output {
         span
     }, {
         while: current =>
+            current.state.diagnostic.message.isEmpty &&
             current.frame.index < current.frame.parts.length &&
             !current.source.tree.parts[current.frame.parts[current.frame.index]]
             .expression,
@@ -41,10 +42,22 @@ export default function (in: Input): Output {
             })
 
             current.state = value.state
-            current.frame.values = current.frame.values.push(value.value).value
-            current.frame.index += 1
+
+            if (current.state.diagnostic.message.isEmpty) {
+                current.frame.values = current.frame.values.push(value.value).value
+                current.frame.index += 1
+            }
         }
     })
+
+    if (text.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            state: text.state,
+            value: 0,
+            phase: Phase.Complete
+        }
+    }
 
     if (text.frame.index == text.frame.parts.length) {
         const result = append({

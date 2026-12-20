@@ -73,3 +73,89 @@ test "lexical negative: hexadecimal literals and overflow" {
     try h.analyzeCase("export type Input = void\nexport type Output = u8\nexport default function (in: Input): Output { return 0x100 }", .type_mismatch);
     try h.analyzeCase("export type Input = void\nexport type Output = f64\nexport default function (in: Input): Output { return 0x1_0000_0000_0000_0001 }", .type_mismatch);
 }
+
+test "lexical positive: binary, octal, and string/char null and hex escapes" {
+    try h.analyzeCase(
+        \\export type Input = void
+        \\export type Output = { a: u64, b: u8, c: u8, d: u64, e: u64, f: i32, g: i64, h: f32, i: f64, j: bool, k: bool, s1: string, s2: string, s3: string, ch: u8 }
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        a: 0b0,
+        \\        b: 0b1010_0101,
+        \\        c: 0B1111_1111,
+        \\        d: 0o755,
+        \\        e: 0O177777_777777_777777_7777,
+        \\        f: -0o20000000000,
+        \\        g: -0o1000000000000000000000,
+        \\        h: 0b1_0000_0000_0000_0000_0000_0000,
+        \\        i: 0o400000000000000000,
+        \\        j: 0b1010.isZero,
+        \\        k: 0o755.isZero,
+        \\        s1: "\0",
+        \\        s2: "\x00\x41\0\x7f",
+        \\        s3: "\xc3\xa9",
+        \\        ch: '\0'
+        \\    }
+        \\}
+    , null);
+}
+
+test "lexical negative: binary/octal literals, escapes, and invalid UTF-8 string escapes" {
+    for ([_][]const u8{
+        "0b",
+        "0B",
+        "0b2",
+        "0b.5",
+        "0b_1",
+        "0b_",
+        "0b0__0",
+        "0b0_",
+        "0_b1",
+        "0o",
+        "0O",
+        "0o8",
+        "0o.5",
+        "0o_1",
+        "0o_",
+        "0o0__0",
+        "0o0_",
+        "0_o1",
+    }) |tok| {
+        const src = try std.fmt.allocPrint(std.testing.allocator, "export type Input = void\nexport type Output = u64\nexport default function (in: Input): Output {{ return {s} }}\n", .{tok});
+
+        defer std.testing.allocator.free(src);
+
+        try h.parseInvalid(src, .lexical);
+    }
+
+    for ([_][]const u8{ "0b12", "0b1.5", "00b1", "10b1", "0o78", "0o7.5", "00o1", "10o1" }) |tok| {
+        const src = try std.fmt.allocPrint(std.testing.allocator, "export type Input = void\nexport type Output = u64\nexport default function (in: Input): Output {{ return {s} }}\n", .{tok});
+
+        defer std.testing.allocator.free(src);
+
+        try h.parseInvalid(src, .syntax);
+    }
+
+    try h.analyzeCase("export type Input = void\nexport type Output = u64\nexport default function (in: Input): Output { return 0b1_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000 }", .type_mismatch);
+    try h.analyzeCase("export type Input = void\nexport type Output = u64\nexport default function (in: Input): Output { return 0o2000000000000000000000 }", .type_mismatch);
+    try h.analyzeCase("export type Input = void\nexport type Output = u8\nexport default function (in: Input): Output { return 0b1_0000_0000 }", .type_mismatch);
+    try h.analyzeCase("export type Input = void\nexport type Output = u8\nexport default function (in: Input): Output { return 0o400 }", .type_mismatch);
+    try h.analyzeCase("export type Input = void\nexport type Output = f32\nexport default function (in: Input): Output { return 0b1_0000_0000_0000_0000_0000_0001 }", .type_mismatch);
+    try h.analyzeCase("export type Input = void\nexport type Output = f64\nexport default function (in: Input): Output { return 0o400000000000000001 }", .type_mismatch);
+
+    for ([_][]const u8{ "\"\\08\"", "\"\\052\"", "\"\\x\"", "\"\\x4\"", "\"\\xG0\"", "\"\\x4G\"", "\"\\X41\"" }) |lit| {
+        const src = try std.fmt.allocPrint(std.testing.allocator, "export type Input = void\nexport type Output = string\nexport default function (in: Input): Output {{ return {s} }}\n", .{lit});
+
+        defer std.testing.allocator.free(src);
+
+        try h.parseInvalid(src, .lexical);
+    }
+
+    for ([_][]const u8{ "\"\\x80\"", "\"\\xff\"", "\"\\xc0\\xaf\"", "\"\\xed\\xa0\\x80\"" }) |lit| {
+        const src = try std.fmt.allocPrint(std.testing.allocator, "export type Input = void\nexport type Output = string\nexport default function (in: Input): Output {{ return {s} }}\n", .{lit});
+
+        defer std.testing.allocator.free(src);
+
+        try h.analyzeCase(src, .lexical);
+    }
+}

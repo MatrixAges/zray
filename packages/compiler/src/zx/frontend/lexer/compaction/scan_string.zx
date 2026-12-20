@@ -5,8 +5,10 @@ import {
     ascii_lower_n,
     ascii_lower_r,
     ascii_lower_t,
+    ascii_lower_x,
     ascii_space
 } from "core/ascii/const"
+import { ascii_digit_first } from "core/const"
 
 import {
     unescaped_control,
@@ -107,7 +109,51 @@ export default function (in: Input): Output {
                             s.non_ascii = true
                         }
 
-                        if (isValidEscape(esc)) {
+                        if (esc == ascii_lower_x) {
+                            const h1 = esc_pos + 1
+                            const h2 = esc_pos + 2
+
+                            if (h1 >= len) {
+                                s.pos = len
+                                s.done = true
+                            } else if (!isHexByte(source[h1])) {
+                                if (source[h1] >= 128) {
+                                    s.non_ascii = true
+                                }
+
+                                s.done = true
+                                s.diag_start = esc_pos - 1
+                                s.diag_end = h1 + 1
+                                s.diag_message = unsupported_string_escape
+                            } else if (h2 >= len) {
+                                s.pos = len
+                                s.done = true
+                            } else if (!isHexByte(source[h2])) {
+                                if (source[h2] >= 128) {
+                                    s.non_ascii = true
+                                }
+
+                                s.done = true
+                                s.diag_start = esc_pos - 1
+                                s.diag_end = h2 + 1
+                                s.diag_message = unsupported_string_escape
+                            } else {
+                                s.pos = h2 + 1
+                            }
+                        } else if (esc == ascii_digit_first) {
+                            const after_zero = esc_pos + 1
+
+                            if (
+                                after_zero < len && (source[after_zero] -% 48) <= 9
+                            ) {
+                                s.done = true
+                                s.diag_start = esc_pos - 1
+                                s.diag_end = esc_pos + 1
+                                s.diag_message = unsupported_string_escape
+                            } else {
+                                s.pos = after_zero
+                            }
+                        } else if (isValidEscape(esc)) {
                             s.pos = esc_pos + 1
                         } else {
                             s.done = true
@@ -157,4 +203,8 @@ function isValidEscape(b: u8): bool {
         - or b == ascii_lower_r
         - or b == ascii_lower_t
     )
+}
+
+function isHexByte(b: u8): bool {
+    return (b -% 48) <= 9 || ((b | 32) -% 97) <= 5
 }

@@ -12,20 +12,14 @@ state: State = zx.columns.zeroInit(State, .{}),
 borrowed: ?*Self = null,
 allocator: ?std.mem.Allocator = null,
 pub const empty: Self = .{};
-pub const Checkpoint = u64;
+pub const Checkpoint = State;
 
 pub fn checkpoint(self: *Self) Checkpoint {
-    return self.current().count;
+    return self.current().*;
 }
 
 pub fn restore(self: *Self, before: Checkpoint) void {
-    const target = self.owner();
-
-    std.debug.assert(before <= target.state.count);
-
-    if (before == target.state.count) return;
-
-    _ = runInfallible(target, .MembersTrim, "members_trim", .{ .first = before });
+    self.owner().state = before;
 }
 
 pub fn inherit(self: *Self) Self {

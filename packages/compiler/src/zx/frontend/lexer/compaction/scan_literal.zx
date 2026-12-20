@@ -65,11 +65,11 @@ function fail(s: u64, e: u64, r: { m: string, na: bool }): Output {
     }
 }
 
-function isCommonEscape(b: u8): bool {
-    const q = b == '"' || b == '\\'
+function isCharEscape(b: u8): bool {
+    const q = b == '"' || b == '\\' || b == '\''
     const c = b == 'n' || b == 'r' || b == 't'
 
-    return q || c
+    return q || c || b == '0'
 }
 
 function scanNumber(source: u8[], start: u64): Output {
@@ -84,10 +84,11 @@ function scanNumber(source: u8[], start: u64): Output {
 
     const c: u8 = p < len ? source[p] : 0
     const lo = c | 32
-    const hex = p == start + 1 && source[start] == '0' && lo == 'x'
+    const is_radix = lo == 'x' || lo == 'b' || lo == 'o'
+    const prefixed = p == start + 1 && source[start] == '0' && is_radix
     const dot_e = c == '.' || c == '_' || lo == 'e'
 
-    if (!dot_e && !hex) {
+    if (!dot_e && !prefixed) {
         return okResult(p, false)
     }
 
@@ -171,7 +172,7 @@ function scanChar(source: u8[], start: u64): Output {
                     s.done = bad.isPositive || h2 >= len
                     s.pos = bad.isPositive ? bad : ok_end
                     s.diag_message = bad.isPositive ? unsupported_string_escape : ""
-                } else if (isCommonEscape(esc) || esc == '\'') {
+                } else if (isCharEscape(esc)) {
                     s.pos = ep + 1
                 } else {
                     s.done = true

@@ -1,0 +1,40 @@
+import { retypeDiverging } from "../../divergence"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    results: u32[],
+    fallback?: u32,
+    type_id: u32
+}
+
+export type Output = Expressions
+
+export default function (in: Input): Output {
+    const with_arms = loop({
+        table: in.expressions,
+        index: 0
+    }, {
+        while: state => state.index < in.results.length,
+        next: state => {
+            state.table = retypeDiverging({
+                expressions: state.table,
+                id: in.results[state.index],
+                type_id: in.type_id
+            })
+            state.index += 1
+        },
+        return: state => state.table
+    })
+
+    if (in.fallback.isNull) {
+        return with_arms
+    }
+
+    return retypeDiverging({
+        expressions: with_arms,
+        id: in.fallback,
+        type_id: in.type_id
+    })
+}

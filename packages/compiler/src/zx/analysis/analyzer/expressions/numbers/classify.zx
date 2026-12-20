@@ -1,4 +1,4 @@
-import { ascii_lower_x } from "core/ascii/const"
+import { ascii_lower_b, ascii_lower_o, ascii_lower_x } from "core/ascii/const"
 import { ascii_digit_first } from "core/const"
 
 export type Input = u8[]
@@ -9,24 +9,23 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const is_hex = match {
-        in.length < 2 => false,
-        in[0] != ascii_digit_first => false,
-        _ => in[1] == ascii_lower_x || in[1] == 88
-    }
+    const marker: u8 = in.length >= 2 && in[0] == ascii_digit_first ? in[1] | 32 : 0
+
+    const is_prefixed =
+        marker == ascii_lower_x || marker == ascii_lower_b || marker == ascii_lower_o
 
     const result = loop({
         source: in,
-        hex: is_hex,
+        prefixed: is_prefixed,
         floating: false,
         separators: false,
-        index: is_hex ? 2 : 0
+        index: is_prefixed ? 2 : 0
     }, {
         while: current => current.index < current.source.length,
         next: current => {
             const byte = current.source[current.index]
 
-            if (!current.hex) {
+            if (!current.prefixed) {
                 current.floating =
                     (
                         - current.floating

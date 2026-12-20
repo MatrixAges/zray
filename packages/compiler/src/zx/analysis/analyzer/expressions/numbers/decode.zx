@@ -1,3 +1,6 @@
+import { ascii_lower_b, ascii_lower_o } from "core/ascii/const"
+import { ascii_digit_first } from "core/const"
+
 import parseInteger from "@/zx/analysis/integer/parse"
 
 import classify from "./classify"
@@ -37,6 +40,30 @@ export default function (in: Input): Output {
 
     if (selected.floating) {
         const bytes = source.separators ? clean(in.source) : in.source
+        const precision: u64 = selected.single ? 24 : 53
+
+        if (!source.floating && isBinaryOrOctal(bytes)) {
+            const checked = exact({
+                bytes,
+                precision
+            })
+
+            if (checked.message.isNotEmpty) {
+                return {
+                    target: selected,
+                    integer: 0,
+                    floating: 0,
+                    message: checked.message
+                }
+            }
+
+            return {
+                target: selected,
+                integer: 0,
+                floating: in.negative ? -checked.value : checked.value,
+                message: ""
+            }
+        }
 
         const value = floating({
             bytes,
@@ -44,13 +71,11 @@ export default function (in: Input): Output {
             negative: in.negative
         })
 
-        const precision = selected.single ? 24 : 53
-
         const message = match {
             value.message.isEmpty && !source.floating => exact({
                 bytes,
-                precision: precision
-            }),
+                precision
+            }).message,
             _ => value.message
         }
 
@@ -93,4 +118,14 @@ export default function (in: Input): Output {
         floating: 0,
         message: invalid ? "integer literal does not fit its type" : ""
     }
+}
+
+function isBinaryOrOctal(bytes: u8[]): bool {
+    if (bytes.length < 2 || bytes[0] != ascii_digit_first) {
+        return false
+    }
+
+    const marker = bytes[1] | 32
+
+    return marker == ascii_lower_b || marker == ascii_lower_o
 }

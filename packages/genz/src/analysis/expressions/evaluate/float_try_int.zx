@@ -1,0 +1,268 @@
+import { AstPayloadOwnership } from "ast_rows"
+import {
+    scalar_f32,
+    scalar_i32,
+    scalar_i64,
+    scalar_u8,
+    scalar_u16,
+    scalar_u32
+} from "core/type_table/const"
+import { requireAllocation } from "memory"
+
+import { fresh } from "@/ast"
+import {
+    binary,
+    binding,
+    block,
+    builtin,
+    conditional,
+    identifier,
+    initialize,
+    nullValue,
+    primitive
+} from "@/ast/context"
+import { header } from "@/ast/expressions"
+import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "@/printer/model"
+
+import type { Node, State } from "@/ast/context"
+import type { Unary } from "./operator"
+
+export type Input = Unary.Omit("operand") & {
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { writer } = in
+
+    const origin = astOrigin(writer)
+    const start = initialize(origin)
+
+    const label = fresh({
+        serial: start.serial,
+        prefix: "zx_ftoi_"
+    })
+
+    const val_name = fresh({
+        serial: label.serial,
+        prefix: "zx_ftoi_v_"
+    })
+
+    const trunc_name = fresh({
+        serial: val_name.serial,
+        prefix: "zx_ftoi_t_"
+    })
+
+    const ctx0: State = {
+        ...start,
+        serial: trunc_name.serial
+    }
+
+    const stmt_start = ctx0.statements.tags.length
+
+    const bound_v = binding({
+        state: ctx0,
+        name: val_name.name,
+        value: in.value
+    })
+
+    const v_ref = identifier({
+        state: bound_v,
+        name: val_name.name
+    })
+
+    const trunc_call = builtin({
+        state: v_ref.state,
+        name: ExpressionsBuiltinName.Trunc,
+        arguments: [v_ref.id]
+    })
+
+    const bound_t = binding({
+        state: trunc_call.state,
+        name: trunc_name.name,
+        value: trunc_call.id
+    })
+
+    const t_ref = identifier({
+        state: bound_t,
+        name: trunc_name.name
+    })
+
+    const is_f32 = in.operand_type == scalar_f32
+    const is_signed = in.inner_type == scalar_i32 || in.inner_type == scalar_i64
+
+    const lo_bits: u64 = match in.inner_type {
+        scalar_i32 => 0xc1e0000000000000,
+        scalar_i64 => 0xc3e0000000000000,
+        _ => 0
+    }
+
+    const hi_bits: u64 = match in.inner_type {
+        scalar_u8 => 0x4070000000000000,
+        scalar_u16 => 0x40f0000000000000,
+        scalar_u32 => 0x41f0000000000000,
+        scalar_i32 => 0x41e0000000000000,
+        scalar_i64 => 0x43e0000000000000,
+        _ => 0x43f0000000000000
+    }
+
+    const target_prim = match in.inner_type {
+        scalar_u8 => ExpressionsPrimitive.U8,
+        scalar_u16 => ExpressionsPrimitive.U16,
+        scalar_u32 => ExpressionsPrimitive.U32,
+        scalar_i32 => ExpressionsPrimitive.I32,
+        scalar_i64 => ExpressionsPrimitive.I64,
+        _ => ExpressionsPrimitive.U64
+    }
+
+    const lo = floatBound(t_ref.state, lo_bits, is_f32)
+    const hi = floatBound(lo.state, hi_bits, is_f32)
+
+    const ge_lo = binary({
+        state: hi.state,
+        operator: ExpressionsBinaryOperator.GreaterEqual,
+        left: is_signed ? t_ref.id : v_ref.id,
+        right: lo.id
+    })
+
+    const lt_hi = binary({
+        state: ge_lo.state,
+        operator: ExpressionsBinaryOperator.Less,
+        left: t_ref.id,
+        right: hi.id
+    })
+
+    const in_range = binary({
+        state: lt_hi.state,
+        operator: ExpressionsBinaryOperator.LogicalAnd,
+        left: ge_lo.id,
+        right: lt_hi.id
+    })
+
+    const dst_ty = primitive({
+        state: in_range.state,
+        value: target_prim
+    })
+
+    const int_trunc = builtin({
+        state: dst_ty.state,
+        name: ExpressionsBuiltinName.Trunc,
+        arguments: [t_ref.id]
+    })
+
+    const converted = builtin({
+        state: int_trunc.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            dst_ty.id,
+            int_trunc.id
+        ]
+    })
+
+    const none = nullValue(converted.state)
+
+    const selected = conditional({
+        state: none.state,
+        condition: in_range.id,
+        yes: converted.id,
+        no: none.id
+    })
+
+    const cast = builtin({
+        state: selected.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            in.type_expr,
+            selected.id
+        ]
+    })
+
+    const wrapped = block({
+        state: cast.state,
+        label: label.name,
+        first: stmt_start,
+        value: cast.id
+    })
+
+    requireAllocation(wrapped.state.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: wrapped.state.expressions,
+                forms: wrapped.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: wrapped.state.statements,
+                variables: wrapped.state.variables,
+                ownership: AstPayloadOwnership.Owned
+            },
+            effects: effects([
+                wrapped.state.serial,
+                false
+            ])
+        }
+    ])
+
+    return wrapped.id
+}
+
+function floatBound(state: State, bits: u64, is_f32: bool): Node {
+    const result = header({
+        ...state.expressions.pick("tags", "offsets"),
+        base: state.source.expression_base,
+        kind: ExpressionsKind.Float,
+        offset: state.forms.float.length
+    })
+
+    const lit_state: State = match {
+        result.valid => {
+            ...state,
+            expressions.tags: result.tags,
+            expressions.offsets: result.offsets,
+            forms.float: state.forms.float.push(bits).value
+        },
+        _ => {
+            ...state,
+            expressions.tags: result.tags,
+            expressions.offsets: result.offsets,
+            valid: false
+        }
+    }
+
+    if (!is_f32) {
+        return {
+            id: result.id,
+            state: lit_state
+        }
+    }
+
+    const f32_ty = primitive({
+        state: lit_state,
+        value: ExpressionsPrimitive.F32
+    })
+
+    const narrowed = builtin({
+        state: f32_ty.state,
+        name: ExpressionsBuiltinName.FloatCast,
+        arguments: [result.id]
+    })
+
+    return builtin({
+        state: narrowed.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            f32_ty.id,
+            narrowed.id
+        ]
+    })
+}

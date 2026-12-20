@@ -11,8 +11,7 @@ import type { PrivateParameter } from "../../syntax/model"
 export type Input = {
     prepared: PreparedInput,
     types: TypeState,
-    index: u64,
-    allow_empty: bool
+    index: u64
 }
 
 export type Output = {
@@ -76,27 +75,12 @@ export default function (in: Input): Output {
     }
 
     if (first_at.symbol == Symbol.CloseParen) {
-        if (in.allow_empty) {
-            return {
-                types: in.types,
-                added: empty_params,
-                count: 0,
-                index: in.index + 2,
-                diagnostic: empty
-            }
-        }
-
         return {
             types: in.types,
             added: empty_params,
             count: 0,
-            index: in.index + 1,
-            diagnostic: {
-                code: "contract",
-                start: first_at.span.start,
-                end: first_at.span.end,
-                message: "private functions require 1 to 3 parameters"
-            }
+            index: in.index + 2,
+            diagnostic: empty
         }
     }
 

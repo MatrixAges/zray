@@ -1,8 +1,11 @@
 import append from "core/expression_table/append/union_match"
+import { scalar_void } from "core/type_table/const"
 
 import { restore } from "@/zx/ir/canonical/refinement/facts"
 
+import { isDiverging } from "../../divergence"
 import { Phase } from "../model"
+import retypeArms from "./retype_arms"
 
 import type { Work } from "../model"
 
@@ -19,22 +22,62 @@ export default function (in: Input): Output {
     const frame = work.frames.selections[position]
     const node = work.source.tree.nodes[frame.node]
 
+    const fb = in.fallback
+
+    const fb_concrete =
+        fb.isNotNull &&
+        !isDiverging({
+            expressions: work.state.local.expressions,
+            id: fb
+        })
+
+    const empty_type: u32? = null
+
+    const first_concrete = loop({
+        index: 0,
+        found: empty_type
+    }, {
+        while: state => state.found.isNull && state.index < frame.results.length,
+        next: state => {
+            const arm_id = frame.results[state.index]
+
+            if (
+                !isDiverging({
+                    expressions: work.state.local.expressions,
+                    id: arm_id
+                })
+            ) {
+                state.found = work.state.local.expressions.types[arm_id]
+            }
+
+            state.index += 1
+        },
+        return: state => state.found
+    })
+
     const type_id: u32 = match {
-        in.fallback.isNotNull => work.state.local.expressions
-            .types[in.fallback],
+        fb_concrete => work.state.local.expressions.types[fb],
         frame.expected.isNotNull => frame.expected,
-        _ => work.state.local.expressions.types[frame.results[0]]
+        first_concrete.isNotNull => first_concrete,
+        _ => scalar_void
     }
 
+    const patched = retypeArms({
+        expressions: work.state.local.expressions,
+        results: frame.results,
+        fallback: fb,
+        type_id
+    })
+
     const result = append({
-        table: work.state.local.expressions,
+        table: patched,
         metadata: {
             type_id,
             span_start: node.span.start,
             span_end: node.span.end
         },
         subject: frame.subject.orZero,
-        fallback: in.fallback,
+        fallback: fb,
         variants: frame.variants,
         symbols: frame.symbols,
         results: frame.results

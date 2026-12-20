@@ -6,11 +6,7 @@ const rejected: Array<[string, string, string, number, number]> = []
 for (const prefix of ['b', 'x', 'o']) {
     for (const tail of ['_1', '0__0', '0_']) {
         const token = '0' + prefix + tail
-        if (prefix === 'x') {
-            rejected.push([token, 'parse', 'lexical', 0, token.length])
-        } else {
-            rejected.push([token, 'parse', 'syntax', 1, token.length])
-        }
+        rejected.push([token, 'parse', 'lexical', 0, token.length])
     }
 }
 

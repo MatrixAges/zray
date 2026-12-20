@@ -5,7 +5,12 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import { scalar_bool, scalar_string, scalar_u64 } from "core/type_table/const"
+import {
+    scalar_bool,
+    scalar_string,
+    scalar_u8,
+    scalar_u64
+} from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import widens from "core/type_table/widens"
@@ -196,15 +201,20 @@ export default function (in: Input): Output {
     }
 
     if (equality) {
-        return (
+        const byte_list =
+            target == Kind.List && context.table.first[left] == scalar_u8
+
+        const valid_equality = (
             - number
             - or left == scalar_bool
             - or left == scalar_string
             - or target == Kind.Enumeration
             - or target == Kind.ErrorSet
             - or target == Kind.Optional
-            - and in.type_id == scalar_bool
+            - or byte_list
         )
+
+        return valid_equality && in.type_id == scalar_bool
     }
 
     if (vector) {

@@ -8,6 +8,7 @@ import {
     constSlice,
     identifier,
     importPath,
+    method,
     optionalUnwrap
 } from "@/ast/context"
 import { binding, branch, close, guard, open, result } from "@/ast/statements/builder"
@@ -32,20 +33,26 @@ export default function (in: Input): Output {
     const b_ty = builtin({ state: a_ty.state, name: Fn.TypeOf, arguments: [syms.b] })
     const a_t = identifier({ state: b_ty.state, name: "A" })
     const b_t = identifier({ state: a_t.state, name: "B" })
-    const elem_id = identifier({ state: b_t.state, name: "Elem" })
+    const a_raw_id = identifier({ state: b_t.state, name: "a_raw" })
+    const b_raw_id = identifier({ state: a_raw_id.state, name: "b_raw" })
+    const elem_id = identifier({ state: b_raw_id.state, name: "Elem" })
     const a_slice_id = identifier({ state: elem_id.state, name: "a_slice" })
     const b_slice_id = identifier({ state: a_slice_id.state, name: "b_slice" })
     const a_len_id = identifier({ state: b_slice_id.state, name: "a_len" })
     const b_len_id = identifier({ state: a_len_id.state, name: "b_len" })
 
+    const a_raw_ty = builtin(
+        { state: b_len_id.state, name: Fn.TypeOf, arguments: [a_raw_id.id] }
+    )
+
     const meta_elem = importPath(
-        { state: b_len_id.state, module: "std", path: ["meta", "Elem"] }
+        { state: a_raw_ty.state, module: "std", path: ["meta", "Elem"] }
     )
 
     const elem_call = call({
         state: meta_elem.state,
         callee: meta_elem.id,
-        arguments: [a_t.id],
+        arguments: [a_raw_ty.id],
         fallible: false
     })
 
@@ -174,8 +181,22 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const b_el = binding({
+    const b_ar = binding({
         state: b_bt,
+        name: "a_raw",
+        value: a_sl_val.id,
+        mutable: false
+    })
+
+    const b_br = binding({
+        state: b_ar,
+        name: "b_raw",
+        value: b_sl_val.id,
+        mutable: false
+    })
+
+    const b_el = binding({
+        state: b_br,
         name: "Elem",
         value: elem_call.id,
         mutable: false
@@ -185,7 +206,7 @@ export default function (in: Input): Output {
         state: b_el,
         name: "a_slice",
         type_expr: elem_const_slice.id,
-        value: a_sl_val.id,
+        value: a_raw_id.id,
         mutable: false
     })
 
@@ -193,7 +214,7 @@ export default function (in: Input): Output {
         state: b_as,
         name: "b_slice",
         type_expr: elem_const_slice.id,
-        value: b_sl_val.id,
+        value: b_raw_id.id,
         mutable: false
     })
 
@@ -260,14 +281,36 @@ function sliceFromArg(req: {
         { state: req.context, name: Fn.TypeInfo, arguments: [req.type_id] }
     )
 
-    const is_arr_raw = tagEq({ context: ti.state, target: ti.id, tag: "array" })
+    const is_struct_raw = tagEq(
+        { context: ti.state, target: ti.id, tag: "struct" }
+    )
+
+    const is_struct = comptime(
+        { state: is_struct_raw.state, value: is_struct_raw.id }
+    )
+
+    const viewed = method({
+        state: is_struct.state,
+        target: req.arg_id,
+        path: ["view"],
+        arguments: []
+    })
+
+    const is_arr_raw = tagEq({ context: viewed.state, target: ti.id, tag: "array" })
     const is_arr = comptime({ state: is_arr_raw.state, value: is_arr_raw.id })
     const addr = address({ state: is_arr.state, value: req.arg_id })
 
-    return conditional({
+    const arr_or_arg = conditional({
         state: addr.state,
         condition: is_arr.id,
         yes: addr.id,
         no: req.arg_id
+    })
+
+    return conditional({
+        state: arr_or_arg.state,
+        condition: is_struct.id,
+        yes: viewed.id,
+        no: arr_or_arg.id
     })
 }

@@ -1,4 +1,6 @@
 import { ContractKind } from "core/contract_table/model"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import { validate as expression } from "../expressions/rules"
 import allowed from "./allowed"
@@ -70,7 +72,15 @@ export default function (in: Input): Output {
         while: current =>
             current.valid && current.index < current.expressions.kinds.length,
         next: current => {
-            current.valid = allowed(current.expressions.kinds[current.index]) &&
+            const kind = current.expressions.kinds[current.index]
+
+            const is_throw =
+                kind == ExpressionKind.Unary &&
+                decodeUnaryOperator(current.expressions.rhs[current.index]) ==
+                UnaryOperator.Throw
+
+            current.valid = !is_throw &&
+                allowed(kind) &&
                 expression({
                     table: current.table,
                     expressions: current.expressions,

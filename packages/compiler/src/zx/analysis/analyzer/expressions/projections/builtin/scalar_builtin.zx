@@ -3,6 +3,7 @@ import {
     type_id_f32,
     type_id_f64,
     type_id_i32,
+    type_id_i64,
     type_id_u8,
     type_id_u16,
     type_id_u32,
@@ -17,6 +18,7 @@ import {
     byteswap_only_message,
     narrow_try_message,
     signed_only_message,
+    trunc_wider_message,
     type_code,
     u32_only_message,
     u64_only_message,
@@ -38,13 +40,7 @@ export default function (in: Input): Output {
 
     if (in.name.text == "bitReverse") {
         if (!is_unsigned) {
-            return reject({
-                state: in.state,
-                code: type_code,
-                message: unsigned_only_message,
-                start: in.name.start,
-                end: in.name.end
-            })
+            return rejectProp(in, unsigned_only_message)
         }
 
         return unaryEmit({
@@ -58,13 +54,7 @@ export default function (in: Input): Output {
 
     if (in.name.text == "toF32Bits") {
         if (in.type_id != type_id_u32) {
-            return reject({
-                state: in.state,
-                code: type_code,
-                message: u32_only_message,
-                start: in.name.start,
-                end: in.name.end
-            })
+            return rejectProp(in, u32_only_message)
         }
 
         return unaryEmit({
@@ -78,13 +68,7 @@ export default function (in: Input): Output {
 
     if (in.name.text == "toF64Bits") {
         if (in.type_id != type_id_u64) {
-            return reject({
-                state: in.state,
-                code: type_code,
-                message: u64_only_message,
-                start: in.name.start,
-                end: in.name.end
-            })
+            return rejectProp(in, u64_only_message)
         }
 
         return unaryEmit({
@@ -97,21 +81,11 @@ export default function (in: Input): Output {
     }
 
     if (in.type_id == type_id_bool) {
-        if (in.name.text == "toU8") {
+        if (in.name.text == "toU8" || in.name.text == "toU64") {
             return unaryEmit({
                 state: in.state,
                 target: in.target,
-                type_id: type_id_u8,
-                operator: UnaryOperator.BoolToInt,
-                span: in.span
-            })
-        }
-
-        if (in.name.text == "toU64") {
-            return unaryEmit({
-                state: in.state,
-                target: in.target,
-                type_id: type_id_u64,
+                type_id: in.name.text == "toU8" ? type_id_u8 : type_id_u64,
                 operator: UnaryOperator.BoolToInt,
                 span: in.span
             })
@@ -140,44 +114,46 @@ export default function (in: Input): Output {
     const is_signed = in.type_id >= type_id_i32
 
     if (!is_float) {
-        if (in.name.text == "toF64") {
+        if (in.name.text == "toF64" || in.name.text == "toF32") {
+            const to_f64 = in.name.text == "toF64"
+
             return unaryEmit({
                 state: in.state,
                 target: in.target,
-                type_id: type_id_f64,
-                operator: UnaryOperator.IntToF64,
+                type_id: to_f64 ? type_id_f64 : type_id_f32,
+                operator: to_f64 ? UnaryOperator.IntToF64 : UnaryOperator.IntToF32,
                 span: in.span
             })
         }
 
-        const is_try = (
-            - in.name.text == "tryU8"
-            - or in.name.text == "tryU16"
-            - or in.name.text == "tryU32"
-        )
+        const try_inner: u32? = match in.name.text {
+            "tryU8" => type_id_u8,
+            "tryU16" => type_id_u16,
+            "tryU32" => type_id_u32,
+            "tryU64" => type_id_u64,
+            "tryI32" => type_id_i32,
+            "tryI64" => type_id_i64,
+            _ => null
+        }
 
-        if (is_try) {
-            const inner_id: u32 = match in.name.text {
-                "tryU8" => type_id_u8,
-                "tryU16" => type_id_u16,
-                _ => type_id_u32
+        if (try_inner.isNotNull) {
+            const valid_src = match try_inner {
+                type_id_u8 => in.type_id > type_id_u8,
+                type_id_u16 => in.type_id > type_id_u16,
+                type_id_u32 => in.type_id > type_id_u32,
+                type_id_u64 => is_signed,
+                type_id_i32 =>
+                    in.type_id >= type_id_u32 && in.type_id != type_id_i32,
+                _ => in.type_id == type_id_u64
             }
 
-            const valid_src = inner_id >= in.type_id ? is_signed : true
-
             if (!valid_src) {
-                return reject({
-                    state: in.state,
-                    code: type_code,
-                    message: narrow_try_message,
-                    start: in.name.start,
-                    end: in.name.end
-                })
+                return rejectProp(in, narrow_try_message)
             }
 
             const wrapped = optional({
                 state: in.state,
-                type_id: inner_id,
+                type_id: try_inner,
                 span: in.span
             })
 
@@ -191,10 +167,13 @@ export default function (in: Input): Output {
                 }
             }
 
-            const try_op = match in.name.text {
-                "tryU8" => UnaryOperator.IntTryU8,
-                "tryU16" => UnaryOperator.IntTryU16,
-                _ => UnaryOperator.IntTryU32
+            const try_op = match try_inner {
+                type_id_u8 => UnaryOperator.IntTryU8,
+                type_id_u16 => UnaryOperator.IntTryU16,
+                type_id_u32 => UnaryOperator.IntTryU32,
+                type_id_u64 => UnaryOperator.IntTryU64,
+                type_id_i32 => UnaryOperator.IntTryI32,
+                _ => UnaryOperator.IntTryI64
             }
 
             return unaryEmit({
@@ -206,15 +185,36 @@ export default function (in: Input): Output {
             })
         }
 
+        const trunc_dst: u32? = match in.name.text {
+            "truncU8" => type_id_u8,
+            "truncU16" => type_id_u16,
+            "truncU32" => type_id_u32,
+            _ => null
+        }
+
+        if (trunc_dst.isNotNull) {
+            const valid_trunc = match trunc_dst {
+                type_id_u8 => in.type_id != type_id_u8,
+                type_id_u16 => in.type_id >= type_id_u32,
+                _ => in.type_id == type_id_u64 || in.type_id == type_id_i64
+            }
+
+            if (!valid_trunc) {
+                return rejectProp(in, trunc_wider_message)
+            }
+
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: trunc_dst,
+                operator: UnaryOperator.IntTrunc,
+                span: in.span
+            })
+        }
+
         if (in.name.text == "abs") {
             if (!is_signed) {
-                return reject({
-                    state: in.state,
-                    code: type_code,
-                    message: signed_only_message,
-                    start: in.name.start,
-                    end: in.name.end
-                })
+                return rejectProp(in, signed_only_message)
             }
 
             return unaryEmit({
@@ -235,13 +235,7 @@ export default function (in: Input): Output {
 
         if (bit_op) {
             if (!is_unsigned) {
-                return reject({
-                    state: in.state,
-                    code: type_code,
-                    message: unsigned_only_message,
-                    start: in.name.start,
-                    end: in.name.end
-                })
+                return rejectProp(in, unsigned_only_message)
             }
 
             return unaryEmit({
@@ -259,13 +253,7 @@ export default function (in: Input): Output {
 
         if (in.name.text == "byteSwap") {
             if (!is_unsigned || in.type_id < type_id_u16) {
-                return reject({
-                    state: in.state,
-                    code: type_code,
-                    message: byteswap_only_message,
-                    start: in.name.start,
-                    end: in.name.end
-                })
+                return rejectProp(in, byteswap_only_message)
             }
 
             return unaryEmit({
@@ -279,13 +267,7 @@ export default function (in: Input): Output {
 
         if (in.name.text == "isPowerOfTwo") {
             if (!is_unsigned) {
-                return reject({
-                    state: in.state,
-                    code: type_code,
-                    message: unsigned_only_message,
-                    start: in.name.start,
-                    end: in.name.end
-                })
+                return rejectProp(in, unsigned_only_message)
             }
 
             const pop = appendUnary({
@@ -334,4 +316,14 @@ export default function (in: Input): Output {
     }
 
     return floatBuiltin(in)
+}
+
+function rejectProp(req: Request, message: string): Outcome {
+    return reject({
+        state: req.state,
+        code: type_code,
+        message,
+        start: req.name.start,
+        end: req.name.end
+    })
 }

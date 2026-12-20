@@ -14,7 +14,11 @@ export type Input = Binary
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (in.operator == BinaryOperator.SameStorage) {
+    const rejected = in.operator == BinaryOperator.SameStorage ||
+        in.left.kind == ExpressionKind.List ||
+        in.right.kind == ExpressionKind.List
+
+    if (rejected) {
         return {
             value: in.left,
             message: message_closed_scalar

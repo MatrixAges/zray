@@ -125,28 +125,53 @@ export default function (in: Input): Output {
 
             const literal =
                 memory.borrowU8Range(source, span.start + 1, span.end - span.start - 2)
-            const decoded = decodedBytes({
-                source: literal,
-                template: false
-            })
-            const key = match {
-                decoded.isNull => strings.copy(encoding.decodeUtf8(literal)),
-                _ => encoding.decodeUtf8(decoded)
-            }
+            const decoded_key = decodeKey(literal)
 
-            if (state.result.names.some(previous => previous == key)) {
+            if (decoded_key.isNull) {
                 state.result = {
                     ...row.span,
                     names: [],
-                    message: "duplicate object selection field",
-                    code: "name"
+                    message: "string literal must be valid UTF-8",
+                    code: "lexical"
                 }
             } else {
-                state.result.names = state.result.names.push(key).value
+                const key = decoded_key
+
+                if (state.result.names.some(previous => previous == key)) {
+                    state.result = {
+                        ...row.span,
+                        names: [],
+                        message: "duplicate object selection field",
+                        code: "name"
+                    }
+                } else {
+                    state.result.names = state.result.names.push(key).value
+                }
             }
 
             state.position += 1
         },
         return: state => state.result
     })
+}
+
+function decodeKey(literal: u8[]): string? {
+    const decoded = decodedBytes({
+        source: literal,
+        template: false
+    })
+
+    if (decoded.isNull) {
+        const [err, text] = try encoding.decodeUtf8(literal)
+
+        if (err.isNotNull) {
+            return null
+        }
+
+        return strings.copy(text)
+    }
+
+    const [err, text] = try encoding.decodeUtf8(decoded)
+
+    return err.isNotNull ? null : text
 }

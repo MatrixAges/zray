@@ -207,6 +207,7 @@ export default function (in: Input): Output {
         }
     }
 
+    const byte_list = target.kind == Kind.List && target.first == scalar_u8
     const scalar_equality = operand == scalar_bool || operand == scalar_string
 
     const aggregate_equality = match target.kind {
@@ -216,7 +217,7 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const supported_equality = scalar_equality || aggregate_equality
+    const supported_equality = scalar_equality || aggregate_equality || byte_list
     const equality = flags.equality && supported_equality
 
     const unsupported = (

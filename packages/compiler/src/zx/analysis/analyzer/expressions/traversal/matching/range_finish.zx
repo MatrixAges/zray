@@ -1,13 +1,16 @@
 import appendScope from "core/expression_table/append/scope"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_void } from "core/type_table/const"
 
 import { reference } from "@/zx/analysis/analyzer/collections/building"
 import { bindSubject, rangeCondition } from "@/zx/analysis/analyzer/statements/selection"
 import { restore } from "@/zx/ir/canonical/refinement/facts"
 
+import { isDiverging } from "../../divergence"
 import { reusable } from "../../selection"
 import { Phase } from "../model"
 import conditional from "./conditional"
+import retypeArms from "./retype_arms"
 
 import type { Work } from "../model"
 
@@ -89,8 +92,26 @@ export default function (in: Input): Output {
         }
     })
 
+    const fb_diverges = isDiverging({
+        expressions: conds.state.local.expressions,
+        id: in.fallback
+    })
+
+    const result_type: u32 = match {
+        !fb_diverges => conds.state.local.expressions.types[in.fallback],
+        frame.expected.isNotNull => frame.expected,
+        _ => scalar_void
+    }
+
+    const patched = retypeArms({
+        expressions: conds.state.local.expressions,
+        results: frame.results,
+        fallback: in.fallback,
+        type_id: result_type
+    })
+
     const chained = conditional({
-        table: conds.state.local.expressions,
+        table: patched,
         conditions: conds.built,
         results: frame.results,
         fallback: in.fallback,

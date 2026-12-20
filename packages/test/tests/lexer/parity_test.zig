@@ -41,6 +41,8 @@ fn assertDiagnosticMatches(ref_diag: lexer.Diagnostic, zx_diag: anytype) !void {
         .unterminated_template => try std.testing.expectEqualStrings("unterminated template string", zx_diag.message),
         .unterminated_interpolation => try std.testing.expectEqualStrings("unterminated template interpolation", zx_diag.message),
         .invalid_hex_literal => try std.testing.expectEqualStrings("a hexadecimal literal requires at least one digit", zx_diag.message),
+        .invalid_binary_literal => try std.testing.expectEqualStrings("a binary literal requires at least one digit", zx_diag.message),
+        .invalid_octal_literal => try std.testing.expectEqualStrings("an octal literal requires at least one digit", zx_diag.message),
         .invalid_number_separators => {
             const ok = std.mem.eql(u8, zx_diag.message, "digit separators must occur between digits") or
                 std.mem.eql(u8, zx_diag.message, "an exponent requires at least one digit");
@@ -78,6 +80,10 @@ fn expectParity(allocator: std.mem.Allocator, source: []const u8) !void {
 
     defer ref.deinit(allocator);
 
+    var ref_simd = try lexer.lexSimd(allocator, source);
+
+    defer ref_simd.deinit(allocator);
+
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -85,6 +91,7 @@ fn expectParity(allocator: std.mem.Allocator, source: []const u8) !void {
     const zx_res = try generated.executeCanonical(arena.allocator(), source);
 
     try assertFullParity(ref, zx_res);
+    try assertFullParity(ref_simd, zx_res);
 }
 
 fn lexParityChecked(allocator: std.mem.Allocator, source: []const u8) !lexer.Result {
@@ -92,6 +99,10 @@ fn lexParityChecked(allocator: std.mem.Allocator, source: []const u8) !lexer.Res
 
     errdefer ref.deinit(allocator);
 
+    var ref_simd = try lexer.lexSimd(allocator, source);
+
+    defer ref_simd.deinit(allocator);
+
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -99,6 +110,7 @@ fn lexParityChecked(allocator: std.mem.Allocator, source: []const u8) !lexer.Res
     const zx_res = try generated.executeCanonical(arena.allocator(), source);
 
     try assertFullParity(ref, zx_res);
+    try assertFullParity(ref_simd, zx_res);
 
     return ref;
 }
@@ -367,6 +379,12 @@ test "numbers, hex, float, exponents, ranges, and dot method access" {
         "0Xff",
         "1_000.25_5e-1_0",
         "0xABCDEF_01",
+        "0b0",
+        "0b1010_0101",
+        "0B1111_0000",
+        "0o0",
+        "0o755",
+        "0O12_34_56_70",
     };
 
     for (valid_nums) |num| {
@@ -378,6 +396,8 @@ test "numbers, hex, float, exponents, ranges, and dot method access" {
     }
 
     try expectParity(allocator, "0xff.isZero");
+    try expectParity(allocator, "0b1010.isZero");
+    try expectParity(allocator, "0o755.isZero");
     try expectParity(allocator, "1..5");
 }
 
@@ -385,9 +405,14 @@ test "strings, character literals, UTF-8, and comments" {
     const allocator = std.testing.allocator;
 
     try expectParity(allocator, "\"hello\\n\\t\\\"\\\\中文🌱\"");
+    try expectParity(allocator, "\"\\0\"");
+    try expectParity(allocator, "\"\\x00\"");
+    try expectParity(allocator, "\"\\x41\\0\\x7f\\xc3\\xa9\"");
+    try expectParity(allocator, "\"prefix\\0suffix\\x41tail\"");
 
     const chars = [_][]const u8{
         "'a'",
+        "'\\0'",
         "'\\n'",
         "'\\r'",
         "'\\t'",
@@ -469,12 +494,40 @@ test "negative diagnostics parity including invalid_utf8 priority" {
         .{ .input = "1_.", .code = "lexical", .message = "digit separators must occur between digits" },
         .{ .input = "1e", .code = "lexical", .message = "an exponent requires at least one digit" },
         .{ .input = "1e+", .code = "lexical", .message = "an exponent requires at least one digit" },
+        .{ .input = "0b", .code = "lexical", .message = "a binary literal requires at least one digit" },
+        .{ .input = "0B", .code = "lexical", .message = "a binary literal requires at least one digit" },
+        .{ .input = "0b2", .code = "lexical", .message = "a binary literal requires at least one digit" },
+        .{ .input = "0b_1", .code = "lexical", .message = "digit separators must occur between digits" },
+        .{ .input = "0b0__0", .code = "lexical", .message = "digit separators must occur between digits" },
+        .{ .input = "0b1_", .code = "lexical", .message = "digit separators must occur between digits" },
+        .{ .input = "0o", .code = "lexical", .message = "an octal literal requires at least one digit" },
+        .{ .input = "0O", .code = "lexical", .message = "an octal literal requires at least one digit" },
+        .{ .input = "0o8", .code = "lexical", .message = "an octal literal requires at least one digit" },
+        .{ .input = "0o_1", .code = "lexical", .message = "digit separators must occur between digits" },
+        .{ .input = "0o0__0", .code = "lexical", .message = "digit separators must occur between digits" },
+        .{ .input = "0o7_", .code = "lexical", .message = "digit separators must occur between digits" },
+        .{ .input = "\"\\08\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"\\052\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"\\00\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"\\x\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"\\x4\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"\\xG0\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"\\x4G\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"\\X41\"", .code = "lexical", .message = "unsupported string escape" },
+        .{ .input = "\"abc\\x", .code = "lexical", .message = "unterminated string" },
+        .{ .input = "\"abc\\x4", .code = "lexical", .message = "unterminated string" },
+        .{ .input = "\"abc\\0", .code = "lexical", .message = "unterminated string" },
+        .{ .input = "\"abc\\xG", .code = "lexical", .message = "unsupported string escape" },
     };
 
     for (cases) |c| {
         var ref = try lexer.lexScalar(allocator, c.input);
 
         defer ref.deinit(allocator);
+
+        var ref_simd = try lexer.lexSimd(allocator, c.input);
+
+        defer ref_simd.deinit(allocator);
 
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -483,6 +536,7 @@ test "negative diagnostics parity including invalid_utf8 priority" {
         const zx_res = try generated.executeCanonical(arena.allocator(), c.input);
 
         try assertFullParity(ref, zx_res);
+        try assertFullParity(ref_simd, zx_res);
         try std.testing.expect(ref.diagnostic.kind != .none);
         try std.testing.expectEqualStrings(c.code, zx_res.diagnostic.code);
         try std.testing.expectEqualStrings(c.message, zx_res.diagnostic.message);
@@ -509,9 +563,10 @@ test "64-byte alignment boundary stress across offsets 0..66" {
     const payload =
         \\import { Input, Output } from "./mod"
         \\export default function ($in: Input): Output {
-        \\    const n = 0xdead_beef + 1_000 + 1.25e+2
-        \\    const s = "hello\n\t\"\\中文🌱"
+        \\    const n = 0xdead_beef + 0b1010_0101 + 0B11 + 0o755 + 0O12_34 + 1_000 + 1.25e+2
+        \\    const s = "hello\n\t\"\\\0\x41\x7f\xc3\xa9中文🌱"
         \\    const c = '\x7f'
+        \\    const nul = '\0'
         \\    // line comment
         \\    /* block
         \\       comment */

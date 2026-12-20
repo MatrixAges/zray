@@ -1,4 +1,4 @@
-import { ascii_lower_x } from "core/ascii/const"
+import { ascii_lower_b, ascii_lower_o, ascii_lower_x } from "core/ascii/const"
 import { ascii_digit_first, decimal_radix, hexadecimal_radix } from "core/const"
 
 import accumulate from "./accumulate"
@@ -9,30 +9,35 @@ export type Input = {
     precision: u64
 }
 
-export type Output = string
+export type Output = {
+    value: f64,
+    message: string
+}
 
 export default function (in: Input): Output {
-    const is_hex = match {
-        in.bytes.length < 2 => false,
-        in.bytes[0] != ascii_digit_first => false,
-        _ => in.bytes[1] == ascii_lower_x || in.bytes[1] == 88
+    const marker: u8 =
+        in.bytes.length >= 2 && in.bytes[0] == ascii_digit_first ? in.bytes[1] | 32 : 0
+
+    const radix: u64 = match marker {
+        ascii_lower_x => hexadecimal_radix,
+        ascii_lower_b => 2,
+        ascii_lower_o => 8,
+        _ => decimal_radix
     }
 
-    const radix = is_hex ? hexadecimal_radix : decimal_radix
     const limbs: u64[] = []
 
     const result = loop({
         bytes: in.bytes,
         limbs,
-        index: is_hex ? 2 : 0,
-        hex: is_hex,
+        index: radix == decimal_radix ? 0 : 2,
         radix,
         invalid: false
     }, {
         while: current => !current.invalid && current.index < current.bytes.length,
         next: current => {
             const byte = current.bytes[current.index]
-            const decoded = decodeDigit(byte, current.hex)
+            const decoded = decodeDigit(byte)
 
             if (decoded >= current.radix) {
                 current.invalid = true
@@ -52,33 +57,59 @@ export default function (in: Input): Output {
     })
 
     if (result.invalid) {
-        return "integer literal is outside the floating-point range"
+        return {
+            value: 0,
+            message: "integer literal is outside the floating-point range"
+        }
     }
 
     const width = bits(result.limbs)
+    const max_bits: u64 = in.precision == 24 ? 128 : 1024
 
-    return match {
+    if (width.significant > max_bits) {
+        return {
+            value: 0,
+            message: "floating-point literal is outside the target range"
+        }
+    }
+
+    if (
         width.significant > in.precision &&
-            width.trailing <
-            width.significant -
-            in.precision =>
-            "integer literal cannot be represented exactly by its floating-point type",
-        _ => ""
+            width.trailing < width.significant - in.precision
+    ) {
+        return {
+            value: 0,
+            message:
+                "integer literal cannot be represented exactly by its floating-point type"
+        }
+    }
+
+    return {
+        value: limbsToFloat(result.limbs),
+        message: ""
     }
 }
 
-function decodeDigit(byte: u8, hex: bool): u64 {
-    if (byte >= '0' && byte <= '9') {
-        return byte - '0'
-    }
-
-    if (!hex) {
-        return hexadecimal_radix
-    }
-
+function decodeDigit(byte: u8): u64 {
     return match byte {
+        '0'..'9' => byte - '0',
         'a'..'f' => byte - 'a' + 10,
         'A'..'F' => byte - 'A' + 10,
         _ => hexadecimal_radix
     }
+}
+
+function limbsToFloat(limbs: u64[]): f64 {
+    return loop({
+        remaining: limbs.length,
+        value: 0.0
+    }, {
+        while: current => current.remaining.isPositive,
+        next: current => {
+            current.remaining -= 1
+            current.value =
+                current.value * 4294967296.0 + limbs[current.remaining].toF64
+        },
+        return: current => current.value
+    })
 }
