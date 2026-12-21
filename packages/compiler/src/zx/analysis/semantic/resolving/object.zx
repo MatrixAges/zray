@@ -34,8 +34,15 @@ export default function (in: Input): Output {
                 scratch: {
                     types: in.scratch.types.push(in.result).value,
                     names: in.scratch.names.push(previous.name.text).value,
-                    alignments:
-                        in.scratch.alignments.push(previous.pending_align).value
+                    alignments: match {
+                        previous.has_align => pushAlignment({
+                            alignments: in.scratch.alignments,
+                            align_start: previous.align_start,
+                            index: previous.index,
+                            pending_align: previous.pending_align
+                        }),
+                        _ => in.scratch.alignments
+                    }
                 }
             },
             frame: {
@@ -124,6 +131,7 @@ export default function (in: Input): Output {
             name: selected.name,
             position: selected.next,
             pending_align: field_align,
+            has_align: head.has_align || field_align.isNotZero,
             waiting: true
         }
     })
@@ -182,4 +190,26 @@ function parseFieldAlignment(text: string): u32 {
     const pow2 = (parsed.value & (parsed.value - 1)).isZero
 
     return pow2 ? integers.narrow(parsed.value) : 0
+}
+
+function pushAlignment(req: {
+    alignments: u32[],
+    align_start: u64,
+    index: u64,
+    pending_align: u32
+}): u32[] {
+    const needed = req.align_start + req.index
+    const zero: u32 = 0
+
+    const padded = loop({
+        items: req.alignments
+    }, {
+        while: s => s.items.length < needed,
+        next: s => {
+            s.items = s.items.push(zero).value
+        },
+        return: s => s.items
+    })
+
+    return padded.push(req.pending_align).value
 }

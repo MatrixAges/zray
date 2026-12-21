@@ -111,6 +111,24 @@
     />
 
     <Call
+        fn="../uniqueness/order/callee_allocates"
+        in={{
+            types: $in.program.types,
+            expressions: $in.program.functions.expressions,
+            externals: $in.program.functions.externals,
+            pure: $ctx.summary.pure,
+            local: $ctx.summary.local,
+            groups: $ctx.function_errors.groups,
+            error_groups: $ctx.function_errors.error_groups
+        }}
+    />
+
+    <Call
+        fn="../uniqueness/order/placement_opaque_input"
+        in={$in.program.types}
+    />
+
+    <Call
         module="../entry/analyze"
         in={{
             ...$in.program.pick(
@@ -160,7 +178,9 @@
             ...$ctx.function_errors,
             entry_flags: $ctx.analyze,
             heap_first: $ctx.provenance.heap_first,
-            heap_flags: $ctx.provenance.heap_flags
+            heap_flags: $ctx.provenance.heap_flags,
+            callee_allocates: $ctx.callee_allocates,
+            opaque_types: $ctx.placement_opaque_input
         }}
     />
 </Module>

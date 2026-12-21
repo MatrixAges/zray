@@ -27,6 +27,9 @@ export default function (in: Input): Output {
     const parent_pos = work.scopes.frames.length - 1
     const parent_frame = work.scopes.frames[parent_pos]
 
+    const yes_type = work.state.local.expressions.types[frame.yes]
+    const no_type = work.state.local.expressions.types[work.value]
+
     const yes_diverges = isDiverging({
         expressions: work.state.local.expressions,
         id: frame.yes
@@ -36,6 +39,58 @@ export default function (in: Input): Output {
         expressions: work.state.local.expressions,
         id: work.value
     })
+
+    const fast_non_diverging = (
+        - !yes_diverges
+        - and !no_diverges
+        - and yes_type == no_type
+    )
+
+    if (fast_non_diverging) {
+        const value = append({
+            table: work.state.local.expressions,
+            metadata: {
+                type_id: yes_type,
+                span_start: statement.span.start,
+                span_end: statement.span.end
+            },
+            condition: frame.condition,
+            yes: frame.yes,
+            no: work.value
+        })
+
+        if (parent_frame.value_block) {
+            return {
+                ...work,
+                state.local.expressions: value.table,
+                scopes.frames: work.scopes.frames.with(parent_pos, {
+                    ...parent_frame,
+                    result: value.id
+                }),
+                phase: Phase.ScopeNext,
+                frames.branches: work.frames.branches.pop().value
+            }
+        }
+
+        const result = joinState({
+            scopes: work.scopes,
+            local: {
+                ...work.state.local,
+                expressions: value.table
+            },
+            value: value.id,
+            span: statement.span
+        })
+
+        return {
+            ...work,
+            state.local: result.local,
+            state.diagnostic: result.diagnostic,
+            scopes: result.scopes,
+            phase: Phase.ScopeNext,
+            frames.branches: work.frames.branches.pop().value
+        }
+    }
 
     const defer_rest =
         !parent_frame.value_block &&
@@ -167,9 +222,6 @@ export default function (in: Input): Output {
             frames.actions: work.frames.actions.push(Action.StateNo).value
         }
     }
-
-    const yes_type = work.state.local.expressions.types[frame.yes]
-    const no_type = work.state.local.expressions.types[work.value]
 
     const result_type: u32 = match {
         yes_diverges && !no_diverges => no_type,

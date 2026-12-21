@@ -56,6 +56,8 @@ io: []const bool,
 process: []const bool,
 /// Functions that start tasks, themselves or through their callees.
 tasks: []const bool,
+callee_allocates: []const bool = &.{},
+opaque_types: []const bool = &.{},
 /// The errors each function raises, null where unknown.
 errors: []const ?[]const []const u8 = &.{},
 return_allocations: []const bool,

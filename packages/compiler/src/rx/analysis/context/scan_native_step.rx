@@ -1,0 +1,28 @@
+<Module>
+    <Type from="cap_rewrite_model" as="Model" />
+
+    <Args in={Model.NativeScanState} out={Model.NativeScanState} />
+
+    <Call
+        module="@/zx/frontend/parser/native"
+        in={$in.sources[$in.pos]}
+    />
+
+    <Call
+        fn="extract_native_capabilities"
+        in={{
+            source: $in.sources[$in.pos],
+            declarations: $ctx.native.declarations,
+            ok: $ctx.native.diagnostic.message.isEmpty,
+            acc: $in.caps
+        }}
+    />
+
+    <Return
+        value={{
+            pos: $in.pos + 1,
+            sources: $in.sources,
+            caps: $ctx.extract_native_capabilities
+        }}
+    />
+</Module>

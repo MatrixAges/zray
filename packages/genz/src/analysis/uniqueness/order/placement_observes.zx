@@ -10,9 +10,9 @@ import {
 } from "core/expression_table/kinds"
 
 import { Definition, Role } from "./model"
-import opaqueInput from "./placement_opaque_input"
 import storageFree from "./placement_storage_free"
 
+import type { Table } from "core/type_table/model"
 import type { Input as Placement } from "./placement_model"
 
 export enum Use {
@@ -53,11 +53,6 @@ export default function (in: Input): Output {
     const row: u64 = parent
     const lhs: u64 = table.lhs[row]
 
-    const storage_free = storageFree([
-        source.types,
-        table.types[row]
-    ])
-
     if (table.kinds[row] == ExpressionKind.Call) {
         const callee: u64 = table.extra[lhs]
 
@@ -66,16 +61,21 @@ export default function (in: Input): Output {
 
         if (external_or_impure) {
             const has_stores = table.rhs[row].isNotZero
+            const input_type: u64 = source.functions.input_types[callee]
 
-            const opaque_input = opaqueInput([
-                source.types,
-                source.functions.input_types[callee]
-            ])
+            const opaque_input =
+                input_type < source.opaque_types.length &&
+                source.opaque_types[input_type]
 
             if (has_stores || opaque_input) {
                 return Use.Escape
             }
         }
+
+        const storage_free = storageFree([
+            source.types,
+            table.types[row]
+        ])
 
         return storage_free ? Use.Read : Use.Borrow
     }
@@ -84,7 +84,10 @@ export default function (in: Input): Output {
         ExpressionKind.Length => Use.Read,
         ExpressionKind.Index => match {
             table.lhs[row] != child => Use.Read,
-            storage_free => Use.Read,
+            storageFree([
+                source.types,
+                table.types[row]
+            ]) => Use.Read,
             _ => Use.Borrow
         },
         ExpressionKind.ListOperation => match {
@@ -117,9 +120,9 @@ export default function (in: Input): Output {
         ExpressionKind.Object => role == Role.member ? Use.Borrow : Use.Read,
         ExpressionKind.List => Use.Borrow,
         ExpressionKind.Tuple => Use.Borrow,
-        ExpressionKind.Field => storage_free ? Use.Read : Use.Borrow,
-        ExpressionKind.TupleField => storage_free ? Use.Read : Use.Borrow,
-        ExpressionKind.OptionalValue => storage_free ? Use.Read : Use.Borrow,
+        ExpressionKind.Field => readOrBorrow(source.types, table.types[row]),
+        ExpressionKind.TupleField => readOrBorrow(source.types, table.types[row]),
+        ExpressionKind.OptionalValue => readOrBorrow(source.types, table.types[row]),
         ExpressionKind.Some => Use.Borrow,
         ExpressionKind.UnionValue => Use.Borrow,
         ExpressionKind.Scope => role == Role.flow ? Use.Borrow : Use.Escape,
@@ -128,16 +131,28 @@ export default function (in: Input): Output {
         ExpressionKind.UnionMatch => role == Role.flow ? Use.Borrow : Use.Read,
         ExpressionKind.Binary => match {
             decodeBinaryOperator(table.rhs[row]) == BinaryOperator.Coalesce => Use.Borrow,
-            storage_free => Use.Read,
+            storageFree([
+                source.types,
+                table.types[row]
+            ]) => Use.Read,
             _ => Use.Escape
         },
         ExpressionKind.Template => Use.Read,
         ExpressionKind.Unary => match {
             decodeUnaryOperator(table.rhs[row]) == UnaryOperator.Copy => Use.Read,
-            storage_free => Use.Read,
+            storageFree([
+                source.types,
+                table.types[row]
+            ]) => Use.Read,
             _ => Use.Borrow
         },
         _ => Use.Escape
     }
+}
+
+function readOrBorrow(types: Table, type_id: u32): Use {
+    const free = storageFree([types, type_id])
+
+    return free ? Use.Read : Use.Borrow
 }
 

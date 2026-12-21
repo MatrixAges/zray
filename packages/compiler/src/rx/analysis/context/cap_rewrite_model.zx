@@ -78,6 +78,8 @@ export type Input = {
     call_rewritable: bool[],
     provider_decls: CapProviderDecl[],
     known_capabilities: string[],
+    extra_known_capabilities?: string[],
+    native_cap_sources: u8[][],
     fn_inputs: u32[],
     fn_outputs: u32[],
     fn_files: string[],
@@ -86,6 +88,12 @@ export type Input = {
     fn_callee_starts: u32[],
     fn_callee_counts: u32[],
     fn_callee_ids: u32[]
+}
+
+export type NativeScanState = {
+    pos: u64,
+    sources: u8[][],
+    caps: string[]
 }
 
 export type Output = {

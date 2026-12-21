@@ -3,7 +3,7 @@ import { kind_atomic } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { aggregate, children, unary } from "./reachability"
+import { aggregate, children } from "./reachability"
 
 import type { Table } from "core/type_table/model"
 
@@ -16,23 +16,13 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const { types, id } = in
+    const [found_root, root_comp] = peel(types, id)
 
-    const root: u64 = id
-
-    if (root >= types.kinds.length) {
-        return false
-    }
-
-    const root_kind = kind(types.kinds[root])
-
-    if (root_kind == Kind.Atomic) {
+    if (found_root) {
         return true
     }
 
-    const has_kids = unary(root_kind) || root_kind == Kind.Map ||
-        aggregate(root_kind)
-
-    if (!has_kids) {
+    if (root_comp.isNull) {
         return false
     }
 
@@ -40,39 +30,43 @@ export default function (in: Input): Output {
         return false
     }
 
-    const visited = types.kinds.map(raw => false).value
-    const stack: u32[] = [id]
+    const seen: u32[] = []
+    const stack: u32[] = [root_comp]
 
     return loop({
         types,
-        visited,
+        seen,
         stack,
         found: false
     }, {
         while: state => !state.found && state.stack.isNotEmpty,
         next: state => {
             const top = state.stack.length - 1
-            const index: u64 = state.stack[top]
+            const next_id = state.stack[top]
 
             state.stack = state.stack.pop().value
 
-            if (index < state.types.kinds.length && !state.visited[index]) {
-                state.visited[index] = true
+            const [peeled_found, peeled_comp] = peel(state.types, next_id)
+
+            if (peeled_found) {
+                state.found = true
+            } else if (
+                peeled_comp.isNotNull &&
+                    !state.seen.some(item => item == peeled_comp)
+            ) {
+                const comp_id = peeled_comp
+
+                state.seen = state.seen.push(comp_id).value
+
+                const index: u64 = comp_id
                 const current = kind(state.types.kinds[index])
 
-                const has_members =
-                    aggregate(current) && state.types.second[index].isNotZero
-
-                const has_children = unary(current) || has_members
-
-                if (current == Kind.Atomic) {
-                    state.found = true
-                } else if (current == Kind.Map) {
+                if (current == Kind.Map) {
                     state.stack = state.stack.push(state.types.first[index]).value
                     state.stack = state.stack.push(
                         state.types.second[index]
                     ).value
-                } else if (has_children) {
+                } else if (state.types.second[index].isNotZero) {
                     const range = children({
                         types: state.types,
                         row: index,
@@ -98,4 +92,51 @@ export default function (in: Input): Output {
         },
         return: state => state.found
     })
+}
+
+function peel(types: Table, start: u32): [bool, u32?] {
+    const none: u32? = null
+
+    return loop({
+        cur: start,
+        steps: 0,
+        done: false,
+        found: false,
+        composite: none
+    }, {
+        while: st =>
+            !st.done &&
+            st.cur < types.kinds.length &&
+            st.steps < types.kinds.length,
+        next: st => {
+            const idx: u64 = st.cur
+            const current = kind(types.kinds[idx])
+
+            if (current == Kind.Atomic) {
+                st.found = true
+                st.done = true
+            } else if (isNonAtomicUnary(current)) {
+                st.cur = types.first[idx]
+                st.steps += 1
+            } else if (current == Kind.Map || aggregate(current)) {
+                st.composite = st.cur
+                st.done = true
+            } else {
+                st.done = true
+            }
+        },
+        return: st => [st.found, st.composite]
+    })
+}
+
+function isNonAtomicUnary(target: Kind): bool {
+    return match target {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
 }

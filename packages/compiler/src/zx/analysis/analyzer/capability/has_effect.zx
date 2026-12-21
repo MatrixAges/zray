@@ -1,5 +1,6 @@
 import strings from "std:string"
-import { ExpressionKind } from "core/expression_table/kinds"
+import { ExpressionKind, isEffectfulSystemOp } from "core/expression_table"
+import { systemOpKind as decodeSystemOpKind } from "core/expression_table/decode"
 
 import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
 
@@ -183,14 +184,24 @@ function scanExprs(
         next: cur => {
             const k = exprs.kinds[cur.pos]
 
-            if (k == ExpressionKind.StoreGet) {
+            const direct_effect = match k {
+                ExpressionKind.StoreGet => true,
+                ExpressionKind.Task => true,
+                ExpressionKind.AwaitTask => true,
+                ExpressionKind.CancelTask => true,
+                _ => false
+            }
+
+            if (direct_effect) {
                 cur.hit = true
             } else if (k == ExpressionKind.SystemOp) {
-                const op_code = exprs.extra[exprs.lhs[cur.pos]]
-                const atomic_eff = op_code >= 2 && op_code <= 10
-                const page_eff = op_code >= 13 && op_code <= 15
-
-                if (atomic_eff || page_eff) {
+                if (
+                    isEffectfulSystemOp(
+                        decodeSystemOpKind(
+                            exprs.extra[exprs.lhs[cur.pos]]
+                        )
+                    )
+                ) {
                     cur.hit = true
                 }
             } else if (k == ExpressionKind.EnumValue) {

@@ -214,14 +214,7 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
 
     for (published, output) |item, *slot| {
         const variants = if (item.variants.len == 0) &.{} else try owned.dupe([]const u8, item.variants);
-
-        const imports = if (item.imports.len == 0) &.{} else blk: {
-            const list = try owned.alloc([]const u8, item.imports.len);
-
-            for (item.imports, list) |imp, *dst| dst.* = try owned.dupe(u8, imp);
-
-            break :blk list;
-        };
+        const imports = if (item.imports.len == 0) &.{} else try owned.dupe([]const u8, item.imports);
 
         slot.* = .{ .name = item.name, .source = item.source, .imports = imports, .variants = variants, .inline_names = if (item.inline_names.len == 0) &.{} else variants };
     }
@@ -529,7 +522,7 @@ pub const Sources = struct {
         const scratches: ?[]zx.Arena = if (workers.scratches) |list| list[0..worker_count] else null;
         const type_scratches = workers.type_scratches[0..worker_count];
 
-        defer for (arenas) |*arena| arena.reset(128 << 10);
+        defer for (arenas) |*arena| arena.reset(512 << 10);
 
         var frame: Frame = .{ .owned = owned, .temporary = temporary, .jobs = &jobs, .arenas = arenas, .scratches = scratches, .type_scratches = type_scratches, .sources = sources };
 
@@ -576,15 +569,21 @@ pub const Sources = struct {
                 const cached = &frame.cached.?;
 
                 for (positions) |pos| {
+                    if (frame.jobs.at(@intCast(pos)).unit != .regular) continue;
+
                     const slot = &cached.lookups[@intCast(pos)];
 
                     slot.name = try temporary.dupe(u8, slot.name);
                 }
 
-                for (arenas) |*arena| arena.reset(128 << 10);
+                for (arenas) |*arena| arena.reset(512 << 10);
 
-                const batch_size: usize = 128;
+                const batch_size: usize = 512;
                 const batch_results = try temporary.alloc(Publication.Result, @min(positions.len, batch_size));
+                var commit_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+                defer commit_scratch.deinit();
+
                 var start: usize = 0;
 
                 while (start < positions.len) : (start += batch_size) {
@@ -594,12 +593,15 @@ pub const Sources = struct {
                     @memset(slice, .{ .source = null });
 
                     try frame.generatePendingBatch(chunk, slice);
-                    try frame.commit(chunk);
-                    for (arenas) |*arena| arena.reset(128 << 10);
+                    try frame.commit(chunk, &commit_scratch);
+
+                    _ = commit_scratch.reset(.retain_capacity);
+
+                    for (arenas) |*arena| arena.reset(512 << 10);
                 }
             }
         } else {
-            const batch_size: usize = 128;
+            const batch_size: usize = 512;
             const batch_results = try temporary.alloc(Publication.Result, @min(count, batch_size));
             var start: usize = 0;
 
@@ -625,7 +627,7 @@ pub const Sources = struct {
                     cursor += text.len;
                 }
 
-                for (arenas) |*arena| arena.reset(128 << 10);
+                for (arenas) |*arena| arena.reset(512 << 10);
             }
         }
 
@@ -708,7 +710,7 @@ pub const Sources = struct {
 
             for (packed_result.sources) |source| self.sources[@intCast(source.position)] = data[@intCast(source.start)..@intCast(source.end)];
         }
-        fn commit(self: *const Frame, positions: []const u64) (std.mem.Allocator.Error || error{InternalOverflow})!void {
+        fn commit(self: *const Frame, positions: []const u64, commit_scratch: *std.heap.ArenaAllocator) (std.mem.Allocator.Error || error{InternalOverflow})!void {
             const cached = &self.cached.?;
             const cache = cached.cache;
             const borrow = self.jobs.batch.borrow_cached;
@@ -718,9 +720,6 @@ pub const Sources = struct {
             const existing_keys = zx.memory.borrowReadColumn([32]u8, "key", cache.entries.values.items);
             const existing_sources = zx.memory.borrowReadColumn([]u8, "source", cache.entries.values.items);
             const CommitInput = @typeInfo(@FieldType(Workflow.Input, "commit")).optional.child;
-            var commit_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-            defer commit_scratch.deinit();
 
             const plan = (Workflow.entry.executeCanonical(commit_scratch.allocator(), .{
                 .lookup = null,
@@ -886,35 +885,136 @@ pub const Sources = struct {
 
         defer upgrading.deinit(temporary);
 
-        while (true) {
-            const scanned = scan.executeCanonical(temporary, .{
-                .sources = scan_sources,
-                .root_sources = roots,
-                .initializer_sources = init_col,
-                .group_names = planned.group_names,
-                .group_has_call = group_has_call,
-                .unit_group = planned.unit_group,
-                .unit_values = planned.unit_values,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-                else => unreachable,
-            };
+        const ScanTask = struct {
+            sources: []const []const u8,
+            roots: []const []const u8,
+            init_col: InitCol,
+            empty_inits: InitCol,
+            group_names: []const []const u8,
+            group_has_call: []const bool,
+            arenas: []zx.Arena,
+            results: [][]const bool,
+            failure: std.atomic.Value(u32) = .init(0),
+            fn run(self: *@This(), participant: usize) void {
+                if (self.failure.load(.monotonic) != 0) return;
 
-            if (scanned.ready_positions.len == 0) break;
+                const n = self.arenas.len;
+                const start = (participant * self.sources.len) / n;
+                const end = ((participant + 1) * self.sources.len) / n;
 
-            group_has_call = scanned.group_has_call;
+                const scanned = scan.executeCanonical(self.arenas[participant].allocator(), .{
+                    .sources = self.sources[start..end],
+                    .root_sources = if (participant == 0) self.roots else &.{},
+                    .initializer_sources = if (participant == 0) self.init_col else self.empty_inits,
+                    .group_names = self.group_names,
+                    .group_has_call = self.group_has_call,
+                    .unit_group = &.{},
+                    .unit_values = &.{},
+                }) catch |err| {
+                    const mapped: generating.Error = switch (@as(anyerror, err)) {
+                        error.OutOfMemory => error.OutOfMemory,
+                        error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
+                        else => unreachable,
+                    };
 
-            const ready = try temporary.alloc(usize, scanned.ready_positions.len);
+                    _ = self.failure.cmpxchgStrong(0, @intFromError(mapped), .monotonic, .monotonic);
 
-            for (scanned.ready_positions, ready) |pos_u64, *slot| {
-                const pos: usize = @intCast(pos_u64);
-                slot.* = pos;
+                    return;
+                };
 
-                if (planned.unit_values[pos]) units[pos].regular = true;
-
-                upgrading.setAssumeCapacity(pos);
+                self.results[participant] = scanned.group_has_call;
             }
+        };
+
+        while (true) {
+            if (std.mem.indexOfScalar(bool, group_has_call, false) == null) break;
+
+            const ready: []const usize = if (scan_sources.len >= 64 and zx.parallel.width() > 1) blk: {
+                const worker_count = @min(workers.arenas.len, scan_sources.len, 16);
+                var results: [16][]const bool = undefined;
+
+                var task: ScanTask = .{
+                    .sources = scan_sources,
+                    .roots = roots,
+                    .init_col = init_col,
+                    .empty_inits = zx.columns.pointer(InitCol, &empty_inits),
+                    .group_names = planned.group_names,
+                    .group_has_call = group_has_call,
+                    .arenas = workers.arenas[0..worker_count],
+                    .results = results[0..worker_count],
+                };
+
+                zx.parallel.spread(ScanTask, &task, ScanTask.run, worker_count);
+
+                const code = task.failure.load(.monotonic);
+
+                if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
+
+                const next_group_has_call = try temporary.dupe(bool, group_has_call);
+
+                for (results[0..worker_count]) |w_has_call| {
+                    for (next_group_has_call, w_has_call) |*dst, src| {
+                        if (src) dst.* = true;
+                    }
+                }
+
+                for (workers.arenas[0..worker_count]) |*arena| arena.reset(512 << 10);
+
+                var ready_list: std.ArrayList(usize) = .empty;
+
+                for (planned.unit_group, planned.unit_values, 0..) |g_u64, is_val, pos| {
+                    if (!is_val) continue;
+
+                    const g: usize = @intCast(g_u64);
+
+                    if (!group_has_call[g] and next_group_has_call[g]) {
+                        try ready_list.append(temporary, pos);
+                    }
+                }
+
+                if (ready_list.items.len == 0) break;
+
+                group_has_call = next_group_has_call;
+
+                for (ready_list.items) |pos| {
+                    units[pos].regular = true;
+
+                    upgrading.setAssumeCapacity(pos);
+                }
+
+                break :blk ready_list.items;
+            } else blk: {
+                const scanned = scan.executeCanonical(temporary, .{
+                    .sources = scan_sources,
+                    .root_sources = roots,
+                    .initializer_sources = init_col,
+                    .group_names = planned.group_names,
+                    .group_has_call = group_has_call,
+                    .unit_group = planned.unit_group,
+                    .unit_values = planned.unit_values,
+                }) catch |err| switch (@as(anyerror, err)) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
+                    else => unreachable,
+                };
+
+                if (scanned.ready_positions.len == 0) break;
+
+                group_has_call = scanned.group_has_call;
+
+                const ready_buf = try temporary.alloc(usize, scanned.ready_positions.len);
+
+                for (scanned.ready_positions, ready_buf) |pos_u64, *slot| {
+                    const pos: usize = @intCast(pos_u64);
+                    slot.* = pos;
+
+                    if (planned.unit_values[pos]) units[pos].regular = true;
+
+                    upgrading.setAssumeCapacity(pos);
+                }
+
+                break :blk ready_buf;
+            };
 
             if (batch.cache) |cache| {
                 for (ready) |pos| {

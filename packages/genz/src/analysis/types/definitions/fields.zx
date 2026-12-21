@@ -70,11 +70,13 @@ export default function (in: Input): Output {
                     current.field_end = first + count
                     current.field_base = first
                     current.field_aligns = match {
-                        type_kind == Kind.Object => parseFieldAlign({
-                            label: current.source.labels[index].bytes,
-                            count
-                        }),
-                        _ => []
+                        type_kind == Kind.Object &&
+                            current.source.labels[index].bytes.isNotEmpty =>
+                            parseFieldAlign({
+                                label: current.source.labels[index].bytes,
+                                count
+                            }),
+                        _ => empty_align
                     }
                 }
 

@@ -42,13 +42,7 @@ export default function (in: Input): Output {
     }
 
     const empty_bools: bool[] = []
-
-    const visited = loop(empty_bools, {
-        while: items => items.length < count,
-        next: items => {
-            items = items.push(false).value
-        }
-    })
+    const visited: bool[] = Array.filled(count, false)
 
     const seed = seedFrames({
         control: in.control,

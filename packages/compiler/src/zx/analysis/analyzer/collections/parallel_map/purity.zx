@@ -1,4 +1,4 @@
-import { child, ExpressionKind, SystemOpKind } from "core/expression_table"
+import { child, ExpressionKind, isEffectfulSystemOp } from "core/expression_table"
 import { systemOpKind as decodeSystemOpKind } from "core/expression_table/decode"
 import { scalar_void } from "core/type_table/const"
 import row from "core/type_table/row"
@@ -79,11 +79,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const empty_seen: u32[] = []
+    const expr_count = expressions.kinds.length
+    const visited: bool[] = Array.filled(expr_count, false)
 
     const walked = loop({
         stack: [in.body],
-        seen: empty_seen,
+        visited,
         steps: 0,
         impure: false
     }, {
@@ -95,12 +96,11 @@ export default function (in: Input): Output {
             st.steps += 1
             const expr_opt = popped[1]
 
-            if (expr_opt.isNotNull && !st.seen.includes(expr_opt)) {
+            if (expr_opt.isNotNull) {
                 const expr_id: u64 = expr_opt
 
-                st.seen = st.seen.push(expr_opt).value
-
-                if (expr_id < expressions.kinds.length) {
+                if (expr_id < expr_count && !st.visited[expr_id]) {
+                    st.visited[expr_id] = true
                     const expr_kind = expressions.kinds[expr_id]
 
                     if (isImpureNode({
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: st => st.impure
+        return: st => st.impure || st.stack.isNotEmpty
     })
 
     if (walked) {
@@ -180,7 +180,7 @@ function isImpureNode(req: {
     if (expr_kind == ExpressionKind.SystemOp) {
         const op = decodeSystemOpKind(expressions.extra[expressions.lhs[expr_id]])
 
-        return isForbiddenSystemOp(op)
+        return isEffectfulSystemOp(op)
     }
 
     if (expr_kind == ExpressionKind.EnumValue) {
@@ -200,29 +200,6 @@ function isImpureNode(req: {
     }
 
     return false
-}
-
-function isForbiddenSystemOp(op: SystemOpKind): bool {
-    return match op {
-        SystemOpKind.AtomicInit => true,
-        SystemOpKind.AtomicLoad => true,
-        SystemOpKind.AtomicStore => true,
-        SystemOpKind.AtomicFetchAdd => true,
-        SystemOpKind.AtomicFetchSub => true,
-        SystemOpKind.AtomicFetchOr => true,
-        SystemOpKind.AtomicFetchAnd => true,
-        SystemOpKind.AtomicFetchXor => true,
-        SystemOpKind.AtomicCmpXchgWeak => true,
-        SystemOpKind.AtomicCmpXchgStrong => true,
-        SystemOpKind.PageRegionMap => true,
-        SystemOpKind.PageRegionCommit => true,
-        SystemOpKind.PageRegionRelease => true,
-        SystemOpKind.PageRegionAsAlignedSlice => true,
-        SystemOpKind.PageRegionWrite => true,
-        SystemOpKind.PageRegionSetByte => true,
-        SystemOpKind.PageRegionIntoAlignedSlice => true,
-        _ => false
-    }
 }
 
 function isImpureCall(req: {

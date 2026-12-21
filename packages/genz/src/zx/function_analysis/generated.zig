@@ -51,6 +51,8 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
         .io = retained.io,
         .process = retained.process,
         .tasks = retained.tasks,
+        .callee_allocates = retained.callee_allocates,
+        .opaque_types = retained.opaque_types,
         .errors = retained.errors,
         .return_allocations = retained.return_allocations,
         .layout_types = columns.slice(@FieldType(Analysis, "layout_types"), retained.layout_types),

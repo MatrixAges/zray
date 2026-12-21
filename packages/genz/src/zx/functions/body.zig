@@ -61,6 +61,8 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .pure = self.pure_functions,
         .local = self.local_functions,
         .function_errors = self.function_errors,
+        .callee_allocates = self.callee_allocates,
+        .opaque_types = self.opaque_types,
         .tasks = self.entry_flags.tasks,
         .functions = zx.facade.ref(@FieldType(Placement, "functions"), &functions),
         .current_fn = null,

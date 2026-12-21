@@ -17,8 +17,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const raw = in.source.bytes
-    const needle_call = "\")).call("
-    const needle_arg = "\")).call,"
+    const needle = "\")).call"
     const needle_len: u64 = 8
     const zero: u64 = 0
     const none: u64? = null
@@ -30,48 +29,47 @@ export default function (in: Input): Output {
     }, {
         while: s => s.cursor <= raw.length,
         next: s => {
-            const p0 = bytes.indexOfText(raw, s.cursor, needle_call)
-            const p1 = bytes.indexOfText(raw, s.cursor, needle_arg)
+            const pos = bytes.indexOfText(raw, s.cursor, needle)
 
-            const quote_end: u64? = match {
-                p0.isNotNull && p1.isNotNull => p0 < p1 ? p0 : p1,
-                p0.isNotNull => p0,
-                _ => p1
-            }
+            if (pos.isNotNull && pos + needle_len < raw.length) {
+                const next_b = raw[pos + needle_len]
 
-            if (quote_end.isNotNull) {
-                const start = quote_end > 256 ? quote_end - 256 : zero
-                const rel_quote = lastQuoteInRange({
-                    raw,
-                    start,
-                    end: quote_end
-                })
+                if (next_b == 40 || next_b == 44) {
+                    const start = pos > 256 ? pos - 256 : zero
+                    const rel_quote = lastQuoteInRange({
+                        raw,
+                        start,
+                        end: pos
+                    })
 
-                if (rel_quote.isNotNull) {
-                    const name_start = rel_quote + 1
-                    const name = encoding.sliceBytes(in.source, name_start, quote_end)
-                    const direct = in.name_to_group.get(name)
-                    const group = match {
-                        direct.isNotNull => direct,
-                        quote_end >= name_start + 4 &&
-                            bytes.startsWithText(raw, quote_end - 4, ".zig") =>
-                            in.name_to_group.get(
-                                encoding.sliceBytes(
-                                    in.source,
-                                    name_start,
-                                    quote_end - 4
-                                )
-                            ),
-                        _ => none
+                    if (rel_quote.isNotNull) {
+                        const name_start = rel_quote + 1
+                        const name = encoding.sliceBytes(in.source, name_start, pos)
+                        const direct = in.name_to_group.get(name)
+                        const group = match {
+                            direct.isNotNull => direct,
+                            pos >= name_start + 4 &&
+                                bytes.startsWithText(raw, pos - 4, ".zig") =>
+                                in.name_to_group.get(
+                                    encoding.sliceBytes(
+                                        in.source,
+                                        name_start,
+                                        pos - 4
+                                    )
+                                ),
+                            _ => none
+                        }
+
+                        if (group.isNotNull && !s.group_has_call[group]) {
+                            s.group_has_call[group] = true
+                            s.pending_groups = s.pending_groups.push(group).value
+                        }
                     }
 
-                    if (group.isNotNull && !s.group_has_call[group]) {
-                        s.group_has_call[group] = true
-                        s.pending_groups = s.pending_groups.push(group).value
-                    }
+                    s.cursor = pos + needle_len + 1
+                } else {
+                    s.cursor = pos + needle_len
                 }
-
-                s.cursor = quote_end + needle_len
             } else {
                 s.cursor = raw.length + 1
             }

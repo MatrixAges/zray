@@ -12,6 +12,7 @@ import type { MatchSpec } from "./collect_cap_methods"
 export type Input = {
     decl: CapProviderDecl,
     known_capabilities: string[],
+    extra_known_capabilities?: string[],
     fn_inputs: u32[],
     fn_outputs: u32[],
     fn_files: string[],
@@ -44,11 +45,21 @@ export default function (in: Input): Output {
     })
 
     if (matched.isEmpty) {
-        if (!isKnownCapability(
+        const extra = in.extra_known_capabilities
+
+        const known_base = isKnownCapability(
             in.known_capabilities,
             in.decl.capability,
             norm_cap
-        )) {
+        )
+
+        const known_extra = extra.isNotNull && isKnownCapability(
+            extra,
+            in.decl.capability,
+            norm_cap
+        )
+
+        if (!known_base && !known_extra) {
             return fail(
                 norm_cap,
                 "capability",

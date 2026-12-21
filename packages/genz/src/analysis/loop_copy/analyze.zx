@@ -4,7 +4,8 @@ import { facts as slotFacts, layout as slotLayout } from "../uniqueness/slots"
 import collectBody from "./collect_body"
 import returnAliases from "./return_aliases"
 
-import type { AnalyzeInput, Warning } from "./model"
+import type { Layout } from "../uniqueness/slots"
+import type { AnalyzeInput, ReturnAliases, Warning } from "./model"
 
 export type Input = AnalyzeInput
 
@@ -13,42 +14,34 @@ export type Output = Warning[]
 export default function (in: Input): Output {
     const empty_warnings: Warning[] = []
     const none_fn: u32? = null
-
-    const slot_types = in.types.pick(
-        "kinds",
-        "first",
-        "second",
-        "children",
-        "field_types"
-    )
-
-    const facts = slotFacts(slot_types)
-
-    const layout = slotLayout({
-        types: slot_types,
-        counts: facts.counts
-    })
-
+    const slots = resolveSlots(in)
     const empty_alias_rows: bool[][] = []
 
-    const ret_aliases = match {
-        in.include_non_loop => returnAliases({
-            slot_counts: facts.counts,
-            slot_layout: layout,
-            functions: in.functions,
-            function_symbols: in.function_symbols
-        }),
-        _ => {
+    const ret_aliases: ReturnAliases = match {
+        !in.include_non_loop => {
             any: false,
             rows: empty_alias_rows
-        }
+        },
+        in.return_aliases.isNotNull => in.return_aliases,
+        _ => returnAliases({
+            slot_counts: slots.counts,
+            slot_layout: slots.layout,
+            functions: in.functions,
+            function_symbols: in.function_symbols
+        })
     }
 
+    const do_entry = in.include_entry.orTrue
+    const fn_count = in.functions.roots.length
+    const start_pos = in.fn_start.orZero
+    const raw_end = in.fn_end ?? fn_count
+    const end_pos = raw_end < fn_count ? raw_end : fn_count
+
     const entry_warnings = match {
-        in.body_root.isNotNull => collectBody({
+        do_entry && in.body_root.isNotNull => collectBody({
             types: in.types,
-            slot_counts: facts.counts,
-            slot_layout: layout,
+            slot_counts: slots.counts,
+            slot_layout: slots.layout,
             symbols: in.body_symbols,
             expressions: in.body_expressions,
             control: in.body_control,
@@ -65,10 +58,10 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        pos: 0,
+        pos: start_pos,
         warnings: entry_warnings
     }, {
-        while: state => state.pos < in.functions.roots.length,
+        while: state => state.pos < end_pos,
         next: state => {
             const root = in.functions.roots[state.pos]
             const plan = in.function_plans[state.pos]
@@ -76,8 +69,8 @@ export default function (in: Input): Output {
             if (root.isNotNull && plan.flags.isNotEmpty) {
                 state.warnings = collectBody({
                     types: in.types,
-                    slot_counts: facts.counts,
-                    slot_layout: layout,
+                    slot_counts: slots.counts,
+                    slot_layout: slots.layout,
                     symbols: in.function_symbols[state.pos],
                     expressions: in.functions.expressions[state.pos],
                     control: in.functions.control[state.pos],
@@ -96,4 +89,33 @@ export default function (in: Input): Output {
         },
         return: state => state.warnings
     })
+}
+
+function resolveSlots(request: Input): { counts: u32[], layout: Layout } {
+    if (request.slot_counts.isNotNull && request.slot_layout.isNotNull) {
+        return {
+            counts: request.slot_counts,
+            layout: request.slot_layout
+        }
+    }
+
+    const slot_types = request.types.pick(
+        "kinds",
+        "first",
+        "second",
+        "children",
+        "field_types"
+    )
+
+    const facts = slotFacts(slot_types)
+
+    const layout = slotLayout({
+        types: slot_types,
+        counts: facts.counts
+    })
+
+    return {
+        counts: facts.counts,
+        layout
+    }
 }

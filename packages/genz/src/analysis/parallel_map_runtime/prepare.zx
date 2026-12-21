@@ -15,7 +15,7 @@ import { create as makeDeclarations } from "@/ast/declarations/table"
 import { empty as makeFields } from "@/ast/fields"
 import { ExpressionsKind, ExpressionsPrimitive as P } from "@/printer/model"
 
-import { stdPath, wrapper } from "../map_runtime/declarations/ast"
+import { idents, stdPath, wrapper } from "../map_runtime/declarations/ast"
 
 import type { Input, State } from "../map_runtime/declarations/model"
 
@@ -91,41 +91,54 @@ export default function (in: Input): Output {
     const unit_v = unit(null_v.state)
     const empty_obj = emptyObject(unit_v.state)
 
-    const in_t = identifier({ state: empty_obj.state, name: "In".bytes })
-    const out_t = identifier({ state: in_t.state, name: "Out".bytes })
-    const ctx_t = identifier({ state: out_t.state, name: "Ctx".bytes })
-    const err_t = identifier({ state: ctx_t.state, name: "Err".bytes })
-    const in_cs = constSlice({ state: err_t.state, value: in_t.id })
+    const type_ids = idents({
+        state: empty_obj.state,
+        names: [
+            "In",
+            "Out",
+            "Ctx",
+            "Err"
+        ]
+    })
+
+    const in_t = type_ids.ids[0]
+    const out_t = type_ids.ids[1]
+    const ctx_t = type_ids.ids[2]
+    const err_t = type_ids.ids[3]
+
+    const in_cs = constSlice({ state: type_ids.state, value: in_t })
     const synced_id = identifier({ state: in_cs.state, name: "SyncedAllocator".bytes })
     const synced_ptr = pointer({ state: synced_id.state, value: synced_id.id })
     const state_type_id = identifier({ state: synced_ptr.state, name: "State".bytes })
     const state_ptr = pointer({ state: state_type_id.state, value: state_type_id.id })
-    const self_id = identifier({ state: state_ptr.state, name: "self".bytes })
-    const allocator_id = identifier({ state: self_id.state, name: "allocator".bytes })
-    const items_id = identifier({ state: allocator_id.state, name: "items".bytes })
-    const ctx_id = identifier({ state: items_id.state, name: "ctx".bytes })
-    const work_id = identifier({ state: ctx_id.state, name: "work".bytes })
-    const out_id = identifier({ state: work_id.state, name: "out".bytes })
-    const state_id = identifier({ state: out_id.state, name: "state".bytes })
-    const wid_id = identifier({ state: state_id.state, name: "wid".bytes })
-    const i_id = identifier({ state: wid_id.state, name: "i".bytes })
-    const j_id = identifier({ state: i_id.state, name: "j".bytes })
-    const k_id = identifier({ state: j_id.state, name: "k".bytes })
-    const scratch_id = identifier({ state: k_id.state, name: "scratch".bytes })
-    const synced_var = identifier({ state: scratch_id.state, name: "synced".bytes })
 
-    const shared_alloc = identifier(
-        { state: synced_var.state, name: "shared_alloc".bytes }
-    )
-
-    const chunk_id = identifier({ state: shared_alloc.state, name: "chunk".bytes })
-    const wc_id = identifier({ state: chunk_id.state, name: "worker_count".bytes })
-    const cc_id = identifier({ state: wc_id.state, name: "cpu_count".bytes })
-    const threads_id = identifier({ state: cc_id.state, name: "threads".bytes })
+    const var_ids = idents({
+        state: state_ptr.state,
+        names: [
+            "self",
+            "allocator",
+            "items",
+            "ctx",
+            "work",
+            "out",
+            "state",
+            "wid",
+            "i",
+            "j",
+            "k",
+            "scratch",
+            "synced",
+            "shared_alloc",
+            "chunk",
+            "worker_count",
+            "cpu_count",
+            "threads"
+        ]
+    })
 
     const base_state: State = {
         source: in,
-        context: threads_id.state,
+        context: var_ids.state,
         fields: makeFields({}),
         declarations: makeDeclarations({}),
         extra: {
@@ -164,15 +177,15 @@ export default function (in: Input): Output {
             no: no.id,
             null_val: null_v.id,
             unit_val: unit_v.id,
-            allocator: allocator_id.id,
-            self_id: self_id.id,
+            allocator: var_ids.ids[1],
+            self_id: var_ids.ids[0],
             this_type: anyopaque_p.id
         },
         map_decls_start: 0,
         map_decls_count: 0,
         map_container: 0,
         set_container: 0,
-        valid: threads_id.state.valid
+        valid: var_ids.state.valid
     }
 
     const u8_mut = wrapper(
@@ -203,7 +216,7 @@ export default function (in: Input): Output {
         {
             state: opt_u8_many.state,
             kind: ExpressionsKind.MutableSlice,
-            value: out_t.id
+            value: out_t
         }
     )
 
@@ -240,9 +253,9 @@ export default function (in: Input): Output {
         atomic_usize_type: au_call.id,
         thread_type: thread_t.id,
         opt_thread_type: opt_thread.id,
-        in_type: in_t.id,
-        out_type: out_t.id,
-        ctx_type: ctx_t.id,
+        in_type: in_t,
+        out_type: out_t,
+        ctx_type: ctx_t,
         in_const_slice: in_cs.id,
         out_slice: out_slice.id,
         anyopaque_ptr: anyopaque_ptr.id,
@@ -252,24 +265,24 @@ export default function (in: Input): Output {
         synced_ptr: synced_ptr.id,
         state_type_id: state_type_id.id,
         state_ptr: state_ptr.id,
-        allocator_id: allocator_id.id,
-        items_id: items_id.id,
-        ctx_id: ctx_id.id,
-        work_id: work_id.id,
-        out_id: out_id.id,
-        state_id: state_id.id,
-        wid_id: wid_id.id,
-        i_id: i_id.id,
-        j_id: j_id.id,
-        k_id: k_id.id,
-        scratch_id: scratch_id.id,
-        synced_var_id: synced_var.id,
-        shared_alloc_id: shared_alloc.id,
-        chunk_id: chunk_id.id,
-        worker_count_id: wc_id.id,
-        cpu_count_id: cc_id.id,
-        threads_id: threads_id.id,
-        err_type_id: err_t.id,
+        allocator_id: var_ids.ids[1],
+        items_id: var_ids.ids[2],
+        ctx_id: var_ids.ids[3],
+        work_id: var_ids.ids[4],
+        out_id: var_ids.ids[5],
+        state_id: var_ids.ids[6],
+        wid_id: var_ids.ids[7],
+        i_id: var_ids.ids[8],
+        j_id: var_ids.ids[9],
+        k_id: var_ids.ids[10],
+        scratch_id: var_ids.ids[11],
+        synced_var_id: var_ids.ids[12],
+        shared_alloc_id: var_ids.ids[13],
+        chunk_id: var_ids.ids[14],
+        worker_count_id: var_ids.ids[15],
+        cpu_count_id: var_ids.ids[16],
+        threads_id: var_ids.ids[17],
+        err_type_id: err_t,
         empty_obj: empty_obj.id,
         max_workers_val: max_w.id,
         chunk_max_val: chunk_max.id,

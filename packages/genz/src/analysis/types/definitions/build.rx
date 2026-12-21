@@ -107,6 +107,11 @@
     </If>
 
     <Call
+        fn="../../parallel_map_runtime/program_needs_parallel_map"
+        in={$in.growth_scan}
+    />
+
+    <Call
         module="arena"
         in={{
             ...$in.pick(
@@ -119,7 +124,8 @@
             abi: $ctx.fields,
             state: $ctx.build,
             growth: $ctx.growth,
-            maps: $ctx.map
+            maps: $ctx.map,
+            needs_parallel_map: $ctx.program_needs_parallel_map
         }}
     />
 
@@ -228,7 +234,8 @@
             mem: $ctx.mem,
             page_region: $ctx.page_region,
             kinds: $in.types.kinds,
-            first: $in.types.first
+            first: $in.types.first,
+            needs_parallel_map: $ctx.program_needs_parallel_map
         }}
     />
 

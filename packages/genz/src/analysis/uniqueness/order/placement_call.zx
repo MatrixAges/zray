@@ -1,6 +1,3 @@
-import allocates from "../../functions/adapter/allocates"
-import calleeAllocates from "./callee_allocates"
-
 import type { Source } from "./placement_model"
 
 export type Input = [Source, u32]
@@ -12,23 +9,5 @@ export default function (in: Input): Output {
 
     const row: u64 = id
 
-    if (source.externals[row].isNotNull) {
-        return false
-    }
-
-    if (!source.pure[row] && !source.local[row]) {
-        return false
-    }
-
-    const known = source.function_errors
-
-    if (known.isNotNull) {
-        const errors = known[row]
-
-        if (errors.isNotNull && !allocates(errors)) {
-            return false
-        }
-    }
-
-    return calleeAllocates(in)
+    return row < source.callee_allocates.length && source.callee_allocates[row]
 }

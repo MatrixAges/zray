@@ -14,6 +14,45 @@ export type Output = bool
 export default function (in: Input): Output {
     const expressions = in.expressions
 
+    const fast = loop({
+        cur: in.id,
+        done: false,
+        diverging: false,
+        need_stack: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const row: u64 = state.cur
+            const kind = expressions.kinds[row]
+            const lhs: u64 = expressions.lhs[row]
+
+            const is_branching = match kind {
+                ExpressionKind.Conditional => true,
+                ExpressionKind.Match => true,
+                ExpressionKind.UnionMatch => true,
+                _ => false
+            }
+
+            if (kind == ExpressionKind.Scope) {
+                state.cur = expressions.extra[lhs]
+            } else if (kind == ExpressionKind.Unary) {
+                state.diverging =
+                    decodeUnaryOperator(expressions.rhs[row]) ==
+                    UnaryOperator.Throw
+                state.done = true
+            } else if (is_branching) {
+                state.need_stack = true
+                state.done = true
+            } else {
+                state.done = true
+            }
+        }
+    })
+
+    if (!fast.need_stack) {
+        return fast.diverging
+    }
+
     return loop({
         stack: [in.id],
         diverging: true

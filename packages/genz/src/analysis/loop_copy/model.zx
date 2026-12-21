@@ -3,6 +3,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Table as FunctionTable } from "core/function_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Layout } from "../uniqueness/slots"
 
 export enum WarningKind {
     ListPush,
@@ -63,6 +64,11 @@ export type Frame = {
     loop_body?: u32
 }
 
+export type ReturnAliases = {
+    any: bool,
+    rows: bool[][]
+}
+
 export type AnalyzeInput = {
     types: TypeTable,
     body_symbols: Symbols,
@@ -74,7 +80,13 @@ export type AnalyzeInput = {
     function_symbols: Symbols[],
     function_plans: PlanView[],
     written: bool[][],
-    include_non_loop: bool
+    include_non_loop: bool,
+    slot_counts?: u32[],
+    slot_layout?: Layout,
+    fn_start?: u64,
+    fn_end?: u64,
+    include_entry?: bool,
+    return_aliases?: ReturnAliases
 }
 
 export type FormatInput = {

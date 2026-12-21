@@ -553,3 +553,155 @@ test "M2-b(6): negative checks reject capabilities, State access, non-shareable 
         \\}
     , &.{ "void", "parallelMap" });
 }
+
+fn expectProjectPurityError(allocator: std.mem.Allocator, helper_source: []const u8, main_source: []const u8) !void {
+    var out_buf: std.Io.Writer.Allocating = .init(allocator);
+
+    defer out_buf.deinit();
+
+    var type_sink: std.Io.Writer.Discarding = .init(&.{});
+
+    const res = try compiler.compileProjectVerified(allocator, .{
+        .io = std.testing.io,
+        .sources = &.{
+            .{ .path = "main.zx", .source = main_source },
+            .{ .path = "helper.zx", .source = helper_source },
+        },
+        .project = .{ .entry = "main.zx", .root_dir = "/project" },
+        .writer = &out_buf.writer,
+        .type_output = &type_sink.writer,
+    });
+
+    defer res.deinit(allocator);
+
+    switch (res) {
+        .source => {
+            std.debug.print("expected indirect purity error, but compiled cleanly:\n--- helper.zx ---\n{s}\n--- main.zx ---\n{s}\n", .{ helper_source, main_source });
+
+            return error.TestExpectedCompileError;
+        },
+        .diagnostic => |issue| {
+            if (issue.code != .contract or std.mem.indexOf(u8, issue.message, "parallelMap callback must be pure") == null) {
+                std.debug.print("indirect purity diagnostic mismatch: '{s}' ({s})\n", .{ issue.message, @tagName(issue.code) });
+
+                return error.TestUnexpectedDiagnostic;
+            }
+        },
+    }
+}
+
+test "M2-b(7): indirect helper calls to Atomic.init, PageRegion.write/intoAlignedSlice, and task are rejected inside parallelMap" {
+    const allocator = std.testing.allocator;
+
+    // 1. helper calls Atomic.init(0) and returns u64 (not Atomic<u64>, so only has_effect catches it)
+    try expectProjectPurityError(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const counter: Atomic<u64> = Atomic.init(0)
+        \\
+        \\    return in
+        \\}
+    ,
+        \\import helper from "./helper"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.parallelMap(x => helper(x))
+        \\}
+    ,
+    );
+
+    // 2. helper maps PageRegion, calls region.write / region.intoAlignedSlice, returns u8
+    try expectProjectPurityError(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const region = PageRegion.map(4096)
+        \\
+        \\    region.commit(0, 4096)
+        \\    region.write(0, [1, 2, 3])
+        \\
+        \\    const owned = region.intoAlignedSlice()
+        \\
+        \\    return owned[in % 4]
+        \\}
+    ,
+        \\import helper from "./helper"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.parallelMap(x => helper(x))
+        \\}
+    ,
+    );
+
+    // 3. helper calls PageRegion.asAlignedSlice and returns u8
+    try expectProjectPurityError(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const region = PageRegion.map(4096)
+        \\
+        \\    region.commit(0, 4096)
+        \\
+        \\    const view = region.asAlignedSlice()
+        \\    const out = view[in % 4]
+        \\
+        \\    region.release()
+        \\
+        \\    return out
+        \\}
+    ,
+        \\import helper from "./helper"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.parallelMap(x => helper(x))
+        \\}
+    ,
+    );
+
+    // 4. helper uses async/await (task) and returns u64
+    try expectProjectPurityError(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const work = async (in + 1)
+        \\
+        \\    return await work
+        \\}
+    ,
+        \\import helper from "./helper"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.parallelMap(x => helper(x))
+        \\}
+    ,
+    );
+}

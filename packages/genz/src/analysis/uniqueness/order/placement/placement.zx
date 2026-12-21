@@ -28,7 +28,12 @@ export default function (in: Input): Output {
         thread: in.thread
     })).value
 
-    const thread_reps = threadLoops(in)
+    const empty_threads: bool[] = []
+
+    const thread_reps = match {
+        in.order.graph.repeated.owner.isEmpty => empty_threads,
+        _ => threadLoops(in)
+    }
 
     const parents = order.graph.repeated.parent
 

@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import strings from "std:string"
 import memory from "memory"
 
 import hasText from "./has_text"
@@ -20,6 +21,7 @@ export default function (in: Input): Output {
 
     const empty_u64: u64[] = []
     const empty_str: string[] = []
+    const existing_std_paths = collectStdSourcePaths(sources)
 
     return loop({
         pos: 0,
@@ -65,11 +67,17 @@ export default function (in: Input): Output {
                             false
                         ).orEmpty
 
-                        if (!hasText({
-                            column: sources.paths,
-                            count: sources.count,
-                            value: item_path
-                        })) {
+                        const exists = match {
+                            strings.startsWith(item_path, "std/") =>
+                                existing_std_paths.has(item_path),
+                            _ => hasText({
+                                column: sources.paths,
+                                count: sources.count,
+                                value: item_path
+                            })
+                        }
+
+                        if (!exists) {
                             inner.extra_source_indices =
                                 inner.extra_source_indices.push(inner.row).value
                             inner.iter_added = inner.iter_added.push(inner.row).value
@@ -214,5 +222,27 @@ function discoverTransitive(req: {
             state.meta_idx += 1
         },
         return: state => state.pkg_indices
+    })
+}
+
+function collectStdSourcePaths(sources: Sources): Set<string> {
+    const empty: Set<string> = Set.empty()
+
+    return loop({
+        row: 0,
+        items: empty
+    }, {
+        while: state => state.row < sources.count,
+        next: state => {
+            const path =
+                memory.readTextColumn(sources.paths, state.row, false).orEmpty
+
+            if (strings.startsWith(path, "std/")) {
+                state.items = state.items.add(path).value
+            }
+
+            state.row += 1
+        },
+        return: state => state.items
     })
 }

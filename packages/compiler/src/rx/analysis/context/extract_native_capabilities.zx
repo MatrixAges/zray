@@ -1,0 +1,42 @@
+import { text } from "@/zx/analysis/semantic/resolving/source"
+
+import type { Declaration } from "@/zx/frontend/parser/declarations"
+
+export type Input = {
+    source: u8[],
+    declarations: Declaration[],
+    ok: bool,
+    acc: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (!in.ok) {
+        return in.acc
+    }
+
+    return loop({
+        pos: 0,
+        names: in.acc
+    }, {
+        while: c => c.pos < in.declarations.length,
+        next: c => {
+            const decl = in.declarations[c.pos]
+
+            if (decl.capability) {
+                const name = text({
+                    source: in.source,
+                    span: decl.name
+                }).text
+
+                if (name.isNotEmpty && !c.names.includes(name)) {
+                    c.names = c.names.push(name).value
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.names
+    })
+}

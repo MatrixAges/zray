@@ -53,17 +53,64 @@ pub const loop_copy = struct {
         const ep = analyzed.uniqueness.entry;
         const entry_plan: zx.facade.DerefField(In, "entry_plan") = .{ .flags = std.mem.sliceAsBytes(ep.flags), .slot_first = ep.slot_first, .transfers = ep.transfers };
         const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(In, "types"), program.types);
-        const req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans, .written = analyzed.basis.flow.written, .include_non_loop = include_non_loop };
-        const raw = exports.loop_copy_analyze(sa.allocator(), zx.facade.ref(Param, &req)) catch |err| return @import("construction/publication.zig").failure(err);
-        const out = try allocator.alloc(Warning, raw.len);
+        const slot_layout: zx.facade.DerefOptionalField(In, "slot_layout") = .{ .offsets = analyzed.basis.slots.offsets, .members = @ptrCast(analyzed.basis.slots.members), .unwrapped = @ptrCast(analyzed.basis.slots.unwrapped) };
+        const worker_count = @min(zx.parallel.width(), 12);
+        var req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans, .written = analyzed.basis.flow.written, .include_non_loop = include_non_loop, .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(In, "slot_layout"), &slot_layout), .fn_start = null, .fn_end = null, .include_entry = null, .return_aliases = null };
+        var single_buf: [1]@typeInfo(@typeInfo(@TypeOf(exports.loop_copy_analyze)).@"fn".return_type.?).error_union.payload = undefined;
+        var arenas_buf: [12]std.heap.ArenaAllocator = @splat(.init(std.heap.page_allocator));
+
+        defer for (&arenas_buf) |*a| a.deinit();
+
+        var results: []@TypeOf(single_buf[0]) = &single_buf;
+        var ret_aliases: zx.facade.DerefOptionalField(In, "return_aliases") = undefined;
+
+        if (worker_count <= 1 or program.functions.roots.len <= 16) {
+            single_buf[0] = exports.loop_copy_analyze(sa.allocator(), zx.facade.ref(Param, &req)) catch |err| return @import("construction/publication.zig").failure(err);
+        } else {
+            if (include_non_loop) {
+                const RetParam = @typeInfo(@TypeOf(exports.loop_copy_return_aliases)).@"fn".param_types[1].?;
+                const r = exports.loop_copy_return_aliases(sa.allocator(), zx.facade.ref(RetParam, &zx.facade.DerefOne(RetParam){ .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "slot_layout"), &slot_layout), .functions = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "functions"), &fns), .function_symbols = fn_syms })) catch |err| return @import("construction/publication.zig").failure(err);
+
+                ret_aliases = .{ .any = r.any, .rows = r.rows };
+                req.return_aliases = zx.facade.ref(@FieldType(In, "return_aliases"), &ret_aliases);
+            }
+
+            const chunk_size: usize = @max(16, (program.functions.roots.len + worker_count * 4 - 1) / (worker_count * 4));
+            results = try sa.allocator().alloc(@TypeOf(single_buf[0]), (program.functions.roots.len + chunk_size - 1) / chunk_size);
+
+            const Job = struct {
+                base: In, fn_count: usize, chunk_size: usize, results: []@TypeOf(single_buf[0]), arenas: *[12]std.heap.ArenaAllocator, next: std.atomic.Value(usize) = .init(0), failed: std.atomic.Value(u8) = .init(0),
+                fn run(self: *@This(), p: usize) void {
+                    while (self.failed.load(.acquire) == 0) {
+                        const c = self.next.fetchAdd(1, .monotonic);
+
+                        if (c >= self.results.len) break;
+
+                        var lr = self.base;
+
+                        lr.fn_start = c * self.chunk_size; lr.fn_end = @min((c + 1) * self.chunk_size, self.fn_count); lr.include_entry = c == 0;
+                        self.results[c] = exports.loop_copy_analyze(self.arenas[p].allocator(), zx.facade.ref(Param, &lr)) catch |err| { self.failed.store(if (err == error.InternalOverflow) 2 else 1, .release); return; };
+                    }
+                }
+            };
+
+            var job: Job = .{ .base = req, .fn_count = program.functions.roots.len, .chunk_size = chunk_size, .results = results, .arenas = &arenas_buf };
+
+            zx.parallel.spread(Job, &job, Job.run, @min(worker_count, results.len));
+
+            switch (job.failed.load(.acquire)) { 0 => {}, 2 => return error.InternalOverflow, else => return error.OutOfMemory }
+        }
+
+        const total = total: { var n: usize = 0; for (results) |slice| n += slice.len; break :total n; };
+        const out = try allocator.alloc(Warning, total);
         var built: usize = 0;
 
         errdefer deinitWarnings(allocator, out[0..built]);
 
-        for (raw, out) |w, *dst| {
-            dst.* = .{ .kind = @fromBackingInt(@intCast(@backingInt(w.kind))), .reason = @fromBackingInt(@intCast(@backingInt(w.reason))), .in_loop = w.in_loop, .target_name = try allocator.dupe(u8, w.target_name), .span_start = w.span_start, .span_end = w.span_end, .alias_name = if (w.alias_name) |a| try allocator.dupe(u8, a) else null, .alias_span_start = w.alias_span_start, .function_index = w.function_index };
+        for (results) |slice| for (slice) |w| {
+            out[built] = .{ .kind = @fromBackingInt(@intCast(@backingInt(w.kind))), .reason = @fromBackingInt(@intCast(@backingInt(w.reason))), .in_loop = w.in_loop, .target_name = try allocator.dupe(u8, w.target_name), .span_start = w.span_start, .span_end = w.span_end, .alias_name = if (w.alias_name) |a| try allocator.dupe(u8, a) else null, .alias_span_start = w.alias_span_start, .function_index = w.function_index };
             built += 1;
-        }
+        };
 
         return out;
     }
@@ -391,6 +438,8 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
         .process_functions = facts.process,
         .task_functions = facts.tasks,
         .function_errors = if (facts.errors.len == program.functions.count()) facts.errors else null,
+        .callee_allocates = facts.callee_allocates,
+        .opaque_types = facts.opaque_types,
         .value_functions = facts.value.values,
         .pure_functions = facts.value.pure,
         .identity_free_functions = facts.identity_free,

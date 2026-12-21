@@ -1,8 +1,8 @@
+import { fieldsOf, idents } from "@/analysis/map_runtime/declarations/ast"
 import {
     binary,
     builtin,
     field,
-    identifier,
     optionalUnwrap,
     slice
 } from "@/ast/context"
@@ -64,134 +64,96 @@ export default function (in: Input): Output {
         arguments: [sym.chunk_align]
     })
 
-    const self_first = field({
+    const self_fields = fieldsOf({
         state: chunk_align.state.context,
         target: sym.self_id,
-        name: "first"
+        names: [
+            "first",
+            "current",
+            "end",
+            "inline_end",
+            "child"
+        ]
     })
 
-    const self_cur = field({
-        state: self_first.state,
-        target: sym.self_id,
-        name: "current"
+    const self_first = self_fields.ids[0]
+    const self_cur = self_fields.ids[1]
+    const self_end = self_fields.ids[2]
+    const self_inline_end = self_fields.ids[3]
+    const self_child = self_fields.ids[4]
+
+    const local_ids = idents({
+        state: self_fields.state,
+        names: [
+            "limit",
+            "header",
+            "retained",
+            "prev",
+            "cur",
+            "chunk",
+            "next_retained",
+            "drop",
+            "doomed",
+            "raw"
+        ]
     })
 
-    const self_end = field({
-        state: self_cur.state,
-        target: sym.self_id,
-        name: "end"
-    })
-
-    const self_inline_end = field({
-        state: self_end.state,
-        target: sym.self_id,
-        name: "inline_end"
-    })
-
-    const self_child = field({
-        state: self_inline_end.state,
-        target: sym.self_id,
-        name: "child"
-    })
-
-    const limit_id = identifier({
-        state: self_child.state,
-        name: "limit"
-    })
-
-    const hdr_id = identifier({
-        state: limit_id.state,
-        name: "header"
-    })
-
-    const retained_id = identifier({
-        state: hdr_id.state,
-        name: "retained"
-    })
-
-    const prev_id = identifier({
-        state: retained_id.state,
-        name: "prev"
-    })
-
-    const cur_id = identifier({
-        state: prev_id.state,
-        name: "cur"
-    })
-
-    const chunk_id = identifier({
-        state: cur_id.state,
-        name: "chunk"
-    })
-
-    const next_retained_id = identifier({
-        state: chunk_id.state,
-        name: "next_retained"
-    })
-
-    const drop_id = identifier({
-        state: next_retained_id.state,
-        name: "drop"
-    })
-
-    const doomed_id = identifier({
-        state: drop_id.state,
-        name: "doomed"
-    })
-
-    const raw_id = identifier({
-        state: doomed_id.state,
-        name: "raw"
-    })
+    const limit_id = local_ids.ids[0]
+    const hdr_id = local_ids.ids[1]
+    const retained_id = local_ids.ids[2]
+    const prev_id = local_ids.ids[3]
+    const cur_id = local_ids.ids[4]
+    const chunk_id = local_ids.ids[5]
+    const next_retained_id = local_ids.ids[6]
+    const drop_id = local_ids.ids[7]
+    const doomed_id = local_ids.ids[8]
+    const raw_id = local_ids.ids[9]
 
     const cur_ne_null = binary({
-        state: raw_id.state,
+        state: local_ids.state,
         operator: O.NotEqual,
-        left: cur_id.id,
+        left: cur_id,
         right: sym.null_val
     })
 
     const unwrap_cur = optionalUnwrap({
         state: cur_ne_null.state,
-        value: cur_id.id
+        value: cur_id
     })
 
-    const chunk_size = field({
+    const chunk_fields = fieldsOf({
         state: unwrap_cur.state,
-        target: chunk_id.id,
-        name: "size"
+        target: chunk_id,
+        names: ["size", "next"]
     })
 
-    const chunk_next = field({
-        state: chunk_size.state,
-        target: chunk_id.id,
-        name: "next"
-    })
+    const chunk_size = chunk_fields.ids[0]
+    const chunk_next = chunk_fields.ids[1]
 
     const next_retained_expr = binary({
-        state: chunk_next.state,
+        state: chunk_fields.state,
         operator: O.SaturatingAdd,
-        left: retained_id.id,
-        right: chunk_size.id
+        left: retained_id,
+        right: chunk_size
     })
 
     const within_limit = binary({
         state: next_retained_expr.state,
         operator: O.LessEqual,
-        left: next_retained_id.id,
-        right: limit_id.id
+        left: next_retained_id,
+        right: limit_id
     })
 
     const prev_ne_null = binary({
         state: within_limit.state,
         operator: O.NotEqual,
-        left: prev_id.id,
+        left: prev_id,
         right: sym.null_val
     })
 
     const unwrap_prev = optionalUnwrap({
         state: prev_ne_null.state,
-        value: prev_id.id
+        value: prev_id
     })
 
     const prev_next = field({
@@ -203,43 +165,40 @@ export default function (in: Input): Output {
     const drop_ne_null = binary({
         state: prev_next.state,
         operator: O.NotEqual,
-        left: drop_id.id,
+        left: drop_id,
         right: sym.null_val
     })
 
     const unwrap_drop = optionalUnwrap({
         state: drop_ne_null.state,
-        value: drop_id.id
+        value: drop_id
     })
 
-    const doomed_next = field({
+    const doomed_fields = fieldsOf({
         state: unwrap_drop.state,
-        target: doomed_id.id,
-        name: "next"
+        target: doomed_id,
+        names: ["next", "size"]
     })
 
-    const doomed_size = field({
-        state: doomed_next.state,
-        target: doomed_id.id,
-        name: "size"
-    })
+    const doomed_next = doomed_fields.ids[0]
+    const doomed_size = doomed_fields.ids[1]
 
     const cast_raw = builtin({
-        state: doomed_size.state,
+        state: doomed_fields.state,
         name: B.PtrCast,
-        arguments: [doomed_id.id]
+        arguments: [doomed_id]
     })
 
     const total_len = binary({
         state: cast_raw.state,
         operator: O.Add,
-        left: hdr_id.id,
-        right: doomed_size.id
+        left: hdr_id,
+        right: doomed_size
     })
 
     const raw_slice = slice({
         state: total_len.state,
-        target: raw_id.id,
+        target: raw_id,
         start: sym.zero,
         end: total_len.id
     })
@@ -252,7 +211,7 @@ export default function (in: Input): Output {
 
     const free_call = methodCall({
         state: reset_base,
-        target: self_child.id,
+        target: self_child,
         member: "rawFree",
         arguments: [
             raw_slice.id,
@@ -264,26 +223,26 @@ export default function (in: Input): Output {
     return {
         state: free_call.state,
         header_expr: header_expr.id,
-        self_first: self_first.id,
-        self_cur: self_cur.id,
-        self_end: self_end.id,
-        self_inline_end: self_inline_end.id,
-        retained_id: retained_id.id,
-        prev_id: prev_id.id,
-        cur_id: cur_id.id,
-        chunk_id: chunk_id.id,
-        next_retained_id: next_retained_id.id,
-        drop_id: drop_id.id,
+        self_first,
+        self_cur,
+        self_end,
+        self_inline_end,
+        retained_id,
+        prev_id,
+        cur_id,
+        chunk_id,
+        next_retained_id,
+        drop_id,
         cur_ne_null: cur_ne_null.id,
         unwrap_cur: unwrap_cur.id,
-        chunk_next: chunk_next.id,
+        chunk_next,
         next_retained_expr: next_retained_expr.id,
         within_limit: within_limit.id,
         prev_ne_null: prev_ne_null.id,
         prev_next: prev_next.id,
         drop_ne_null: drop_ne_null.id,
         unwrap_drop: unwrap_drop.id,
-        doomed_next: doomed_next.id,
+        doomed_next,
         cast_raw: cast_raw.id,
         free_call: free_call.id
     }

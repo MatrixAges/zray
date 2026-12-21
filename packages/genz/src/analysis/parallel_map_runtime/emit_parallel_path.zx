@@ -19,7 +19,13 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { methodCall, stdPath, stmtPos, whileLoop } from "../map_runtime/declarations/ast"
+import {
+    asType,
+    methodCall,
+    stdPath,
+    stmtPos,
+    whileLoop
+} from "../map_runtime/declarations/ast"
 import { errCatch, minExpr, objectValues } from "./ast"
 import emitParallelFinish from "./emit_parallel_finish"
 
@@ -75,25 +81,21 @@ export default function (in: Input): Output {
         right: wc_4.id
     })
 
-    const as_one = builtin(
-        {
-            state: chunk_raw.state,
-            name: B.As,
-            arguments: [syms.usize_prim, syms.one]
-        }
-    )
+    const as_one = asType({
+        state: { ...min_items.state, context: chunk_raw.state },
+        target_type: syms.usize_prim,
+        value: syms.one
+    })
 
-    const as_64 = builtin(
-        {
-            state: as_one.state,
-            name: B.As,
-            arguments: [syms.usize_prim, p.chunk_max_val]
-        }
-    )
+    const as_64 = asType({
+        state: as_one.state,
+        target_type: syms.usize_prim,
+        value: p.chunk_max_val
+    })
 
     const min_chunk = minExpr(
         {
-            state: { ...min_items.state, context: as_64.state },
+            state: as_64.state,
             left: chunk_raw.id,
             right: as_64.id
         }

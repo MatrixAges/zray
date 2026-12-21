@@ -55,6 +55,8 @@ task_functions: []const bool,
 value_functions: []const bool = &.{},
 /// The errors each function raises, joined at calls instead of visiting the callee; null visits callees.
 function_errors: ?[]const ?[]const []const u8 = null,
+callee_allocates: []const bool = &.{},
+opaque_types: []const bool = &.{},
 pure_functions: []const bool = &.{},
 /// The pure functions that compare no represented aggregates by identity, themselves or through their callees.
 identity_free_functions: []const bool = &.{},

@@ -73,7 +73,10 @@ export default function (in: Input): Output {
 
                 const target_idx: u64 = target
 
-                const is_aligned =
+                const aligned_candidate =
+                    is_sys_write || kind == ExpressionKind.ListUpdate
+
+                const is_aligned = aligned_candidate &&
                     kindOf(source.types.kinds[expressions.types[target_idx]]) ==
                     Kind.AlignedSlice
 

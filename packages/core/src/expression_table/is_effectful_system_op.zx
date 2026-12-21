@@ -1,0 +1,28 @@
+import { SystemOpKind } from "./kinds"
+
+export type Input = SystemOpKind
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return match in {
+        SystemOpKind.AtomicInit => true,
+        SystemOpKind.AtomicLoad => true,
+        SystemOpKind.AtomicStore => true,
+        SystemOpKind.AtomicFetchAdd => true,
+        SystemOpKind.AtomicFetchSub => true,
+        SystemOpKind.AtomicFetchOr => true,
+        SystemOpKind.AtomicFetchAnd => true,
+        SystemOpKind.AtomicFetchXor => true,
+        SystemOpKind.AtomicCmpXchgWeak => true,
+        SystemOpKind.AtomicCmpXchgStrong => true,
+        SystemOpKind.PageRegionMap => true,
+        SystemOpKind.PageRegionCommit => true,
+        SystemOpKind.PageRegionRelease => true,
+        SystemOpKind.PageRegionAsAlignedSlice => true,
+        SystemOpKind.PageRegionWrite => true,
+        SystemOpKind.PageRegionSetByte => true,
+        SystemOpKind.PageRegionIntoAlignedSlice => true,
+        _ => false
+    }
+}

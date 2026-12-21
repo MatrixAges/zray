@@ -9,39 +9,19 @@ import {
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { aggregate, children, unary } from "@/analysis/types/reachability"
+import { aggregate, children } from "@/analysis/types/reachability"
 
 import type { Table } from "core/type_table/model"
 
-export type Input = [Table, u32]
+export type Input = Table
 
-export type Output = bool
+export type Output = bool[]
 
 export default function (in: Input): Output {
-    const [types, id] = in
+    const count = in.kinds.length
 
-    const root: u64 = id
-
-    if (root >= types.kinds.length) {
-        return false
-    }
-
-    const root_kind = kind(types.kinds[root])
-
-    if (isOpaqueKind(root_kind)) {
-        return true
-    }
-
-    const leaf = match root_kind {
-        Kind.Scalar => true,
-        Kind.ErrorSet => true,
-        Kind.Enumeration => true,
-        Kind.Vector => true,
-        _ => false
-    }
-
-    if (leaf) {
-        return false
+    if (count.isZero) {
+        return []
     }
 
     const opaque_kinds = [
@@ -53,64 +33,117 @@ export default function (in: Input): Output {
     ]
 
     const any_opaque = opaque_kinds.some(
-        tag => bytes.indexOfScalar(types.kinds, 0, tag).isNotNull
+        tag => bytes.indexOfScalar(in.kinds, 0, tag).isNotNull
     )
 
     if (!any_opaque) {
-        return false
+        return Array.filled(count, false)
     }
 
-    const visited = types.kinds.map(raw => false).value
-    const stack: u32[] = [id]
+    const initial: bool[] = Array.filled(count, false)
+
+    const seeded = loop({
+        pos: 0,
+        opaque: initial
+    }, {
+        while: st => st.pos < count,
+        next: st => {
+            if (isOpaqueKind(kind(in.kinds[st.pos]))) {
+                st.opaque[st.pos] = true
+            }
+
+            st.pos += 1
+        },
+        return: st => st.opaque
+    })
 
     return loop({
+        opaque: seeded,
+        changed: true
+    }, {
+        while: pass => pass.changed,
+        next: pass => {
+            const step = loop({
+                pos: 0,
+                opaque: pass.opaque,
+                changed: false
+            }, {
+                while: st => st.pos < count,
+                next: st => {
+                    const idx = st.pos
+
+                    if (!st.opaque[idx]) {
+                        const current = kind(in.kinds[idx])
+
+                        const hit = match {
+                            isPeelableUnary(current) =>
+                                hasOpaque(st.opaque, in.first[idx]),
+                            current == Kind.Map =>
+                                hasOpaque(st.opaque, in.first[idx]) ||
+                                hasOpaque(st.opaque, in.second[idx]),
+                            aggregate(current) && in.second[idx].isNotZero =>
+                                anyOpaqueChild(in, st.opaque, idx),
+                            _ => false
+                        }
+
+                        if (hit) {
+                            st.opaque[idx] = true
+                            st.changed = true
+                        }
+                    }
+
+                    st.pos += 1
+                }
+            })
+
+            pass.opaque = step.opaque
+            pass.changed = step.changed
+        },
+        return: pass => pass.opaque
+    })
+}
+
+function hasOpaque(opaque: bool[], id: u32): bool {
+    const idx: u64 = id
+
+    return idx < opaque.length && opaque[idx]
+}
+
+function anyOpaqueChild(
+    types: Table,
+    opaque: bool[],
+    row: u64
+): bool {
+    const range = children({
         types,
-        visited,
-        stack,
+        row,
+        form: kind(types.kinds[row])
+    })
+
+    return loop({
+        pos: range.first,
         found: false
     }, {
-        while: state => !state.found && state.stack.isNotEmpty,
-        next: state => {
-            const top = state.stack.length - 1
-            const index: u64 = state.stack[top]
-
-            state.stack = state.stack.pop().value
-
-            if (index < state.types.kinds.length && !state.visited[index]) {
-                state.visited[index] = true
-                const current = kind(state.types.kinds[index])
-
-                if (isOpaqueKind(current)) {
-                    state.found = true
-                } else if (current == Kind.Map) {
-                    state.stack = state.stack.push(state.types.first[index]).value
-                    state.stack = state.stack.push(state.types.second[index]).value
-                } else if (unary(current) || aggregate(current)) {
-                    const range = children({
-                        types: state.types,
-                        row: index,
-                        form: current
-                    })
-
-                    state.stack = loop({
-                        stack: state.stack,
-                        pos: range.first,
-                        end: range.end
-                    }, {
-                        while: step => step.pos < step.end,
-                        next: step => {
-                            step.stack = step.stack.push(
-                                range.items[step.pos]
-                            ).value
-                            step.pos += 1
-                        },
-                        return: step => step.stack
-                    })
-                }
+        while: st => !st.found && st.pos < range.end,
+        next: st => {
+            if (hasOpaque(opaque, range.items[st.pos])) {
+                st.found = true
+            } else {
+                st.pos += 1
             }
         },
-        return: state => state.found
+        return: st => st.found
     })
+}
+
+function isPeelableUnary(target: Kind): bool {
+    return match target {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
 }
 
 function isOpaqueKind(target: Kind): bool {

@@ -1,3 +1,6 @@
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
 import { Role } from "../order"
 import accessPath from "./access_path"
 import { AccessPathQuery } from "./access_path"
@@ -7,6 +10,7 @@ import callSlotLive from "./call_slot_live"
 import consumes from "./consumes"
 import exclusive from "./exclusive"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Query } from "./model"
 
 export type Input = {
@@ -22,11 +26,14 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const sites = in.query.plan.sites
+    const expressions = in.query.expressions
+    const left_parent = sites.parent[in.left]
+    const left_is_sys = isSystemOp(expressions, left_parent)
 
-    const left_void = accessPath({
+    const left_void = left_is_sys && accessPath({
         query: AccessPathQuery.IsMutation,
-        expressions: in.query.expressions,
-        first: sites.parent[in.left]
+        expressions,
+        first: left_parent
     })
 
     return loop({
@@ -55,10 +62,12 @@ export default function (in: Input): Output {
                 right
             })) {
                 const right_role = sites.role[right]
-                const right_void = accessPath({
+                const right_parent = sites.parent[right]
+                const right_is_sys = isSystemOp(expressions, right_parent)
+                const right_void = right_is_sys && accessPath({
                     query: AccessPathQuery.IsMutation,
-                    expressions: in.query.expressions,
-                    first: sites.parent[right]
+                    expressions,
+                    first: right_parent
                 })
                 const same_repeated =
                     in.query.nodes.repeated[sites.top[in.left]] ==
@@ -96,24 +105,24 @@ export default function (in: Input): Output {
                     consumer: in.left
                 })
 
-                const ordered_lr = before({
-                    query: in.query,
-                    observation: in.left,
-                    consumer: right
-                })
-
                 const right_obs_ordered =
                     right_role == Role.observe && ordered
 
-                const left_obs_ordered =
-                    in.left_role == Role.observe && ordered_lr
-
-                const left_seq = left_void && (ordered_lr || right_obs_ordered)
-                const right_seq = right_void && (ordered || left_obs_ordered)
                 const both_void = left_void && right_void
+                const left_seq = left_void && right_obs_ordered
+                const right_seq = right_void && ordered
 
-                const any_seq = both_void || left_seq || right_seq
-                const seq_safe = same_path && any_seq
+                const seq_safe = match {
+                    !same_path => false,
+                    both_void || left_seq || right_seq => true,
+                    left_void || (right_void && in.left_role == Role.observe) =>
+                        before({
+                            query: in.query,
+                            observation: in.left,
+                            consumer: right
+                        }),
+                    _ => false
+                }
 
                 const live = !seq_safe && (
                     right_role != Role.argument ||
@@ -149,4 +158,18 @@ export default function (in: Input): Output {
         },
         return: state => state.found
     })
+}
+
+function isSystemOp(expressions: Expressions, parent: u32): bool {
+    if (parent == max_u32) {
+        return false
+    }
+
+    const row: u64 = parent
+
+    if (row >= expressions.kinds.length) {
+        return false
+    }
+
+    return expressions.kinds[row] == ExpressionKind.SystemOp
 }

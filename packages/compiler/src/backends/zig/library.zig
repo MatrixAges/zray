@@ -188,7 +188,116 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     prof.mark("06_types_done");
 
-    if (entries.modules.len != 0) {
+    if (entries.modules.len > 1 and zx.parallel.width() > 1) {
+        const EntrySlot = struct {
+            name: []const u8 = &.{},
+            key: [32]u8 = undefined,
+            fetched: Cache.Fetched = .{},
+            source: ?[]const u8 = null,
+        };
+
+        const EntryTask = struct {
+            batches: []const Batch,
+            cache: ?*Cache,
+            slots: []EntrySlot,
+            outputs: []zx.Arena,
+            scratches: []zx.Arena,
+            next: std.atomic.Value(usize) = .init(0),
+            failure: std.atomic.Value(u32) = .init(0),
+            fn run(self: *@This(), participant: usize) void {
+                const worker_output = self.outputs[participant].allocator();
+                const scratch = &self.scratches[participant];
+
+                while (self.failure.load(.monotonic) == 0) {
+                    const index = self.next.fetchAdd(1, .monotonic);
+
+                    if (index >= self.batches.len) return;
+
+                    self.step(index, worker_output, scratch) catch |err| {
+                        _ = self.failure.cmpxchgStrong(0, @intFromError(err), .monotonic, .monotonic);
+
+                        return;
+                    };
+                }
+            }
+            fn step(self: *@This(), index: usize, worker_output: std.mem.Allocator, scratch: *zx.Arena) modules.Error!void {
+                defer scratch.reset(8 << 20);
+
+                const entry_batch = &self.batches[index];
+
+                if (self.cache) |store| {
+                    const found = try entry_batch.identifyWithScratch(worker_output, scratch.allocator(), .entry);
+                    const fetched = try store.fetchWithScratch(found.name, found.key, .shared, scratch.allocator());
+
+                    self.slots[index] = .{
+                        .name = found.name,
+                        .key = found.key,
+                        .fetched = fetched,
+                        .source = if (fetched.source == null) try entry_batch.generate(worker_output, scratch.allocator(), .entry, null) else null,
+                    };
+                } else {
+                    self.slots[index] = .{
+                        .source = try entry_batch.generate(worker_output, scratch.allocator(), .entry, null),
+                    };
+                }
+            }
+        };
+
+        const worker_count = @min(entries.modules.len, zx.parallel.width(), 16);
+        const slots = try workspace.alloc(EntrySlot, entries.modules.len);
+
+        @memset(slots, .{});
+        errdefer if (cache) |store| for (slots) |slot| store.releaseFetched(slot.fetched);
+
+        const outputs = try workspace.alloc(zx.Arena, worker_count);
+        const scratches = try workspace.alloc(zx.Arena, worker_count);
+
+        for (outputs, scratches) |*out_arena, *scratch_arena| {
+            out_arena.* = .init(std.heap.page_allocator);
+            scratch_arena.* = .init(std.heap.page_allocator);
+        }
+
+        defer {
+            for (outputs, scratches) |*out_arena, *scratch_arena| {
+                out_arena.deinit();
+                scratch_arena.deinit();
+            }
+        }
+
+        var task: EntryTask = .{
+            .batches = entries.batches,
+            .cache = cache,
+            .slots = slots,
+            .outputs = outputs,
+            .scratches = scratches,
+        };
+
+        zx.parallel.spread(EntryTask, &task, EntryTask.run, worker_count);
+
+        const code = task.failure.load(.monotonic);
+
+        if (code != 0) return @as(modules.Error, @errorCast(@errorFromInt(@as(u16, @intCast(code)))));
+
+        for (entries.modules, slots) |*facade, *slot| {
+            if (cache) |store| {
+                if (try store.record(slot.name, slot.key, &slot.fetched)) |cached_src| {
+                    facade.file.source = try owned.dupe(u8, cached_src);
+                } else {
+                    const owned_src = try owned.dupe(u8, slot.source.?);
+
+                    store.generated += 1;
+
+                    try store.put(slot.name, slot.key, owned_src);
+
+                    facade.file.source = owned_src;
+                }
+            } else {
+                facade.file.source = try owned.dupe(u8, slot.source.?);
+            }
+
+            facade.file.imports = try ensureStandardImport(owned, facade.file.source, facade.file.imports);
+        }
+    } else if (entries.modules.len != 0) {
         var entry_scratch: zx.Arena = .init(allocator);
 
         defer entry_scratch.deinit();

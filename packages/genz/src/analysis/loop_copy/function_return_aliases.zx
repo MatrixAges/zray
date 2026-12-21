@@ -85,17 +85,7 @@ export default function (in: Input): Output {
         symbol_count: in.symbol_count
     })
 
-    const init_aliased = loop({
-        items: empty_bools,
-        rem: scan.max_out
-    }, {
-        while: s => s.rem.isPositive,
-        next: s => {
-            s.items = s.items.push(false).value
-            s.rem -= 1
-        },
-        return: s => s.items
-    })
+    const init_aliased: bool[] = Array.filled(scan.max_out, false)
 
     const checked = loop({
         ci: 0,
