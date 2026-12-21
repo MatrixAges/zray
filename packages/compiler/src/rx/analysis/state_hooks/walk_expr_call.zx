@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         rem: node.count,
         items: copy(state.work)
     }, {
-        while: cur => cur.rem.isPositive,
+        while: cur => cur.rem.is_positive,
         next: cur => {
             const pos = cur.rem - 1
             const arg_idx: u64 = expressions.extra_data[node.head + pos]
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     }
 
     if (extracted.hooks.some(
-        h => h.setter_name.isNotNull && h.setter_name == cname
+        h => h.setter_name.is_not_null && h.setter_name == cname
     )) {
         const msg = match {
             in_lambda => "State setters cannot be called inside a lambda",
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (err_msg.isNotEmpty) {
+    if (err_msg.is_not_empty) {
         return {
             ...state,
             diagnostic: {
@@ -165,7 +165,7 @@ export default function (in: Input): Output {
 
     const ctx_callee = hooks.context_callees.find(c => c.local_name == cname)
 
-    if (ctx_callee.isNotNull) {
+    if (ctx_callee.is_not_null) {
         return walkContextCall({
             state,
             node,
@@ -203,7 +203,7 @@ function walkContextCall(req: {
     }
 
     const arity_ok = match {
-        ctx_callee.orig_input_void => node.count.isZero,
+        ctx_callee.orig_input_void => node.count.is_zero,
         _ => node.count == 1
     }
 
@@ -226,7 +226,7 @@ function walkContextCall(req: {
             const target_idx = ctx_callee.context_indices[cur.pos]
             const found = cur.used.findIndex(u => u == target_idx)
 
-            if (found.isNotNull) {
+            if (found.is_not_null) {
                 cur.slots = cur.slots.push(found).value
             } else {
                 const next_slot = cur.used.length

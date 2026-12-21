@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     } = in
 
     if (op == SystemOpKind.AlignedSliceAsSlice) {
-        const header_ok = count == 1 && flags.isZero
+        const header_ok = count == 1 && flags.is_zero
         const kinds_ok = target_kind == Kind.AlignedSlice && target == Kind.List
 
         return header_ok && kinds_ok &&
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     }
 
     if (op == SystemOpKind.FixedArrayToArray) {
-        const header_ok = count == 1 && flags.isZero
+        const header_ok = count == 1 && flags.is_zero
         const kinds_ok = target_kind == Kind.FixedArray && target == Kind.List
 
         return header_ok && kinds_ok &&
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
         op == SystemOpKind.PageRegionAsAlignedSlice ||
             op == SystemOpKind.PageRegionIntoAlignedSlice
     ) {
-        const header_ok = count == 1 && flags.isZero
+        const header_ok = count == 1 && flags.is_zero
 
         const kinds_ok =
             target_kind == Kind.PageRegion && target == Kind.AlignedSlice
@@ -240,7 +240,7 @@ function voidHeader(req: {
     want_kind: Kind
 }): bool {
     const count_ok = req.count == req.want_count
-    const flags_ok = req.flags.isZero
+    const flags_ok = req.flags.is_zero
     const kind_ok = req.target_kind == req.want_kind
     const void_ok = req.type_id == scalar_void
 

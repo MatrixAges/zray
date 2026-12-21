@@ -29,7 +29,7 @@ export default function validateUtf8(in: Input): Output {
             const c = simd.loadVec16(in, s.pos + 32)
             const d = simd.loadVec16(in, s.pos + 48)
 
-            if (((a | b) | (c | d)).reduceMax < 128) {
+            if (((a | b) | (c | d)).reduce_max < 128) {
                 if (s.pending) {
                     s.state = {
                         errors: s.state.errors | s.state.incomplete,
@@ -46,7 +46,7 @@ export default function validateUtf8(in: Input): Output {
                     c,
                     d
                 })
-                s.pending = s.state.incomplete.reduceMax.isNotZero
+                s.pending = s.state.incomplete.reduce_max.is_not_zero
             }
 
             s.pos += 64
@@ -58,7 +58,7 @@ export default function validateUtf8(in: Input): Output {
     const state = blocks.state
 
     if (pos == in.length) {
-        return (state.errors | state.incomplete).reduceOr.isZero
+        return (state.errors | state.incomplete).reduce_or.is_zero
     }
 
     const tail = checkUtf8({
@@ -69,5 +69,5 @@ export default function validateUtf8(in: Input): Output {
         d: simd.loadVec16Padded(in, pos +% 48)
     })
 
-    return (tail.errors | tail.incomplete).reduceOr.isZero
+    return (tail.errors | tail.incomplete).reduce_or.is_zero
 }

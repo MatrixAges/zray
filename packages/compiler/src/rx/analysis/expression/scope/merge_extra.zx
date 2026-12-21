@@ -12,17 +12,17 @@ export default function (in: Input): Output {
     const empty_seen: Map<string, u64> = Map.empty()
 
     const seed_names = match {
-        in.base.isNotNull => in.base.names,
+        in.base.is_not_null => in.base.names,
         _ => in.fallback_names
     }
 
     const seed_types = match {
-        in.base.isNotNull => in.base.types,
+        in.base.is_not_null => in.base.types,
         _ => in.fallback_types
     }
 
     const seed_positions: u32[]? = match {
-        in.base.isNotNull => in.base.positions,
+        in.base.is_not_null => in.base.positions,
         _ => null
     }
 
@@ -36,12 +36,12 @@ export default function (in: Input): Output {
         while: s => s.i < seed_names.length,
         next: s => {
             const pos: u32 = match {
-                seed_positions.isNotNull => seed_positions[s.i],
+                seed_positions.is_not_null => seed_positions[s.i],
                 _ => integers.narrow(s.i)
             }
             const name = seed_names[s.i]
 
-            if (s.seen.get(name).isNull) {
+            if (s.seen.get(name).is_null) {
                 s.seen = s.seen.set(name, s.i).value
             }
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             const name = in.extra_names[s.k]
             const existing = s.seen.get(name)
 
-            if (existing.isNotNull) {
+            if (existing.is_not_null) {
                 s.sym_ids = s.sym_ids.push(integers.narrow(existing + 1)).value
             } else {
                 const index = s.names.length

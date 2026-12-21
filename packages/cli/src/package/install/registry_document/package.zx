@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         done: false,
         error_name
     }, {
-        while: state => !state.done && state.error_name.isNull,
+        while: state => !state.done && state.error_name.is_null,
         next: state => {
             const next = field({
                 source: cursor.source,
@@ -92,12 +92,12 @@ export default function (in: Input): Output {
     const complete = parsed.seen == integers.bitMask(names.length) - 1
 
     const problem: string? = match {
-        parsed.error_name.isNotNull => parsed.error_name,
+        parsed.error_name.is_not_null => parsed.error_name,
         !complete => "MissingField",
         _ => null
     }
 
-    if (problem.isNotNull) {
+    if (problem.is_not_null) {
         return {
             after: parsed.offset,
             error_name: problem
@@ -107,8 +107,8 @@ export default function (in: Input): Output {
     return {
         after: parsed.offset,
         value: {
-            name: parsed.values.name.orEmpty,
-            versions: parsed.values.versions.orEmpty
+            name: parsed.values.name.or_empty,
+            versions: parsed.values.versions.or_empty
         }
     }
 }

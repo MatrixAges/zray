@@ -19,7 +19,9 @@ export default function blockMix(in: Input): Output {
         next: s => {
             const cur = loadChunk(in.src, in.src_off + s.i * 16)
             const mixed = salsaXorMix({ a: s.x, b: cur })
-            const dst_chunk = (s.i & 1).isZero ? (s.i >> 1) : (in.block_size + (s.i >> 1))
+            const is_even = (s.i & 1).is_zero
+            const half = s.i >> 1
+            const dst_chunk = is_even ? half : in.block_size + half
             const off = in.dst_off + dst_chunk * 16
 
             s.dst = storeChunk(s.dst, off, mixed)

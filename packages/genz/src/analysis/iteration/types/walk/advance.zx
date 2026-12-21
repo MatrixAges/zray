@@ -14,13 +14,13 @@ export default function (in: Input): Output {
     const id = state.stack_types[slot]
     const next = state.stack_next[slot]
 
-    if (next.isZero) {
+    if (next.is_zero) {
         const previous = lookup({
             ...state.cache.omit("values"),
             key: id
         })
 
-        if (previous.isNotNull) {
+        if (previous.is_not_null) {
             return complete({
                 state,
                 value: state.cache.values[previous]
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             key: id
         })
 
-        if (cached.isNotNull) {
+        if (cached.is_not_null) {
             return append({
                 state,
                 kind: Operation.Existing,

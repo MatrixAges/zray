@@ -656,13 +656,13 @@ pub const G2 = struct {
         \\        stack: [{ visit: Visit.Enter, node: in }],
         \\        items: out
         \\    }, {
-        \\        while: s => s.stack.isNotEmpty,
+        \\        while: s => s.stack.is_not_empty,
         \\        next: s => {
         \\            const [rest, top] = s.stack.pop()
         \\
         \\            s.stack = rest
         \\
-        \\            if (top.isNotNull) {
+        \\            if (top.is_not_null) {
         \\                s.items = s.items.push(top.node).value
         \\            }
         \\        },

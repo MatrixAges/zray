@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     const over_limit = in.branches.length > 128
-    const has_stores = in.branches.some(b => b.paths.isNotEmpty)
+    const has_stores = in.branches.some(b => b.paths.is_not_empty)
     const has_writable = in.branches.some(b => b.writable.some(w => w))
 
     const check_needed = (over_limit && has_stores) || has_writable
@@ -80,9 +80,9 @@ export default function (in: Input): Output {
             pos: 0,
             found: empty_tx
         }, {
-            while: st => st.found.isNull && st.pos < branch_roots.length,
+            while: st => st.found.is_null && st.pos < branch_roots.length,
             next: st => {
-                if (branch_roots[st.pos].writes.isNotEmpty) {
+                if (branch_roots[st.pos].writes.is_not_empty) {
                     st.found = st.pos
                 }
 
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
             return: st => st.found
         })
 
-        if (tx_fail.isNotNull) {
+        if (tx_fail.is_not_null) {
             return fail(in, {
                 index: tx_fail,
                 is_contract: false,
@@ -213,16 +213,16 @@ function fail(
     req: Input,
     spec: { index: u64, is_contract: bool, message: string }
 ): Output {
-    const last: u64 = req.unit_count.isZero ? 0 : req.unit_first + req.unit_count - 1
+    const last: u64 = req.unit_count.is_zero ? 0 : req.unit_first + req.unit_count - 1
     const raw: u64 = req.unit_first + spec.index
     const clamped: u64 = raw < last ? raw : last
-    const idx: u64 = req.unit_count.isZero ? 0 : clamped
+    const idx: u64 = req.unit_count.is_zero ? 0 : clamped
 
-    const kind = req.unit_count.isZero ? Kind.Result : req.plan_kinds[idx]
+    const kind = req.unit_count.is_zero ? Kind.Result : req.plan_kinds[idx]
     const error_is_task = kind == Kind.ParallelTask
 
     const error_item_idx: u32 = match {
-        req.unit_count.isZero => 0,
+        req.unit_count.is_zero => 0,
         kind == Kind.Call || kind == Kind.ParallelTask => req.plan_items[idx],
         _ => 0
     }

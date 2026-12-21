@@ -10,13 +10,13 @@ export type Input = {
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (!in.enabled || in.source.isEmpty) {
+    if (!in.enabled || in.source.is_empty) {
         return null
     }
 
     const found = in.is_rx ? scanRx(in.source) : scanZx(in.source)
 
-    if (found.isNull) {
+    if (found.is_null) {
         return null
     }
 

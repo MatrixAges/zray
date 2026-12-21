@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         next: state => {
             const count: u64 = counts[state.group]
 
-            if (count.isNotZero) {
+            if (count.is_not_zero) {
                 state.ready = copy({
                     groups,
                     index: state.group,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     }
 
     const released = loop(copied, {
-        while: cursor => cursor.isNotZero,
+        while: cursor => cursor.is_not_zero,
         next: cursor => {
             const group = cursor - 1
             const count: u64 = counts[group]
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             const columns = groups[group].columns
 
             const discarded = loop(columns.length, {
-                while: slot => count.isNotZero && slot.isNotZero,
+                while: slot => count.is_not_zero && slot.is_not_zero,
                 next: slot => {
                     slot = discard({
                         columns,

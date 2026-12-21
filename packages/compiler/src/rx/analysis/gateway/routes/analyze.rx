@@ -6,7 +6,7 @@
 
     <Call fn="owner" in={$in.owner} />
 
-    <If on={$ctx.owner.isEmpty}>
+    <If on={$ctx.owner.is_empty}>
         <Call
             fn="reject"
             in={[
@@ -21,7 +21,7 @@
         <Return value={$ctx.reject} />
     </If>
 
-    <If on={$in.protocol.isNotNull}>
+    <If on={$in.protocol.is_not_null}>
         <If on={$in.protocol != "http" && $in.protocol != "websocket"}>
             <If on={$in.protocol != "tcp" && $in.protocol != "mqtt"}>
                 <If on={$in.protocol != "grpc" && $in.protocol != "udp"}>
@@ -53,7 +53,7 @@
         ]}
     />
 
-    <If on={$ctx.prepare.failure.isNotNull}>
+    <If on={$ctx.prepare.failure.is_not_null}>
         <Return
             value={{
                 ...$ctx.prepare,

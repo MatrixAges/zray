@@ -12,7 +12,7 @@ export type Output = StreamStep
 export default function scanStream(in: Input): Output {
     const s = in.set
 
-    if (s.kind == EngineKind.Literal && s.teddy.isNotNull) {
+    if (s.kind == EngineKind.Literal && s.teddy.is_not_null) {
         return execTeddy({
             teddy: s.teddy,
             mode: 3,
@@ -22,7 +22,7 @@ export default function scanStream(in: Input): Output {
         }).step
     }
 
-    if (s.kind == EngineKind.LimEx64 && s.limex64.isNotNull) {
+    if (s.kind == EngineKind.LimEx64 && s.limex64.is_not_null) {
         return exec64({
             limex: s.limex64,
             mode: 2,
@@ -32,7 +32,7 @@ export default function scanStream(in: Input): Output {
         }).step
     }
 
-    if (s.kind == EngineKind.LimEx128 && s.limex128.isNotNull) {
+    if (s.kind == EngineKind.LimEx128 && s.limex128.is_not_null) {
         return exec128({
             limex: s.limex128,
             mode: 2,
@@ -42,7 +42,7 @@ export default function scanStream(in: Input): Output {
         }).step
     }
 
-    if (s.kind == EngineKind.ThompsonNfa && s.multi_nfa.isNotNull) {
+    if (s.kind == EngineKind.ThompsonNfa && s.multi_nfa.is_not_null) {
         return thompsonScanSet({
             nfa: s.multi_nfa,
             state: in.state,

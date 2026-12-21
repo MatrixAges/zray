@@ -52,13 +52,13 @@ export default function inflateBlock(in: Input): Output {
             s.bitbuf = br1.bitbuf
             s.bitsleft = br1.bitsleft
 
-            if (s.bitsleft.isZero) {
+            if (s.bitsleft.is_zero) {
                 s.err = err_end_of_stream
             } else {
                 const root = litlen_table[s.bitbuf & litlen_root_mask]
                 const is_sub =
-                    (root & huffdec_exceptional).isNotZero &&
-                    (root & huffdec_subtable_pointer).isNotZero
+                    (root & huffdec_exceptional).is_not_zero &&
+                    (root & huffdec_subtable_pointer).is_not_zero
                 const entry = match {
                     is_sub => subLookup({
                         table: litlen_table,
@@ -69,19 +69,19 @@ export default function inflateBlock(in: Input): Output {
                     _ => root
                 }
 
-                if ((entry & huffdec_exceptional).isNotZero) {
+                if ((entry & huffdec_exceptional).is_not_zero) {
                     const clen_exc: u64 = entry & 63
 
                     if (s.bitsleft < clen_exc) {
                         s.err = err_end_of_stream
-                    } else if ((entry & huffdec_end_of_block).isNotZero) {
+                    } else if ((entry & huffdec_end_of_block).is_not_zero) {
                         s.bitbuf = s.bitbuf >> (clen_exc & 63)
                         s.bitsleft -= clen_exc
                         s.done = true
                     } else {
                         s.err = err_invalid_code
                     }
-                } else if ((entry & huffdec_literal).isNotZero) {
+                } else if ((entry & huffdec_literal).is_not_zero) {
                     const clen_lit: u64 = entry & 63
 
                     if (s.bitsleft < clen_lit) {
@@ -101,7 +101,7 @@ export default function inflateBlock(in: Input): Output {
                             s.cap = next_cap
                         }
 
-                        const b: u8 = ((entry >> 16) & 255).tryU8.orZero
+                        const b: u8 = ((entry >> 16) & 255).try_u8.or_zero
 
                         s.bitbuf = s.bitbuf >> (clen_lit & 63)
                         s.bitsleft -= clen_lit
@@ -135,13 +135,13 @@ export default function inflateBlock(in: Input): Output {
                         s.bitbuf = br2.bitbuf
                         s.bitsleft = br2.bitsleft
 
-                        if (s.bitsleft.isZero) {
+                        if (s.bitsleft.is_zero) {
                             s.err = err_end_of_stream
                         } else {
                             const d_root = dist_table[s.bitbuf & offset_root_mask]
                             const d_is_sub =
-                                (d_root & offset_exceptional).isNotZero &&
-                                (d_root & huffdec_subtable_pointer).isNotZero
+                                (d_root & offset_exceptional).is_not_zero &&
+                                (d_root & huffdec_subtable_pointer).is_not_zero
                             const d_entry = match {
                                 d_is_sub => subLookup({
                                     table: dist_table,
@@ -152,7 +152,7 @@ export default function inflateBlock(in: Input): Output {
                                 _ => d_root
                             }
 
-                            if ((d_entry & offset_exceptional).isNotZero) {
+                            if ((d_entry & offset_exceptional).is_not_zero) {
                                 const d_clen_exc: u64 = d_entry & 63
 
                                 s.err = match {
@@ -176,7 +176,7 @@ export default function inflateBlock(in: Input): Output {
                                     s.bitbuf = s.bitbuf >> (d_extra & 63)
                                     s.bitsleft -= d_extra
 
-                                    if (dist.isZero || dist > s.out.length) {
+                                    if (dist.is_zero || dist > s.out.length) {
                                         s.err = err_invalid_match
                                     } else if (len > max_output_length - s.out.length) {
                                         s.err = err_output_too_large

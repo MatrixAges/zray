@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         return ineligible(false)
     }
 
-    const blk = program.blocks.blocks[program.body.orZero]
+    const blk = program.blocks.blocks[program.body.or_zero]
     const empty_u64: u64[] = []
     const init_locals: LocalEntry[] = [{ name: "in", taints: empty_u64 }]
     const empty_caps: CaptureEntry[] = []
@@ -133,7 +133,7 @@ function stepPlanStmt(
     ver: u64,
     ok: bool
 } {
-    if (stmt_calls.isEmpty) {
+    if (stmt_calls.is_empty) {
         return {
             ...cur,
             locals: applyTopLocals({

@@ -30,11 +30,11 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets.values[state.slot]
 
-            if (entry.isZero) {
+            if (entry.is_zero) {
                 state.done = true
             } else {
                 const row = entry - 1
-                const candidate = (memory.readTextColumn(names, row, false).orEmpty)
+                const candidate = (memory.readTextColumn(names, row, false).or_empty)
 
                 if (bytes.equals(candidate.bytes, key)) {
                     state.entry = entry

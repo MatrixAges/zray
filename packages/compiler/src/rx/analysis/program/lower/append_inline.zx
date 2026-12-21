@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const initial = in.linking.initial
     const linked = in.linking.linked
 
-    if (initial.isNull || linked.isNull) {
+    if (initial.is_null || linked.is_null) {
         return {
             builder: in.builder,
             expr_id: 0
@@ -26,12 +26,12 @@ export default function (in: Input): Output {
     }
 
     const sym_rows = match {
-        in.linking.publication.isNotNull => in.linking.publication.symbols,
+        in.linking.publication.is_not_null => in.linking.publication.symbols,
         _ => null
     }
 
     const builder = match {
-        sym_rows.isNotNull => loop({
+        sym_rows.is_not_null => loop({
             idx: 0,
             builder: in.builder
         }, {

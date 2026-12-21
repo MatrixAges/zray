@@ -40,7 +40,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const { request, result } = in
 
-    const namespace = result.namespace.isNotNull
+    const namespace = result.namespace.is_not_null
     const wildcard = !namespace && request.wildcard
     const members = request.signatures ?? request.members
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.message.isEmpty && current.index < count,
+            current.message.is_empty && current.index < count,
         next: current => {
             const index = current.index
             current.index += 1
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                 members
             })
 
-            if (!wildcard || original.isNotEmpty) {
+            if (!wildcard || original.is_not_empty) {
                 const cap_method = strings.startsWith(
                     original,
                     capability_method_prefix
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                         const stripped: string? =
                             cap_ns_or_wildcard ? stripCapMethod(original) : null
                         const skip_unknown_cap =
-                            cap_ns_or_wildcard && stripped.isNull
+                            cap_ns_or_wildcard && stripped.is_null
 
                         if (!skip_unknown_cap) {
                             const name =
@@ -126,9 +126,9 @@ export default function (in: Input): Output {
                             const try_cap = (
                                 - !namespace
                                 - and !wildcard
-                                - and exact_callable.isNull
+                                - and exact_callable.is_null
                                 - and value_import
-                                - and name.isNotEmpty
+                                - and name.is_not_empty
                             )
 
                             const cap_lookup = match {
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
                                 const constant: u64? =
                                     match {
                                         !cap_ns_or_wildcard &&
-                                            callable.isNull &&
+                                            callable.is_null &&
                                             request.kind == ImportKind.Enumeration =>
                                             position({
                                                 names: request.constants,
@@ -156,8 +156,8 @@ export default function (in: Input): Output {
                                     }
                                 const alias_index: u64? = match {
                                     !cap_ns_or_wildcard &&
-                                        callable.isNull &&
-                                        constant.isNull =>
+                                        callable.is_null &&
+                                        constant.is_null =>
                                         exportPosition({
                                             exports: request.exports,
                                             name: original
@@ -171,11 +171,11 @@ export default function (in: Input): Output {
                                     forwarding_default ? "" : local
                                 const public_name = stripped ?? raw_public
 
-                                if (callable.isNotNull && value_import) {
+                                if (callable.is_not_null && value_import) {
                                     const bad_hook = invalidHookAlias({
                                         intrinsics: request.member_intrinsics,
                                         has_default:
-                                            request.members.default_name.isNotNull,
+                                            request.members.default_name.is_not_null,
                                         callable,
                                         namespace,
                                         wildcard,
@@ -198,7 +198,7 @@ export default function (in: Input): Output {
                                     }
                                 } else {
                                     const enum_ok =
-                                        constant.isNotNull &&
+                                        constant.is_not_null &&
                                         request.kind == ImportKind.Enumeration
 
                                     if (enum_ok) {
@@ -210,14 +210,14 @@ export default function (in: Input): Output {
                                             ).value
                                     } else {
                                         const type_id = match {
-                                            alias_index.isNotNull => readRowId({
+                                            alias_index.is_not_null => readRowId({
                                                 rows: request.exports.rows,
                                                 index: alias_index
                                             }),
                                             _ => 0
                                         }
                                         const target_kind = match {
-                                            alias_index.isNotNull => kind(
+                                            alias_index.is_not_null => kind(
                                                 request.type_kinds[type_id]
                                             ),
                                             _ => Kind.Scalar
@@ -232,7 +232,7 @@ export default function (in: Input): Output {
                                             - or enum_or_union
                                         )
 
-                                        if (alias_index.isNotNull && allowed) {
+                                        if (alias_index.is_not_null && allowed) {
                                             current.alias_names =
                                                 current.alias_names.push(
                                                     local
@@ -243,7 +243,7 @@ export default function (in: Input): Output {
                                                 ).value
                                         } else {
                                             current.message = match {
-                                                alias_index.isNotNull =>
+                                                alias_index.is_not_null =>
                                                     match request.target {
                                                         Target.Native =>
                                                             native_enum_required,
@@ -272,11 +272,11 @@ export default function (in: Input): Output {
 function isCapHook(request: Request, callable: u64): bool {
     const intrinsics = request.member_intrinsics
 
-    if (intrinsics.isNull) {
+    if (intrinsics.is_null) {
         return false
     }
 
-    const first_named: u64 = request.members.default_name.isNotNull ? 1 : 0
+    const first_named: u64 = request.members.default_name.is_not_null ? 1 : 0
 
     if (callable < first_named) {
         return false
@@ -284,7 +284,7 @@ function isCapHook(request: Request, callable: u64): bool {
 
     const op = memory.readColumnOptionalU8(intrinsics, callable - first_named)
 
-    return op.isNotNull && op == capability_hook_intrinsic
+    return op.is_not_null && op == capability_hook_intrinsic
 }
 
 function stripCapMethod(raw: string): string? {
@@ -295,7 +295,7 @@ function stripCapMethod(raw: string): string? {
     const prefix_len = capability_method_prefix.length
     const sep = bytes.indexOfText(raw.bytes, prefix_len, "__")
 
-    if (sep.isNull) {
+    if (sep.is_null) {
         return null
     }
 
@@ -327,8 +327,8 @@ function findCapMethod(names: PublicNames, target: string): {
             })
             const stripped = stripCapMethod(raw)
 
-            if (stripped.isNotNull && stripped == target) {
-                if (cur.found.isNotNull) {
+            if (stripped.is_not_null && stripped == target) {
+                if (cur.found.is_not_null) {
                     cur.ambiguous = true
                 } else {
                     cur.found = cur.index

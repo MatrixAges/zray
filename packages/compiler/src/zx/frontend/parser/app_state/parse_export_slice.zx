@@ -100,7 +100,7 @@ export default function (in: Input): Output {
         })
 
         const actions = match {
-            p.action.isNotNull => copy(cur.actions).push(p.action).value,
+            p.action.is_not_null => copy(cur.actions).push(p.action).value,
             _ => cur.actions
         }
 
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
         })
 
         const selectors = match {
-            p.selector.isNotNull => copy(cur.selectors).push(p.selector).value,
+            p.selector.is_not_null => copy(cur.selectors).push(p.selector).value,
             _ => cur.selectors
         }
 
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
         })
 
         const adapters = match {
-            parsed.adapter.isNotNull => copy(cur.adapters).push(parsed.adapter).value,
+            parsed.adapter.is_not_null => copy(cur.adapters).push(parsed.adapter).value,
             _ => cur.adapters
         }
 
@@ -191,7 +191,7 @@ export default function (in: Input): Output {
     })
 
     const slices = match {
-        parsed.slice.isNotNull => copy(cur.slices).push(parsed.slice).value,
+        parsed.slice.is_not_null => copy(cur.slices).push(parsed.slice).value,
         _ => cur.slices
     }
 
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
         types: parsed.types,
         slices,
         reducers: parsed.reducers,
-        has_named_slice: cur.has_named_slice || parsed.slice.isNotNull,
+        has_named_slice: cur.has_named_slice || parsed.slice.is_not_null,
         index: parsed.index,
         diagnostic: parsed.diagnostic
     }

@@ -15,8 +15,8 @@ export default function sha256Finish(in: Input): Output {
     })
 
     const bits = in.total *% 8
-    const hi = (bits >> 32).tryU32.orZero
-    const lo = (bits & 0xffffffff).tryU32.orZero
+    const hi = (bits >> 32).try_u32.or_zero
+    const lo = (bits & 0xffffffff).try_u32.or_zero
 
     if (in.used >= 56) {
         const mid = sha256Compress({

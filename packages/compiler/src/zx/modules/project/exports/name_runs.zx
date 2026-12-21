@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         column: 0,
         duplicate
     }, {
-        while: state => state.duplicate.isNull && state.column < columns.length,
+        while: state => state.duplicate.is_null && state.column < columns.length,
         next: state => {
             const names = columns[state.column]
             const checked = loop({
@@ -51,9 +51,9 @@ export default function (in: Input): Output {
                 row: 0,
                 duplicate
             }, {
-                while: run => run.duplicate.isNull && run.row < names.count,
+                while: run => run.duplicate.is_null && run.row < names.count,
                 next: run => {
-                    const name = memory.readTextColumn(names, run.row, false).orEmpty
+                    const name = memory.readTextColumn(names, run.row, false).or_empty
                     const inserted = claim({
                         index: run.index,
                         key: name.bytes,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
                     run.index = inserted.index
 
-                    if (inserted.previous.isNotNull) {
+                    if (inserted.previous.is_not_null) {
                         run.duplicate = duplicateMessage(name)
                     }
 

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         windows_basename
     })
 
-    if (selected.issue.isNotNull) {
+    if (selected.issue.is_not_null) {
         return send({
             kind: Kind.Diagnostic,
             site,
@@ -48,10 +48,10 @@ export default function (in: Input): Output {
     const target = position({
         path: selected.path,
         index: registration.index,
-        matched: registration.selection_index.isNull ? selected.row : null
+        matched: registration.selection_index.is_null ? selected.row : null
     })
 
-    if (target.isNull) {
+    if (target.is_null) {
         return send({
             kind: Kind.Diagnostic,
             site,

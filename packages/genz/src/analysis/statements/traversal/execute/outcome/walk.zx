@@ -11,7 +11,7 @@ export type Output = Outcome?
 export default function (in: Input): Output {
     const pause = in.pause
 
-    if (pause.isNull) {
+    if (pause.is_null) {
         return null
     }
 
@@ -20,18 +20,18 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (rows.isNotNull) {
+    if (rows.is_not_null) {
         const step = rows.step
 
         const work: Work? = match {
-            step.isNull => null,
+            step.is_null => null,
             _ => match step {
                 ScopeStep.Work(value) => value,
                 ScopeStep.Receipt(_) => null
             }
         }
 
-        if (work.isNull) {
+        if (work.is_null) {
             return null
         }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         SchedulePause.Rows(_) => null
     }
 
-    if (walk_pause.isNull) {
+    if (walk_pause.is_null) {
         return null
     }
 

@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         flat_next: empty.flat_next,
         remaining: count
     }, {
-        while: current => current.remaining.isPositive,
+        while: current => current.remaining.is_positive,
         next: current => {
             current.remaining -= 1
             const index = current.remaining
@@ -86,9 +86,9 @@ export default function (in: Input): Output {
             }
 
             const partner = current.graph.partners[index]
-            const closing_partner = partner.isNotNull && partner < index
+            const closing_partner = partner.is_not_null && partner < index
             const forced = current.graph.forced_wraps[index]
-            const nonempty = partner.isNotNull && partner > index + 1
+            const nonempty = partner.is_not_null && partner > index + 1
             const list_container =
                 token.text == open_list && !token.block && nonempty
             const obj_container = token.object && nonempty

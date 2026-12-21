@@ -26,14 +26,14 @@ export default function (in: Input): Output {
         mask,
         expressions: in.expressions
     }, {
-        while: s => s.stack.isNotEmpty,
+        while: s => s.stack.is_not_empty,
         next: s => {
             const popped = s.stack.pop()
             const id_opt = popped[1]
 
             s.stack = popped[0]
 
-            if (id_opt.isNotNull) {
+            if (id_opt.is_not_null) {
                 const idx: u64 = id_opt
 
                 if (idx < count && !s.mask[idx]) {

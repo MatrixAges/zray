@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             const digit = zero + state.remaining % decimal_radix
             const byte: u64 = text[state.end]
             state.remaining = state.remaining / decimal_radix
-            const finished = state.remaining.isZero
+            const finished = state.remaining.is_zero
             state.valid = byte == digit && finished == (state.end == start)
         },
         return: state => state.valid

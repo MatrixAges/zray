@@ -20,12 +20,12 @@ export default function (in: Input): Output {
     const empty_u32: u32[] = []
 
     const initial_exprs: u32[] = match {
-        in.root_expr.isNotNull => [in.root_expr],
+        in.root_expr.is_not_null => [in.root_expr],
         _ => empty_u32
     }
 
     const initial_blocks: u32[] = match {
-        in.root_block.isNotNull => [in.root_block],
+        in.root_block.is_not_null => [in.root_block],
         _ => empty_u32
     }
 
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
                                 next: c => {
                                     const cv = in.control.case_values[c_first + c.idx]
 
-                                    if (cv.isNotNull) {
+                                    if (cv.is_not_null) {
                                         c.exprs = c.exprs.push(cv).value
                                     }
 
@@ -180,7 +180,7 @@ export default function (in: Input): Output {
                         } else if (kind == StatementKind.Result) {
                             const rv = in.control.results[payload]
 
-                            if (rv.isNotNull) {
+                            if (rv.is_not_null) {
                                 s.exprs = s.exprs.push(rv).value
                             }
                         }

@@ -21,7 +21,7 @@ export default function utf8ToUtf32(in: Input): Output {
                 const v0 = simd.loadVec16(in, start)
                 const v1 = simd.loadVec16(in, start + 16)
 
-                if ((v0 | v1).reduceMax < 128) {
+                if ((v0 | v1).reduce_max < 128) {
                     const first =
                         s.out.appendSliceAssumeCapacity(simd.widenU8ToU32Vec16(v0))
 
@@ -33,7 +33,7 @@ export default function utf8ToUtf32(in: Input): Output {
             if (s.pos == start && in.length - start >= 16) {
                 const v = simd.loadVec16(in, start)
 
-                if (v.reduceMax < 128) {
+                if (v.reduce_max < 128) {
                     s.out = s.out.appendSliceAssumeCapacity(simd.widenU8ToU32Vec16(v))
                     s.pos += 16
                 }

@@ -15,15 +15,15 @@ export default function (in: Input): Output {
 
     const { registry, located, publication } = in
 
-    if (publication.failure.isNotNull) {
+    if (publication.failure.is_not_null) {
         return publication.failure
     }
 
     const { path, prior } = located.slot
 
-    const fact: Fact? = publication.fact.isNull ? prior : publication.fact
+    const fact: Fact? = publication.fact.is_null ? prior : publication.fact
 
-    if (fact.isNull) {
+    if (fact.is_null) {
         return null
     }
 
@@ -36,9 +36,9 @@ export default function (in: Input): Output {
     }
 
     const index = located.index
-    const only_marked = publication.fact.isNull
+    const only_marked = publication.fact.is_null
 
-    if (index.isNotNull) {
+    if (index.is_not_null) {
         set_registry({
             ...registry,
             entries: registry.entries.with(index, entry),

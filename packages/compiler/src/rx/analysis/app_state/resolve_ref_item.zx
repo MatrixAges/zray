@@ -33,17 +33,17 @@ export default function (in: Input): Output {
     const no_str: string? = null
 
     const st0 = match {
-        decl.value_type.isNull => in.state,
+        decl.value_type.is_null => in.state,
         _ => resolveNode(in.state, decl.value_type)
     }
 
-    if (st0.diagnostic.message.isNotEmpty) {
+    if (st0.diagnostic.message.is_not_empty) {
         return { state: st0, item: no_item }
     }
 
-    const value_type: u32? = decl.value_type.isNotNull ? st0.result : no_u32
+    const value_type: u32? = decl.value_type.is_not_null ? st0.result : no_u32
 
-    if (value_type.isNotNull) {
+    if (value_type.is_not_null) {
         const info = row({
             tables: { base: st0.context.base, delta: st0.delta },
             id: value_type
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (!decl.has_options && !info.first.isZero) {
+        if (!decl.has_options && !info.first.is_zero) {
             return {
                 state: errState(st0, {
                     code: "contract",
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (decl.has_options && info.first.isZero) {
+        if (decl.has_options && info.first.is_zero) {
             return {
                 state: errState(st0, {
                     code: "contract",
@@ -87,28 +87,28 @@ export default function (in: Input): Output {
     }
 
     const st1 = match {
-        decl.init_param_type.isNull => st0,
+        decl.init_param_type.is_null => st0,
         _ => resolveNode(st0, decl.init_param_type)
     }
 
-    if (st1.diagnostic.message.isNotEmpty) {
+    if (st1.diagnostic.message.is_not_empty) {
         return { state: st1, item: no_item }
     }
 
-    const init_param_type: u32? = decl.init_param_type.isNotNull ? st1.result : no_u32
+    const init_param_type: u32? = decl.init_param_type.is_not_null ? st1.result : no_u32
 
     const init_param: string? = match {
-        decl.init_param.isNull => no_str,
+        decl.init_param.is_null => no_str,
         _ => text({ source, span: decl.init_param }).text
     }
 
     const dispose_local: string? = match {
-        decl.dispose_span.isNull => no_str,
+        decl.dispose_span.is_null => no_str,
         _ => text({ source, span: decl.dispose_span }).text
     }
 
     const imp = match {
-        dispose_local.isNull => { found: false, source: "", export_name: "" },
+        dispose_local.is_null => { found: false, source: "", export_name: "" },
         _ => findDisposeImport({ source, parsed, local_name: dispose_local })
     }
 

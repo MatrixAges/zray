@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const result = table.extra[table.lhs[in.payload]]
     const count = table.rhs[in.payload]
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return result
     }
 
@@ -26,14 +26,14 @@ export default function (in: Input): Output {
         index: count,
         valid: true
     }, {
-        while: state => state.valid && state.index.isPositive,
+        while: state => state.valid && state.index.is_positive,
         next: state => {
             const row = (state.index - 1) + first
             const symbol = decodeOptional(table.extra[row])
             const expr: u64 = state.value
 
             if (
-                symbol.isNull || table.kinds[expr] != ExpressionKind.Reference
+                symbol.is_null || table.kinds[expr] != ExpressionKind.Reference
             ) {
                 state.valid = false
             } else {

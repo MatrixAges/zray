@@ -7,7 +7,7 @@ export default function join(in: Input): Output {
     const separator = in[0]
     const values = in[1]
 
-    if (values.isEmpty) {
+    if (values.is_empty) {
         return []
     }
 
@@ -34,7 +34,7 @@ export default function join(in: Input): Output {
     const sep_count = values.length - 1
 
     if (
-        separator.isNotEmpty &&
+        separator.is_not_empty &&
             sep_count > (max_u64 - total_values.len) / separator.length
     ) {
         throw error.OutOfMemory
@@ -46,7 +46,7 @@ export default function join(in: Input): Output {
     return loop({ pos: 0, out }, {
         while: s => s.pos < values.length,
         next: s => {
-            if (s.pos.isNotZero && separator.isNotEmpty) {
+            if (s.pos.is_not_zero && separator.is_not_empty) {
                 s.out = s.out.appendSliceAssumeCapacity(separator)
             }
 

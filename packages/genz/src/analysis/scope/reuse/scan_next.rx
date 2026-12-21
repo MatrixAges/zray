@@ -5,7 +5,7 @@
 
     <Call fn="model.decodeOptional" in={$in.source.symbols[$in.row]} />
 
-    <If on={$ctx.decodeOptional.isNotNull}>
+    <If on={$ctx.decodeOptional.is_not_null}>
         <Call
             fn="branches"
             in={{
@@ -14,12 +14,12 @@
             }}
         />
 
-        <If on={$ctx.branches.isNotNull}>
+        <If on={$ctx.branches.is_not_null}>
             <Loop on={$in.running}>
                 <Call module="scan_arm" in={$ctx.branches} />
             </Loop>
 
-            <If on={$ctx.scan_arm.change.isNotNull}>
+            <If on={$ctx.scan_arm.change.is_not_null}>
                 <Call
                     fn="add_candidate"
                     in={{
@@ -50,7 +50,7 @@
                     }}
                 />
 
-                <If on={$ctx.candidate.isNotNull}>
+                <If on={$ctx.candidate.is_not_null}>
                     <Call
                         fn="add_candidate"
                         in={{

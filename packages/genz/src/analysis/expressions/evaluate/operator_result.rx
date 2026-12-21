@@ -4,8 +4,8 @@
 
     <Args in={Parallel.OperatorInput} out={Parallel.Dispatch} />
 
-    <If on={$in.state.binary.isNotNull}>
-        <If on={$in.state.left.isNull}>
+    <If on={$in.state.binary.is_not_null}>
+        <If on={$in.state.left.is_null}>
             <Return
                 value={{
                     pending: Parallel.PendingState.Operands({
@@ -29,7 +29,7 @@
             in={{
                 source: $in.state.binary,
                 conversion: $in.conversion,
-                left: $in.state.left.orZero,
+                left: $in.state.left.or_zero,
                 right: $in.value
             }}
         />
@@ -43,7 +43,7 @@
         />
     </If>
 
-    <If on={$in.state.unary.isNotNull}>
+    <If on={$in.state.unary.is_not_null}>
         <Call
             fn="unary_result"
             in={{

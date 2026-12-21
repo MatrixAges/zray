@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         eff_keep: in.eff_keep_privs
     })
 
-    if (!env.has_env || program.body.isNull) {
+    if (!env.has_env || program.body.is_null) {
         return {
             pool: in.buf.pool,
             program: {
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     const split_pos = findFirstReturnPos(program.blocks, program.body)
 
     const env_stmt = buildEnvConst(in.buf, env, {
-        has_contexts: analyzed.used_contexts.isNotEmpty,
+        has_contexts: analyzed.used_contexts.is_not_empty,
         span: root_blk.span
     })
 
@@ -287,7 +287,7 @@ function collectProbePrefix(req: {
         next: c => {
             const si: u64 = blocks.extra_data[root_blk.head + c.pos]
 
-            if (skip_id.isNull || si != skip_id) {
+            if (skip_id.is_null || si != skip_id) {
                 c.out = c.out.push(si).value
             }
 

@@ -60,8 +60,8 @@ export default function (in: Input): Output {
         while: state => state.row < exports.count,
         next: state => {
             const row = state.row
-            const name = (memory.readTextColumn(exports.names, row, false).orEmpty)
-            const path = (memory.readTextColumn(exports.paths, row, false).orEmpty)
+            const name = (memory.readTextColumn(exports.names, row, false).or_empty)
+            const path = (memory.readTextColumn(exports.paths, row, false).or_empty)
             const fn_id = memory.readColumnOptionalU32(exports.functions, row)
             const t_count = memory.listLength(exports.type_names, row)
             const c_count = memory.listLength(exports.constants.names, row)
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
             })
 
             const fn_bytes = match {
-                fn_id.isNull => [zero],
+                fn_id.is_null => [zero],
                 _ => bytes.concatAll([
                     [one],
                     bytes.encodeU32Le(fn_id)
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                     initializers.identities,
                     state.row,
                     false
-                ).orEmpty
+                ).or_empty
             )
             const ver = readU32({
                 ...initializers.versions,

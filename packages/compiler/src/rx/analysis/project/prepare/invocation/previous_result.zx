@@ -16,21 +16,21 @@ export default function (in: Input): Output {
 
     const task = source.task
 
-    if (task.isNotNull) {
+    if (task.is_not_null) {
         const name = findAttribute({
             layout,
             node: task,
             key: name_attribute
         })
 
-        if (name.isNotNull) {
+        if (name.is_not_null) {
             const value = columns.readBorrowedRowText(
                 name,
                 layout.attribute_value,
                 false
             )
 
-            if (value.isNotNull) {
+            if (value.is_not_null) {
                 return resultPath([
                     value,
                     true
@@ -41,11 +41,11 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (source.call.isNull || port_type == scalar_void) {
+    if (source.call.is_null || port_type == scalar_void) {
         return null
     }
 
-    if (attribute.isNull) {
+    if (attribute.is_null) {
         return null
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
     const target = columns.readBorrowedRowText(attribute, layout.attribute_name, false)
 
-    if (reference.isNull) {
+    if (reference.is_null) {
         return null
     }
 

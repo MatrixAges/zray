@@ -47,7 +47,7 @@
                 }}
             />
 
-            <If on={$ctx.public_after_base.isNotNull}>
+            <If on={$ctx.public_after_base.is_not_null}>
                 <Return
                     value={{
                         valid: true,
@@ -72,7 +72,7 @@
                 module="@/analysis/entry/public/state/publish_prepared_view"
                 in={{
                     view: $in.resume.state.stage.View,
-                    references: $in.resume.reply.references.orEmpty
+                    references: $in.resume.reply.references.or_empty
                 }}
             />
 
@@ -145,7 +145,7 @@
                 }}
             />
 
-            <If on={$ctx.publish_body.isNotNull}>
+            <If on={$ctx.publish_body.is_not_null}>
                 <Call fn="view_request" in={$ctx.publish_body.return_type} />
 
                 <Return

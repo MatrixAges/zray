@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: empty_diag
     }, {
-        while: c => !c.done && c.diagnostic.message.isEmpty,
+        while: c => !c.done && c.diagnostic.message.is_empty,
         next: c => {
             const tok = tokenAt(tokens, c.pos)
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                     } else {
                         const on_res = parseOnTarget(source, tokens, val_idx)
 
-                        if (on_res.diagnostic.message.isNotEmpty) {
+                        if (on_res.diagnostic.message.is_not_empty) {
                             c.diagnostic = on_res.diagnostic
                         } else {
                             const sep = checkSep(tokens, on_res.next)
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                             start: val_idx
                         })
 
-                        if (run_res.diagnostic.message.isNotEmpty) {
+                        if (run_res.diagnostic.message.is_not_empty) {
                             c.diagnostic = run_res.diagnostic
                         } else {
                             const sep = checkSep(tokens, run_res.next)
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
     const open_tok = tokenAt(tokens, in.index)
 
     const final_diag = match {
-        res.diagnostic.message.isNotEmpty => res.diagnostic,
+        res.diagnostic.message.is_not_empty => res.diagnostic,
         !res.has_on => diagAt(
             "contract",
             open_tok.span,
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        index: final_diag.message.isNotEmpty ? res.pos : res.pos + 1,
+        index: final_diag.message.is_not_empty ? res.pos : res.pos + 1,
         target_kind: res.target_kind,
         target_root: res.target_root,
         target_member: res.target_member,

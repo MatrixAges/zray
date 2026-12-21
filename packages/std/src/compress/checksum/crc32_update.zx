@@ -54,7 +54,7 @@ function fold128To32(x: Vec<u64, 2>): u32 {
     const t2 = simd.clmulLoLo(t1 & mask32, k_poly)
     const res = xmm1 ^ t2
 
-    return (res[0] >> 32).tryU32.orZero
+    return (res[0] >> 32).try_u32.or_zero
 }
 
 function fold64Blocks(init_vec: Vec<u64, 2>, data: u8[]): FoldState {
@@ -144,8 +144,8 @@ function crc32Slice8(init_crc: u32, data: u8[], offset: u64): u32 {
         while: s => s.pos + 8 <= data.length,
         next: s => {
             const w = bytes.readU64LeOrZero(data, s.pos)
-            const lo = (w & 4294967295).tryU32.orZero
-            const hi = (w >> 32).tryU32.orZero
+            const lo = (w & 4294967295).try_u32.or_zero
+            const hi = (w >> 32).try_u32.or_zero
             const c = s.crc ^ lo
             const t7 = crc32_tables[1792 + (c & 255)]
             const t6 = crc32_tables[1536 + ((c >> 8) & 255)]

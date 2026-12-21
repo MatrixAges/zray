@@ -34,9 +34,9 @@ export default function (in: Input): Output {
     const next = in.lexed.tokens[in.control.index + 1].word
 
     if (next == Keyword.Type || next == Keyword.Enum) {
-        const no_hooks = in.hooks.isEmpty && in.intrinsics.isEmpty
-        const no_refs = in.refs.isEmpty && no_hooks
-        const before_decls = in.functions.isEmpty && no_refs
+        const no_hooks = in.hooks.is_empty && in.intrinsics.is_empty
+        const no_refs = in.refs.is_empty && no_hooks
+        const before_decls = in.functions.is_empty && no_refs
 
         if (before_decls) {
             return {

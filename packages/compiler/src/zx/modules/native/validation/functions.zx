@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message.isEmpty && current.index < current.input.functions.length,
+            current.message.is_empty && current.index < current.input.functions.length,
         next: current => {
             const declaration = current.input.functions[current.index]
             const name = text({
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                     })
 
                     const diagnostic = match {
-                        parameters.message.isEmpty => members({
+                        parameters.message.is_empty => members({
                             native: current.input,
                             first: declaration.first_error,
                             count: declaration.error_count,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (fn_check.message.isNotEmpty) {
+    if (fn_check.message.is_not_empty) {
         return {
             code: fn_check.code,
             message: fn_check.message,
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message.isEmpty && current.index < current.input.intrinsics.length,
+            current.message.is_empty && current.index < current.input.intrinsics.length,
         next: current => {
             const span = current.input.intrinsics[current.index]
             const name = text({
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (intr_check.message.isNotEmpty) {
+    if (intr_check.message.is_not_empty) {
         return {
             code: intr_check.code,
             message: intr_check.message,

@@ -27,7 +27,7 @@ export default function scanFp1(in: Input): Output {
         base_offset: cfg.base_offset
     }
 
-    if (cfg.op_mode.isZero) {
+    if (cfg.op_mode.is_zero) {
         return scanFirst(vcfg, teddy, in.init)
     }
 
@@ -65,7 +65,7 @@ function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
             const c3 =
                 simd.tableLookup16(lo0, v3 & mask0f) & simd.tableLookup16(hi0, v3 >> 4)
 
-            if (((c0 | c1) | (c2 | c3)).reduceOr.isNotZero) {
+            if (((c0 | c1) | (c2 | c3)).reduce_or.is_not_zero) {
                 const hit_cand = verifyFirstBlock({
                     patterns,
                     bucket_starts,
@@ -79,7 +79,7 @@ function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
                     block_pos: s.pos
                 })
 
-                if (hit_cand.isNotNull) {
+                if (hit_cand.is_not_null) {
                     s.cand = hit_cand
                     s.stopped = true
                 }
@@ -96,7 +96,7 @@ function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
             const c =
                 simd.tableLookup16(lo0, v & mask0f) & simd.tableLookup16(hi0, v >> 4)
 
-            if (c.reduceOr.isNotZero) {
+            if (c.reduce_or.is_not_zero) {
                 const hit_cand = verifyFirstBlock({
                     patterns,
                     bucket_starts,
@@ -110,7 +110,7 @@ function scanFirst(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState {
                     block_pos: s.pos
                 })
 
-                if (hit_cand.isNotNull) {
+                if (hit_cand.is_not_null) {
                     s.cand = hit_cand
                     s.stopped = true
                 }
@@ -158,7 +158,7 @@ function scanGeneral(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState
             const c3 =
                 simd.tableLookup16(lo0, v3 & mask0f) & simd.tableLookup16(hi0, v3 >> 4)
 
-            if (((c0 | c1) | (c2 | c3)).reduceOr.isNotZero) {
+            if (((c0 | c1) | (c2 | c3)).reduce_or.is_not_zero) {
                 const res = processHitBlock({
                     verify: vcfg,
                     hit: {
@@ -189,7 +189,7 @@ function scanGeneral(vcfg: VerifyCfg, teddy: Teddy8, init: ScanState): ScanState
             const c =
                 simd.tableLookup16(lo0, v & mask0f) & simd.tableLookup16(hi0, v >> 4)
 
-            if (c.reduceOr.isNotZero) {
+            if (c.reduce_or.is_not_zero) {
                 const res = processHitBlock({
                     verify: vcfg,
                     hit: {

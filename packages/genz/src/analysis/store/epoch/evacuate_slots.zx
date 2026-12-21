@@ -127,7 +127,7 @@ export default function (in: Input): Output {
 }
 
 function prefixSeal(args: { stmts: Statements, seal_call: u32? }): Statements {
-    if (!args.seal_call.isNull) {
+    if (!args.seal_call.is_null) {
         return evaluate(
             {
                 state: args.stmts,
@@ -157,7 +157,7 @@ function evacuatePhase1Slot(req: {
     stats_addr: u32,
     nil: u32
 }): Output {
-    if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].isZero) {
+    if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].is_zero) {
         return {
             context: req.context,
             statements: req.statements
@@ -295,7 +295,7 @@ function evacuatePhase2Slot(req: {
     self: u32,
     next_root_id: u32
 }): Output {
-    if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].isZero) {
+    if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].is_zero) {
         return {
             context: req.context,
             statements: req.statements

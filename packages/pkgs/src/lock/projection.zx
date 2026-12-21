@@ -34,15 +34,15 @@ export default function (in: Input): Output {
         next: state => {
             const item = packages[state.row]
             const archive = item.source.archive
-            const flag: u8 = archive.isNull ? 1 : 0
+            const flag: u8 = archive.is_null ? 1 : 0
 
             state.names = state.names.push(item.name).value
             state.versions = state.versions.push(item.version).value
-            state.paths = state.paths.push(item.source.workspace.orEmpty).value
+            state.paths = state.paths.push(item.source.workspace.or_empty).value
             state.archives =
-                state.archives.push(archive.isNull ? "" : archive.archive).value
+                state.archives.push(archive.is_null ? "" : archive.archive).value
             state.digests =
-                state.digests.push(archive.isNull ? "" : archive.sha256).value
+                state.digests.push(archive.is_null ? "" : archive.sha256).value
             state.local = state.local.push(flag).value
             state.dependencies = state.dependencies.push(item.dependencies).value
             state.row += 1

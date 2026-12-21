@@ -3,7 +3,7 @@
 
     <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <If on={$in.paths.isNotNull && $in.index < $in.paths.count}>
+    <If on={$in.paths.is_not_null && $in.index < $in.paths.count}>
         <Call
             fn="ops.readTextColumn"
             in={[
@@ -17,7 +17,7 @@
             fn="ops.resolvePathParts"
             in={[
                 $in.root,
-                $ctx.readTextColumn.orEmpty
+                $ctx.readTextColumn.or_empty
             ]}
         />
 
@@ -34,7 +34,7 @@
             }}
         />
 
-        <If on={$ctx.validate_path.isNotNull}>
+        <If on={$ctx.validate_path.is_not_null}>
             <Return
                 value={{
                     ...$in,

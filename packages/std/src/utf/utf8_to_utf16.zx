@@ -32,7 +32,7 @@ export default function utf8ToUtf16Le(in: Input): Output {
                     const v0 = simd.loadVec16(in, start)
                     const v1 = simd.loadVec16(in, start + 16)
 
-                    if ((v0 | v1).reduceMax < 128) {
+                    if ((v0 | v1).reduce_max < 128) {
                         const first =
                             s.out.appendSliceAssumeCapacity(
                                 simd.widenU8ToU16Vec16(
@@ -47,7 +47,7 @@ export default function utf8ToUtf16Le(in: Input): Output {
                                 )
                             )
                         s.pos += 32
-                    } else if (v0.reduceMax < 128) {
+                    } else if (v0.reduce_max < 128) {
                         s.out =
                             s.out.appendSliceAssumeCapacity(
                                 simd.widenU8ToU16Vec16(
@@ -58,7 +58,7 @@ export default function utf8ToUtf16Le(in: Input): Output {
                     } else {
                         const lo = simd.low8(v0)
 
-                        if (lo.reduceMax < 128) {
+                        if (lo.reduce_max < 128) {
                             s.out =
                                 s.out.appendSliceAssumeCapacity(
                                     simd.widenU8ToU16Vec8(
@@ -71,7 +71,7 @@ export default function utf8ToUtf16Le(in: Input): Output {
                 } else if (left >= 16 && in[start + 4] < 128) {
                     const v = simd.loadVec16(in, start)
 
-                    if (v.reduceMax < 128) {
+                    if (v.reduce_max < 128) {
                         s.out = s.out.appendSliceAssumeCapacity(simd.widenU8ToU16Vec16(
                             v
                         ))
@@ -79,7 +79,7 @@ export default function utf8ToUtf16Le(in: Input): Output {
                     } else {
                         const lo = simd.low8(v)
 
-                        if (lo.reduceMax < 128) {
+                        if (lo.reduce_max < 128) {
                             s.out =
                                 s.out.appendSliceAssumeCapacity(
                                     simd.widenU8ToU16Vec8(
@@ -108,16 +108,16 @@ export default function utf8ToUtf16Le(in: Input): Output {
                         const a_low = d.a ^ lead_tag16
                         const b_low = d.b ^ cont_tag16
                         const c_low = d.c ^ cont_tag16
-                        const cont_max = (b_low | c_low).reduceMax
-                        const is_three = a_low.reduceMax < 16 && cont_max < 64
+                        const cont_max = (b_low | c_low).reduce_max
+                        const is_three = a_low.reduce_max < 16 && cont_max < 64
 
                         if (is_three) {
                             const w0 = simd.widenU8ToU16Vec16(a_low) << 12
                             const w1 = simd.widenU8ToU16Vec16(b_low) << 6
                             const w2 = simd.widenU8ToU16Vec16(c_low)
                             const units = w0 | w1 | w2
-                            const above_two_byte = units.reduceMin >= 2048
-                            const no_surr = (units -% surr_base16).reduceMin >= 2048
+                            const above_two_byte = units.reduce_min >= 2048
+                            const no_surr = (units -% surr_base16).reduce_min >= 2048
 
                             if (above_two_byte && no_surr) {
                                 s.out = s.out.appendSliceAssumeCapacity(units)
@@ -135,16 +135,16 @@ export default function utf8ToUtf16Le(in: Input): Output {
                         const a_low = d.a ^ lead_tag8
                         const b_low = d.b ^ cont_tag8
                         const c_low = d.c ^ cont_tag8
-                        const cont_max = (b_low | c_low).reduceMax
-                        const is_three = a_low.reduceMax < 16 && cont_max < 64
+                        const cont_max = (b_low | c_low).reduce_max
+                        const is_three = a_low.reduce_max < 16 && cont_max < 64
 
                         if (is_three) {
                             const w0 = simd.widenU8ToU16Vec8(a_low) << 12
                             const w1 = simd.widenU8ToU16Vec8(b_low) << 6
                             const w2 = simd.widenU8ToU16Vec8(c_low)
                             const units = w0 | w1 | w2
-                            const above_two_byte = units.reduceMin >= 2048
-                            const no_surr = (units -% surr_base8).reduceMin >= 2048
+                            const above_two_byte = units.reduce_min >= 2048
+                            const no_surr = (units -% surr_base8).reduce_min >= 2048
 
                             if (above_two_byte && no_surr) {
                                 s.out = s.out.appendSliceAssumeCapacity(units)

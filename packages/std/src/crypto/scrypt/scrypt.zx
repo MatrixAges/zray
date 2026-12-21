@@ -11,11 +11,11 @@ export type Input = ScryptOptions
 export type Output = u8[]
 
 export default function scrypt(in: Input): Output {
-    if (in.cost < 2 || !in.cost.isPowerOfTwo) {
+    if (in.cost < 2 || !in.cost.is_power_of_two) {
         throw error.InvalidCost
     }
 
-    if (in.block_size.isZero || in.parallelism.isZero) {
+    if (in.block_size.is_zero || in.parallelism.is_zero) {
         throw error.InvalidParameters
     }
 
@@ -27,11 +27,11 @@ export default function scrypt(in: Input): Output {
         throw error.InvalidParameters
     }
 
-    if (in.length.isZero) {
+    if (in.length.is_zero) {
         throw error.InvalidKeyLength
     }
 
-    const logarithm: u64 = 31 - in.cost.leadingZeros
+    const logarithm: u64 = 31 - in.cost.leading_zeros
 
     if (logarithm >= r * 16) {
         throw error.InvalidCost
@@ -66,7 +66,7 @@ export default function scrypt(in: Input): Output {
         password: in.password,
         salt: in.salt,
         iterations: 1,
-        length: b_bytes_len_u64.tryU32.orZero
+        length: b_bytes_len_u64.try_u32.or_zero
     })
 
     const bw = r * 32

@@ -19,18 +19,18 @@ export type Output = Issue?
 export default function (in: Input): Output {
     const { source, body, header } = in
 
-    if (header.isNotNull) {
+    if (header.is_not_null) {
         const issue = headerNames({
             source,
             header
         })
 
-        if (issue.isNotNull) {
+        if (issue.is_not_null) {
             return issue
         }
     }
 
-    if (body.isNull) {
+    if (body.is_null) {
         return null
     }
 
@@ -39,8 +39,8 @@ export default function (in: Input): Output {
     const root = body.root
 
     const start = match {
-        root.isNotNull => initial.push({
-            kind: header.isNull ? Kind.Expression : Kind.Block,
+        root.is_not_null => initial.push({
+            kind: header.is_null ? Kind.Expression : Kind.Block,
             row: root,
             nested: false,
             item: false
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     }
 
     const contracts: Contract[] = match {
-        header.isNotNull => header.contracts,
+        header.is_not_null => header.contracts,
         _ => []
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         remaining: contracts.length,
         work: start
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
 
@@ -72,12 +72,12 @@ export default function (in: Input): Output {
     })
 
     const visits = match {
-        header.isNull => contract_visits,
+        header.is_null => contract_visits,
         _ => loop({
             remaining: header.private_functions.length,
             work: contract_visits
         }, {
-            while: state => state.remaining.isNotZero,
+            while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
 
@@ -98,14 +98,14 @@ export default function (in: Input): Output {
         work: visits,
         issue
     }, {
-        while: state => state.issue.isNull && state.work.isNotEmpty,
+        while: state => state.issue.is_null && state.work.is_not_empty,
         next: state => {
             const popped = state.work.pop()
             const visit = popped[1]
 
             state.work = popped[0]
 
-            if (visit.isNotNull) {
+            if (visit.is_not_null) {
                 const block = visit.kind == Kind.Block || visit.kind == Kind.Pattern
 
                 const result = match {

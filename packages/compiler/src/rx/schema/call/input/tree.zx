@@ -32,12 +32,12 @@ export default function (in: Input): Output {
         finding,
         done: false
     }, {
-        while: state => !state.done && state.finding.isNull,
+        while: state => !state.done && state.finding.is_null,
         next: state => {
             const node = state.frame.next
 
-            if (node.rows.isEmpty && node.head.isZero) {
-                if (state.parents.isEmpty) {
+            if (node.rows.is_empty && node.head.is_zero) {
+                if (state.parents.is_empty) {
                     state.done = true
                 } else {
                     state.frame = state.parents[state.parents.length - 1]
@@ -62,13 +62,13 @@ export default function (in: Input): Output {
                             tree,
                             node: call,
                             key: argument_attribute
-                        }).isNotNull
+                        }).is_not_null
 
                         if (!has_input && attribute({
                             tree,
                             node: call,
                             key: function_attribute
-                        }).isNotNull) {
+                        }).is_not_null) {
                             state.finding = call
                         }
                     }
@@ -79,14 +79,16 @@ export default function (in: Input): Output {
                         attribute({
                             ...visit,
                             key: output_attribute
-                        }).isNotNull
+                        }).is_not_null
 
                     const nested = children(visit)
 
-                    if (nested.rows.isNotEmpty || nested.head.isNotZero) {
+                    if (nested.rows.is_not_empty || nested.head.is_not_zero) {
                         const remaining = state.frame.next
 
-                        if (remaining.rows.isNotEmpty || remaining.head.isNotZero) {
+                        if (
+                            remaining.rows.is_not_empty || remaining.head.is_not_zero
+                        ) {
                             state.parents = state.parents.push(state.frame).value
                         }
 
@@ -100,7 +102,7 @@ export default function (in: Input): Output {
             }
         },
         return: state => match {
-            state.finding.isNotNull => {
+            state.finding.is_not_null => {
                 ...state.finding,
                 message: "Call.fn needs in or a preceding output in the same sequence"
             },

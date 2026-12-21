@@ -15,14 +15,14 @@ export default function (in: Input): Output {
     const delta_plan = outcome.publication
 
     const base: TypeTable = match {
-        delta_plan.isNull => resolver.tables.base,
+        delta_plan.is_null => resolver.tables.base,
         _ => ({
             kinds: resolver.tables.base.kinds.concat(delta_plan.delta.kinds).value,
             first: resolver.tables.base.first.concat(delta_plan.delta.first).value,
             second: resolver.tables.base.second.concat(delta_plan.delta.second).value,
             labels: resolver.tables.base.labels.concat(delta_plan.delta.labels).value,
             children: match {
-                delta_plan.delta.children.isEmpty =>
+                delta_plan.delta.children.is_empty =>
                     resolver.tables.base.children,
                 _ =>
                     resolver.tables.base.children.concat(
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                     ).value
             },
             field_types: match {
-                delta_plan.delta.field_types.isEmpty =>
+                delta_plan.delta.field_types.is_empty =>
                     resolver.tables.base.field_types,
                 _ =>
                     resolver.tables.base.field_types.concat(
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                     ).value
             },
             field_names: match {
-                delta_plan.delta.field_names.isEmpty =>
+                delta_plan.delta.field_names.is_empty =>
                     resolver.tables.base.field_names,
                 _ =>
                     resolver.tables.base.field_names.concat(
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     ).value
             },
             names: match {
-                delta_plan.delta.names.isEmpty =>
+                delta_plan.delta.names.is_empty =>
                     resolver.tables.base.names,
                 _ =>
                     resolver.tables.base.names.concat(
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const index_changed = outcome.refreshed.isNotNull || outcome.insertion.isNotNull
+    const index_changed = outcome.refreshed.is_not_null || outcome.insertion.is_not_null
 
     const base_index = applyIndex({
         current: resolver.base_index,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
     })
 
     const node: u64 = outcome.node
-    const type_id = outcome.type_id.orZero
+    const type_id = outcome.type_id.or_zero
 
     return {
         resolver: {

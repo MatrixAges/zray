@@ -28,7 +28,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const checked = conform(in.omit("spread_hint"))
 
-    if (checked.state.diagnostic.message.isNotEmpty) {
+    if (checked.state.diagnostic.message.is_not_empty) {
         return {
             state: checked.state,
             value: 0
@@ -62,8 +62,8 @@ export default function (in: Input): Output {
     const spread_hint = in.spread_hint
 
     const use_spread_hint =
-        hint_id.isNull &&
-        spread_hint.isNotNull &&
+        hint_id.is_null &&
+        spread_hint.is_not_null &&
         matchesSpreadHint({
             tables: checked_tables,
             hint_id: spread_hint,
@@ -72,13 +72,13 @@ export default function (in: Input): Output {
         })
 
     const effective_hint: u32? = match {
-        hint_id.isNotNull => hint_id,
+        hint_id.is_not_null => hint_id,
         use_spread_hint => spread_hint,
         _ => null
     }
 
     const ordered = match {
-        effective_hint.isNull => {
+        effective_hint.is_null => {
             names: checked.entries.names,
             values: checked.entries.values,
             types: fields.output,
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (constructed.state.diagnostic.message.isNotEmpty) {
+    if (constructed.state.diagnostic.message.is_not_empty) {
         return {
             state: constructed.state,
             value: 0
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
     const first: u64 = target.first
     const count: u64 = target.second
 
-    const linear_lookup = target.label.isNotEmpty || count < indexed_field_minimum
+    const linear_lookup = target.label.is_not_empty || count < indexed_field_minimum
 
     const indexed = loop({
         names: ordered.names,
@@ -219,7 +219,7 @@ function reorderForHint(args: {
         id: args.hint_id
     })
 
-    if (h_row.kind != Kind.Object || h_row.label.isEmpty) {
+    if (h_row.kind != Kind.Object || h_row.label.is_empty) {
         return {
             names: args.names,
             values: args.values,
@@ -273,7 +273,7 @@ function matchesSpreadHint(args: {
         id: args.hint_id
     })
 
-    if (h_row.kind != Kind.Object || h_row.label.isEmpty) {
+    if (h_row.kind != Kind.Object || h_row.label.is_empty) {
         return false
     }
 

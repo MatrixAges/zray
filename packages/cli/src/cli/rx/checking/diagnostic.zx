@@ -28,8 +28,8 @@ export type Output = string
 export default function (in: Input): Output {
     const { path, code, message, position, source } = in
 
-    if (code.isNotNull) {
-        if (position.isNotNull) {
+    if (code.is_not_null) {
+        if (position.is_not_null) {
             const header = issueText({
                 path,
                 issue: {
@@ -39,10 +39,10 @@ export default function (in: Input): Output {
                 }
             })
 
-            if (source.isNotNull) {
+            if (source.is_not_null) {
                 const snippet = sourceContext(source)
 
-                if (snippet.isNotNull) {
+                if (snippet.is_not_null) {
                     return `${header}${snippet}`
                 }
             }
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             return header
         }
 
-        if (source.isNotNull) {
+        if (source.is_not_null) {
             const rendered = outputIssue({
                 path,
                 code,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                 offset: source.offset
             })
 
-            if (rendered.isNotNull) {
+            if (rendered.is_not_null) {
                 return rendered
             }
         }
@@ -79,19 +79,19 @@ function sourceContext(source: Source): string? {
         offset: source.offset
     })
 
-    if (rendered.isNull) {
+    if (rendered.is_null) {
         return null
     }
 
     const newline = bytes.indexOfScalar(rendered.bytes, 0, ascii_line_feed)
 
-    if (newline.isNull || newline + 1 >= rendered.length) {
+    if (newline.is_null || newline + 1 >= rendered.length) {
         return null
     }
 
     const [err, snippet] = try encoding.sliceBytes(rendered, newline + 1, rendered.length)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         return null
     }
 

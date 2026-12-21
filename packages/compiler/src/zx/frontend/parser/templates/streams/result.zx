@@ -12,7 +12,7 @@ export type Input = {
 export type Output = Interpolation
 
 export default function (in: Input): Output {
-    if (in.session.lexer.diagnostic.message.isNotEmpty) {
+    if (in.session.lexer.diagnostic.message.is_not_empty) {
         const tokens: Token[] = []
         const comments: Span[] = []
         const token_templates: u64[] = []
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     }
 
     const return_input =
-        in.session.lexer.tokens.isNotEmpty && in.session.lexer.line_break
+        in.session.lexer.tokens.is_not_empty && in.session.lexer.line_break
 
     const return_step = in.session.lexer.tokens.push({
         kind: Kind.Eof,

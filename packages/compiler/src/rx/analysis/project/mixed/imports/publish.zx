@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const members = rows.members
 
-    const first_named: u64 = members.fallback.isNull ? 0 : 1
+    const first_named: u64 = members.fallback.is_null ? 0 : 1
 
     return loop({
         index: 0,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             })
 
             const namespace: string? = match {
-                selected.namespace.isNotNull => selected.namespace,
+                selected.namespace.is_not_null => selected.namespace,
                 row < first_named => null,
                 _ => memory.readTextColumn(rows.namespaces, row - first_named, true)
             }

@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const s = in.state
     const errs = in.errors
     const empty_errs: u8[][] = []
-    const src_errs: string[] = errs.orEmpty
+    const src_errs: string[] = errs.or_empty
 
     const converted_errs = loop({
         items: empty_errs,
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         return: x => x.items
     })
 
-    const err_bytes: u8[][]? = errs.isNotNull ? converted_errs : null
+    const err_bytes: u8[][]? = errs.is_not_null ? converted_errs : null
 
     const res = errorUnion({
         table: {

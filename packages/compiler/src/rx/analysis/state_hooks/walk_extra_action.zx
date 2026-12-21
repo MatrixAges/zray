@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         _ => hooks.action_imports.find(imp => imp.local_name == act_name)
     }
 
-    if (act_imp.isNull) {
+    if (act_imp.is_null) {
         return fail(
             in,
             act_call.span.start,
@@ -85,8 +85,8 @@ export default function (in: Input): Output {
         key: `event::${act_imp.action_type}`
     })
 
-    if (targets.isEmpty) {
-        if (ml.listener_idx.isNotNull) {
+    if (targets.is_empty) {
+        if (ml.listener_idx.is_not_null) {
             const next_emits = copy(in.emit_calls).push({
                 stmt_idx: in.stmt_idx,
                 listener_idx: ml.listener_idx,
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
         pos: 0,
         st: init_res
     }, {
-        while: cur => cur.pos < targets.length && cur.st.diag.isNull,
+        while: cur => cur.pos < targets.length && cur.st.diag.is_null,
         next: cur => {
             cur.st = stepExtraTarget(cur.st, targets[cur.pos], {
                 hooks,
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         return: cur => cur.st
     })
 
-    if (res.diag.isNotNull) {
+    if (res.diag.is_not_null) {
         return {
             used: copy(in.used),
             helpers: copy(in.helpers),
@@ -154,13 +154,13 @@ export default function (in: Input): Output {
     }
 
     const final_calls = match {
-        ml.listener_idx.isNotNull && res.calls.isNotEmpty =>
+        ml.listener_idx.is_not_null && res.calls.is_not_empty =>
             attachLastListener(res.calls, ml),
         _ => res.calls
     }
 
     const out_used_listeners = match {
-        ml.listener_idx.isNotNull => ml.used_listeners,
+        ml.listener_idx.is_not_null => ml.used_listeners,
         _ => copy(in.used_listeners)
     }
 
@@ -273,8 +273,8 @@ function stepExtraTarget(
         }
 
         const bad_type =
-            red.payload_type.isNotNull &&
-            req.act_imp.payload_type.isNotNull &&
+            red.payload_type.is_not_null &&
+            req.act_imp.payload_type.is_not_null &&
             red.payload_type != req.act_imp.payload_type
 
         if (bad_type) {
@@ -300,7 +300,7 @@ function stepExtraTarget(
     const prev_u = ensured.used[ensured.used_idx]
 
     const write_off: u64? = match {
-        prev_u.first_write_offset.isNull => req.outer_span_start,
+        prev_u.first_write_offset.is_null => req.outer_span_start,
         _ => prev_u.first_write_offset
     }
 

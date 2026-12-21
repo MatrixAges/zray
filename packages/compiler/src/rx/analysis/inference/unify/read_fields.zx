@@ -15,17 +15,17 @@ export default function (in: Input): Output {
     const left_storage = view.fields[frame.parent]
     const right_storage = view.fields[frame.child]
     const prefix = frame.left_members.length
-    const capacity = left_storage.isNull ? 0 : left_storage.names.length
-    const published = left_storage.isNull ? 0 : left_storage.published
+    const capacity = left_storage.is_null ? 0 : left_storage.names.length
+    const published = left_storage.is_null ? 0 : left_storage.published
 
     const names: string[] = match {
-        right_storage.isNull => [],
+        right_storage.is_null => [],
         _ => right_storage.names.slice(0, frame.right_members.length)
     }
 
     const alignment = row.alignment
 
-    if (alignment.isNull) {
+    if (alignment.is_null) {
         return {
             publish: {
                 names,

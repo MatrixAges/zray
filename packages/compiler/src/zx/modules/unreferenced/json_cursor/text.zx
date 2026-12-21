@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 const decoded = escape({ source, offset: s.offset + 1 })
                 const value = decoded.value
 
-                if (value.isNotNull) {
+                if (value.is_not_null) {
                     const segment = encoding.sliceBytes(source, s.start, s.offset)
 
                     s.parts = s.parts.push(segment.bytes).value.push(value).value
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     const tail = encoding.sliceBytes(source, scanned.start, scanned.offset)
 
     const text = match {
-        scanned.parts.isEmpty => tail,
+        scanned.parts.is_empty => tail,
         _ => encoding.decodeUtf8(bytes.join([], scanned.parts.push(tail.bytes).value))
     }
 
@@ -93,7 +93,7 @@ function escape(cursor: Cursor): Escape {
         _ => null
     }
 
-    if (value.isNotNull) {
+    if (value.is_not_null) {
         return { after: offset + 1, value: [value] }
     }
 

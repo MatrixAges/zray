@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const additions: Addition[] = []
 
-    if (required.isEmpty) {
+    if (required.is_empty) {
         return {
             status: Status.Selected,
             additions
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             state.index < catalog.count && state.plan.status == Status.Selected,
         next: state => {
             const name =
-                (memory.readTextColumn(catalog.names, state.index, false).orEmpty)
+                (memory.readTextColumn(catalog.names, state.index, false).or_empty)
 
             const required_root = required.includes(name)
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                         catalog.paths,
                         state.index,
                         false
-                    ).orEmpty)
+                    ).or_empty)
 
                 if (name == standard_module) {
                     const reserved = existing({

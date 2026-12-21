@@ -3,7 +3,7 @@
 
     <Args in={Windows.Request} out={Windows.Outcome} />
 
-    <If on={$in.open.isNotNull}>
+    <If on={$in.open.is_not_null}>
         <Call fn="windows/open" in={$in.open} />
 
         <Return
@@ -16,7 +16,7 @@
         />
     </If>
 
-    <If on={$in.batch.isNotNull}>
+    <If on={$in.batch.is_not_null}>
         <Call fn="windows/batch_end" in={$in.batch} />
 
         <Return
@@ -28,7 +28,7 @@
         />
     </If>
 
-    <If on={$in.prefetch.isNotNull}>
+    <If on={$in.prefetch.is_not_null}>
         <Call fn="windows/batch_end" in={$in.prefetch.cursor} />
 
         <Call
@@ -49,7 +49,7 @@
         />
     </If>
 
-    <If on={$in.dispatch.isNotNull}>
+    <If on={$in.dispatch.is_not_null}>
         <Call
             fn="windows/dispatch_input"
             in={[
@@ -60,7 +60,7 @@
 
         <Call module="schedule/dispatch/plan" />
 
-        <If on={$ctx.plan.selection.isNotNull}>
+        <If on={$ctx.plan.selection.is_not_null}>
             <Call
                 fn="windows/resume"
                 in={[
@@ -100,10 +100,10 @@
         />
     </If>
 
-    <If on={$in.publish.isNotNull}>
+    <If on={$in.publish.is_not_null}>
         <Call fn="publication/entry" in={$in.publish.entry} />
 
-        <If on={$in.publish.observations.isNotNull}>
+        <If on={$in.publish.observations.is_not_null}>
             <Call fn="publication/observations/restore" in={$in.publish.observations} />
 
             <Return

@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const operation = interpret(binding.intrinsic)
 
     const expected: u32? = match {
-        frame.index.isZero => null,
+        frame.index.is_zero => null,
         operation == Operation.Clamp || operation == Operation.InRange =>
             in.state.local.expressions.types[frame.values[0]],
         _ => type_id_u64

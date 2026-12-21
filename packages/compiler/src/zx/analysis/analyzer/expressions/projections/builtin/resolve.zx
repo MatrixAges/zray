@@ -3,7 +3,6 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { optional_only_message, type_code } from "./const"
-import normalizeName from "./normalize_name"
 import optional from "./optional"
 import reject from "./reject"
 import scalar from "./scalar"
@@ -48,13 +47,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const canonical_name: Name = {
-        ...in.name,
-        text: normalizeName(in.name.text)
-    }
-
-    const is_null_prop =
-        canonical_name.text == "is_null" || canonical_name.text == "is_not_null"
+    const is_null_prop = in.name.text == "is_null" || in.name.text == "is_not_null"
 
     if (is_null_prop && type_row.kind != Kind.Optional) {
         return reject({
@@ -86,21 +79,16 @@ export default function (in: Input): Output {
             target: in.target,
             type_id,
             type_row,
-            name: canonical_name,
+            name: in.name,
             span: in.span
         }),
-        type_row.kind == Kind.Vector => vector({
-            ...in,
-            name: canonical_name,
-            type_id,
-            type_row
-        }),
+        type_row.kind == Kind.Vector => vector({ ...in, type_id, type_row }),
         type_row.kind == Kind.Tuple => tuple({
             state: in.state,
             target: in.target,
             type_id,
             type_row,
-            name: canonical_name,
+            name: in.name,
             span: in.span
         }),
         is_tagged => tagged({
@@ -108,7 +96,7 @@ export default function (in: Input): Output {
             target: in.target,
             type_id,
             type_row,
-            name: canonical_name,
+            name: in.name,
             span: in.span
         }),
         is_sequence => sequence({
@@ -116,7 +104,7 @@ export default function (in: Input): Output {
             target: in.target,
             type_id,
             type_row,
-            name: canonical_name,
+            name: in.name,
             span: in.span,
             file_name: in.file_name
         }),
@@ -125,7 +113,7 @@ export default function (in: Input): Output {
             target: in.target,
             type_id,
             type_row,
-            name: canonical_name,
+            name: in.name,
             span: in.span
         })
     }

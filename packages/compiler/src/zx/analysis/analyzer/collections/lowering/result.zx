@@ -24,15 +24,15 @@ export type Output = Result
 export default function (in: Input): Output {
     const selected = in.tuple
 
-    if (selected.isNull) {
+    if (selected.is_null) {
         return in.pick("state", "value")
     }
 
     if (selected.kind == TransformOp.Reduce) {
-        if (selected.projection.isNotNull) {
+        if (selected.projection.is_not_null) {
             return {
                 state: in.state,
-                value: selected.projection.isZero ? selected.source : in.value
+                value: selected.projection.is_zero ? selected.source : in.value
             }
         }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (selected.projection.isNotNull && selected.projection.isZero) {
+    if (selected.projection.is_not_null && selected.projection.is_zero) {
         return in.pick("state", "value")
     }
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         local.expressions: unit.table
     }
 
-    if (selected.projection.isNotNull) {
+    if (selected.projection.is_not_null) {
         return {
             state,
             value: unit.id

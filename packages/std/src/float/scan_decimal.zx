@@ -17,7 +17,7 @@ export default function scanDecimal(in: Input): Output {
         truncated: false
     }
 
-    if (len.isZero) {
+    if (len.is_zero) {
         return invalid
     }
 
@@ -46,7 +46,7 @@ export default function scanDecimal(in: Input): Output {
 
                 s.mantissa = s.mantissa * 100000000 + chunk
 
-                if (s.mantissa.isNotZero) {
+                if (s.mantissa.is_not_zero) {
                     s.digits += 8
                 }
             } else {
@@ -67,7 +67,7 @@ export default function scanDecimal(in: Input): Output {
 
                 s.mantissa = s.mantissa * 10 + d
 
-                if (s.mantissa.isNotZero) {
+                if (s.mantissa.is_not_zero) {
                     s.digits += 1
                 }
             } else {
@@ -82,7 +82,7 @@ export default function scanDecimal(in: Input): Output {
     const int_digits = int_tail.pos - start
 
     if (int_tail.pos >= len) {
-        if (int_digits.isZero) {
+        if (int_digits.is_zero) {
             return invalid
         }
 
@@ -114,7 +114,7 @@ export default function scanDecimal(in: Input): Output {
 
                     s.mantissa = s.mantissa * 100000000 + chunk
 
-                    if (s.mantissa.isNotZero) {
+                    if (s.mantissa.is_not_zero) {
                         s.digits += 8
                     }
 
@@ -129,13 +129,13 @@ export default function scanDecimal(in: Input): Output {
             return: s => s
         })
 
-        const can_frac_4 = frac_fast.mantissa.isNotZero && frac_fast.digits <= 15
+        const can_frac_4 = frac_fast.mantissa.is_not_zero && frac_fast.digits <= 15
         const has_frac_4 = can_frac_4 && frac_fast.pos <= len && len - frac_fast.pos >= 4
         const frac_word4: u32 = has_frac_4 ? bytes.readU32LeOrZero(in, frac_fast.pos) : 0
         const frac_chunk4 = tryFourDigits(frac_word4)
 
         const frac_mid = match {
-            frac_chunk4.isNotNull => {
+            frac_chunk4.is_not_null => {
                 pos: frac_fast.pos + 4,
                 mantissa: frac_fast.mantissa * 10000 + frac_chunk4,
                 digits: frac_fast.digits + 4,
@@ -153,7 +153,7 @@ export default function scanDecimal(in: Input): Output {
 
                     s.mantissa = s.mantissa * 10 + d
 
-                    if (s.mantissa.isNotZero) {
+                    if (s.mantissa.is_not_zero) {
                         s.digits += 1
                     }
 
@@ -167,7 +167,7 @@ export default function scanDecimal(in: Input): Output {
             return: s => s
         })
 
-        if (int_digits.isZero && frac_scan.pos == frac_start) {
+        if (int_digits.is_zero && frac_scan.pos == frac_start) {
             return invalid
         }
 
@@ -187,7 +187,7 @@ export default function scanDecimal(in: Input): Output {
 
         const exp_val = scanExponent(in, frac_scan.pos + 1)
 
-        if (exp_val.isNull) {
+        if (exp_val.is_null) {
             return invalid
         }
 
@@ -200,7 +200,7 @@ export default function scanDecimal(in: Input): Output {
         }
     }
 
-    if (int_digits.isZero) {
+    if (int_digits.is_zero) {
         return invalid
     }
 
@@ -210,7 +210,7 @@ export default function scanDecimal(in: Input): Output {
 
     const exp_val = scanExponent(in, int_tail.pos + 1)
 
-    if (exp_val.isNull) {
+    if (exp_val.is_null) {
         return invalid
     }
 
@@ -271,7 +271,7 @@ function isEightDigits(word: u64): bool {
     const high = word +% 5063812098665367110
     const low = word -% 3472328296227680304
 
-    return ((high | low) & 9259542123273814144).isZero
+    return ((high | low) & 9259542123273814144).is_zero
 }
 
 function parseEightDigits(word: u64): u64 {
@@ -285,7 +285,7 @@ function tryFourDigits(word: u32): u64? {
     const high = word +% 1179010630
     const low = word -% 808464432
 
-    if (((high | low) & 2155905152).isNotZero) {
+    if (((high | low) & 2155905152).is_not_zero) {
         return null
     }
 

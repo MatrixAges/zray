@@ -29,7 +29,7 @@ export default function (in: Input): Output {
 
     const order_diag = checkEffectOrder({ program, analyzed, facts })
 
-    if (order_diag.isNotNull) {
+    if (order_diag.is_not_null) {
         return lowerEffects({ diagnostic: order_diag })
     }
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
             apply_helper_aliases: apply_res.helper_aliases,
             apply_written_slices: plan.written_slices,
             apply_conflicts: plan.conflicts,
-            apply_has_txn: plan.captures.isNotEmpty,
+            apply_has_txn: plan.captures.is_not_empty,
             eff_buf,
             orig_program: program,
             analyzed
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
         facts
     })
 
-    if (body_res.diagnostic.isNotNull) {
+    if (body_res.diagnostic.is_not_null) {
         return lowerEffects({ diagnostic: body_res.diagnostic })
     }
 

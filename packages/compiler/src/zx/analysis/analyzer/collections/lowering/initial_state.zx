@@ -20,7 +20,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const index = integer({
         state: in.state,
-        value: in.kind == TransformOp.Reduce && in.initial.isNull ? 1 : 0,
+        value: in.kind == TransformOp.Reduce && in.initial.is_null ? 1 : 0,
         span: in.span
     })
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         in.result
     ]
 
-    if (in.captures.isEmpty) {
+    if (in.captures.is_empty) {
         return object({
             state: index.state,
             fields: {
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (captures.state.diagnostic.message.isNotEmpty) {
+    if (captures.state.diagnostic.message.is_not_empty) {
         return captures
     }
 

@@ -24,7 +24,7 @@ export default function countMatches(in: Input): Output {
             })
         }
 
-        const step = r.exact_len.isPositive ? r.exact_len : 1
+        const step = r.exact_len.is_positive ? r.exact_len : 1
 
         return loop({
             pos: 0,
@@ -39,7 +39,7 @@ export default function countMatches(in: Input): Output {
                     start: s.pos
                 })
 
-                if (cand.isNull) {
+                if (cand.is_null) {
                     s.done = true
                 } else {
                     s.count += 1
@@ -50,7 +50,7 @@ export default function countMatches(in: Input): Output {
         })
     }
 
-    if (r.kind == EngineKind.DenseDfa && r.dfa.isNotNull) {
+    if (r.kind == EngineKind.DenseDfa && r.dfa.is_not_null) {
         return dfaExec({
             dfa: r.dfa,
             pf: r.prefilter,
@@ -60,7 +60,7 @@ export default function countMatches(in: Input): Output {
         }).count
     }
 
-    if (r.kind == EngineKind.ThompsonNfa && r.fwd_nfa.isNotNull) {
+    if (r.kind == EngineKind.ThompsonNfa && r.fwd_nfa.is_not_null) {
         return thompsonMatch({
             nfa: r.fwd_nfa,
             text: in.text,
@@ -82,7 +82,7 @@ export default function countMatches(in: Input): Output {
                 start: s.pos
             })
 
-            if (m.isNull) {
+            if (m.is_null) {
                 s.done = true
             } else {
                 s.count += 1

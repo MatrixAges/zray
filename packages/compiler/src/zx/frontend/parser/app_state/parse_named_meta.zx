@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         })
 
         const contexts = match {
-            parsed.context.isNotNull => copy(cur.contexts).push(parsed.context).value,
+            parsed.context.is_not_null => copy(cur.contexts).push(parsed.context).value,
             _ => cur.contexts
         }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         })
 
         const refs = match {
-            parsed.ref_decl.isNotNull => copy(cur.refs).push(parsed.ref_decl).value,
+            parsed.ref_decl.is_not_null => copy(cur.refs).push(parsed.ref_decl).value,
             _ => cur.refs
         }
 
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         })
 
         const listeners = match {
-            parsed.listener.isNotNull =>
+            parsed.listener.is_not_null =>
                 copy(cur.listeners).push(parsed.listener).value,
             _ => cur.listeners
         }
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
     })
 
     const roots = match {
-        p.root.isNotNull => copy(cur.roots).push(p.root).value,
+        p.root.is_not_null => copy(cur.roots).push(p.root).value,
         _ => cur.roots
     }
 

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         path: []
     }
 
-    const base = in.base.isNull ? blank : read(in.base, blank)
+    const base = in.base.is_null ? blank : read(in.base, blank)
 
     return read(in.input, base)
 }
@@ -30,8 +30,8 @@ export default function (in: Input): Output {
 function read(input: string, base: Url): Url {
     const parts = scan({
         input,
-        parent: base.scheme.isEmpty ? null : base.scheme,
-        opaque: base.opaque_path.isNotNull,
+        parent: base.scheme.is_empty ? null : base.scheme,
+        opaque: base.opaque_path.is_not_null,
         validate: false
     })
 
@@ -39,12 +39,12 @@ function read(input: string, base: Url): Url {
     const set = isSpecial(parts.scheme) ? Set.SpecialQuery : Set.Query
 
     const query: string? = match {
-        parts.query.isNull => url.query,
+        parts.query.is_null => url.query,
         _ => encode({input: parts.query, set})
     }
 
     const fragment: string? = match {
-        parts.fragment.isNull => null,
+        parts.fragment.is_null => null,
         _ => encode({input: parts.fragment, set: Set.Fragment})
     }
 
@@ -58,7 +58,7 @@ function mainUrl(parts: Parts, base: Url): Url {
         return file({parts, base})
     }
 
-    const path = parts.path.orEmpty
+    const path = parts.path.or_empty
     const empty: string[] = []
 
     const fresh: Url = {
@@ -68,13 +68,13 @@ function mainUrl(parts: Parts, base: Url): Url {
         path: empty
     }
 
-    if (parts.authority.isNotNull) {
+    if (parts.authority.is_not_null) {
         const address = authority(
             {scheme, input: parts.authority, validate: false}
         )
 
         const segments = match {
-            parts.path.isNull => empty,
+            parts.path.is_null => empty,
             _ => append({scheme, prefix: empty, input: path})
         }
 
@@ -88,7 +88,7 @@ function mainUrl(parts: Parts, base: Url): Url {
         }
     }
 
-    const inherit = parts.relative && !parts.rooted && path.isEmpty
+    const inherit = parts.relative && !parts.rooted && path.is_empty
 
     if (inherit) {
         return base
@@ -98,13 +98,13 @@ function mainUrl(parts: Parts, base: Url): Url {
         const encoded = encode({input: path, set: Set.Control})
         const size = encoded.bytes.length
 
-        const suffix = parts.query.isNotNull || parts.fragment.isNotNull
-        const space = size.isPositive && encoded.bytes[size - 1] == 32
+        const suffix = parts.query.is_not_null || parts.fragment.is_not_null
+        const space = size.is_positive && encoded.bytes[size - 1] == 32
 
         if (suffix && space) {
             const [_, head] = try encoding.sliceBytes(encoded, 0, size - 1)
 
-            return {...fresh, opaque_path: `${head.orEmpty}%20`}
+            return {...fresh, opaque_path: `${head.or_empty}%20`}
         }
 
         return {...fresh, opaque_path: encoded}
@@ -112,7 +112,7 @@ function mainUrl(parts: Parts, base: Url): Url {
 
     const parent = parts.relative ? base : fresh
     const count = parent.path.length
-    const prefix = parts.rooted || count.isZero ? empty : parent.path.slice(0, count - 1)
+    const prefix = parts.rooted || count.is_zero ? empty : parent.path.slice(0, count - 1)
 
     return {...parent, query: null, path: append({scheme, prefix, input: path})}
 }

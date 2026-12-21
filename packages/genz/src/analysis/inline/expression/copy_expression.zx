@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         offset
     })
 
-    if (selected.kind.isNotNull) {
+    if (selected.kind.is_not_null) {
         return value({
             table: in.target,
             metadata,
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (sequence_kind.isNotNull) {
+    if (sequence_kind.is_not_null) {
         return sequence({
             table: in.target,
             metadata,
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
             table: in.target,
             metadata,
             variant: source.lhs[id],
-            payload: decodeOptional(source.rhs[id]).isNull ? null : mapped[0]
+            payload: decodeOptional(source.rhs[id]).is_null ? null : mapped[0]
         })
     }
 

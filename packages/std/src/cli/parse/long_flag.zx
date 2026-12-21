@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const eq = bytes.indexOfScalar(raw_flag.bytes, 0, '=')
 
     const name = match {
-        eq.isNotNull => encoding.sliceBytes(raw_flag, 0, eq),
+        eq.is_not_null => encoding.sliceBytes(raw_flag, 0, eq),
         _ => raw_flag
     }
 
@@ -44,8 +44,8 @@ export default function (in: Input): Output {
 
     const none_err: ParseError? = null
 
-    if (found.isNull) {
-        if (eq.isNull && strings.startsWith(name, "no-")) {
+    if (found.is_null) {
+        if (eq.is_null && strings.startsWith(name, "no-")) {
             const base = encoding.sliceBytes(name, 3, name.bytes.length)
 
             const neg_idx = findOptionIndex({
@@ -53,10 +53,10 @@ export default function (in: Input): Output {
                 name: base
             })
 
-            if (neg_idx.isNotNull) {
+            if (neg_idx.is_not_null) {
                 const neg_opt = opts[neg_idx]
 
-                if (neg_opt.kind == OptionKind.Flag && neg_opt.negatable.orFalse) {
+                if (neg_opt.kind == OptionKind.Flag && neg_opt.negatable.or_false) {
                     return {
                         slots: setSlotValue({
                             slots,
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
     const opt = opts[found]
 
     if (opt.kind == OptionKind.Flag) {
-        if (eq.isNull) {
+        if (eq.is_null) {
             return {
                 slots: setSlotValue({
                     slots,
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (eq.isNotNull) {
+    if (eq.is_not_null) {
         return applyValue({
             cmd_id,
             opts,
@@ -168,7 +168,7 @@ function applyValue(req: {
         argument: req.argument
     })
 
-    if (parsed.issue.isNotNull) {
+    if (parsed.issue.is_not_null) {
         return {
             slots: req.slots,
             next_index: req.next_index,

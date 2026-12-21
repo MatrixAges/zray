@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const s_frame = in.scopes.frames[s_pos]
     const prev_gen_sym = s_frame.gen_symbol
 
-    if (prev_gen_sym.isNull) {
+    if (prev_gen_sym.is_null) {
         return in
     }
 
@@ -34,10 +34,10 @@ export default function (in: Input): Output {
     const cur_mod = in.current_module
 
     const need_swap =
-        target_mod.isNotNull && (cur_mod.isNull || cur_mod != target_mod)
+        target_mod.is_not_null && (cur_mod.is_null || cur_mod != target_mod)
 
     const prev_module: u32? = match need_swap {
-        true => match cur_mod.isNotNull {
+        true => match cur_mod.is_not_null {
             true => cur_mod,
             _ => max_u32
         },

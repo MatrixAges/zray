@@ -38,14 +38,14 @@ export default function (in: Input): Output {
             )
 
             if (is_tail) {
-                if (stmt.first.isNotZero) {
+                if (stmt.first.is_not_zero) {
                     s.we = s.we.push(stmt.first - 1).value
                 }
             } else if (stmt.kind == StatementKind.Branch) {
                 s.we = s.we.push(stmt.first).value
                 s.wb = s.wb.push(stmt.second).value
 
-                if (stmt.third.isNotZero) {
+                if (stmt.third.is_not_zero) {
                     s.wb = s.wb.push(stmt.third - 1).value
                 }
             } else if (stmt.kind == StatementKind.Switch) {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                         const cid: u64 = blocks.extra_data[stmt.head + c.cpos]
                         const cnode = blocks.cases[cid]
 
-                        if (cnode.value.isNotZero) {
+                        if (cnode.value.is_not_zero) {
                             c.we = c.we.push(cnode.value - 1).value
                         }
 

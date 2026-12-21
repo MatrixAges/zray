@@ -9,7 +9,7 @@ export type Input = {
 export type Output = TransactionPlan
 
 export default function (in: Input): Output {
-    if (in.names.isNull) {
+    if (in.names.is_null) {
         return in.plan
     }
 
@@ -25,7 +25,7 @@ function bindTxnName(req: {
 }): TransactionPlan {
     const plan = req.plan
 
-    if (plan.commit_apply.isNull || plan.txn_sym.isNull) {
+    if (plan.commit_apply.is_null || plan.txn_sym.is_null) {
         return plan
     }
 

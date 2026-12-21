@@ -89,7 +89,7 @@ export default function (in: Input): Output {
             operand: value,
             span
         }),
-        operator.isNotNull => compare({
+        operator.is_not_null => compare({
             state: work.state,
             operator,
             lanes,
@@ -154,7 +154,7 @@ function compare(arg: {
         span: arg.span
     })
 
-    if (mask.state.diagnostic.message.isNotEmpty) {
+    if (mask.state.diagnostic.message.is_not_empty) {
         return {state: mask.state, value: 0}
     }
 

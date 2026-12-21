@@ -3,7 +3,7 @@
 
     <Args in={Delivery.Input} out={Delivery.Outcome} />
 
-    <If on={$in.generator_module.isNotNull}>
+    <If on={$in.generator_module.is_not_null}>
         <Call fn="generator" in={$in} />
 
         <If on={$ctx.generator.handled}>
@@ -15,7 +15,7 @@
 
     <Call module="../bind" />
 
-    <If on={$ctx.bind.message.isEmpty}>
+    <If on={$ctx.bind.message.is_empty}>
         <Call
             module="../publication/publish"
             in={{
@@ -37,7 +37,7 @@
             }}
         />
 
-        <If on={$in.reexports.isNotNull && $ctx.bind.function_names.isNotEmpty}>
+        <If on={$in.reexports.is_not_null && $ctx.bind.function_names.is_not_empty}>
             <Call
                 fn="../../project/exports/signatures/reexports"
                 in={{

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const [tail, cond] = copy(rest_in).pop()
     const [outer_rest, parent_opt] = copy(tail).pop()
 
-    if (cond.isNull || parent_opt.isNull) {
+    if (cond.is_null || parent_opt.is_null) {
         return { buf, stack: rest_in }
     }
 
@@ -29,10 +29,10 @@ export default function (in: Input): Output {
     const no_u: u64? = null
 
     if (cond.kind == 1) {
-        if (cond.then_blk.isNull) {
+        if (cond.then_blk.is_null) {
             const then_opt: u64? = child_blk
 
-            if (orig.third.isNotZero) {
+            if (orig.third.is_not_zero) {
                 const updated_cond: RewriteFrame = { ...cond, then_blk: then_opt }
 
                 const else_child: RewriteFrame = {

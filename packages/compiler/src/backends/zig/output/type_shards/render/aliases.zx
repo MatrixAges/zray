@@ -72,11 +72,11 @@ export default function (in: Input): Output {
             const via = alias.via
             const member = alias.member
             const needed: u64 = match {
-                path.isNull && via.isNull => 1,
-                path.isNull => 2,
-                member.isNull && via.isNull => 2,
-                member.isNull => 3,
-                via.isNull => 3,
+                path.is_null && via.is_null => 1,
+                path.is_null => 2,
+                member.is_null && via.is_null => 2,
+                member.is_null => 3,
+                via.is_null => 3,
                 _ => 4,
             }
             const expr_over = state.expr_tags.length + needed > limit_u32
@@ -85,10 +85,10 @@ export default function (in: Input): Output {
             if (expr_over || decl_over) {
                 state.valid = false
             } else {
-                if (path.isNull) {
-                    if (member.isNull) {
+                if (path.is_null) {
+                    if (member.is_null) {
                         state.valid = false
-                    } else if (via.isNull) {
+                    } else if (via.is_null) {
 
                         const [next_ident, off] = state.identifier.append(member)
 
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
                     state.builtin_arguments =
                         state.builtin_arguments.push([file_id]).value
 
-                    if (via.isNotNull) {
+                    if (via.is_not_null) {
 
                         const [next_targets, via_off] = state.field_target.append(imp_id)
 
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
                         state.field_name = state.field_name.push(via).value
                     }
 
-                    if (member.isNotNull) {
+                    if (member.is_not_null) {
                         const target = integers.narrow(state.expr_tags.length - 1)
 
                         const [next_targets, fld_off] = state.field_target.append(target)

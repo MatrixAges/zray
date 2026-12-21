@@ -41,13 +41,13 @@ export default function (in: Input): Output {
         const next_curs = copy(in.curs).with(u, { base_name: cur_name, field_name: "" })
 
         const emit_shared =
-            wp.shared_payload_var.isNotEmpty &&
+            wp.shared_payload_var.is_not_empty &&
             !in.emitted_shared.includes(wp.shared_payload_var)
 
         const shared_res = match {
             emit_shared => emitSharedConst(in.buf, {
                 name: wp.shared_payload_var,
-                val: wc.arg_node.orZero,
+                val: wc.arg_node.or_zero,
                 span
             }),
             _ => {
@@ -89,10 +89,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const arg_idx = wc.arg_node.orZero
+    const arg_idx = wc.arg_node.or_zero
 
     const prep_arg = match {
-        wp.rewrite_param.isNotEmpty => exprCall({
+        wp.rewrite_param.is_not_empty => exprCall({
             buf: in.buf,
             callee: wp.rewrite_param,
             args: [arg_idx],

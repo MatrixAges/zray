@@ -44,13 +44,13 @@ export default function (in: Input): Output {
         seen: seeded.seen,
         stack: seeded.stack
     }, {
-        while: state => state.stack.isNotEmpty,
+        while: state => state.stack.is_not_empty,
         next: state => {
             const [rest, popped] = state.stack.pop()
 
             state.stack = rest
 
-            if (popped.isNotNull) {
+            if (popped.is_not_null) {
                 const next_acc = pushChildren({
                     req: in,
                     id: popped,
@@ -109,7 +109,7 @@ function seedOpt(args: {
         next: s => {
             const raw = items[s.idx]
 
-            if (raw.isNotNull) {
+            if (raw.is_not_null) {
                 const id: u64 = raw
                 const ok = id < s.seen.length && !s.seen[id]
 
@@ -155,7 +155,7 @@ function pushChildren(args: {
         next: st => {
             const child = childExpr({ table, id, index: st.idx })
 
-            if (child.isNull) {
+            if (child.is_null) {
                 st.done = true
             } else {
                 const cid: u64 = child

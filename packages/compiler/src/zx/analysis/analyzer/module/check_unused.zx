@@ -17,12 +17,12 @@ export default function (in: Input): Output {
 
     const privates = analysis.privates
 
-    const skip_for_type_only = analysis.type_only && analysis.c_exports.isEmpty
+    const skip_for_type_only = analysis.type_only && analysis.c_exports.is_empty
 
     const skip =
-        analysis.state.diagnostic.message.isNotEmpty ||
+        analysis.state.diagnostic.message.is_not_empty ||
         skip_for_type_only ||
-        privates.isNull
+        privates.is_null
 
     if (skip) {
         return analysis
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
 
     const count = privates.files.length
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return analysis
     }
 
@@ -134,13 +134,13 @@ export default function (in: Input): Output {
         visited: seeded_cursors.visited,
         work: seeded_cursors.work
     }, {
-        while: cur => cur.work.isNotEmpty,
+        while: cur => cur.work.is_not_empty,
         next: cur => {
             const popped = cur.work.pop()
             cur.work = popped[0]
             const u = popped[1]
 
-            if (u.isNotNull) {
+            if (u.is_not_null) {
                 const sub_calls = calls(privates.expressions[u].pick(
                     "kinds",
                     "lhs",
@@ -196,7 +196,7 @@ export default function (in: Input): Output {
                 const span = analysis.private_spans[cur.idx]
                 const prev = cur.best
 
-                if (prev.isNull || span.start < prev.start) {
+                if (prev.is_null || span.start < prev.start) {
                     cur.best = span
                 }
             }
@@ -206,7 +206,7 @@ export default function (in: Input): Output {
         return: cur => cur.best
     })
 
-    if (unused_span.isNotNull) {
+    if (unused_span.is_not_null) {
         return {
             ...analysis,
             state.diagnostic: {

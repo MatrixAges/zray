@@ -49,8 +49,8 @@ export default function (in: Input): Output {
 
             if (current.valid && current.object) {
                 const name = current.table.field_names[position]
-                const named_child = child.isNotZero && name.isNotEmpty
-                const is_c_layout = current.table.labels[current.owner].isNotEmpty
+                const named_child = child.is_not_zero && name.is_not_empty
+                const is_c_layout = current.table.labels[current.owner].is_not_empty
 
                 if (!named_child) {
                     current.valid = false
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                     })
                 } else {
                     current.valid = match {
-                        current.index.isZero => true,
+                        current.index.is_zero => true,
                         _ => ascending({
                             left: current.table.field_names[position - 1],
                             right: name
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
             } else if (current.valid && current.tagged_union) {
                 const name = current.table.field_names[position]
 
-                if (name.isEmpty) {
+                if (name.is_empty) {
                     current.valid = false
                 } else {
                     const prev = loop({

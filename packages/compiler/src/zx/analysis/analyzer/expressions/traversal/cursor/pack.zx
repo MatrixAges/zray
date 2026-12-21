@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 }
             )
 
-            if (in.constructor && !outputs.isSingle) {
+            if (in.constructor && !outputs.is_single) {
                 const field = project({
                     table: ref.state.local.expressions,
                     metadata: {
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     })
 
     const payload: Result = match {
-        slots.isEmpty => {state: fields.state, value: 0},
+        slots.is_empty => {state: fields.state, value: 0},
         _ => buildObject(
             {
                 state: fields.state,
@@ -83,8 +83,8 @@ export default function (in: Input): Output {
         layout.arms[index].op == Op.Resume
 
     const type_id = match {
-        in.constructor && layout.has_reply => layout.init_cursor.orZero,
-        layout.has_reply && !resume => layout.run_cursor.orZero,
+        in.constructor && layout.has_reply => layout.init_cursor.or_zero,
+        layout.has_reply && !resume => layout.run_cursor.or_zero,
         _ => layout.cursor
     }
 
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
             span_end: span.end
         },
         variant: integers.narrow(variant),
-        payload: slots.isEmpty ? null : payload.value
+        payload: slots.is_empty ? null : payload.value
     })
 
     return {

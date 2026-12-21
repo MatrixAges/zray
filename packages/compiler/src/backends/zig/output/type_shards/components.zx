@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         while: state => (
             - state.closing
             - or state.root < unassigned
-            - or state.frames.isNotEmpty
+            - or state.frames.is_not_empty
         ),
         next: state => {
             if (state.closing) {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                     state.closing = false
                     state.frames = state.frames.pop().value
 
-                    if (at.isNotZero) {
+                    if (at.is_not_zero) {
                         const parent = state.frames[at - 1].row
 
                         if (low < state.low[parent]) {
@@ -72,8 +72,8 @@ export default function (in: Input): Output {
                         }
                     }
                 }
-            } else if (state.frames.isEmpty) {
-                if (state.order[state.root].isNull) {
+            } else if (state.frames.is_empty) {
+                if (state.order[state.root].is_null) {
                     state.frames = state.frames.push({
                         row: state.root,
                         edge: dep_starts[state.root]
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
                 const order = state.order[row]
                 const end = dep_starts[row] + dep_counts[row]
 
-                if (order.isNull) {
+                if (order.is_null) {
                     state.order[row] = state.serial
                     state.low[row] = state.serial
                     state.serial += 1
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
                         edge: frame.edge + 1
                     }
 
-                    if (seen.isNull) {
+                    if (seen.is_null) {
                         state.frames = state.frames.push({
                             row: target,
                             edge: dep_starts[target]
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                     } else {
                         state.frames = state.frames.pop().value
 
-                        if (at.isNotZero) {
+                        if (at.is_not_zero) {
                             const parent = state.frames[at - 1].row
 
                             if (low < state.low[parent]) {

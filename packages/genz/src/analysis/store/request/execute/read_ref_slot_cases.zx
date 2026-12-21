@@ -92,7 +92,7 @@ function emitSlotCase(req: {
 }): Output {
     const rk = req.objects.ref_kinds[req.index]
 
-    if (rk.isZero || rk == 3) {
+    if (rk.is_zero || rk == 3) {
         return {
             ctx: req.ctx,
             stmts: req.stmts
@@ -264,12 +264,12 @@ function refValue(req: {
     })
 
     const args1: u32[] = match {
-        io_step.id.isNotNull => [io_step.id],
+        io_step.id.is_not_null => [io_step.id],
         _ => []
     }
 
     const args = match {
-        proc_step.id.isNotNull => args1.push(proc_step.id).value,
+        proc_step.id.is_not_null => args1.push(proc_step.id).value,
         _ => args1
     }
 

@@ -14,7 +14,7 @@ export default function (in: Input): Output {
         positions: []
     }
 
-    if (targets.isNotNull && in.unique_targets.isZero) {
+    if (targets.is_not_null && in.unique_targets.is_zero) {
         return last
     }
 
@@ -35,20 +35,20 @@ export default function (in: Input): Output {
         next: state => {
             const expanding = state.expanding
 
-            if (expanding.isNotNull) {
+            if (expanding.is_not_null) {
                 const item = child({
                     table: expressions,
                     id: expanding,
                     index: state.child_idx
                 })
 
-                if (item.isNotNull) {
+                if (item.is_not_null) {
                     state.pending = state.pending.push(item).value
                     state.child_idx += 1
                 } else {
                     state.expanding = null
                 }
-            } else if (state.pending.isNotEmpty) {
+            } else if (state.pending.is_not_empty) {
                 const id = state.pending[state.pending.length - 1]
                 state.pending = state.pending.pop().value
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                     if (kind == ExpressionKind.Reference) {
                         const symbol = expressions.lhs[index]
 
-                        if (targets.isNull || hasTarget(targets, symbol)) {
+                        if (targets.is_null || hasTarget(targets, symbol)) {
                             state.last = record({
                                 last: state.last,
                                 symbol,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                                 const symbol = expressions.extra[s.pos]
 
                                 if (
-                                    targets.isNull || hasTarget(targets, symbol)
+                                    targets.is_null || hasTarget(targets, symbol)
                                 ) {
                                     s.last = record({
                                         last: s.last,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                     }
 
                     if (
-                        targets.isNotNull &&
+                        targets.is_not_null &&
                             state.last.positions.length >= in.unique_targets
                     ) {
                         state.running = false
@@ -109,10 +109,10 @@ export default function (in: Input): Output {
                     }
                 }
             } else {
-                const complete = targets.isNotNull &&
+                const complete = targets.is_not_null &&
                     state.last.positions.length >= in.unique_targets
 
-                if (state.position.isZero || complete) {
+                if (state.position.is_zero || complete) {
                     state.running = false
                 } else {
                     state.position -= 1

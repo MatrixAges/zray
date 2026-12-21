@@ -86,13 +86,13 @@ export default function (in: Input): Output {
     const hit_nn = exprRef({
         buf: hit_stmt.buf,
         base: hit_name,
-        field: "isNotNull",
+        field: "is_not_null",
         path: empty_s,
         span
     })
 
     const ok_prep = match {
-        dep_count.isZero => {
+        dep_count.is_zero => {
             buf: hit_nn.buf,
             cond_id: hit_nn.id,
             ok_stmt: no_u
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
     }
 
     const stmts2 = match {
-        ok_prep.ok_stmt.isNotNull => stmts1.push(ok_prep.ok_stmt).value,
+        ok_prep.ok_stmt.is_not_null => stmts1.push(ok_prep.ok_stmt).value,
         _ => stmts1
     }
 
@@ -201,14 +201,14 @@ export default function (in: Input): Output {
 
     const ok_ref = exprRef({
         buf: miss_blk.buf,
-        base: dep_count.isZero ? hit_name : ok_name,
-        field: dep_count.isZero ? "isNull" : "",
+        base: dep_count.is_zero ? hit_name : ok_name,
+        field: dep_count.is_zero ? "is_null" : "",
         path: empty_s,
         span
     })
 
     const miss_cond_expr = match {
-        dep_count.isZero => ok_ref,
+        dep_count.is_zero => ok_ref,
         _ => pushNode(ok_ref.buf, {
             ...baseExpr(ExprKind.Unary, span),
             first: ok_ref.id

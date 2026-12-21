@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         reducers: empty_reducers
     }, {
         while: cur =>
-            cur.pos < raw_reducers.length && cur.state.diagnostic.message.isEmpty,
+            cur.pos < raw_reducers.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const r = raw_reducers[cur.pos]
             const no_id: u32? = null
@@ -43,11 +43,11 @@ export default function (in: Input): Output {
                 _ => text({ source, span: r.name }).text
             }
 
-            if (r.adapter_name.isNotNull && r.adapter_method.isNotNull) {
+            if (r.adapter_name.is_not_null && r.adapter_method.is_not_null) {
                 const adap_name = text({ source, span: r.adapter_name }).text
                 const adapter = adapters.find(item => item.name == adap_name)
 
-                if (adapter.isNull) {
+                if (adapter.is_null) {
                     cur.state = {
                         ...cur.state,
                         diagnostic: {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                     const method_name = text({ source, span: r.adapter_method }).text
                     const mapped = mapAdapterReducer(adapter, method_name)
 
-                    if (mapped.op.isNull) {
+                    if (mapped.op.is_null) {
                         cur.state = {
                             ...cur.state,
                             diagnostic: {
@@ -87,17 +87,17 @@ export default function (in: Input): Output {
                 }
             } else {
                 const resolved_state = match {
-                    r.payload_type.isNotNull => resolveNode(cur.state, r.payload_type),
+                    r.payload_type.is_not_null => resolveNode(cur.state, r.payload_type),
                     _ => cur.state
                 }
 
                 cur.state = resolved_state
 
-                if (resolved_state.diagnostic.message.isEmpty) {
+                if (resolved_state.diagnostic.message.is_empty) {
                     const payload_type: u32? =
-                        r.payload_type.isNotNull ? resolved_state.result : no_id
+                        r.payload_type.is_not_null ? resolved_state.result : no_id
 
-                    if (payload_type.isNotNull && containsCapability({
+                    if (payload_type.is_not_null && containsCapability({
                         tables: {
                             base: resolved_state.context.base,
                             delta: resolved_state.delta
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
                         }
                     } else {
                         const payload_param: string? = match {
-                            r.payload_param.isNotNull => text({
+                            r.payload_param.is_not_null => text({
                                 source,
                                 span: r.payload_param
                             }).text,

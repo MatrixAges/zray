@@ -25,13 +25,13 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    if (in.mod_ref.isEmpty) {
+    if (in.mod_ref.is_empty) {
         return null
     }
 
     const alias_hit = findAliasDef(in.aliases, in.mod_ref)
 
-    if (alias_hit.isNotNull) {
+    if (alias_hit.is_not_null) {
         return alias_hit
     }
 
@@ -60,11 +60,11 @@ export default function (in: Input): Output {
     const rel = stripLeadingSlashes(norm)
     const path_hit = findDefByPath(in.defs, rel)
 
-    if (path_hit.isNotNull) {
+    if (path_hit.is_not_null) {
         return path_hit
     }
 
-    if (strings.indexOf(in.mod_ref, "/").isNull) {
+    if (strings.indexOf(in.mod_ref, "/").is_null) {
         return findUniqueDefByName(in.defs, in.mod_ref)
     }
 
@@ -78,7 +78,7 @@ function findAliasDef(aliases: StateAlias[], mod_ref: string): u64? {
         pos: 0,
         found: empty_hit
     }, {
-        while: c => c.pos < aliases.length && c.found.isNull,
+        while: c => c.pos < aliases.length && c.found.is_null,
         next: c => {
             if (aliases[c.pos].alias == mod_ref) {
                 c.found = aliases[c.pos].def_idx
@@ -97,7 +97,7 @@ function findDefByPath(defs: StateDefInfo[], rel: string): u64? {
         pos: 0,
         found: empty_hit
     }, {
-        while: c => c.pos < defs.length && c.found.isNull,
+        while: c => c.pos < defs.length && c.found.is_null,
         next: c => {
             if (defs[c.pos].source_path == rel) {
                 c.found = c.pos
@@ -122,7 +122,7 @@ function findUniqueDefByName(defs: StateDefInfo[], mod_ref: string): u64? {
             const def = defs[c.pos]
 
             if (def.non_empty && def.name == mod_ref) {
-                if (c.matched.isNotNull) {
+                if (c.matched.is_not_null) {
                     c.ambiguous = true
                     c.matched = null
                 } else {
@@ -155,11 +155,11 @@ function stripLeadingSlashes(text: string): string {
 function posixDirname(text: string): string {
     const slash = bytes.lastIndexOfScalar(text.bytes, 47)
 
-    if (slash.isNull) {
+    if (slash.is_null) {
         return ""
     }
 
-    if (slash.isZero) {
+    if (slash.is_zero) {
         return "/"
     }
 

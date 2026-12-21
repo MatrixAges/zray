@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 current.index += 1
             } else if (!current.in_contract) {
                 const has_contracts =
-                    current.functions.contracts[current.fn_index].expressions.isNotEmpty
+                    current.functions.contracts[current.fn_index].expressions.is_not_empty
 
                 if (has_contracts) {
                     current.in_contract = true
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
             const externals = in.functions.externals
             const index = state.index
             const local_input = (
-                - externals[index].isNull
+                - externals[index].is_null
                 - and !state.built[row]
             )
 

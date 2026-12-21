@@ -20,14 +20,14 @@ export default function (in: Input): Output {
         while: current => current.ordered &&
             current.index < current.functions.externals.length,
         next: current => {
-            if (current.functions.externals[current.index].isNull) {
+            if (current.functions.externals[current.index].is_null) {
                 const value = depth({
                     expressions: current.functions.expressions[current.index],
                     depths: current.values,
                     index: current.index
                 })
 
-                if (value.isNull) {
+                if (value.is_null) {
                     current.ordered = false
                 } else {
                     current.values[current.index] = value

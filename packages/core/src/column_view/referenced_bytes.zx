@@ -12,9 +12,9 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const [failure, bytes] = try columns.readReferencedBytes(in.column, in.index)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         columns.requireColumnBounds(false)
     }
 
-    return bytes.orEmpty
+    return bytes.or_empty
 }

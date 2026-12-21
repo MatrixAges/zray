@@ -15,7 +15,7 @@ export default function flushBits(in: Input): Output {
             simd.u32ToBytesLe(
                 (
                     in.bitbuf & 0xffffffff
-                ).tryU32.orZero
+                ).try_u32.or_zero
             )
         ),
         _ => in.out
@@ -24,7 +24,7 @@ export default function flushBits(in: Input): Output {
     return loop({ out: base_out, bitbuf: base_buf, bitcount: base_cnt }, {
         while: s => s.bitcount >= 8,
         next: s => {
-            s.out = s.out.appendAssumeCapacity((s.bitbuf & 255).tryU8.orZero)
+            s.out = s.out.appendAssumeCapacity((s.bitbuf & 255).try_u8.or_zero)
             s.bitbuf = s.bitbuf >> 8
             s.bitcount -= 8
         },

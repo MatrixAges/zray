@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         path: owner
     })
 
-    if (roots.length.isPositive && scope.isNull) {
+    if (roots.length.is_positive && scope.is_null) {
         return null
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     }
 
     const scope_root: string? = match {
-        scope.isNotNull => memory.readTextColumn(roots.items, scope, false),
+        scope.is_not_null => memory.readTextColumn(roots.items, scope, false),
         _ => null
     }
 
@@ -78,11 +78,11 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (target.isEmpty) {
+    if (target.is_empty) {
         return null
     }
 
-    if (scope.isNotNull && scopeOwner({
+    if (scope.is_not_null && scopeOwner({
         roots,
         path: target
     }) != scope) {

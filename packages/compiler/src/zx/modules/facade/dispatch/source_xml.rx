@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.XmlPublishTree}>
-            <If on={$in.xml_publish_tree.isNotNull}>
+            <If on={$in.xml_publish_tree.is_not_null}>
                 <Call
                     module="@/rx/syntax_adapter/publish.rx"
                     in={$in.xml_publish_tree}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.XmlSchemaText}>
-            <If on={$in.xml_schema_text.isNotNull}>
+            <If on={$in.xml_schema_text.is_not_null}>
                 <Call
                     fn="@/rx/schema/content/text/indexed"
                     in={$in.xml_schema_text}
@@ -39,7 +39,7 @@
         </Case>
 
         <Case value={Facade.Operation.XmlDecode}>
-            <If on={$in.xml_decode.isNotNull}>
+            <If on={$in.xml_decode.is_not_null}>
                 <Call
                     fn="@/rx/syntax_adapter/materialize"
                     in={$in.xml_decode}

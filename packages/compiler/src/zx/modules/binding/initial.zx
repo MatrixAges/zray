@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     }
 
     const has_callables = match {
-        in.signatures.isNotNull => members.length.isNotZero,
+        in.signatures.is_not_null => members.length.is_not_zero,
         _ => in.namespace_callable
     }
 
@@ -34,13 +34,13 @@ export default function (in: Input): Output {
         - callable
         - and !native
         - and !in.reexport
-        - and member.isNull
+        - and member.is_null
         - and has_callables
     )
 
     const as_namespace = native || barrel_namespace
     const invalid_native = native && !in.namespace_callable
-    const invalid_source = !native && member.isNull && !barrel_namespace
+    const invalid_source = !native && member.is_null && !barrel_namespace
 
     const bad_binding = (
         - in.names.count != 1
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     const namespace: string? = match {
         !callable || !as_namespace || invalid => null,
-        names.isNotNull => (memory.readTextColumn(names.locals, 0, false).orEmpty),
+        names.is_not_null => (memory.readTextColumn(names.locals, 0, false).or_empty),
         _ => encoding.sliceBytes(
             in.names.source,
             in.names.locals[0].start,

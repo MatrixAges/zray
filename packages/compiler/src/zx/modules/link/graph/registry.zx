@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         next: state => {
             const path = in[state.row]
 
-            if (path.isEmpty) {
+            if (path.is_empty) {
                 state.valid = false
             } else {
                 const slot = probe({
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                     key: path
                 })
 
-                if (state.index.buckets[slot].isNull) {
+                if (state.index.buckets[slot].is_null) {
                     state.index.buckets[slot] = integers.narrow(state.row)
                 } else {
                     state.valid = false

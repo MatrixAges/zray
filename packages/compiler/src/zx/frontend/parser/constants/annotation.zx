@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     const at = tokens[index < tokens.length ? index : tokens.length - 1]
 
     const diagnostic = match {
-        parsed.control.diagnostic.message.isNotEmpty => parsed.control.diagnostic,
+        parsed.control.diagnostic.message.is_not_empty => parsed.control.diagnostic,
         at.symbol == Symbol.Assign => in.diagnostic,
         _ => {
             code: "syntax",
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         header: in,
         types: parsed,
         annotation: parsed.control.result,
-        index: diagnostic.message.isEmpty ? index + 1 : index,
+        index: diagnostic.message.is_empty ? index + 1 : index,
         diagnostic
     }
 }

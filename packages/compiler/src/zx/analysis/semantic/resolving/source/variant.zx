@@ -13,7 +13,7 @@ export type Output = NativeVariant?
 export default function (in: Input): Output {
     const native = in.source.native
 
-    if (native.isNotNull) {
+    if (native.is_not_null) {
         return native.nodes[in.enumeration].variants[in.index]
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             span: in.source.indexed.members[slot]
         }),
         value: match {
-            payload.isNull => null,
+            payload.is_null => null,
             _ => {
                 enumeration: false,
                 index: payload

@@ -7,7 +7,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const len = in.length
 
-    if (len.isZero) {
+    if (len.is_zero) {
         return true
     }
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             const c2 = simd.loadVec16(in, s.pos +% 32)
             const c3 = simd.loadVec16(in, s.pos +% 48)
 
-            if (((c0 | c1) | (c2 | c3)).reduceMax < 128) {
+            if (((c0 | c1) | (c2 | c3)).reduce_max < 128) {
                 s.errors |= s.incomplete
             } else {
                 const first = checkBytes(c0, s.previous) | checkBytes(c1, c0)
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (bulk.errors.reduceOr.isNotZero) {
+    if (bulk.errors.reduce_or.is_not_zero) {
         return false
     }
 
@@ -53,18 +53,18 @@ export default function (in: Input): Output {
         const c2 = simd.loadVec16Padded(in, bulk.pos +% 32)
         const c3 = simd.loadVec16Padded(in, bulk.pos +% 48)
 
-        if (((c0 | c1) | (c2 | c3)).reduceMax < 128) {
-            return bulk.incomplete.reduceOr.isZero
+        if (((c0 | c1) | (c2 | c3)).reduce_max < 128) {
+            return bulk.incomplete.reduce_or.is_zero
         }
 
         const first = checkBytes(c0, bulk.previous) | checkBytes(c1, c0)
         const last = checkBytes(c2, c1) | checkBytes(c3, c2)
         const errs = bulk.errors | first | last | tailIncomplete(c3)
 
-        return errs.reduceOr.isZero
+        return errs.reduce_or.is_zero
     }
 
-    return bulk.incomplete.reduceOr.isZero
+    return bulk.incomplete.reduce_or.is_zero
 }
 
 function tailIncomplete(v: Vec<u8, 16>): Vec<u8, 16> {

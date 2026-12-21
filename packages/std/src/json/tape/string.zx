@@ -17,7 +17,7 @@ export default function tapeString(in: Input): Output {
 
     const offset = (word >> 24) & offset_mask
     const end = offset + (word & field_mask)
-    const bytes = (word & source_bit).isZero ? in.doc.strings : in.doc.source.bytes
+    const bytes = (word & source_bit).is_zero ? in.doc.strings : in.doc.source.bytes
 
     return encoding.trustValidatedUtf8Slice(bytes.slice(offset, end))
 }

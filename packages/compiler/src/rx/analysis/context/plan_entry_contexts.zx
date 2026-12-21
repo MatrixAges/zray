@@ -113,7 +113,7 @@ function planRequired(
     contexts: EntryContext[],
     captures?: EntryCaptures
 } {
-    if (req.required_contexts.isEmpty) {
+    if (req.required_contexts.is_empty) {
         if (!req.unit_input) {
             return {
                 unit_input: false,
@@ -134,7 +134,7 @@ function planRequired(
         }
     }
 
-    if (req.orig_void && req.required_contexts.isSingle) {
+    if (req.orig_void && req.required_contexts.is_single) {
         return {
             unit_input: false,
             bindings: copy(base.bindings).push({

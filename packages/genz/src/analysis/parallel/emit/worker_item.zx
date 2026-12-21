@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     })
 
     const with_context_binding = match {
-        in.record.context_expr.isNotNull && in.record.context_name.isNotNull =>
+        in.record.context_expr.is_not_null && in.record.context_name.is_not_null =>
             binding({
                 state: input,
                 name: in.record.context_name,
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     ]
 
     const ctx_ident: Node = match {
-        in.record.context_name.isNotNull => identifier({
+        in.record.context_name.is_not_null => identifier({
             state: value.state,
             name: in.record.context_name
         }),
@@ -69,13 +69,13 @@ export default function (in: Input): Output {
     const ctx_id = ctx_ident.id
 
     const after_ctx_names = match {
-        in.record.context_name.isNotNull =>
+        in.record.context_name.is_not_null =>
             base_names.push(context_name.bytes).value,
         _ => base_names
     }
 
     const after_ctx_values = match {
-        in.record.context_name.isNotNull => base_values.push(ctx_id).value,
+        in.record.context_name.is_not_null => base_values.push(ctx_id).value,
         _ => base_values
     }
 

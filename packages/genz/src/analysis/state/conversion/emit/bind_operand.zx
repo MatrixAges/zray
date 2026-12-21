@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const aggregate = category == Operation.Object || category == Operation.Tuple
     const provenance_field = isInput(mode) || isView(mode)
-    const has_origin = source.origins[node].isNotEmpty
+    const has_origin = source.origins[node].is_not_empty
     const unboxed = source.unboxed[source.plan.types[node]]
 
     const uses_origin = match {
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     }
 
     const omits_source =
-        aggregate && source.plan.count[node].isZero && !uses_origin
+        aggregate && source.plan.count[node].is_zero && !uses_origin
 
     const needs_operand = aggregate || category == Operation.Optional
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
     const kind = match {
         current_batch =>
             value.state.expressions.tags[value.id - base],
-        published.isNotNull => published.tags[value.id],
+        published.is_not_null => published.tags[value.id],
         _ => ExpressionsKind.UndefinedValue
     }
 

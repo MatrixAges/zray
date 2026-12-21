@@ -34,7 +34,7 @@ export default function buildPrefilter(in: Input): Output {
     }
 
     if (in.kind == hint_inner_literal) {
-        if (in.literal.bytes.isEmpty) {
+        if (in.literal.bytes.is_empty) {
             return basePrefilter(pf_none)
         }
 
@@ -58,18 +58,18 @@ export default function buildPrefilter(in: Input): Output {
     if (in.kind == hint_multi_prefix) {
         const items = in.multi_items
 
-        if (items.isEmpty) {
+        if (items.is_empty) {
             return basePrefilter(pf_none)
         }
 
-        if (items.isSingle) {
+        if (items.is_single) {
             return fromSinglePiece(items[0])
         }
 
         if (items.length <= 64) {
             const td = buildTeddy(items)
 
-            if (td.isNotNull) {
+            if (td.is_not_null) {
                 const base = basePrefilter(pf_teddy)
 
                 return {
@@ -91,11 +91,11 @@ export default function buildPrefilter(in: Input): Output {
 }
 
 function fromSinglePiece(piece: LiteralPiece): Prefilter {
-    if (piece.bytes.isEmpty) {
+    if (piece.bytes.is_empty) {
         return basePrefilter(pf_none)
     }
 
-    if (piece.bytes.isSingle && !piece.case_insensitive) {
+    if (piece.bytes.is_single && !piece.case_insensitive) {
         const base = basePrefilter(pf_single_byte)
 
         return {
@@ -129,7 +129,7 @@ function fromStartClass(cc: CharClass): Prefilter {
         return basePrefilter(pf_none)
     }
 
-    if (info.single_byte.isNotNull) {
+    if (info.single_byte.is_not_null) {
         const base = basePrefilter(pf_single_byte)
 
         return {
@@ -169,7 +169,7 @@ function fromMultiFirstBytes(items: LiteralPiece[]): Prefilter {
         next: s => {
             const it = items[s.i]
 
-            if (it.bytes.isEmpty) {
+            if (it.bytes.is_empty) {
                 s.ok = false
             } else {
                 s.cc = mutate({

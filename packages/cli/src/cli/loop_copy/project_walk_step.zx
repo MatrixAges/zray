@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const parent = dirs[dirs.length - 1]
 
     const directory = match {
-        parent.isEmpty => root_dir,
+        parent.is_empty => root_dir,
         _ => resolve([
             root_dir,
             parent
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const rest_dirs = dirs.pop().value
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         return {
             root_dir,
             resolve_root,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             const entry = entries[s.index]
             const name = entry.name
             const path = match {
-                parent.isEmpty => name,
+                parent.is_empty => name,
                 _ => `${parent}/${name}`
             }
             const source = sourcePath(name).source && !strings.endsWith(name, ".d.zx")

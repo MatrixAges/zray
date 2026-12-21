@@ -5,7 +5,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.PublishLibrary}>
-            <If on={$in.publish_library.isNotNull}>
+            <If on={$in.publish_library.is_not_null}>
                 <Call
                     module="@/compilation/library/build/commit_publication"
                     in={$in.publish_library}
@@ -16,7 +16,7 @@
         </Case>
 
         <Case value={Facade.Operation.RunFpga}>
-            <If on={$in.run_fpga.isNotNull}>
+            <If on={$in.run_fpga.is_not_null}>
                 <Call module="@/compilation/fpga/run" in={$in.run_fpga} />
 
                 <Return value={{ run_fpga: $ctx.run }} />

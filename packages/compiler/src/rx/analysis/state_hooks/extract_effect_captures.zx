@@ -27,7 +27,7 @@ export type Output = {
 export default function (in: Input): Output {
     const empty_s: string[] = []
 
-    if (in.outer_locals.isEmpty) {
+    if (in.outer_locals.is_empty) {
         return { captures: empty_s, captures_in: false }
     }
 
@@ -47,13 +47,13 @@ export default function (in: Input): Output {
         captures: empty_s,
         captures_in: false
     }, {
-        while: st => st.work.isNotEmpty,
+        while: st => st.work.is_not_empty,
         next: st => {
             const [rest, item] = st.work.pop()
 
             st.work = rest
 
-            if (item.isNotNull) {
+            if (item.is_not_null) {
                 const in_branch = item.in_lambda
 
                 if (item.kind == WorkKind.PopShadows) {
@@ -205,7 +205,7 @@ function stepCall(
         rem: req.node.count,
         items: copy(work)
     }, {
-        while: cur => cur.rem.isPositive,
+        while: cur => cur.rem.is_positive,
         next: cur => {
             const pos = cur.rem - 1
             const idx: u64 = req.program.expressions.extra_data[req.node.head + pos]
@@ -244,7 +244,7 @@ function pushMatchExpr(
     }
 ): WorkItem[] {
     const with_fb = match {
-        req.node.second.isNotZero => pushExpr(work, req.node.second - 1, true),
+        req.node.second.is_not_zero => pushExpr(work, req.node.second - 1, true),
         _ => copy(work)
     }
 
@@ -252,7 +252,7 @@ function pushMatchExpr(
         rem: req.node.count,
         items: with_fb
     }, {
-        while: cur => cur.rem.isPositive,
+        while: cur => cur.rem.is_positive,
         next: cur => {
             const pos = cur.rem - 1
             const a_idx: u64 = req.program.expressions.extra_data[req.node.head + pos]
@@ -268,7 +268,7 @@ function pushMatchExpr(
         return: cur => cur.items
     })
 
-    if (req.node.first.isNotZero) {
+    if (req.node.first.is_not_zero) {
         return pushExpr(with_arms, req.node.first - 1, req.in_branch)
     }
 

@@ -151,7 +151,7 @@ export default function (in: Input): Output {
 
 function isIdentGenericCall(state: ExprState): bool {
     const tokens = match {
-        state.control.stream.isZero => state.prepared.lexical.lexed.tokens,
+        state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
         _ => state.prepared.lexical.interpolations[state.control.stream -
             1].lexed.tokens
     }
@@ -162,7 +162,7 @@ function isIdentGenericCall(state: ExprState): bool {
         nest: 0,
         status: 0
     }, {
-        while: cur => cur.status.isZero && cur.pos < tokens.length,
+        while: cur => cur.status.is_zero && cur.pos < tokens.length,
         next: cur => {
             const stepped = stepGenericToken({
                 pos: cur.pos,
@@ -211,7 +211,7 @@ function stepGenericToken(req: {
             const next_open = req.pos + 1 < req.tokens.length &&
                 req.tokens[req.pos + 1].symbol == Symbol.OpenParen
 
-            const ok_close = req.nest.isZero && next_open
+            const ok_close = req.nest.is_zero && next_open
 
             return {
                 angle: 0,
@@ -242,7 +242,7 @@ function stepGenericToken(req: {
     }
 
     if (is_close) {
-        if (req.nest.isZero) {
+        if (req.nest.is_zero) {
             return { angle: req.angle, nest: req.nest, status: 2 }
         }
 

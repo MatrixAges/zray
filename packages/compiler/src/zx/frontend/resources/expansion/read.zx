@@ -16,15 +16,15 @@ export default function (in: Input): Output {
     const { direct, references } = input
 
     const row = match {
-        direct.isNotNull => {
+        direct.is_not_null => {
             start: direct[index].span.start,
             end: direct[index].span.end,
             path: encoding.decodeUtf8(direct[index].path)
         },
-        references.isNotNull => {
+        references.is_not_null => {
             start: memory.readColumnIndex(references.starts, index),
             end: memory.readColumnIndex(references.ends, index),
-            path: memory.readTextColumn(references.paths, index, false).orEmpty
+            path: memory.readTextColumn(references.paths, index, false).or_empty
         },
         _ => {
             start: 0,

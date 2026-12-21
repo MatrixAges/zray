@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         stack: init_stack,
         results: init_res
     }, {
-        while: s => s.st.valid && s.stack.isNotEmpty,
+        while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
             const nw = stepBlock(program, {
                 st: s.st,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!walk.st.valid || walk.results.isEmpty) {
+    if (!walk.st.valid || walk.results.is_empty) {
         return {
             state: walk.st,
             returned: false,
@@ -89,7 +89,7 @@ function stepBlock(program: Program, walk: BlockWalk): BlockWalk {
     const ctrl = program.control
     const f = walk.stack[walk.stack.length - 1]
 
-    if (f.stage.isZero) {
+    if (f.stage.is_zero) {
         const b_idx: u64 = f.block_id
 
         if (f.stmt < ctrl.block_count[b_idx]) {

@@ -53,13 +53,13 @@ export default function (in: Input): Output {
                         specifiers.items,
                         row,
                         false
-                    ).orEmpty
+                    ).or_empty
                 ) == specifier
             ) {
                 const export_name = memory.readTextColumn(exports, row, true)
                 const claimed = claim({
                     index: state.keys,
-                    key: export_name.orEmpty.bytes,
+                    key: export_name.or_empty.bytes,
                     value: 0
                 })
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                 const binding = bind({
                     export_name,
                     local,
-                    duplicate: claimed.previous.isNotNull,
+                    duplicate: claimed.previous.is_not_null,
                     count: state.bindings.length,
                     previous_default: state.previous_default
                 })
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                 if (binding.valid) {
                     const label = binding.namespace
 
-                    if (state.namespace.isNull && label.isNotNull) {
+                    if (state.namespace.is_null && label.is_not_null) {
                         state.namespace = label
                     }
 

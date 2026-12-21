@@ -16,8 +16,8 @@ export default function (in: Input): Output {
     const state = in.state
     const current = in.frame
 
-    if (current.a.isZero) {
-        if (current.b.isNotZero) {
+    if (current.a.is_zero) {
+        if (current.b.is_not_zero) {
             return {
                 ...state,
                 depth: state.depth - 1,
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     if (kind == StatementKind.Result) {
         const value = control.results[payload]
 
-        if (value.isNull) {
+        if (value.is_null) {
             const made = unit({
                 state,
                 type_id: integers.narrow(current.c),

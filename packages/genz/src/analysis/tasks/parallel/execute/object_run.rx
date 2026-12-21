@@ -5,12 +5,12 @@
 
     <Call fn="object_source" in={$in} />
 
-    <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
+    <If on={$in.resume.is_not_null && $in.resume.state.pending.is_not_null}>
         <Switch on={$in.resume.state.pending}>
             <Case value={Parallel.PendingState.Object}>
                 <If
-                    on={$in.resume.state.pending.Object.work.isNotNull &&
-                        $in.resume.receipt.expression.isNotNull}
+                    on={$in.resume.state.pending.Object.work.is_not_null &&
+                        $in.resume.receipt.expression.is_not_null}
                 >
                     <Call
                         module="@/analysis/object_update/emit/expression"
@@ -28,7 +28,7 @@
                     <Return value={$ctx.object_dispatch} />
                 </If>
 
-                <If on={$in.resume.state.pending.Object.operands.isNotNull}>
+                <If on={$in.resume.state.pending.Object.operands.is_not_null}>
                     <Call
                         fn="object_progress"
                         in={{
@@ -45,7 +45,7 @@
                         }}
                     />
 
-                    <If on={$ctx.expression.observed.isNotNull}>
+                    <If on={$ctx.expression.observed.is_not_null}>
                         <Call fn="object_environment" in={$in} />
 
                         <Call
@@ -77,7 +77,7 @@
         }}
     />
 
-    <If on={$ctx.expression.observed.isNotNull}>
+    <If on={$ctx.expression.observed.is_not_null}>
         <Call fn="object_environment" in={$in} />
 
         <Call

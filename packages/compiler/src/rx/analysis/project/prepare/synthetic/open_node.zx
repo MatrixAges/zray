@@ -15,7 +15,7 @@ export type Output = OpenedSynthetic
 export default function (in: Input): Output {
     const { node, layout, little_endian } = in
 
-    const name = columns.readBorrowedRowText(node, layout.node_name, false).orEmpty
+    const name = columns.readBorrowedRowText(node, layout.node_name, false).or_empty
 
     const node_loc = memory.borrowU8Range(
         node,
@@ -45,12 +45,12 @@ export default function (in: Input): Output {
             node_loc,
             node_offset,
             tx,
-            tx_value: tx.isNotNull ? tx.value : null,
+            tx_value: tx.is_not_null ? tx.value : null,
             action,
-            action_value: action.isNotNull ? action.value : null,
+            action_value: action.is_not_null ? action.value : null,
             payload,
-            payload_is_string: payload.isNotNull ? payload.is_string : false,
-            payload_value: payload.isNotNull ? payload.value : "",
+            payload_is_string: payload.is_not_null ? payload.is_string : false,
+            payload_value: payload.is_not_null ? payload.value : "",
             value_is_string: false,
             value_text: ""
         }
@@ -67,10 +67,10 @@ export default function (in: Input): Output {
             payload_is_string: false,
             payload_value: "",
             event,
-            event_value: event.isNotNull ? event.value : null,
+            event_value: event.is_not_null ? event.value : null,
             value,
-            value_is_string: value.isNotNull ? value.is_string : false,
-            value_text: value.isNotNull ? value.value : ""
+            value_is_string: value.is_not_null ? value.is_string : false,
+            value_text: value.is_not_null ? value.value : ""
         }
     }
 
@@ -87,17 +87,17 @@ export default function (in: Input): Output {
         payload_is_string: false,
         payload_value: "",
         value,
-        value_is_string: value.isNotNull ? value.is_string : false,
-        value_text: value.isNotNull ? value.value : "",
+        value_is_string: value.is_not_null ? value.is_string : false,
+        value_text: value.is_not_null ? value.value : "",
         context,
-        context_value: context.isNotNull ? context.value : null,
+        context_value: context.is_not_null ? context.value : null,
         capability,
-        capability_value: capability.isNotNull ? capability.value : null,
+        capability_value: capability.is_not_null ? capability.value : null,
         with_attr,
-        with_loc_offset: with_attr.isNotNull ? with_attr.loc_offset : null,
-        with_val_offset: with_attr.isNotNull ? with_attr.val_offset : null,
+        with_loc_offset: with_attr.is_not_null ? with_attr.loc_offset : null,
+        with_val_offset: with_attr.is_not_null ? with_attr.val_offset : null,
         state,
-        state_value: state.isNotNull ? state.value : null
+        state_value: state.is_not_null ? state.value : null
     }
 }
 
@@ -106,7 +106,7 @@ function readAttr(req: Input, key: string): OpenedAttr? {
 
     const row = attributeRow({ layout, node, key })
 
-    if (row.isNull) {
+    if (row.is_null) {
         return null
     }
 
@@ -114,7 +114,7 @@ function readAttr(req: Input, key: string): OpenedAttr? {
         row,
         layout.attribute_value,
         false
-    ).orEmpty
+    ).or_empty
 
     const loc = memory.borrowU8Range(
         row,
@@ -134,6 +134,6 @@ function readAttr(req: Input, key: string): OpenedAttr? {
         value_loc,
         loc_offset: readU64({ source: loc, offset: 0, little_endian }),
         val_offset: readU64({ source: value_loc, offset: 0, little_endian }),
-        is_string: row[layout.attribute_kind].isZero
+        is_string: row[layout.attribute_kind].is_zero
     }
 }

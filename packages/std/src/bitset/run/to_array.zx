@@ -9,7 +9,7 @@ export type Output = u16[]
 export default function runToArray(in: Input): Output {
     const card = runCardinality(in)
 
-    if (card.isZero) {
+    if (card.is_zero) {
         return []
     }
 
@@ -25,7 +25,7 @@ export default function runToArray(in: Input): Output {
             s.out = loop({ v: s32, out: s.out }, {
                 while: w => w.v <= e32,
                 next: w => {
-                    w.out = w.out.appendAssumeCapacity(w.v.tryU16.orZero)
+                    w.out = w.out.appendAssumeCapacity(w.v.try_u16.or_zero)
                     w.v += 1
                 },
                 return: w => w.out

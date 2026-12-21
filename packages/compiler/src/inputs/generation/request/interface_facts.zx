@@ -24,11 +24,11 @@ export default function (in: Input): Output {
             const match_source = findFact(source, name)
 
             const fact: Observation? = match {
-                match_source.isNotNull => match_source,
+                match_source.is_not_null => match_source,
                 _ => observe(name)
             }
 
-            if (fact.isNull) {
+            if (fact.is_null) {
                 state.valid = false
             } else {
                 state.facts = state.facts.push(fact).value

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         while: state => {
             const { module } = state
 
-            return module < ports.inputs.length && state.unresolved.isNull
+            return module < ports.inputs.length && state.unresolved.is_null
         },
         next: state => {
             const { module, binding, output } = state
@@ -64,12 +64,12 @@ export default function (in: Input): Output {
                         state.inputs = state.inputs.push(type_id).value
                         state.output = true
                     default:
-                        const first = module.isZero ? 0 : ports.task_ends[module - 1]
+                        const first = module.is_zero ? 0 : ports.task_ends[module - 1]
                         const end = ports.task_ends[module]
 
                         if (first < end) {
                             const ends = ports.binding_ends
-                            const binding_first = module.isZero ? 0 : ends[module - 1]
+                            const binding_first = module.is_zero ? 0 : ends[module - 1]
 
                             state.tasks = publishTasks({
                                 bindings: state.bindings,

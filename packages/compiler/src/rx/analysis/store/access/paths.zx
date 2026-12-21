@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         reachable,
         cursor: in.root + 1
     }, {
-        while: state => state.cursor.isNotZero,
+        while: state => state.cursor.is_not_zero,
         next: state => {
             state.cursor -= 1
             const index = state.cursor
@@ -55,11 +55,11 @@ export default function (in: Input): Output {
                     ExprKind.Binary => node.first,
                     ExprKind.Pipeline => node.first,
                     ExprKind.Conditional => node.first,
-                    ExprKind.Match => node.first.isZero ? null : node.first - 1,
+                    ExprKind.Match => node.first.is_zero ? null : node.first - 1,
                     _ => null
                 }
 
-                if (first.isNotNull) {
+                if (first.is_not_null) {
                     state.reachable[first] = visited
                 }
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                if (linked && node.count.isNotZero) {
+                if (linked && node.count.is_not_zero) {
                     state.reachable = visitSequence({
                         tree: in.tree,
                         kind: node.kind,

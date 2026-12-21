@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const all_helpers = helper_names.concat(lru_names).value.concat(lst_names).value
 
     const extra_funcs = match {
-        in.tail_func.isNotEmpty => all_helpers.push(in.tail_func).value,
+        in.tail_func.is_not_empty => all_helpers.push(in.tail_func).value,
         _ => all_helpers
     }
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
     const empty_u: u64[] = []
 
-    if (orig_program.body.isNull) {
+    if (orig_program.body.is_null) {
         return {
             buf: buf1,
             hdr: hdr1,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     }
 
     const body_span = orig_program.blocks.blocks[orig_program.body].span
-    const has_ctx = analyzed.used_contexts.isNotEmpty
+    const has_ctx = analyzed.used_contexts.is_not_empty
 
     const ctx_prep = match {
         has_ctx => headerCtx({

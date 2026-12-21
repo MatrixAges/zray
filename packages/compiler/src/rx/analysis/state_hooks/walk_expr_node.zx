@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                 const lref =
                     extracted.local_ref_hooks.find(lr => lr.value_name == base_name)
 
-                if (lref.isNotNull) {
+                if (lref.is_not_null) {
                     const fld =
                         encoding.sliceBytes(hooks.source, node.name.start, node.name.end)
 
@@ -193,7 +193,7 @@ function walkExprIdent(
     }
 
     const has_setter =
-        extracted.hooks.some(h => h.setter_name.isNotNull && h.setter_name == name)
+        extracted.hooks.some(h => h.setter_name.is_not_null && h.setter_name == name)
 
     const has_disp =
         extracted.bound_dispatchers.some(d => d.local_name == name) ||
@@ -237,7 +237,7 @@ function walkExprIdent(
         _ => ""
     }
 
-    if (msg.isNotEmpty) {
+    if (msg.is_not_empty) {
         return {
             ...state,
             diagnostic: {

@@ -32,7 +32,7 @@ export type Blocks = {
 }
 
 export default function (in: Input): Output {
-    if (in.length.isZero) {
+    if (in.length.is_zero) {
         return {
             indexes: [],
             count: 0,
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                     cd.op
                 )
 
-                if (slash.isZero) {
+                if (slash.is_zero) {
                     s.quote = quotes & ~s.escaped
                     s.escaped = 0
                 } else {
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
                     start: s.base -% 64
                 })
 
-                if (((a | b) | (c | d)).reduceMax >= 128 || s.utf8_pending) {
+                if (((a | b) | (c | d)).reduce_max >= 128 || s.utf8_pending) {
                     s.utf8 = checkUtf8({
                         state: s.utf8,
                         a,
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                         c,
                         d
                     })
-                    s.utf8_pending = s.utf8.incomplete.reduceMax.isNotZero
+                    s.utf8_pending = s.utf8.incomplete.reduce_max.is_not_zero
                 }
 
                 s.pending = potential & (outside ^ quote)
@@ -195,9 +195,9 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
         bits: state.pending,
         indexes: state.indexes
     }, {
-        while: w => w.bits.isNotZero,
+        while: w => w.bits.is_not_zero,
         next: w => {
-            const offset: u32 = w.bits.trailingZeros
+            const offset: u32 = w.bits.trailing_zeros
 
             w.indexes = w.indexes.appendAssumeCapacity(start +% offset)
             w.bits = w.bits & (w.bits -% 1)
@@ -261,7 +261,7 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
 
             const possible = slash & ~state.escaped
             const escaped = match {
-                slash.isZero => state.escaped,
+                slash.is_zero => state.escaped,
                 _ => (((possible << 1) | odd) -% possible) ^ odd ^ (
                     slash | state.escaped
                 )
@@ -274,7 +274,7 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
             const potential = operators | (starts & ~whitespace)
             const bits = potential & (outside ^ quote) & valid
 
-            if (((a | b) | (c | d)).reduceMax >= 128 || state.utf8_pending) {
+            if (((a | b) | (c | d)).reduce_max >= 128 || state.utf8_pending) {
                 s.utf8 = checkUtf8({
                     state: s.utf8,
                     a,
@@ -287,7 +287,7 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
             s.bad_bits = s.bad_bits | (controls & ~outside & valid)
             s.outside = 0 -% (outside >> 63)
 
-            if ((slash & valid).isNotZero) {
+            if ((slash & valid).is_not_zero) {
                 const one: u32 = 1
                 const shift: u32 = (state.base >> 6) & 31
 
@@ -300,9 +300,9 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
                 bits,
                 indexes: s.indexes
             }, {
-                while: w => w.bits.isNotZero,
+                while: w => w.bits.is_not_zero,
                 next: w => {
-                    const offset: u32 = w.bits.trailingZeros
+                    const offset: u32 = w.bits.trailing_zeros
 
                     w.indexes = w.indexes.appendAssumeCapacity(state.base +% offset)
                     w.bits = w.bits & (w.bits -% 1)
@@ -317,10 +317,10 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
     const count = result.indexes.length
 
     const status: u8 = match {
-        result.bad_bits.isNotZero => 1,
-        count.isZero && result.outside.isNotZero => 2,
-        (result.utf8.errors | result.utf8.incomplete).reduceOr.isNotZero => 3,
-        result.outside.isZero => 4,
+        result.bad_bits.is_not_zero => 1,
+        count.is_zero && result.outside.is_not_zero => 2,
+        (result.utf8.errors | result.utf8.incomplete).reduce_or.is_not_zero => 3,
+        result.outside.is_zero => 4,
         _ => 0
     }
 

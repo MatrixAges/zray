@@ -9,7 +9,7 @@ export type Output = Entry[]
 
 export default function (in: Input): Output {
     const data = in.bytes
-    const start = data.isNotEmpty && data[0] == '?' ? 1 : 0
+    const start = data.is_not_empty && data[0] == '?' ? 1 : 0
     const empty: Entry[] = []
 
     return loop({ start, items: empty }, {
@@ -37,17 +37,17 @@ export default function (in: Input): Output {
 
 function decode(raw: u8[]): string {
     const first = bytes.indexOfAny(raw, 0, "%+".bytes)
-    const data = first.isNull ? raw : unescape(raw, first)
+    const data = first.is_null ? raw : unescape(raw, first)
 
     const [failure, text] = try encoding.decodeUtf8(data)
 
-    if (failure.isNull) {
+    if (failure.is_null) {
         return text
     }
 
     const [_, repaired] = try encoding.decodeUtf8(replaceInvalid(data))
 
-    return repaired.orEmpty
+    return repaired.or_empty
 }
 
 function unescape(raw: u8[], start: u64): u8[] {

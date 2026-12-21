@@ -7,8 +7,8 @@
     <Call module="getters" in={$in} />
     <Call module="setter" in={$in} />
 
-    <If on={$ctx.setter.isNotNull}>
-        <If on={$ctx.setter.binding.isNull}>
+    <If on={$ctx.setter.is_not_null}>
+        <If on={$ctx.setter.binding.is_null}>
             <Return
                 value={{
                     getters: $ctx.getters,
@@ -23,7 +23,7 @@
         fn="@/rx/analysis/call/availability"
         in={{
             ...$in.admission,
-            setter: $ctx.setter.isNotNull
+            setter: $ctx.setter.is_not_null
         }}
     />
 
@@ -49,7 +49,7 @@
             />
         </If>
 
-        <If on={$ctx.resolve.row.isNull}>
+        <If on={$ctx.resolve.row.is_null}>
             <Call
                 fn="@/rx/analysis/call/compiled_issue"
                 in={Admission.CompiledCallStatus.Missing}
@@ -82,7 +82,7 @@
             route: $ctx.availability,
             admission: {
                 ...$in.admission,
-                setter: $ctx.setter.isNotNull
+                setter: $ctx.setter.is_not_null
             },
             signatures: $in.signatures
         }}
@@ -90,7 +90,7 @@
 
     <Call fn="@/rx/analysis/call/issue" />
 
-    <If on={$ctx.issue.isNotNull}>
+    <If on={$ctx.issue.is_not_null}>
         <Call
             fn="call_diagnostic"
             in={{

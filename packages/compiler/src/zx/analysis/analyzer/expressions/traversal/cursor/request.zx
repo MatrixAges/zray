@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const block = blocks.blocks[point.block]
     const slot = point.slot
     const inputs = point.env
-    const check_alias = point.mode == Mode.Check && slot.isNotNull
+    const check_alias = point.mode == Mode.Check && slot.is_not_null
 
     const orig_name = match {
         check_alias => in_work.state.local.symbols.names[inputs[slot]],
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         },
         imports: in_work.imports,
         functions: in_work.functions
-    }), point.delegate.isNull ? point.resume_node : null, sig.cursor_next_type)
+    }), point.delegate.is_null ? point.resume_node : null, sig.cursor_next_type)
 
     const aliased_names = match {
         check_alias => fresh.state.local.symbols.names.with(inputs[slot], point.alias),
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         arms
     }
 
-    if (point.mode == Mode.Resume || point.delegate.isNotNull) {
+    if (point.mode == Mode.Resume || point.delegate.is_not_null) {
         return makeBase({
             header,
             first_expr,
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
         const item = blocks.cases[point.test]
         const subject = inputs[inputs.length - 1]
 
-        if (item.value.isZero) {
+        if (item.value.is_zero) {
             return makeBase({
                 header,
                 first_expr,
@@ -155,25 +155,26 @@ export default function (in: Input): Output {
 
     const returns = sig.cursor_return_type != scalar_void
 
-    const invalid_value = kind == StatementKind.Result && !returns && stmt.first.isNotZero
+    const invalid_value =
+        kind == StatementKind.Result && !returns && stmt.first.is_not_zero
 
     const message = match {
         kind == StatementKind.Throw =>
             "throw is not supported inside cursor blocks",
         kind == StatementKind.StoreSet => "Cursor functions cannot access shared State",
-        kind == StatementKind.Result && returns && stmt.first.isZero =>
+        kind == StatementKind.Result && returns && stmt.first.is_zero =>
             "Cursor<Y, R> must return a value",
         invalid_value && sig.cursor_arity >= 2 =>
             "Cursor<Y, void> cannot return a value",
         invalid_value =>
             "Cursor<T> cannot return a value",
-        kind == StatementKind.StateUpdate && slot.isNull =>
+        kind == StatementKind.StateUpdate && slot.is_null =>
             "state updates are only allowed in loop",
-        kind == StatementKind.Yield && stmt.first.isZero => "yield requires a value",
+        kind == StatementKind.Yield && stmt.first.is_zero => "yield requires a value",
         _ => ""
     }
 
-    if (message.isNotEmpty) {
+    if (message.is_not_empty) {
         return makeBase({
             header,
             first_expr,
@@ -247,12 +248,12 @@ export default function (in: Input): Output {
 
     const block_id = point.block
     const active_mark = point.mark
-    const state_symbol: u32 = slot.isNotNull ? inputs[slot] : 0
+    const state_symbol: u32 = slot.is_not_null ? inputs[slot] : 0
 
     if (evaluate) {
         const loop_info = loopRules({source, id: stmt.first})
 
-        if (loop_info.diagnostic.message.isNotEmpty) {
+        if (loop_info.diagnostic.message.is_not_empty) {
             return makeBase({
                 header,
                 first_expr,
@@ -290,7 +291,7 @@ export default function (in: Input): Output {
     })
 
     const action: Action? = match {
-        pending.frames.actions.isEmpty => null,
+        pending.frames.actions.is_empty => null,
         _ => pending.frames.actions[0]
     }
 
@@ -339,7 +340,7 @@ function makeBase(req: {
 }
 
 function prepareReply(work: Work, node: u64?, type_id: u32): Work {
-    if (node.isNull) {
+    if (node.is_null) {
         return work
     }
 

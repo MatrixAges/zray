@@ -29,7 +29,7 @@ export default function hasNoSlash(in: Input): Output {
         const mask = (all >> (31 - (hi - lo))) << lo
         const bits: u64 = slashes[w1]
 
-        return (bits & mask).isZero
+        return (bits & mask).is_zero
     }
 
     if (w1 == w0 + 1 && w0 < slashes.length) {
@@ -38,7 +38,7 @@ export default function hasNoSlash(in: Input): Output {
         const bits0: u64 = slashes[w0]
         const bits1: u64 = slashes[w1]
 
-        return ((bits0 & m0) | (bits1 & m1)).isZero
+        return ((bits0 & m0) | (bits1 & m1)).is_zero
     }
 
     return false

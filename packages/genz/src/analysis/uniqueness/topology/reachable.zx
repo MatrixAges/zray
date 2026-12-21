@@ -13,7 +13,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.roots.isEmpty && in.type_only) {
+    if (in.roots.is_empty && in.type_only) {
         return {
             active: in.local,
             callees: in.callees
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
 
     const seeded = loop({
         index: 0,
-        done_entry: in.type_only || in.local.isEmpty,
+        done_entry: in.type_only || in.local.is_empty,
         seen: initial_seen,
         queue: empty_queue
     }, {

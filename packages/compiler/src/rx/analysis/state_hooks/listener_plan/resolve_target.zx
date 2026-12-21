@@ -15,7 +15,7 @@ export type PayloadResult = {
 
 export default function (in: Input): Output {
     const explicit_pt: u32? = match {
-        in.explicit_payload.isNotNull && in.explicit_payload != in.void_type =>
+        in.explicit_payload.is_not_null && in.explicit_payload != in.void_type =>
             in.explicit_payload,
         _ => null
     }
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
 
 function findSlice(req: Input): TargetSliceInfo? {
     if (req.target_import_is_default) {
-        if (req.default_slice && req.slices.isNotEmpty) {
+        if (req.default_slice && req.slices.is_not_empty) {
             return req.slices[0]
         }
 
@@ -49,7 +49,7 @@ function findSlice(req: Input): TargetSliceInfo? {
     const wanted = req.target_import_export ?? req.target_root
 
     return req.slices.find(sl => match {
-        sl.export_name.isNotNull && sl.export_name == wanted => true,
+        sl.export_name.is_not_null && sl.export_name == wanted => true,
         _ => !req.has_import_source && sl.name == wanted
     })
 }
@@ -57,13 +57,13 @@ function findSlice(req: Input): TargetSliceInfo? {
 function resolveSliceAction(req: Input, explicit_pt: u32?): Output {
     const sl = findSlice(req)
 
-    if (sl.isNull) {
+    if (sl.is_null) {
         return fail("name", "createListener slice target could not be resolved")
     }
 
     const member = req.target_member
 
-    if (member.isNull) {
+    if (member.is_null) {
         return fail("contract", "createListener slice action requires a reducer name")
     }
 
@@ -71,13 +71,13 @@ function resolveSliceAction(req: Input, explicit_pt: u32?): Output {
     const reducers = req.reducers.slice(start, start + sl.reducer_count)
     const reducer = reducers.find(r => !r.is_extra && r.name == member)
 
-    if (reducer.isNull) {
+    if (reducer.is_null) {
         return fail("name", "unknown reducer on createListener target slice")
     }
 
     const unified = unifyPayload(explicit_pt, reducer.payload_type, req.has_param)
 
-    if (unified.error_message.isNotEmpty) {
+    if (unified.error_message.is_not_empty) {
         return fail("contract", unified.error_message)
     }
 
@@ -98,7 +98,7 @@ function resolveAction(req: Input, explicit_pt: u32?): Output {
             (!req.has_import_source && a.name == req.target_root)
     )
 
-    if (action.isNull) {
+    if (action.is_null) {
         return fail(
             "name",
             "createListener action target must be a createAction or slice.actions.<reducer>"
@@ -107,7 +107,7 @@ function resolveAction(req: Input, explicit_pt: u32?): Output {
 
     const unified = unifyPayload(explicit_pt, action.payload_type, req.has_param)
 
-    if (unified.error_message.isNotEmpty) {
+    if (unified.error_message.is_not_empty) {
         return fail("contract", unified.error_message)
     }
 
@@ -124,8 +124,8 @@ function unifyPayload(
 ): PayloadResult {
     const no_pt: u32? = null
 
-    if (explicit_pt.isNotNull) {
-        if (target_pt.isNull) {
+    if (explicit_pt.is_not_null) {
+        if (target_pt.is_null) {
             return {
                 error_message:
                     "createListener explicit payload type supplied for payloadless action",
@@ -140,7 +140,7 @@ function unifyPayload(
                 payload: no_pt
             }
         }
-    } else if (has_param && target_pt.isNull) {
+    } else if (has_param && target_pt.is_null) {
         return {
             error_message:
                 "createListener callback declares a parameter for an action with no payload",
@@ -150,7 +150,7 @@ function unifyPayload(
 
     return {
         error_message: "",
-        payload: explicit_pt.isNotNull ? explicit_pt : target_pt
+        payload: explicit_pt.is_not_null ? explicit_pt : target_pt
     }
 }
 

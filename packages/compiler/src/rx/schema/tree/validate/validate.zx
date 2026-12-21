@@ -36,7 +36,7 @@ export type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const struct_issue = structure(in)
 
-    if (struct_issue.isNotNull || in.gateway) {
+    if (struct_issue.is_not_null || in.gateway) {
         return struct_issue
     }
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     if (attribute({
         ...root_visit,
         key: "fn"
-    }).isNotNull) {
+    }).is_not_null) {
         return null
     }
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         first: root_children
     })
 
-    if (root_count.isZero) {
+    if (root_count.is_zero) {
         return null
     }
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
             count: root_count
         })
 
-        if (missing.isNotNull) {
+        if (missing.is_not_null) {
             return {
                 rows: missing.rows,
                 head: missing.head,
@@ -104,12 +104,12 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
         finding: none,
         done: false
     }, {
-        while: state => !state.done && state.finding.isNull,
+        while: state => !state.done && state.finding.is_null,
         next: state => {
             const node = state.current
 
-            if (node.rows.isEmpty && node.head.isZero) {
-                if (state.parents.isEmpty) {
+            if (node.rows.is_empty && node.head.is_zero) {
+                if (state.parents.is_empty) {
                     state.done = true
                 } else {
                     const last = state.parents.length - 1
@@ -129,7 +129,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
 
                 const tag = name(visit)
                 const nested = children(visit)
-                const has_children = nested.rows.isNotEmpty || nested.head.isNotZero
+                const has_children = nested.rows.is_not_empty || nested.head.is_not_zero
 
                 state.current = next(visit)
 
@@ -139,7 +139,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                     tag
                 })
 
-                if (scope_msg.isNotNull) {
+                if (scope_msg.is_not_null) {
                     state.finding = {
                         ...node,
                         code: DiagnosticCode.Context,
@@ -164,7 +164,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                     _ => false
                 }
 
-                if (state.finding.isNull && is_module_el) {
+                if (state.finding.is_null && is_module_el) {
                     const attr_issue = nodeAttributes({
                         tree,
                         node,
@@ -172,7 +172,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                         has_children
                     })
 
-                    if (attr_issue.isNotNull) {
+                    if (attr_issue.is_not_null) {
                         const code = match attr_issue.invalid_kind {
                             true => DiagnosticCode.InvalidAttribute,
                             _ => DiagnosticCode.Context
@@ -190,7 +190,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                     }
                 }
 
-                if (state.finding.isNull && has_children) {
+                if (state.finding.is_null && has_children) {
                     if (tag == if_tag) {
                         const total = childCount({
                             tree,
@@ -203,7 +203,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                             count: total
                         })
 
-                        if (issue.isNotNull) {
+                        if (issue.is_not_null) {
                             const bad = childAt({
                                 tree,
                                 first: nested,
@@ -235,7 +235,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                                 count: total
                             })
 
-                            if (issue.isNotNull) {
+                            if (issue.is_not_null) {
                                 const bad = childAt({
                                     tree,
                                     first: nested,
@@ -257,9 +257,10 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
                         }
                     }
 
-                    if (state.finding.isNull) {
+                    if (state.finding.is_null) {
                         if (
-                            state.current.rows.isNotEmpty || state.current.head.isNotZero
+                            state.current.rows.is_not_empty ||
+                                state.current.head.is_not_zero
                         ) {
                             state.parents = state.parents.push(state.current).value
                             state.parent_tx = state.parent_tx.push(state.in_tx).value
@@ -281,7 +282,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
         return: state => state.finding
     })
 
-    if (walked.isNotNull || count < 2) {
+    if (walked.is_not_null || count < 2) {
         return walked
     }
 
@@ -291,7 +292,7 @@ function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output 
         count
     })
 
-    if (module_issue.isNull) {
+    if (module_issue.is_null) {
         return null
     }
 

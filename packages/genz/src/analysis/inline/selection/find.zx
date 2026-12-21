@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         calls: empty_calls,
         seen: table.kinds.map(kind => false).value
     }, {
-        while: current => current.finds.isNotEmpty,
+        while: current => current.finds.is_not_empty,
         next: current => {
             const call_id = current.finds[current.finds.length - 1]
             const id: u64 = call_id
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                     const callee: u64 = table.extra[table.lhs[id]]
                     const callee_cost = in.costs[callee]
 
-                    if (callee_cost.isNotZero) {
+                    if (callee_cost.is_not_zero) {
                         const single_use =
                             in.call_counts[callee] == 1 &&
                             callee_cost <= single_use_inline_budget
@@ -72,10 +72,10 @@ export default function (in: Input): Output {
                     const first: u64 = table.lhs[id] + 1
                     const count: u64 = table.rhs[id]
 
-                    if (count.isNotZero) {
+                    if (count.is_not_zero) {
                         const symbol = decodeOptional(table.extra[first + count - 1])
 
-                        if (symbol.isNotNull) {
+                        if (symbol.is_not_null) {
                             current.marks = current.marks.concat(consume({
                                 types,
                                 table,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                             if (
                                 decodeOptional(
                                     table.extra[bindings.position]
-                                ).isNull
+                                ).is_null
                             ) {
                                 bindings.marks =
                                     bindings.marks.concat(iteration({
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
                                     .extra[scan.table.lhs[tid]]
                                 const cost = scan.costs[callee]
 
-                                if (cost.isNotZero) {
+                                if (cost.is_not_zero) {
                                     const single_loop =
                                         scan.call_counts[callee] == 1 &&
                                         cost <= loop_inline_budget

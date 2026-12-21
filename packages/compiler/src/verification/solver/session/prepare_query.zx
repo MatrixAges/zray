@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         next: s => {
             const found = bytes.indexOfText(raw, s.cursor, "\n(assert ")
 
-            if (found.isNull) {
+            if (found.is_null) {
                 s.cursor = raw.length
             } else {
                 s.last = found
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         return: s => s.last
     })
 
-    if (split.isNull) {
+    if (split.is_null) {
         return {
             valid: false,
             split: 0,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const decls = parseDecls(header)
     const pre_query = `\n(push 1)${encoding.sliceBytes(in, split, in.length)}`
 
-    if (decls.isEmpty) {
+    if (decls.is_empty) {
         return {
             valid: true,
             split,

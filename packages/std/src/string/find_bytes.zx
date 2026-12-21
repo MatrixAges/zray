@@ -18,7 +18,7 @@ export default function findBytes(in: Input): Output {
     const nlen = needle.length
     const none: u64? = null
 
-    if (nlen.isZero) {
+    if (nlen.is_zero) {
         return start <= hay.length ? start : none
     }
 
@@ -37,17 +37,17 @@ export default function findBytes(in: Input): Output {
     const last_vec: Block = Vec.splat(last)
 
     const blocks = loop({ pos: start, found: none }, {
-        while: s => s.found.isNull && s.pos + 15 <= limit,
+        while: s => s.found.is_null && s.pos + 15 <= limit,
         next: s => {
             const h0 = simd.loadVec16(hay, s.pos).eq(first_vec)
             const h1 = simd.loadVec16(hay, s.pos + nlen - 1).eq(last_vec)
             const both = h0 & h1
 
-            if (both.reduceOr) {
+            if (both.reduce_or) {
                 const bits: u64 = simd.boolMask16(both)
                 const hit = checkCandidates(hay, needle, { base: s.pos, mask: bits })
 
-                if (hit.isNotNull) {
+                if (hit.is_not_null) {
                     s.found = hit
                 }
             }
@@ -57,12 +57,12 @@ export default function findBytes(in: Input): Output {
         return: s => s
     })
 
-    if (blocks.found.isNotNull) {
+    if (blocks.found.is_not_null) {
         return blocks.found
     }
 
     return loop({ pos: blocks.pos, found: none }, {
-        while: s => s.found.isNull && s.pos <= limit,
+        while: s => s.found.is_null && s.pos <= limit,
         next: s => {
             const edge = hay[s.pos] == first && hay[s.pos + nlen - 1] == last
 
@@ -81,12 +81,12 @@ function findByte(hay: u8[], start: u64, byte: u8): u64? {
     const none: u64? = null
 
     const blocks = loop({ pos: start, found: none }, {
-        while: s => s.found.isNull && s.pos + 16 <= hay.length,
+        while: s => s.found.is_null && s.pos + 16 <= hay.length,
         next: s => {
             const h = simd.loadVec16(hay, s.pos).eq(target)
 
-            if (h.reduceOr) {
-                const bit: u32 = simd.boolMask16(h).trailingZeros
+            if (h.reduce_or) {
+                const bit: u32 = simd.boolMask16(h).trailing_zeros
 
                 s.found = s.pos + bit
             } else {
@@ -96,12 +96,12 @@ function findByte(hay: u8[], start: u64, byte: u8): u64? {
         return: s => s
     })
 
-    if (blocks.found.isNotNull) {
+    if (blocks.found.is_not_null) {
         return blocks.found
     }
 
     return loop({ pos: blocks.pos, found: none }, {
-        while: s => s.found.isNull && s.pos < hay.length,
+        while: s => s.found.is_null && s.pos < hay.length,
         next: s => {
             if (hay[s.pos] == byte) {
                 s.found = s.pos
@@ -117,9 +117,9 @@ function checkCandidates(hay: u8[], needle: u8[], check: CandidateCheck): u64? {
     const none: u64? = null
 
     return loop({ bits: check.mask, found: none }, {
-        while: s => s.found.isNull && s.bits.isNotZero,
+        while: s => s.found.is_null && s.bits.is_not_zero,
         next: s => {
-            const bit: u32 = s.bits.trailingZeros
+            const bit: u32 = s.bits.trailing_zeros
             const cand = check.base + bit
 
             if (middleMatches(hay, cand, needle)) {

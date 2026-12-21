@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                     d => d.local_name == cname
                 )
 
-                if (bd.isNotNull) {
+                if (bd.is_not_null) {
                     const has_payload = hooks.all_reducers[bd.reducer_idx].has_payload
                     const expected_args: u64 = has_payload ? 1 : 0
 
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                     const prev_u = st.used[bd.used_idx]
 
                     const write_off: u64? = match {
-                        prev_u.first_write_offset.isNull => node.span.start,
+                        prev_u.first_write_offset.is_null => node.span.start,
                         _ => prev_u.first_write_offset
                     }
 
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
                     }).value
 
                     const next_work = match {
-                        arg_opt.isNotNull => [{
+                        arg_opt.is_not_null => [{
                             kind: WorkKind.Expr,
                             index: arg_opt,
                             is_default_top: false,
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
                     })
 
                     const next_work = match {
-                        res.arg_to_walk.isNotNull => [{
+                        res.arg_to_walk.is_not_null => [{
                             kind: WorkKind.Expr,
                             index: res.arg_to_walk,
                             is_default_top: false,
@@ -183,10 +183,10 @@ export default function (in: Input): Output {
                 }
 
                 const hook_idx = extracted.hooks.findIndex(
-                    h => h.setter_name.isNotNull && h.setter_name == cname
+                    h => h.setter_name.is_not_null && h.setter_name == cname
                 )
 
-                if (hook_idx.isNotNull) {
+                if (hook_idx.is_not_null) {
                     return walkSetterCall({
                         state: st,
                         program,

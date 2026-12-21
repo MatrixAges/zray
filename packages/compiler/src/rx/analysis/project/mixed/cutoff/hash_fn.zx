@@ -45,7 +45,7 @@ export default function (in: Input): Output {
 
     const ext_id = functions.externals[index]
 
-    if (ext_id.isNull) {
+    if (ext_id.is_null) {
         return crypto.blake3FinalHex(
             crypto.blake3Init(
                 bytes.concatAll([
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 
     const ext: u64 = ext_id
     const module_id = functions.external_modules[ext]
-    const exp = functions.external_exports[ext].orEmpty.bytes
+    const exp = functions.external_exports[ext].or_empty.bytes
 
     return crypto.blake3FinalHex(
         crypto.blake3Init(

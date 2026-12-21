@@ -24,7 +24,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.dirs.isEmpty) {
+    if (in.dirs.is_empty) {
         return in
     }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const [err, entries] = try fs.readdirMetadata(dir_path)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         return {
             dirs: rest_dirs,
             files: in.files,

@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             if (imp.kind != ImportKind.TypeOnly) {
                 const edge_idx = in.edge_offsets.findIndex(off => off == imp.span.start)
 
-                if (edge_idx.isNotNull) {
+                if (edge_idx.is_not_null) {
                     st = processEdge(in, st, edge_idx)
                 }
             }
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
 function processEdge(req: Input, st: PlanState, edge_idx: u64): PlanState {
     const nat_name = req.edge_native_names[edge_idx]
 
-    if (nat_name.isNotEmpty) {
+    if (nat_name.is_not_empty) {
         if (nat_name == "std:state") {
             return {
                 ...st,
@@ -148,12 +148,12 @@ function processEdge(req: Input, st: PlanState, edge_idx: u64): PlanState {
 
     const src = req.edge_sources[edge_idx]
 
-    if (src.isNotNull && src >= req.rx_end) {
+    if (src.is_not_null && src >= req.rx_end) {
         return bindStateDefImport(req, st, edge_idx)
     }
 
     const next_deps = match {
-        src.isNotNull && src < req.zx_count => copy(st.zx_dep_indices).push(src).value,
+        src.is_not_null && src < req.zx_count => copy(st.zx_dep_indices).push(src).value,
         _ => st.zx_dep_indices
     }
 
@@ -170,7 +170,7 @@ function processEdge(req: Input, st: PlanState, edge_idx: u64): PlanState {
 }
 
 function bindStateDefImport(req: Input, st: PlanState, edge_idx: u64): PlanState {
-    const src = req.edge_sources[edge_idx].orZero
+    const src = req.edge_sources[edge_idx].or_zero
     const target_def_idx = src - req.rx_end
     const err_off = req.edge_offsets[edge_idx]
 

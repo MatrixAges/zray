@@ -23,7 +23,7 @@
         }}
     />
 
-    <If on={$ctx.prepare.diagnostic.isNotNull}>
+    <If on={$ctx.prepare.diagnostic.is_not_null}>
         <Return
             value={{
                 diagnostic: $ctx.prepare.diagnostic
@@ -31,7 +31,7 @@
         />
     </If>
 
-    <If on={$ctx.prepare.parameters.isNotNull}>
+    <If on={$ctx.prepare.parameters.is_not_null}>
         <Call
             fn="../engine/driver"
             in={{
@@ -41,7 +41,7 @@
             }}
         />
 
-        <If on={$ctx.driver.diagnostic.isNotNull}>
+        <If on={$ctx.driver.diagnostic.is_not_null}>
             <Return
                 value={{
                     diagnostic: $ctx.driver.diagnostic

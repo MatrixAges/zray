@@ -19,14 +19,14 @@ export default function (in: Input): Output {
 
     const declaration = input.source.declarations[row]
 
-    if (rules.isNotNull && rules.mismatch == row) {
+    if (rules.is_not_null && rules.mismatch == row) {
         const diagnostic = issue({
             store: rules,
             row,
             result: null
         })
 
-        if (diagnostic.isNotNull) {
+        if (diagnostic.is_not_null) {
             return {
                 ...in,
                 state: {
@@ -37,10 +37,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const owner: u64? = grouping.isNull ? null : grouping.owners[row]
+    const owner: u64? = grouping.is_null ? null : grouping.owners[row]
 
     const context = match {
-        grouping.isNotNull && owner != in.owner => {
+        grouping.is_not_null && owner != in.owner => {
             ...state.context,
             aliases: {
                 group: {
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         frames: state.frames.push(entry).value
     })
 
-    if (found.diagnostic.message.isNotEmpty) {
+    if (found.diagnostic.message.is_not_empty) {
         return {
             ...in,
             owner,
@@ -85,14 +85,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (rules.isNotNull) {
+    if (rules.is_not_null) {
         const diagnostic = issue({
             store: rules,
             row,
             result: found.result
         })
 
-        if (diagnostic.isNotNull) {
+        if (diagnostic.is_not_null) {
             return {
                 ...in,
                 owner,

@@ -47,13 +47,13 @@ export default function (in: Input): Output {
                 _ => false
             }
 
-            if (nominal && position.isNull) {
+            if (nominal && position.is_null) {
                 current.valid = false
             } else {
                 const built = fields({
                     source: current.source,
                     index: current.index,
-                    position: position.orZero,
+                    position: position.or_zero,
                     digests: current.digests
                 })
                 const key = digest(built.fields)
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
             const built = fields({
                 source: current.source,
                 index: current.index,
-                position: position.orZero,
+                position: position.or_zero,
                 digests: current.digests
             })
             const key = digest(built.fields)

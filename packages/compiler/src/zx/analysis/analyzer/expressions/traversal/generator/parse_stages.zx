@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             end: 0
         }
     }, {
-        while: cur => cur.pos < count && cur.diagnostic.message.isEmpty,
+        while: cur => cur.pos < count && cur.diagnostic.message.is_empty,
         next: cur => {
             const s_node_id = in.stage_nodes[count - 1 - cur.pos]
             const s_node = in.source.tree.nodes[s_node_id]
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
             const kind = stageKindFor(s_name.text)
 
-            if (kind.isNull) {
+            if (kind.is_null) {
                 cur.diagnostic = {
                     code: "type_mismatch",
                     message: "unknown Seq<T> method",
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                         end: s_node.span.end
                     }
                 } else {
-                    const has_arg = need.isNotZero
+                    const has_arg = need.is_not_zero
 
                     const arg_val = match has_arg {
                         true => in.source.tree.extra_data[s_node.head],
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    if (cb_diag.message.isNotEmpty) {
+                    if (cb_diag.message.is_not_empty) {
                         cur.diagnostic = cb_diag
                     } else {
                         const field_name = match kind {

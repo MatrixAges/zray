@@ -21,7 +21,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [rest2, parent_opt] = copy(in.stack).pop()
 
-    if (parent_opt.isNull) {
+    if (parent_opt.is_null) {
         return {
             buf: in.buf,
             stack: rest2
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const parent = parent_opt
     const stmt = in.orig_program.blocks.statements[parent.orig_stmt_idx]
     const is_branch = parent.kind == FrameKind.Branch
-    const push_else = is_branch && parent.then_blk.isNull && stmt.third.isNotZero
+    const push_else = is_branch && parent.then_blk.is_null && stmt.third.is_not_zero
 
     const next_cases = match {
         is_branch => parent.case_bodies,
@@ -77,13 +77,13 @@ export default function (in: Input): Output {
     const child_opt: u64? = in.child_blk
 
     const then_blk: u64 = match {
-        is_branch && parent.then_blk.isNotNull => parent.then_blk,
+        is_branch && parent.then_blk.is_not_null => parent.then_blk,
         is_branch => in.child_blk,
         _ => 0
     }
 
     const else_blk: u64? = match {
-        is_branch && parent.then_blk.isNotNull => child_opt,
+        is_branch && parent.then_blk.is_not_null => child_opt,
         _ => no_id
     }
 
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
 
     const [rest3, grand_opt] = rest2.pop()
 
-    if (grand_opt.isNull) {
+    if (grand_opt.is_null) {
         return {
             buf: wrapped.buf,
             stack: rest3

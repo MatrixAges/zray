@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         steps: 0,
         impure: false
     }, {
-        while: st => !st.impure && st.stack.isNotEmpty && st.steps < 8192,
+        while: st => !st.impure && st.stack.is_not_empty && st.steps < 8192,
         next: st => {
             const popped = st.stack.pop()
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
             st.steps += 1
             const expr_opt = popped[1]
 
-            if (expr_opt.isNotNull) {
+            if (expr_opt.is_not_null) {
                 const expr_id: u64 = expr_opt
 
                 if (expr_id < expr_count && !st.visited[expr_id]) {
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: st => st.impure || st.stack.isNotEmpty
+        return: st => st.impure || st.stack.is_not_empty
     })
 
     if (walked) {
@@ -213,19 +213,19 @@ function isImpureCall(req: {
     const callee: u64 = expressions.extra[expressions.lhs[expr_id]]
     const raw_self = ctx.state.local.self_function
     const none_u64: u64? = null
-    const self_u64: u64? = raw_self.isNull ? none_u64 : raw_self
-    const is_self = self_u64.isNotNull && callee == self_u64
+    const self_u64: u64? = raw_self.is_null ? none_u64 : raw_self
+    const is_self = self_u64.is_not_null && callee == self_u64
     const base_len = ctx.functions.stores.length
     const extra = ctx.extra_functions
 
     const has_stores = match {
-        is_self => ctx.state.local.stores.paths.isNotEmpty ||
-            ctx.state.local.stores.types.isNotEmpty,
-        callee < base_len => ctx.functions.stores[callee].paths.isNotEmpty ||
-            ctx.functions.stores[callee].types.isNotEmpty,
-        extra.isNotNull && callee - base_len < extra.stores.length =>
-            extra.stores[callee - base_len].paths.isNotEmpty ||
-            extra.stores[callee - base_len].types.isNotEmpty,
+        is_self => ctx.state.local.stores.paths.is_not_empty ||
+            ctx.state.local.stores.types.is_not_empty,
+        callee < base_len => ctx.functions.stores[callee].paths.is_not_empty ||
+            ctx.functions.stores[callee].types.is_not_empty,
+        extra.is_not_null && callee - base_len < extra.stores.length =>
+            extra.stores[callee - base_len].paths.is_not_empty ||
+            extra.stores[callee - base_len].types.is_not_empty,
         _ => false
     }
 
@@ -276,7 +276,7 @@ function pushChildren(
                 index: cur.index
             })
 
-            if (item.isNull) {
+            if (item.is_null) {
                 cur.done = true
             } else {
                 cur.stack = cur.stack.push(item).value

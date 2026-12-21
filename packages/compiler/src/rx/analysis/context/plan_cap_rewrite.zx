@@ -52,13 +52,13 @@ export default function (in: Input): Output {
     }
 
     return loop(init_state, {
-        while: st => st.ok && st.frames.isNotEmpty,
+        while: st => st.ok && st.frames.is_not_empty,
         next: st => {
             const [rest_frames, top] = st.frames.pop()
 
             st.frames = rest_frames
 
-            if (top.isNotNull) {
+            if (top.is_not_null) {
                 if (top.next_idx >= top.end_idx) {
                     st.active = truncateProviders(st.active, top.saved_providers)
                 } else {
@@ -171,7 +171,7 @@ function pushSelectionCases(args: PushCapCasesArgs): CapFrame[] {
         frames: args.frames,
         rem: args.count
     }, {
-        while: c => c.rem.isPositive,
+        while: c => c.rem.is_positive,
         next: c => {
             const idx = args.start + c.rem - 1
 

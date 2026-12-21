@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         variant: missing,
         done: false
     }, {
-        while: state => !state.done && state.index.isPositive,
+        while: state => !state.done && state.index.is_positive,
         next: state => {
             state.index -= 1
 
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
             const raw = fact.bytes
             const found = raw.indexOf(ascii_hash)
 
-            if (found.isNotNull) {
+            if (found.is_not_null) {
                 const fact_path = encoding.sliceBytes(fact, 0, found)
 
                 if (fact_path == state.target) {

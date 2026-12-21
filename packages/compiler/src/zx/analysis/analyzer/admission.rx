@@ -22,7 +22,7 @@
         <Return value={$ctx.capability_imports} />
     </If>
 
-    <If on={$ctx.mode.standalone && $in.syntax.imports.isNotEmpty}>
+    <If on={$ctx.mode.standalone && $in.syntax.imports.is_not_empty}>
         <Return
             value={{
                 code: "module",
@@ -34,7 +34,7 @@
         />
     </If>
 
-    <If on={$in.context.type_base.kinds.isNotEmpty}>
+    <If on={$in.context.type_base.kinds.is_not_empty}>
         <Call
             module="../semantic/validate_types"
             in={{
@@ -94,7 +94,7 @@
         />
 
         <If on={!$ctx.resolved.valid}>
-            <If on={$ctx.resolved.diagnostic.isNotNull}>
+            <If on={$ctx.resolved.diagnostic.is_not_null}>
                 <Return value={$ctx.resolved.diagnostic} />
             </If>
 

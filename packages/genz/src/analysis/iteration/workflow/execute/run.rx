@@ -4,7 +4,7 @@
 
     <Args in={Flow.Input} out={Flow.Outcome} />
 
-    <If on={$in.continuation.isNotNull && $in.reply.isNotNull}>
+    <If on={$in.continuation.is_not_null && $in.reply.is_not_null}>
         <Call
             module="advance"
             in={{
@@ -22,7 +22,7 @@
         <Return value={$ctx.advance} />
     </If>
 
-    <If on={$in.dereferenced.isNotNull}>
+    <If on={$in.dereferenced.is_not_null}>
         <Call
             fn="@/analysis/expressions/read/emit_dereference"
             in={{

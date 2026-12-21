@@ -36,12 +36,12 @@ export default function (in: Input): Output {
         slices: empty_slices
     }, {
         while: cur =>
-            cur.pos < in.raw_slices.length && cur.state.diagnostic.message.isEmpty,
+            cur.pos < in.raw_slices.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const s = in.raw_slices[cur.pos]
 
             const res = match {
-                s.initial_adapter.isNotNull => resolveAdapterSlice({
+                s.initial_adapter.is_not_null => resolveAdapterSlice({
                     source,
                     adapters,
                     state: cur.state,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
 
             cur.state = res.state
 
-            if (res.slice.isNotNull) {
+            if (res.slice.is_not_null) {
                 cur.slices = cur.slices.push(res.slice).value
             }
 
@@ -72,10 +72,10 @@ function resolvePlainSlice(
 ): { state: State, slice?: PreparedSlice } {
     const no_tid: u32? = null
 
-    if (s.state_type.isNotNull) {
+    if (s.state_type.is_not_null) {
         const resolved = resolveNode(state, s.state_type)
 
-        if (resolved.diagnostic.message.isNotEmpty) {
+        if (resolved.diagnostic.message.is_not_empty) {
             return { state: resolved, slice: null }
         }
 
@@ -90,11 +90,11 @@ function resolvePlainSlice(
             s.span
         )
 
-        if (invalid.isNotNull) {
+        if (invalid.is_not_null) {
             return failSlice(resolved, invalid)
         }
 
-        if (s.const_index.isNotNull && constants[s.const_index].type_id != tid) {
+        if (s.const_index.is_not_null && constants[s.const_index].type_id != tid) {
             return failSlice(resolved, {
                 code: "type",
                 span: s.initial_span,
@@ -107,11 +107,11 @@ function resolvePlainSlice(
     }
 
     const const_tid: u32? = match {
-        s.const_index.isNotNull => constants[s.const_index].type_id,
+        s.const_index.is_not_null => constants[s.const_index].type_id,
         _ => no_tid
     }
 
-    if (const_tid.isNotNull) {
+    if (const_tid.is_not_null) {
         const invalid = sliceObjectIssue(
             {
                 base: state.context.base,
@@ -121,7 +121,7 @@ function resolvePlainSlice(
             s.initial_span
         )
 
-        if (invalid.isNotNull) {
+        if (invalid.is_not_null) {
             return failSlice(state, invalid)
         }
     }

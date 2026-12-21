@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         fields,
         error_name: initial_error
     }, {
-        while: state => !state.done && state.error_name.isNull,
+        while: state => !state.done && state.error_name.is_null,
         next: state => {
             const field = member({
                 source: in,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                     offset: field.offset
                 }
 
-                switch (field.name.orEmpty) {
+                switch (field.name.or_empty) {
                     case "format_version":
                         const item = token(value)
                         const parsed = version({
@@ -67,8 +67,8 @@ export default function (in: Input): Output {
 
                         state.offset = item.after
                         state.error_name = match {
-                            state.fields.format_version.isNotNull => "DuplicateField",
-                            parsed.isNull => "InvalidNumber",
+                            state.fields.format_version.is_not_null => "DuplicateField",
+                            parsed.is_null => "InvalidNumber",
                             _ => null
                         }
                         state.fields.format_version = parsed
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
 
                         state.error_name = match {
 
-                            state.fields.lock_sha256.isNotNull => "DuplicateField",
+                            state.fields.lock_sha256.is_not_null => "DuplicateField",
 
                             _ => item.error_name
 
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
 
                         state.error_name = match {
 
-                            state.fields.paths.isNotNull => "DuplicateField",
+                            state.fields.paths.is_not_null => "DuplicateField",
 
                             _ => item.error_name
 
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (result.error_name.isNotNull) {
+    if (result.error_name.is_not_null) {
         return {
             error_name: result.error_name
         }
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
 
     const { format_version, lock_sha256, paths } = result.fields
 
-    const missing = format_version.isNull || lock_sha256.isNull || paths.isNull
+    const missing = format_version.is_null || lock_sha256.is_null || paths.is_null
 
     if (missing) {
         return {

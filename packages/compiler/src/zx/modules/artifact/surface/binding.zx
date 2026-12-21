@@ -17,7 +17,7 @@ export type Output = Input.Omit("types", "functions")
 export default function (in: Input): Output {
     const { name, namespace, id, input_type, output_type } = in
 
-    const is_cap_hook = id.isNull && input_type.isNull && output_type.isNotNull
+    const is_cap_hook = id.is_null && input_type.is_null && output_type.is_not_null
 
     if (is_cap_hook) {
         return {
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const missing_port = id.isNull || input_type.isNull || output_type.isNull
+    const missing_port = id.is_null || input_type.is_null || output_type.is_null
 
     if (missing_port) {
         return {

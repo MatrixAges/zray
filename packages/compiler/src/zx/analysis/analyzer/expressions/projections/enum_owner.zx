@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
     const condition = match {
         !qualified => false,
-        alias_count.isZero => true,
+        alias_count.is_zero => true,
         _ => in.source.tree.nodes[owner.first].kind != ExprKind.Identifier
     }
 
@@ -61,22 +61,22 @@ export default function (in: Input): Output {
         names: in.state.local.symbols.names,
         scope_floor: 0,
         name: root.text
-    }).isNotNull) {
+    }).is_not_null) {
         return missing
     }
 
-    if (in.source.constant_values.isNotNull && constant({
+    if (in.source.constant_values.is_not_null && constant({
         active: in.state.local.active,
         names: in.state.local.symbols.names,
         constants: in.source.constant_values,
         name: root.text
-    }).isNotNull) {
+    }).is_not_null) {
         return missing
     }
 
     if (
-        in.state.local.expression_bindings.isNotEmpty ||
-            in.state.local.expression_units.isNotEmpty
+        in.state.local.expression_bindings.is_not_empty ||
+            in.state.local.expression_units.is_not_empty
     ) {
         const root_binding = injected({
             local: in.state.local,
@@ -93,11 +93,14 @@ export default function (in: Input): Output {
             _ => root_binding
         }
 
+        const root_sym = root_binding.symbol.is_not_null
+        const owner_sym = owner_binding.symbol.is_not_null
+
         const condition_2 = (
             - root_binding.unit
-            - or root_binding.symbol.isNotNull
+            - or root_sym
             - or owner_binding.unit
-            - or owner_binding.symbol.isNotNull
+            - or owner_sym
         )
 
         if (condition_2) {
@@ -131,7 +134,7 @@ export default function (in: Input): Output {
         if (!type_id.found && root.text == memory_order_label) {
             const mo = findMemoryOrder(tables)
 
-            if (mo.isNotNull) {
+            if (mo.is_not_null) {
                 return {
                     found: true,
                     id: mo

@@ -13,20 +13,20 @@ export type Output = Work
 export default function (in: Input): Output {
     const target = in.target
 
-    if (target.isNull) {
+    if (target.is_null) {
         return in.work
     }
 
     const cur_mod = in.work.current_module
 
     if (target == max_u32) {
-        if (cur_mod.isNull) {
+        if (cur_mod.is_null) {
             return in.work
         }
 
         const root = in.work.root_module
 
-        if (root.isNull) {
+        if (root.is_null) {
             return in.work
         }
 
@@ -46,13 +46,13 @@ export default function (in: Input): Output {
         }
     }
 
-    if (cur_mod.isNotNull && cur_mod == target) {
+    if (cur_mod.is_not_null && cur_mod == target) {
         return in.work
     }
 
     const gm = in.work.gen_modules[target]
 
-    if (cur_mod.isNull && in.work.root_module.isNull) {
+    if (cur_mod.is_null && in.work.root_module.is_null) {
         const saved: SavedModule = {
             source: in.work.source,
             imports: in.work.imports,

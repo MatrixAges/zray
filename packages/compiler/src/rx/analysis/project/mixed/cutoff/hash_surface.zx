@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                 side.constants.names,
                 row,
                 false
-            ).orEmpty.bytes
+            ).or_empty.bytes
             const tid = readU32({
                 ...side.constants.types,
                 row
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                 side.initializers.data,
                 base + initializers.identity_offset,
                 false
-            ).orEmpty.bytes
+            ).or_empty.bytes
             const version = bytes.readU32(
                 side.initializers.data,
                 base + initializers.schema_version,
@@ -197,7 +197,7 @@ export default function (in: Input): Output {
 
     const fn_id = side.port.function
 
-    if (fn_id.isNull) {
+    if (fn_id.is_null) {
         return with_members.push([0]).value
     }
 
@@ -218,7 +218,7 @@ function hashScalarValue(parts: u8[][], values: ReadColumn, row: u64): u8[][] {
     const with_kind = parts.push([kind]).value
 
     if (kind == scalar_string) {
-        const sraw = readBorrowedRowText(payload, 0, false).orEmpty.bytes
+        const sraw = readBorrowedRowText(payload, 0, false).or_empty.bytes
 
         return with_kind
             .push(bytes.encodeU64Le(sraw.length)).value

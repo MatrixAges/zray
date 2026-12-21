@@ -65,11 +65,11 @@ export default function (in: Input): Output {
         next: current => {
             const token = current.input.tokens[current.index]
             const parent: u64? = match {
-                current.stack.isEmpty => null,
+                current.stack.is_empty => null,
                 _ => current.stack[current.stack.length - 1]
             }
             const inside_angle =
-                parent.isNotNull && current.input.tokens[parent].text == less
+                parent.is_not_null && current.input.tokens[parent].text == less
             const double_close = match {
                 token.text != shift_right => false,
                 !inside_angle => false,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
             const generic_close = double_close || (token.text == greater && inside_angle)
             const generic_open = match {
                 token.text != less => false,
-                inside_angle => token.gap.isZero && !token.newline,
+                inside_angle => token.gap.is_zero && !token.newline,
                 _ => genericAngleOpen({
                     tokens: current.input.tokens,
                     index: current.index
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
                     - or token.text == open_list
                 )
             const previous = match {
-                current.index.isZero => "",
+                current.index.is_zero => "",
                 _ => current.input.tokens[current.index - 1].text
             }
             const gap = gapWidth({
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
                 actual: token.gap
             })
             const selection =
-                parent.isNotNull &&
+                parent.is_not_null &&
                 (
                     token.text == keyword_case || token.text == keyword_default
                 )
@@ -126,11 +126,11 @@ export default function (in: Input): Output {
                 )
 
             const previous_generic_open =
-                parent.isNotNull && parent + 1 == current.index && previous == less
+                parent.is_not_null && parent + 1 == current.index && previous == less
             const previous_angle = previous == greater || previous == shift_right
             const previous_generic_close =
-                current.index.isNotZero &&
-                current.partners[current.index - 1].isNotNull &&
+                current.index.is_not_zero &&
+                current.partners[current.index - 1].is_not_null &&
                 previous_angle
             const previous_operator =
                 operatorPriority(previous) != no_operator &&
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
             current.width += token.text.length + gap
             current.prefix += token.text.length + gap
 
-            if (parent.isNotNull && !closing) {
+            if (parent.is_not_null && !closing) {
                 if (token.comment) {
                     current.direct_comments[parent] = true
                 } else if (token.text == comma) {
@@ -195,16 +195,16 @@ export default function (in: Input): Output {
                 current.selection_depth += 1
             }
 
-            if (double_close && parent.isNotNull) {
+            if (double_close && parent.is_not_null) {
                 current.partners[parent] = current.index
                 current.stack = current.stack.pop().value
             }
 
-            if (closing && current.stack.isNotEmpty) {
+            if (closing && current.stack.is_not_empty) {
                 const popped = current.stack.pop()
                 const first = popped[1]
 
-                if (first.isNotNull) {
+                if (first.is_not_null) {
                     current.partners[first] = current.index
                     current.partners[current.index] = first
                     current.selection_depth -= current.selections[first] ? 1 : 0

@@ -24,9 +24,9 @@ export default function (in: Input): Output {
         root: 0
     }, {
         while: current => current.valid &&
-            (current.stack.isNotEmpty || current.root < current.roots.length),
+            (current.stack.is_not_empty || current.root < current.roots.length),
         next: current => {
-            if (current.stack.isEmpty) {
+            if (current.stack.is_empty) {
                 const id = current.roots[current.root]
 
                 current.root += 1
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                     id: index,
                     index: current.indices[last]
                 })
-                const aliased = next.isNull && !current.aliases[last]
+                const aliased = next.is_null && !current.aliases[last]
 
                 current.indices[last] += 1
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                     current.aliases[last] = true
                 }
 
-                if (dependency.isNull) {
+                if (dependency.is_null) {
                     current.visits[index] = Visit.Done
                     current.order = current.order.push(id).value
                     current.stack = current.stack.pop().value

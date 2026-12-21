@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     return {
         tables: match {
-            tables.isNull => null,
+            tables.is_null => null,
             _ => {
                 held: tables.held.map(row => copy(row)).value,
                 text_held: tables.text_held.map(row => copy(row)).value,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             }
         },
         slots: match {
-            slots.isNull => null,
+            slots.is_null => null,
             _ => {
                 counts: copy(slots.counts),
                 texts: copy(slots.texts),
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             }
         },
         effects: match {
-            effects.isNull => null,
+            effects.is_null => null,
             _ => {
                 kind: copy(effects.kind),
                 limit: copy(effects.limit),
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
             }
         },
         writes: match {
-            publication.isNull => [],
+            publication.is_null => [],
             _ => publication.records.map((record, index) => ({
                 key: record.key,
                 rows: {

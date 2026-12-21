@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
+                (memory.readTextColumn(outputs.names, state.row, false).or_empty)
 
             const width: u64 = readU16({
                 ...outputs.widths,
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
+                (memory.readTextColumn(outputs.names, state.row, false).or_empty)
 
             const line =
                 `${capture_indent}${name}${capture_assignment}${name}${statement_end}`

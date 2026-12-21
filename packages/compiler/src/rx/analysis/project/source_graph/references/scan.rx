@@ -3,8 +3,8 @@
 
     <Args in={References.Input} out={References.Output} />
 
-    <If on={$in.xml.isNotNull}>
-        <If on={$in.indexed.isNotNull}>
+    <If on={$in.xml.is_not_null}>
+        <If on={$in.indexed.is_not_null}>
             <Call
                 fn="indexed"
                 in={{
@@ -17,7 +17,7 @@
             <Return value={$ctx.indexed} />
         </If>
 
-        <If on={$in.root.isNotNull}>
+        <If on={$in.root.is_not_null}>
             <Call
                 fn="scan_tree"
                 in={{
@@ -34,7 +34,7 @@
         </If>
 
         <Else>
-            <If on={$in.imports.isNotNull}>
+            <If on={$in.imports.is_not_null}>
                 <Call
                     fn="../imports/scan"
                     in={{

@@ -10,18 +10,18 @@ export type Output = bool
 export default function contains(in: Input): Output {
     const entries = in.bitmap.entries
 
-    if (entries.isEmpty) {
+    if (entries.is_empty) {
         return false
     }
 
-    const key: u16 = (in.value >> 16).tryU16.orZero
+    const key: u16 = (in.value >> 16).try_u16.or_zero
     const idx = lowerBoundKey(entries, key)
 
     if (idx >= entries.length || entries[idx].key != key) {
         return false
     }
 
-    const lo: u16 = (in.value & max_u16).tryU16.orZero
+    const lo: u16 = (in.value & max_u16).try_u16.or_zero
 
     return containerContains({
         container: entries[idx].container,

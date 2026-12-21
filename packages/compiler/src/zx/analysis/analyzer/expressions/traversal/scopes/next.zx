@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const id = frame.statements[frame.next]
     const statement = in.source.blocks.statements[id]
 
-    if (frame.result.isNotNull) {
+    if (frame.result.is_not_null) {
         return {
             ...in,
             state.diagnostic: {
@@ -56,8 +56,8 @@ export default function (in: Input): Output {
 
     if (statement.kind == StatementKind.Throw) {
         if (
-            work.frames.drafts.isNotEmpty ||
-                work.state.local.draft_symbol.isNotNull
+            work.frames.drafts.is_not_empty ||
+                work.state.local.draft_symbol.is_not_null
         ) {
             return {
                 ...work,
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
                 index: error_index
             })
 
-            if (lit.state.diagnostic.message.isNotEmpty) {
+            if (lit.state.diagnostic.message.is_not_empty) {
                 return {
                     ...work,
                     state: lit.state
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
                 span: statement.span
             })
 
-            if (target.state.diagnostic.message.isNotEmpty) {
+            if (target.state.diagnostic.message.is_not_empty) {
                 return {
                     ...work,
                     state: target.state
@@ -134,12 +134,12 @@ export default function (in: Input): Output {
 
     const in_active_gen =
         !frame.value_block &&
-        work.frames.generators.isNotEmpty &&
-        frame.gen_symbol.isNotNull
+        work.frames.generators.is_not_empty &&
+        frame.gen_symbol.is_not_null
 
     const active_yield = in_active_gen && is_yield
 
-    if (active_yield && statement.first.isNotZero) {
+    if (active_yield && statement.first.is_not_zero) {
         return yieldEnter({
             work,
             is_all: statement.kind == StatementKind.YieldAll,
@@ -167,7 +167,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.value_block && statement.kind == StatementKind.Result) {
-        if (statement.first.isZero || frame.next + 1 != frame.statements.length) {
+        if (statement.first.is_zero || frame.next + 1 != frame.statements.length) {
             return {
                 ...work,
                 state.diagnostic: {

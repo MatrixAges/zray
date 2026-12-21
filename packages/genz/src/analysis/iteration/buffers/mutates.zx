@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         seen: in.expressions.kinds.map(kind => false).value,
         found: false
     }, {
-        while: current => !current.found && current.pending.isNotEmpty,
+        while: current => !current.found && current.pending.is_not_empty,
         next: current => {
             const index: u64 = current.pending[current.pending.length - 1]
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                             index: entry.index
                         })
 
-                        if (value.isNull) {
+                        if (value.is_null) {
                             entry.active = false
                         } else {
                             entry.pending = entry.pending.push(value).value

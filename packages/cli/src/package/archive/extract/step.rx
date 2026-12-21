@@ -25,7 +25,7 @@
         />
     </If>
 
-    <If on={$ctx.read.entry.isNotNull}>
+    <If on={$ctx.read.entry.is_not_null}>
         <Call fn="classify_entry" in={$ctx.read.entry} />
 
         <If on={$ctx.classify_entry.status != Extract.Status.Valid}>
@@ -73,7 +73,7 @@
                 <Case value={Extract.Action.File}>
                     <Call fn="parent" in={$ctx.classify_entry.path} />
 
-                    <If on={$ctx.parent.isNotNull}>
+                    <If on={$ctx.parent.is_not_null}>
                         <Call
                             fn="ops.writeExclusiveEntry"
                             in={[

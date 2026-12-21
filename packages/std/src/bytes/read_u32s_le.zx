@@ -7,10 +7,12 @@ export default function readU32sLe(in: Input): Output {
     const start = in[1]
     const end = in[2]
 
+    const unaligned = ((end - start) & 3).is_not_zero
+
     const bad = (
         - start > end
         - or end > source.length
-        - or ((end - start) & 3).isNotZero
+        - or unaligned
     )
 
     if (bad) {

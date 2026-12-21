@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < objects.count,
         next: state => {
             const row = state.row
-            const object = (memory.readTextColumn(objects.names, row, false).orEmpty)
+            const object = (memory.readTextColumn(objects.names, row, false).or_empty)
             const name = objectName({
                 scope,
                 object,
@@ -51,11 +51,11 @@ export default function (in: Input): Output {
                 default_slice
             })
 
-            if (name.isNull) {
+            if (name.is_null) {
                 state.valid = false
             } else {
                 const identity =
-                    (memory.readTextColumn(objects.identities, row, false).orEmpty)
+                    (memory.readTextColumn(objects.identities, row, false).or_empty)
                 const id = readU32({
                     ...objects.ids,
                     row

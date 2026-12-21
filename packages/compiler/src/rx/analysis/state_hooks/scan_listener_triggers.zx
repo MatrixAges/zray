@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             if (node.kind == ExprKind.Call) {
                 const key = classifyCallTrigger(in, node, bindings)
 
-                if (key.isNotNull && !st.keys.includes(key)) {
+                if (key.is_not_null && !st.keys.includes(key)) {
                     st.keys = st.keys.push(key).value
                 }
             }
@@ -94,7 +94,7 @@ function collectHookBindings(spec: Input): HookBindings {
 
                     if (
                         stmt.kind == StatementKind.Constant &&
-                            init_node.count.isZero
+                            init_node.count.is_zero
                     ) {
                         const vname = encoding.sliceBytes(
                             spec.source,
@@ -117,7 +117,7 @@ function collectHookBindings(spec: Input): HookBindings {
 
                         const destruct_hit = is_destruct && is_disp_call
 
-                        if (destruct_hit && stmt.second.isPositive) {
+                        if (destruct_hit && stmt.second.is_positive) {
                             st.destruct_acts = collectSliceActions(
                                 spec,
                                 {
@@ -162,7 +162,7 @@ function collectSliceActions(
         item => item.local_name == slice_local
     )
 
-    if (slice_imp.isNull) {
+    if (slice_imp.is_null) {
         return req.out
     }
 
@@ -227,7 +227,7 @@ function classifyCallTrigger(
     const cname = nodeText(spec.source, callee)
     const d_hit = ctx.destruct_acts.find(item => item.local_name == cname)
 
-    if (d_hit.isNotNull) {
+    if (d_hit.is_not_null) {
         return d_hit.action_key
     }
 
@@ -236,7 +236,7 @@ function classifyCallTrigger(
 
     const can_call_hook = is_disp || is_emit
 
-    if (!can_call_hook || call.count.isZero) {
+    if (!can_call_hook || call.count.is_zero) {
         return no_s
     }
 
@@ -262,7 +262,7 @@ function classifyCallTrigger(
         const act_name = nodeText(spec.source, act_callee)
         const act_imp = spec.action_imports.find(item => item.local_name == act_name)
 
-        if (act_imp.isNotNull) {
+        if (act_imp.is_not_null) {
             return `event::${act_imp.action_type}`
         }
 
@@ -286,7 +286,7 @@ function classifyCallTrigger(
                     item => item.local_name == slice_local
                 )
 
-                if (st_imp.isNotNull) {
+                if (st_imp.is_not_null) {
                     const red_name = encoding.sliceBytes(
                         spec.source,
                         act_callee.name.start,

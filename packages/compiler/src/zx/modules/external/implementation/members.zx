@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         members,
         first: 0,
         index: 0,
-        valid: bytes.isNotEmpty && validate(bytes)
+        valid: bytes.is_not_empty && validate(bytes)
     }, {
         while: current => current.valid && current.index <= current.bytes.length,
         next: current => {
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                     }).value
                     current.first = current.index + 1
                 }
-            } else if (current.bytes[current.index].isZero) {
+            } else if (current.bytes[current.index].is_zero) {
                 current.valid = false
             }
 

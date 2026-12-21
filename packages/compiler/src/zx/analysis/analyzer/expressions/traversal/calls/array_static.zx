@@ -41,13 +41,13 @@ export default function (in: Input): Output {
         unknown => "unknown Array operation",
         filled && node.count != 2 => "Array.filled requires a length and a value",
         !filled && node.count != 1 => "Array.withCapacity requires one argument",
-        !filled && hint.isNull => "Array.withCapacity requires a list target type",
-        hint.isNotNull && row({tables, id: hint}).kind != Kind.List =>
+        !filled && hint.is_null => "Array.withCapacity requires a list target type",
+        hint.is_not_null && row({tables, id: hint}).kind != Kind.List =>
             "Array constructor requires a list target type",
         _ => ""
     }
 
-    if (message.isNotEmpty) {
+    if (message.is_not_empty) {
         return {
             ...in,
             state.diagnostic: {
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hint.isNotNull && containsCapability({tables, id: hint}).has_capability) {
+    if (hint.is_not_null && containsCapability({tables, id: hint}).has_capability) {
         return {
             ...in,
             state.diagnostic: {

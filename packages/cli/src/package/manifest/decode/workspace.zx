@@ -17,14 +17,14 @@ export default function (in: Input): Output {
     const { document, node } = in
     const { pairs, problem } = mapping(in)
 
-    if (problem.isNotNull) {
+    if (problem.is_not_null) {
         return [
             [],
             problem
         ]
     }
 
-    if (pairs.isEmpty) {
+    if (pairs.is_empty) {
         return [
             [],
             issue([
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         workspace: true
     })
 
-    if (parsed[1].isNull && pairs.length > mapping_size) {
+    if (parsed[1].is_null && pairs.length > mapping_size) {
         const extra = nodeAt({
             document,
             id: pairs[mapping_size]

@@ -6,7 +6,7 @@ import visited from "./visited"
 import type { Point, Result as Output, State, Trace as Input } from "./model"
 
 export default function (in: Input): Output {
-    if (in.roots.isEmpty) {
+    if (in.roots.is_empty) {
         return {
             reached: in.reached,
             changed: false
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const count = remaining(in.reached)
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return {
             reached: in.reached,
             changed: false
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
 
     const result = loop(initial, {
         while: state =>
-            state.queue.count.isNotZero && state.remaining.isNotZero && !state.every,
+            state.queue.count.is_not_zero && state.remaining.is_not_zero && !state.every,
         next: state => {
             state.queue.count -= 1
             const point = state.queue.pending[state.queue.count]

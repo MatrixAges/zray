@@ -16,7 +16,7 @@
         }}
     />
 
-    <If on={$ctx.admit_native.isNull}>
+    <If on={$ctx.admit_native.is_null}>
         <Return
             value={{
                 ...$in,
@@ -28,12 +28,12 @@
     <Call
         fn="../../sources/read_file"
         in={[
-            $ctx.admit_native.orEmpty,
+            $ctx.admit_native.or_empty,
             $in.maximum_file_size
         ]}
     />
 
-    <If on={$ctx.read_file.bytes.isNotNull}>
+    <If on={$ctx.read_file.bytes.is_not_null}>
         <Return
             value={{
                 ...$in,

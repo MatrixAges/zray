@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const position = in.position
     const matcher = in.matcher
 
-    if (matcher.names.length.isZero) {
+    if (matcher.names.length.is_zero) {
         return readOrdered(position)
     }
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
             if (!field.found) {
                 s.cursor = field.next_cursor
                 s.done = true
-            } else if (index.isZero) {
+            } else if (index.is_zero) {
                 const step = json.cursorReadString(value)
 
                 s.created_at = step.value

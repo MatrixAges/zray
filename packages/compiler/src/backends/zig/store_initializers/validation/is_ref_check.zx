@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     const valid_input = is_scalar && table.first[in_idx] == scalar_void
 
     const no_store_contract =
-        in.unit.body.stores.paths.isEmpty && in.unit.contracts.kinds.isEmpty
+        in.unit.body.stores.paths.is_empty && in.unit.contracts.kinds.is_empty
 
     if (!valid_input || !no_store_contract) {
         return {
@@ -69,12 +69,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const owned = table.first[out_idx].isNotZero
+    const owned = table.first[out_idx].is_not_zero
 
     if (!owned && in.unit.type_only) {
-        const empty_expr = in.unit.body.expressions.kinds.isEmpty
-        const empty_sym = in.unit.body.symbols.names.isEmpty
-        const empty_ir = empty_expr && empty_sym && in.unit.body.root.isNull
+        const empty_expr = in.unit.body.expressions.kinds.is_empty
+        const empty_sym = in.unit.body.symbols.names.is_empty
+        const empty_ir = empty_expr && empty_sym && in.unit.body.root.is_null
 
         return {
             is_ref: true,

@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
     if (
         !is_tuple &&
-            exprs.extra[exprs.lhs[in.argument]].isNotZero
+            exprs.extra[exprs.lhs[in.argument]].is_not_zero
     ) {
         return fail
     }
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
         remaining: arg_count,
         items: empty_bool
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             state.items = state.items.push(false).value
             state.remaining -= 1

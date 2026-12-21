@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const tag = matcher.single[bucket_idx]
 
     if (tag < matcher.names.length) {
-        const has_first = len.isPositive && bucket_idx < matcher.first_bytes.length
+        const has_first = len.is_positive && bucket_idx < matcher.first_bytes.length
 
         if (has_first && key[0] != matcher.first_bytes[bucket_idx]) {
             return null
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
     const bucket = matcher.buckets[bucket_idx]
     const indices = bucket.indices
 
-    if (len.isZero) {
+    if (len.is_zero) {
         return indices.first
     }
 

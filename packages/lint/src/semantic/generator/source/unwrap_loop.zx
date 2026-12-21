@@ -68,13 +68,13 @@ export default function (in: Input): Output {
         target: "return"
     })
 
-    if (while_row.isNull || next_row.isNull) {
+    if (while_row.is_null || next_row.is_null) {
         return null
     }
 
     const next_body = lambdaBlock(exprs, next_row)
 
-    if (next_body.isNull) {
+    if (next_body.is_null) {
         return null
     }
 
@@ -115,7 +115,7 @@ function findField(arg: {
         pos: 0,
         found: init_found
     }, {
-        while: cur => cur.found.isNull && cur.pos < node.count,
+        while: cur => cur.found.is_null && cur.pos < node.count,
         next: cur => {
             const idx: u64 = exprs.extra_data[node.head + cur.pos]
 

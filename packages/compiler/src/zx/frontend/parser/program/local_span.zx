@@ -8,15 +8,15 @@ export default function (in: Input): Output {
 
     const first_import = prefix.imports.find(item => !item.exported)
 
-    if (first_import.isNotNull) {
+    if (first_import.is_not_null) {
         return first_import.span
     }
 
-    if (prefix.declarations.isNotEmpty) {
+    if (prefix.declarations.is_not_empty) {
         return prefix.declarations[0].span
     }
 
-    if (prefix.constants.isNotEmpty) {
+    if (prefix.constants.is_not_empty) {
         return prefix.constants[0].span
     }
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (prefix.private_functions.isNotEmpty) {
+    if (prefix.private_functions.is_not_empty) {
         return prefix.private_functions[0].span
     }
 

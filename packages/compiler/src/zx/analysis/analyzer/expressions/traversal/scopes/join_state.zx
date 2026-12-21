@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const frame = in.scopes.frames[index]
     const prev_gen = frame.gen_symbol
 
-    if (prev_gen.isNull || prev_gen == frame.state_symbol) {
+    if (prev_gen.is_null || prev_gen == frame.state_symbol) {
         return advance(in)
     }
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         value: in.value
     })
 
-    if (pair_bound.diagnostic.message.isNotEmpty) {
+    if (pair_bound.diagnostic.message.is_not_empty) {
         return {
             scopes: pair_bound.scopes,
             local: pair_bound.local,
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
         scope_start: pair_bound.local.active.length
     })
 
-    if (u_bound.diagnostic.message.isNotEmpty) {
+    if (u_bound.diagnostic.message.is_not_empty) {
         return {
             scopes: u_bound.scopes,
             local: u_bound.local,

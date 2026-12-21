@@ -19,7 +19,7 @@
         }}
     />
 
-    <If on={$ctx.declarations.diagnostic.message.isEmpty}>
+    <If on={$ctx.declarations.diagnostic.message.is_empty}>
         <Call
             module="signature"
             in={{
@@ -30,7 +30,7 @@
             }}
         />
 
-        <If on={$ctx.signature.diagnostic.message.isEmpty}>
+        <If on={$ctx.signature.diagnostic.message.is_empty}>
             <Call
                 module="stores"
                 in={{
@@ -40,14 +40,14 @@
                 }}
             />
 
-            <If on={$ctx.stores.diagnostic.message.isEmpty}>
+            <If on={$ctx.stores.diagnostic.message.is_empty}>
                 <Call
                     module="initialize"
                     in={{
                         signature: $ctx.signature,
                         stores: $ctx.stores.stores,
                         allow_store: $ctx.stores.allow_store,
-                        has_body: $in.syntax.body.isNotNull
+                        has_body: $in.syntax.body.is_not_null
                     }}
                 />
 

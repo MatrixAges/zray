@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         kind == ExpressionKind.Unary &&
             decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Throw
     ) {
-        if (in.resume.isNotNull && in.resume.receipt.expression.isNotNull) {
+        if (in.resume.is_not_null && in.resume.receipt.expression.is_not_null) {
             const throw_type = expressions.types[row]
 
             const type_expr = match {
@@ -59,10 +59,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.resume.isNotNull) {
+    if (in.resume.is_not_null) {
         const { state, receipt } = in.resume
 
-        if (state.tuple.isNotNull && receipt.expression.isNotNull) {
+        if (state.tuple.is_not_null && receipt.expression.is_not_null) {
             return dispatchResult({
                 tuple: layoutTuple({
                     cursor: state.tuple,
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (state.conditional.isNotNull && receipt.expression.isNotNull) {
+        if (state.conditional.is_not_null && receipt.expression.is_not_null) {
             return dispatchResult({
                 conditional: conditional({
                     pending: state.conditional,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (state.capture.isNotNull && receipt.expression.isNotNull) {
+        if (state.capture.is_not_null && receipt.expression.is_not_null) {
             return {
                 expression: publishCapture({
                     plan: state.capture,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (state.dereference.isNotNull && receipt.expression.isNotNull) {
+        if (state.dereference.is_not_null && receipt.expression.is_not_null) {
             if (state.dereference) {
                 return {
                     expression: emitDereference({
@@ -128,7 +128,7 @@ export default function (in: Input): Output {
             id
         })
 
-        if (folded.isNotNull) {
+        if (folded.is_not_null) {
             return {
                 expression: folded
             }
@@ -150,8 +150,8 @@ export default function (in: Input): Output {
             state: in.cache,
             key: id
         },
-        normalize: integers.andBits(flags, normalize_flag).isNotZero,
-        renew: integers.andBits(flags, renew_flag).isNotZero,
+        normalize: integers.andBits(flags, normalize_flag).is_not_zero,
+        renew: integers.andBits(flags, renew_flag).is_not_zero,
         kind,
         type_kind: in.types.kinds[type_id],
         query: in.queries[type_id],

@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const left_ext_id = functions.externals[in.left]
     const right_ext_id = functions.externals[in.right]
 
-    if (left_ext_id.isNull || right_ext_id.isNull) {
+    if (left_ext_id.is_null || right_ext_id.is_null) {
         return false
     }
 
@@ -37,11 +37,11 @@ export default function (in: Input): Output {
     const left = functions.external.errors[left_ext]
     const right = functions.external.errors[right_ext]
 
-    if (left.isNull) {
-        return right.isNull
+    if (left.is_null) {
+        return right.is_null
     }
 
-    if (right.isNull || left.length != right.length) {
+    if (right.is_null || left.length != right.length) {
         return false
     }
 

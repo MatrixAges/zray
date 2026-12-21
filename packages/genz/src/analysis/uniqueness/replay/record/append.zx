@@ -5,7 +5,7 @@ import planPair from "./plan_pair"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.selection.isNull) {
+    if (in.selection.is_null) {
         return {
             following: false,
             next: null
@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     const selection = select(in.selection)
 
-    if (selection.cursor.isNull) {
+    if (selection.cursor.is_null) {
         return {
             following: selection.following,
             next: selection.next
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const cursor = selection.cursor
     const comparison = in.comparison
 
-    if (comparison.settled.isNotNull) {
+    if (comparison.settled.is_not_null) {
         return {
             following: settled({
                 ...comparison.settled,
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (comparison.demanded.isNotNull) {
+    if (comparison.demanded.is_not_null) {
         return {
             following: demanded({
                 ...comparison.demanded,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (comparison.planned.isNotNull) {
+    if (comparison.planned.is_not_null) {
         return {
             following: plannedCheck(planPair({
                 ...comparison.planned,

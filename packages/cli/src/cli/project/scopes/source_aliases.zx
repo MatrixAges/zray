@@ -12,7 +12,7 @@ export default function (in: Input): Output {
 
     const bindings = in.declarations.bindings
     const declarations = in.declarations.specifiers
-    const count = configured.isNull ? bindings.length : configured.length
+    const count = configured.is_null ? bindings.length : configured.length
     const empty: string[] = []
 
     return loop({
@@ -24,13 +24,13 @@ export default function (in: Input): Output {
         while: state => state.row < count && state.status == Status.Done,
         next: state => {
             const alias: YamlAbiAlias? = match {
-                configured.isNotNull => configured[state.row],
+                configured.is_not_null => configured[state.row],
                 _ => null
             }
-            const name = alias.isNull ? declarations[state.row] : alias.name
+            const name = alias.is_null ? declarations[state.row] : alias.name
 
             const target: string? = match {
-                alias.isNotNull => find({
+                alias.is_not_null => find({
                     names: declarations,
                     bindings,
                     requested: alias.specifier
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 _ => bindings[state.row].identity
             }
 
-            if (target.isNull) {
+            if (target.is_null) {
                 state.status = Status.Unknown
             } else {
                 const checked = check({

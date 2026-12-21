@@ -33,26 +33,26 @@ export default function (in: Input): Output {
     const upd = next.update
 
     const next_ordinary = match {
-        upd.isNotNull => upd.projected.isNotNull && !upd.projected,
+        upd.is_not_null => upd.projected.is_not_null && !upd.projected,
         _ => pending.step_scope_ordinary
     }
 
-    const has_fields = pending.has_fields || next.fields.isNotNull
+    const has_fields = pending.has_fields || next.fields.is_not_null
 
     const state_parameters = match {
-        next.begin.isNotNull => next.begin.parameters == Layout.State,
+        next.begin.is_not_null => next.begin.parameters == Layout.State,
         _ => pending.state_parameters
     }
 
-    const child_id: u32? = next.child.isNotNull ? next.child.id : null
+    const child_id: u32? = next.child.is_not_null ? next.child.id : null
     const body_idx: u64 = body
 
-    const body_scope = child_id.isNotNull &&
+    const body_scope = child_id.is_not_null &&
         child_id == body &&
         eval.expressions.kinds[body_idx] == ExpressionKind.Scope
 
     const scope_ready = next_ordinary && !has_fields && state_parameters
-    const eval_ready = !eval.inline_lists && eval.collection_loop.isNull
+    const eval_ready = !eval.inline_lists && eval.collection_loop.is_null
     const ready = scope_ready && eval_ready
     const eligible = !pending.string_append_checked && body_scope && ready
 
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         expr_id: eval.id
     })
 
-    if (analyzed.isNull) {
+    if (analyzed.is_null) {
         return {
             pending: {
                 ...pending,

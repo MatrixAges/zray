@@ -13,7 +13,7 @@ export type Output = string
 export default function (in: Input): Output {
     const prefix = `{\n  "format_version": ${lock_format},\n  "packages": `
 
-    if (in.packages.isEmpty) {
+    if (in.packages.is_empty) {
         return `${prefix}[]\n}`
     }
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.packages.length,
         next: state => {
-            if (state.index.isNotZero) {
+            if (state.index.is_not_zero) {
                 state.parts = state.parts.push(",\n").value
             }
 

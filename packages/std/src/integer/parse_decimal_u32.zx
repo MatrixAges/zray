@@ -5,7 +5,7 @@ export type Output = u32?
 export default function parseDecimalU32(in: Input): Output {
     const raw = in.bytes
 
-    if (raw.isEmpty) {
+    if (raw.is_empty) {
         return null
     }
 
@@ -37,7 +37,7 @@ export default function parseDecimalU32(in: Input): Output {
                 } else {
                     const digit: u64 = ch - '0'
 
-                    if (s.acc.isNotZero) {
+                    if (s.acc.is_not_zero) {
                         const next = s.acc * 10 + digit
 
                         if (next > 4294967295) {
@@ -46,7 +46,7 @@ export default function parseDecimalU32(in: Input): Output {
                             s.acc = next
                         }
                     } else if (neg) {
-                        if (digit.isNotZero) {
+                        if (digit.is_not_zero) {
                             s.valid = false
                         }
                     } else {
@@ -64,5 +64,5 @@ export default function parseDecimalU32(in: Input): Output {
         return null
     }
 
-    return res.acc.tryU32.orZero
+    return res.acc.try_u32.or_zero
 }

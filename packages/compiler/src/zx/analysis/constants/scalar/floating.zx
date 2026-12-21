@@ -11,8 +11,8 @@ export type Output = f64
 
 export default function (in: Input): Output {
     if (in.single) {
-        const left = in.left.toF32
-        const right = in.right.toF32
+        const left = in.left.to_f32
+        const right = in.right.to_f32
 
         const value = match in.operator {
             BinaryOperator.Add => left + right,
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             _ => left % right
         }
 
-        return value.toF64
+        return value.to_f64
     }
 
     return match in.operator {

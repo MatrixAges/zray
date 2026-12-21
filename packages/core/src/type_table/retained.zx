@@ -81,13 +81,13 @@ export default function (in: Input): Output {
                     code == kind_tagged_union
 
                 const object_label = code == kind_object &&
-                    !label.isEmpty &&
+                    !label.is_empty &&
                     validAlignLabel({
                         label: label.bytes,
                         field_count: length
                     })
 
-                state.valid = nominal || label.isEmpty || object_label
+                state.valid = nominal || label.is_empty || object_label
 
                 state.valid = state.valid && match code {
                     kind_object =>
@@ -101,11 +101,11 @@ export default function (in: Input): Output {
                     kind_error_set =>
                         first == state.names && end <= in.table.names.length,
                     kind_scalar =>
-                        first <= scalar_string && length.isZero,
-                    kind_native_reference => first <= 1 && length.isZero,
-                    kind_optional => length.isZero,
-                    kind_list => length.isZero,
-                    kind_set => length.isZero,
+                        first <= scalar_string && length.is_zero,
+                    kind_native_reference => first <= 1 && length.is_zero,
+                    kind_optional => length.is_zero,
+                    kind_list => length.is_zero,
+                    kind_set => length.is_zero,
                     kind_vector =>
                         first >= scalar_bool && first <= scalar_f64 &&
                         match length {
@@ -119,15 +119,15 @@ export default function (in: Input): Output {
                         },
                     kind_atomic =>
                         first >= scalar_bool && first <= scalar_i64 &&
-                        length.isZero,
+                        length.is_zero,
                     kind_aligned_slice => match {
                         first >= in.count => false,
                         first == scalar_void => false,
                         length < 1 => false,
                         length > 536870912 => false,
-                        _ => integers.andBits(length, length - 1).isZero
+                        _ => integers.andBits(length, length - 1).is_zero
                     },
-                    kind_page_region => first.isZero && length.isZero,
+                    kind_page_region => first.is_zero && length.is_zero,
                     kind_fixed_array =>
                         first < in.count && length >= 1 && length <= 1048576,
                     kind_task => true,

@@ -32,13 +32,13 @@ export default function (in: Input): Output {
         next: state => {
             const found = bytes.indexOfText(text, state.search, prefix)
 
-            if (found.isNull) {
+            if (found.is_null) {
                 state.done = true
             } else {
                 const start = found + prefix_length
                 const end = bytes.indexOfScalar(text, start, separator)
 
-                if (end.isNull) {
+                if (end.is_null) {
                     state.done = true
                 } else {
                     if (hexName({
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         })
     })
 
-    if (normalized.written.isZero) {
+    if (normalized.written.is_zero) {
         return null
     }
 

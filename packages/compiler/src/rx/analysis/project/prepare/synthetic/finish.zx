@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const empty_u8: u8[] = []
 
-    if (plan.issue.isNotNull) {
+    if (plan.issue.is_not_null) {
         const issue = plan.issue
 
         return {
@@ -38,15 +38,15 @@ export default function (in: Input): Output {
 
     if (opened.kind == SyntheticKind.Dispatch) {
         const target = plan.target
-        const has_payload = plan.payload.isNotNull
+        const has_payload = plan.payload.is_not_null
 
         const name_attr = match {
-            opened.tx.isNotNull => opened.tx,
+            opened.tx.is_not_null => opened.tx,
             _ => opened.action
         }
 
         const setter: SyntheticSetter? = match {
-            target.isNotNull && target.slot.isNotNull => {
+            target.is_not_null && target.slot.is_not_null => {
                 slot: target.slot,
                 identity: target.identity,
                 state_type: target.state_type
@@ -55,9 +55,9 @@ export default function (in: Input): Output {
         }
 
         const arg: SyntheticArg? = match {
-            has_payload && opened.payload.isNotNull => {
+            has_payload && opened.payload.is_not_null => {
                 value: match {
-                    quoted.isNotNull => quoted,
+                    quoted.is_not_null => quoted,
                     _ => opened.payload.value
                 },
                 quote: true,
@@ -72,38 +72,38 @@ export default function (in: Input): Output {
         return {
             fn_name: `__dispatch_${call_index}`,
             name_loc: match {
-                name_attr.isNotNull => name_attr.value_loc,
+                name_attr.is_not_null => name_attr.value_loc,
                 _ => opened.node_loc
             },
             arg,
             in_type: match {
-                plan.payload.isNotNull => plan.payload,
+                plan.payload.is_not_null => plan.payload,
                 _ => void_id
             },
             out_type: void_id,
             setter,
             slice_identity: match {
-                target.isNotNull => target.identity,
+                target.is_not_null => target.identity,
                 _ => ""
             },
             slice_type: match {
-                target.isNotNull => target.state_type,
+                target.is_not_null => target.state_type,
                 _ => void_id
             },
             tx_begin: match {
-                target.isNotNull => target.begin,
+                target.is_not_null => target.begin,
                 _ => null
             },
             reducer_def: match {
-                target.isNotNull => target.definition,
+                target.is_not_null => target.definition,
                 _ => null
             },
             reducer_slice: match {
-                target.isNotNull => target.slice,
+                target.is_not_null => target.slice,
                 _ => null
             },
             reducer_idx: match {
-                target.isNotNull => target.reducer,
+                target.is_not_null => target.reducer,
                 _ => null
             }
         }
@@ -112,12 +112,12 @@ export default function (in: Input): Output {
     if (opened.kind == SyntheticKind.Emit) {
         const val = opened.value
         const ev = opened.event
-        const has_payload = plan.payload.isNotNull
+        const has_payload = plan.payload.is_not_null
 
         const arg: SyntheticArg? = match {
-            val.isNotNull => {
+            val.is_not_null => {
                 value: match {
-                    quoted.isNotNull => quoted,
+                    quoted.is_not_null => quoted,
                     _ => val.value
                 },
                 quote: true,
@@ -132,31 +132,31 @@ export default function (in: Input): Output {
         return {
             fn_name: `__emit_${call_index}`,
             name_loc: match {
-                ev.isNotNull => ev.value_loc,
+                ev.is_not_null => ev.value_loc,
                 _ => opened.node_loc
             },
             arg,
             in_type: match {
-                plan.payload.isNotNull => plan.payload,
+                plan.payload.is_not_null => plan.payload,
                 _ => void_id
             },
             out_type: void_id,
             slice_identity: "",
             slice_type: void_id,
             emit_event: match {
-                ev.isNotNull => ev.value,
+                ev.is_not_null => ev.value,
                 _ => null
             }
         }
     }
 
-    if (plan.context.isNotNull) {
+    if (plan.context.is_not_null) {
         const ctx = opened.context
         const val = opened.value
-        const has_payload = plan.payload.isNotNull
+        const has_payload = plan.payload.is_not_null
 
         const arg: SyntheticArg? = match {
-            val.isNotNull => {
+            val.is_not_null => {
                 value: val.value,
                 quote: false,
                 raw_attr: val.raw_attr,
@@ -170,16 +170,16 @@ export default function (in: Input): Output {
         return {
             fn_name: `__provider_${call_index}`,
             name_loc: match {
-                ctx.isNotNull => ctx.value_loc,
+                ctx.is_not_null => ctx.value_loc,
                 _ => opened.node_loc
             },
             arg,
             in_type: match {
-                plan.payload.isNotNull => plan.payload,
+                plan.payload.is_not_null => plan.payload,
                 _ => void_id
             },
             out_type: match {
-                plan.payload.isNotNull => plan.payload,
+                plan.payload.is_not_null => plan.payload,
                 _ => void_id
             },
             slice_identity: "",
@@ -192,14 +192,14 @@ export default function (in: Input): Output {
     const cap = opened.capability
 
     const name_attr = match {
-        cap.isNotNull => cap,
+        cap.is_not_null => cap,
         _ => opened.state
     }
 
     return {
         fn_name: `__provider_${call_index}`,
         name_loc: match {
-            name_attr.isNotNull => name_attr.value_loc,
+            name_attr.is_not_null => name_attr.value_loc,
             _ => opened.node_loc
         },
         in_type: void_id,
@@ -207,7 +207,7 @@ export default function (in: Input): Output {
         slice_identity: "",
         slice_type: void_id,
         provider_capability: match {
-            cap.isNotNull => cap.value,
+            cap.is_not_null => cap.value,
             _ => null
         },
         provider_type: void_id,
@@ -217,7 +217,7 @@ export default function (in: Input): Output {
 }
 
 function issueLocation(opened: OpenedSynthetic, attr_name: string): u8[] {
-    if (attr_name.isEmpty) {
+    if (attr_name.is_empty) {
         return opened.node_loc
     }
 
@@ -235,7 +235,7 @@ function issueLocation(opened: OpenedSynthetic, attr_name: string): u8[] {
     }
 
     return match {
-        found.isNotNull => found.value_loc,
+        found.is_not_null => found.value_loc,
         _ => opened.node_loc
     }
 }

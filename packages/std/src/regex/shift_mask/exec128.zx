@@ -16,7 +16,7 @@ export type Output = {
 }
 
 export default function exec128(in: Input): Output {
-    if (in.mode.isZero) {
+    if (in.mode.is_zero) {
         return runIsMatch(in)
     }
 
@@ -41,7 +41,7 @@ function stepByte128(args: {
     const s_hi = hi & limex.shift_hi
     const base_lo = (s_lo << 1) | (lo & limex.self_lo) | limex.init_lo
     const base_hi = ((s_hi << 1) | (s_lo >> 63)) | (hi & limex.self_hi) | limex.init_hi
-    const hit_extra = ((lo & limex.extra_src_lo) | (hi & limex.extra_src_hi)).isNotZero
+    const hit_extra = ((lo & limex.extra_src_lo) | (hi & limex.extra_src_hi)).is_not_zero
 
     if (limex.is_pure_shift || !hit_extra) {
         return {
@@ -58,8 +58,8 @@ function stepByte128(args: {
             const bit = limex.extra_src_bit[s.k]
 
             const active = match {
-                (bit >> 6).isZero => (lo & (one << bit)).isNotZero,
-                _ => (hi & (one << (bit - 64))).isNotZero
+                (bit >> 6).is_zero => (lo & (one << bit)).is_not_zero,
+                _ => (hi & (one << (bit - 64))).is_not_zero
             }
 
             if (active) {
@@ -123,7 +123,7 @@ function runIsMatch(args: Input): Output {
                 (
                     (s.lo & args.limex.accept_lo) |
                         (s.hi & args.limex.accept_hi)
-                ).isNotZero
+                ).is_not_zero
             ) {
                 s.matched = true
             }
@@ -157,7 +157,7 @@ function runAnchoredEnd(args: Input): Output {
     const init_hi = args.limex.init_hi
 
     const init_hit =
-        ((init_lo & args.limex.accept_lo) | (init_hi & args.limex.accept_hi)).isNotZero
+        ((init_lo & args.limex.accept_lo) | (init_hi & args.limex.accept_hi)).is_not_zero
 
     const init_end: u64? = init_hit ? args.start : null
 
@@ -167,7 +167,7 @@ function runAnchoredEnd(args: Input): Output {
         hi: init_hi,
         last_accept: init_end
     }, {
-        while: s => s.i < args.text.length && (s.lo | s.hi).isNotZero,
+        while: s => s.i < args.text.length && (s.lo | s.hi).is_not_zero,
         next: s => {
             const nxt = stepByte128({
                 limex: args.limex,
@@ -183,7 +183,7 @@ function runAnchoredEnd(args: Input): Output {
                 (
                     (s.lo & args.limex.accept_lo) |
                         (s.hi & args.limex.accept_hi)
-                ).isNotZero
+                ).is_not_zero
             ) {
                 s.last_accept = s.i + 1
             }
@@ -193,7 +193,7 @@ function runAnchoredEnd(args: Input): Output {
     })
 
     return {
-        matched: res.last_accept.isNotNull,
+        matched: res.last_accept.is_not_null,
         end: res.last_accept,
         steps: res.i - args.start,
         step: no_step
@@ -230,7 +230,7 @@ function runScan(args: Input): Output {
             const hits_hi = s.hi & args.limex.accept_hi
             const end = base_offset + s.i + 1
 
-            if (hits_lo.isNotZero) {
+            if (hits_lo.is_not_zero) {
                 s.matches = drainHits({
                     accept_patterns: args.limex.accept_patterns,
                     hits: hits_lo,
@@ -240,7 +240,7 @@ function runScan(args: Input): Output {
                 })
             }
 
-            if (hits_hi.isNotZero) {
+            if (hits_hi.is_not_zero) {
                 s.matches = drainHits({
                     accept_patterns: args.limex.accept_patterns,
                     hits: hits_hi,
@@ -266,7 +266,7 @@ function runScan(args: Input): Output {
     }
 
     return {
-        matched: scan.matches.isNotEmpty,
+        matched: scan.matches.is_not_empty,
         end: null,
         steps: args.text.length,
         step: { state: next_state, matches: scan.matches }
@@ -296,9 +296,9 @@ function drainHits(args: {
     matches: SetMatch[]
 }): SetMatch[] {
     return loop({ h: args.hits, out: args.matches }, {
-        while: s => s.h.isNotZero,
+        while: s => s.h.is_not_zero,
         next: s => {
-            const bit = args.base_bit + s.h.trailingZeros
+            const bit = args.base_bit + s.h.trailing_zeros
 
             s.out = s.out.push(
                 {

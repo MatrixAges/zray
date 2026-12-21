@@ -7,13 +7,13 @@ import type { TargetRoute as Input } from "./model"
 export type Output = ProjectImportRoute
 
 export default function (in: Input): Output {
-    if (in.internal.isNotNull) {
+    if (in.internal.is_not_null) {
         return ProjectImportRoute.Native
     }
 
     const choice = in.interface
 
-    if (choice.isNotNull) {
+    if (choice.is_not_null) {
         return match choice.route {
             Interface.Native => ProjectImportRoute.Native,
             Interface.Legacy => ProjectImportRoute.Legacy,

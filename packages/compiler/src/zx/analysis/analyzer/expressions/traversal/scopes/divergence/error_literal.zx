@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         span: node.span
     })
 
-    if (error_type.state.diagnostic.message.isNotEmpty) {
+    if (error_type.state.diagnostic.message.is_not_empty) {
         return {
             state: error_type.state,
             value: 0
@@ -96,14 +96,14 @@ function validMember(name: string): bool {
 
     return loop({
         index: 0,
-        valid: bytes.isNotEmpty
+        valid: bytes.is_not_empty
     }, {
         while: s => s.valid && s.index < bytes.length,
         next: s => {
             const byte = bytes[s.index]
             const lower = byte >= 'a' && byte <= 'z'
             const upper = byte >= 'A' && byte <= 'Z'
-            const digit = s.index.isNotZero && isDigit(byte)
+            const digit = s.index.is_not_zero && isDigit(byte)
 
             s.valid = (
                 - lower

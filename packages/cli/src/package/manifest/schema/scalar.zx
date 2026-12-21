@@ -12,12 +12,12 @@ export type Output = string?
 export default function (in: Input): Output {
     const text = in.text
 
-    if (text.isNull) {
+    if (text.is_null) {
         return invalid_scalar
     }
 
-    const valid = text.isNotEmpty &&
-        bytes.indexOfScalar(text.bytes, 0, ascii_null).isNull
+    const valid = text.is_not_empty &&
+        bytes.indexOfScalar(text.bytes, 0, ascii_null).is_null
 
     return valid ? null : invalid_text
 }

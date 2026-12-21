@@ -13,8 +13,8 @@ export type Output = f64
 export default function tapeFloat64(in: Input): Output {
     switch (tapeKind(in)) {
         case TapeKind.Double: return floats.fromBits(in.doc.tape[in.idx + 1])
-        case TapeKind.Int64: return tapeInt64(in).toF64
-        case TapeKind.Uint64: return in.doc.tape[in.idx + 1].toF64
+        case TapeKind.Int64: return tapeInt64(in).to_f64
+        case TapeKind.Uint64: return in.doc.tape[in.idx + 1].to_f64
         default: throw error.IncorrectType
     }
 }

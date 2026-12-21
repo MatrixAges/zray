@@ -19,7 +19,7 @@ export type Input = {
 export type Output = Facts
 
 export default function (in: Input): Output {
-    if (in.count == 1 && in.err.isNotNull) {
+    if (in.count == 1 && in.err.is_not_null) {
         const symbol = in.err
 
         if (in.expressions.types[in.value] == scalar_bool) {
@@ -55,8 +55,8 @@ export default function (in: Input): Output {
     const condition = (
         - kind == ExpressionKind.Capture
         - and in.count == 2
-        - and err.isNotNull
-        - and result.isNotNull
+        - and err.is_not_null
+        - and result.is_not_null
     )
 
     if (condition) {

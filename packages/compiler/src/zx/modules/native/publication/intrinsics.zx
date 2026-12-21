@@ -15,7 +15,7 @@ export type Output = Binding[]
 export default function (in: Input): Output {
     const { specifier, intrinsics } = in
 
-    if (intrinsics.isEmpty) {
+    if (intrinsics.is_empty) {
         return in.existing
     }
 
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 name
             })
 
-            if (op.isNotNull) {
+            if (op.is_not_null) {
                 state.members = state.members.push({
                     name: strings.copy(name),
                     id: null,

@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         expected: in.expected
     })
 
-    if (int_detail.isNotNull) {
+    if (int_detail.is_not_null) {
         return int_detail
     }
 
@@ -102,11 +102,11 @@ function hasDistinctOrigins(req: {
     const exp = findOrigin(req.origins, req.expected)
     const act = findOrigin(req.origins, req.actual)
 
-    if (exp.isNull) {
+    if (exp.is_null) {
         return false
     }
 
-    if (act.isNull) {
+    if (act.is_null) {
         return false
     }
 
@@ -143,9 +143,9 @@ function findOrigin(origins: Origins, id: u32): Origin? {
         idx: 0,
         found: none
     }, {
-        while: st => st.found.isNull && st.pass < 2,
+        while: st => st.found.is_null && st.pass < 2,
         next: st => {
-            const table = st.pass.isZero ? origins.delta : origins.base
+            const table = st.pass.is_zero ? origins.delta : origins.base
 
             if (st.idx < table.ids.length) {
                 if (table.ids[st.idx] == id) {

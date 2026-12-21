@@ -28,8 +28,8 @@ export default function (in: Input): Output {
     const {layout, signatures, index} = in
 
     const span = signatures[index].span
-    const input_type = layout.init_cursor.orZero
-    const output_type = layout.out_tuple.orZero
+    const input_type = layout.init_cursor.or_zero
+    const output_type = layout.out_tuple.or_zero
 
     const metadata = {
         type_id: output_type,
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
 
     const {table: run_table, id: run_id} = unionValue({
         table: after_init.local.expressions,
-        metadata: {...metadata, type_id: layout.run_cursor.orZero},
+        metadata: {...metadata, type_id: layout.run_cursor.or_zero},
         variant: 0,
         payload
     })
@@ -88,7 +88,7 @@ function initPayload(state: Prepared, layout: Layout, span: Span): {
     capture?: u32,
     payload?: u32
 } {
-    if (layout.slots[0].isEmpty) {
+    if (layout.slots[0].is_empty) {
         return {state, capture: null, payload: null}
     }
 

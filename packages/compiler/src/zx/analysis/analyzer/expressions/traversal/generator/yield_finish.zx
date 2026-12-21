@@ -44,7 +44,7 @@ export default function (in: Input): Output {
     const s_frame = in.scopes.frames[s_pos]
     const gen_sym = s_frame.gen_symbol
 
-    if (gen_sym.isNull) {
+    if (gen_sym.is_null) {
         return in
     }
 
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         span: ywork.span
     })
 
-    if (term.state.diagnostic.message.isNotEmpty) {
+    if (term.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state: term.state,
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
         acc_expr: term.value,
         rem: ywork.wrappers.length
     }, {
-        while: cur => cur.rem.isPositive,
+        while: cur => cur.rem.is_positive,
         next: cur => {
             const idx = cur.rem - 1
 

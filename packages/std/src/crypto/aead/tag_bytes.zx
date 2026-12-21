@@ -18,7 +18,7 @@ export default function tagBytes(in: Input): Output {
         next: s => {
             const word = selectWord(in.block, s.j >> 2)
             const shift: u32 = byteShift(s.j & 3, in.little_endian)
-            const byte: u8 = ((word >> (shift & 31)) & 255).tryU8.orZero
+            const byte: u8 = ((word >> (shift & 31)) & 255).try_u8.or_zero
 
             s.out = s.out.appendAssumeCapacity(byte)
             s.j += 1
@@ -38,8 +38,8 @@ function selectWord(b: Block128, idx: u64): u32 {
 
 function byteShift(pos: u64, little_endian: bool): u32 {
     if (little_endian) {
-        return (pos * 8).tryU32.orZero
+        return (pos * 8).try_u32.or_zero
     }
 
-    return ((3 - pos) * 8).tryU32.orZero
+    return ((3 - pos) * 8).try_u32.or_zero
 }

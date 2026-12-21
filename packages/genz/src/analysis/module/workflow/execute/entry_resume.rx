@@ -14,11 +14,11 @@
                 ]}
             />
 
-            <If on={$ctx.entry_sections.next.isNotNull}>
+            <If on={$ctx.entry_sections.next.is_not_null}>
                 <Return value={$ctx.entry_sections} />
             </If>
 
-            <If on={$in.source.public_exports.isNotNull}>
+            <If on={$in.source.public_exports.is_not_null}>
                 <Call
                     module="@/analysis/public_exports/build"
                     in={{
@@ -48,7 +48,7 @@
         </Case>
 
         <Case value={Program.Stage.Auxiliary}>
-            <If on={$in.source.public_exports.isNotNull}>
+            <If on={$in.source.public_exports.is_not_null}>
                 <Call
                     module="@/analysis/public_exports/build"
                     in={{
@@ -70,7 +70,7 @@
                 />
             </If>
 
-            <If on={$in.source.c_exports.isNotNull}>
+            <If on={$in.source.c_exports.is_not_null}>
                 <Call
                     module="c_exports/emit"
                     in={{

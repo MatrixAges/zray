@@ -77,8 +77,8 @@ function runDiffArray(runs: Run[], arr: u16[]): Container? {
 
                     if (v32 > w.cur_start) {
                         w.out = w.out.appendAssumeCapacity({
-                            start: w.cur_start.tryU16.orZero,
-                            length: (v32 - w.cur_start - 1).tryU16.orZero
+                            start: w.cur_start.try_u16.or_zero,
+                            length: (v32 - w.cur_start - 1).try_u16.or_zero
                         })
                     }
 
@@ -91,8 +91,8 @@ function runDiffArray(runs: Run[], arr: u16[]): Container? {
 
             if (inner.cur_start <= e32) {
                 s.out = inner.out.appendAssumeCapacity({
-                    start: inner.cur_start.tryU16.orZero,
-                    length: (e32 - inner.cur_start).tryU16.orZero
+                    start: inner.cur_start.try_u16.or_zero,
+                    length: (e32 - inner.cur_start).try_u16.or_zero
                 })
             } else {
                 s.out = inner.out
@@ -103,7 +103,7 @@ function runDiffArray(runs: Run[], arr: u16[]): Container? {
         return: s => s.out
     })
 
-    if (out.isEmpty) {
+    if (out.is_empty) {
         return null
     }
 

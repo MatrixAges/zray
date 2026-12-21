@@ -21,21 +21,21 @@ export default function (in: Input): Output {
         src: "",
         manifest: ""
     }, {
-        while: s => s.cursor.isNotEmpty && s.manifest.isEmpty,
+        while: s => s.cursor.is_not_empty && s.manifest.is_empty,
         next: s => {
             if (regular(`${s.cursor}/pkg.yaml`)) {
                 s.manifest = s.cursor
             }
 
-            if (s.src.isEmpty && basename(s.cursor) == "src") {
+            if (s.src.is_empty && basename(s.cursor) == "src") {
                 s.src = s.cursor
             }
 
-            s.cursor = parent(s.cursor).orEmpty
+            s.cursor = parent(s.cursor).or_empty
         }
     })
 
-    if (scan.manifest.isNotEmpty) {
+    if (scan.manifest.is_not_empty) {
         const root = scan.manifest
 
         const src = match root {
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (scan.src.isEmpty || scan.src == directory) {
+    if (scan.src.is_empty || scan.src == directory) {
         return {
             primary: directory
         }

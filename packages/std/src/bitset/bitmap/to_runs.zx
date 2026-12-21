@@ -14,7 +14,7 @@ export default function toRuns(in: Input): Output {
 
     const num_runs = countRuns(in)
 
-    if (num_runs.isZero) {
+    if (num_runs.is_zero) {
         return []
     }
 
@@ -33,13 +33,13 @@ export default function toRuns(in: Input): Output {
             const word_val = in[s.wi]
             const w_base: u64 = s.wi << 6
 
-            if (word_val.isZero) {
+            if (word_val.is_zero) {
                 if (s.in_run) {
                     const len = w_base - 1 - s.run_start
 
                     s.out = s.out.appendAssumeCapacity({
-                        start: s.run_start.tryU16.orZero,
-                        length: len.tryU16.orZero
+                        start: s.run_start.try_u16.or_zero,
+                        length: len.try_u16.or_zero
                     })
                     s.in_run = false
                 }
@@ -70,8 +70,8 @@ export default function toRuns(in: Input): Output {
         const len = max_u16 - scanned.run_start
 
         return scanned.out.appendAssumeCapacity({
-            start: scanned.run_start.tryU16.orZero,
-            length: len.tryU16.orZero
+            start: scanned.run_start.try_u16.or_zero,
+            length: len.try_u16.or_zero
         })
     }
 
@@ -100,12 +100,12 @@ function scanMixedWord(arg: {
         in_run: start_step.in_run,
         run_start: start_step.run_start
     }, {
-        while: s => s.w.isNotZero,
+        while: s => s.w.is_not_zero,
         next: s => {
-            const zeros: u64 = s.w.trailingZeros
+            const zeros: u64 = s.w.trailing_zeros
             const shifted = s.w >> zeros
             const bit = s.bit + zeros
-            const ones: u64 = (~shifted).trailingZeros
+            const ones: u64 = (~shifted).trailing_zeros
 
             if (bit + ones == 64) {
                 s.in_run = true
@@ -113,8 +113,8 @@ function scanMixedWord(arg: {
                 s.w = 0
             } else {
                 s.out = s.out.appendAssumeCapacity({
-                    start: (arg.w_base + bit).tryU16.orZero,
-                    length: (ones - 1).tryU16.orZero
+                    start: (arg.w_base + bit).try_u16.or_zero,
+                    length: (ones - 1).try_u16.or_zero
                 })
                 s.w = shifted >> ones
                 s.bit = bit + ones
@@ -151,17 +151,17 @@ function consumeCarryRun(arg: {
         }
     }
 
-    const ones: u64 = (~arg.w).trailingZeros
+    const ones: u64 = (~arg.w).trailing_zeros
 
-    if (ones.isZero) {
+    if (ones.is_zero) {
         const len = arg.w_base - 1 - arg.run_start
 
         return {
             w: arg.w,
             bit: 0,
             out: arg.out.appendAssumeCapacity({
-                start: arg.run_start.tryU16.orZero,
-                length: len.tryU16.orZero
+                start: arg.run_start.try_u16.or_zero,
+                length: len.try_u16.or_zero
             }),
             in_run: false,
             run_start: arg.run_start
@@ -175,8 +175,8 @@ function consumeCarryRun(arg: {
         w: arg.w >> ones,
         bit: ones,
         out: arg.out.appendAssumeCapacity({
-            start: arg.run_start.tryU16.orZero,
-            length: len.tryU16.orZero
+            start: arg.run_start.try_u16.or_zero,
+            length: len.try_u16.or_zero
         }),
         in_run: false,
         run_start: arg.run_start

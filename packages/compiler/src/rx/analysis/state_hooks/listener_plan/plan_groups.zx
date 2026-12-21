@@ -24,7 +24,7 @@ export default function (in: Input): Output {
             const payload = in.payload_types[st.row]
             const found = st.index.get(key)
 
-            if (found.isNull) {
+            if (found.is_null) {
                 const id = st.groups.length
 
                 st.index = st.index.set(key, id).value
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                 const previous = group.payload_type
 
                 const conflict = match {
-                    previous.isNotNull && payload.isNotNull => previous != payload,
+                    previous.is_not_null && payload.is_not_null => previous != payload,
                     _ => false
                 }
 
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     st.groups[id] = {
                         key,
                         event_name: group.event_name,
-                        payload_type: previous.isNull ? payload : previous,
+                        payload_type: previous.is_null ? payload : previous,
                         member_count: group.member_count + 1
                     }
                 }

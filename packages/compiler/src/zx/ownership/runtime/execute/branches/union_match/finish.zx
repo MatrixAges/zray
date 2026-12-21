@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const fallback = decodeOptional(expressions.extra[first + 1])
 
     const memory = match {
-        count.isZero => current.memory,
+        count.is_zero => current.memory,
         _ => apply({
             types: current.program.types,
             layout: current.layout.tree,
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             stack: current.snapshots,
             frame: frame.index + 1,
             action: match {
-                fallback.isNull => Action.RestoreStates,
+                fallback.is_null => Action.RestoreStates,
                 _ => Action.MergeStates
             }
         })
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     })
 
     const combined = match {
-        fallback.isNull => {
+        fallback.is_null => {
             forest: memory.forest,
             fact: current.values[current.values.length - 1]
         },

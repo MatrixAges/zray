@@ -23,28 +23,13 @@ export default function findAnyBitset(in: Input): Output {
     const zero: Vec<u8, 16> = Vec.splat(0)
 
     const bit_pos_lut: Vec<u8, 16> = [
-        1,
-        2,
-        4,
-        8,
-        16,
-        32,
-        64,
-        128,
-        1,
-        2,
-        4,
-        8,
-        16,
-        32,
-        64,
-        128
+        1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128
     ]
 
     const zero_mask: u16 = 0
 
     const scan = loop({ pos: s, mask: zero_mask }, {
-        while: st => haystack.length - st.pos >= 16 && st.mask.isZero,
+        while: st => haystack.length - st.pos >= 16 && st.mask.is_zero,
         next: st => {
             const v = simd.loadVec16(haystack, st.pos)
             const row = v >> 3
@@ -59,14 +44,14 @@ export default function findAnyBitset(in: Input): Output {
         }
     })
 
-    if (scan.mask.isNotZero) {
-        return scan.pos - 16 + scan.mask.trailingZeros
+    if (scan.mask.is_not_zero) {
+        return scan.pos - 16 + scan.mask.trailing_zeros
     }
 
     const found: u64? = null
 
     return loop({ pos: scan.pos, found }, {
-        while: st => st.pos < haystack.length && st.found.isNull,
+        while: st => st.pos < haystack.length && st.found.is_null,
         next: st => {
             if (contains({ set: in.set, byte: haystack[st.pos] })) {
                 st.found = st.pos

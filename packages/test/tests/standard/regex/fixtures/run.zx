@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         const compiled = regex.compile({ pattern: in.pattern, flags })
         const m = regex.find({ regex: compiled, text: in.text })
 
-        if (m.isNull) {
+        if (m.is_null) {
             return emptyOutput(false)
         }
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             start: in.start
         })
 
-        if (m.isNull) {
+        if (m.is_null) {
             return emptyOutput(false)
         }
 
@@ -112,8 +112,8 @@ export default function (in: Input): Output {
         })
 
         return {
-            ...emptyOutput(matches.isNotEmpty),
-            found: matches.isNotEmpty,
+            ...emptyOutput(matches.is_not_empty),
+            found: matches.is_not_empty,
             count: matches.length,
             match_starts: collected.starts,
             match_ends: collected.ends
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
         const compiled = regex.compile({ pattern: in.pattern, flags })
         const count = regex.countMatches({ regex: compiled, text: in.text })
 
-        return { ...emptyOutput(count.isPositive), count }
+        return { ...emptyOutput(count.is_positive), count }
     }
 
     if (in.op == "engineKind") {
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            ...emptyOutput(matches.isNotEmpty),
+            ...emptyOutput(matches.is_not_empty),
             count: matches.length,
             set_pat_ids: collected.pat_ids,
             set_ends: collected.ends
@@ -164,8 +164,8 @@ export default function (in: Input): Output {
         const compiled = regex.compileSet({ patterns: in.patterns, flags })
 
         const code: u8 = match {
-            in.patterns.isEmpty => 6,
-            compiled.teddy.isNotNull => 5,
+            in.patterns.is_empty => 6,
+            compiled.teddy.is_not_null => 5,
             _ => engineToU8(compiled.kind)
         }
 
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
 
     if (in.op == "streamScan") {
         const compiled = regex.compileSet({ patterns: in.patterns, flags })
-        const step_size: u64 = in.chunk_size.isPositive ? in.chunk_size : 4096
+        const step_size: u64 = in.chunk_size.is_positive ? in.chunk_size : 4096
         const init_ids: u32[] = []
         const init_ends: u64[] = []
         const init_state = regex.initStream(compiled)
@@ -222,7 +222,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            ...emptyOutput(final_out.pat_ids.isNotEmpty),
+            ...emptyOutput(final_out.pat_ids.is_not_empty),
             count: final_out.pat_ids.length,
             set_pat_ids: final_out.pat_ids,
             set_ends: final_out.ends

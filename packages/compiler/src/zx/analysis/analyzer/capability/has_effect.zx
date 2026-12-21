@@ -34,7 +34,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const body_stores = in.body_stores
 
-    if (body_stores.isNotNull && body_stores.paths.isNotEmpty) {
+    if (body_stores.is_not_null && body_stores.paths.is_not_empty) {
         return true
     }
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const self_fn = in.self_fn
 
     const seed_ok =
-        initial_fn.isNotNull && (self_fn.isNull || initial_fn != self_fn)
+        initial_fn.is_not_null && (self_fn.is_null || initial_fn != self_fn)
 
     const init_work: u64[] = match {
         seed_ok => [initial_fn],
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     const body = in.body
 
     const after_body = match {
-        body.isNotNull => scanExprs(body, in.tables, {
+        body.is_not_null => scanExprs(body, in.tables, {
             hit: false,
             worklist: init_work,
             seen: init_seen,
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (after_body.hit || after_body.worklist.isEmpty) {
+    if (after_body.hit || after_body.worklist.is_empty) {
         return after_body.hit
     }
 
@@ -83,19 +83,19 @@ export default function (in: Input): Output {
         worklist: after_body.worklist,
         seen: after_body.seen
     }, {
-        while: st => !st.hit && st.worklist.isNotEmpty,
+        while: st => !st.hit && st.worklist.is_not_empty,
         next: st => {
             const [rest, fn_opt] = st.worklist.pop()
 
             st.worklist = rest
 
-            if (fn_opt.isNotNull) {
+            if (fn_opt.is_not_null) {
                 const fn_id: u64 = fn_opt
                 const none_ext: u32? = null
                 const ext =
                     fn_id < base_len ? in.functions.externals[fn_id] : none_ext
 
-                if (ext.isNotNull) {
+                if (ext.is_not_null) {
                     const ext_idx: u64 = ext
                     const ext_info = in.functions.external
                     const exp = ext_info.exports[ext_idx]
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
                         - or ext_info.process[ext_idx]
                     )
                     const cap_exp =
-                        exp.isNotNull &&
+                        exp.is_not_null &&
                         strings.startsWith(exp, capability_method_prefix)
 
                     if (io_or_proc || cap_exp) {
@@ -113,9 +113,11 @@ export default function (in: Input): Output {
                 } else if (fn_id < base_len) {
                     const cap_tagged =
                         fn_id < in.fn_files.length &&
-                        parseCapTag(in.fn_files[fn_id]).isNotNull
+                        parseCapTag(in.fn_files[fn_id]).is_not_null
 
-                    if (cap_tagged || in.functions.stores[fn_id].paths.isNotEmpty) {
+                    if (
+                        cap_tagged || in.functions.stores[fn_id].paths.is_not_empty
+                    ) {
                         st.hit = true
                     } else {
                         const scanned = scanExprs(
@@ -133,15 +135,15 @@ export default function (in: Input): Output {
                         st.worklist = scanned.worklist
                         st.seen = scanned.seen
                     }
-                } else if (extra.isNotNull) {
+                } else if (extra.is_not_null) {
                     const rel = fn_id - base_len
 
                     if (rel < extra.stores.length) {
                         const extra_cap =
                             rel < extra.files.length &&
-                            parseCapTag(extra.files[rel]).isNotNull
+                            parseCapTag(extra.files[rel]).is_not_null
 
-                        if (extra_cap || extra.stores[rel].paths.isNotEmpty) {
+                        if (extra_cap || extra.stores[rel].paths.is_not_empty) {
                             st.hit = true
                         } else {
                             const scanned = scanExprs(
@@ -222,7 +224,7 @@ function scanExprs(
                     next: p => {
                         const target: u64 = exprs.extra[first + p.j]
                         const is_new =
-                            (self_fn.isNull || target != self_fn) &&
+                            (self_fn.is_null || target != self_fn) &&
                             !p.seen.includes(target)
 
                         if (is_new) {

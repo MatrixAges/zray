@@ -44,7 +44,7 @@ export default function (in: Input): Output {
     const no_local: LocalStateHook? = null
     const no_u64: u64? = null
 
-    if (in.init_node.count.isZero || in.init_node.count > 2) {
+    if (in.init_node.count.is_zero || in.init_node.count > 2) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.init_node.count != 1 || in.init_node.type_argument.isNotZero) {
+    if (in.init_node.count != 1 || in.init_node.type_argument.is_not_zero) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
         stmt: in.stmt
     })
 
-    if (slots.diagnostic.isNotNull) {
+    if (slots.diagnostic.is_not_null) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
         state_imports: in.state_imports
     })
 
-    if (target.diagnostic.isNotNull) {
+    if (target.diagnostic.is_not_null) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
         used: empty_used,
         all_slices: in.all_slices,
         slice_index: target.slice_index,
-        has_read: slots.value_name.isNotNull
+        has_read: slots.value_name.is_not_null
     })
 
     return {
@@ -208,7 +208,7 @@ function parseSliceTarget(req: {
         found: false,
         diagnostic: no_diag
     }, {
-        while: st => !st.found && st.diagnostic.isNull,
+        while: st => !st.found && st.diagnostic.is_null,
         next: st => {
             const node = req.expressions.nodes[st.cur]
 
@@ -221,7 +221,7 @@ function parseSliceTarget(req: {
                     _ => req.state_imports.find(item => item.local_name == name)
                 }
 
-                if (imp.isNull) {
+                if (imp.is_null) {
                     st.diagnostic = {
                         code: "contract",
                         offset: node.span.start,

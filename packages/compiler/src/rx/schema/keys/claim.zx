@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const first = secondary ? seen.second : seen.first
 
-    if (first.isNull) {
+    if (first.is_null) {
         const recorded: Keys = match {
             secondary => ({
                 ...seen,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     if (secondary) {
         const prev = seen.secondary.get(key)
 
-        if (prev.isNotNull) {
+        if (prev.is_not_null) {
             return {
                 seen,
                 previous: prev
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
 
     const prev = seen.primary.get(key)
 
-    if (prev.isNotNull) {
+    if (prev.is_not_null) {
         return {
             seen,
             previous: prev

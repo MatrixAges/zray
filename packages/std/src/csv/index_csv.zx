@@ -32,7 +32,7 @@ export default function indexCsv(in: Input): Output {
         throw error.InputTooLarge
     }
 
-    if (source.length.isZero) {
+    if (source.length.is_zero) {
         return {
             indexes: [],
             count: 0,
@@ -93,11 +93,11 @@ export default function indexCsv(in: Input): Output {
                 )
                 const any_quote = quote_mask | s.prev_inside_quote
                 const quote_bits: u64 = match {
-                    any_quote.isZero => 0,
+                    any_quote.is_zero => 0,
                     _ => simd.prefixXor64(quote_mask) ^ s.prev_inside_quote
                 }
 
-                if (any_quote.isNotZero) {
+                if (any_quote.is_not_zero) {
                     s.has_quotes = true
                 }
 
@@ -108,7 +108,7 @@ export default function indexCsv(in: Input): Output {
                 const valid_lf = lf_mask & unquoted
                 const valid_cr = cr_mask & unquoted
 
-                if (s.pending_cr.isNotZero && (valid_lf & 1).isZero) {
+                if (s.pending_cr.is_not_zero && (valid_lf & 1).is_zero) {
                     s.indexes =
                         s.indexes.appendAssumeCapacity((s.base -% 1) | row_end_flag)
                     s.row_count += 1
@@ -121,14 +121,14 @@ export default function indexCsv(in: Input): Output {
                 const valid_row_end = valid_lf | standalone_cr
                 const struct_mask = valid_delim | valid_row_end
 
-                s.row_count += valid_row_end.onesCount
+                s.row_count += valid_row_end.ones_count
 
-                if (struct_mask.isNotZero) {
-                    if (valid_row_end.isZero) {
+                if (struct_mask.is_not_zero) {
+                    if (valid_row_end.is_zero) {
                         s.indexes = loop({ out: s.indexes, bits: struct_mask }, {
-                            while: w => w.bits.isNotZero,
+                            while: w => w.bits.is_not_zero,
                             next: w => {
-                                const bit: u32 = w.bits.trailingZeros
+                                const bit: u32 = w.bits.trailing_zeros
 
                                 w.out = w.out.appendAssumeCapacity(s.base +% bit)
                                 w.bits = w.bits & (w.bits -% 1)
@@ -137,11 +137,11 @@ export default function indexCsv(in: Input): Output {
                         })
                     } else {
                         s.indexes = loop({ out: s.indexes, bits: struct_mask }, {
-                            while: w => w.bits.isNotZero,
+                            while: w => w.bits.is_not_zero,
                             next: w => {
-                                const bit: u32 = w.bits.trailingZeros
+                                const bit: u32 = w.bits.trailing_zeros
                                 const is_row_end =
-                                    ((valid_row_end >> (bit & 63)) & 1).isNotZero
+                                    ((valid_row_end >> (bit & 63)) & 1).is_not_zero
                                 const flag: u32 = is_row_end ? row_end_flag : 0
 
                                 w.out = w.out.appendAssumeCapacity(
@@ -171,7 +171,7 @@ function finishTail(source: u8[], state: ScanState, options: Options): IndexOutp
         next: s => {
             const b = source[s.pos]
 
-            if (s.pending_cr.isNotZero) {
+            if (s.pending_cr.is_not_zero) {
                 if (b != lf_byte) {
                     s.indexes =
                         s.indexes.appendAssumeCapacity((s.base -% 1) | row_end_flag)
@@ -184,7 +184,7 @@ function finishTail(source: u8[], state: ScanState, options: Options): IndexOutp
             if (b == options.quote) {
                 s.has_quotes = true
                 s.prev_inside_quote = ~s.prev_inside_quote
-            } else if (s.prev_inside_quote.isZero) {
+            } else if (s.prev_inside_quote.is_zero) {
                 if (b == options.delimiter) {
                     s.indexes = s.indexes.appendAssumeCapacity(s.base)
                 } else if (b == lf_byte) {
@@ -200,11 +200,11 @@ function finishTail(source: u8[], state: ScanState, options: Options): IndexOutp
         }
     })
 
-    if (tail.prev_inside_quote.isNotZero) {
+    if (tail.prev_inside_quote.is_not_zero) {
         throw error.UnclosedQuote
     }
 
-    const has_pending_cr = tail.pending_cr.isNotZero
+    const has_pending_cr = tail.pending_cr.is_not_zero
 
     const final_indexes: u32[] = match {
         has_pending_cr =>
@@ -219,11 +219,11 @@ function finishTail(source: u8[], state: ScanState, options: Options): IndexOutp
 
     const count = final_indexes.length
 
-    if (count.isNotZero) {
+    if (count.is_not_zero) {
         const last = final_indexes[count - 1]
         const last_end: u64 = (last & offset_mask) + 1
 
-        if ((last & row_end_flag).isNotZero && last_end == tail.pos) {
+        if ((last & row_end_flag).is_not_zero && last_end == tail.pos) {
             return {
                 indexes: final_indexes,
                 count,

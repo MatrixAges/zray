@@ -5,7 +5,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.Resolve}>
-            <If on={$in.resolve.isNotNull}>
+            <If on={$in.resolve.is_not_null}>
                 <Call module="@/toolchain/workflow/resolve" in={$in.resolve} />
 
                 <Return value={{ resolve: $ctx.resolve }} />
@@ -13,7 +13,7 @@
         </Case>
 
         <Case value={Facade.Operation.Installed}>
-            <If on={$in.installed.isNotNull}>
+            <If on={$in.installed.is_not_null}>
                 <Call module="@/toolchain/workflow/installed" in={$in.installed} />
 
                 <Return value={{ installed: $ctx.installed }} />
@@ -21,7 +21,7 @@
         </Case>
 
         <Case value={Facade.Operation.FinishLocked}>
-            <If on={$in.finish_locked.isNotNull}>
+            <If on={$in.finish_locked.is_not_null}>
                 <Call
                     module="@/toolchain/workflow/finish_locked"
                     in={$in.finish_locked}

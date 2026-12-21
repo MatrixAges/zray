@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const sep: u8 = windows ? 92 : '/'
     const stats = measureCombined(in, windows)
 
-    if (stats.total.isZero) {
+    if (stats.total.is_zero) {
         return "."
     }
 
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         next: s => {
             const raw = in[s.index].bytes
 
-            if (raw.isNotEmpty) {
+            if (raw.is_not_empty) {
                 if (s.wrote) {
                     s.out = s.out.appendAssumeCapacity(sep)
                 }
@@ -70,8 +70,8 @@ function measureCombined(paths: string[], windows: bool): {
         next: s => {
             const raw = paths[s.index].bytes
 
-            if (raw.isNotEmpty) {
-                if (s.total.isPositive) {
+            if (raw.is_not_empty) {
+                if (s.total.is_positive) {
                     s.total += 1
                 } else {
                     s.allow_unc = windows && isUncStart(raw)

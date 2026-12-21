@@ -21,11 +21,11 @@ export default function validateOptions(in: Input): Output {
         throw error.InvalidUrl
     }
 
-    if (in.max_header_bytes.isZero || in.max_header_bytes > 16777216) {
+    if (in.max_header_bytes.is_zero || in.max_header_bytes > 16777216) {
         throw error.InvalidHeaderLimit
     }
 
-    if (!methodHasBody(in.method) && in.body.isNotNull) {
+    if (!methodHasBody(in.method) && in.body.is_not_null) {
         throw error.UnsupportedRequestBody
     }
 

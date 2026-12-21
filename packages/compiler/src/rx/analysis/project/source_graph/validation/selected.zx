@@ -3,7 +3,7 @@ export type Input = u32[]
 export type Output = u64[]?
 
 export default function (in: Input): Output {
-    if (in.isEmpty) {
+    if (in.is_empty) {
         return null
     }
 
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
 
-            if (in[row].isNotZero) {
+            if (in[row].is_not_zero) {
                 state.selected = state.selected.push(row).value
             }
 

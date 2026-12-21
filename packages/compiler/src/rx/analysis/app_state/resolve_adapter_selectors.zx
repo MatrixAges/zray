@@ -30,13 +30,13 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }, {
         while: cur =>
-            cur.pos < adapter_selectors.length && cur.diagnostic.isNull,
+            cur.pos < adapter_selectors.length && cur.diagnostic.is_null,
         next: cur => {
             const decl = adapter_selectors[cur.pos]
             const adap_name = text({ source, span: decl.adapter_name }).text
             const adapter = adapters.find(item => item.name == adap_name)
 
-            if (adapter.isNull) {
+            if (adapter.is_null) {
                 cur.diagnostic = {
                     code: "contract",
                     start: decl.adapter_name.start,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
 
                 if (slice_idx >= slices.length) {
                     const msg = match {
-                        decl.slice_ref.isNull =>
+                        decl.slice_ref.is_null =>
                             "adapter selector without a slice argument requires a single createState export",
                         _ => "unknown state slice referenced by adapter selector"
                     }
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                     const method_name = text({ source, span: decl.method_name }).text
                     const mapped = mapAdapterSelector(adapter, method_name)
 
-                    if (mapped.op.isNull) {
+                    if (mapped.op.is_null) {
                         cur.diagnostic = {
                             code: "contract",
                             start: decl.method_name.start,
@@ -100,8 +100,8 @@ function resolveSlice(
     slices: PreparedSlice[],
     slice_ref: Span?
 ): u64 {
-    if (slice_ref.isNull) {
-        return slices.isSingle ? 0 : slices.length
+    if (slice_ref.is_null) {
+        return slices.is_single ? 0 : slices.length
     }
 
     const ref_name = text({ source, span: slice_ref }).text

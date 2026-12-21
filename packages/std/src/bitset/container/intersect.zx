@@ -17,52 +17,52 @@ export type Output = Container?
 export default function containerIntersect(in: Input): Output {
     return match in.a {
         Container.Array(aa) => match {
-            aa.isEmpty => null,
+            aa.is_empty => null,
             _ => match in.b {
                 Container.Array(ba) => wrapArray(arrayIntersect({ a: aa, b: ba })),
                 Container.Bitmap(bb) => match {
-                    bb.card.isZero => null,
+                    bb.card.is_zero => null,
                     _ => arrayIntersectBitmap(aa, bb)
                 },
                 Container.Run(br) => match {
-                    br.isEmpty => null,
+                    br.is_empty => null,
                     isFullRun(in.b) => in.a,
                     _ => arrayIntersectRun(aa, br)
                 }
             }
         },
         Container.Bitmap(ab) => match {
-            ab.card.isZero => null,
+            ab.card.is_zero => null,
             _ => match in.b {
-                Container.Array(ba) => ba.isEmpty ? null : arrayIntersectBitmap(ba, ab),
+                Container.Array(ba) => ba.is_empty ? null : arrayIntersectBitmap(ba, ab),
                 Container.Bitmap(bb) => match {
-                    bb.card.isZero => null,
+                    bb.card.is_zero => null,
                     _ => normalizeContainer(Container.Bitmap(bitmapAnd({
                         a: ab.words,
                         b: bb.words
                     })))
                 },
                 Container.Run(br) => match {
-                    br.isEmpty => null,
+                    br.is_empty => null,
                     isFullRun(in.b) => in.a,
                     _ => bitmapIntersectRun({ bmp: ab, runs: br })
                 }
             }
         },
         Container.Run(ar) => match {
-            ar.isEmpty => null,
-            isFullRun(in.a) => containerCardinality(in.b).isZero ? null : in.b,
+            ar.is_empty => null,
+            isFullRun(in.a) => containerCardinality(in.b).is_zero ? null : in.b,
             _ => match in.b {
                 Container.Array(ba) => match {
-                    ba.isEmpty => null,
+                    ba.is_empty => null,
                     _ => arrayIntersectRun(ba, ar)
                 },
                 Container.Bitmap(bb) => match {
-                    bb.card.isZero => null,
+                    bb.card.is_zero => null,
                     _ => bitmapIntersectRun({ bmp: bb, runs: ar })
                 },
                 Container.Run(br) => match {
-                    br.isEmpty => null,
+                    br.is_empty => null,
                     isFullRun(in.b) => in.a,
                     _ => normalizeContainer(runIntersect({
                         a: ar,

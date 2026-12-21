@@ -26,14 +26,14 @@ export default function (in: Input): Output {
         stack: pairs,
         equal: true
     }, {
-        while: state => state.equal && state.stack.isNotEmpty,
+        while: state => state.equal && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
             const pair = popped[1]
 
             state.stack = popped[0]
 
-            if (pair.isNotNull) {
+            if (pair.is_not_null) {
                 const left = nodes[pair.left]
                 const right = nodes[pair.right]
                 const both_atoms = atom(left.kind) && atom(right.kind)
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                                     fields: left.kind == ExprKind.Object
                                 })
 
-                                if (next.isNotNull) {
+                                if (next.is_not_null) {
                                     state.stack = next
                                 } else {
                                     state.equal = false
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
                                 state.equal = false
                             }
                         } else {
-                            state.equal = arity.isPositive
+                            state.equal = arity.is_positive
                         }
 
                         if (state.equal && arity >= 3) {

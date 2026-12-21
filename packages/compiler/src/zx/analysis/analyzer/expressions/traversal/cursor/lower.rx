@@ -27,7 +27,7 @@
 
     <Call fn="reachable" />
 
-    <If on={$ctx.reachable.work.state.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.reachable.work.state.diagnostic.message.is_not_empty}>
         <Call
             fn="@/zx/analysis/analyzer/module/privates/fail_one"
             in={{
@@ -46,7 +46,7 @@
 
     <Call fn="layout" />
 
-    <If on={$ctx.layout.state.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.layout.state.diagnostic.message.is_not_empty}>
         <Call
             fn="@/zx/analysis/analyzer/module/privates/fail_one"
             in={{
@@ -86,7 +86,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.step_function.state.state.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.task.step_function.state.state.diagnostic.message.is_not_empty}>
         <Return value={$ctx.task.step_function} />
     </If>
 
@@ -101,7 +101,7 @@
         }}
     />
 
-    <If on={$ctx.methods.state.state.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.methods.state.state.diagnostic.message.is_not_empty}>
         <Return value={$ctx.methods} />
     </If>
 

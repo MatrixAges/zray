@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < state.nodes.length,
         next: state => {
-            if (state.pending.isEmpty) {
+            if (state.pending.is_empty) {
                 const row = state.row
                 const children = rowList({
                     row: state.nodes[row],
@@ -35,9 +35,9 @@ export default function (in: Input): Output {
                 state.previous = 0
                 state.pending = children
                 state.counts[row] = count
-                state.children[row] = count.isZero ? 0 : state.nodes.length + count
+                state.children[row] = count.is_zero ? 0 : state.nodes.length + count
 
-                if (count.isZero) {
+                if (count.is_zero) {
                     state.row += 1
                 }
             } else {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     state.pending.length - width
                 )
 
-                if (state.pending.isEmpty) {
+                if (state.pending.is_empty) {
                     state.row += 1
                 }
             }

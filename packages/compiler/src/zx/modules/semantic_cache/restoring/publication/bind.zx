@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const source = views.body
 
     const body: FunctionInput? = match {
-        source.isNotNull => {
+        source.is_not_null => {
             ...source.pick("symbols", "expressions", "contracts"),
             ports: {
                 input: source.input_type,
@@ -45,12 +45,12 @@ export default function (in: Input): Output {
     }
 
     const attributes: Attributes? = match {
-        source.isNotNull => source.pick("ownership", "store_mode", "root"),
+        source.is_not_null => source.pick("ownership", "store_mode", "root"),
         _ => null
     }
 
     const control: Control? = match {
-        source.isNotNull && source.root.isNotNull => source.control,
+        source.is_not_null && source.root.is_not_null => source.control,
         _ => null
     }
 

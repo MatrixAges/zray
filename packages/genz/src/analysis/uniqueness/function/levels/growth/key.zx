@@ -10,14 +10,14 @@ export type Output = u64
 export default function (in: Input): Output {
     const { rows, index } = in
 
-    if (rows.stored.isNull) {
+    if (rows.stored.is_null) {
         return rows.items[index].key
     }
 
     const { keys32, keys64 } = rows.stored
 
     return match {
-        keys64.isNotEmpty => keys64[index],
+        keys64.is_not_empty => keys64[index],
         _ => keys32[index]
     }
 }

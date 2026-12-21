@@ -20,23 +20,23 @@ export default function (in: Input): Output {
         pending: empty,
         message: ""
     }, {
-        while: cur => cur.pos < in.refs.length && cur.message.isEmpty,
+        while: cur => cur.pos < in.refs.length && cur.message.is_empty,
         next: cur => {
             const item = in.refs[cur.pos]
             const dispose = match {
                 item.owned => in.ext_fns.find(ext => matchesDispose({
                     native: in.natives[ext.module_idx],
                     ext,
-                    spec: item.dispose_source.orEmpty,
-                    name: item.dispose_export.orEmpty
+                    spec: item.dispose_source.or_empty,
+                    name: item.dispose_export.or_empty
                 })),
                 _ => none
             }
 
-            if (item.owned && dispose.isNull) {
+            if (item.owned && dispose.is_null) {
                 cur.message =
                     "createRef dispose must reference a declared native dispose function"
-            } else if (dispose.isNotNull) {
+            } else if (dispose.is_not_null) {
                 const tid = dispose.input_type
                 const owned = in.type_kinds[tid] == in.native_ref_kind &&
                     in.type_first[tid] == 1
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 if (!owned || dispose.output_type != in.void_type_id) {
                     cur.message =
                         "createRef dispose must take an owned ref and return void"
-                } else if (item.value_type.isNotNull && item.value_type != tid) {
+                } else if (item.value_type.is_not_null && item.value_type != tid) {
                     cur.message =
                         "createRef dispose parameter type does not match ref type argument"
                 } else {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     }).value
                 }
             } else {
-                const tid = item.value_type.orZero
+                const tid = item.value_type.or_zero
                 const sync = syncQuery(in, tid)
 
                 cur.pending = cur.pending.push({
@@ -75,8 +75,8 @@ export default function (in: Input): Output {
             pending: cur.pending,
             index: 0,
             response: {
-                ok: cur.message.isEmpty,
-                error_ref_idx: cur.message.isEmpty ? 0 : cur.pending.length,
+                ok: cur.message.is_empty,
+                error_ref_idx: cur.message.is_empty ? 0 : cur.pending.length,
                 error_message: cur.message,
                 resolved: []
             }
@@ -92,7 +92,7 @@ function matchesDispose(req: {
 }): bool {
     const { native, ext, spec, name } = req
 
-    const same_identity = native.identity.isNotNull && native.identity == spec
+    const same_identity = native.identity.is_not_null && native.identity == spec
 
     if (native.specifier != spec && !same_identity) {
         return false
@@ -100,8 +100,8 @@ function matchesDispose(req: {
 
     const raw = ext.export_name
 
-    if (raw.isNull) {
-        return ext.single_member.isNotNull && ext.single_member == name
+    if (raw.is_null) {
+        return ext.single_member.is_not_null && ext.single_member == name
     }
 
     if (raw == name) {
@@ -115,7 +115,7 @@ function matchesDispose(req: {
     const start = capability_method_prefix.length
     const sep = bytes.indexOfText(raw.bytes, start, "__")
 
-    if (sep.isNull) {
+    if (sep.is_null) {
         return false
     }
 
@@ -131,10 +131,10 @@ function syncQuery(req: Request, tid: u32): {
     query: RefSyncModelInput
 } {
     const entry = req.natives.find(item =>
-        item.source.isNotNull && item.type_ids.some(id => id == tid)
+        item.source.is_not_null && item.type_ids.some(id => id == tid)
     )
 
-    if (entry.isNull) {
+    if (entry.is_null) {
         return {
             has_query: false,
             query: {
@@ -147,7 +147,7 @@ function syncQuery(req: Request, tid: u32): {
     return {
         has_query: true,
         query: {
-            source: entry.source.orEmpty.bytes,
+            source: entry.source.or_empty.bytes,
             name: req.type_labels[tid]
         }
     }

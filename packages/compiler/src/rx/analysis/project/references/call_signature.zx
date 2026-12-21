@@ -72,7 +72,7 @@ export default function (in: Input): Output {
 
     const signature = target.signature
 
-    if (signature.isNull) {
+    if (signature.is_null) {
         return {
             callee: CallCallee.MissingSignature
         }
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
             selection.has_store => {
                 callee: CallCallee.NamedStore
             },
-            selection.row.isNull => {
+            selection.row.is_null => {
                 callee: CallCallee.MissingNamedFunction
             },
             _ => {
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
         _ => signatures.forwards[signature]
     }
 
-    if (forward.isNotZero) {
+    if (forward.is_not_zero) {
         return match {
             admission.setter => {
                 callee: CallCallee.SetterOnForward

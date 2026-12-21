@@ -42,7 +42,7 @@ export type Output = {
 export default function (in: Input): Output {
     const empty_s: string[] = []
     const no_wrap: DraftWrap? = null
-    const has_draft = in.draft_target.base_name.isNotEmpty
+    const has_draft = in.draft_target.base_name.is_not_empty
     const slice_src = has_draft ? in.draft_target : in.cur_expr
     const key_name = `__lkey_${in.ls.slot}`
 
@@ -188,7 +188,7 @@ function prepareKeyedValue(
 
     const is_lam =
         req.orig_expressions.nodes[req.arg_idx].kind == ExprKind.Lambda ||
-        refs.isNotNull
+        refs.is_not_null
 
     if (!is_lam) {
         return {
@@ -208,7 +208,7 @@ function prepareKeyedValue(
     })
 
     const prep_lam = match {
-        refs.isNotNull => updaterLambda({
+        refs.is_not_null => updaterLambda({
             buf: cur_lv.buf,
             refs,
             param: `__zx_u_${req.ver}`,
@@ -297,7 +297,7 @@ function readKeyedCurrent(
     })
 
     const lv_buf = match {
-        req.type_arg.isNotZero => withStmtAnnotation(
+        req.type_arg.is_not_zero => withStmtAnnotation(
             lv_stmt.buf,
             lv_stmt.id,
             req.type_arg

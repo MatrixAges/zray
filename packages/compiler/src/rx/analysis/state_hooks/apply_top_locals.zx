@@ -24,8 +24,8 @@ export default function (in: Input): Output {
 
     const hook = analyzed.hooks.find(h => h.stmt_idx == stmt_idx)
 
-    if (hook.isNotNull) {
-        if (hook.value_name.isNotNull) {
+    if (hook.is_not_null) {
+        if (hook.value_name.is_not_null) {
             return copy(locals).push({
                 name: hook.value_name,
                 taints: [hook.used_idx]
@@ -37,9 +37,9 @@ export default function (in: Input): Output {
 
     const sel = analyzed.selector_hooks.find(s => s.stmt_idx == stmt_idx)
 
-    if (sel.isNotNull) {
+    if (sel.is_not_null) {
         const arg_taints = match {
-            sel.arg_node.isNotNull => collectExprTaints({
+            sel.arg_node.is_not_null => collectExprTaints({
                 source: hooks.source,
                 program,
                 expr_idx: sel.arg_node,

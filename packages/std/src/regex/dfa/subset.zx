@@ -25,7 +25,7 @@ export default function subset(in: Input): Output {
     const nfa = in.nfa
     const n_states = nfa.op_kind.length
 
-    if (n_states.isZero || n_states > max_nfa_states) {
+    if (n_states.is_zero || n_states > max_nfa_states) {
         return null
     }
 
@@ -178,7 +178,7 @@ export default function subset(in: Input): Output {
 
                             if (probe.found_id != no_state) {
                                 rs.trans = rs.trans.appendAssumeCapacity(
-                                    probe.found_id.tryU16.orZero
+                                    probe.found_id.try_u16.or_zero
                                 )
                             } else if (rs.num_states >= max_dfa_states) {
                                 rs.overflow = true
@@ -224,7 +224,7 @@ export default function subset(in: Input): Output {
                                         )
                                 }
 
-                                rs.ht_buckets[probe.slot] = new_id.tryU32.orZero
+                                rs.ht_buckets[probe.slot] = new_id.try_u32.or_zero
                                 rs.num_states = new_id + 1
 
                                 if (rs.num_states * 2 >= rs.ht_cap) {
@@ -241,7 +241,7 @@ export default function subset(in: Input): Output {
 
                                 rs.trans =
                                     rs.trans.appendAssumeCapacity(
-                                        new_id.tryU16.orZero
+                                        new_id.try_u16.or_zero
                                     )
                             }
 
@@ -295,7 +295,7 @@ function seedStart(args: {
     const w = nfa.start >> 6
     const mask = one << (nfa.start & 63)
 
-    if ((bits[w] & mask).isNotZero) {
+    if ((bits[w] & mask).is_not_zero) {
         return { bits, stack, sp }
     }
 
@@ -335,7 +335,7 @@ function isBitSetEmpty(bits: u64[], len: u64): bool {
     return loop({ i: 0, empty: true }, {
         while: s => s.i < len && s.empty,
         next: s => {
-            if (bits[s.i].isNotZero) {
+            if (bits[s.i].is_not_zero) {
                 s.empty = false
             }
 

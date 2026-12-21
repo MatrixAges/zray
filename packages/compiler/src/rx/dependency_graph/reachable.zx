@@ -28,12 +28,12 @@ export default function (in: Input): Output {
         marks: empty.with(in.root, one),
         reachable_count: 0
     }, {
-        while: state => state.position.isNotZero,
+        while: state => state.position.is_not_zero,
         next: state => {
             state.position -= 1
             const owner = order[state.position]
 
-            if (state.marks[owner].isNotZero) {
+            if (state.marks[owner].is_not_zero) {
                 state.reachable_count += 1
 
                 const end = offsets[owner + 1]

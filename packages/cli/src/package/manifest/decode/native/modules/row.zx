@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const data = loop(initial, {
-        while: pair => pair.problem.isNull && pair.index < pairs.length,
+        while: pair => pair.problem.is_null && pair.index < pairs.length,
         next: pair => {
             const key = nodeAt({
                 document,
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (data.problem.isNotNull) {
+    if (data.problem.is_not_null) {
         return [
             null,
             data.problem
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
         ]
     }
 
-    if ((data.path.isNull) == (data.header.isNull)) {
+    if ((data.path.is_null) == (data.header.is_null)) {
         return [
             null,
             issue([

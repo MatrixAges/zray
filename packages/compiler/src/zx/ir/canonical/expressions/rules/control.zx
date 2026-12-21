@@ -65,12 +65,12 @@ export default function (in: Input): Output {
 
     const subject = decodeOptional(expressions.extra[lhs])
 
-    if (subject.isNotNull && subject >= context.index) {
+    if (subject.is_not_null && subject >= context.index) {
         return false
     }
 
     const condition_type = match {
-        subject.isNull => 1,
+        subject.is_null => 1,
         _ => expressions.types[subject]
     }
 
@@ -83,8 +83,8 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const invalid_type = !valid_target || condition_type.isZero
-    const condition = subject.isNotNull && invalid_type
+    const invalid_type = !valid_target || condition_type.is_zero
+    const condition = subject.is_not_null && invalid_type
 
     if (condition) {
         return false

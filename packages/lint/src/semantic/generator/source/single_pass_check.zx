@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         stmt_span
     })
 
-    if (refs.isSingle) {
+    if (refs.is_single) {
         if (!isCollectionTransformRef({
             source,
             exprs,
@@ -115,19 +115,19 @@ function isCollectionTransformRef(arg: {
 
     const p1 = parents[id_row]
 
-    if (p1.isNull || p1 >= parents.length) {
+    if (p1.is_null || p1 >= parents.length) {
         return false
     }
 
     const p2 = parents[p1]
 
-    if (p2.isNull) {
+    if (p2.is_null) {
         return false
     }
 
     const mc = methodCall({ source, exprs, row: p2 })
 
-    return mc.isNotNull && mc.receiver == id_row && mc.seq_consumer
+    return mc.is_not_null && mc.receiver == id_row && mc.seq_consumer
 }
 
 function formatIssue(span: Span, nested_push: bool): ShortcutIssue {

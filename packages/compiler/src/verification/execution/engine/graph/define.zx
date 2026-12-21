@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const type_width = in.type_width
 
     const width: u16? = match {
-        type_width.isNull => 0,
+        type_width.is_null => 0,
         _ => match typeKind(type_width.kind) {
             Kind.Scalar => numeric({
                 scalar: type_width.first
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (width.isNull) {
+    if (width.is_null) {
         return {
             state: {
                 ...state,
@@ -86,15 +86,15 @@ export default function (in: Input): Output {
 
     const def = bound.definition
 
-    if (def.isNull) {
-        if (bound.failure.isNotNull) {
+    if (def.is_null) {
+        if (bound.failure.is_not_null) {
             const msg = bound.failure.message ?? "invalid symbolic value shape"
 
             return {
                 state: {
                     ...state,
                     failed: true,
-                    contract_error: bound.failure.message.isNull,
+                    contract_error: bound.failure.message.is_null,
                     message: msg
                 },
                 name: expression

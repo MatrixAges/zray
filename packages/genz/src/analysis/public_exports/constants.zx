@@ -10,7 +10,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const source = in.source
 
-    if (!source.type_only || source.constant_count.isZero) {
+    if (!source.type_only || source.constant_count.is_zero) {
         return in
     }
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             current.index < source.constant_count,
         next: current => {
             const name =
-                memory.readTextColumn(source.constants, current.index, false).orEmpty
+                memory.readTextColumn(source.constants, current.index, false).or_empty
 
             const in_names = hasName({
                 column: source.names,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             })
 
             const emit_constant = (
-                - name.isNotEmpty
+                - name.is_not_empty
                 - and !in_names
                 - and !in_types
             )

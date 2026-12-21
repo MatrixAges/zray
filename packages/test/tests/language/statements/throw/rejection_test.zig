@@ -153,7 +153,7 @@ test "loop next block accepts throw and try narrowing with canonical IR" {
         \\        next: state => {
         \\            const [err, next_val] = try helper(state.i)
         \\
-        \\            if (err.isNotNull) {
+        \\            if (err.is_not_null) {
         \\                throw err
         \\            }
         \\
@@ -174,7 +174,7 @@ test "walk step block accepts guard if throw and if/else with canonical IR" {
         \\        local: 0
         \\    }, {
         \\        step: frame => {
-        \\            if (frame.node.isZero) {
+        \\            if (frame.node.is_zero) {
         \\                throw error.Bad
         \\            }
         \\
@@ -255,7 +255,7 @@ test "cursor blocks still reject both statement and expression throw" {
         \\export type Input = u64
         \\
         \\export default function (in: Input): Cursor<u64> {
-        \\    if (in.isZero) {
+        \\    if (in.is_zero) {
         \\        throw error.Bad
         \\    }
         \\
@@ -267,7 +267,7 @@ test "cursor blocks still reject both statement and expression throw" {
         \\export type Input = u64
         \\
         \\export default function (in: Input): Cursor<u64> {
-        \\    yield (in.isPositive ? in : throw error.Bad)
+        \\    yield (in.is_positive ? in : throw error.Bad)
         \\}
     , .unsupported, "throw is not supported inside cursor blocks");
 
@@ -297,12 +297,12 @@ test "contracts, invalid throw expressions, non-throwing callback if, and unreac
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output requires(in.isPositive ? true : throw error.Bad) {
+        \\export default function (in: Input): Output requires(in.is_positive ? true : throw error.Bad) {
         \\    return in
         \\}
     , .contract, "throw");
 
-    try reject("    return in.isPositive ? in : throw 123", .type_mismatch);
+    try reject("    return in.is_positive ? in : throw 123", .type_mismatch);
 
     try reject(
         \\    return loop(in, {
@@ -321,7 +321,7 @@ test "contracts, invalid throw expressions, non-throwing callback if, and unreac
         \\            current += 1
         \\        },
         \\        return: current => {
-        \\            if (current.isPositive) {
+        \\            if (current.is_positive) {
         \\                return current
         \\            }
         \\

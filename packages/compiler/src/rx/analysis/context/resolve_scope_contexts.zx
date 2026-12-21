@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 in.req_identities[st.k]
             )
 
-            if (name.isNull) {
+            if (name.is_null) {
                 st.ok = false
             } else {
                 st.resolved = st.resolved.push(name).value
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
     })
 
     const fresh_positions: u32[] = match {
-        selected.positions.isNotNull => selected.positions,
+        selected.positions.is_not_null => selected.positions,
         _ => empty_u
     }
 
@@ -131,7 +131,7 @@ function findContextBinding(
         i: identities.length,
         found: none
     }, {
-        while: st => st.found.isNull && st.i.isNotZero,
+        while: st => st.found.is_null && st.i.is_not_zero,
         next: st => {
             st.i -= 1
 

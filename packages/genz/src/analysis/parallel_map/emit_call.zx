@@ -122,7 +122,7 @@ export default function (in: Input): Output {
         out_span
     )
 
-    if (parts.isEmpty) {
+    if (parts.is_empty) {
         return result_expr
     }
 
@@ -230,7 +230,7 @@ function convertOutput(
 
     return [
         conv.root,
-        span.isNotZero ? span : null
+        span.is_not_zero ? span : null
     ]
 }
 
@@ -242,17 +242,17 @@ function collectPrefixSpans(
     const empty_spans: u64[] = []
 
     const with_target = match {
-        target_span.isNotNull => [target_span],
+        target_span.is_not_null => [target_span],
         _ => empty_spans
     }
 
     const with_ctx = match {
-        ctx_span.isNotNull => with_target.push(ctx_span).value,
+        ctx_span.is_not_null => with_target.push(ctx_span).value,
         _ => with_target
     }
 
     return match {
-        out_span.isNotNull => with_ctx.push(out_span).value,
+        out_span.is_not_null => with_ctx.push(out_span).value,
         _ => with_ctx
     }
 }

@@ -25,19 +25,19 @@ export default function (in: Input): Output {
         while: state => state.running,
         next: state => {
             const newline = bytes.indexOfScalar(raw, state.start, 10)
-            const end: u64 = newline.isNull ? message.length : newline + 1
+            const end: u64 = newline.is_null ? message.length : newline + 1
 
             state.parts = state.parts.push({
                 text: encoding.sliceBytes(message, state.start, end)
             }).value
 
-            if (newline.isNotNull) {
+            if (newline.is_not_null) {
                 state.parts = state.parts.push({
                     spaces: indent
                 }).value
             }
 
-            state.running = newline.isNotNull
+            state.running = newline.is_not_null
             state.start = end
         },
         return: state => state.parts

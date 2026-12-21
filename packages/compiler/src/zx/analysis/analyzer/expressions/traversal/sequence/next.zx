@@ -26,13 +26,13 @@ export default function (in: Input): Output {
 
     const target = row({
         tables,
-        id: fixed.orZero
+        id: fixed.or_zero
     })
 
     const table = target.delta ? tables.delta : tables.base
 
     const expected = match {
-        fixed.isNull || target.kind == Kind.Vector ||
+        fixed.is_null || target.kind == Kind.Vector ||
             target.kind == Kind.FixedArray => frame.element,
         _ => table.children[target.first + frame.index]
     }

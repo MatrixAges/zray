@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     if (classifyCall({
         input,
         row: other
-    }).isNotZero) {
+    }).is_not_zero) {
         return false
     }
 
@@ -102,7 +102,7 @@ function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
         pending,
         untyped: true
     }, {
-        while: state => state.untyped && state.pending.isNotEmpty,
+        while: state => state.untyped && state.pending.is_not_empty,
         next: state => {
             const top = state.pending[state.pending.length - 1]
             state.pending = state.pending.pop().value

@@ -3,7 +3,7 @@
 
     <Args in={Model.Program} out={bool?} />
 
-    <If on={$in.constant_exports.isNotNull}>
+    <If on={$in.constant_exports.is_not_null}>
         <Call fn="../../../../core/type_table/empty" in={{}} />
 
         <Call
@@ -30,13 +30,13 @@
         }}
     />
 
-    <If on={$ctx.check.isNull}>
+    <If on={$ctx.check.is_null}>
         <Return value={null} />
     </If>
 
     <Call module="functions/check_all" in={$in.context} />
 
-    <If on={$ctx.check_all.isNull}>
+    <If on={$ctx.check_all.is_null}>
         <Return value={null} />
     </If>
 
@@ -54,7 +54,7 @@
         <Return value={null} />
     </If>
 
-    <If on={$in.c_exports.isNotNull}>
+    <If on={$in.c_exports.is_not_null}>
         <Call
             fn="c_exports/validate"
             in={{

@@ -54,10 +54,10 @@ export default function (in: Input): Output {
     }
 
     const prefix = in.prefix
-    const first_row = prefix.isNull ? 0 : prefix.rows
-    const child_end = prefix.isNull ? 0 : prefix.children
-    const field_end = prefix.isNull ? 0 : prefix.fields
-    const name_end = prefix.isNull ? 0 : prefix.names
+    const first_row = prefix.is_null ? 0 : prefix.rows
+    const child_end = prefix.is_null ? 0 : prefix.children
+    const field_end = prefix.is_null ? 0 : prefix.fields
+    const name_end = prefix.is_null ? 0 : prefix.names
     const child_limit = in.table.children.length
     const field_limit = in.table.field_types.length
     const name_limit = in.table.names.length
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
 
             const condition_2 = match {
                 code > kind_fixed_array => true,
-                unnamed => lbl.isNotEmpty,
+                unnamed => lbl.is_not_empty,
                 _ => false
             }
 
@@ -145,13 +145,13 @@ export default function (in: Input): Output {
                     current.name_end += count
                 }
             } else if (type_kind == Kind.Scalar) {
-                current.valid = first < current.scalar_count && count.isZero
+                current.valid = first < current.scalar_count && count.is_zero
             } else if (single_child) {
-                current.valid = count.isZero
+                current.valid = count.is_zero
             } else if (type_kind == Kind.NativeReference) {
-                current.valid = first <= 1 && count.isZero
+                current.valid = first <= 1 && count.is_zero
             } else if (type_kind == Kind.PageRegion) {
-                current.valid = first.isZero && count.isZero
+                current.valid = first.is_zero && count.is_zero
             }
 
             current.index += 1

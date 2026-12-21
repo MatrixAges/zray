@@ -28,7 +28,7 @@ export default function contains(in: Input): Output {
 
     const reach = result.reach
 
-    if (reach.isNotNull) {
+    if (reach.is_not_null) {
         return {
             reach,
             seen_epoch: in.seen_epoch,
@@ -39,7 +39,7 @@ export default function contains(in: Input): Output {
     const visiting = max_nesting_depth + 1
     const stack: Frame[] = []
     const visit_epoch: u64 = in.visit_epoch
-    const wrap = visit_epoch.isZero || visit_epoch >= max_epoch
+    const wrap = visit_epoch.is_zero || visit_epoch >= max_epoch
     const epoch: u64 = wrap ? 1 : visit_epoch + 1
     const total = in.graph.kinds.length
 
@@ -84,12 +84,12 @@ export default function contains(in: Input): Output {
     }, {
         while: state =>
             state.reach == Reach.Absent &&
-            (state.pending.isNotNull || state.used.isNotZero),
+            (state.pending.is_not_null || state.used.is_not_zero),
         next: state => {
             const pending = state.pending
             state.completed = null
 
-            if (pending.isNotNull) {
+            if (pending.is_not_null) {
                 state.pending = null
 
                 const depth = in.depth + state.used
@@ -118,7 +118,7 @@ export default function contains(in: Input): Output {
 
                         if (mark == visiting || depth + mark > max_nesting_depth) {
                             state.reach = Reach.Depth
-                        } else if (mark.isNotZero) {
+                        } else if (mark.is_not_zero) {
                             state.completed = mark - 1
                         } else {
                             state.seen_epoch[index] = integers.narrow(
@@ -166,7 +166,7 @@ export default function contains(in: Input): Output {
 
             const completed = state.completed
 
-            if (completed.isNotNull && state.used.isNotZero) {
+            if (completed.is_not_null && state.used.is_not_zero) {
                 const top = state.used - 1
                 const height = completed + 1
 

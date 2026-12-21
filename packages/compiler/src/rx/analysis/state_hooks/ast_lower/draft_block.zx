@@ -26,7 +26,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const init_res = match {
-        in.init_id.isNotNull => {
+        in.init_id.is_not_null => {
             buf: in.buf,
             id: in.init_id
         },
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.param.isEmpty) {
+    if (in.param.is_empty) {
         return exprCall({
             buf: init_res.buf,
             callee: "__zx_draft",

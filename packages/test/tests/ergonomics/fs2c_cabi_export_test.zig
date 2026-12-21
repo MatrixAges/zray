@@ -384,7 +384,7 @@ test "FS-2c runtime: try error-to-status mapping and coexisting default export m
         \\export extern "c" fn safe_add(a: i64, b: i64): Status {
         \\    const [err, val] = try checkedAdd(a, b)
         \\
-        \\    if (err.isNotNull) {
+        \\    if (err.is_not_null) {
         \\        return Status.Invalid
         \\    }
         \\

@@ -56,7 +56,7 @@ export default function (in: Input): Output {
             ids: []
         },
         aliases: {
-            rows: ext.alias_rows.count.isZero ? null : ext.alias_rows,
+            rows: ext.alias_rows.count.is_zero ? null : ext.alias_rows,
             row_count: ext.alias_rows.count,
             names: [],
             ids: []
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         context: in.base_module.context
     }
 
-    const res_privs = match ext.syntax.private_functions.isEmpty {
+    const res_privs = match ext.syntax.private_functions.is_empty {
         true => {
             state: ext_state,
             signatures: [],
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
         nominal_delta: res_privs.state.types.nominal_delta
     }
 
-    if (res_privs.state.diagnostic.message.isNotEmpty) {
+    if (res_privs.state.diagnostic.message.is_not_empty) {
         return {
             types: next_types,
             diagnostic: res_privs.state.diagnostic,
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
         res_privs.signatures
     )
 
-    const tuples: bool[]? = priv_tuples.isEmpty ? null : priv_tuples
+    const tuples: bool[]? = priv_tuples.is_empty ? null : priv_tuples
     const locals: FunctionBinding[] = ext.private_bindings
 
     const imports: FunctionImports = {

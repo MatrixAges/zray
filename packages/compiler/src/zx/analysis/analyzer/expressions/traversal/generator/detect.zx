@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
     const term_kind = terminalKindFor(term_name.text)
 
-    if (term_kind.isNull) {
+    if (term_kind.is_null) {
         return { handled: false, work: in }
     }
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         name: root_name.text
     })
 
-    if (matched.isNull) {
+    if (matched.is_null) {
         return { handled: false, work: in }
     }
 
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
         gen
     })
 
-    if (chain.diagnostic.message.isNotEmpty) {
+    if (chain.diagnostic.message.is_not_empty) {
         return {
             handled: true,
             work: {
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
         frames.generators: in.frames.generators.push(frame).value
     }
 
-    if (chain.pending.isEmpty) {
+    if (chain.pending.is_empty) {
         return {
             handled: true,
             work: probeStages(work)

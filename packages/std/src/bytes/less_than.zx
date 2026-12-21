@@ -22,8 +22,8 @@ export default function lessThan(in: Input): Output {
             const b = simd.loadVec16(right, s.pos)
             const neq = a.ne(b)
 
-            if (neq.reduceOr) {
-                s.diff_pos = s.pos + simd.boolMask16(neq).trailingZeros
+            if (neq.reduce_or) {
+                s.diff_pos = s.pos + simd.boolMask16(neq).trailing_zeros
             }
 
             s.pos += 16

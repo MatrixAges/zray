@@ -31,11 +31,11 @@ export default function (in: Input): Output {
         target: Kind.NativeReference
     })
 
-    if (first.isNull) {
+    if (first.is_null) {
         return false
     }
 
-    if (in.owned_ref_ids.isEmpty) {
+    if (in.owned_ref_ids.is_empty) {
         return true
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         stack,
         found: false
     }, {
-        while: state => !state.found && state.stack.isNotEmpty,
+        while: state => !state.found && state.stack.is_not_empty,
         next: state => {
             const node = state.stack[state.stack.length - 1]
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             }
 
             if (tag == Kind.NativeReference) {
-                if (in.owned_ref_ids.findIndex(r => r == node).isNull) {
+                if (in.owned_ref_ids.findIndex(r => r == node).is_null) {
                     state.found = true
                 }
             } else if (single_ref) {

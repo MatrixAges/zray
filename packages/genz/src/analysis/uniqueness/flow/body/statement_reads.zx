@@ -32,7 +32,7 @@ export default function (in: Input): Output {
                 const idx: u64 = expr
                 const typ: u64 = state.source.expressions.types[idx]
 
-                if (state.source.seen[idx] && state.source.counts[typ].isNotZero) {
+                if (state.source.seen[idx] && state.source.counts[typ].is_not_zero) {
                     state.roots = state.roots.push(expr).value
                 }
             } else if (kind == StatementKind.Switch) {
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
                 if (
                     state.source.seen[subj_idx] &&
-                        state.source.counts[subj_type].isNotZero
+                        state.source.counts[subj_type].is_not_zero
                 ) {
                     state.roots = state.roots.push(subj).value
                 }
@@ -60,13 +60,13 @@ export default function (in: Input): Output {
                     next: s => {
                         const val = s.source.control.case_values[s.pos]
 
-                        if (val.isNotNull) {
+                        if (val.is_not_null) {
                             const v_idx: u64 = val
                             const v_type: u64 = s.source.expressions.types[v_idx]
 
                             if (
                                 s.source.seen[v_idx] &&
-                                    s.source.counts[v_type].isNotZero
+                                    s.source.counts[v_type].is_not_zero
                             ) {
                                 s.roots = s.roots.push(val).value
                             }
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
 
                         if (
                             s.source.seen[v_idx] &&
-                                s.source.counts[v_type].isNotZero
+                                s.source.counts[v_type].is_not_zero
                         ) {
                             s.roots = s.roots.push(val).value
                         }

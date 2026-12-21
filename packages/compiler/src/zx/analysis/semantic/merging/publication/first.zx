@@ -14,16 +14,16 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const [kinds, first, offsets] = in
 
-    if (offsets.isNull) {
+    if (offsets.is_null) {
         return first
     }
 
     const { children, fields, names } = offsets
 
     const unchanged = (
-        - children.isZero
-        - and fields.isZero
-        - and names.isZero
+        - children.is_zero
+        - and fields.is_zero
+        - and names.is_zero
     )
 
     if (unchanged) {

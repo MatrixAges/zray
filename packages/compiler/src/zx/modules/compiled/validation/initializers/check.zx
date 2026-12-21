@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const initializers = in.graph.initializers
 
     const identity =
-        (memory.readTextColumn(initializers.identities, in.index, false).orEmpty)
+        (memory.readTextColumn(initializers.identities, in.index, false).or_empty)
 
     const index: u64 = readU32({
         ...initializers.functions,
@@ -55,11 +55,11 @@ export default function (in: Input): Output {
 
     const condition_2 = match {
         kind(table.kinds[input_id]) != Kind.Scalar => true,
-        table.first[input_id].isNotZero => true,
+        table.first[input_id].is_not_zero => true,
         kind(table.kinds[output_id]) != Kind.Object => true,
-        functions.externals[index].isNotNull => true,
-        functions.stores[index].paths.isNotEmpty => true,
-        _ => functions.contracts[index].kinds.isNotEmpty
+        functions.externals[index].is_not_null => true,
+        functions.stores[index].paths.is_not_empty => true,
+        _ => functions.contracts[index].kinds.is_not_empty
     }
 
     if (condition_2) {

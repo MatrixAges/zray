@@ -31,11 +31,11 @@ export default function (in: Input): Output {
     })
 
     const prep_args = match {
-        in.arg_node.isNull => {
+        in.arg_node.is_null => {
             buf: cur_ref.buf,
             items: [cur_ref.id]
         },
-        in.shared_var.isNotEmpty => wrapSharedArg(cur_ref.buf, {
+        in.shared_var.is_not_empty => wrapSharedArg(cur_ref.buf, {
             cur_id: cur_ref.id,
             var_name: in.shared_var,
             span: in.span

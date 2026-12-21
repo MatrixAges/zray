@@ -46,9 +46,9 @@ export default function (in: Input): Output {
             const { functions } = current
             const input_type = functions.input_types[index]
             const input: u64 = input_type
-            const same_kinds = functions.contracts[index].kinds.isEmpty
-            const local = functions.externals[index].isNull
-            const no_stores = functions.stores[index].paths.isEmpty
+            const same_kinds = functions.contracts[index].kinds.is_empty
+            const local = functions.externals[index].is_null
+            const no_stores = functions.stores[index].paths.is_empty
 
             const eligible = (
                 - current.pure[index]
@@ -69,8 +69,8 @@ export default function (in: Input): Output {
                 })
 
             const empty =
-                current.types.kinds[input].isZero &&
-                current.types.first[input].isZero
+                current.types.kinds[input].is_zero &&
+                current.types.first[input].is_zero
 
             const table = functions.expressions[index]
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
 
             const has_error = has_throw || (
                 eligible && functions.control[index].results.some(
-                    result => result.isNotNull &&
+                    result => result.is_not_null &&
                         current.types.kinds[table.types[result]] == kind_error_set
                 )
             )
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
 
                             const ext_slot = functions.externals[child]
 
-                            if (ext_slot.isNotNull) {
+                            if (ext_slot.is_not_null) {
                                 const ext: u64 = ext_slot
                                 const member = functions.external.members[ext]
 
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                                     items.has_simd_tier = true
                                 }
 
-                                if (current.costs[child].isZero) {
+                                if (current.costs[child].is_zero) {
                                     items.calls_opaque = true
                                 }
                             }
@@ -277,7 +277,7 @@ function isSimdTierSourceFn(req: {
                 const child: u64 = table.extra[table.lhs[s.pos]]
                 const ext_slot = req.functions.externals[child]
 
-                if (ext_slot.isNotNull) {
+                if (ext_slot.is_not_null) {
                     const ext: u64 = ext_slot
                     const member = req.functions.external.members[ext]
 

@@ -3,7 +3,7 @@
 
     <Args in={Stage.Input} out={Stage.Input} />
 
-    <If on={$in.rendered.isNotNull && $in.plan.isNotNull}>
+    <If on={$in.rendered.is_not_null && $in.plan.is_not_null}>
         <Call
             fn="../publication/native_views"
             in={{
@@ -42,8 +42,8 @@
             />
         </If>
 
-        <Call fn="../../abi/ops.requireAllocation" in={$ctx.build.chunks.isNotNull} />
-        <Call fn="../../abi/printed_text" in={$ctx.build.chunks.orEmpty} />
+        <Call fn="../../abi/ops.requireAllocation" in={$ctx.build.chunks.is_not_null} />
+        <Call fn="../../abi/printed_text" in={$ctx.build.chunks.or_empty} />
 
         <Call
             module="write_file"

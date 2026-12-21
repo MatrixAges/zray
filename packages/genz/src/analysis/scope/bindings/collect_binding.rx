@@ -3,7 +3,7 @@
 
     <Args in={Collect.Cursor} out={Collect.Cursor} />
 
-    <If on={$in.binding.isNotNull}>
+    <If on={$in.binding.is_not_null}>
         <Call
             module="execute_binding"
             in={{
@@ -45,8 +45,8 @@
             }}
         />
 
-        <If on={$ctx.select_reuse.isNotNull}>
-            <If on={$ctx.select_reuse.branches.isNotEmpty}>
+        <If on={$ctx.select_reuse.is_not_null}>
+            <If on={$ctx.select_reuse.branches.is_not_empty}>
                 <Call
                     module="collect_branch"
                     in={{
@@ -58,7 +58,7 @@
                 <Return value={$ctx.collect_branch} />
             </If>
 
-            <If on={$in.receipt.isNotNull && $in.receipt.expression.isNotNull}>
+            <If on={$in.receipt.is_not_null && $in.receipt.expression.is_not_null}>
                 <Call
                     module="reuse"
                     in={{
@@ -111,7 +111,7 @@
             ]}
         />
 
-        <If on={$in.receipt.isNotNull && $in.receipt.task.isNotNull}>
+        <If on={$in.receipt.is_not_null && $in.receipt.task.is_not_null}>
             <Call
                 fn="advance"
                 in={[

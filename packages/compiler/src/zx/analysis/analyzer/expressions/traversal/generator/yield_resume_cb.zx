@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const saved_mod = in.ywork.saved_consumer.saved_module
     const cb_frame = in.ywork.callback_frame
 
-    if (cb_frame.isNull) {
+    if (cb_frame.is_null) {
         return restoreModule(in.work, saved_mod)
     }
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         frames.generators: in.work.frames.generators.with(in.g_pos, g_idle)
     }
 
-    if (threaded.state.diagnostic.message.isNotEmpty) {
+    if (threaded.state.diagnostic.message.is_not_empty) {
         return restoreModule(next_work, saved_mod)
     }
 
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
     const wrapper: StageWrapper = {
         kind: st.kind,
         raw_body: body_id,
-        param: in.ywork.callback_params.isEmpty ? null : in.ywork.callback_params[0],
+        param: in.ywork.callback_params.is_empty ? null : in.ywork.callback_params[0],
         cap_targets: threaded.symbols,
         cap_values: threaded.values,
         cap_borrows: threaded.borrows,
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
 }
 
 function restoreModule(w: Work, m: u32?): Work {
-    if (m.isNull) {
+    if (m.is_null) {
         return w
     }
 

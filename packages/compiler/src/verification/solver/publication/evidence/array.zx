@@ -6,7 +6,7 @@ export type Input = {
 export type Output = u8[][]
 
 export default function (in: Input): Output {
-    if (in.rows.isEmpty) {
+    if (in.rows.is_empty) {
         return ["[]"]
     }
 
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.rows.length,
         next: state => {
-            if (state.row.isNotZero) {
+            if (state.row.is_not_zero) {
                 state.parts = state.parts.push(",\n").value
             }
 

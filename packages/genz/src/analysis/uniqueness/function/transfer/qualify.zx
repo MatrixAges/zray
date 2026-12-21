@@ -92,7 +92,7 @@ export default function qualify(in: Input): Output {
                         index: expressions.rhs[node]
                     })
 
-                    if (selected.isNull) {
+                    if (selected.is_null) {
                         state.valid = false
                     } else {
                         state.cur_node = selected.node
@@ -117,7 +117,7 @@ export default function qualify(in: Input): Output {
                     } else {
                         const step_body = step.body_node
 
-                        if (cur_check && step_body.isNotNull) {
+                        if (cur_check && step_body.is_not_null) {
                             state.push_active = true
                             state.push_node = step_body
                             state.push_slot = step.next_slot
@@ -159,7 +159,7 @@ export default function qualify(in: Input): Output {
                             slot: cur_slot
                         })
 
-                        if (selected.isNull) {
+                        if (selected.is_null) {
                             state.valid = false
                         } else {
                             state.cur_node = selected.node
@@ -174,7 +174,7 @@ export default function qualify(in: Input): Output {
                             _ => offset + 2 + count
                         }
                         const fallback = decodeOptional(expressions.extra[offset + 1])
-                        const stop: u64 = fallback.isNull && count > 0 ? 1 : 0
+                        const stop: u64 = fallback.is_null && count > 0 ? 1 : 0
 
                         const pushed = loop({
                             nodes: state.nodes,
@@ -214,7 +214,7 @@ export default function qualify(in: Input): Output {
                         state.checks = pushed.checks
                         state.top = pushed.top
 
-                        if (fallback.isNotNull) {
+                        if (fallback.is_not_null) {
                             state.cur_node = fallback
                             state.has_cur = true
                         } else if (count > 0) {
@@ -293,7 +293,7 @@ export default function qualify(in: Input): Output {
                             slot: cur_slot
                         })
 
-                        if (!held.mode.isZero) {
+                        if (!held.mode.is_zero) {
                             const arg = expressions.extra[offset + 1]
                             const use_matrix = held.mode == 1
 
@@ -359,7 +359,7 @@ export default function qualify(in: Input): Output {
                             kind
                         })
 
-                        if (leaf.done || leaf.next_node.isNull) {
+                        if (leaf.done || leaf.next_node.is_null) {
                             if (!leaf.valid) {
                                 state.valid = false
                             }

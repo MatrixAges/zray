@@ -58,13 +58,13 @@ export default function (in: Input): Output {
             if (!step.skip) {
                 const b = source[s.pos]
                 const tpl_close = t && b == 96
-                const interp_close = !t && b == '}' && s.braces.isZero
+                const interp_close = !t && b == '}' && s.braces.is_zero
                 const open_d = b == '$' && s.pos + 1 < len && source[s.pos + 1] == '{'
                 const open_interp = t && open_d
                 const open_tpl = !t && b == 96
 
                 if (tpl_close || interp_close) {
-                    if (s.frames.isEmpty) {
+                    if (s.frames.is_empty) {
                         s.done = true
                     } else {
                         const f = s.frames[s.frames.length - 1]
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (st.done && st.diag_message.isEmpty) {
+    if (st.done && st.diag_message.is_empty) {
         return {
             ok: true,
             end: st.pos,
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
         _ => unterminated_interpolation
     }
 
-    const has_diag = st.diag_message.isNotEmpty
+    const has_diag = st.diag_message.is_not_empty
     const inc: u64 = st.diag_message == template_nesting_limit ? 1 : 2
     const m = has_diag ? st.diag_message : eof_msg
 
@@ -206,8 +206,8 @@ function findTpl16(s: u8[], p: u64): { skip: bool, pos: u64, na: bool } {
     )
 
     return {
-        skip: m.isZero,
-        pos: p + (m.isZero ? 16 : m.trailingZeros),
-        na: v.reduceMax >= 128
+        skip: m.is_zero,
+        pos: p + (m.is_zero ? 16 : m.trailing_zeros),
+        na: v.reduce_max >= 128
     }
 }

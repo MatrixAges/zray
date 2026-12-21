@@ -9,7 +9,7 @@ export type Input = RelativeAliasRootInput
 export type Output = string
 
 export default function (in: Input): Output {
-    if (in.raw_root.isEmpty) {
+    if (in.raw_root.is_empty) {
         return ""
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     }
 
     const norm_root = normalizeSlashes(
-        in.root_dir.isEmpty ? "." : path.normalize(in.root_dir)
+        in.root_dir.is_empty ? "." : path.normalize(in.root_dir)
     )
 
     const norm_target = normalizeSlashes(
@@ -80,7 +80,7 @@ function finalizeRelative(value: string): string {
     const normalized = normalizeSlashes(value)
 
     return match {
-        normalized.isEmpty => "",
+        normalized.is_empty => "",
         normalized == "." => "",
         normalized == ".." => "",
         strings.startsWith(normalized, "../") => "",

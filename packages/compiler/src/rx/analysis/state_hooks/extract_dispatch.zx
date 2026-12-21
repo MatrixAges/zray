@@ -76,7 +76,7 @@ export default function (in: Input): Output {
         _ => in.state_imports.find(imp => imp.local_name == slice_name)
     }
 
-    if (slice_imp.isNull) {
+    if (slice_imp.is_null) {
         return {
             dispatchers: empty_dispatchers,
             used: empty_used,
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.stmt.second.isZero) {
+    if (in.stmt.second.is_zero) {
         return {
             dispatchers: empty_dispatchers,
             used: empty_used,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
 
     const pat = in.program.blocks.names[in.stmt.second - 1]
 
-    if (pat.kind != PatternKind.Object || pat.count.isZero) {
+    if (pat.kind != PatternKind.Object || pat.count.is_zero) {
         return {
             dispatchers: empty_dispatchers,
             used: empty_used,
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
         items: empty_dispatchers,
         diagnostic: no_diag
     }, {
-        while: cur => cur.pos < pat.count && cur.diagnostic.isNull,
+        while: cur => cur.pos < pat.count && cur.diagnostic.is_null,
         next: cur => {
             const child =
                 in.program.blocks.names[in.program.blocks.extra_data[pat.head + cur.pos]]
@@ -167,7 +167,7 @@ export default function (in: Input): Output {
                     const red_idx =
                         findSliceReducer(in.all_reducers, target_slice, red_name)
 
-                    if (red_idx.isNull) {
+                    if (red_idx.is_null) {
                         cur.diagnostic = {
                             code: "contract",
                             offset: child.key.start,
@@ -202,7 +202,7 @@ function findSliceReducer(reducers: ReducerMeta[], slice: SliceMeta, name: strin
         pos: 0,
         found: empty_idx
     }, {
-        while: cur => cur.pos < slice.reducer_count && cur.found.isNull,
+        while: cur => cur.pos < slice.reducer_count && cur.found.is_null,
         next: cur => {
             const idx = slice.first_reducer + cur.pos
             const r = reducers[idx]

@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         listeners: empty_spans,
         diagnostic: no_diag
     }, {
-        while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
+        while: cur => cur.pos < parsed.imports.length && cur.diagnostic.is_null,
         next: cur => {
             const imp = parsed.imports[cur.pos]
             const spec = unquote({ source, span: imp.path })
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
-                            inner.idx < imp.count && inner.diagnostic.isNull,
+                            inner.idx < imp.count && inner.diagnostic.is_null,
                         next: inner => {
                             const slot = imp.first + inner.idx
                             const src_span = parsed.import_sources[slot]
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
                                 name: src_name
                             })
 
-                            if (intrinsic.isNull) {
+                            if (intrinsic.is_null) {
                                 inner.diagnostic = {
                                     code: "module",
                                     start: src_span.start,
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (scan.diagnostic.isNotNull) {
+    if (scan.diagnostic.is_not_null) {
         return { diagnostic: scan.diagnostic }
     }
 
@@ -130,7 +130,7 @@ export default function (in: Input): Output {
         msg: "createState must be imported from \"std:state\""
     })
 
-    if (slice_diag.isNotNull) {
+    if (slice_diag.is_not_null) {
         return { diagnostic: slice_diag }
     }
 
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
         msg: "createSelector must be imported from \"std:state\""
     })
 
-    if (sel_diag.isNotNull) {
+    if (sel_diag.is_not_null) {
         return { diagnostic: sel_diag }
     }
 
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
         msg: "createAction must be imported from \"std:state\""
     })
 
-    if (act_diag.isNotNull) {
+    if (act_diag.is_not_null) {
         return { diagnostic: act_diag }
     }
 
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
         msg: "createAdapter must be imported from \"std:state\""
     })
 
-    if (adap_diag.isNotNull) {
+    if (adap_diag.is_not_null) {
         return { diagnostic: adap_diag }
     }
 
@@ -166,7 +166,7 @@ export default function (in: Input): Output {
         msg: "createContext must be imported from \"std:state\""
     })
 
-    if (ctx_diag.isNotNull) {
+    if (ctx_diag.is_not_null) {
         return { diagnostic: ctx_diag }
     }
 
@@ -175,7 +175,7 @@ export default function (in: Input): Output {
         msg: "configureState must be imported from \"std:state\""
     })
 
-    if (root_diag.isNotNull) {
+    if (root_diag.is_not_null) {
         return { diagnostic: root_diag }
     }
 
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
         msg: "createRef must be imported from \"std:state\""
     })
 
-    if (ref_diag.isNotNull) {
+    if (ref_diag.is_not_null) {
         return { diagnostic: ref_diag }
     }
 
@@ -210,7 +210,7 @@ function checkList(
         )
     )
 
-    if (bad.isNull) {
+    if (bad.is_null) {
         return null
     }
 

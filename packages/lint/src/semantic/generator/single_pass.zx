@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                         val
                     })
 
-                    if (issue.isNotNull) {
+                    if (issue.is_not_null) {
                         state.issues = state.issues.push(issue).value
                     }
                 }
@@ -75,7 +75,7 @@ function validExprSpan(req: Input, row: u64): Span? {
 function builtByPushLoop(req: Input, raw_val: u64): bool {
     const iter_row = unwrapIteration({ req, row: raw_val })
 
-    if (iter_row.isNull) {
+    if (iter_row.is_null) {
         return false
     }
 
@@ -87,7 +87,7 @@ function builtByPushLoop(req: Input, raw_val: u64): bool {
 
     const body_span = validExprSpan(req, req.expr_extra[lhs + 5])
 
-    if (body_span.isNull) {
+    if (body_span.is_null) {
         return false
     }
 
@@ -108,7 +108,7 @@ function builtByPushLoop(req: Input, raw_val: u64): bool {
                     const sp = validExprSpan(req, state.row)
 
                     const inside =
-                        sp.isNotNull &&
+                        sp.is_not_null &&
                         sp.start >= body_span.start &&
                         sp.end <= body_span.end
 

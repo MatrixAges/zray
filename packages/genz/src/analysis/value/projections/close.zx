@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const readonly_expressions = in.expressions
 
     return loop(loop_initial, {
-        while: current => current.state.pending.isNotEmpty,
+        while: current => current.state.pending.is_not_empty,
         next: current => {
             const id: u64 = current.state.pending[current.state.pending.length - 1]
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 const fallback =
                     decodeOptional(readonly_expressions.extra[lhs_base + 1])
                 const base = match {
-                    fallback.isNull => current.state,
+                    fallback.is_null => current.state,
                     _ => observe({
                         state: current.state,
                         id: fallback

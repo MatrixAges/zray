@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                         ).value,
                     aliases:
                         in.work.aliases.pop().value.push(
-                            alias.isNotNull ? alias : selected.name.text
+                            alias.is_not_null ? alias : selected.name.text
                         ).value
                 }
             }
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
                 work: state.work,
                 rem: collected.nodes.length
             }, {
-                while: s => s.rem.isPositive,
+                while: s => s.rem.is_positive,
                 next: s => {
                     s.rem -= 1
                     s.work = {

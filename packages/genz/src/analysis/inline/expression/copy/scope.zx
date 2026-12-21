@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         next: state => {
             const symbol = decodeOptional(in.extra[state.position])
             const value: u32? = match {
-                symbol.isNull => null,
+                symbol.is_null => null,
                 _ => shifted({
                     symbol,
                     offset: in.offset
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             state.symbols = state.symbols.push(value).value
             state.borrows =
                 state.borrows.push(
-                    in.extra[state.position + 2 * in.count].isNotZero
+                    in.extra[state.position + 2 * in.count].is_not_zero
                 ).value
             state.position += 1
         },

@@ -37,16 +37,16 @@ export default function (in: Input): Output {
         symbol
     })
 
-    if (last.isNull || last != in.binding) {
+    if (last.is_null || last != in.binding) {
         return fail
     }
 
     const current: u32? = match {
-        in.loop_result.isNotNull => in.loop_result,
+        in.loop_result.is_not_null => in.loop_result,
         _ => in.source.in_place_state
     }
 
-    if (current.isNotNull && symbol == current) {
+    if (current.is_not_null && symbol == current) {
         return {
             found: true,
             position: null,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!in.source.state_active || in.source.candidates.branches[in.row].isNotEmpty) {
+    if (!in.source.state_active || in.source.candidates.branches[in.row].is_not_empty) {
         return fail
     }
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         symbol
     })
 
-    if (previous.isNull) {
+    if (previous.is_null) {
         return fail
     }
 

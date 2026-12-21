@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             const name = in.resolved[s.k]
             const idx = findLast(in.names, name)
 
-            if (idx.isNull) {
+            if (idx.is_null) {
                 s.ok = false
             } else {
                 s.names = s.names.push(name).value
@@ -56,7 +56,7 @@ function findLast(names: string[], target: string): u64? {
     const found: u64? = null
 
     return loop({ i: names.length, found }, {
-        while: s => s.i.isNotZero && s.found.isNull,
+        while: s => s.i.is_not_zero && s.found.is_null,
         next: s => {
             s.i -= 1
 

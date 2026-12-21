@@ -13,7 +13,7 @@
         out={Construction.StepOutcome}
     />
 
-    <If on={$in.state.isNotNull}>
+    <If on={$in.state.is_not_null}>
         <If on={$in.state.phase == Construction.Phase.Projection}>
             <Call
                 module="project"
@@ -29,7 +29,7 @@
         </If>
 
         <If on={$in.state.phase != Construction.Phase.Queue}>
-            <If on={$in.state.resolved.isNotNull}>
+            <If on={$in.state.resolved.is_not_null}>
                 <Call
                     fn="../fields/borrowed"
                     in={{
@@ -80,7 +80,7 @@
             $in.view.constructions,
             $in.view.construction,
             $in.view.graph,
-            $in.state.isNotNull ? $in.state.first : 0
+            $in.state.is_not_null ? $in.state.first : 0
         ]}
     />
 

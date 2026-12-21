@@ -13,11 +13,11 @@ export default function eiselLemireSlow(in: Input): Output {
     const q = in[1]
     const sign_bit = in[2]
 
-    if (mantissa_in.isZero || q > 650) {
+    if (mantissa_in.is_zero || q > 650) {
         return null
     }
 
-    const lz: u64 = mantissa_in.leadingZeros
+    const lz: u64 = mantissa_in.leading_zeros
     const shifted_in = mantissa_in << lz
     const table = power_of_five_128
     const idx = q * 2
@@ -28,7 +28,7 @@ export default function eiselLemireSlow(in: Input): Output {
         _ => p1
     }
 
-    if (adjusted.isNull) {
+    if (adjusted.is_null) {
         return null
     }
 
@@ -62,7 +62,7 @@ export default function eiselLemireSlow(in: Input): Output {
         return null
     }
 
-    return (final_mantissa | (real_exp << 52) | sign_bit).toF64Bits
+    return (final_mantissa | (real_exp << 52) | sign_bit).to_f64_bits
 }
 
 function refineProduct(shifted_in: u64, lo_word: u64, p1: Wide128): Wide128? {

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const owner = in.owner
 
     const directory = match {
-        owner.isNull => in.directory,
+        owner.is_null => in.directory,
         _ => path.dirname(owner).bytes
     }
 
@@ -31,9 +31,9 @@ export default function (in: Input): Output {
         collect: false
     })
 
-    if (counted.parents.isNotZero || in.collect != true) {
+    if (counted.parents.is_not_zero || in.collect != true) {
         return {
-            valid: counted.parents.isZero,
+            valid: counted.parents.is_zero,
             text: [],
             spelling: null
         }

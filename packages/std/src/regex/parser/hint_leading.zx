@@ -32,7 +32,7 @@ export default function computeLeadingClass(in: Input): Output {
         work: [{ nid: in.root, expanded: false }],
         vals: empty_vals
     }, {
-        while: s => s.work.isNotEmpty,
+        while: s => s.work.is_not_empty,
         next: s => {
             const top = s.work[s.work.length - 1]
 
@@ -44,7 +44,7 @@ export default function computeLeadingClass(in: Input): Output {
                 if (kind == ast_empty || kind == ast_anchor) {
                     s.vals = s.vals.push({ cls: empty_cc, nullable: true }).value
                 } else if (kind == ast_byte) {
-                    const b = in.node_a[top.nid].tryU8.orZero
+                    const b = in.node_a[top.nid].try_u8.or_zero
                     const cls = mutate({
                         preset: 0,
                         case_insensitive: false,
@@ -63,7 +63,7 @@ export default function computeLeadingClass(in: Input): Output {
                 } else if (kind == ast_repeat) {
                     const max = in.node_c[top.nid]
 
-                    if (max.isZero) {
+                    if (max.is_zero) {
                         s.vals = s.vals.push({ cls: empty_cc, nullable: true }).value
                     } else {
                         s.work = s.work.push({ nid: top.nid, expanded: true }).value
@@ -100,7 +100,7 @@ export default function computeLeadingClass(in: Input): Output {
 
                 s.vals = s.vals.push({
                     cls: sub.cls,
-                    nullable: min.isZero || sub.nullable
+                    nullable: min.is_zero || sub.nullable
                 }).value
             } else if (kind == ast_concat) {
                 const len = in.node_b[top.nid]
@@ -110,7 +110,7 @@ export default function computeLeadingClass(in: Input): Output {
                     cls: empty_cc,
                     nullable: true
                 }, {
-                    while: w => w.rem.isPositive,
+                    while: w => w.rem.is_positive,
                     next: w => {
                         const sub = w.vals[w.vals.length - 1]
 
@@ -134,7 +134,7 @@ export default function computeLeadingClass(in: Input): Output {
                     cls: empty_cc,
                     any_null: false
                 }, {
-                    while: w => w.rem.isPositive,
+                    while: w => w.rem.is_positive,
                     next: w => {
                         const sub = w.vals[w.vals.length - 1]
 
@@ -159,7 +159,7 @@ export default function computeLeadingClass(in: Input): Output {
         }
     })
 
-    if (res.vals.isEmpty) {
+    if (res.vals.is_empty) {
         return { cls: empty_cc, nullable: true }
     }
 

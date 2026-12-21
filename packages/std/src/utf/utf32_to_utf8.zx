@@ -20,7 +20,7 @@ export default function utf32ToUtf8(in: Input): Output {
             if (in.length - start >= 4) {
                 const v = simd.loadVec4U32(in, start)
 
-                if (v.reduceMax < 128) {
+                if (v.reduce_max < 128) {
                     s.out = s.out.appendSliceAssumeCapacity(simd.truncateU32ToU8Vec4(v))
                     s.pos += 4
                 }

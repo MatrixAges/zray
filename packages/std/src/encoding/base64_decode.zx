@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const raw = in.raw
     const len = raw.length
 
-    if (len.isZero) {
+    if (len.is_zero) {
         return []
     }
 
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         _ => 1
     }
 
-    const body = pad.isZero ? len : len - 4
+    const body = pad.is_zero ? len : len - 4
     const out: u8[] = Array.withCapacity(maximum - pad)
     const lut = tables(in.url)
     const zero: Block = Vec.splat(0)
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     const tail = loop({
         pos: blocks.pos,
         out: blocks.out,
-        invalid: blocks.errors.reduceOr >= 128
+        invalid: blocks.errors.reduce_or >= 128
     }, {
         while: s => s.pos < body && !s.invalid,
         next: s => {
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
         throw error.InvalidCharacter
     }
 
-    if (pad.isZero) {
+    if (pad.is_zero) {
         return tail.out
     }
 
@@ -121,9 +121,9 @@ export default function (in: Input): Output {
         throw error.InvalidCharacter
     }
 
-    const bad_two_pad = pad == 2 && (b & 15).isNotZero
+    const bad_two_pad = pad == 2 && (b & 15).is_not_zero
 
-    if ((c & 3).isNotZero || bad_two_pad) {
+    if ((c & 3).is_not_zero || bad_two_pad) {
         throw error.InvalidPadding
     }
 

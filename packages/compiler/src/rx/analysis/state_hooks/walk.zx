@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         step: 0,
         st: initial
     }, {
-        while: c => c.st.work.isNotEmpty && c.st.diagnostic.isNull,
+        while: c => c.st.work.is_not_empty && c.st.diagnostic.is_null,
         next: c => {
             c.st = stepWalk(c.st, {
                 hooks,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     })
 
     const eff_walk = match {
-        done.diagnostic.isNull && extracted.effect_hooks.isNotEmpty => walkEffects({
+        done.diagnostic.is_null && extracted.effect_hooks.is_not_empty => walkEffects({
             hooks,
             program,
             extracted,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
     const merged_used_contexts = eff_walk.used_contexts
 
     const final_ctx_calls = match {
-        merged_used_contexts.isEmpty => keepLocalRefCalls(done.context_calls),
+        merged_used_contexts.is_empty => keepLocalRefCalls(done.context_calls),
         _ => done.context_calls
     }
 
@@ -116,7 +116,7 @@ function stepWalk(
 ): WalkState {
     const [rest, item] = copy(st.work).pop()
 
-    if (item.isNull) {
+    if (item.is_null) {
         return {
             ...st,
             work: rest
@@ -231,7 +231,7 @@ function appendIfLocalRef(
     out: ContextCallSite[],
     call: ContextCallSite
 ): ContextCallSite[] {
-    if (call.lref_slot.isNull) {
+    if (call.lref_slot.is_null) {
         return out
     }
 
@@ -245,7 +245,7 @@ function walkInit(prog: Program): WorkItem[] {
         rem: prog.private_functions.length,
         work: empty_work
     }, {
-        while: cur => cur.rem.isPositive,
+        while: cur => cur.rem.is_positive,
         next: cur => {
             const idx = cur.rem - 1
             const pf = prog.private_functions[idx]
@@ -278,7 +278,7 @@ function walkInit(prog: Program): WorkItem[] {
         mark: 0
     }).value
 
-    if (prog.body.isNull) {
+    if (prog.body.is_null) {
         return with_marker
     }
 

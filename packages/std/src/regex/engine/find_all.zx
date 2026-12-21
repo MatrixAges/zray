@@ -9,7 +9,7 @@ export type Input = MatchInput
 export type Output = Match[]
 
 export default function findAll(in: Input): Output {
-    if (in.regex.kind == EngineKind.ThompsonNfa && in.regex.fwd_nfa.isNotNull) {
+    if (in.regex.kind == EngineKind.ThompsonNfa && in.regex.fwd_nfa.is_not_null) {
         return thompsonFindAll({
             nfa: in.regex.fwd_nfa,
             text: in.text,
@@ -32,7 +32,7 @@ export default function findAll(in: Input): Output {
                 start: s.pos
             })
 
-            if (m.isNull) {
+            if (m.is_null) {
                 s.done = true
             } else {
                 s.out = s.out.push(m).value

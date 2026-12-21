@@ -49,22 +49,22 @@ export default function (in: Input): Output {
 
             const ext_slot = signatures.externals[index]
             const namespace = declaration.namespace
-            const input_type = binding.input_type.orZero
-            const output_type = binding.output_type.orZero
+            const input_type = binding.input_type.or_zero
+            const output_type = binding.output_type.or_zero
 
             const valid = shape(binding)
 
             const condition = match {
                 !valid => true,
-                binding.intrinsic.isNotNull => true,
+                binding.intrinsic.is_not_null => true,
                 signatures.files[index] != declaration.path => true,
-                (binding.id.orZero) != index => true,
-                memory.readTextColumn(imports.namespace, index, true).isNotNull => true,
+                (binding.id.or_zero) != index => true,
+                memory.readTextColumn(imports.namespace, index, true).is_not_null => true,
                 input_type != signatures.input_types[index] => true,
                 _ => output_type != signatures.output_types[index]
             }
 
-            if (condition || ext_slot.isNull) {
+            if (condition || ext_slot.is_null) {
                 current.valid = false
             } else {
                 const ext: u64 = ext_slot
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                         const min_cap_len =
                             capability_method_prefix.length + 2 + member_name.length
                         const has_cap_prefix =
-                            export_name.isNotNull &&
+                            export_name.is_not_null &&
                             strings.startsWith(export_name, capability_method_prefix)
                         const cap_method =
                             has_cap_prefix &&
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
 
                         const member_ok = member_name == name || cap_method
                         const import_name =
-                            memory.readTextColumn(imports.name, index, false).orEmpty
+                            memory.readTextColumn(imports.name, index, false).or_empty
 
                         current.valid = same_namespace && member_ok && import_name == name
                     }
@@ -141,22 +141,22 @@ export default function (in: Input): Output {
             })
             const op = binding.intrinsic
             const ns = memory.readTextColumn(imports.namespace, index, true)
-            const name = memory.readTextColumn(imports.name, index, false).orEmpty
+            const name = memory.readTextColumn(imports.name, index, false).or_empty
 
-            if (op.isNotNull && op == capability_hook_intrinsic) {
+            if (op.is_not_null && op == capability_hook_intrinsic) {
                 const use_prefix = strings.startsWith(name, "use")
-                const has_output = binding.output_type.isNotNull
+                const has_output = binding.output_type.is_not_null
 
                 current.valid = (
                     - shape(binding)
-                    - and ns.isNull
+                    - and ns.is_null
                     - and use_prefix
-                    - and binding.id.isNull
+                    - and binding.id.is_null
                     - and has_output
                 )
             } else {
                 const expected = match {
-                    op.isNull => null,
+                    op.is_null => null,
                     _ => lookupState({
                         specifier: declaration.specifier,
                         name
@@ -165,9 +165,9 @@ export default function (in: Input): Output {
 
                 current.valid = (
                     - shape(binding)
-                    - and op.isNotNull
-                    - and ns.isNull
-                    - and expected.isNotNull
+                    - and op.is_not_null
+                    - and ns.is_null
+                    - and expected.is_not_null
                     - and expected == op
                 )
             }

@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         return finish(done)
     }
 
-    const elem_type = type_expr.orZero
+    const elem_type = type_expr.or_zero
 
     if (op == SystemOpKind.AtomicInit) {
         const value_fn = importPath({
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (rmw_name.isNotNull) {
+    if (rmw_name.is_not_null) {
         const rmw_op = enumLiteral(target.state, rmw_name)
         const order = orderLiteral(rmw_op.state, cursor.flags)
 

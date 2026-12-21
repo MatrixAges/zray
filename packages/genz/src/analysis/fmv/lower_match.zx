@@ -11,11 +11,11 @@ export default function (in: Input): Output {
     const receipt = in.reply.stmt_receipt
     const sync = in.reply.stmt_sync
 
-    if (fmv.isNull || sync.isNull) {
+    if (fmv.is_null || sync.is_null) {
         return {}
     }
 
-    const got_expr = receipt.isNotNull && receipt.expression.isNotNull
+    const got_expr = receipt.is_not_null && receipt.expression.is_not_null
 
     const expr_results = match {
         got_expr => copy(fmv.expr_results).push(receipt.expression).value,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     if (current_arm < fmv.arms.length) {
         const expr = fmv.arms[current_arm].expr
 
-        if (expr.isNotNull) {
+        if (expr.is_not_null) {
             return {
                 state: {
                     ...in.state,

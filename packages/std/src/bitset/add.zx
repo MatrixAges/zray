@@ -12,15 +12,15 @@ export type Input = ValueInput
 export type Output = RoaringBitmap
 
 export default function add(in: Input): Output {
-    const key: u16 = (in.value >> 16).tryU16.orZero
-    const lo: u16 = (in.value & max_u16).tryU16.orZero
+    const key: u16 = (in.value >> 16).try_u16.or_zero
+    const lo: u16 = (in.value & max_u16).try_u16.or_zero
     const entries = in.bitmap.entries
     const idx = lowerBoundKey(entries, key)
 
     if (idx < entries.length && entries[idx].key == key) {
         const updated = addToContainer(entries[idx].container, lo)
 
-        if (updated.isNull) {
+        if (updated.is_null) {
             return in.bitmap
         }
 
@@ -84,7 +84,7 @@ function insertNewEntry(bitmap: RoaringBitmap, key: u16, lo: u16): RoaringBitmap
     const base: Entry[] = Array.withCapacity(entries.length + 1)
 
     const with_head = match {
-        idx.isNotZero => base.appendSliceAssumeCapacity(entries.slice(0, idx)),
+        idx.is_not_zero => base.appendSliceAssumeCapacity(entries.slice(0, idx)),
         _ => base
     }
 

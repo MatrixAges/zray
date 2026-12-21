@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             const imp = in.scanned.imports[c.pos]
             const module_idx = nativeModule(req, imp)
 
-            if (module_idx.isNotNull) {
+            if (module_idx.is_not_null) {
                 const wildcard = imp.kind == ImportKind.Function
                 const limit = wildcard ? req.fn_externals.length : imp.count
                 const namespace = match {
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                     next: it => {
                         const row = resolveBinding(in, binding, it.index)
 
-                        if (row.isNotNull) {
+                        if (row.is_not_null) {
                             it.rows = it.rows.push(row).value
                         }
 
@@ -79,13 +79,13 @@ export default function (in: Input): Output {
 }
 
 function nativeModule(req: Request, imp: Import): u64? {
-    if (imp.kind == ImportKind.TypeOnly || imp.count.isZero) {
+    if (imp.kind == ImportKind.TypeOnly || imp.count.is_zero) {
         return null
     }
 
     const edge = req.edges.find(item => item.offset == imp.span.start)
 
-    if (edge.isNull) {
+    if (edge.is_null) {
         return null
     }
 
@@ -109,7 +109,7 @@ function resolveBinding(data: Input, binding: {
         const ext = req.fn_externals[index]
         const method = externalName(req, ext, binding.module_idx)
 
-        if (method.isNull) {
+        if (method.is_null) {
             return null
         }
 
@@ -134,7 +134,7 @@ function resolveBinding(data: Input, binding: {
         externalName(req, ext, binding.module_idx) == name
     )
 
-    if (fi.isNull) {
+    if (fi.is_null) {
         return null
     }
 
@@ -153,7 +153,7 @@ function text(source: u8[], span: Span): string {
 }
 
 function externalName(req: Request, ext: u32?, module_idx: u64): string? {
-    if (ext.isNull) {
+    if (ext.is_null) {
         return null
     }
 
@@ -163,7 +163,7 @@ function externalName(req: Request, ext: u32?, module_idx: u64): string? {
 
     const raw = req.ext_exports[ext]
 
-    if (raw.isNull) {
+    if (raw.is_null) {
         return req.ext_single_member[ext]
     }
 
@@ -174,7 +174,7 @@ function externalName(req: Request, ext: u32?, module_idx: u64): string? {
     const start = capability_method_prefix.length
     const sep = bytes.indexOfText(raw.bytes, start, "__")
 
-    if (sep.isNull) {
+    if (sep.is_null) {
         return raw
     }
 
@@ -192,7 +192,7 @@ function findCapType(req: Request, vt: u32): u32? {
         pos: 0,
         found: none
     }, {
-        while: c => c.pos < req.native_type_ids_starts.length && c.found.isNull,
+        while: c => c.pos < req.native_type_ids_starts.length && c.found.is_null,
         next: c => {
             const start = req.native_type_ids_starts[c.pos]
             const end = start + req.native_type_ids_counts[c.pos]

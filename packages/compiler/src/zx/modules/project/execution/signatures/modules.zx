@@ -11,9 +11,9 @@ export type Output = Rows
 export default function (in: Input): Output {
     const { rows, paths, root, units, index } = in
 
-    const entries = rows.isNull ? paths.length : rows.length
+    const entries = rows.is_null ? paths.length : rows.length
 
-    if (rows.isNotNull) {
+    if (rows.is_not_null) {
         const end = loop(0, {
             while: row => row < entries && rows[row] < units,
             next: row => {
@@ -29,10 +29,10 @@ export default function (in: Input): Output {
 
     const items: u64[] = []
 
-    if (index.capacity.isZero) {
+    if (index.capacity.is_zero) {
         return {
             items,
-            complete: entries.isZero
+            complete: entries.is_zero
         }
     }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
             const source = paths[state.items.length]
 
             const path = match {
-                root.isNull => source,
+                root.is_null => source,
                 _ => resolvePath({
                     root: root,
                     path: source
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 key: path.bytes
             }).entry
 
-            if (entry.isZero || entry - 1 >= units) {
+            if (entry.is_zero || entry - 1 >= units) {
                 state.complete = false
             } else {
                 state.items = state.items.push(entry - 1).value

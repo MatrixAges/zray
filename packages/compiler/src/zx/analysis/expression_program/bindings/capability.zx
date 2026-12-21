@@ -17,9 +17,9 @@ export type Output = Analysis
 
 export default function (in: Input): Output {
     const skip =
-        in.analysis.state.diagnostic.message.isNotEmpty ||
-        in.name.isNull ||
-        in.type_id.isNull
+        in.analysis.state.diagnostic.message.is_not_empty ||
+        in.name.is_null ||
+        in.type_id.is_null
 
     if (skip) {
         return in.analysis
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             start: span.start,
             end: span.end
         },
-        type_id.isZero => {
+        type_id.is_zero => {
             code: "type_mismatch",
             message: "capability bindings cannot have type void",
             start: span.start,
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         }),
     }
 
-    if (diagnostic.message.isNotEmpty) {
+    if (diagnostic.message.is_not_empty) {
         return {
             ...in.analysis,
             state.diagnostic: diagnostic

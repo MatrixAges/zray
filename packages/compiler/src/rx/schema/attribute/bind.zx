@@ -44,9 +44,9 @@ export default function (in: Input): Output {
                 names: fields
             })
 
-            if (slot.isNull) {
+            if (slot.is_null) {
                 state.issue = Issue.Unknown
-            } else if (state.slots[slot].isNotZero) {
+            } else if (state.slots[slot].is_not_zero) {
                 state.issue = Issue.Duplicate
             } else {
                 state.slots[slot] = state.row + 1
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         next: state => {
             const field = required[state.next]
 
-            if (bound.slots[field].isZero) {
+            if (bound.slots[field].is_zero) {
                 state.row = field
                 state.issue = Issue.Missing
             }
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (missing.issue != Issue.None || element.isNull) {
+    if (missing.issue != Issue.None || element.is_null) {
         return {
             issue: missing.issue,
             row: missing.row,
@@ -111,7 +111,7 @@ function decodeValues(element: string, args: Input, slots: u64[]): Output {
         next: state => {
             const slot = slots[state.idx]
 
-            if (slot.isNotZero) {
+            if (slot.is_not_zero) {
                 const attr_row = slot - 1
 
                 const parsed = parseAttribute({
@@ -128,7 +128,7 @@ function decodeValues(element: string, args: Input, slots: u64[]): Output {
                 })
 
                 if (parsed.typed) {
-                    if (parsed.value.isNull) {
+                    if (parsed.value.is_null) {
                         state.issue = Issue.Invalid
                         state.row = attr_row
                     } else {

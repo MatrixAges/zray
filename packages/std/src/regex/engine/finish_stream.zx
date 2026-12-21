@@ -21,13 +21,13 @@ export type Output = StreamStep
 export default function finishStream(in: Input): Output {
     const empty: SetMatch[] = []
 
-    if (in.set.kind != EngineKind.ThompsonNfa || in.set.multi_nfa.isNull) {
+    if (in.set.kind != EngineKind.ThompsonNfa || in.set.multi_nfa.is_null) {
         return { state: in.state, matches: empty }
     }
 
     const mn = in.set.multi_nfa
 
-    if (!mn.has_anchors || mn.op_kind.isEmpty) {
+    if (!mn.has_anchors || mn.op_kind.is_empty) {
         return { state: in.state, matches: empty }
     }
 
@@ -49,7 +49,7 @@ export default function finishStream(in: Input): Output {
         one64
     })
 
-    const at_start = in.state.offset.isZero
+    const at_start = in.state.offset.is_zero
     const prev_b = in.state.prev_byte
 
     const res = loop({
@@ -59,7 +59,7 @@ export default function finishStream(in: Input): Output {
         emitted_mask: zero64,
         matches: empty
     }, {
-        while: s => s.sp.isNotZero,
+        while: s => s.sp.is_not_zero,
         next: s => {
             s.sp -= 1
 
@@ -114,7 +114,7 @@ export default function finishStream(in: Input): Output {
                 if (pat_id < 64) {
                     const pbit = one64 << pat_id
 
-                    if ((s.emitted_mask & pbit).isZero) {
+                    if ((s.emitted_mask & pbit).is_zero) {
                         s.emitted_mask = s.emitted_mask | pbit
                         s.matches = s.matches.push({
                             pattern_id: pat_id,
@@ -149,7 +149,7 @@ function seedInitial(args: {
 }): { visited: u64[], stack: u32[], sp: u64 } {
     const n_states = args.mn.op_kind.length
 
-    if (!args.started && args.offset.isZero) {
+    if (!args.started && args.offset.is_zero) {
         return pushIfUnvisited({
             target: args.mn.start,
             n_states,
@@ -211,7 +211,7 @@ function pushIfUnvisited(args: {
     const w = nxt >> 6
     const bit = args.one64 << (nxt & 63)
 
-    if ((args.visited[w] & bit).isNotZero || args.sp >= args.stack.length) {
+    if ((args.visited[w] & bit).is_not_zero || args.sp >= args.stack.length) {
         return {
             visited: args.visited,
             stack: args.stack,
@@ -241,7 +241,7 @@ function pushIfUnvisited(args: {
 }
 
 function evalAnchor(raw_kind: u32, at_start: bool, prev_b: u8?): bool {
-    const ak = raw_kind.tryU8.orZero
+    const ak = raw_kind.try_u8.or_zero
 
     if (ak == anchor_start_text) {
         return at_start
@@ -252,15 +252,15 @@ function evalAnchor(raw_kind: u32, at_start: bool, prev_b: u8?): bool {
     }
 
     if (ak == anchor_start_line) {
-        return at_start || (prev_b.isNotNull && prev_b == '\n')
+        return at_start || (prev_b.is_not_null && prev_b == '\n')
     }
 
     if (ak == anchor_word_boundary) {
-        return prev_b.isNotNull && isWordByte(prev_b)
+        return prev_b.is_not_null && isWordByte(prev_b)
     }
 
     if (ak == anchor_not_word_boundary) {
-        return prev_b.isNull || !isWordByte(prev_b)
+        return prev_b.is_null || !isWordByte(prev_b)
     }
 
     return false

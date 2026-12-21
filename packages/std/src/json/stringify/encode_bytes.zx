@@ -59,10 +59,10 @@ function encodeCompact(value: JsonValue): u8[] {
             const token = prepareValue({ value: s.cur, depth: s.depth })
             const items = token.items
             const fields = token.fields
-            const entering = items.length.isNotZero || fields.length.isNotZero
+            const entering = items.length.is_not_zero || fields.length.is_not_zero
 
             if (entering) {
-                if (s.depth.isNotZero) {
+                if (s.depth.is_not_zero) {
                     s.frames[s.depth - 1] = {
                         object: s.top_object,
                         idx: s.top_idx,
@@ -71,7 +71,7 @@ function encodeCompact(value: JsonValue): u8[] {
                     }
                 }
 
-                s.top_object = fields.length.isNotZero
+                s.top_object = fields.length.is_not_zero
                 s.top_items = items
                 s.top_fields = fields
                 s.top_idx = 0
@@ -90,7 +90,7 @@ function encodeCompact(value: JsonValue): u8[] {
                 }
                 const stack = s.frames
                 const closed = loop(cursor, {
-                    while: w => w.depth.isNotZero &&
+                    while: w => w.depth.is_not_zero &&
                         w.idx == (w.object ? w.fields.length : w.items.length),
                     next: w => {
                         const close: u8 = w.object ? '}' : ']'
@@ -98,7 +98,7 @@ function encodeCompact(value: JsonValue): u8[] {
                         w.out = w.out.appendAssumeCapacity(close)
                         w.depth -= 1
 
-                        if (w.depth.isNotZero) {
+                        if (w.depth.is_not_zero) {
                             const parent = stack[w.depth - 1]
 
                             w.object = parent.object
@@ -116,10 +116,10 @@ function encodeCompact(value: JsonValue): u8[] {
                 s.top_items = closed.items
                 s.top_fields = closed.fields
                 s.out = closed.out
-                s.done = closed.depth.isZero
+                s.done = closed.depth.is_zero
             }
 
-            if (s.depth.isNotZero) {
+            if (s.depth.is_not_zero) {
                 const open: u8 = s.top_object ? '{' : '['
                 const prefix: u8 = entering ? open : ','
 
@@ -182,10 +182,10 @@ function encodePretty(value: JsonValue, indent: u64): u8[] {
             const token = prepareValue({ value: s.cur, depth: s.depth })
             const items = token.items
             const fields = token.fields
-            const entering = items.length.isNotZero || fields.length.isNotZero
+            const entering = items.length.is_not_zero || fields.length.is_not_zero
 
             if (entering) {
-                if (s.depth.isNotZero) {
+                if (s.depth.is_not_zero) {
                     s.frames[s.depth - 1] = {
                         object: s.top_object,
                         idx: s.top_idx,
@@ -194,7 +194,7 @@ function encodePretty(value: JsonValue, indent: u64): u8[] {
                     }
                 }
 
-                s.top_object = fields.length.isNotZero
+                s.top_object = fields.length.is_not_zero
                 s.top_items = items
                 s.top_fields = fields
                 s.top_idx = 0
@@ -213,7 +213,7 @@ function encodePretty(value: JsonValue, indent: u64): u8[] {
                 }
                 const stack = s.frames
                 const closed = loop(cursor, {
-                    while: w => w.depth.isNotZero &&
+                    while: w => w.depth.is_not_zero &&
                         w.idx == (w.object ? w.fields.length : w.items.length),
                     next: w => {
                         const close: u8 = w.object ? '}' : ']'
@@ -222,7 +222,7 @@ function encodePretty(value: JsonValue, indent: u64): u8[] {
                         w.out = newline(w.out, spaces, w.depth)
                         w.out = w.out.appendAssumeCapacity(close)
 
-                        if (w.depth.isNotZero) {
+                        if (w.depth.is_not_zero) {
                             const parent = stack[w.depth - 1]
 
                             w.object = parent.object
@@ -240,10 +240,10 @@ function encodePretty(value: JsonValue, indent: u64): u8[] {
                 s.top_items = closed.items
                 s.top_fields = closed.fields
                 s.out = closed.out
-                s.done = closed.depth.isZero
+                s.done = closed.depth.is_zero
             }
 
-            if (s.depth.isNotZero) {
+            if (s.depth.is_not_zero) {
                 const open: u8 = s.top_object ? '{' : '['
                 const prefix: u8 = entering ? open : ','
                 const need = 2 + s.depth * indent
@@ -288,11 +288,11 @@ function writeToken(buf: Buffer, token: Token, closing: u64): Buffer {
         })
     }
 
-    const need = closing + (token.magnitude.isNull ? token.bytes.length : 32)
+    const need = closing + (token.magnitude.is_null ? token.bytes.length : 32)
     const room = growIfNeeded({ ...buf, need })
     const magnitude = token.magnitude
 
-    if (magnitude.isNull) {
+    if (magnitude.is_null) {
         return {
             cap: room.cap,
             out: room.out.appendSliceAssumeCapacity(token.bytes)
@@ -310,7 +310,7 @@ function writeToken(buf: Buffer, token: Token, closing: u64): Buffer {
 
 function newline(buf: u8[], spaces: u8[], depth: u64): u8[] {
     return loop({ i: 0, out: buf.appendAssumeCapacity(10) }, {
-        while: w => w.i < depth && spaces.length.isNotZero,
+        while: w => w.i < depth && spaces.length.is_not_zero,
         next: w => {
             w.out = w.out.appendSliceAssumeCapacity(spaces)
             w.i += 1

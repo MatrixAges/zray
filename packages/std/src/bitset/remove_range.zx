@@ -10,26 +10,26 @@ export type Output = RoaringBitmap
 export default function removeRange(in: Input): Output {
     const entries = in.bitmap.entries
 
-    if (in.min >= in.max || entries.isEmpty) {
+    if (in.min >= in.max || entries.is_empty) {
         return in.bitmap
     }
 
     const max_inc = in.max - 1
-    const key_lo: u16 = (in.min >> 16).tryU16.orZero
-    const key_hi: u16 = (max_inc >> 16).tryU16.orZero
+    const key_lo: u16 = (in.min >> 16).try_u16.or_zero
+    const key_hi: u16 = (max_inc >> 16).try_u16.or_zero
     const start_idx = lowerBoundKey(entries, key_lo)
 
     if (start_idx >= entries.length || entries[start_idx].key > key_hi) {
         return in.bitmap
     }
 
-    const low_min: u16 = (in.min & max_u16).tryU16.orZero
-    const low_max: u16 = (max_inc & max_u16).tryU16.orZero
-    const max16: u16 = max_u16.tryU16.orZero
+    const low_min: u16 = (in.min & max_u16).try_u16.or_zero
+    const low_max: u16 = (max_inc & max_u16).try_u16.or_zero
+    const max16: u16 = max_u16.try_u16.or_zero
     const base: Entry[] = Array.withCapacity(entries.length)
 
     const with_head = match {
-        start_idx.isNotZero =>
+        start_idx.is_not_zero =>
             base.appendSliceAssumeCapacity(entries.slice(0, start_idx)),
         _ => base
     }
@@ -41,14 +41,14 @@ export default function removeRange(in: Input): Output {
             const c_min = k == key_lo ? low_min : 0
             const c_max = k == key_hi ? low_max : max16
 
-            if (c_min.isNotZero || c_max != max16) {
+            if (c_min.is_not_zero || c_max != max16) {
                 const kept = containerRemoveRange({
                     container: entries[s.i].container,
                     start: c_min,
                     end: c_max
                 })
 
-                if (kept.isNotNull) {
+                if (kept.is_not_null) {
                     s.out = s.out.appendAssumeCapacity({ key: k, container: kept })
                 }
             }

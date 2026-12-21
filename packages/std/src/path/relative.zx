@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     const down_count = right.length - common
     const total_parts = up_count + down_count
 
-    if (total_parts.isZero) {
+    if (total_parts.is_zero) {
         return ""
     }
 
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
     const with_ups = loop({ index: 0, out: buf }, {
         while: s => s.index < up_count,
         next: s => {
-            if (s.index.isPositive) {
+            if (s.index.is_positive) {
                 s.out = s.out.appendAssumeCapacity(sep)
             }
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         return: s => s.out
     })
 
-    const result = loop({ index: common, wrote: up_count.isPositive, out: with_ups }, {
+    const result = loop({ index: common, wrote: up_count.is_positive, out: with_ups }, {
         while: s => s.index < right.length,
         next: s => {
             const span = right[s.index]

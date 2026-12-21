@@ -4,7 +4,7 @@
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
     <If
-        on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}
+        on={$in.resume.is_not_null && $in.resume.state.pending.is_not_null}
     >
         <Switch on={$in.resume.state.pending}>
             <Case value={Parallel.PendingState.Scope}>
@@ -17,7 +17,7 @@
                     }}
                 />
 
-                <If on={$ctx.resume.isNotNull}>
+                <If on={$ctx.resume.is_not_null}>
                     <Call module="@/analysis/scope/bindings/run" in={$ctx.resume} />
 
                     <Call
@@ -38,7 +38,7 @@
         </Switch>
     </If>
 
-    <If on={$in.scope.iteration_locals.isNull}>
+    <If on={$in.scope.iteration_locals.is_null}>
         <Call fn="../object_environment" in={$in} />
 
         <Call

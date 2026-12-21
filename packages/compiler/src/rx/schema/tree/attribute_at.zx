@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const layout = tree.layout
 
-    if (layout.isNotNull) {
+    if (layout.is_not_null) {
         const native_rows = rowList({
             row: node.rows,
             offset: layout.node_attributes,
@@ -40,13 +40,13 @@ export default function (in: Input): Output {
                 entry,
                 layout.attribute_name,
                 false
-            ).orEmpty,
+            ).or_empty,
             value: columns.readBorrowedRowText(
                 entry,
                 layout.attribute_value,
                 false
-            ).orEmpty,
-            expression: entry[layout.attribute_kind].isNotZero
+            ).or_empty,
+            expression: entry[layout.attribute_kind].is_not_zero
         }
     }
 

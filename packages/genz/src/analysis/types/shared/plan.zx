@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         base: initial_base,
         valid: true
     }, {
-        while: current => current.valid && current.stack.isNotEmpty,
+        while: current => current.valid && current.stack.is_not_empty,
         next: current => {
             const top = current.stack.length - 1
             const frame = current.stack[top]
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                     frame
                 })
 
-                if (decision.dependency.isNotNull) {
+                if (decision.dependency.is_not_null) {
                     current.stack = current.stack.push({
                         request: decision.dependency,
                         next: 0
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
                             buckets: current.buckets
                         })
 
-                        if (count.isNotZero) {
+                        if (count.is_not_zero) {
                             current.steps = current.steps.push({
                                 request: frame.request,
                                 action: decision.action,

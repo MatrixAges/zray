@@ -8,9 +8,9 @@ export type Output = u8[]
 
 export default function appendU64LeTail(in: Input): Output {
     return loop({ out: in.out, value: in.value, rem: in.count }, {
-        while: s => s.rem.isNotZero,
+        while: s => s.rem.is_not_zero,
         next: s => {
-            s.out = s.out.appendAssumeCapacity((s.value & 255).tryU8.orZero)
+            s.out = s.out.appendAssumeCapacity((s.value & 255).try_u8.or_zero)
             s.value = s.value >> 8
             s.rem -= 1
         },

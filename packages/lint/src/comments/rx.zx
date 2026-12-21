@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 in[state.offset + 3] == ascii_minus
             const starts_html_comment = starts_html_bang && has_html_dashes
 
-            if (state.quote.isNotZero) {
+            if (state.quote.is_not_zero) {
                 if (byte == state.quote) {
                     state.quote = zero
                 }
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                         stop_on_closing_brace: true
                     })
 
-                    if (scanned.finding.isNotNull) {
+                    if (scanned.finding.is_not_null) {
                         state.finding = scanned.finding
                         state.done = true
                     } else {
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                     stop_on_closing_brace: true
                 })
 
-                if (scanned.finding.isNotNull) {
+                if (scanned.finding.is_not_null) {
                     state.finding = scanned.finding
                     state.done = true
                 } else {

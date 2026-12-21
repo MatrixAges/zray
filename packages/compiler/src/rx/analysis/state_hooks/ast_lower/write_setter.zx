@@ -42,11 +42,11 @@ export default function (in: Input): Output {
     const no_refs: u64[]? = null
 
     const arg_idx: u64 = match {
-        in.override_arg.isNotNull => in.override_arg,
-        _ => in.wc.arg_node.orZero
+        in.override_arg.is_not_null => in.override_arg,
+        _ => in.wc.arg_node.or_zero
     }
 
-    if (hook.local_state_idx.isNotNull) {
+    if (hook.local_state_idx.is_not_null) {
         const ls = in.analyzed.local_state_hooks[hook.local_state_idx]
 
         if (ls.is_keyed || ls.is_reducer) {
@@ -69,12 +69,12 @@ export default function (in: Input): Output {
     }
 
     const has_prior =
-        in.draft_target.base_name.isNotEmpty ||
-        (in.cur_expr.base_name.isNotEmpty &&
+        in.draft_target.base_name.is_not_empty ||
+        (in.cur_expr.base_name.is_not_empty &&
             in.cur_expr.base_name != `__snap_${in.wc.used_idx}`)
 
     const refs = match {
-        in.override_arg.isNotNull => no_refs,
+        in.override_arg.is_not_null => no_refs,
         _ => findUpdaterRefs({
             source: in.source,
             expressions: in.orig_expressions,
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
     }
 
     const prep_arg = match {
-        refs.isNotNull => updaterLambda({
+        refs.is_not_null => updaterLambda({
             buf: in.buf,
             refs,
             param: `__zx_u_${in.ver}`,
@@ -102,19 +102,19 @@ export default function (in: Input): Output {
     const prep_arg_id = prep_arg.id
 
     const orig_is_lambda =
-        in.override_arg.isNull &&
+        in.override_arg.is_null &&
         in.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
 
     const is_lambda = match {
-        in.override_arg.isNotNull => in.override_is_lambda,
-        _ => orig_is_lambda || refs.isNotNull
+        in.override_arg.is_not_null => in.override_is_lambda,
+        _ => orig_is_lambda || refs.is_not_null
     }
 
     const empty_s: string[] = []
     const no_id: u64? = null
     const no_wrap: DraftWrap? = null
 
-    if (in.draft_target.base_name.isNotEmpty) {
+    if (in.draft_target.base_name.is_not_empty) {
         const tgt = exprRef({
             buf: prep_arg_buf,
             base: in.draft_target.base_name,
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hook.field_path.isEmpty) {
+    if (hook.field_path.is_empty) {
         const prep_rhs = match {
             is_lambda => draftBlock({
                 buf: prep_arg_buf,

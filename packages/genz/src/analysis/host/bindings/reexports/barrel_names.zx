@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (name_start.isNotNull) {
+            if (name_start.is_not_null) {
                 const has_at =
                     name_start + 2 < raw.length && raw[name_start] == byte_at
                 const has_quote = has_at && raw[name_start + 1] == byte_quote
@@ -52,11 +52,11 @@ export default function (in: Input): Output {
                     const quoted_end =
                         bytes.indexOfScalar(raw, quoted_start, byte_quote)
 
-                    if (quoted_end.isNotNull) {
+                    if (quoted_end.is_not_null) {
                         const name =
                             encoding.sliceBytes(in, quoted_start, quoted_end)
 
-                        if (name.isNotEmpty) {
+                        if (name.is_not_empty) {
                             state.names = state.names.push(name).value
                         }
                     }
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
 
             const next_line = bytes.indexOfScalar(raw, offset, byte_newline)
 
-            state.offset = next_line.isNull ? raw.length : next_line + 1
+            state.offset = next_line.is_null ? raw.length : next_line + 1
         },
         return: state => state.pick("names", "has_default")
     })

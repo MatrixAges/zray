@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             const position = current.position
             const symbol = decodeOptional(source.symbols[position])
 
-            if (symbol.isNotNull && candidate({
+            if (symbol.is_not_null && candidate({
                 scan: {
                     source,
                     flags: current.flags,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 index: current.index,
                 symbol,
                 value: source.values[position],
-                borrow: source.borrows[position].isNotZero
+                borrow: source.borrows[position].is_not_zero
             })) {
                 current.symbol = symbol
                 current.value = source.values[position]

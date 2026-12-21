@@ -12,14 +12,14 @@ export type Output = Finding[]
 export default function (in: Input): Output {
     const { filename, findings, boundary, extra } = in
 
-    const first = filename.isEmpty ? findings : filename.concat(findings).value
+    const first = filename.is_empty ? findings : filename.concat(findings).value
 
     const with_boundary = match {
-        boundary.isNotNull => first.concat(boundary).value,
+        boundary.is_not_null => first.concat(boundary).value,
         _ => first
     }
 
-    if (extra.isNull) {
+    if (extra.is_null) {
         return with_boundary
     }
 

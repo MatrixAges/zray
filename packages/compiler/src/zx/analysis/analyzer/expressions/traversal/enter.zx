@@ -21,13 +21,13 @@ export default function (in: Input): Output {
     const first_node = in.source.tree.nodes[in.node]
 
     if (
-        first_node.kind == ExprKind.StateBlock && in.state.local.lambda_depth.isNotZero
+        first_node.kind == ExprKind.StateBlock && in.state.local.lambda_depth.is_not_zero
     ) {
         return enterValue(in)
     }
 
     if (
-        first_node.kind == ExprKind.StateBlock && in.state.local.draft_symbol.isNotNull
+        first_node.kind == ExprKind.StateBlock && in.state.local.draft_symbol.is_not_null
     ) {
         return {
             ...in,
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         return pipeline(in)
     }
 
-    if (in.context.pipelines.isNotEmpty && first_node.kind == ExprKind.Identifier) {
+    if (in.context.pipelines.is_not_empty && first_node.kind == ExprKind.Identifier) {
         const checked = placeholder(in)
 
         if (checked.handled) {
@@ -59,7 +59,7 @@ function enterWork(current: Work): Output {
     const actions = current.frames.actions
 
     const shift = match {
-        actions.isEmpty => false,
+        actions.is_empty => false,
         _ => match actions[actions.length - 1] {
             Action.BinaryShift => true,
             Action.StateShift => true,
@@ -68,7 +68,7 @@ function enterWork(current: Work): Output {
     }
 
     const frames = match {
-        expected.isNull => current.frames,
+        expected.is_null => current.frames,
         shift && expected != scalar_u8 => current.frames,
         _ => {
             ...current.frames,
@@ -91,14 +91,14 @@ function enterWork(current: Work): Output {
     const leaf_value = result.result.value
     const pending_mo = result.memory_order
 
-    if (pending_mo.isNotNull) {
+    if (pending_mo.is_not_null) {
         const ensured = construct({
             state: result.result.state,
             candidate: memoryOrderCandidate({}),
             span: pending_mo.span
         })
 
-        if (ensured.state.diagnostic.message.isNotEmpty) {
+        if (ensured.state.diagnostic.message.is_not_empty) {
             return {
                 ...current,
                 frames,

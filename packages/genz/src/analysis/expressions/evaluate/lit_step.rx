@@ -13,13 +13,13 @@
         out={Buffered.Output}
     />
 
-    <If on={$in.cursor.isNotNull}>
+    <If on={$in.cursor.is_not_null}>
         <Call
             fn="lit_next"
             in={{
                 source: $in.source,
                 cursor: $in.cursor,
-                value: $in.value.orZero,
+                value: $in.value.or_zero,
                 prior: $in.prior
             }}
         />
@@ -46,7 +46,7 @@
         }}
     />
 
-    <If on={$ctx.build.prepare.isNotNull}>
+    <If on={$ctx.build.prepare.is_not_null}>
         <Call
             module="lit_run"
             in={{
@@ -62,7 +62,7 @@
     <Return
         value={{
             ready: {
-                expression: $ctx.build.root.orZero,
+                expression: $ctx.build.root.or_zero,
                 reused: false
             }
         }}

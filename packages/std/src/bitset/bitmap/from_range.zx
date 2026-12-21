@@ -20,7 +20,7 @@ export default function fromRange(in: Input): Output {
 
     const all_ones = ~zero64
 
-    if (start64.isZero && end64 == max_u16) {
+    if (start64.is_zero && end64 == max_u16) {
         return { words: Array.filled(bitmap_words, all_ones), card: 65536 }
     }
 
@@ -49,7 +49,7 @@ export default function fromRange(in: Input): Output {
         return: s => s.out
     })
 
-    const card = (end64 - start64 + 1).tryU32.orZero
+    const card = (end64 - start64 + 1).try_u32.or_zero
 
     return { words, card }
 }

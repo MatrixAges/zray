@@ -17,42 +17,42 @@ export default function appendDigest256(in: Input): Output {
         return in.out
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h0.byteSwap
+                    d.h0.byte_swap
                 )
             )
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h1.byteSwap
+                    d.h1.byte_swap
                 )
             )
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h2.byteSwap
+                    d.h2.byte_swap
                 )
             )
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h3.byteSwap
+                    d.h3.byte_swap
                 )
             )
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h4.byteSwap
+                    d.h4.byte_swap
                 )
             )
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h5.byteSwap
+                    d.h5.byte_swap
                 )
             )
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h6.byteSwap
+                    d.h6.byte_swap
                 )
             )
             .appendSliceAssumeCapacity(
                 simd.u32ToBytesLe(
-                    d.h7.byteSwap
+                    d.h7.byte_swap
                 )
             )
     }
@@ -64,9 +64,9 @@ export default function appendDigest256(in: Input): Output {
         while: s => s.i < in.rem,
         next: s => {
             const word = pickWord(d, s.i >> 2)
-            const shift: u8 = ((3 - (s.i & 3)) * 8).tryU8.orZero
+            const shift: u8 = ((3 - (s.i & 3)) * 8).try_u8.or_zero
 
-            s.out = s.out.appendAssumeCapacity(((word >> shift) & 255).tryU8.orZero)
+            s.out = s.out.appendAssumeCapacity(((word >> shift) & 255).try_u8.or_zero)
             s.i += 1
         },
         return: s => s.out

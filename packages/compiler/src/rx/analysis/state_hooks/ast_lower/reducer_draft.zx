@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     })
 
     if (in.ls.reducer_is_ident) {
-        const sp = in.orig_expressions.nodes[in.ls.reducer_expr.orZero].span
+        const sp = in.orig_expressions.nodes[in.ls.reducer_expr.or_zero].span
         const p_name = encoding.sliceBytes(in.source, sp.start, sp.end)
 
         const rs_ref = exprRef({
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     return exprCall({
         buf: ra_ref.buf,
         callee: "__zx_draft",
-        args: [in.cur_val_id, ra_ref.id, in.ls.reducer_expr.orZero],
+        args: [in.cur_val_id, ra_ref.id, in.ls.reducer_expr.or_zero],
         mode: CallMode.Call,
         span: in.span
     })

@@ -11,9 +11,9 @@ import type { Input, Prepared as Output } from "./model"
 export default function (in: Input): Output {
     const { regular, value, thread } = in
 
-    const regular_count = regular.isNull ? 0 : regular.columns.name.length
-    const value_count = value.isNull ? 0 : value.columns.name.length
-    const thread_count = thread.isNull ? 0 : thread.columns.name.length
+    const regular_count = regular.is_null ? 0 : regular.columns.name.length
+    const value_count = value.is_null ? 0 : value.columns.name.length
+    const thread_count = thread.is_null ? 0 : thread.columns.name.length
 
     const value_start = in.field_base + regular_count
     const thread_start = value_start + value_count
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 _ => thread
             }
 
-            if (source.isNotNull) {
+            if (source.is_not_null) {
                 const columns = source.columns
 
                 const row = match {
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             "thread"
         ),
         regular: match {
-            regular.isNotNull => {
+            regular.is_not_null => {
                 ...regular.omit("columns"),
                 parameters_start: integers.narrow(in.field_base),
                 parameters_count: integers.narrow(regular_count)
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
             _ => null
         },
         value: match {
-            value.isNotNull => {
+            value.is_not_null => {
                 ...value.omit("columns"),
                 parameters_start: integers.narrow(value_start),
                 parameters_count: integers.narrow(value_count)
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             _ => null
         },
         thread: match {
-            thread.isNotNull => {
+            thread.is_not_null => {
                 ...thread.omit("columns"),
                 parameters_start: integers.narrow(thread_start),
                 parameters_count: integers.narrow(thread_count)

@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }
 
     const result = loop(initial, {
-        while: current => current.frames.isNotEmpty,
+        while: current => current.frames.is_not_empty,
         next: current => {
             const frame = current.frames[current.frames.length - 1]
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             const is_declared = frame.operation == Operation.Declared
 
             const valid_operation = frame.operation == Operation.Fallback &&
-                current.result.isNull
+                current.result.is_null
 
             const condition = (
                 - is_probe
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 current.frames = result.frames
                 current.result = result.result
             } else if (frame.operation == Operation.MatchLiteral) {
-                if (current.result.isNull) {
+                if (current.result.is_null) {
                     current.result = matchLiteral({
                         source: in.context.source,
                         node: frame.node
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             } else if (frame.operation != Operation.Fallback) {
                 const type_id = current.result
 
-                if (type_id.isNotNull) {
+                if (type_id.is_not_null) {
                     current.result = project({
                         context: in.context,
                         frame,

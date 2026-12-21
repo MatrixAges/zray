@@ -3,10 +3,10 @@
 
     <Args in={Content.Input} out={Content.Output} />
 
-    <If on={$in.function.isNotNull}>
+    <If on={$in.function.is_not_null}>
         <Call module="own_function" in={$in.function} />
 
-        <If on={$ctx.own_function.isNotNull}>
+        <If on={$ctx.own_function.is_not_null}>
             <If on={$in.copy_entry_stores}>
                 <Call
                     module="stores/remap"
@@ -18,7 +18,7 @@
 
                 <Return
                     value={{
-                        valid: $ctx.remap.isNotNull,
+                        valid: $ctx.remap.is_not_null,
                         function: $ctx.own_function,
                         stores: $ctx.remap
                     }}

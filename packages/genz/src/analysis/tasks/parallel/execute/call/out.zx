@@ -13,7 +13,7 @@ export type Output = Dispatch
 export default function (in: Input): Output {
     const out = in.outcome
 
-    if (out.work.isNotNull && out.plan.isNotNull) {
+    if (out.work.is_not_null && out.plan.is_not_null) {
         return {
             uses_context: false,
             uses_io: false,
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (out.invocation.isNotNull) {
+    if (out.invocation.is_not_null) {
         const inv = out.invocation
 
         if (in.borrowed) {

@@ -25,9 +25,9 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const empty_list: string[] = []
-            const source = (memory.readTextColumn(in.bodies, index, false).orEmpty)
-            const stem = (memory.readTextColumn(in.paths, index, false).orEmpty)
-            const name = (memory.readTextColumn(in.names, index, false).orEmpty)
+            const source = (memory.readTextColumn(in.bodies, index, false).or_empty)
+            const stem = (memory.readTextColumn(in.paths, index, false).or_empty)
+            const name = (memory.readTextColumn(in.names, index, false).or_empty)
             const imports =
                 memory.readTextListColumn(in.imports, index, false) ?? empty_list
             const path = `${stem}${zig_suffix}`
@@ -47,9 +47,9 @@ export default function (in: Input): Output {
                 file: path.bytes
             }).value
 
-            const companion = memory.readTextColumn(in.companions, index, false).orEmpty
+            const companion = memory.readTextColumn(in.companions, index, false).or_empty
 
-            if (companion.isNotEmpty) {
+            if (companion.is_not_empty) {
                 state.modules = state.modules.push({
                     name: (`${name}.State`).bytes,
                     file: companion.bytes

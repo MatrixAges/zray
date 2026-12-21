@@ -129,7 +129,7 @@ test "S2-C2a: non-empty check len > 0 strips IndexOutOfBounds for 0 and len - 1"
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    if (in.xs.isNotEmpty) {
+        \\    if (in.xs.is_not_empty) {
         \\        return in.xs[0] + in.xs[in.xs.length - 1]
         \\    }
         \\
@@ -463,7 +463,7 @@ test "S2-C2a: non-empty check strips IndexOutOfBounds for len / 2 and len >> 1" 
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    if (in.xs.isNotEmpty) {
+        \\    if (in.xs.is_not_empty) {
         \\        return in.xs[in.xs.length / 2] + in.xs[in.xs.length >> 1]
         \\    }
         \\

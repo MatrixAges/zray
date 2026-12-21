@@ -7,7 +7,7 @@ export type Input = u16[]
 export type Output = Run[]
 
 export default function arrayToRuns(in: Input): Output {
-    if (in.isEmpty) {
+    if (in.is_empty) {
         return []
     }
 
@@ -33,7 +33,7 @@ export default function arrayToRuns(in: Input): Output {
 
                 s.out = s.out.appendAssumeCapacity({
                     start: s.start,
-                    length: (s.prev - start64).tryU16.orZero
+                    length: (s.prev - start64).try_u16.or_zero
                 })
                 s.start = cur
                 s.prev = v
@@ -47,6 +47,6 @@ export default function arrayToRuns(in: Input): Output {
 
     return built.out.appendAssumeCapacity({
         start: built.start,
-        length: (built.prev - last_start).tryU16.orZero
+        length: (built.prev - last_start).try_u16.or_zero
     })
 }

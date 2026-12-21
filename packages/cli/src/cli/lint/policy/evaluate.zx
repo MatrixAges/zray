@@ -65,7 +65,7 @@ export default function (in: Input): Output {
             const target = result.target
             const message = result.message
 
-            if (message.isNotNull) {
+            if (message.is_not_null) {
                 const warning = kind == rx_deep || kind == zx_deep
                 const line = render(request.path, item, message)
 
@@ -73,13 +73,13 @@ export default function (in: Input): Output {
                 s.has_errors = s.has_errors || !warning
             }
 
-            if (target.isNotNull && !s.seen_targets.includes(target)) {
+            if (target.is_not_null && !s.seen_targets.includes(target)) {
                 const dir = parent(target) ?? "/"
                 const slot = s.dir_keys.findIndex(key => key == dir)
 
                 s.seen_targets = s.seen_targets.push(target).value
 
-                if (slot.isNull) {
+                if (slot.is_null) {
                     s.dir_keys = s.dir_keys.push(dir).value
                     s.dir_counts = s.dir_counts.push(1).value
                 } else {

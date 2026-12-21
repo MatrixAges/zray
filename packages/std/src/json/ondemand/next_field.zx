@@ -114,7 +114,7 @@ function checkClean32(raw: u8[], first: u64, last: u64): bool {
     if (key_len <= 16) {
         return first + 16 <= raw.length && !simd.loadVec16(raw, first).eq(
             slash
-        ).reduceOr
+        ).reduce_or
     }
 
     if (key_len <= 32) {
@@ -126,7 +126,7 @@ function checkClean32(raw: u8[], first: u64, last: u64): bool {
                 !(
                     simd.loadVec16(raw, first).eq(slash) |
                         simd.loadVec16(raw, tail).eq(slash)
-                ).reduceOr
+                ).reduce_or
         )
     }
 

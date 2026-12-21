@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             const { index } = state
             const source = memory.readTextColumn(in.sources, index, true)
 
-            if (source.isNull) {
+            if (source.is_null) {
                 state.pending = state.pending.push(index).value
             } else {
                 memory.requireAllocation(source.length <= in.limit - state.size)
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 state.size = end
             }
 
-            if (disk.isNotNull) {
+            if (disk.is_not_null) {
                 const kind = readByte({
                     column: disk.kinds,
                     row: index
@@ -65,12 +65,15 @@ export default function (in: Input): Output {
         }
     })
 
+    const has_stored = result.stored.is_not_empty
+    const has_failure = result.last_failure.is_not_null
+
     const has_ordered_error = (
-        - result.stored.isNotEmpty
-        - and result.last_failure.isNotNull
+        - has_stored
+        - and has_failure
     )
 
-    const ordered = disk.isNotNull && disk.writer_active && has_ordered_error
+    const ordered = disk.is_not_null && disk.writer_active && has_ordered_error
 
     return {
         count: in.count,

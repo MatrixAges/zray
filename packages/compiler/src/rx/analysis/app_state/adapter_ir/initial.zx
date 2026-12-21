@@ -22,7 +22,7 @@ import type { Symbols } from "core/symbol_table/model"
 import type { ExtraInitial, Program as Output, ResolvedInput as Input } from "./model"
 
 export default function (in: Input): Output {
-    if (in.extra.isNull) {
+    if (in.extra.is_null) {
         const empty_syms: Symbols = {
             names: [],
             types: [],
@@ -97,7 +97,7 @@ function buildWithExtra(data: Input, ex: ExtraInitial): Output {
     const count: u64 = ex.control.block_count[ex.root]
     const last_stmt = first + count - 1
     const res_payload: u64 = ex.control.statement_payloads[last_stmt]
-    const extra_root = ex.control.results[res_payload].orZero
+    const extra_root = ex.control.results[res_payload].or_zero
     const root_u64: u64 = extra_root
     const root_kind = ex.expressions.kinds[root_u64]
     const root_type = ex.expressions.types[root_u64]
@@ -326,7 +326,7 @@ function findFieldVal(spec: {
     indices_start: u64,
     field_count: u64
 }): u32 {
-    const target_idx = spec.names.findIndex(n => n == spec.target).orZero
+    const target_idx = spec.names.findIndex(n => n == spec.target).or_zero
 
     const slot = loop(0, {
         while: k => k < spec.field_count &&

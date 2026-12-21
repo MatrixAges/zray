@@ -14,7 +14,7 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.state.mapping[in.index].isNotZero) {
+    if (in.state.mapping[in.index].is_not_zero) {
         return in.state
     }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         }
     }, {
         while: current =>
-            current.plan.status == Status.Ready && current.pending.ids.isNotEmpty,
+            current.plan.status == Status.Ready && current.pending.ids.is_not_empty,
         next: current => {
             const last = current.pending.ids.length - 1
             const index = current.pending.ids[last]
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
             current.pending.ids = current.pending.ids.pop().value
             current.pending.ready = current.pending.ready.pop().value
 
-            if (current.plan.mapping[index].isZero) {
+            if (current.plan.mapping[index].is_zero) {
                 if (ready) {
                     current.on_stack[index] = false
                     current.plan = append({

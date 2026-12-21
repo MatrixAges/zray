@@ -18,7 +18,7 @@ export type Output = {body: Body, signatures: ResolvedSignature[]}
 export default function (in: Input): Output {
     const {signatures, index, layout} = in
 
-    const output_type = layout.has_reply ? layout.init_cursor.orZero : layout.cursor
+    const output_type = layout.has_reply ? layout.init_cursor.or_zero : layout.cursor
     const sig = {...signatures[index], output_type}
 
     const state = {

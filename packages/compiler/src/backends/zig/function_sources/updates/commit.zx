@@ -51,13 +51,13 @@ export default function (in: Input): Output {
         next: state => {
             const i = state.index
             const row = in.positions[i]
-            const name = memory.readTextColumn(in.lookup_names, row, false).orEmpty
+            const name = memory.readTextColumn(in.lookup_names, row, false).or_empty
             const key_start = row * in.lookup_keys.stride + in.lookup_keys.offset
             const key = bytes.slice(in.lookup_keys.bytes, key_start, key_start + 32)
-            const source = memory.readTextColumn(in.generated_sources, i, true).orEmpty
+            const source = memory.readTextColumn(in.generated_sources, i, true).or_empty
             const batch_slot = state.batch.get(name)
 
-            if (batch_slot.isNotNull) {
+            if (batch_slot.is_not_null) {
                 const existing_key = state.keys[batch_slot]
                 const existing_source = state.sources[batch_slot]
 
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
                     const head = in.borrow ? state.heads[batch_slot] : 0
 
                     const save_rows = match {
-                        head.isNotZero => collectSaveRows({
+                        head.is_not_zero => collectSaveRows({
                             positions: in.positions,
                             prev: state.prev,
                             head
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                     state.steps = state.steps.push({
                         reuse: false,
                         source: "",
-                        save_source: head.isNotZero ? existing_source : "",
+                        save_source: head.is_not_zero ? existing_source : "",
                         save_rows
                     }).value
                 }
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
                 })
 
                 const matched_existing = match {
-                    cache_row.isNotNull =>
+                    cache_row.is_not_null =>
                         bytes.equals(
                             bytes.slice(
                                 in.existing_keys.bytes,
@@ -128,20 +128,20 @@ export default function (in: Input): Output {
                                 in.existing_sources,
                                 cache_row,
                                 false
-                            ).orEmpty
+                            ).or_empty
                         ) == source,
                     _ => false
                 }
 
                 const next_slot = state.keys.length
 
-                if (matched_existing && cache_row.isNotNull) {
+                if (matched_existing && cache_row.is_not_null) {
                     const ex_source =
                         memory.readTextColumn(
                             in.existing_sources,
                             cache_row,
                             false
-                        ).orEmpty
+                        ).or_empty
 
                     state.keys = state.keys.push(key).value
                     state.sources = state.sources.push(ex_source).value

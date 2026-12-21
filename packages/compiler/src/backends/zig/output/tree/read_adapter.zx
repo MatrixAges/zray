@@ -9,7 +9,7 @@ import type { AdapterPlan as Output, Adapters as Input } from "./model"
 export default function (in: Input): Output {
     const { public: facade, row } = in
 
-    const member = memory.readTextColumn(facade.member, row, false).orEmpty
+    const member = memory.readTextColumn(facade.member, row, false).or_empty
 
     const constant_only = readBool({
         column: facade.constant_only,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const source = memory.readTextColumn(in.bodies, row, false).orEmpty
+    const source = memory.readTextColumn(in.bodies, row, false).or_empty
     const scanned = barrelNames(source)
 
     if (scanned.has_default) {

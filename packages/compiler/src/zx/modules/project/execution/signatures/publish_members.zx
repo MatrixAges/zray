@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const own = selected.declared
 
     const members: PublishedMember[] = match {
-        own.isNull => [],
+        own.is_null => [],
         _ => [{
             ...own,
             source: ""
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             const row = state.row
 
             state.members = state.members.push({
-                name: memory.readTextColumn(forwarded.names, row, false).orEmpty,
+                name: memory.readTextColumn(forwarded.names, row, false).or_empty,
                 kind: readByte({
                     column: forwarded.kinds,
                     row
@@ -49,12 +49,12 @@ export default function (in: Input): Output {
                 has_store: readByte({
                     column: forwarded.stores,
                     row
-                }).isNotZero,
+                }).is_not_zero,
                 source: memory.readTextColumn(
                     forwarded.sources,
                     row,
                     false
-                ).orEmpty
+                ).or_empty
             }).value
 
             state.row += 1

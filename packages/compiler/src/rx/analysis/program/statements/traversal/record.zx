@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const position = integers.narrow(in.position)
 
     const first = match event.action {
-        Action.Parallel => event.first.orZero,
+        Action.Parallel => event.first.or_zero,
         Action.EvaluateTask => integers.narrow(frame.step),
         Action.BindTask => integers.narrow(frame.step),
         Action.CloseCase => frame.target,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
     const count = match event.action {
         Action.CloseCase => endUnit(in.units, in.layout, frame.block),
-        _ => event.count.orZero
+        _ => event.count.or_zero
     }
 
     return {
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         block: event.unit ?? frame.block,
         first,
         count,
-        exhaustive: event.exhaustive.orFalse
+        exhaustive: event.exhaustive.or_false
     }
 }
 

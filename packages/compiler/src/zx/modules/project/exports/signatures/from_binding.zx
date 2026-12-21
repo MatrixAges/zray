@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         row: index
     })
 
-    if (intrinsic.isNotNull) {
+    if (intrinsic.is_not_null) {
         return {
             kind: kinds.intrinsic,
             input_type: facts.void_type,
@@ -27,11 +27,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (id.isNull) {
+    if (id.is_null) {
         return null
     }
 
-    if (input_type.isNull || output_type.isNull) {
+    if (input_type.is_null || output_type.is_null) {
         return null
     }
 
@@ -41,6 +41,6 @@ export default function (in: Input): Output {
         kind: kinds.callable,
         input_type,
         output_type,
-        has_store: stores.paths.isNotEmpty
+        has_store: stores.paths.is_not_empty
     }
 }

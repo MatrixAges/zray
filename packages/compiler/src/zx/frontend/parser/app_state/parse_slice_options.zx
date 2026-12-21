@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: empty_diag
     }, {
-        while: cur => !cur.done && cur.diagnostic.message.isEmpty,
+        while: cur => !cur.done && cur.diagnostic.message.is_empty,
         next: cur => {
             const key_tok = tokenAt(tokens, cur.index)
 
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                                 val_idx
                             })
 
-                            if (parsed_init.diagnostic.message.isNotEmpty) {
+                            if (parsed_init.diagnostic.message.is_not_empty) {
                                 cur.diagnostic = parsed_init.diagnostic
                             } else {
                                 cur.has_initial = true
@@ -189,7 +189,7 @@ export default function (in: Input): Output {
                         )
                     }
 
-                    if (cur.diagnostic.message.isEmpty) {
+                    if (cur.diagnostic.message.is_empty) {
                         const sep = tokenAt(tokens, cur.index)
 
                         if (sep.symbol == Symbol.Comma) {

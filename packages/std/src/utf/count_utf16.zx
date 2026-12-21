@@ -66,8 +66,8 @@ export default function countUtf16FromUtf8(in: Input): Output {
             const pairs =
                 simd.widenU8ToU16Vec16(tail.f0) + simd.widenU8ToU16Vec16(tail.f1)
 
-            s.count -= sum.reduceAdd
-            s.count += pairs.reduceAdd
+            s.count -= sum.reduce_add
+            s.count += pairs.reduce_add
             s.pos = tail.pos
         }
     })

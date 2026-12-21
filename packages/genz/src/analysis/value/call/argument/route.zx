@@ -20,13 +20,13 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    if (lookup(in.cache).isNotNull) {
+    if (lookup(in.cache).is_not_null) {
         return Output.Existing
     }
 
     const { callee } = in
 
-    if (callee.isNotNull) {
+    if (callee.is_not_null) {
         const function_id: u64 = callee
 
         const eligible = in.value_functions[function_id] &&

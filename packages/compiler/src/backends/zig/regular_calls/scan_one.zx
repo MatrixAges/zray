@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         next: s => {
             const pos = bytes.indexOfText(raw, s.cursor, needle)
 
-            if (pos.isNotNull && pos + needle_len < raw.length) {
+            if (pos.is_not_null && pos + needle_len < raw.length) {
                 const next_b = raw[pos + needle_len]
 
                 if (next_b == 40 || next_b == 44) {
@@ -42,12 +42,12 @@ export default function (in: Input): Output {
                         end: pos
                     })
 
-                    if (rel_quote.isNotNull) {
+                    if (rel_quote.is_not_null) {
                         const name_start = rel_quote + 1
                         const name = encoding.sliceBytes(in.source, name_start, pos)
                         const direct = in.name_to_group.get(name)
                         const group = match {
-                            direct.isNotNull => direct,
+                            direct.is_not_null => direct,
                             pos >= name_start + 4 &&
                                 bytes.startsWithText(raw, pos - 4, ".zig") =>
                                 in.name_to_group.get(
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                             _ => none
                         }
 
-                        if (group.isNotNull && !s.group_has_call[group]) {
+                        if (group.is_not_null && !s.group_has_call[group]) {
                             s.group_has_call[group] = true
                             s.pending_groups = s.pending_groups.push(group).value
                         }

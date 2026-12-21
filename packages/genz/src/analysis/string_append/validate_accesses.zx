@@ -44,14 +44,14 @@ export default function (in: Input): Output {
         disqualified,
         stack
     }, {
-        while: state => state.valid && state.stack.isNotEmpty,
+        while: state => state.valid && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
             const expr_opt = popped[1]
 
             state.stack = popped[0]
 
-            if (expr_opt.isNotNull) {
+            if (expr_opt.is_not_null) {
                 const idx: u64 = expr_opt
 
                 if (!state.visited[idx]) {

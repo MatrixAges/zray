@@ -12,14 +12,14 @@ export type Output = string
 export default function (in: Input): Output {
     const raw = in.input.bytes
 
-    if (raw.isNotEmpty && raw[0] == '[') {
+    if (raw.is_not_empty && raw[0] == '[') {
         if (raw[raw.length - 1] != ']') {
             throw error.InvalidHost
         }
 
         const [failure, inner] = try encoding.sliceBytes(in.input, 1, raw.length - 1)
 
-        if (failure.isNotNull) {
+        if (failure.is_not_null) {
             throw error.InvalidIpv6
         }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
         const forbidden = "\t\n\r #/:<>?@[\\]^|".bytes
 
-        if (failure.isNotNull || raw.some(b => b.isZero || forbidden.includes(b))) {
+        if (failure.is_not_null || raw.some(b => b.is_zero || forbidden.includes(b))) {
             throw error.InvalidHost
         }
 
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
 
     const [err, decoded] = try encoding.decodeUtf8(decoded_bytes)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         throw error.InvalidDomain
     }
 

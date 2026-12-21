@@ -40,54 +40,54 @@ export default function (in: Input): Output {
         ambiguous: false
     }, {
         while: st => {
-            const need_more = mod_idx.isNull || st.fn_id.isNull
+            const need_more = mod_idx.is_null || st.fn_id.is_null
 
             return !st.ambiguous && st.pos < externals.length && need_more
         },
         next: st => {
             const ext = externals[st.pos]
 
-            if (ext.isNotNull) {
+            if (ext.is_not_null) {
                 const exp_name = ext_table.exports[ext]
 
-                if (exp_name.isNotNull && exp_name == expected) {
-                    if (mod_idx.isNotNull) {
+                if (exp_name.is_not_null && exp_name == expected) {
+                    if (mod_idx.is_not_null) {
                         if (ext_table.modules[ext] == mod_idx) {
                             st.fn_id = integers.narrow(st.pos)
                             st.tuple = ext_table.tuples[ext]
                         }
-                    } else if (st.fn_id.isNull) {
+                    } else if (st.fn_id.is_null) {
                         st.fn_id = integers.narrow(st.pos)
                         st.tuple = ext_table.tuples[ext]
                     } else {
                         st.ambiguous = true
                     }
                 }
-            } else if (mod_idx.isNull && st.pos < in.fn_files.length) {
+            } else if (mod_idx.is_null && st.pos < in.fn_files.length) {
                 const file = in.fn_files[st.pos]
                 const tag = parseCapTag(file)
 
-                if (tag.isNotNull) {
+                if (tag.is_not_null) {
                     if (tag.cap == in.cap_label && tag.method == in.method) {
                         const unscoped = unscope(file)
                         const raw_origin = tag.origin
 
                         const effective_origin: string? = match {
-                            raw_origin.isNull => null,
+                            raw_origin.is_null => null,
                             standard(raw_origin) => raw_origin,
                             _ => `${unscoped.prefix}${raw_origin}`
                         }
 
                         const origin_ok = match {
-                            cap_origin.isNull => true,
-                            effective_origin.isNull => true,
+                            cap_origin.is_null => true,
+                            effective_origin.is_null => true,
                             _ => effective_origin == cap_origin
                         }
 
                         if (origin_ok) {
                             const prev_fn = st.fn_id
 
-                            if (prev_fn.isNull) {
+                            if (prev_fn.is_null) {
                                 st.fn_id = integers.narrow(st.pos)
                                 st.tuple = false
                                 st.origin = effective_origin
@@ -107,8 +107,8 @@ export default function (in: Input): Output {
                                 const same_sig = same_in && same_out
 
                                 const same_std = match {
-                                    prev_origin.isNull => false,
-                                    effective_origin.isNull => false,
+                                    prev_origin.is_null => false,
+                                    effective_origin.is_null => false,
                                     prev_origin != effective_origin => false,
                                     _ => standard(effective_origin)
                                 }
@@ -151,7 +151,7 @@ function findModuleIndex(type_ids: u32[][], target: u32): u64? {
         i: 0,
         found: none
     }, {
-        while: st => st.found.isNull && st.i < type_ids.length,
+        while: st => st.found.is_null && st.i < type_ids.length,
         next: st => {
             if (type_ids[st.i].includes(target)) {
                 st.found = st.i
@@ -166,7 +166,7 @@ function findModuleIndex(type_ids: u32[][], target: u32): u64? {
 function findCapOrigin(origins: Origins, cap_type: u32): string? {
     const in_delta = findSourceOrigin(origins.delta, cap_type)
 
-    if (in_delta.isNotNull) {
+    if (in_delta.is_not_null) {
         return in_delta
     }
 
@@ -180,9 +180,9 @@ function findSourceOrigin(bindings: Bindings, cap_type: u32): string? {
         i: 0,
         found: none
     }, {
-        while: st => st.found.isNull && st.i < bindings.ids.length,
+        while: st => st.found.is_null && st.i < bindings.ids.length,
         next: st => {
-            if (bindings.ids[st.i] == cap_type && bindings.kinds[st.i].isZero) {
+            if (bindings.ids[st.i] == cap_type && bindings.kinds[st.i].is_zero) {
                 st.found = bindings.owners[st.i]
             }
 

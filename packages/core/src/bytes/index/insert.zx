@@ -22,7 +22,7 @@ export type Output = Index
 export default function (in: Input): Output {
     const capacity = in.index.buckets.length
 
-    if (capacity.isPositive) {
+    if (capacity.is_positive) {
         const slot = probe({
             index: in.index,
             key: in.key
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
 
         const existing = in.index.buckets[slot]
 
-        if (existing.isNotNull) {
+        if (existing.is_not_null) {
             return {
                 ...in.index,
                 values: in.index.values.with(existing, in.value)
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     const prepared = grow({
         index: in.index,
         capacity: match {
-            capacity.isZero => initial_capacity,
+            capacity.is_zero => initial_capacity,
             _ => capacity * capacity_growth
         }
     })

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         next: s => {
             const decoded = escapeByte(raw, s.index)
 
-            if (decoded.isNotNull) {
+            if (decoded.is_not_null) {
                 s.out = s.out.push(decoded).value
                 s.index += 3
             } else {
@@ -36,7 +36,7 @@ function escapeByte(raw: u8[], index: u64): u8? {
     const high = digit(raw[index + 1])
     const low = digit(raw[index + 2])
 
-    if (high.isNull || low.isNull) {
+    if (high.is_null || low.is_null) {
         return null
     }
 

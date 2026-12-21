@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     const recv = sliceSpan({ source: in.source, span: recv_span })
     const bound_text = sliceSpan({ source: in.source, span: nodes[bound_row].span })
 
-    if (recv.isEmpty || bound_text.isEmpty) {
+    if (recv.is_empty || bound_text.is_empty) {
         return null
     }
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
     const no = nodes[node.third]
     const zero_bound = bytes.equals(bound_text, "0")
 
-    const empty_list = no.kind == ExprKind.List && no.count.isZero
+    const empty_list = no.kind == ExprKind.List && no.count.is_zero
     const slice_guard = empty_list && strict_gt && zero_bound
 
     if (slice_guard) {
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
             recv: recv_span
         })
 
-        if (msg.isNull) {
+        if (msg.is_null) {
             return null
         }
 
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
             if (bytes.equals(idx_text, bound_text)) {
                 const ord = ordinalMessage(idx_text)
 
-                if (ord.isNotNull) {
+                if (ord.is_not_null) {
                     return { span: node.span, message: ord }
                 }
             }

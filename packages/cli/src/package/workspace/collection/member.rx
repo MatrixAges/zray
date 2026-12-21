@@ -10,11 +10,11 @@
         in={$in}
     />
 
-    <If on={$ctx.read_member.diagnostic.isNotNull}>
+    <If on={$ctx.read_member.diagnostic.is_not_null}>
         <Return value={$ctx.read_member.diagnostic} />
     </If>
 
-    <If on={$ctx.read_member.data.isNotNull}>
+    <If on={$ctx.read_member.data.is_not_null}>
         <Call
             fn="register_name"
             in={{
@@ -24,7 +24,7 @@
             }}
         />
 
-        <If on={$ctx.register_name.isNotNull}>
+        <If on={$ctx.register_name.is_not_null}>
             <Call
                 fn="duplicate_member"
                 in={{

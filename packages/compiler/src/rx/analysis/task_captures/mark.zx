@@ -20,17 +20,17 @@ export default function (in: Input): Output {
         ...in,
         marked: copy(in.marked)
     }, {
-        while: state => state.remaining.isNotZero &&
+        while: state => state.remaining.is_not_zero &&
             state.cursor < state.kinds.length,
         next: state => {
             const row = state.cursor
             const symbol = state.lhs[row]
 
-            if (state.kinds[row] == ExpressionKind.Reference && symbol.isNotZero) {
+            if (state.kinds[row] == ExpressionKind.Reference && symbol.is_not_zero) {
                 const index: u64 = symbol - 1
                 const positions = state.positions
                 const position: u64 = match {
-                    positions.isNull => index,
+                    positions.is_null => index,
                     index < positions.length => positions[index],
                     _ => max_u32
                 }

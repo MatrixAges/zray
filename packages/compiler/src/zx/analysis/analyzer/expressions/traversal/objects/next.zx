@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         index: frame.fields[frame.index]
     })
 
-    if (bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).isNotNull) {
+    if (bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).is_not_null) {
         const nested = nestedExpected({
             state: in.state,
             entries: frame.entries,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             name
         })
 
-        if (nested.diagnostic.message.isNotEmpty) {
+        if (nested.diagnostic.message.is_not_empty) {
             return {
                 ...work,
                 state.diagnostic: nested.diagnostic
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hint.isNull) {
+    if (hint.is_null) {
         return work
     }
 

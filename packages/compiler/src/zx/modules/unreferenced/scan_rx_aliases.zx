@@ -25,12 +25,12 @@ export default function (in: Input): Output {
             if (node.name == "Call") {
                 const call = callReference(node, module)
 
-                if (call.isNotNull) {
+                if (call.is_not_null) {
                     s.refs = s.refs.push(call).value
                 }
             }
 
-            if (aliases.size.isNotZero) {
+            if (aliases.size.is_not_zero) {
                 s.refs = loop({
                     j: 0,
                     rows: s.refs
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
 function callReference(node: Node, module: RxModule): CollectorReference? {
     const attr = node.attributes.find(item => item.name == "fn")
 
-    if (attr.isNull) {
+    if (attr.is_null) {
         return null
     }
 
@@ -73,13 +73,13 @@ function callReference(node: Node, module: RxModule): CollectorReference? {
         row.offset == attr.offset && row.target < module.paths.length
     )
 
-    if (edge.isNull || !edge.named) {
+    if (edge.is_null || !edge.named) {
         return null
     }
 
     const dot = bytes.lastIndexOfScalar(attr.value.bytes, '.')
 
-    if (dot.isNull || dot + 1 == attr.value.length) {
+    if (dot.is_null || dot + 1 == attr.value.length) {
         return null
     }
 
@@ -110,21 +110,21 @@ function scan(
 
             s.i = token.end
 
-            if (token.name.isNotEmpty) {
+            if (token.name.is_not_empty) {
                 const dot = skipSpace(expr, token.end)
 
                 if (dot < expr.length && expr[dot] == '.') {
                     const alias = aliases.get(token.name)
                     const start = skipSpace(expr, dot + 1)
 
-                    if (alias.isNotNull && start < expr.length) {
+                    if (alias.is_not_null && start < expr.length) {
                         const member = lexeme({
                             source: expr,
                             start,
                             zx: false
                         })
 
-                        if (member.name.isNotEmpty) {
+                        if (member.name.is_not_empty) {
                             s.refs = s.refs.push({
                                 path: paths[alias],
                                 name: member.name

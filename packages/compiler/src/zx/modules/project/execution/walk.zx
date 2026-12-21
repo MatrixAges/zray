@@ -5,7 +5,7 @@ import type { Cursor as Input, Effect as Output } from "./load/model"
 export default function (in: Input): Output {
     const { child, completed, first, parents } = in
 
-    if (completed.isNotNull) {
+    if (completed.is_not_null) {
         const row = parents[parents.length - 1]
 
         return {
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        child.isNotNull => {
+        child.is_not_null => {
             action: Action.Push,
             row: child,
             first: 0,

@@ -8,7 +8,7 @@
         in={{
             frame: $in.frame,
             writer: $in.writer,
-            layout: $in.match_layout.orFalse,
+            layout: $in.match_layout.or_false,
             shared: $in.update.shared,
             expressions: $in.expressions.pick(
                 "kinds",
@@ -22,14 +22,14 @@
         }}
     />
 
-    <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
+    <If on={$in.resume.is_not_null && $in.resume.state.pending.is_not_null}>
         <Switch on={$in.resume.state.pending}>
             <Case value={Parallel.PendingState.Match}>
                 <If
                     on={$in.resume.state.pending.Match.stage ==
                         Parallel.MatchStage.Subject}
                 >
-                    <If on={$in.resume.receipt.expression.isNotNull}>
+                    <If on={$in.resume.receipt.expression.is_not_null}>
                         <Call
                             module="@/analysis/match/subject"
                             in={{
@@ -38,7 +38,7 @@
                             }}
                         />
 
-                        <If on={$in.resume.state.pending.Match.subject_key.isNotNull}>
+                        <If on={$in.resume.state.pending.Match.subject_key.is_not_null}>
                             <Return
                                 value={{
                                     uses_context: false,
@@ -91,7 +91,7 @@
                     on={$in.resume.state.pending.Match.stage ==
                         Parallel.MatchStage.Fallback}
                 >
-                    <If on={$in.resume.receipt.expression.isNotNull}>
+                    <If on={$in.resume.receipt.expression.is_not_null}>
                         <Call
                             module="@/analysis/match/arms"
                             in={{
@@ -121,14 +121,14 @@
                         Parallel.MatchStage.ArmLeft}
                 >
                     <If
-                        on={$in.resume.receipt.expression.isNotNull &&
-                            $in.resume.state.pending.Match.pending.isNotNull &&
-                            $in.resume.state.pending.Match.fallback.isNotNull}
+                        on={$in.resume.receipt.expression.is_not_null &&
+                            $in.resume.state.pending.Match.pending.is_not_null &&
+                            $in.resume.state.pending.Match.fallback.is_not_null}
                     >
                         <If
                             on={$in.resume.state.pending.Match.pending.children
                                 .right
-                                .isNotNull}
+                                .is_not_null}
                         >
                             <Return
                                 value={{
@@ -188,12 +188,12 @@
                         Parallel.MatchStage.ArmRight}
                 >
                     <If
-                        on={$in.resume.receipt.expression.isNotNull &&
-                            $in.resume.state.pending.Match.pending.isNotNull}
+                        on={$in.resume.receipt.expression.is_not_null &&
+                            $in.resume.state.pending.Match.pending.is_not_null}
                     >
                         <If
-                            on={$in.resume.state.pending.Match.fallback.isNotNull &&
-                                $in.resume.state.pending.Match.left.isNotNull}
+                            on={$in.resume.state.pending.Match.fallback.is_not_null &&
+                                $in.resume.state.pending.Match.left.is_not_null}
                         >
                             <Call
                                 module="@/analysis/match/arms"
@@ -235,7 +235,7 @@
         </Switch>
     </If>
 
-    <If on={$ctx.match_request.source.subject.isNotNull}>
+    <If on={$ctx.match_request.source.subject.is_not_null}>
         <Return
             value={{
                 uses_context: false,
@@ -247,7 +247,7 @@
                     }
                 },
                 pending: Parallel.PendingState.Match({
-                    layout: $in.match_layout.orFalse,
+                    layout: $in.match_layout.or_false,
                     subject_key: $ctx.match_request.source.subject,
                     fallback_id: $ctx.match_request.fallback,
                     spans: [],
@@ -264,11 +264,11 @@
             work: {
                 expression: {
                     id: $ctx.match_request.fallback,
-                    layout: $in.match_layout.orFalse
+                    layout: $in.match_layout.or_false
                 }
             },
             pending: Parallel.PendingState.Match({
-                layout: $in.match_layout.orFalse,
+                layout: $in.match_layout.or_false,
                 fallback_id: $ctx.match_request.fallback,
                 spans: [],
                 stage: Parallel.MatchStage.Fallback

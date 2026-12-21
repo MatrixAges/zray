@@ -21,7 +21,7 @@ export type Output = {
 export default function (in: Input): Output {
     const memo = in.memo
 
-    if (memo.isNull) {
+    if (memo.is_null) {
         return {
             key: []
         }
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
     })
 
     const cached: Summary? = match {
-        row.isNotNull => memo.rows[row].omit("used"),
+        row.is_not_null => memo.rows[row].omit("used"),
         _ => null
     }
 

@@ -24,7 +24,7 @@ export default function parse32(in: Input): Output {
             _ => 0x7fc00000
         }
 
-        return bits.toF32Bits
+        return bits.to_f32_bits
     }
 
     if (n.hex) {
@@ -36,12 +36,12 @@ export default function parse32(in: Input): Output {
             min_exp: -126
         })
 
-        return bits64.tryU32.orZero.toF32Bits
+        return bits64.try_u32.or_zero.to_f32_bits
     }
 
     const fast = tryFast32(n)
 
-    if (fast.isNotNull) {
+    if (fast.is_not_null) {
         return fast
     }
 
@@ -57,7 +57,7 @@ export default function parse32(in: Input): Output {
         max_exp_rte: 10
     })
 
-    if (bf1.isNotNull) {
+    if (bf1.is_not_null) {
         if (!n.many_digits) {
             return biasedToF32(bf1, n.negative)
         }
@@ -74,7 +74,7 @@ export default function parse32(in: Input): Output {
             max_exp_rte: 10
         })
 
-        const same = bf2.isNotNull && bf1.f == bf2.f && bf1.e == bf2.e
+        const same = bf2.is_not_null && bf1.f == bf2.f && bf1.e == bf2.e
 
         if (same) {
             return biasedToF32(bf1, n.negative)
@@ -106,37 +106,37 @@ function tryFast32(n: ParsedNumber): f32? {
     const powers = decimal_powers_f32
 
     if (n.exponent <= 10) {
-        const sig = n.mantissa.toF64.toF32
+        const sig = n.mantissa.to_f64.to_f32
 
-        if (n.exponent.isNegative) {
-            const idx: u64 = (-n.exponent).tryU32.orZero
+        if (n.exponent.is_negative) {
+            const idx: u64 = (-n.exponent).try_u32.or_zero
             const val = sig / powers[idx]
 
             return n.negative ? -val : val
         }
 
-        const idx: u64 = n.exponent.tryU32.orZero
+        const idx: u64 = n.exponent.try_u32.or_zero
         const val = sig * powers[idx]
 
         return n.negative ? -val : val
     }
 
-    const shift: u64 = (n.exponent - 10).tryU32.orZero
+    const shift: u64 = (n.exponent - 10).try_u32.or_zero
     const factor = int_pow10_u64[shift]
 
     if (n.mantissa > max_mant / factor) {
         return null
     }
 
-    const val = (n.mantissa * factor).toF64.toF32 * powers[10]
+    const val = (n.mantissa * factor).to_f64.to_f32 * powers[10]
 
     return n.negative ? -val : val
 }
 
 function biasedToF32(bf: BiasedFp, negative: bool): f32 {
-    const e_u: u64 = bf.e.tryU32.orZero
+    const e_u: u64 = bf.e.try_u32.or_zero
     const exp_bits: u64 = e_u << 23
     const sign_bit: u64 = negative ? 0x80000000 : 0
 
-    return (bf.f | exp_bits | sign_bit).tryU32.orZero.toF32Bits
+    return (bf.f | exp_bits | sign_bit).try_u32.or_zero.to_f32_bits
 }

@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const current = work.frames.iterations[position]
     const type_id = work.state.local.expressions.types[work.value]
 
-    if (type_id.isZero) {
+    if (type_id.is_zero) {
         const span = work.source.tree.nodes[current.initial_node].span
 
         return {
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const s_gen = match (current.gen_wrapped && !work.scopes.frames.isEmpty) {
+    const s_gen = match (current.gen_wrapped && !work.scopes.frames.is_empty) {
         true => work.scopes.frames[work.scopes.frames.length - 1].gen_symbol,
         _ => null,
     }
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     const frame = {
         ...current,
         initial: wrapped.initial,
-        gen_wrapped: current.gen_wrapped && s_gen.isNotNull,
+        gen_wrapped: current.gen_wrapped && s_gen.is_not_null,
         gen_wrapper_type: wrapped.wrapper_type,
         gen_user_type: type_id
     }
@@ -86,7 +86,7 @@ function wrapInitial(arg: {
     gen_sym?: u32,
     span: Span
 }): { state: Prepared, initial: u32, wrapper_type: u32 } {
-    if (arg.gen_sym.isNull) {
+    if (arg.gen_sym.is_null) {
         return {
             state: arg.state,
             initial: arg.value,

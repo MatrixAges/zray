@@ -25,12 +25,12 @@ export default function (in: Input): Output {
         next: state => {
             const entry = in.paths[state.index]
             const key = entry.path.bytes
-            const required = entry.owner.isNotNull
+            const required = entry.owner.is_not_null
 
             if (get({
                 index: state.work.required,
                 key
-            }).isNull) {
+            }).is_null) {
                 if (required) {
                     const claimed = claim({
                         index: state.work.required,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
                     state.work.required = claimed.index
 
-                    if (claimed.previous.isNull) {
+                    if (claimed.previous.is_null) {
                         state.work.paths = state.work.paths.push(entry).value
                     }
                 } else {
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
 
                     state.work.seen = claimed.index
 
-                    if (claimed.previous.isNull) {
+                    if (claimed.previous.is_null) {
                         state.work.paths = state.work.paths.push(entry).value
                     }
                 }

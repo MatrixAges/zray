@@ -169,7 +169,7 @@ export default function (in: Input): Output {
             block_spans: fmv.block_spans,
             trailing_unreach:
                 with_else.arm_values.length > built_lits.arm_values.length &&
-                built_lits.fallback_arm.isNull,
+                built_lits.fallback_arm.is_null,
             existing_results: with_else.arm_results
         }),
     }
@@ -272,7 +272,7 @@ function appendFallbackResult(spec: {
     const no_val: u32? = null
     const no_cap: u8[]? = null
 
-    if (spec.fallback_arm.isNotNull) {
+    if (spec.fallback_arm.is_not_null) {
         const fb_res: u32 = match spec.form {
             Form.Match => spec.expr_results[spec.fallback_arm],
             _ => 0,

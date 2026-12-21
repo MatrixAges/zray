@@ -36,25 +36,25 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const exported =
-                (memory.readTextColumn(modules.names, index, false).orEmpty)
+                (memory.readTextColumn(modules.names, index, false).or_empty)
             const name = legacy ? legacy_module : exported
 
             const repeated = match kind {
                 Kind.Generated => false,
-                Kind.Legacy => index.isNotZero,
+                Kind.Legacy => index.is_not_zero,
                 _ => locate({
                     count: index,
                     names: modules.names,
                     name,
                     last: false
-                }).isNotNull
+                }).is_not_null
             }
 
             if (repeated) {
                 state.valid = false
             } else {
                 const basename =
-                    (memory.readTextColumn(modules.basenames, index, false).orEmpty)
+                    (memory.readTextColumn(modules.basenames, index, false).or_empty)
                 const path = match {
                     legacy => root_file,
                     _ => `${prefix}${basename}${zig_extension}`
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                             modules.dependencies,
                             index,
                             false
-                        ).orEmpty
+                        ).or_empty
                     )
 
                 state.items = state.items.push({

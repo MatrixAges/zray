@@ -60,7 +60,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Parallel) {
         const mask = match {
-            expressions.types[in.index].isZero => bit_concurrency_unavailable,
+            expressions.types[in.index].is_zero => bit_concurrency_unavailable,
             _ => bit_concurrency_unavailable + bit_out_of_memory
         }
 
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Index) {
         const bounds = in.proven_bounds
-        const proven = bounds.isNotNull && in.index < bounds.length && bounds[in.index]
+        const proven = bounds.is_not_null && in.index < bounds.length && bounds[in.index]
 
         return {
             bits: proven ? in.bits : integers.orBits(in.bits, bit_index_out_of_bounds),
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            bits: mask.isZero ? in.bits : integers.orBits(in.bits, mask),
+            bits: mask.is_zero ? in.bits : integers.orBits(in.bits, mask),
             names: in.names
         }
     }
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            bits: mask.isZero ? in.bits : integers.orBits(in.bits, mask),
+            bits: mask.is_zero ? in.bits : integers.orBits(in.bits, mask),
             names: in.names
         }
     }
@@ -230,7 +230,7 @@ export default function (in: Input): Output {
             _ => 0
         },
         ExpressionKind.Map => match {
-            expressions.rhs[in.index].isPositive => bit_out_of_memory,
+            expressions.rhs[in.index].is_positive => bit_out_of_memory,
             _ => 0
         },
         ExpressionKind.Template => bit_out_of_memory,
@@ -239,7 +239,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        bits: extra_bit.isZero ? in.bits : integers.orBits(in.bits, extra_bit),
+        bits: extra_bit.is_zero ? in.bits : integers.orBits(in.bits, extra_bit),
         names: in.names
     }
 }

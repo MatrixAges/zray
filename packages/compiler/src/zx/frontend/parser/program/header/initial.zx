@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         pos: 0,
         found: empty_seq
     }, {
-        while: cur => cur.pos < decl_list.length && cur.found.isNull,
+        while: cur => cur.pos < decl_list.length && cur.found.is_null,
         next: cur => {
             const decl = decl_list[cur.pos]
             const name_bytes = source.slice(decl.name.start, decl.name.end)
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
                 !decl.enumeration && !decl.capability && !decl.hook
             const output = is_type_decl && bytes.equals(name_bytes, "Output")
             const matches_output =
-                output && (isSeqType(args) || cursorArgs(args).isNotZero)
+                output && (isSeqType(args) || cursorArgs(args).is_not_zero)
 
             if (matches_output) {
                 cur.found = decl.value

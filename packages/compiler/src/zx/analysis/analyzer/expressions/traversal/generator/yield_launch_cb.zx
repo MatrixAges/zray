@@ -29,15 +29,15 @@ export default function (in: Input): Output {
 
     const cur_mod = in.work.current_module
 
-    const active_mod: u32? = match c_mod.isNotNull {
-        true => match cur_mod.isNotNull {
+    const active_mod: u32? = match c_mod.is_not_null {
+        true => match cur_mod.is_not_null {
             true => cur_mod,
             _ => max_u32
         },
         _ => null
     }
 
-    const work_cb = match c_mod.isNotNull {
+    const work_cb = match c_mod.is_not_null {
         true => switchModule({
             work: in.work,
             target: c_mod
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         types: in.param_types
     })
 
-    if (entered_cb.state.diagnostic.message.isNotEmpty) {
+    if (entered_cb.state.diagnostic.message.is_not_empty) {
         const left_cons = leaveConsumer({
             local: entered_cb.state.local,
             saved: entered_cons.saved,
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
             state.local: left_cons
         }
 
-        if (active_mod.isNotNull) {
+        if (active_mod.is_not_null) {
             return switchModule({
                 work: err_work,
                 target: active_mod

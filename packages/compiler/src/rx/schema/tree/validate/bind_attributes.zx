@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         slots: empty,
         finding: missing
     }, {
-        while: state => state.finding.isNull && state.row < count,
+        while: state => state.finding.is_null && state.row < count,
         next: state => {
             const attr = attributeAt({
                 tree,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                 names: spec.fields
             })
 
-            if (slot.isNull) {
+            if (slot.is_null) {
                 state.finding = {
                     ...node,
                     code: DiagnosticCode.UnknownAttribute,
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                     value_location: false,
                     message: "Attribute is not allowed on this element"
                 }
-            } else if (state.slots[slot].isNotZero) {
+            } else if (state.slots[slot].is_not_zero) {
                 state.finding = {
                     ...node,
                     code: DiagnosticCode.DuplicateAttribute,
@@ -67,13 +67,13 @@ export default function (in: Input): Output {
         }
     })
 
-    if (bound.finding.isNotNull) {
+    if (bound.finding.is_not_null) {
         return bound.finding
     }
 
     const req_finding = checkRequired(in, bound.slots)
 
-    if (req_finding.isNotNull || !spec.gateway_attrs) {
+    if (req_finding.is_not_null || !spec.gateway_attrs) {
         return req_finding
     }
 
@@ -98,11 +98,11 @@ function checkRequired(args: Input, slots: u64[]): Output {
         idx: 0,
         finding: missing
     }, {
-        while: state => state.finding.isNull && state.idx < args.spec.required.length,
+        while: state => state.finding.is_null && state.idx < args.spec.required.length,
         next: state => {
             const field = args.spec.required[state.idx]
 
-            if (slots[field].isZero) {
+            if (slots[field].is_zero) {
                 state.finding = {
                     ...args.node,
                     code: DiagnosticCode.MissingAttribute,
@@ -126,11 +126,11 @@ function checkGatewayValues(args: Input, slots: u64[]): Output {
         idx: 0,
         finding: missing
     }, {
-        while: state => state.finding.isNull && state.idx < args.spec.fields.length,
+        while: state => state.finding.is_null && state.idx < args.spec.fields.length,
         next: state => {
             const slot = slots[state.idx]
 
-            if (slot.isNotZero) {
+            if (slot.is_not_zero) {
                 const attr_row = slot - 1
                 const attr = attributeAt({
                     tree: args.tree,
@@ -144,7 +144,7 @@ function checkGatewayValues(args: Input, slots: u64[]): Output {
                     expression: attr.expression
                 })
 
-                if (parsed.typed && parsed.value.isNull) {
+                if (parsed.typed && parsed.value.is_null) {
                     state.finding = {
                         ...args.node,
                         code: DiagnosticCode.InvalidAttribute,

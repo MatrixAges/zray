@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const { functions, modules } = in.request
     const { ports } = in
 
-    const index: u64 = ports.id.orZero
+    const index: u64 = ports.id.or_zero
 
     if (index >= functions.files.length) {
         return null
@@ -24,20 +24,20 @@ export default function (in: Input): Output {
     const with_ports = mark({
         roots: in.roots,
         values: [
-            ports.input_type.orZero,
-            ports.output_type.orZero,
+            ports.input_type.or_zero,
+            ports.output_type.or_zero,
             functions.input_types[index],
             functions.output_types[index]
         ]
     })
 
-    if (with_ports.isNull) {
+    if (with_ports.is_null) {
         return null
     }
 
     const external_slot = functions.externals[index]
 
-    if (external_slot.isNull) {
+    if (external_slot.is_null) {
         return with_ports
     }
 

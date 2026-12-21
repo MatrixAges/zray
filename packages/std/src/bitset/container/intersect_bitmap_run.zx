@@ -15,7 +15,7 @@ export type Input = {
 export type Output = Container?
 
 export default function bitmapIntersectRun(in: Input): Output {
-    if (in.bmp.words.length < bitmap_words || in.runs.isEmpty) {
+    if (in.bmp.words.length < bitmap_words || in.runs.is_empty) {
         return null
     }
 
@@ -113,7 +113,7 @@ function collectRunBits(words: u64[], r: Run, out: u16[]): u16[] {
                 _ => all_ones
             }
 
-            const base: u16 = (s.wi << 6).tryU16.orZero
+            const base: u16 = (s.wi << 6).try_u16.or_zero
 
             s.out = appendWordBits(words[s.wi] & mask, base, s.out)
             s.wi += 1
@@ -124,9 +124,9 @@ function collectRunBits(words: u64[], r: Run, out: u16[]): u16[] {
 
 function appendWordBits(word: u64, base: u16, out: u16[]): u16[] {
     return loop({ w: word, out }, {
-        while: s => s.w.isNotZero,
+        while: s => s.w.is_not_zero,
         next: s => {
-            const bit: u16 = s.w.trailingZeros
+            const bit: u16 = s.w.trailing_zeros
 
             s.out = s.out.appendAssumeCapacity(base | bit)
             s.w = s.w & (s.w - 1)

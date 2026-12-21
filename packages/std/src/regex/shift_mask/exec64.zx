@@ -16,7 +16,7 @@ export type Output = {
 }
 
 export default function exec64(in: Input): Output {
-    if (in.mode.isZero) {
+    if (in.mode.is_zero) {
         return runIsMatch(in)
     }
 
@@ -32,7 +32,7 @@ function stepByte64(limex: LimEx64, state: u64, byte: u8): u64 {
         (state & limex.self_loop_mask) |
         limex.init_mask
 
-    const has_extra = !limex.is_pure_shift && (state & limex.extra_src_mask).isNotZero
+    const has_extra = !limex.is_pure_shift && (state & limex.extra_src_mask).is_not_zero
 
     if (!has_extra) {
         return base & limex.reach[byte]
@@ -45,7 +45,7 @@ function stepByte64(limex: LimEx64, state: u64, byte: u8): u64 {
         next: s => {
             const bit = limex.extra_src_bit[s.k]
 
-            if ((state & (one << bit)).isNotZero) {
+            if ((state & (one << bit)).is_not_zero) {
                 s.acc = s.acc | limex.extra_dst[s.k]
             }
 
@@ -86,7 +86,7 @@ function runIsMatch(args: Input): Output {
         next: s => {
             s.state = stepByte64(args.limex, s.state, args.text[s.i])
 
-            if ((s.state & args.limex.accept_mask).isNotZero) {
+            if ((s.state & args.limex.accept_mask).is_not_zero) {
                 s.matched = true
             }
 
@@ -116,18 +116,20 @@ function runAnchoredEnd(args: Input): Output {
     }
 
     const init_m = args.limex.init_mask
-    const init_end: u64? = (init_m & args.limex.accept_mask).isNotZero ? args.start : null
+
+    const accepted = (init_m & args.limex.accept_mask).is_not_zero
+    const init_end: u64? = accepted ? args.start : null
 
     const res = loop({
         i: args.start,
         m: init_m,
         last_accept: init_end
     }, {
-        while: s => s.i < args.text.length && s.m.isNotZero,
+        while: s => s.i < args.text.length && s.m.is_not_zero,
         next: s => {
             s.m = stepByte64(args.limex, s.m, args.text[s.i])
 
-            if ((s.m & args.limex.accept_mask).isNotZero) {
+            if ((s.m & args.limex.accept_mask).is_not_zero) {
                 s.last_accept = s.i + 1
             }
 
@@ -136,7 +138,7 @@ function runAnchoredEnd(args: Input): Output {
     })
 
     return {
-        matched: res.last_accept.isNotNull,
+        matched: res.last_accept.is_not_null,
         end: res.last_accept,
         steps: res.i - args.start,
         step: no_step
@@ -162,7 +164,7 @@ function runScan(args: Input): Output {
             s.mask = stepByte64(args.limex, s.mask, args.text[s.i])
             const hits = s.mask & args.limex.accept_mask
 
-            if (hits.isNotZero) {
+            if (hits.is_not_zero) {
                 s.matches = drainHits({
                     accept_patterns: args.limex.accept_patterns,
                     hits,
@@ -187,7 +189,7 @@ function runScan(args: Input): Output {
     }
 
     return {
-        matched: scan.matches.isNotEmpty,
+        matched: scan.matches.is_not_empty,
         end: null,
         steps: args.text.length,
         step: { state: next_state, matches: scan.matches }
@@ -216,9 +218,9 @@ function drainHits(args: {
     matches: SetMatch[]
 }): SetMatch[] {
     return loop({ h: args.hits, out: args.matches }, {
-        while: s => s.h.isNotZero,
+        while: s => s.h.is_not_zero,
         next: s => {
-            const bit = s.h.trailingZeros
+            const bit = s.h.trailing_zeros
 
             s.out = s.out.push(
                 {

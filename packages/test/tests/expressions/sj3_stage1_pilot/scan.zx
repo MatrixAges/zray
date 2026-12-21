@@ -91,7 +91,7 @@ export default function (in: Input): Output {
 
             const bits = s.pending
             const start: u32 = s.base -% 64
-            const added: u64 = bits.onesCount
+            const added: u64 = bits.ones_count
             const target_len = s.indexes.length +% added
 
             s.utf8 = checkUtf8({
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
                 d
             })
             s.pending = potential & (outside ^ quote)
-            s.bad = s.bad || (controls & ~outside).isNotZero
+            s.bad = s.bad || (controls & ~outside).is_not_zero
             s.boundary = end >> 63
             s.outside = 0 -% (outside >> 63)
             s.escaped = (run & slash) >> 63
@@ -113,22 +113,22 @@ export default function (in: Input): Output {
                 bits,
                 indexes: s.indexes
             }, {
-                while: w => w.bits.isNotZero,
+                while: w => w.bits.is_not_zero,
                 next: w => {
                     const b0 = w.bits
-                    const t0: u32 = b0.trailingZeros
+                    const t0: u32 = b0.trailing_zeros
                     const i0 = w.indexes.appendAssumeCapacity(start +% t0)
 
                     const b1 = b0 & (b0 -% 1)
-                    const t1: u32 = b1.trailingZeros
+                    const t1: u32 = b1.trailing_zeros
                     const i1 = i0.appendAssumeCapacity(start +% t1)
 
                     const b2 = b1 & (b1 -% 1)
-                    const t2: u32 = b2.trailingZeros
+                    const t2: u32 = b2.trailing_zeros
                     const i2 = i1.appendAssumeCapacity(start +% t2)
 
                     const b3 = b2 & (b2 -% 1)
-                    const t3: u32 = b3.trailingZeros
+                    const t3: u32 = b3.trailing_zeros
 
                     w.indexes = i2.appendAssumeCapacity(start +% t3)
                     w.bits = b3 & (b3 -% 1)
@@ -145,9 +145,9 @@ export default function (in: Input): Output {
         bits: state.pending,
         indexes: state.indexes
     }, {
-        while: w => w.bits.isNotZero,
+        while: w => w.bits.is_not_zero,
         next: w => {
-            const bit: u32 = w.bits.trailingZeros
+            const bit: u32 = w.bits.trailing_zeros
 
             w.indexes = w.indexes.appendAssumeCapacity(start +% bit)
             w.bits &= w.bits -% 1
@@ -219,7 +219,7 @@ export default function (in: Input): Output {
                 c,
                 d
             })
-            s.bad = s.bad || (controls & ~outside & valid).isNotZero
+            s.bad = s.bad || (controls & ~outside & valid).is_not_zero
             s.outside = 0 -% (outside >> 63)
             s.pos = in.length
 
@@ -227,9 +227,9 @@ export default function (in: Input): Output {
                 bits,
                 indexes: s.indexes
             }, {
-                while: w => w.bits.isNotZero,
+                while: w => w.bits.is_not_zero,
                 next: w => {
-                    const bit: u32 = w.bits.trailingZeros
+                    const bit: u32 = w.bits.trailing_zeros
 
                     w.indexes = w.indexes.appendAssumeCapacity(state.base +% bit)
                     w.bits &= w.bits -% 1
@@ -242,9 +242,9 @@ export default function (in: Input): Output {
 
     const status: u8 = match {
         result.bad => 1,
-        result.indexes.isEmpty && result.outside.isNotZero => 2,
-        (result.utf8.errors | result.utf8.incomplete).reduceOr.isNotZero => 3,
-        result.outside.isZero => 4,
+        result.indexes.is_empty && result.outside.is_not_zero => 2,
+        (result.utf8.errors | result.utf8.incomplete).reduce_or.is_not_zero => 3,
+        result.outside.is_zero => 4,
         _ => 0
     }
 
@@ -259,22 +259,7 @@ export default function (in: Input): Output {
 
 function op(v: Block): Vec<bool, 16> {
     const table: Block = [
-        255,
-        0,
-        44,
-        58,
-        0,
-        91,
-        93,
-        123,
-        125,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
+        255, 0, 44, 58, 0, 91, 93, 123, 125, 0, 0, 0, 0, 0, 0, 0
     ]
 
     const three: Block = Vec.splat(3)
@@ -284,22 +269,7 @@ function op(v: Block): Vec<bool, 16> {
 
 function space(v: Block): Vec<bool, 16> {
     const table: Block = [
-        32,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        9,
-        10,
-        0,
-        0,
-        13,
-        0,
-        0
+        32, 0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 13, 0, 0
     ]
 
     const low: Block = Vec.splat(15)

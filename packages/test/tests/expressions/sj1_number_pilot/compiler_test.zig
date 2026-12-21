@@ -49,7 +49,7 @@ test "integer operands, unsigned shifts and unsigned reversal are enforced" {
     try reject("const shift: i64 = 1\n\n    return in >> shift", "unsigned integer shift amount");
 
     inline for (.{ "i32 = -1", "f64 = 1.5", "bool = true" }) |decl| {
-        try reject("const x: " ++ decl ++ "\n\n    return x.bitReverse", "unsigned integer");
+        try reject("const x: " ++ decl ++ "\n\n    return x.bit_reverse", "unsigned integer");
     }
 }
 

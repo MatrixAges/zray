@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 c_exports.symbol_names,
                 row,
                 false
-            ).orEmpty
+            ).or_empty
             const fn_id: u64 = readU32({
                 ...c_exports.function_ids,
                 row
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                 c_exports.param_names,
                 row,
                 false
-            ).orEmpty
+            ).or_empty
             const param_types = memory.readColumnU32List(
                 c_exports.param_types,
                 row
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
             })
 
             const valid_meta =
-                symbol_name.isNotEmpty &&
+                symbol_name.is_not_empty &&
                 !state.seen.has(symbol_name) &&
                 fn_id < fn_count
             const valid_sig =

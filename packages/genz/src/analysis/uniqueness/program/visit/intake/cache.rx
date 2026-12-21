@@ -3,10 +3,10 @@
 
     <Args in={Intake.Cache} out={Intake.Found} />
 
-    <If on={$in.history.isNotNull}>
+    <If on={$in.history.is_not_null}>
         <Call fn="@/analysis/uniqueness/replay/select" in={$in.history.selection} />
 
-        <If on={$ctx.select.cursor.isNotNull}>
+        <If on={$ctx.select.cursor.is_not_null}>
             <Call
                 fn="recalled_state"
                 in={{

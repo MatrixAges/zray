@@ -22,9 +22,9 @@ export default function (in: Input): Output {
         next: row => {
             const entry = in[row.index]
 
-            if (entry.isNotNull) {
+            if (entry.is_not_null) {
                 const physical = entry.fact.physical_path
-                const path = physical.isEmpty ? entry.path : physical
+                const path = physical.is_empty ? entry.path : physical
 
                 row.paths.logical = row.paths.logical.push(entry.path).value
                 row.paths.physical = row.paths.physical.push(path).value

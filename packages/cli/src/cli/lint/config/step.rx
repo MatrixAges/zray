@@ -9,7 +9,7 @@
 
     <If
         on={
-        $ctx.read_manifest.decided.isNotNull ||
+        $ctx.read_manifest.decided.is_not_null ||
             $ctx.read_manifest.stop_walk
         }
     >
@@ -24,7 +24,7 @@
 
     <Call fn="@/package/workspace/paths/parent" in={$in.directory} />
 
-    <If on={$ctx.parent.isNotNull}>
+    <If on={$ctx.parent.is_not_null}>
         <Return
             value={{
                 ...$in,

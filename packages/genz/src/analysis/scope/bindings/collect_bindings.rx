@@ -4,11 +4,11 @@
 
     <Args in={Collect.Cursor} out={Step.Outcome} />
 
-    <Loop on={$in.running && $in.reused.isNull && $in.work.isNull}>
+    <Loop on={$in.running && $in.reused.is_null && $in.work.is_null}>
         <Call module="collect_binding" in={$in} />
     </Loop>
 
-    <If on={$ctx.collect_binding.work.isNotNull}>
+    <If on={$ctx.collect_binding.work.is_not_null}>
         <Call
             fn="outcome/collect_work"
             in={{
@@ -21,7 +21,7 @@
         <Return value={$ctx.collect_work} />
     </If>
 
-    <If on={$ctx.collect_binding.reused.isNotNull}>
+    <If on={$ctx.collect_binding.reused.is_not_null}>
         <Call fn="outcome/reused" in={$ctx.collect_binding} />
 
         <Return value={$ctx.reused} />

@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     const table = env.expressions
     const type_id = table.types[work.frame.id]
 
-    if (work.update.isNotNull && change.isNull) {
+    if (work.update.is_not_null && change.is_null) {
         return {
             ...work,
             running: false,
@@ -52,12 +52,12 @@ export default function (in: Input): Output {
 
     const initial: Work = {
         ...work,
-        previous: change.isNotNull ? change.previous : work.previous,
+        previous: change.is_not_null ? change.previous : work.previous,
         update: null
     }
 
     return loop(initial, {
-        while: state => state.running && state.update.isNull,
+        while: state => state.running && state.update.is_null,
         next: state => {
             const frame = state.frame
             const previous = state.previous
@@ -67,12 +67,12 @@ export default function (in: Input): Output {
 
             const done = index > count || (scope && index == count)
 
-            if (previous.isNotNull) {
+            if (previous.is_not_null) {
                 const updated = accept(env, frame, previous)
 
                 state.previous = null
 
-                if (updated.isNull) {
+                if (updated.is_null) {
                     state.running = false
                 } else {
                     state.frame = updated
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
 
                 state.previous = next_previous
 
-                if (next_previous.isNull || state.parents.isEmpty) {
+                if (next_previous.is_null || state.parents.is_empty) {
                     state.running = false
                 } else {
                     state.frame = state.parents[state.parents.length - 1]
@@ -136,7 +136,7 @@ function accept(env: Environment, frame: Frame, previous: u32): Frame? {
     const { current, incoming, index } = frame
 
     if (env.expressions.kinds[frame.id] != ExpressionKind.Scope) {
-        if (incoming.isNotNull && previous != incoming) {
+        if (incoming.is_not_null && previous != incoming) {
             return null
         }
 
@@ -147,14 +147,14 @@ function accept(env: Environment, frame: Frame, previous: u32): Frame? {
         }
     }
 
-    if (current.isNotNull && previous != current) {
+    if (current.is_not_null && previous != current) {
         return null
     }
 
     const first: u64 = env.expressions.lhs[frame.id]
     const symbol = decodeOptional(env.expressions.extra[first + 1 + index])
 
-    if (symbol.isNull || readsSymbolAfter(env.expressions, frame, previous)) {
+    if (symbol.is_null || readsSymbolAfter(env.expressions, frame, previous)) {
         return null
     }
 
@@ -195,7 +195,7 @@ function finish(env: Environment, frame: Frame): u32? {
         return null
     }
 
-    if (frame.current.isNull) {
+    if (frame.current.is_null) {
         return symbol
     }
 
@@ -208,13 +208,13 @@ function skip(env: Environment, frame: Frame): bool {
     const offset = first + 1 + frame.index
     const value = table.extra[offset + frame.count]
 
-    return decodeOptional(table.extra[offset]).isNull ||
+    return decodeOptional(table.extra[offset]).is_null ||
         table.types[value] != table.types[frame.id]
 }
 
 function nested(env: Environment, id: u32): bool {
     const kind = env.expressions.kinds[id]
-    const nonempty = kind == ExpressionKind.Match && env.expressions.rhs[id].isNotZero
+    const nonempty = kind == ExpressionKind.Match && env.expressions.rhs[id].is_not_zero
 
     return kind == ExpressionKind.Scope || kind == ExpressionKind.Conditional || nonempty
 }
@@ -257,18 +257,18 @@ function readsSymbolAfter(expressions: Expressions, frame: Frame, target: u32): 
         found: false
     }, {
         while: state => !state.found &&
-            (state.expanding.isNotNull || state.pending.isNotEmpty),
+            (state.expanding.is_not_null || state.pending.is_not_empty),
         next: state => {
             const expanding = state.expanding
 
-            if (expanding.isNotNull) {
+            if (expanding.is_not_null) {
                 const item = child({
                     table: expressions,
                     id: expanding,
                     index: state.child_idx
                 })
 
-                if (item.isNotNull) {
+                if (item.is_not_null) {
                     state.pending = state.pending.push(item).value
                     state.child_idx += 1
                 } else {

@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     const empty_updates: Alias[] = []
     const empty_restore: Alias[] = []
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return {
             borrowed: [],
             alias_sources: [],
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     const type_kinds = source.types.kinds
     const type_count = type_kinds.length
     const symbol_types = source.symbol_types
-    const has_match = source.matching.isNotNull
+    const has_match = source.matching.is_not_null
 
     const candidate = loop({
         index: 0,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             const is_tup = expr_kind == ExpressionKind.TupleField
             const is_candidate_kind = is_ref || is_tup
 
-            if (sym.isNotNull && is_candidate_kind) {
+            if (sym.is_not_null && is_candidate_kind) {
                 const sym_idx: u64 = sym
                 const sym_type: u64 = match {
                     sym_idx < symbol_types.length => symbol_types[sym_idx],
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => {
-            const has_updates = state.updates.isNotEmpty
+            const has_updates = state.updates.is_not_empty
 
             return {
                 borrowed: match {

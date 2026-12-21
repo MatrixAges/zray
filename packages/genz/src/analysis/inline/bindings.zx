@@ -19,7 +19,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const value_kind = in.table.kinds[in.value]
-    const borrow = in.symbol.isNotNull && value_kind == ExpressionKind.Reference
+    const borrow = in.symbol.is_not_null && value_kind == ExpressionKind.Reference
     const symbols: u32?[] = [in.symbol]
     const values: u32[] = [in.value]
     const borrows: bool[] = [borrow]
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                 current.borrows.push(
                     (
                         current.table.extra[current.position +
-                            2 * count].isNotZero
+                            2 * count].is_not_zero
                     )
                 ).value
             current.position += 1

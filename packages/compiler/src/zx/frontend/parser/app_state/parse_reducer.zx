@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    if (header.diagnostic.message.isNotEmpty) {
+    if (header.diagnostic.message.is_not_empty) {
         return {
             reducer: null,
             types: header.types,
@@ -132,16 +132,16 @@ export default function (in: Input): Output {
     const lexical = control.lexical_diagnostic
 
     const diagnostic = match {
-        parsed_body.control.diagnostic.message.isNotEmpty =>
+        parsed_body.control.diagnostic.message.is_not_empty =>
             parsed_body.control.diagnostic,
         lexical == 1 => in.prepared.lexical.lexed.diagnostic,
-        lexical.isNotZero =>
+        lexical.is_not_zero =>
             in.prepared.lexical.interpolations[lexical - 2].lexed.diagnostic,
         control.type_diagnostic => parsed_body.expression.types.control.diagnostic,
         _ => control.diagnostic
     }
 
-    if (diagnostic.message.isNotEmpty) {
+    if (diagnostic.message.is_not_empty) {
         return {
             reducer: null,
             types: header.types,

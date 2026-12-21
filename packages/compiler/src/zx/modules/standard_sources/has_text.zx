@@ -19,7 +19,9 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.row < count,
         next: state => {
-            if ((memory.readTextColumn(column, state.row, false).orEmpty) == value) {
+            if (
+                (memory.readTextColumn(column, state.row, false).or_empty) == value
+            ) {
                 state.found = true
             }
 

@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
     const parsed = rules({source, node: id})
 
-    if (parsed.diagnostic.message.isNotEmpty) {
+    if (parsed.diagnostic.message.is_not_empty) {
         return unmatched(parsed.diagnostic)
     }
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
             stmt.span.start >= body.span.start && stmt.span.end <= body.span.end
         const tail =
             stmt.kind == StatementKind.Yield || stmt.kind == StatementKind.YieldAll
-        const exits = stmt.kind == StatementKind.Result && stmt.first.isZero
+        const exits = stmt.kind == StatementKind.Result && stmt.first.is_zero
 
         const expression = match {
             stmt.kind == StatementKind.Evaluate => tree.nodes[stmt.first].kind,
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
     }
 
     const invalid = step.count != 1 || cond.count != 1
-    const unsupported = parsed.postcondition || parsed.result_node.isNotNull
+    const unsupported = parsed.postcondition || parsed.result_node.is_not_null
 
     if (invalid || unsupported) {
         return unmatched(

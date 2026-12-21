@@ -17,14 +17,14 @@ export default function indexOfScalar(in: Input): Output {
     const target: Vec<u8, 16> = Vec.splat(needle)
 
     const blocks = loop({ pos: start, found }, {
-        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 64 && s.found.is_null,
         next: s => {
             const h0 = simd.loadVec16(haystack, s.pos).eq(target)
             const h1 = simd.loadVec16(haystack, s.pos + 16).eq(target)
             const h2 = simd.loadVec16(haystack, s.pos + 32).eq(target)
             const h3 = simd.loadVec16(haystack, s.pos + 48).eq(target)
 
-            if ((h0 | h1 | h2 | h3).reduceOr) {
+            if ((h0 | h1 | h2 | h3).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     h0,
                     h1,
@@ -32,7 +32,7 @@ export default function indexOfScalar(in: Input): Output {
                     h3
                 )
 
-                s.found = s.pos + bits.trailingZeros
+                s.found = s.pos + bits.trailing_zeros
             }
 
             s.pos += 64
@@ -40,12 +40,12 @@ export default function indexOfScalar(in: Input): Output {
     })
 
     const tail = loop(blocks, {
-        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 16 && s.found.is_null,
         next: s => {
             const h = simd.loadVec16(haystack, s.pos).eq(target)
 
-            if (h.reduceOr) {
-                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            if (h.reduce_or) {
+                s.found = s.pos + simd.boolMask16(h).trailing_zeros
             }
 
             s.pos += 16
@@ -53,7 +53,7 @@ export default function indexOfScalar(in: Input): Output {
     })
 
     return loop(tail, {
-        while: s => s.pos < haystack.length && s.found.isNull,
+        while: s => s.pos < haystack.length && s.found.is_null,
         next: s => {
             if (haystack[s.pos] == needle) {
                 s.found = s.pos

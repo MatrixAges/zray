@@ -5,7 +5,7 @@ import memory from "memory"
 import type { Input, Selection as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.slots.isEmpty) {
+    if (in.slots.is_empty) {
         return {}
     }
 
@@ -22,16 +22,16 @@ export default function (in: Input): Output {
 
             const same_shape = same_pkg && slot.prior.count == in.current.count
             const count = in.current.count
-            const same_first = !same_shape || count.isZero || readIndirectText({
+            const same_first = !same_shape || count.is_zero || readIndirectText({
                 column: slot.prior.paths,
                 index: 0
             })
-            == (memory.readTextColumn(in.current.paths, 0, false).orEmpty)
-            const same_last = !same_shape || count.isZero || readIndirectText({
+            == (memory.readTextColumn(in.current.paths, 0, false).or_empty)
+            const same_last = !same_shape || count.is_zero || readIndirectText({
                 column: slot.prior.paths,
                 index: count - 1
             })
-            == (memory.readTextColumn(in.current.paths, count - 1, false).orEmpty)
+            == (memory.readTextColumn(in.current.paths, count - 1, false).or_empty)
             const exact = same_shape && same_first && same_last
 
             if (exact) {
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                             in.current.paths,
                             scan.j,
                             false
-                        ).orEmpty.bytes
+                        ).or_empty.bytes
 
                         if (bytes.equals(old_path, new_path)) {
                             scan.total += 2

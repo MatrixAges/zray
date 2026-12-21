@@ -483,7 +483,7 @@ test "S4b-1 unkeyed useState & useReducer: lazy init, explicit optional, draft u
         \\    return {
         \\        total: obj.total + draft_acc.total,
         \\        tags_len: obj.tags.length,
-        \\        opt_len: opt_label.isNotNull ? opt_label.length : 0,
+        \\        opt_len: opt_label.is_not_null ? opt_label.length : 0,
         \\        fixed,
         \\        wo_res: in.op == 2 ? 99 : 0,
         \\        priv_total: priv_acc.total
@@ -752,8 +752,8 @@ test "S4b-1 keyed LRU advanced: update-hit refresh, duplicate MRU writes, option
         \\    return {
         \\        kv,
         \\        rk,
-        \\        has_opt: opt_val.isNotNull,
-        \\        opt_str: opt_val.isNotNull ? opt_val : "NULL"
+        \\        has_opt: opt_val.is_not_null,
+        \\        opt_str: opt_val.is_not_null ? opt_val : "NULL"
         \\    }
         \\}
         \\
@@ -1560,7 +1560,7 @@ test "S4b-2 useMemo auto-deps, optional/heap values, type annotations, and chain
         \\    const [count, set_count] = useState(0)
         \\
         \\    const once: string = useMemo(() => "constant_tag")
-        \\    const opt_m = useMemo<string?>(() => in.opt.isNotNull ? in.opt : null)
+        \\    const opt_m = useMemo<string?>(() => in.opt.is_not_null ? in.opt : null)
         \\    const m1 = useMemo(() => ({ tag: in.tag, vals: [count, in.a, count + in.a] }))
         \\    const m1_sum = useMemo(() => count + in.a * 10)
         \\    const m2 = useMemo(() => [m1_sum, m1_sum + in.b])
@@ -2205,7 +2205,7 @@ test "S4b-2 compile-time negative diagnostics for useMemo" {
             \\export type Output = u64
             \\
             \\export default function (in: Input): Output {
-            \\    const m = useMemo(() => in.vals.isEmpty ? 0 : in.vals[0])
+            \\    const m = useMemo(() => in.vals.is_empty ? 0 : in.vals[0])
             \\
             \\    return m
             \\}

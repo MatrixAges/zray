@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const slot: u64 = in.kind == TransformOp.Reduce ? 1 : 0
     const indices = in.work.frames.indices
 
-    if (indices.isNotEmpty) {
+    if (indices.is_not_empty) {
         const frame = indices[indices.length - 1]
         const node = in.work.source.tree.nodes[frame.node]
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                 negative: false
             })
 
-            if (value.message.isEmpty && value.integer < 2) {
+            if (value.message.is_empty && value.integer < 2) {
                 return {
                     expected: match {
                         value.integer == slot && frame.output_hint != max_u32 =>
@@ -83,9 +83,9 @@ export default function (in: Input): Output {
     const actions = in.work.frames.actions
     const singles = in.work.frames.singles
 
-    const is_field = actions.isNotEmpty && actions[actions.length - 1] == Action.Field
+    const is_field = actions.is_not_empty && actions[actions.length - 1] == Action.Field
 
-    if (is_field && singles.isNotEmpty) {
+    if (is_field && singles.is_not_empty) {
         const field_id = singles[singles.length - 1]
 
         if (
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         expected: in.expected
     })
 
-    if (hint.isNull) {
+    if (hint.is_null) {
         return {
             expected: null,
             projection: null,

@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                     const f = b.group[b.idx]
 
                     if (f.lo <= b.c_lo && f.hi >= b.c_hi) {
-                        if (b.count.isZero) {
+                        if (b.count.is_zero) {
                             b.first_idx = b.idx
                         }
 
@@ -162,7 +162,7 @@ function drainFrames (list: Frame[]): Frame[] {
     return loop({
         items: list
     }, {
-        while: s => s.items.isNotEmpty,
+        while: s => s.items.is_not_empty,
         next: s => {
             s.items = s.items.pop().value
         },

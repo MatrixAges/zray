@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const frame = work.frames.iterations[position]
 
     const captures = match {
-        frame.context.capture_frame.isNull => {
+        frame.context.capture_frame.is_null => {
             sources: [],
             targets: [],
             values: []
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     }
 
     if (in.action == Action.IterationCondition) {
-        const s_gen = match (frame.gen_wrapped && !work.scopes.frames.isEmpty) {
+        const s_gen = match (frame.gen_wrapped && !work.scopes.frames.is_empty) {
             true => work.scopes.frames[work.scopes.frames.length - 1].gen_symbol,
             _ => null,
         }
@@ -114,10 +114,10 @@ export default function (in: Input): Output {
         should_pop:
             in.action == Action.IterationStep &&
             frame.gen_wrapped &&
-            frame.context.capture_frame.isNotNull
+            frame.context.capture_frame.is_not_null
     })
 
-    if (in.action == Action.IterationStep && frame.result_node.isNotNull) {
+    if (in.action == Action.IterationStep && frame.result_node.is_not_null) {
         const ret_input_type = match frame.gen_wrapped {
             true => frame.gen_user_type,
             _ => state.local.expressions.types[frame.initial],
@@ -165,9 +165,9 @@ function pushLoopCapture(arg: {
     gen_wrapped: bool,
     capture_frame?: u32
 }): GeneratorFrame[] {
-    const skip = !arg.gen_wrapped || arg.generators.isEmpty
+    const skip = !arg.gen_wrapped || arg.generators.is_empty
 
-    if (skip || arg.capture_frame.isNull) {
+    if (skip || arg.capture_frame.is_null) {
         return arg.generators
     }
 
@@ -184,14 +184,14 @@ function popLoopCapture(arg: {
     generators: GeneratorFrame[],
     should_pop: bool
 }): GeneratorFrame[] {
-    if (!arg.should_pop || arg.generators.isEmpty) {
+    if (!arg.should_pop || arg.generators.is_empty) {
         return arg.generators
     }
 
     const pos = arg.generators.length - 1
     const g = arg.generators[pos]
 
-    if (g.loop_frames.isEmpty) {
+    if (g.loop_frames.is_empty) {
         return arg.generators
     }
 

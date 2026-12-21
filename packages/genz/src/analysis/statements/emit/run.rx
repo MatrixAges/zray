@@ -6,8 +6,8 @@
 
     <If on={$in.parallel}>
         <If
-            on={$in.invocations.isNotNull && $in.receipt.isNotNull &&
-                $in.receipt.expression.isNotNull}
+            on={$in.invocations.is_not_null && $in.receipt.is_not_null &&
+                $in.receipt.expression.is_not_null}
         >
             <Call
                 module="../../parallel/emit/execute/resume"
@@ -48,8 +48,8 @@
     <If on={$ctx.is_binding}>
         <Call fn="binding_task" in={$in.statement} />
 
-        <If on={$ctx.binding_task.isNotNull}>
-            <If on={$in.receipt.isNotNull && $in.receipt.task.isNotNull}>
+        <If on={$ctx.binding_task.is_not_null}>
+            <If on={$in.receipt.is_not_null && $in.receipt.task.is_not_null}>
                 <Call
                     fn="publish"
                     in={[
@@ -100,7 +100,7 @@
 
         <Call fn="binding_input" in={$in.statement} />
 
-        <If on={$in.receipt.isNull}>
+        <If on={$in.receipt.is_null}>
             <Return
                 value={{
                     work: {
@@ -110,7 +110,7 @@
             />
         </If>
 
-        <If on={$in.receipt.isNotNull && $in.receipt.expression.isNotNull}>
+        <If on={$in.receipt.is_not_null && $in.receipt.expression.is_not_null}>
             <Call
                 module="publish_binding"
                 in={{
@@ -127,7 +127,7 @@
             <Return value={$ctx.publish_binding} />
         </If>
 
-        <If on={$in.receipt.isNotNull && $in.receipt.borrowed.isNotNull}>
+        <If on={$in.receipt.is_not_null && $in.receipt.borrowed.is_not_null}>
             <If on={!$in.receipt.borrowed.prepared}>
                 <Return
                     value={{
@@ -164,7 +164,7 @@
             }}
         />
 
-        <If on={$ctx.result.work.isNotNull}>
+        <If on={$ctx.result.work.is_not_null}>
             <Return
                 value={{
                     work: $ctx.result.work,
@@ -173,7 +173,7 @@
             />
         </If>
 
-        <If on={$ctx.result.body.isNotNull}>
+        <If on={$ctx.result.body.is_not_null}>
             <Call
                 fn="publish"
                 in={[
@@ -197,7 +197,7 @@
 
     <Call fn="sparse_source" in={$in.statement} />
 
-    <If on={$ctx.sparse_source.isNotNull}>
+    <If on={$ctx.sparse_source.is_not_null}>
         <Call
             module="sparse_return"
             in={{
@@ -205,11 +205,11 @@
                 edit: $ctx.sparse_source,
                 fallthrough: true,
                 pending: $in.sparse,
-                value: $in.receipt.isNull ? null : $in.receipt.expression
+                value: $in.receipt.is_null ? null : $in.receipt.expression
             }}
         />
 
-        <If on={$ctx.sparse_return.work.isNotNull}>
+        <If on={$ctx.sparse_return.work.is_not_null}>
             <Return
                 value={{
                     work: $ctx.sparse_return.work,
@@ -218,7 +218,7 @@
             />
         </If>
 
-        <If on={$ctx.sparse_return.body.isNotNull}>
+        <If on={$ctx.sparse_return.body.is_not_null}>
             <Call
                 fn="publish"
                 in={[
@@ -241,10 +241,10 @@
     </If>
 
     <If
-        on={$in.body.isNotNull && $in.receipt.isNotNull &&
-            $in.receipt.expression.isNotNull}
+        on={$in.body.is_not_null && $in.receipt.is_not_null &&
+            $in.receipt.expression.is_not_null}
     >
-        <If on={$in.body.name.isNotNull}>
+        <If on={$in.body.name.is_not_null}>
             <Call
                 fn="destructure"
                 in={[
@@ -339,8 +339,8 @@
     </If>
 
     <If
-        on={$in.atomic_write.isNotNull && $in.receipt.isNotNull &&
-            $in.receipt.expression.isNotNull}
+        on={$in.atomic_write.is_not_null && $in.receipt.is_not_null &&
+            $in.receipt.expression.is_not_null}
     >
         <Call
             fn="apply_atomic_write"
@@ -371,8 +371,8 @@
     </If>
 
     <If
-        on={$in.store_write.isNotNull && $in.receipt.isNotNull &&
-            $in.receipt.expression.isNotNull}
+        on={$in.store_write.is_not_null && $in.receipt.is_not_null &&
+            $in.receipt.expression.is_not_null}
     >
         <Call
             fn="apply_store_write"

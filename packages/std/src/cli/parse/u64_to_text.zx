@@ -5,7 +5,7 @@ export type Input = u64
 export type Output = string
 
 export default function (in: Input): Output {
-    if (in.isZero) {
+    if (in.is_zero) {
         return "0"
     }
 
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         cur: in,
         digits: empty_chars
     }, {
-        while: s => s.cur.isPositive,
+        while: s => s.cur.is_positive,
         next: s => {
             const d = match s.cur % 10 {
                 0 => "0",
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         index: rev.length,
         items: empty_chars
     }, {
-        while: s => s.index.isPositive,
+        while: s => s.index.is_positive,
         next: s => {
             const next_idx = s.index - 1
 

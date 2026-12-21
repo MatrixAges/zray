@@ -18,11 +18,11 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    if (in.param_names.isEmpty) {
+    if (in.param_names.is_empty) {
         return unit(in.state)
     }
 
-    if (in.param_names.isSingle) {
+    if (in.param_names.is_single) {
         const ident = identifier({
             state: in.state,
             name: in.param_names[0].bytes

@@ -18,7 +18,7 @@
         </Case>
 
         <Case value={Collection.Phase.ValidateXml}>
-            <If on={$in.validation.isNotNull}>
+            <If on={$in.validation.is_not_null}>
                 <Call
                     fn="analyze_gateway"
                     in={{
@@ -50,7 +50,7 @@
         </Case>
 
         <Case value={Collection.Phase.Gateway}>
-            <If on={$in.routes.isNotNull}>
+            <If on={$in.routes.is_not_null}>
                 <Loop on={$in.index < $in.routes.service_routes.length}>
                     <Call
                         module="services"

@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             const value: u64 = expressions.extra[position + current.count]
 
             if (
-                symbol.isNotNull && expressions.kinds[value] == ExpressionKind.Capture
+                symbol.is_not_null && expressions.kinds[value] == ExpressionKind.Capture
             ) {
                 const empty: u32? = null
                 const pair = loop({
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                                     expressions.lhs[target] == projection.symbol
                             ) {
                                 if (
-                                    expressions.rhs[payload].isZero
+                                    expressions.rhs[payload].is_zero
                                 ) {
                                     projection.err =
                                         decodeOptional(
@@ -94,11 +94,11 @@ export default function (in: Input): Output {
                     result: pair.result
                 })
             } else if (
-                symbol.isNotNull && expressions.kinds[value] == ExpressionKind.Iteration
+                symbol.is_not_null && expressions.kinds[value] == ExpressionKind.Iteration
             ) {
                 const checked = exitField(expressions, expressions.lhs[value])
 
-                if (checked.isNotNull) {
+                if (checked.is_not_null) {
                     const result_symbol: u32 = symbol
                     const checked_field: u32 = checked
 
@@ -116,9 +116,9 @@ export default function (in: Input): Output {
                                 result_symbol
                             )
 
-                            const matches = field.isNotNull && field == checked_field
+                            const matches = field.is_not_null && field == checked_field
 
-                            if (binding.isNotNull && matches) {
+                            if (binding.is_not_null && matches) {
                                 scan.facts = add({
                                     facts: scan.facts,
                                     symbol: binding

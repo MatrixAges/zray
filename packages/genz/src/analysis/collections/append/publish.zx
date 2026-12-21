@@ -13,7 +13,7 @@ import type { State as Input, Output } from "./model"
 export default function (in: Input): Output {
     const { source, context, body, outer, fields, added, root, reserved } = in
 
-    const use_scratch = source.selected && source.scratch.isNotNull
+    const use_scratch = source.selected && source.scratch.is_not_null
 
     const wrapped = match {
         use_scratch => construct({
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             fields: wrapped.fields,
             root: result.id,
             serial: result.state.serial,
-            uses_allocator: source.scratch.isNull,
+            uses_allocator: source.scratch.is_null,
             valid: result.state.valid
         }
     }
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
         fields: wrapped.fields,
         root: result.id,
         serial: result.state.serial,
-        uses_allocator: source.scratch.isNull,
+        uses_allocator: source.scratch.is_null,
         valid: result.state.valid
     }
 }

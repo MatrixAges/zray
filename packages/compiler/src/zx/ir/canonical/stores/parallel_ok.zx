@@ -43,14 +43,14 @@ function isStatePath(path: string): bool {
         strings.startsWith(path, "$store.@root(") => true,
         strings.startsWith(path, "$store.$hooks/") => true,
         slotKind(path) == SlotKind.Store =>
-            bytes.indexOfText(path.bytes, 7, ".state.zx:").isNotNull,
+            bytes.indexOfText(path.bytes, 7, ".state.zx:").is_not_null,
         _ => false
     }
 }
 
 function isStateHandle(handle: string): bool {
     return match {
-        handle.isEmpty => true,
+        handle.is_empty => true,
         strings.startsWith(handle, "$__state_") => true,
         strings.startsWith(handle, "$__lref_") => true,
         strings.startsWith(handle, "__zx_apply:") => true,

@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
 
     const hints: bool[] = match {
-        hint.isNotNull && node.count > 1 => constructionHints({
+        hint.is_not_null && node.count > 1 => constructionHints({
             source: env.attr.source.bytes,
             fields: tree.fields,
             order
@@ -97,11 +97,11 @@ export default function (in: Input): Output {
             span
         }).value
     }, {
-        while: s => s.pos.isPositive,
+        while: s => s.pos.is_positive,
         next: s => {
             s.pos -= 1
 
-            const use_hint = hints.isEmpty || hints[s.pos]
+            const use_hint = hints.is_empty || hints[s.pos]
 
             s.frames = s.frames.push({
                 ...emptyFrame(FrameKind.ObjField),

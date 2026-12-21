@@ -38,7 +38,7 @@ export default function handleAtomOrQuote(in: Input): Output {
 }
 
 function addClassNode(st: ParserState, cls: CharClass): NodeAdded {
-    const cidx = st.ast.classes.length.tryU32.orZero
+    const cidx = st.ast.classes.length.try_u32.or_zero
 
     const next_st: ParserState = {
         pos: st.pos,
@@ -122,7 +122,7 @@ function handleQuote(pattern: u8[], st: ParserState): ParserState {
 
                 w.st = emitted.st
 
-                if (w.last_node.isNotNull) {
+                if (w.last_node.is_not_null) {
                     w.st = pushItem(w.st, w.last_node)
                 }
 
@@ -134,7 +134,7 @@ function handleQuote(pattern: u8[], st: ParserState): ParserState {
 
     const advanced = setPosErr(q.st, q.pos, err_none)
 
-    if (q.last_node.isNotNull) {
+    if (q.last_node.is_not_null) {
         return applyQuantifier({ pattern, state: advanced, child: q.last_node })
     }
 

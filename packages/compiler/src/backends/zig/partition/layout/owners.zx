@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         return: state => state.bytes
     })
 
-    const target = limit.isZero ? total : (total + limit - 1) / limit
+    const target = limit.is_zero ? total : (total + limit - 1) / limit
     const empty_u32: u32[] = []
     const empty_members: u32[][] = []
 
@@ -136,10 +136,10 @@ function dfsOrder(arg: {
         edge_pos: 0
     }, {
         while: state =>
-            state.edge_pos.isPositive || state.top.isPositive ||
+            state.edge_pos.is_positive || state.top.is_positive ||
             state.seed_index < arg.seeds.length,
         next: state => {
-            if (state.edge_pos.isPositive) {
+            if (state.edge_pos.is_positive) {
                 state.edge_pos -= 1
 
                 const edge = arg.callees[state.edge_node][state.edge_pos]
@@ -153,7 +153,7 @@ function dfsOrder(arg: {
 
                     state.top += 1
                 }
-            } else if (state.top.isPositive) {
+            } else if (state.top.is_positive) {
                 state.top -= 1
 
                 const node = state.stack[state.top]
@@ -171,7 +171,7 @@ function dfsOrder(arg: {
                 state.seed_index += 1
 
                 if (!state.visited[root]) {
-                    if (state.stack.isNotEmpty) {
+                    if (state.stack.is_not_empty) {
                         state.stack[0] = root
                     } else {
                         state.stack = state.stack.push(root).value

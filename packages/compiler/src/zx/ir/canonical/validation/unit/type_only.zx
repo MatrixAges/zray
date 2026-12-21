@@ -5,15 +5,15 @@ export type Input = Unit
 export type Output = bool
 
 export default function (in: Input): Output {
-    const same_names = in.body.symbols.names.isEmpty
-    const same_kinds = in.body.expressions.kinds.isEmpty
+    const same_names = in.body.symbols.names.is_empty
+    const same_kinds = in.body.expressions.kinds.is_empty
 
     return (
-        - in.input_type.isZero
-        - and in.output_type.isZero
+        - in.input_type.is_zero
+        - and in.output_type.is_zero
         - and same_names
         - and same_kinds
-        - and in.body.root.isNull
-        - and in.contracts.kinds.isEmpty
+        - and in.body.root.is_null
+        - and in.contracts.kinds.is_empty
     )
 }

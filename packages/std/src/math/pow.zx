@@ -53,7 +53,7 @@ export default function pow(in: Input): Output {
     const ayb = yb & abs_mask
 
     // pow(x, +/-0) == 1 even for NaN or Inf x.
-    if (ayb.isZero) {
+    if (ayb.is_zero) {
         return 1.0
     }
 
@@ -70,8 +70,8 @@ export default function pow(in: Input): Output {
         return x
     }
 
-    const x_neg = (xb & sign_mask).isNotZero
-    const y_neg = (yb & sign_mask).isNotZero
+    const x_neg = (xb & sign_mask).is_not_zero
+    const y_neg = (yb & sign_mask).is_not_zero
     const yisint = classifyInt(ayb)
 
     if (ayb == pos_inf_bits) {
@@ -100,7 +100,7 @@ export default function pow(in: Input): Output {
         return floats.fromBits(inf_bits)
     }
 
-    if (axb.isZero) {
+    if (axb.is_zero) {
         const odd_neg = x_neg && yisint == 1
 
         if (y_neg) {
@@ -112,7 +112,7 @@ export default function pow(in: Input): Output {
         return odd_neg ? floats.fromBits(sign_mask) : 0.0
     }
 
-    if (x_neg && yisint.isZero) {
+    if (x_neg && yisint.is_zero) {
         return floats.fromBits(qnan_bits)
     }
 
@@ -152,7 +152,7 @@ function classifyInt(ayb: u64): u64 {
     }
 
     if (exp == 1074) {
-        return (ayb & 1).isNotZero ? 1 : 2
+        return (ayb & 1).is_not_zero ? 1 : 2
     }
 
     if (exp < 1023) {
@@ -163,13 +163,13 @@ function classifyInt(ayb: u64): u64 {
     const one_u64: u64 = 1
     const mask = (one_u64 << shift) - 1
 
-    const has_frac = (ayb & mask).isNotZero
+    const has_frac = (ayb & mask).is_not_zero
 
     if (has_frac) {
         return 0
     }
 
-    return ((ayb >> shift) & 1).isNotZero ? 1 : 2
+    return ((ayb >> shift) & 1).is_not_zero ? 1 : 2
 }
 
 function extremePower(ax: f64, y_neg: bool, negative_result: bool): f64 {
@@ -199,7 +199,7 @@ function computePow(ctx: PowContext): f64 {
         return floats.fromBits(inf_bits)
     }
 
-    if (z == 1024.0 && (p_l + ovt).isPositive) {
+    if (z == 1024.0 && (p_l + ovt).is_positive) {
         return floats.fromBits(inf_bits)
     }
 
@@ -245,11 +245,11 @@ function computePow(ctx: PowContext): f64 {
 
 function normalizeBase(ax: f64): { ax_m: f64, n: i64 } {
     const bits = ax.bits
-    const is_sub = (bits >> 52).isZero
+    const is_sub = (bits >> 52).is_zero
     const scaled = is_sub ? ax * floats.fromBits(two64_bits) : ax
     const base_n: i64 = is_sub ? -64 : 0
     const sb = scaled.bits
-    const exp_u: u32 = (sb >> 52).tryU32.orZero
+    const exp_u: u32 = (sb >> 52).try_u32.or_zero
     const exp_i: i64 = exp_u
     const n0 = base_n + (exp_i - 1023)
     const mant_bits = (sb & frac_mask) | one_bits
@@ -311,7 +311,7 @@ function log2Split(ax_m: f64, n: i64): DoubleDouble {
     const z_l =
         floats.fromBits(pow_cp_l_bits) * p_h + p_l * floats.fromBits(pow_cp_bits) + dp_l
 
-    const t = n.toF64
+    const t = n.to_f64
     const hi = floats.fromBits(((z_h + z_l) + dp_h + t).bits & hi_word_mask)
     const lo = z_l - (((hi - t) - dp_h) - z_h)
 

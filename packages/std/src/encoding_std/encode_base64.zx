@@ -14,7 +14,7 @@ export type Quad = {
 }
 
 export default function encodeBase64(in: Input): Output {
-    if (in.length.isZero) {
+    if (in.length.is_zero) {
         return ""
     }
 
@@ -23,7 +23,7 @@ export default function encodeBase64(in: Input): Output {
 
     const q = in.length / 3
     const r = in.length % 3
-    const out_len = r.isZero ? q * 4 : (q + 1) * 4
+    const out_len = r.is_zero ? q * 4 : (q + 1) * 4
     const out: u8[] = Array.withCapacity(out_len)
 
     const table: Quad = {
@@ -69,7 +69,7 @@ export default function encodeBase64(in: Input): Output {
     })
 
     if (tail.pos == in.length) {
-        return tail.out.unsafeUtf8String
+        return tail.out.unsafe_utf8_string
     }
 
     const pair = tail.pos + 1 < in.length
@@ -85,7 +85,7 @@ export default function encodeBase64(in: Input): Output {
 
     const third = second.appendAssumeCapacity(last)
 
-    return third.appendAssumeCapacity(61).unsafeUtf8String
+    return third.appendAssumeCapacity(61).unsafe_utf8_string
 }
 
 function encodeBlock(raw: u8[], pos: u64, table: Quad): Quad {

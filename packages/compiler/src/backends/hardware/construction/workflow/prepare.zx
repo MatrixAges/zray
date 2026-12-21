@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.root_block.isNull) {
+    if (in.root_block.is_null) {
         return {
             ...base,
             valid: false,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < built.state.env.length,
         next: s => {
-            s.arr = s.arr.push(s.i.isZero ? built.value : built.state.env[s.i]).value
+            s.arr = s.arr.push(s.i.is_zero ? built.value : built.state.env[s.i]).value
             s.i += 1
         },
         return: s => s.arr

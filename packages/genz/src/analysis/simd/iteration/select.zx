@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const expressions = in.expressions
     const subject: u64 = in.subject
 
-    if (consumer.isNull || expressions.kinds[subject] != ExpressionKind.Iteration) {
+    if (consumer.is_null || expressions.kinds[subject] != ExpressionKind.Iteration) {
         return rejected
     }
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const output_position: u64 = output
 
     if (
-        expressions.rhs[subject].isNotZero ||
+        expressions.rhs[subject].is_not_zero ||
             kind(in.types.kinds[output_position]) != Kind.List
     ) {
         return rejected
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
     const condition: u64 = expressions.extra[iteration_first + 4]
 
-    if (result_index.isNull) {
+    if (result_index.is_null) {
         return rejected
     }
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         .extra[comparison + 1]
 
     if (
-        index_index.isNull ||
+        index_index.is_null ||
             expressions.kinds[bound_id] != ExpressionKind.Length
     ) {
         return rejected
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
     })
 
     const condition_4 = (
-        - source_index.isNull
+        - source_index.is_null
         - or index_index == source_index
         - or index_index == result_index
         - or source_index == result_index
@@ -149,9 +149,9 @@ export default function (in: Input): Output {
     })
 
     const condition_5 = (
-        - source.isNull
-        - or start.isNull
-        - or empty.isNull
+        - source.is_null
+        - or start.is_null
+        - or empty.is_null
     )
 
     if (condition_5) {
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
 
     if (
         expressions.kinds[empty_id] != ExpressionKind.List ||
-            expressions.rhs[empty_id].isNotZero
+            expressions.rhs[empty_id].is_not_zero
     ) {
         return rejected
     }
@@ -193,7 +193,7 @@ export default function (in: Input): Output {
         iteration
     })
 
-    if (appended.isNull) {
+    if (appended.is_null) {
         return rejected
     }
 

@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         index: in.sid
     })
 
-    if (stmt.annotation.isNotZero) {
+    if (stmt.annotation.is_not_zero) {
         const ann = annotation({
             state: in.probe,
             reference: reference({
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             })
         })
 
-        if (ann.id.isZero) {
+        if (ann.id.is_zero) {
             return ann.state
         }
 
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
             span: stmt.span
         })
 
-        if (checked.diagnostic.message.isNotEmpty) {
+        if (checked.diagnostic.message.is_not_empty) {
             return checked
         }
 
@@ -82,9 +82,9 @@ export default function (in: Input): Output {
             pipeline: null
         },
         node: stmt.first
-    }).orZero
+    }).or_zero
 
-    if (ann_id.isZero) {
+    if (ann_id.is_zero) {
         return in.probe
     }
 

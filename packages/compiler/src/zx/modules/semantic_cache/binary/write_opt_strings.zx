@@ -10,7 +10,7 @@ export type Output = Chunk
 export default function (in: Input): Output {
     const zero: u8 = 0
     const one: u8 = 1
-    const flags: u8[] = in.values.map(item => (item.isNull ? zero : one)).value
+    const flags: u8[] = in.values.map(item => (item.is_null ? zero : one)).value
     const cols = in.into.cols.push(flags).value
 
     const strings = loop({
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         next: state => {
             const value = in.values[state.index]
 
-            if (value.isNotNull) {
+            if (value.is_not_null) {
                 state.items = state.items.push(value).value
             }
 

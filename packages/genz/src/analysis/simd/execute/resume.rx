@@ -4,8 +4,8 @@
     <Args in={SIMD.Receipt} out={SIMD.Dispatch} />
 
     <If
-        on={$in.work.cursor.literals.isNotNull && $in.work.cursor.source.isNotNull &&
-            $in.work.cursor.element_type.isNotNull}
+        on={$in.work.cursor.literals.is_not_null && $in.work.cursor.source.is_not_null &&
+            $in.work.cursor.element_type.is_not_null}
     >
         <Call
             module="literals"
@@ -22,7 +22,8 @@
     </If>
 
     <If
-        on={$in.work.cursor.source.isNotNull && $in.work.cursor.element_type.isNotNull}
+        on={$in.work.cursor.source.is_not_null &&
+            $in.work.cursor.element_type.is_not_null}
     >
         <Call
             module="literals"
@@ -52,8 +53,8 @@
     />
 
     <If
-        on={($in.work.cursor.input.reusable.orFalse) &&
-            $in.work.cursor.analysis.candidate.reduce.isNull && $ctx.selected}
+        on={($in.work.cursor.input.reusable.or_false) &&
+            $in.work.cursor.analysis.candidate.reduce.is_null && $ctx.selected}
     >
         <Call
             fn="../../types/lowering/type_expression"
@@ -102,7 +103,7 @@
         ]}
     />
 
-    <If on={$in.work.cursor.analysis.candidate.reduce.isNotNull}>
+    <If on={$in.work.cursor.analysis.candidate.reduce.is_not_null}>
         <Return
             value={{
                 work: {

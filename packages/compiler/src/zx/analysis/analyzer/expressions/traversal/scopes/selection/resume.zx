@@ -121,7 +121,7 @@ export default function (in: Input): Output {
             span: work.source.tree.nodes[source.value - 1].span
         })
 
-        if (checked.state.diagnostic.message.isNotEmpty) {
+        if (checked.state.diagnostic.message.is_not_empty) {
             return {
                 ...work,
                 state: checked.state
@@ -159,14 +159,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const fallback: u32? = source.value.isZero ? work.value : frame.fallback
+    const fallback: u32? = source.value.is_zero ? work.value : frame.fallback
 
     const updated = {
         ...frame,
         index: frame.index + 1,
         fallback,
         results: match {
-            source.value.isZero => frame.results,
+            source.value.is_zero => frame.results,
             _ => frame.results.push(work.value).value
         }
     }

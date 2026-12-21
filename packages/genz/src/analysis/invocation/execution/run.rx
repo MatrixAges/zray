@@ -3,7 +3,7 @@
 
     <Args in={Call.Dispatch} out={Call.Execution} />
 
-    <If on={$in.materialize.isNotNull}>
+    <If on={$in.materialize.is_not_null}>
         <Call
             module="../../value/call/argument/materialize/run"
             in={$in.materialize}
@@ -16,13 +16,13 @@
         />
     </If>
 
-    <If on={$in.resume.isNotNull}>
+    <If on={$in.resume.is_not_null}>
         <Call
             module="prepare"
             in={{
                 plan: $in.resume.plan,
                 receipt: $in.resume.receipt,
-                local: $in.local.isNotNull
+                local: $in.local.is_not_null
             }}
         />
 
@@ -31,8 +31,8 @@
 
     <Call module="resolve" in={$in} />
 
-    <If on={$ctx.resolve.isNotNull}>
-        <If on={$ctx.resolve.bind.isNotNull}>
+    <If on={$ctx.resolve.is_not_null}>
+        <If on={$ctx.resolve.bind.is_not_null}>
             <Call
                 fn="bind_argument"
                 in={{
@@ -57,7 +57,7 @@
             module="prepare"
             in={{
                 plan: $ctx.plan,
-                local: $in.local.isNotNull
+                local: $in.local.is_not_null
             }}
         />
 

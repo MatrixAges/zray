@@ -19,9 +19,9 @@ export default function (in: Input): Output {
         while: state => state.status == Status.Ready && state.row < members.count,
         next: state => {
             const name =
-                (memory.readTextColumn(members.names, state.row, false).orEmpty)
+                (memory.readTextColumn(members.names, state.row, false).or_empty)
 
-            if (name.isNotEmpty) {
+            if (name.is_not_empty) {
                 state.status = member({
                     request: in,
                     local: name,

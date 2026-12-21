@@ -16,12 +16,12 @@ export type Output = Scan
 export default function (in: Input): Output {
     const { cache, sources, row } = in
 
-    const path = memory.readTextColumn(sources.paths, row, false).orEmpty
-    const source = memory.readTextColumn(sources.texts, row, false).orEmpty
+    const path = memory.readTextColumn(sources.paths, row, false).or_empty
+    const source = memory.readTextColumn(sources.texts, row, false).or_empty
     const source_bytes = source.bytes
 
     const entry = match {
-        cache.capacity.isZero => 0,
+        cache.capacity.is_zero => 0,
         _ => slot({
             ...cache.pick("keys", "buckets", "capacity"),
             key: path.bytes
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const cached: Cached? = match entry {
         0 => null,
         _ => {
-            text: text.isNull ? null : text.bytes,
+            text: text.is_null ? null : text.bytes,
             digest: readReferencedBytes({
                 column: cache.digests,
                 index: entry - 1
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         cached
     })
 
-    if (digest.isNotNull) {
+    if (digest.is_not_null) {
         const miss: Miss = {
             row,
             path,

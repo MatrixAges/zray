@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         const is_lref =
             slot < paths.length && slotKind(paths[slot]) == SlotKind.LocalRef
 
-        const ok = flags.isZero || (!in_task && is_lref)
+        const ok = flags.is_zero || (!in_task && is_lref)
 
         return {
             state: in.state,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.local.step.isZero) {
+    if (in.local.step.is_zero) {
         if (kind == ExpressionKind.OptionalValue) {
             const child: u64 = expressions.lhs[payload]
 
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
             const flags = in.walk_context.flags
             const checking_value = flags == 1 || flags == 3
 
-            if (checking_value && expressions.rhs[payload].isNotZero) {
+            if (checking_value && expressions.rhs[payload].is_not_zero) {
                 return {
                     state: in.state,
                     local: in.local,
@@ -106,10 +106,10 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.UnionValue) {
-        if (in.local.step.isZero) {
+        if (in.local.step.is_zero) {
             const payload_expr = decodeOptional(expressions.rhs[payload])
 
-            if (payload_expr.isNull) {
+            if (payload_expr.is_null) {
                 return {
                     state: in.state,
                     local: in.local,

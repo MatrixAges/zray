@@ -14,7 +14,7 @@
         out={M.LinkFulfill}
     />
 
-    <If on={$in.outcome.evaluate_value.isNotNull}>
+    <If on={$in.outcome.evaluate_value.is_not_null}>
         <Call
             module="fulfill_value"
             in={{
@@ -32,7 +32,7 @@
         <Return value={$ctx.fulfill_value} />
 
         <Else>
-            <If on={$in.outcome.open_case.isNotNull}>
+            <If on={$in.outcome.open_case.is_not_null}>
                 <Call
                     module="fulfill_value"
                     in={{
@@ -50,7 +50,7 @@
                 <Return value={$ctx.fulfill_value} />
 
                 <Else>
-                    <If on={$in.outcome.prepare_call.isNotNull}>
+                    <If on={$in.outcome.prepare_call.is_not_null}>
                         <Call
                             fn="prepare_call"
                             in={$in.req.calls[$in.outcome.prepare_call]}
@@ -73,7 +73,7 @@
                         />
 
                         <Else>
-                            <If on={$in.outcome.link_call.isNotNull}>
+                            <If on={$in.outcome.link_call.is_not_null}>
                                 <Call fn="active_call_id" in={$in.scan} />
 
                                 <Call

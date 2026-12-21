@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 const key = stores.paths[state.row].bytes
                 const type_id = stores.types[state.row]
 
-                if (state.index.buckets.isEmpty) {
+                if (state.index.buckets.is_empty) {
                     state.index = grow({
                         index: state.index,
                         capacity: initial_capacity
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 })
                 const previous = state.index.buckets[slot]
 
-                if (previous.isNotNull) {
+                if (previous.is_not_null) {
                     state.compatible = state.index.values[previous] ==
                         type_id
                 } else {

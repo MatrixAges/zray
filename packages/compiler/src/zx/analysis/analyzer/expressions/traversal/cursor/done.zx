@@ -68,9 +68,9 @@ export default function (in: Input): Output {
 
     const {state: bound, symbol: binding} = symbol({
         state: in.state,
-        name: value.isNull ? "$payload" : "$ret",
+        name: value.is_null ? "$payload" : "$ret",
         type_id: match {
-            value.isNull => layout.payloads[layout.arms.length],
+            value.is_null => layout.payloads[layout.arms.length],
             _ => layout.return_type
         },
         ownership: Ownership.Copy,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
     const ref = reference({state: bound, symbol: binding, span})
 
     const res = match {
-        value.isNull => project({
+        value.is_null => project({
             state: ref.state,
             target: ref.value,
             name: "result",
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         payload: result_id
     })
 
-    if (value.isNull) {
+    if (value.is_null) {
         return {result: out, capture: binding}
     }
 

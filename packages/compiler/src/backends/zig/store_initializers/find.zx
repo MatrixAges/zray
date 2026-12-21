@@ -22,17 +22,17 @@ export default function (in: Input): Output {
     const { initializers, path } = in
 
     const row = match {
-        initializers.buckets.isNotEmpty => probe({
+        initializers.buckets.is_not_empty => probe({
             keys: initializers.keys,
             buckets: initializers.buckets,
             key: path
         }).row,
-        initializers.count.isZero => null,
-        (memory.readTextColumn(initializers.keys, 0, false).orEmpty) == path => 0,
+        initializers.count.is_zero => null,
+        (memory.readTextColumn(initializers.keys, 0, false).or_empty) == path => 0,
         _ => null
     }
 
-    if (row.isNull) {
+    if (row.is_null) {
         return {
             status: Status.Missing
         }
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const requested = in.type_names[in.type_id]
 
     if (
-        (memory.readTextColumn(initializers.types, row, false).orEmpty) != requested
+        (memory.readTextColumn(initializers.types, row, false).or_empty) != requested
     ) {
         return {
             status: Status.InvalidType
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     return {
         status: Status.Found,
         module_name: (
-            memory.readTextColumn(initializers.modules, row, false).orEmpty
+            memory.readTextColumn(initializers.modules, row, false).or_empty
         ),
         row
     }

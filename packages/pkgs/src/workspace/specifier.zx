@@ -48,11 +48,11 @@ export default function (in: Input): Output {
 
     const separator = bytes.lastIndexOfScalar(text, ascii_at)
     const at = separator ?? requirement.length
-    const range = separator.isNull ? body : at + 1
+    const range = separator.is_null ? body : at + 1
 
     const kind = match {
-        at == body && separator.isNotNull => Kind.Invalid,
-        separator.isNotNull => Kind.Alias,
+        at == body && separator.is_not_null => Kind.Invalid,
+        separator.is_not_null => Kind.Alias,
         _ => Kind.Name
     }
 

@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         unauthorized_row: no_row,
         specialize_rows: empty_rows
     }, {
-        while: st => st.unauthorized_row.isNull && st.pos < in.calls.kinds.length,
+        while: st => st.unauthorized_row.is_null && st.pos < in.calls.kinds.length,
         next: st => {
             const row = st.pos
 
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (checked.unauthorized_row.isNotNull || !in.post.has_local_state) {
+    if (checked.unauthorized_row.is_not_null || !in.post.has_local_state) {
         return {
             unauthorized_row: checked.unauthorized_row,
             specialize_rows: checked.specialize_rows,
@@ -76,10 +76,10 @@ export default function (in: Input): Output {
         next: st => {
             const op = in.post.tx_ops[st.pos]
 
-            if (op.isNotZero) {
+            if (op.is_not_zero) {
                 const fn_idx = in.bound_ids[st.pos]
 
-                if (in.functions.stores[fn_idx].paths.isEmpty) {
+                if (in.functions.stores[fn_idx].paths.is_empty) {
                     if (op == 1) {
                         st.tx_begin_fns = st.tx_begin_fns.push(fn_idx).value
                     } else {
@@ -103,7 +103,7 @@ function checkRow(req: Input, row: u64): bool {
     const fn_id = req.bound_ids[row]
     const fn_stores = req.functions.stores[fn_id]
 
-    if (fn_stores.paths.isEmpty) {
+    if (fn_stores.paths.is_empty) {
         return true
     }
 

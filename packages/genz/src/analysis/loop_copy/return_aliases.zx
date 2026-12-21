@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         next: f => {
             const root = in.functions.roots[f.pos]
 
-            if (root.isNull) {
+            if (root.is_null) {
                 f.rows = f.rows.push(empty_bools).value
             } else {
                 const row = functionReturnAliases({
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                     symbol_count: in.function_symbols[f.pos].names.length
                 })
 
-                if (row.isNotEmpty) {
+                if (row.is_not_empty) {
                     f.any = true
                 }
 

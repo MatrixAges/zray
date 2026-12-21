@@ -22,7 +22,7 @@ export type Input = u8[]
 export type Output = Root
 
 export default function (in: Input): Output {
-    if (in.isEmpty) {
+    if (in.is_empty) {
         return {
             kind: RootKind.Relative,
             end: 0
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
     }
 
     const relative =
-        single_utf16_unit_utf8_len.isZero ||
+        single_utf16_unit_utf8_len.is_zero ||
         single_utf16_unit_utf8_len >= in.length ||
         in[single_utf16_unit_utf8_len] != ascii_colon
 

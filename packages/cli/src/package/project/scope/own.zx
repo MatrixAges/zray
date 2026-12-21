@@ -37,12 +37,12 @@ export default function (in: Input): Output {
         const artifact = surface.artifact
 
         const path = match {
-            artifact.isNull => "",
+            artifact.is_null => "",
             _ => strings.copy(artifact)
         }
 
         const packages: Package[] = match {
-            artifact.isNull => surface.rows.map(entry => {
+            artifact.is_null => surface.rows.map(entry => {
                 const item: Package = {
                     specifier: entry.specifier,
                     entry: strings.copy(entry.source)
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                     compiled: {
                         instance: root,
                         artifact: path,
-                        name: strings.copy(entry.module.orEmpty)
+                        name: strings.copy(entry.module.or_empty)
                     }
                 }
 

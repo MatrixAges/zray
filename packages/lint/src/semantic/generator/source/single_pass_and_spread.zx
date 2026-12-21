@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const exprs = header.expressions
 
     const root_issues = match {
-        !header.generator && header.body.isNotNull => inspectFunction({
+        !header.generator && header.body.is_not_null => inspectFunction({
             source,
             blocks,
             exprs,
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                     body_block: priv.body
                 })
 
-                if (priv_issues.isNotEmpty) {
+                if (priv_issues.is_not_empty) {
                     cur.issues = cur.issues.concat(priv_issues).value
                 }
             }
@@ -100,7 +100,7 @@ function inspectFunction(arg: {
                         nested_push: push_info.nested
                     })
 
-                    if (issue.isNotNull) {
+                    if (issue.is_not_null) {
                         st.issues = st.issues.push(issue).value
                     }
                 }

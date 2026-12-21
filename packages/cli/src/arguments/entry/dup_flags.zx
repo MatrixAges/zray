@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         dup: none_dup,
         done: false
     }, {
-        while: s => s.dup.isNull && !s.done && s.index < in.argv.length,
+        while: s => s.dup.is_null && !s.done && s.index < in.argv.length,
         next: s => {
             const token = in.argv[s.index]
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                     }
 
                     const takes_value =
-                        eq.isNull && containsText(in.value_flags, flag)
+                        eq.is_null && containsText(in.value_flags, flag)
 
                     s.index += takes_value ? 2 : 1
                 }
@@ -58,7 +58,7 @@ function indexOfEq(token: string): u64? {
         index: 2,
         found: none_idx
     }, {
-        while: s => s.found.isNull && s.index < token.bytes.length,
+        while: s => s.found.is_null && s.index < token.bytes.length,
         next: s => {
             if (token.bytes[s.index] == '=') {
                 s.found = s.index
@@ -71,7 +71,7 @@ function indexOfEq(token: string): u64? {
 }
 
 function flagName(token: string, eq: u64?): string {
-    if (eq.isNotNull) {
+    if (eq.is_not_null) {
         return encoding.sliceBytes(token, 0, eq)
     }
 

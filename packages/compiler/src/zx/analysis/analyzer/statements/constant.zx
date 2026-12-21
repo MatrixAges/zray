@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             }
         }
 
-    if (type_id.isZero) {
+    if (type_id.is_zero) {
         return {
             state: {
                 ...in.state,
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     })
 
     const local = match {
-        type_id == scalar_bool && result.diagnostic.message.isEmpty => {
+        type_id == scalar_bool && result.diagnostic.message.is_empty => {
             ...result.local,
             refinement.facts: bindPredicate({
                 facts: result.local.refinement.facts,
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
     return {
         state: state,
         blocks: match {
-            result.diagnostic.message.isEmpty => {
+            result.diagnostic.message.is_empty => {
                 ...in.blocks,
                 pending: append({
                     table: in.blocks.pending,

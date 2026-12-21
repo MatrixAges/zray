@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         callers: callers_init,
         diagnostic: empty_diag
     }, {
-        while: outer => outer.diagnostic.message.isEmpty && outer.idx < count,
+        while: outer => outer.diagnostic.message.is_empty && outer.idx < count,
         next: outer => {
             const sig = signatures[outer.idx]
 
@@ -59,15 +59,15 @@ export default function (in: Input): Output {
                 diagnostic: empty_diag
             }, {
                 while: w =>
-                    w.diagnostic.message.isEmpty &&
-                    (w.work_blocks.isNotEmpty || w.work_exprs.isNotEmpty),
+                    w.diagnostic.message.is_empty &&
+                    (w.work_blocks.is_not_empty || w.work_exprs.is_not_empty),
                 next: w => {
-                    if (w.work_blocks.isNotEmpty) {
+                    if (w.work_blocks.is_not_empty) {
                         const popped = w.work_blocks.pop()
                         w.work_blocks = popped[0]
                         const block_id = popped[1]
 
-                        if (block_id.isNotNull) {
+                        if (block_id.is_not_null) {
                             const res = walkBlock({
                                 blocks,
                                 work_blocks: w.work_blocks,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                         w.work_exprs = popped[0]
                         const expr_id = popped[1]
 
-                        if (expr_id.isNotNull) {
+                        if (expr_id.is_not_null) {
                             const res = walkExpr({
                                 expressions,
                                 bytes,
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                 return: w => w
             })
 
-            if (walk.diagnostic.message.isNotEmpty) {
+            if (walk.diagnostic.message.is_not_empty) {
                 outer.diagnostic = walk.diagnostic
             } else {
                 outer.out_deg = outer.out_deg.push(walk.seen.length).value
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
         return: outer => outer
     })
 
-    if (graph.diagnostic.message.isNotEmpty) {
+    if (graph.diagnostic.message.is_not_empty) {
         return {
             order: empty_u64s,
             diagnostic: graph.diagnostic
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
     }, {
         while: q => q.idx < count,
         next: q => {
-            if (graph.out_deg[q.idx].isZero) {
+            if (graph.out_deg[q.idx].is_zero) {
                 q.items = q.items.push(q.idx).value
             }
 
@@ -156,13 +156,13 @@ export default function (in: Input): Output {
         deg: graph.out_deg,
         order: empty_u64s
     }, {
-        while: k => k.q.isNotEmpty,
+        while: k => k.q.is_not_empty,
         next: k => {
             const popped = k.q.pop()
             k.q = popped[0]
             const u = popped[1]
 
-            if (u.isNotNull) {
+            if (u.is_not_null) {
                 k.order = k.order.push(u).value
                 const adj = graph.callers[u]
 
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
                         const caller = adj[c.pos]
                         c.deg[caller] -= 1
 
-                        if (c.deg[caller].isZero) {
+                        if (c.deg[caller].is_zero) {
                             c.q = c.q.push(caller).value
                         }
 
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
         }, {
             while: s => s.idx < count,
             next: s => {
-                if (topo.deg[s.idx].isNotZero) {
+                if (topo.deg[s.idx].is_not_zero) {
                     if (s.first == count) {
                         s.first = s.idx
                     }

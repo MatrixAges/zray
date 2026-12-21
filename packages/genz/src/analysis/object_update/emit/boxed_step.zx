@@ -14,17 +14,17 @@ export default function (in: Input): Output {
     const { positions } = change
 
     const position: u64? = match {
-        positions.isEmpty => null,
+        positions.is_empty => null,
         _ => positions[progress.row]
     }
 
     const field = match {
-        position.isNull => change.field_index,
+        position.is_null => change.field_index,
         _ => source.field_indices[position]
     }
 
     const expression = match {
-        position.isNull => change.field_value,
+        position.is_null => change.field_value,
         _ => source.fields[position]
     }
 

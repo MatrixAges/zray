@@ -11,7 +11,7 @@
         on={$in.state.phase == Workflow.Phase.Application ||
             $in.state.phase == Workflow.Phase.ApplicationUnify}
     >
-        <If on={$in.state.projected.isNotNull}>
+        <If on={$in.state.projected.is_not_null}>
             <Call
                 fn="application/request"
                 in={[
@@ -135,7 +135,7 @@
 
     <If
         on={$ctx.project.status == Projection.Status.Ready &&
-            ($ctx.project.count.isNotZero || $in.final)}
+            ($ctx.project.count.is_not_zero || $in.final)}
     >
         <Call
             fn="application/request"

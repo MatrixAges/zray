@@ -44,7 +44,7 @@ export type Hash3Args = {
 }
 
 export default function findBestMatch(in: Input): Output {
-    const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).tryU32.orZero
+    const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).try_u32.or_zero
     const v4 = bytes.readU32LeOrZero(in.src, in.pos)
     const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
     const old_h3 = in.head3[h3]
@@ -55,7 +55,7 @@ export default function findBestMatch(in: Input): Output {
     const avail = in.src.length - in.pos
     const max_len = avail < max_match_len ? avail : max_match_len
     const limit_len = in.nice_len < max_len ? in.nice_len : max_len
-    const win32 = window_size.tryU32.orZero
+    const win32 = window_size.try_u32.or_zero
     const has_head = old_head != none_u32 && rel_pos - old_head <= win32
 
     const chain_res = match {
@@ -72,7 +72,7 @@ export default function findBestMatch(in: Input): Output {
         _ => { len: 0, dist: 0 }
     }
 
-    const h3_max32 = hash3_max_dist.tryU32.orZero
+    const h3_max32 = hash3_max_dist.try_u32.or_zero
     const has_h3 = old_h3 != none_u32 && rel_pos - old_h3 <= h3_max32
     const try_h3 = chain_res.len < 4 && has_h3
 
@@ -87,7 +87,7 @@ export default function findBestMatch(in: Input): Output {
         _ => chain_res
     }
 
-    const delta = has_head ? ((rel_pos - old_head) & 0xffff).tryU16.orZero : 0
+    const delta = has_head ? ((rel_pos - old_head) & 0xffff).try_u16.or_zero : 0
     const next_prev = in.prev.with(in.pos & window_mask, delta)
     const next_head = in.head.with(h, rel_pos)
 
@@ -117,7 +117,7 @@ function searchChain(args: ChainArgs): MatchResult {
         best_dist: 0,
         done: false
     }, {
-        while: s => !s.done && s.chain.isPositive && s.best_len < args.limit_len,
+        while: s => !s.done && s.chain.is_positive && s.best_len < args.limit_len,
         next: s => {
             s.chain -= 1
             const cur = args.pos - s.cur_dist
@@ -164,7 +164,7 @@ function searchChain(args: ChainArgs): MatchResult {
                 } else {
                     const delta: u64 = args.prev[cur & window_mask]
 
-                    if (delta.isZero) {
+                    if (delta.is_zero) {
                         s.done = true
                     } else {
                         s.cur_dist += delta
@@ -184,7 +184,7 @@ function probeHash3(args: Hash3Args): MatchResult {
     const cur3 = args.pos - args.dist3
     const diff3 = (bytes.readU32LeOrZero(args.src, cur3) ^ args.cur_u32) & 0xffffff
 
-    if (diff3.isZero) {
+    if (diff3.is_zero) {
         return { len: 3, dist: args.dist3 }
     }
 

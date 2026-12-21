@@ -128,7 +128,7 @@ export default function (in: Input): Output {
     const value = tree.result[row]
 
     if (
-        value.isNotNull &&
+        value.is_not_null &&
             in.ast[0].expressions.tags[value] == ExpressionsKind.ErrorValue
     ) {
         return errorReturnFrames({
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
     }]
 
     const returned = match {
-        value.isNull => prefix,
+        value.is_null => prefix,
         _ => prefix.concat([
             {
                 ...frame,

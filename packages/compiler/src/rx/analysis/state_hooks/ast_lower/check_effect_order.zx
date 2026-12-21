@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     const no_diag: DiagnosticOut? = null
 
-    if (analyzed.effect_hooks.isEmpty || program.body.isNull) {
+    if (analyzed.effect_hooks.is_empty || program.body.is_null) {
         return no_diag
     }
 
@@ -25,12 +25,12 @@ export default function (in: Input): Output {
         saw_ret: false,
         diag: no_diag
     }, {
-        while: c => c.pos < blk.count && c.diag.isNull,
+        while: c => c.pos < blk.count && c.diag.is_null,
         next: c => {
             const si: u64 = program.blocks.extra_data[blk.head + c.pos]
             const eff = analyzed.effect_hooks.find(h => h.stmt_idx == si)
 
-            if (eff.isNotNull && c.saw_ret) {
+            if (eff.is_not_null && c.saw_ret) {
                 const d_opt: DiagnosticOut? = {
                     code: "contract",
                     offset: eff.offset,

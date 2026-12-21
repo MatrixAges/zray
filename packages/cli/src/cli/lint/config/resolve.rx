@@ -9,14 +9,14 @@
         <Call module="step" />
     </Loop>
 
-    <If on={$ctx.step.decided.isNotNull}>
+    <If on={$ctx.step.decided.is_not_null}>
         <Return value={$ctx.step.decided} />
     </If>
 
-    <If on={$in.project_manifest.isNotNull}>
+    <If on={$in.project_manifest.is_not_null}>
         <Call module="read_manifest" in={$in.project_manifest} />
 
-        <Return value={$ctx.read_manifest.decided.orFalse} />
+        <Return value={$ctx.read_manifest.decided.or_false} />
     </If>
 
     <Return value={false} />

@@ -25,7 +25,7 @@ export type Input = Rows
 export type Output = Values?
 
 export default function (in: Input): Output {
-    if (in.count.isZero) {
+    if (in.count.is_zero) {
         return null
     }
 
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 ...in.types,
                 row
             })
-            const name = (memory.readTextColumn(in.names, row, false).orEmpty)
+            const name = (memory.readTextColumn(in.names, row, false).or_empty)
             const literal = decodeLiteral(in.values, row, type_id)
 
             current.names = current.names.push(name).value
@@ -122,7 +122,7 @@ function decodeScalar(source: ReadColumn, row: u64): ScalarLiteral {
         _ => 0
     }
 
-    const boolean = logical && word.isNotZero
+    const boolean = logical && word.is_not_zero
 
     return {
         kind: valueKind(tag),
@@ -142,7 +142,7 @@ function decodeScalar(source: ReadColumn, row: u64): ScalarLiteral {
                         ),
                         0,
                         false
-                    ).orEmpty
+                    ).or_empty
                 ),
             _ => ""
         },

@@ -28,10 +28,10 @@ export default function (in: Input): Output {
     const cur_mod = in.current_module
 
     const need_swap =
-        target_mod.isNotNull && (cur_mod.isNull || cur_mod != target_mod)
+        target_mod.is_not_null && (cur_mod.is_null || cur_mod != target_mod)
 
     const consumer_mod: u32? = match need_swap {
-        true => match cur_mod.isNotNull {
+        true => match cur_mod.is_not_null {
             true => cur_mod,
             _ => max_u32
         },
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         span: frame.span
     })
 
-    if (acc.state.diagnostic.message.isNotEmpty) {
+    if (acc.state.diagnostic.message.is_not_empty) {
         return {
             ...w0,
             state: acc.state,
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
             const st = frame.stages[cur.idx]
             const t_val = st.take_value
 
-            if (st.kind == StageKind.Take && t_val.isNotNull) {
+            if (st.kind == StageKind.Take && t_val.is_not_null) {
                 const bound = bindInternal({
                     scopes: cur.scopes,
                     local: cur.state.local,
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
         next: cur => {
             const st = frame.stages[cur.idx]
 
-            if (st.kind == StageKind.Take && st.take_value.isNotNull) {
+            if (st.kind == StageKind.Take && st.take_value.is_not_null) {
                 const ref = reference({
                     state: cur.state,
                     symbol: bound_takes.take_syms[cur.take_pos],

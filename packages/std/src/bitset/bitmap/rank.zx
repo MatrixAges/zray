@@ -6,7 +6,7 @@ export type Input = {
 export type Output = u32
 
 export default function rank(in: Input): Output {
-    if (in.words.isEmpty) {
+    if (in.words.is_empty) {
         return 0
     }
 
@@ -18,18 +18,18 @@ export default function rank(in: Input): Output {
     const prefix_total = loop({ wi: 0, total: zero64 }, {
         while: s => s.wi < limit,
         next: s => {
-            s.total += in.words[s.wi].onesCount
+            s.total += in.words[s.wi].ones_count
             s.wi += 1
         },
         return: s => s.total
     })
 
     if (w >= in.words.length) {
-        return prefix_total.tryU32.orZero
+        return prefix_total.try_u32.or_zero
     }
 
     const mask = (~zero64) >> (63 - (bit64 & 63))
-    const total = prefix_total + (in.words[w] & mask).onesCount
+    const total = prefix_total + (in.words[w] & mask).ones_count
 
-    return total.tryU32.orZero
+    return total.try_u32.or_zero
 }

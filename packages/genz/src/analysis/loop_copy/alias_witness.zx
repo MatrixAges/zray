@@ -46,11 +46,11 @@ export default function (in: Input): Output {
         next: s => {
             const sym = decodeOptional(in.expressions.extra[sc_first + 1 + s.pos])
 
-            if (sym.isNotNull) {
+            if (sym.is_not_null) {
                 const val = in.expressions.extra[sc_first + 1 + b_count + s.pos]
                 const v_idx: u64 = val
                 const is_obj_step =
-                    in.root_field.isNotNull &&
+                    in.root_field.is_not_null &&
                     in.expressions.kinds[v_idx] == ExpressionKind.Object &&
                     in.expressions.types[v_idx] == root_type
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
 
                     const aliases = match b_kind {
                         ExpressionKind.Reference =>
-                            in.root_field.isNull && loop({
+                            in.root_field.is_null && loop({
                                 r: 0,
                                 hit: false
                             }, {
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                                 return: c => c.hit
                             }),
                         ExpressionKind.Field => match {
-                            in.root_field.isNotNull &&
+                            in.root_field.is_not_null &&
                                 in.expressions.rhs[base_idx] == in.root_field =>
                                 fieldAliasesRelated(
                                     in.expressions,
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
 
                         s.result = {
                             found: true,
-                            name: raw.isNotEmpty ? raw : "alias",
+                            name: raw.is_not_empty ? raw : "alias",
                             span_start
                         }
                     }

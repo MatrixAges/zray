@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         depths: depths_init,
         total: zero
     }, {
-        while: s => s.ids.isNotEmpty,
+        while: s => s.ids.is_not_empty,
         next: s => {
             const popped_id = s.ids.pop()
             const popped_d = s.depths.pop()
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             s.ids = popped_id[0]
             s.depths = popped_d[0]
 
-            if (cur_id.isNotNull && cur_d.isNotNull) {
+            if (cur_id.is_not_null && cur_d.is_not_null) {
                 const cur_idx: u64 = cur_id
 
                 if (cur_d < 8 && cur_idx < in.types.kinds.length) {

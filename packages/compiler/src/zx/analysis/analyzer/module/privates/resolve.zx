@@ -34,8 +34,8 @@ export default function (in: Input): Output {
     const fn_span = syntax.function_name
 
     const default_name: string? = match {
-        native.isNotNull && native.function_name.isNotNull => native.function_name,
-        fn_span.isNotNull => text({
+        native.is_not_null && native.function_name.is_not_null => native.function_name,
+        fn_span.is_not_null => text({
             source: bytes,
             span: fn_span
         }).text,
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         signatures: empty_sigs
     }, {
         while: cur =>
-            cur.state.diagnostic.message.isEmpty &&
+            cur.state.diagnostic.message.is_empty &&
             cur.index < syntax.private_functions.length,
         next: cur => {
             const pf = syntax.private_functions[cur.index]
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                 signatures: cur.signatures
             })
 
-            if (name_err.isNotEmpty) {
+            if (name_err.is_not_empty) {
                 cur.state.diagnostic = {
                     code: "name",
                     message: name_err,
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
 
                 cur.state = param_res.state
 
-                if (cur.state.diagnostic.message.isEmpty) {
+                if (cur.state.diagnostic.message.is_empty) {
                     const count = cursorArgs(
                         {
                             source: bytes,
@@ -92,12 +92,12 @@ export default function (in: Input): Output {
                             id: pf.return_type
                         }
                     )
-                    const cursor = count.isNotZero
+                    const cursor = count.is_not_zero
                     const node = syntax.types.nodes[pf.return_type]
                     const hook = isHookName(fn_text)
 
                     const ret_type_idx: u64 = match {
-                        cursor && node.count.isNotZero =>
+                        cursor && node.count.is_not_zero =>
                             syntax.types.extra_data[node.head],
                         cursor || pf.generator => node.child,
                         _ => pf.return_type
@@ -135,13 +135,14 @@ export default function (in: Input): Output {
                     }
 
                     const returned = match {
-                        count >= 2 && ret.state.diagnostic.message.isEmpty => annotation({
-                            state: ret.state,
-                            reference: {
-                                enumeration: false,
-                                index: syntax.types.extra_data[node.head + 1]
-                            }
-                        }),
+                        count >= 2 && ret.state.diagnostic.message.is_empty =>
+                            annotation({
+                                state: ret.state,
+                                reference: {
+                                    enumeration: false,
+                                    index: syntax.types.extra_data[node.head + 1]
+                                }
+                            }),
                         _ => {
                             state: ret.state,
                             id: scalar_void
@@ -149,7 +150,7 @@ export default function (in: Input): Output {
                     }
 
                     const reply = match {
-                        count == 3 && returned.state.diagnostic.message.isEmpty =>
+                        count == 3 && returned.state.diagnostic.message.is_empty =>
                             annotation({
                                 state: returned.state,
                                 reference: {
@@ -165,16 +166,16 @@ export default function (in: Input): Output {
 
                     cur.state = reply.state
 
-                    if (cur.state.diagnostic.message.isEmpty) {
+                    if (cur.state.diagnostic.message.is_empty) {
                         const input_res: {
                             state: Prepared,
                             id: u32
                         } = match {
-                            param_res.type_ids.isEmpty => {
+                            param_res.type_ids.is_empty => {
                                 state: cur.state,
                                 id: scalar_void
                             },
-                            param_res.type_ids.isSingle => {
+                            param_res.type_ids.is_single => {
                                 state: cur.state,
                                 id: param_res.type_ids[0]
                             },
@@ -198,7 +199,7 @@ export default function (in: Input): Output {
 
                         cur.state = input_res.state
 
-                        if (cur.state.diagnostic.message.isEmpty) {
+                        if (cur.state.diagnostic.message.is_empty) {
                             const tables = {
                                 base: cur.state.types.context.base,
                                 delta: cur.state.types.delta
@@ -258,7 +259,7 @@ export default function (in: Input): Output {
                                     err: ""
                                 }, {
                                     while: s =>
-                                        s.err.isEmpty &&
+                                        s.err.is_empty &&
                                         s.pos < param_res.type_ids.length,
                                     next: s => {
                                         s.err = cAbiType({
@@ -274,7 +275,7 @@ export default function (in: Input): Output {
 
                             const c_ret_err = match {
                                 !pf.c_extern || c_gen_bad => "",
-                                c_param_err.isNotEmpty => c_param_err,
+                                c_param_err.is_not_empty => c_param_err,
                                 _ => cAbiType({
                                     tables,
                                     type_id: ret.id,
@@ -290,7 +291,7 @@ export default function (in: Input): Output {
                                     start: pf.name.start,
                                     end: pf.name.end
                                 }
-                            } else if (c_ret_err.isNotEmpty) {
+                            } else if (c_ret_err.is_not_empty) {
                                 cur.state.diagnostic = {
                                     code: "type_mismatch",
                                     message: c_ret_err,

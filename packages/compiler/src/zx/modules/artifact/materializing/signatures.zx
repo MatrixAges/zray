@@ -60,14 +60,14 @@ export default function (in: Input): Output {
                 const ext_slot = current.source.externals[selected]
 
                 if (
-                    ext_slot.isNotNull &&
+                    ext_slot.is_not_null &&
                         ext_slot >=
                         current.source.external.modules.length
                 ) {
                     current.valid = false
                 } else {
                     const native_module: u32? = match {
-                        ext_slot.isNotNull => current.source.external
+                        ext_slot.is_not_null => current.source.external
                             .modules[
                                 ext_slot
                             ],
@@ -82,9 +82,9 @@ export default function (in: Input): Output {
                         natives: current.natives
                     })
 
-                    if (mapped.isNull) {
+                    if (mapped.is_null) {
                         current.valid = false
-                    } else if (ext_slot.isNull) {
+                    } else if (ext_slot.is_null) {
                         current.files =
                             current.files.push(
                                 strings.copy(
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
                                 current.source.ownership[selected]
                             ).value
                         current.externals = current.externals.push(null).value
-                    } else if (mapped.native_module.isNull) {
+                    } else if (mapped.native_module.is_null) {
                         current.valid = false
                     } else {
                         const ext: u64 = ext_slot

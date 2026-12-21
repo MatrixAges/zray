@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
     const text = match kind {
         scalar_string =>
-            readBorrowedRowText(payload, 0, false).orEmpty.bytes,
+            readBorrowedRowText(payload, 0, false).or_empty.bytes,
         scalar_enumeration => types
             .names[types.first[type_id] + word].bytes,
         _ => []
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             _ => 0
         },
         text,
-        boolean: word.isNotZero,
+        boolean: word.is_not_zero,
         negative: kind == scalar_negative_integer,
         cast: false,
         valid: true

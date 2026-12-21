@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         _ => in.context_imports.find(imp => imp.local_name == ctx_name)
     }
 
-    if (ctx_imp.isNull) {
+    if (ctx_imp.is_null) {
         return {
             hook: no_hook,
             used_contexts: empty_used,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
     const no_str: string? = null
 
     if (in.is_destructure) {
-        if (in.stmt.annotation.isNotZero) {
+        if (in.stmt.annotation.is_not_zero) {
             return {
                 hook: no_hook,
                 used_contexts: empty_used,
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (in.stmt.second.isZero && in.stmt.count.isZero) {
+        if (in.stmt.second.is_zero && in.stmt.count.is_zero) {
             return {
                 hook: no_hook,
                 used_contexts: empty_used,
@@ -137,7 +137,7 @@ function ensureUsedContext(
 } {
     const found = used_contexts.findIndex(idx => idx == context_index)
 
-    if (found.isNotNull) {
+    if (found.is_not_null) {
         return {
             used_contexts: copy(used_contexts),
             slot: found

@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         const source_bytes = in.walk.source.bytes
 
         const has_root = qualified || owner.kind == ExprKind.Identifier
-        const has_arg = call.type_argument.isZero && call.count == 1
+        const has_arg = call.type_argument.is_zero && call.count == 1
         const non_empty = root.name.start < root.name.end
         const first_byte: u8 = non_empty ? source_bytes[root.name.start] : 0
         const is_upper = first_byte >= 'A' && first_byte <= 'Z'
@@ -54,14 +54,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (call.type_argument.isNotZero) {
+    if (call.type_argument.is_not_zero) {
         return {
             issue: Issue.SelectionArity,
             node: in.node
         }
     }
 
-    if (call.count.isZero) {
+    if (call.count.is_zero) {
         return {
             issue: Issue.None,
             node: in.node
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
     const head = call.head
     const count = call.count
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return {
             issue: Issue.None,
             node: in.node
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
         index: 0,
         node: missing
     }, {
-        while: state => state.index < count && state.node.isNull,
+        while: state => state.index < count && state.node.is_null,
         next: state => {
             const key: u64 = tree.extra_data[head + state.index]
 
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
     })
 
     return match {
-        invalid.isNotNull => {
+        invalid.is_not_null => {
             issue: Issue.SelectionLiteral,
             node: invalid ?? in.node
         },

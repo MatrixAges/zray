@@ -22,7 +22,7 @@ export default function validateAscii(in: Input): Output {
             const hi = (a0 | b0) | (c0 | d0)
             const lo = (a1 | b1) | (c1 | d1)
 
-            if ((hi | lo).reduceMax >= 128) {
+            if ((hi | lo).reduce_max >= 128) {
                 s.ascii = false
             } else {
                 s.pos += 128
@@ -34,7 +34,7 @@ export default function validateAscii(in: Input): Output {
     return loop(blocks, {
         while: s => s.ascii && s.pos < in.length,
         next: s => {
-            if (simd.loadVec16Padded(in, s.pos).reduceMax >= 128) {
+            if (simd.loadVec16Padded(in, s.pos).reduce_max >= 128) {
                 s.ascii = false
             } else {
                 s.pos += 16

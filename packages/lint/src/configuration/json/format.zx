@@ -26,15 +26,15 @@ export default function (in: Input): Output {
         stack: empty_stack,
         chunks: empty_chunks
     }, {
-        while: s => s.cur.isNotNull || s.stack.isNotEmpty,
+        while: s => s.cur.is_not_null || s.stack.is_not_empty,
         next: s => {
-            if (s.cur.isNotNull) {
+            if (s.cur.is_not_null) {
                 const node = nodes[s.cur]
 
                 if (node.kind == ValueKind.Object || node.kind == ValueKind.Array) {
                     const is_obj = node.kind == ValueKind.Object
 
-                    if (node.first_child.isNull) {
+                    if (node.first_child.is_null) {
                         s.chunks = s.chunks.push(is_obj ? "{}".bytes : "[]".bytes).value
                         s.cur = null
                     } else {
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                         s.chunks = s.chunks.push(is_obj ? "{\n".bytes : "[\n".bytes).value
                         s.chunks = pushIndent(s.chunks, depth)
 
-                        if (is_obj && first.key.isNotNull) {
+                        if (is_obj && first.key.is_not_null) {
                             s.chunks = pushQuotedString(s.chunks, strings[first.key])
                             s.chunks = s.chunks.push(": ".bytes).value
                         }
@@ -75,12 +75,12 @@ export default function (in: Input): Output {
                     chunks: s.chunks,
                     next_cur: no_cur
                 }, {
-                    while: c => c.next_cur.isNull && c.stack.isNotEmpty,
+                    while: c => c.next_cur.is_null && c.stack.is_not_empty,
                     next: c => {
                         const top = c.stack[c.stack.length - 1]
                         const rest = c.stack.pop().value
 
-                        if (top.next_child.isNotNull) {
+                        if (top.next_child.is_not_null) {
                             const next_idx: u64 = top.next_child
                             const next_node = nodes[next_idx]
 
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                             c.chunks = c.chunks.push(",\n".bytes).value
                             c.chunks = pushIndent(c.chunks, c.stack.length)
 
-                            if (top.is_object && next_node.key.isNotNull) {
+                            if (top.is_object && next_node.key.is_not_null) {
                                 c.chunks =
                                     pushQuotedString(
                                         c.chunks,
@@ -129,7 +129,7 @@ function pushIndent(chunks: u8[][], depth: u64): u8[][] {
     const spaces_32 = "                                ".bytes
 
     return loop({ rem: depth * 4, out: chunks }, {
-        while: s => s.rem.isNotZero,
+        while: s => s.rem.is_not_zero,
         next: s => {
             const take = s.rem > 32 ? 32 : s.rem
 

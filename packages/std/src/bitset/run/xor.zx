@@ -11,11 +11,11 @@ export default function runXor(in: Input): Output {
     const a = in.a
     const b = in.b
 
-    if (a.isEmpty) {
+    if (a.is_empty) {
         return normalizeRun(b)
     }
 
-    if (b.isEmpty) {
+    if (b.is_empty) {
         return normalizeRun(a)
     }
 
@@ -95,8 +95,8 @@ export default function runXor(in: Input): Output {
                         s.cur_start = pos
                     } else {
                         s.out = s.out.appendAssumeCapacity({
-                            start: s.cur_start.tryU16.orZero,
-                            length: (pos - 1 - s.cur_start).tryU16.orZero
+                            start: s.cur_start.try_u16.or_zero,
+                            length: (pos - 1 - s.cur_start).try_u16.or_zero
                         })
                     }
 

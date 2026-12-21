@@ -104,7 +104,7 @@ export default function (in: Input): Output {
             it.ownership = it.ownership.push(source.ownership[gid]).value
             it.store_modes = it.store_modes.push(source.store_modes[gid]).value
 
-            if (ext_slot.isNull) {
+            if (ext_slot.is_null) {
                 it.externals = it.externals.push(null).value
             } else {
                 const ext: u64 = ext_slot
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
                     it.ext_concurrent.push(source.external.concurrent[ext]).value
             }
 
-            if (body_gid.isNotNull && body_gid == raw_gid) {
+            if (body_gid.is_not_null && body_gid == raw_gid) {
                 it.symbols = it.symbols.push(remapSymbols({
                     source: source.symbols[gid],
                     type_map

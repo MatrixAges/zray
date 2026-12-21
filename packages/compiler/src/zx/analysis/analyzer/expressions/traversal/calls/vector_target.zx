@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const unknown = !select && operator.isNull
+    const unknown = !select && operator.is_null
     const ordered = !select && in.name != "eq" && in.name != "ne"
     const numeric = in.target.first >= scalar_u8 && in.target.first <= scalar_f64
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (message.isNotEmpty) {
+    if (message.is_not_empty) {
         return {
             ...work,
             state.diagnostic: {
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             base: work.state.types.context.base,
             delta: work.state.types.delta
         },
-        id: hint.orZero
+        id: hint.or_zero
     })
 
     const expected: u32? = match {

@@ -21,14 +21,14 @@ export default function (in: Input): Output {
         stack,
         equal: true
     }, {
-        while: state => state.equal && state.stack.isNotEmpty,
+        while: state => state.equal && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
             const pair = popped[1]
 
             state.stack = popped[0]
 
-            if (pair.isNotNull) {
+            if (pair.is_not_null) {
                 const left = in.nodes[pair.left]
                 const right = in.nodes[pair.right]
 

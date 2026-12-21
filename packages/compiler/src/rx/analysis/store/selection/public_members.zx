@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             const id = memory.readColumnOptionalU32(entries, state.position)
 
             const res = match {
-                id.isNotNull => choose({
+                id.is_not_null => choose({
                     stores,
                     id,
                     identity,
@@ -75,11 +75,11 @@ export default function (in: Input): Output {
                 memory.readColumnOptionalU8(
                     bindings.intrinsic,
                     position
-                ).isNull
+                ).is_null
             ) {
                 const id = memory.readColumnOptionalU32(bindings.id, position)
 
-                if (id.isNull) {
+                if (id.is_null) {
                     state.valid = false
                 } else {
                     const res = choose({

@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         next: cur => {
             const target_idx = in.targets[cur.pos]
             const target = in.ext_mods[target_idx]
-            const span = target.syntax.blocks.blocks[target.syntax.body.orZero].span
+            const span = target.syntax.blocks.blocks[target.syntax.body.or_zero].span
 
             const params: GeneratorParam[] = match (target.input_type == type_id_void) {
                 true => [],
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 name_span: span,
                 params,
                 element_type: target.element_type,
-                body: target.syntax.body.orZero,
+                body: target.syntax.body.or_zero,
                 module_idx: target_idx
             }).value
 

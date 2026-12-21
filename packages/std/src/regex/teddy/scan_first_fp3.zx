@@ -42,7 +42,7 @@ export default function scanFirstFp3(in: Input): Output {
         prev_m0: zero_vec,
         prev_m1: zero_vec
     }, {
-        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 64 && s.found.is_null,
         next: s => {
             const v0 = simd.loadVec16(haystack, s.pos)
             const v1 = simd.loadVec16(haystack, s.pos + 16)
@@ -85,7 +85,7 @@ export default function scanFirstFp3(in: Input): Output {
             s.prev_m0 = m0_3
             s.prev_m1 = m1_3
 
-            if (((c0 | c1) | (c2 | c3)).reduceOr.isNotZero) {
+            if (((c0 | c1) | (c2 | c3)).reduce_or.is_not_zero) {
                 const mask64 = simd.boolMaskBulk64(
                     c0.ne(zero_vec),
                     c1.ne(zero_vec),
@@ -94,9 +94,9 @@ export default function scanFirstFp3(in: Input): Output {
                 )
 
                 s.found = loop({ m: mask64, res: none_u64 }, {
-                    while: w => w.m.isNotZero && w.res.isNull,
+                    while: w => w.m.is_not_zero && w.res.is_null,
                     next: w => {
-                        const bi = w.m.trailingZeros
+                        const bi = w.m.trailing_zeros
                         const lane = bi >> 4
                         const off = bi & 15
 
@@ -110,9 +110,9 @@ export default function scanFirstFp3(in: Input): Output {
                         const cand_start = s.pos + bi - 2
 
                         const matched = loop({ bm: bmask, ok: false }, {
-                            while: b => b.bm.isNotZero && !b.ok,
+                            while: b => b.bm.is_not_zero && !b.ok,
                             next: b => {
-                                const bidx = b.bm.trailingZeros
+                                const bidx = b.bm.trailing_zeros
                                 const start_idx = bucket_starts[bidx]
                                 const end_idx = bucket_starts[bidx + 1]
 
@@ -154,7 +154,7 @@ export default function scanFirstFp3(in: Input): Output {
         }
     })
 
-    if (blk.found.isNotNull) {
+    if (blk.found.is_not_null) {
         return blk.found
     }
 
@@ -166,7 +166,7 @@ export default function scanFirstFp3(in: Input): Output {
         prev_m0: blk.prev_m0,
         prev_m1: blk.prev_m1
     }, {
-        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 16 && s.found.is_null,
         next: s => {
             const v = simd.loadVec16(haystack, s.pos)
             const lo_v = v & mask0f
@@ -182,13 +182,13 @@ export default function scanFirstFp3(in: Input): Output {
             s.prev_m0 = m0
             s.prev_m1 = m1
 
-            if (c.reduceOr.isNotZero) {
+            if (c.reduce_or.is_not_zero) {
                 const mask16 = simd.boolMask16(c.ne(zero_vec))
 
                 s.found = loop({ m: mask16, res: none_u64 }, {
-                    while: w => w.m.isNotZero && w.res.isNull,
+                    while: w => w.m.is_not_zero && w.res.is_null,
                     next: w => {
-                        const bi = w.m.trailingZeros
+                        const bi = w.m.trailing_zeros
                         const cand = s.pos + bi - 2
 
                         if (anyBucketAt(bcfg, cand, c[bi])) {
@@ -205,7 +205,7 @@ export default function scanFirstFp3(in: Input): Output {
         }
     })
 
-    if (tail.found.isNotNull) {
+    if (tail.found.is_not_null) {
         return tail.found
     }
 
@@ -216,7 +216,7 @@ export default function scanFirstFp3(in: Input): Output {
     }
 
     return loop({ pos: tail_pos, found: none_u64 }, {
-        while: s => s.pos + min_len <= haystack.length && s.found.isNull,
+        while: s => s.pos + min_len <= haystack.length && s.found.is_null,
         next: s => {
             const b0 = haystack[s.pos]
             const b1 = haystack[s.pos + 1]
@@ -226,7 +226,7 @@ export default function scanFirstFp3(in: Input): Output {
             const m2 = lo2[b2 & 15] & hi2[b2 >> 4]
             const bmask = m0 & m1 & m2
 
-            if (bmask.isNotZero && anyBucketAt(bcfg, s.pos, bmask)) {
+            if (bmask.is_not_zero && anyBucketAt(bcfg, s.pos, bmask)) {
                 s.found = s.pos
             }
 
@@ -241,9 +241,9 @@ function anyBucketAt(cfg: { teddy: Teddy8, haystack: u8[] }, pos: u64, mask: u8)
     const haystack = cfg.haystack
 
     return loop({ bm: mask, ok: false }, {
-        while: b => b.bm.isNotZero && !b.ok,
+        while: b => b.bm.is_not_zero && !b.ok,
         next: b => {
-            const bidx = b.bm.trailingZeros
+            const bidx = b.bm.trailing_zeros
             const start_idx = td.bucket_starts[bidx]
             const end_idx = td.bucket_starts[bidx + 1]
 

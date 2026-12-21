@@ -18,12 +18,12 @@ export type Output = string[]
 export default function (in: Input): Output {
     const exp = in.external.exports[in.ext]
 
-    if (exp.isNotNull && strings.startsWith(exp, capability_method_prefix)) {
+    if (exp.is_not_null && strings.startsWith(exp, capability_method_prefix)) {
         const raw = exp.bytes
         const start = capability_method_prefix.length
         const sep = bytes.indexOfText(raw, start, "__")
 
-        if (sep.isNotNull && sep > start) {
+        if (sep.is_not_null && sep > start) {
             const cap = encoding.decodeUtf8(raw.slice(start, sep))
 
             return [pascalToSnake(cap)]

@@ -20,13 +20,13 @@ export default function (in: Input): Output {
 
     const root = in.value
 
-    const empty = in.source.total_count.isZero ||
-        (in.source.total_count == 1 && in.source.cases.body_start.isEmpty)
+    const empty = in.source.total_count.is_zero ||
+        (in.source.total_count == 1 && in.source.cases.body_start.is_empty)
 
-    const discard = root.isNotNull || empty
+    const discard = root.is_not_null || empty
 
     const saved: u32 = match {
-        root.isNotNull => root,
+        root.is_not_null => root,
         _ => in.source.reference
     }
 

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     const installed = resolved.installed
 
-    if (installed.isNull) {
+    if (installed.is_null) {
         return {
             manifests: in.manifests,
             surfaces: in.manifests.map((manifest, index) => surface({
@@ -41,11 +41,11 @@ export default function (in: Input): Output {
             const row = installed[state.index]
             const member = row.member
             const manifest = match {
-                member.isNotNull => in.manifests[member],
+                member.is_not_null => in.manifests[member],
                 _ => row.manifest
             }
 
-            if (manifest.isNotNull) {
+            if (manifest.is_not_null) {
                 state.manifests = state.manifests.push(manifest).value
                 state.surfaces = state.surfaces.push(surface({
                     manifest,

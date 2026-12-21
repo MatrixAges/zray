@@ -37,7 +37,7 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const fn_count = in.expressions.length
 
-    if (fn_count.isZero) {
+    if (fn_count.is_zero) {
         return []
     }
 
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         while: st => st.r < fn_count,
         next: st => {
             const r = st.r
-            const is_ext = r < in.externals.length && in.externals[r].isNotNull
+            const is_ext = r < in.externals.length && in.externals[r].is_not_null
             const is_pure = r < in.pure.length && in.pure[r]
             const is_local = r < in.local.length && in.local[r]
 
@@ -80,9 +80,9 @@ export default function (in: Input): Output {
             }
 
             const known_non_alloc =
-                err_group.isNotNull && !group_flags.alloc[err_group]
+                err_group.is_not_null && !group_flags.alloc[err_group]
             const parallel_fn =
-                err_group.isNotNull && group_flags.parallel[err_group]
+                err_group.is_not_null && group_flags.parallel[err_group]
             const opaque_fn = r >= in.externals.length || !is_pure
 
             const pure_or_local = is_pure || is_local
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
             st.opaque_target[r] = opaque_fn || is_ext
             st.eligible[r] = !is_ext && pure_or_local && !known_non_alloc
             st.self_allocates[r] =
-                opaque_fn || parallel_fn || in.expressions[r].kinds.isEmpty
+                opaque_fn || parallel_fn || in.expressions[r].kinds.is_empty
             st.r += 1
         }
     })
@@ -301,7 +301,7 @@ function expressionAllocates(
         },
         ExpressionKind.List => match {
             types.kinds[exprs.types[row]] == kind_fixed_array => false,
-            exprs.rhs[row].isZero => false,
+            exprs.rhs[row].is_zero => false,
             _ => !staticCandidate({
                 type_id: exprs.types[row],
                 types,
@@ -314,7 +314,7 @@ function expressionAllocates(
         ExpressionKind.ListUpdate =>
             types.kinds[exprs.types[row]] != kind_fixed_array &&
             types.kinds[exprs.types[row]] != kind_aligned_slice,
-        ExpressionKind.Map => exprs.rhs[row].isPositive,
+        ExpressionKind.Map => exprs.rhs[row].is_positive,
         ExpressionKind.StoreGet => true,
         ExpressionKind.Task => true,
         ExpressionKind.AwaitTask => true,

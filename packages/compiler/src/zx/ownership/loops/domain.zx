@@ -60,14 +60,14 @@ export default function (in: Input): Output {
         remaining: count,
         index: 0
     }, {
-        while: current => current.remaining.isNotZero,
+        while: current => current.remaining.is_not_zero,
         next: current => {
             const expression = current.remaining - 1
 
             if (!current.reachable[expression]) {
                 current.remaining -= 1
             } else {
-                if (current.index.isZero) {
+                if (current.index.is_zero) {
                     current.locals = declarations({
                         expressions: current.expressions,
                         expression,

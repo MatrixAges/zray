@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const { st, stack, res_vals, res_safes } = in.walk
     const [rest_stack, f] = stack.pop()
 
-    if (f.isNull) {
+    if (f.is_null) {
         return {
             st,
             stack: rest_stack,
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
             return: p => p.arr
         })
 
-        if (count.isZero) {
+        if (count.is_zero) {
             const [values, vid] = st.values.append({
                 kind: ValueKind.Aggregate,
                 node: 0,
@@ -171,7 +171,7 @@ export default function (in: Input): Output {
             return: p => p.arr
         })
 
-        const next_expr = match count.isZero {
+        const next_expr = match count.is_zero {
             true => program.expressions.extra[first],
             _ => program.expressions.extra[first + 1 + count]
         }

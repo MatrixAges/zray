@@ -10,12 +10,12 @@ export type Output = BitmapData
 export default function runToBitmap(in: Input): Output {
     const zero64: u64 = 0
 
-    if (in.isEmpty) {
+    if (in.is_empty) {
         return { words: Array.filled(bitmap_words, zero64), card: 0 }
     }
 
     const all_ones = ~zero64
-    const is_full = in.isSingle && in[0].start.isZero && in[0].length == max_u16
+    const is_full = in.is_single && in[0].start.is_zero && in[0].length == max_u16
 
     if (is_full) {
         return { words: Array.filled(bitmap_words, all_ones), card: 65536 }

@@ -31,15 +31,15 @@ export default function (in: Input): Output {
     if (item.is_default_top) {
         const hook = extracted.hooks.find(h => h.stmt_idx == item.index)
 
-        if (hook.isNotNull) {
+        if (hook.is_not_null) {
             const next_sh = match {
-                hook.value_name.isNotNull =>
+                hook.value_name.is_not_null =>
                     copy(state.shadows).push(hook.value_name).value,
                 _ => state.shadows
             }
 
             const next_work = match {
-                hook.local_state_idx.isNotNull => pushLocalStateWork(
+                hook.local_state_idx.is_not_null => pushLocalStateWork(
                     state.work,
                     extracted.local_state_hooks[hook.local_state_idx]
                 ),
@@ -55,9 +55,9 @@ export default function (in: Input): Output {
 
         const sel_hook = extracted.selector_hooks.find(sh => sh.stmt_idx == item.index)
 
-        if (sel_hook.isNotNull) {
+        if (sel_hook.is_not_null) {
             const next_work = match {
-                sel_hook.arg_node.isNotNull => pushExpr({
+                sel_hook.arg_node.is_not_null => pushExpr({
                     work: state.work,
                     index: sel_hook.arg_node,
                     in_lambda: false,
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
         const ctx_hook = extracted.context_hooks.find(ch => ch.stmt_idx == item.index)
 
-        if (ctx_hook.isNotNull) {
+        if (ctx_hook.is_not_null) {
             return {
                 ...state,
                 shadows: walkShadows({
@@ -90,14 +90,14 @@ export default function (in: Input): Output {
 
         const ref_hook = extracted.ref_hooks.find(rh => rh.stmt_idx == item.index)
 
-        if (ref_hook.isNotNull) {
+        if (ref_hook.is_not_null) {
             return state
         }
 
         const local_ref =
             extracted.local_ref_hooks.find(lr => lr.stmt_idx == item.index)
 
-        if (local_ref.isNotNull) {
+        if (local_ref.is_not_null) {
             return state
         }
 
@@ -144,9 +144,9 @@ export default function (in: Input): Output {
             ...state,
             work: pushExpr({
                 work: state.work,
-                index: stmt.first.isPositive ? stmt.first - 1 : 0,
+                index: stmt.first.is_positive ? stmt.first - 1 : 0,
                 in_lambda: item.in_lambda,
-                valid: stmt.first.isNotZero
+                valid: stmt.first.is_not_zero
             })
         }
     }
@@ -171,10 +171,10 @@ export default function (in: Input): Output {
         })
 
         const bad_ref =
-            target_name.isNotNull &&
+            target_name.is_not_null &&
             !state.shadows.includes(target_name) &&
             extracted.ref_hooks.some(
-                rh => rh.value_name.isNotNull && rh.value_name == target_name
+                rh => rh.value_name.is_not_null && rh.value_name == target_name
             )
 
         if (bad_ref) {
@@ -189,12 +189,12 @@ export default function (in: Input): Output {
         }
 
         const lref = match {
-            target_name.isNotNull && !state.shadows.includes(target_name) =>
+            target_name.is_not_null && !state.shadows.includes(target_name) =>
                 extracted.local_ref_hooks.find(lr => lr.value_name == target_name),
             _ => null
         }
 
-        if (lref.isNotNull) {
+        if (lref.is_not_null) {
             const lhs = program.expressions.nodes[stmt.first]
 
             const lhs_valid =
@@ -304,7 +304,7 @@ function pushLocalStateWork(
     })
 
     const w2 = match {
-        ls.reducer_expr.isNotNull && !ls.reducer_is_ident => pushExpr({
+        ls.reducer_expr.is_not_null && !ls.reducer_is_ident => pushExpr({
             work: w1,
             index: ls.reducer_expr,
             in_lambda: true,
@@ -314,7 +314,7 @@ function pushLocalStateWork(
     }
 
     return match {
-        ls.key_expr.isNotNull => pushExpr({
+        ls.key_expr.is_not_null => pushExpr({
             work: w2,
             index: ls.key_expr,
             in_lambda: false,

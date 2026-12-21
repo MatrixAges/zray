@@ -104,11 +104,11 @@ function limbsToFloat(limbs: u64[]): f64 {
         remaining: limbs.length,
         value: 0.0
     }, {
-        while: current => current.remaining.isPositive,
+        while: current => current.remaining.is_positive,
         next: current => {
             current.remaining -= 1
             current.value =
-                current.value * 4294967296.0 + limbs[current.remaining].toF64
+                current.value * 4294967296.0 + limbs[current.remaining].to_f64
         },
         return: current => current.value
     })

@@ -9,9 +9,9 @@ export type Input = string[]
 export type Output = string?
 
 export default function (in: Input): Output {
-    const match_idx = in.findIndex(arg => candidateDigest(arg).isNotNull)
+    const match_idx = in.findIndex(arg => candidateDigest(arg).is_not_null)
 
-    if (match_idx.isNull) {
+    if (match_idx.is_null) {
         return null
     }
 
@@ -22,9 +22,9 @@ function candidateDigest(arg: string): string? {
     const raw = arg.bytes
     const posix = bytes.indexOfText(raw, 0, ".zxc/build/")
     const win = bytes.indexOfText(raw, 0, ".zxc\\build\\")
-    const found_pos = posix.isNotNull ? posix : win
+    const found_pos = posix.is_not_null ? posix : win
 
-    if (found_pos.isNull) {
+    if (found_pos.is_null) {
         return null
     }
 

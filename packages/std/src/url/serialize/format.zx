@@ -14,10 +14,10 @@ export default function (in: Input): Output {
     const query_text = url.query
     const fragment_text = url.fragment
 
-    const query = match { query_text.isNull => "", _ => `?${query_text}` }
+    const query = match { query_text.is_null => "", _ => `?${query_text}` }
 
     const fragment = match {
-        in.exclude_fragment || fragment_text.isNull => "",
+        in.exclude_fragment || fragment_text.is_null => "",
         _ => `#${fragment_text}`
     }
 
@@ -25,21 +25,21 @@ export default function (in: Input): Output {
 }
 
 function authority(url: Url): string {
-    if (url.host.isNull) {
+    if (url.host.is_null) {
         const escape =
-            url.opaque_path.isNull && url.path.length > 1 && url.path[0].isEmpty
+            url.opaque_path.is_null && url.path.length > 1 && url.path[0].is_empty
 
         return escape ? "/." : ""
     }
 
     const credentials = match {
-        url.password.isNotEmpty => `${url.username}:${url.password}@`,
-        url.username.isNotEmpty => `${url.username}@`,
+        url.password.is_not_empty => `${url.username}:${url.password}@`,
+        url.username.is_not_empty => `${url.username}@`,
         _ => ""
     }
 
     const port = url.port
-    const suffix = match { port.isNull => "", _ => `:${port}` }
+    const suffix = match { port.is_null => "", _ => `:${port}` }
 
     return `//${credentials}${url.host}${suffix}`
 }

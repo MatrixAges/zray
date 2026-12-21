@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const empty_unchanged = (
         - !in.rows.changed
         - and !in.rows.hit
-        - and in.memo.isNull
+        - and in.memo.is_null
     )
 
     if (empty_unchanged) {
@@ -37,6 +37,6 @@ export default function (in: Input): Output {
             changed: in.rows.changed,
             hit: in.rows.hit
         },
-        memo: in.memo.isNull ? null : copy(in.memo)
+        memo: in.memo.is_null ? null : copy(in.memo)
     }
 }

@@ -9,8 +9,8 @@ export type Input = StringifyOptions
 export type Output = string
 
 export default function (in: Input): Output {
-    const separator = in.separator.isEmpty ? "&" : in.separator
-    const assignment = in.assignment.isEmpty ? "=" : in.assignment
+    const separator = in.separator.is_empty ? "&" : in.separator
+    const assignment = in.assignment.is_empty ? "=" : in.assignment
     const parts: string[] = []
 
     const chunks = loop({
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         next: s => {
             const entry = in.entries[s.index]
 
-            if (s.index.isNotZero) {
+            if (s.index.is_not_zero) {
                 s.parts = s.parts.push(separator).value
             }
 

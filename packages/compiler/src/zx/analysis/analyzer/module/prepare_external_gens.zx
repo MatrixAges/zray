@@ -21,9 +21,9 @@ export default function (in: Input): Output {
     const imp_targets = in.module.context.gen_import_targets
 
     const skip =
-        in.analysis.state.diagnostic.message.isNotEmpty ||
+        in.analysis.state.diagnostic.message.is_not_empty ||
         in.analysis.type_only ||
-        ext_mods.isEmpty
+        ext_mods.is_empty
 
     if (skip) {
         return in.analysis
@@ -39,12 +39,12 @@ export default function (in: Input): Output {
         diagnostic: in.analysis.state.diagnostic,
         modules: empty_mods
     }, {
-        while: cur => cur.diagnostic.message.isEmpty && cur.idx < ext_mods.length,
+        while: cur => cur.diagnostic.message.is_empty && cur.idx < ext_mods.length,
         next: cur => {
             const one = prepareOne({
                 ext: ext_mods[cur.idx],
                 ext_mods,
-                mod_idx: cur.idx.tryU32.orZero,
+                mod_idx: cur.idx.try_u32.or_zero,
                 base_local,
                 base_input_type,
                 base_diagnostic: cur.diagnostic,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
             const mod = one.module
 
-            if (cur.diagnostic.message.isEmpty && mod.isNotNull) {
+            if (cur.diagnostic.message.is_empty && mod.is_not_null) {
                 cur.modules = cur.modules.push(mod).value
             }
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
-    if (built.diagnostic.message.isNotEmpty) {
+    if (built.diagnostic.message.is_not_empty) {
         return {
             ...in.analysis,
             state.types: built.types,

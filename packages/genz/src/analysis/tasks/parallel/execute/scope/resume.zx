@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const used = in.scope.used
 
     const receipt: Receipt? = match {
-        e.resume.isNotNull => e.resume.receipt,
+        e.resume.is_not_null => e.resume.receipt,
         _ => null
     }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                     source.names: e.references.names,
                     source.selection.used: used,
                     selection: match {
-                        bw.bindings.selection.isNotNull => {
+                        bw.bindings.selection.is_not_null => {
                             ...bw.bindings.selection,
                             used
                         },
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             }),
         ScopeOutcome.IterationWork(iw) =>
             match {
-                receipt.isNotNull =>
+                receipt.is_not_null =>
                     Request.Iteration({
                         iteration: {
                             ...iw.iteration,

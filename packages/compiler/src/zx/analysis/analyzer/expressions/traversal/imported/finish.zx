@@ -25,9 +25,9 @@ export default function (in: Input): Output {
     const function_id = ports.function_id
 
     const condition = (
-        - input.isNull
-        - or output.isNull
-        - or function_id.isNull
+        - input.is_null
+        - or output.is_null
+        - or function_id.is_null
     )
 
     if (condition) {
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             kind: SequenceKind.Tuple,
             values: frame.values
         }),
-        frame.values.isEmpty => empty({
+        frame.values.is_empty => empty({
             table: in.state.local.expressions,
             metadata,
             optional: false
@@ -86,7 +86,7 @@ function resolvePorts(
     direct_fn: u32?,
     import_index: u64
 ): { input?: u32, output?: u32, function_id?: u32 } {
-    if (direct_fn.isNotNull) {
+    if (direct_fn.is_not_null) {
         return {
             input: work.functions.input_types[direct_fn],
             output: work.functions.output_types[direct_fn],
@@ -119,12 +119,12 @@ function resolveCallStoreSlots(
 
     const callee_stores = match {
         self_call => work.state.local.stores,
-        in_extra && extra.isNotNull => extra.stores[fn_row - base_len],
+        in_extra && extra.is_not_null => extra.stores[fn_row - base_len],
         fn_row < base_len => work.functions.stores[fn_row],
         _ => work.state.local.stores
     }
 
-    if (self_call || callee_stores.paths.isEmpty) {
+    if (self_call || callee_stores.paths.is_empty) {
         return empty_u
     }
 
@@ -138,7 +138,7 @@ function resolveCallStoreSlots(
         next: cur => {
             const found = avail.findIndex(p => p == callee_stores.paths[cur.pos])
 
-            if (found.isNotNull) {
+            if (found.is_not_null) {
                 cur.slots = cur.slots.push(integers.narrow(found)).value
             }
 

@@ -11,7 +11,7 @@ export type Output = DriverState
 export default function (in: Input): Output {
     const { state, before_extent, outcome, reply, reject } = in
 
-    if (reject.isNotNull) {
+    if (reject.is_not_null) {
         const rej: RejectEffect = reject
 
         return {
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const ext_node = outcome.extent_node
 
     const after: Extent? = match {
-        ext_node.isNotNull => extent([
+        ext_node.is_not_null => extent([
             state,
             ext_node
         ]),
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     }
 
     const changed = match {
-        after.isNotNull && before_extent.isNotNull =>
+        after.is_not_null && before_extent.is_not_null =>
             after.kind != before_extent.kind || after.count != before_extent.count,
         _ => false
     }

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const empty_cur: ExprRef = { base_name: "", field_name: "" }
 
     if (in.is_wrap) {
-        if (in.wrap_opt.isNull) {
+        if (in.wrap_opt.is_null) {
             return {
                 buf: in.buf,
                 stmts: [in.rhs],
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        const is_single = wrap.written_indices.isSingle
+        const is_single = wrap.written_indices.is_single
 
         return loop({
             pos: 0,
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
     const cur_name = `__cur_${in.ver}`
     const empty_u: u64[] = []
 
-    if (in.commit_after && in.direct_commit.orFalse) {
+    if (in.commit_after && in.direct_commit.or_false) {
         const ss = stmtEmit({
             buf: in.buf,
             kind: EmitStmt.StoreSet,

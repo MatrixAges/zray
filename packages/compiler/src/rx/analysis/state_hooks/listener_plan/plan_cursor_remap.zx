@@ -38,10 +38,10 @@ export default function (in: Input): Output {
             const m_name = in.method_names[st.pos]
             const sig_idx = in.sig_names.findIndex(s => s == m_name)
 
-            if (sig_idx.isNotNull) {
+            if (sig_idx.is_not_null) {
                 const j = sig_idx
-                const m_in = in.method_inputs[st.pos].orZero
-                const m_out = in.method_outputs[st.pos].orZero
+                const m_in = in.method_inputs[st.pos].or_zero
+                const m_out = in.method_outputs[st.pos].or_zero
                 const s_in = in.sig_inputs[j]
                 const s_out = in.sig_outputs[j]
 
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
     })
 
     const existing_outputs = in.existing_member_outputs.map(out => match {
-        out.isNotNull && out == in.surface_output_type => in.sig_output_type,
+        out.is_not_null && out == in.surface_output_type => in.sig_output_type,
         _ => out
     }).value
 

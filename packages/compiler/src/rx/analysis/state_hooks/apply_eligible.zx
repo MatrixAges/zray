@@ -29,15 +29,15 @@ export default function (in: Input): Output {
 
     const empty_u64: u64[] = []
 
-    const has_ctx = analyzed.used_contexts.isNotEmpty
-    const has_refs = analyzed.used_refs.isNotEmpty
-    const has_lrefs = analyzed.local_ref_hooks.isNotEmpty
+    const has_ctx = analyzed.used_contexts.is_not_empty
+    const has_refs = analyzed.used_refs.is_not_empty
+    const has_lrefs = analyzed.local_ref_hooks.is_not_empty
 
     const has_kr =
         analyzed.local_state_hooks.some(h => h.is_keyed || h.is_reducer || h.is_memo)
 
     const has_lst =
-        analyzed.used_listeners.isNotEmpty || analyzed.emit_calls.isNotEmpty
+        analyzed.used_listeners.is_not_empty || analyzed.emit_calls.is_not_empty
 
     const blocked_env = (
         - has_ctx
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     )
 
     const blocked =
-        analyzed.write_calls.isEmpty || blocked_env || program.body.isNull
+        analyzed.write_calls.is_empty || blocked_env || program.body.is_null
 
     if (blocked) {
         return {
@@ -138,7 +138,7 @@ export default function (in: Input): Output {
 
     const written = collectWritten(analyzed)
 
-    if (written.isEmpty || written.length >= 100) {
+    if (written.is_empty || written.length >= 100) {
         return {
             eligible: false,
             last_write_pos: 0,
@@ -206,7 +206,7 @@ function isWriteEligible(
         return true
     }
 
-    if (wc.arg_node.isNull) {
+    if (wc.arg_node.is_null) {
         return false
     }
 
@@ -222,7 +222,7 @@ function isWriteEligible(
         analyzed: req.analyzed,
         write_call: wc,
         has_prior_write: req.has_prior
-    }).isNotNull
+    }).is_not_null
 }
 
 function collectWritten(analyzed: Analyzed): u64[] {

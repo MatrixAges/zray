@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         return: current => current.state
     })
 
-    if (parsed.control.diagnostic.message.isNotEmpty) {
+    if (parsed.control.diagnostic.message.is_not_empty) {
         return {
             types: parsed,
             result: 0,
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
 
     if (!done(parsed.control.phase)) {
         const end = match {
-            in.tokens.isEmpty => 0,
+            in.tokens.is_empty => 0,
             _ => in.tokens[in.tokens.length - 1].span.end
         }
 

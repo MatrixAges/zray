@@ -14,7 +14,7 @@
             }}
         />
 
-        <If on={$ctx.thread_plan.isNotNull && $in.receipt.isNull}>
+        <If on={$ctx.thread_plan.is_not_null && $in.receipt.is_null}>
             <Return
                 value={{
                     work: {
@@ -29,8 +29,9 @@
             in={{
                 context: $in.statement.context,
                 object:
-                    $ctx.thread_plan.isNotNull && $ctx.thread_plan.thread_return == true,
-                value: $in.receipt.isNull ? null : $in.receipt.expression
+                    $ctx.thread_plan.is_not_null &&
+                    $ctx.thread_plan.thread_return == true,
+                value: $in.receipt.is_null ? null : $in.receipt.expression
             }}
         />
 
@@ -43,7 +44,7 @@
 
     <Call fn="sparse_source" in={$in.statement} />
 
-    <If on={$ctx.sparse_source.isNotNull && !$ctx.result_source.is_error}>
+    <If on={$ctx.sparse_source.is_not_null && !$ctx.result_source.is_error}>
         <Call
             module="sparse_return"
             in={{
@@ -52,15 +53,15 @@
                 result: $ctx.result_source.source,
                 fallthrough: false,
                 pending: $in.sparse,
-                value: $in.receipt.isNull ? null : $in.receipt.expression
+                value: $in.receipt.is_null ? null : $in.receipt.expression
             }}
         />
 
         <Return value={$ctx.sparse_return} />
     </If>
 
-    <If on={$ctx.result_source.is_error && $ctx.result_source.source.isNotNull}>
-        <If on={$in.receipt.isNull}>
+    <If on={$ctx.result_source.is_error && $ctx.result_source.source.is_not_null}>
+        <If on={$in.receipt.is_null}>
             <Return
                 value={{
                     work: {
@@ -73,7 +74,7 @@
             />
         </If>
 
-        <If on={$in.receipt.isNotNull}>
+        <If on={$in.receipt.is_not_null}>
             <Call
                 fn="lower_result"
                 in={{
@@ -93,7 +94,7 @@
         </If>
     </If>
 
-    <If on={$in.receipt.isNull && $ctx.result_source.candidate.isNotNull}>
+    <If on={$in.receipt.is_null && $ctx.result_source.candidate.is_not_null}>
         <Return
             value={{
                 work: {
@@ -108,8 +109,8 @@
         />
     </If>
 
-    <If on={$in.receipt.isNotNull}>
-        <If on={$in.receipt.consumer.isNotNull}>
+    <If on={$in.receipt.is_not_null}>
+        <If on={$in.receipt.consumer.is_not_null}>
             <Call
                 fn="lower_result"
                 in={{
@@ -128,7 +129,7 @@
             />
         </If>
 
-        <If on={$in.receipt.expression.isNotNull}>
+        <If on={$in.receipt.expression.is_not_null}>
             <Call
                 fn="lower_result"
                 in={{
@@ -148,7 +149,7 @@
         </If>
     </If>
 
-    <If on={$ctx.result_source.source.isNotNull}>
+    <If on={$ctx.result_source.source.is_not_null}>
         <Return
             value={{
                 work: {

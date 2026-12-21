@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                     types: request.types,
                     kind,
                     argument: request.arguments[index],
-                    restricted: request.allowed[index].isNotNull
+                    restricted: request.allowed[index].is_not_null
                 })
 
                 const node: u32? = match plan.route {
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                     _ => null
                 }
 
-                const done = node.isNotNull && representative({
+                const done = node.is_not_null && representative({
                     parents: request.parents,
                     value: node
                 }) == representative({

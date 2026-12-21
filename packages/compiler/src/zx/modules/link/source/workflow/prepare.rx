@@ -47,7 +47,7 @@
         />
     </If>
 
-    <If on={$in.natives.isNotNull}>
+    <If on={$in.natives.is_not_null}>
         <Call
             module="../../native/link"
             in={{
@@ -63,7 +63,7 @@
             }}
         />
 
-        <If on={$ctx.link.failure.isNotNull}>
+        <If on={$ctx.link.failure.is_not_null}>
             <Switch on={$ctx.link.failure}>
                 <Case value={Native.Status.Conflict}>
                     <Return

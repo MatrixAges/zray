@@ -17,11 +17,11 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const prior = in.prior
 
-    if (!in.active || prior.isNull) {
+    if (!in.active || prior.is_null) {
         return []
     }
 
-    if (prior.count.isZero) {
+    if (prior.count.is_zero) {
         return []
     }
 
@@ -31,13 +31,13 @@ export default function (in: Input): Output {
 
     return loop({
         row: prefix,
-        first: prefix.isZero ? 0 : prefix - 1,
+        first: prefix.is_zero ? 0 : prefix - 1,
         tail: empty
     }, {
         while: state => state.row < current.count,
         next: state => {
             const row = state.row
-            const path = (memory.readTextColumn(current.paths, row, false).orEmpty)
+            const path = (memory.readTextColumn(current.paths, row, false).or_empty)
 
             state.first = start({
                 prior,

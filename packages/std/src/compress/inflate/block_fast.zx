@@ -77,10 +77,10 @@ export default function inflateBlockFast(in: Input): Output {
                     }
 
                     const root_entry = litlen_table[f.bitbuf & litlen_root_mask]
-                    const first_is_lit = (root_entry & huffdec_literal).isNotZero
+                    const first_is_lit = (root_entry & huffdec_literal).is_not_zero
 
                     if (first_is_lit) {
-                        const b1: u8 = ((root_entry >> 16) & 255).tryU8.orZero
+                        const b1: u8 = ((root_entry >> 16) & 255).try_u8.or_zero
                         const clen1: u64 = root_entry & 63
 
                         f.out = f.out.appendAssumeCapacity(b1)
@@ -93,10 +93,10 @@ export default function inflateBlockFast(in: Input): Output {
                         _ => root_entry
                     }
                     const second_is_lit =
-                        first_is_lit && (entry_next & huffdec_literal).isNotZero
+                        first_is_lit && (entry_next & huffdec_literal).is_not_zero
 
                     if (second_is_lit) {
-                        const b2: u8 = ((entry_next >> 16) & 255).tryU8.orZero
+                        const b2: u8 = ((entry_next >> 16) & 255).try_u8.or_zero
                         const clen2: u64 = entry_next & 63
 
                         f.out = f.out.appendAssumeCapacity(b2)
@@ -112,8 +112,8 @@ export default function inflateBlockFast(in: Input): Output {
                         }
 
                         const is_sub =
-                            (entry_next & huffdec_exceptional).isNotZero &&
-                            (entry_next & huffdec_subtable_pointer).isNotZero
+                            (entry_next & huffdec_exceptional).is_not_zero &&
+                            (entry_next & huffdec_subtable_pointer).is_not_zero
                         const resolved = match {
                             is_sub => subLookup({
                                 table: litlen_table,
@@ -124,17 +124,17 @@ export default function inflateBlockFast(in: Input): Output {
                             _ => entry_next
                         }
 
-                        if ((resolved & huffdec_literal).isNotZero) {
-                            const b_sub: u8 = ((resolved >> 16) & 255).tryU8.orZero
+                        if ((resolved & huffdec_literal).is_not_zero) {
+                            const b_sub: u8 = ((resolved >> 16) & 255).try_u8.or_zero
                             const clen_sub: u64 = resolved & 63
 
                             f.out = f.out.appendAssumeCapacity(b_sub)
                             f.bitbuf = f.bitbuf >> (clen_sub & 63)
                             f.bitsleft -= clen_sub
-                        } else if ((resolved & huffdec_exceptional).isNotZero) {
+                        } else if ((resolved & huffdec_exceptional).is_not_zero) {
                             if ((
                                 resolved & huffdec_end_of_block
-                            ).isNotZero) {
+                            ).is_not_zero) {
                                 const clen_eob: u64 = resolved & 63
 
                                 f.bitbuf = f.bitbuf >> (clen_eob & 63)
@@ -159,8 +159,8 @@ export default function inflateBlockFast(in: Input): Output {
 
                             const d_root = dist_table[f.bitbuf & offset_root_mask]
                             const d_is_sub =
-                                (d_root & offset_exceptional).isNotZero &&
-                                (d_root & huffdec_subtable_pointer).isNotZero
+                                (d_root & offset_exceptional).is_not_zero &&
+                                (d_root & huffdec_subtable_pointer).is_not_zero
                             const d_entry = match {
                                 d_is_sub => subLookup({
                                     table: dist_table,
@@ -171,7 +171,7 @@ export default function inflateBlockFast(in: Input): Output {
                                 _ => d_root
                             }
 
-                            if ((d_entry & offset_exceptional).isNotZero) {
+                            if ((d_entry & offset_exceptional).is_not_zero) {
                                 f.err = err_invalid_code
                             } else {
                                 const d_clen: u64 = d_entry & 63

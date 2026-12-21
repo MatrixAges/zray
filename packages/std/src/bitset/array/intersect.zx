@@ -12,7 +12,7 @@ export default function arrayIntersect(in: Input): Output {
     const short = in.a.length <= in.b.length ? in.a : in.b
     const long = in.a.length <= in.b.length ? in.b : in.a
 
-    if (short.isEmpty) {
+    if (short.is_empty) {
         return []
     }
 
@@ -60,7 +60,7 @@ function mergeIntersect(short: u16[], long: u16[]): u16[] {
                 const bj = long[s.j]
                 const target: Vec<u16, 8> = Vec.splat(bj)
 
-                if (va.eq(target).reduceOr) {
+                if (va.eq(target).reduce_or) {
                     s.out = s.out.appendAssumeCapacity(bj)
                 }
 

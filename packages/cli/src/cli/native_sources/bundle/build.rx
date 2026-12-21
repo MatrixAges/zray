@@ -21,7 +21,7 @@
         in={$in.pick("project_root", "entry_path", "directory")}
     />
 
-    <If on={$in.continuation.isNull}>
+    <If on={$in.continuation.is_null}>
         <Call
             fn="../../publication/target/ops.resolvePublicationPath"
             in={[
@@ -42,7 +42,7 @@
             }}
         />
 
-        <If on={$ctx.check_output.issue.isNotNull}>
+        <If on={$ctx.check_output.issue.is_not_null}>
             <Call fn="resource_status" in={$ctx.check_output.issue} />
 
             <Return
@@ -80,7 +80,7 @@
         }}
     />
 
-    <If on={$ctx.discover.request.isNotNull}>
+    <If on={$ctx.discover.request.is_not_null}>
         <Return
             value={{
                 status: Bundle.Status.ReadSource,
@@ -92,7 +92,7 @@
         />
     </If>
 
-    <If on={$ctx.discover.flags.issue.isNotNull}>
+    <If on={$ctx.discover.flags.issue.is_not_null}>
         <Call fn="resource_status" in={$ctx.discover.flags.issue} />
 
         <Return
@@ -130,7 +130,7 @@
         }}
     />
 
-    <If on={$ctx.relocate.issue.isNotNull}>
+    <If on={$ctx.relocate.issue.is_not_null}>
         <Call fn="resource_status" in={$ctx.relocate.issue} />
 
         <Return

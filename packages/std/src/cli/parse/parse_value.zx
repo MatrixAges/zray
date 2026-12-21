@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     if (opt.kind == OptionKind.Flag) {
         const flag_val = parseFlagBool(raw)
 
-        if (flag_val.isNull) {
+        if (flag_val.is_null) {
             return {
                 value: ParsedValue.None,
                 issue: {
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     if (opt.kind == OptionKind.Int) {
         const parsed = parseInt64(raw)
 
-        if (parsed.isNull) {
+        if (parsed.is_null) {
             return {
                 value: ParsedValue.None,
                 issue: {
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
     if (opt.kind == OptionKind.Float) {
         const parsed = parseFloat64(raw)
 
-        if (parsed.isNull) {
+        if (parsed.is_null) {
             return {
                 value: ParsedValue.None,
                 issue: {
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const choices = opt.choices.orEmpty
+    const choices = opt.choices.or_empty
 
     if (
         !hasText({

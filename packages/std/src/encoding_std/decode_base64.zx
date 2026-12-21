@@ -10,11 +10,11 @@ export default function decodeBase64(in: Input): Output {
     const raw = in.bytes
     const len = raw.length
 
-    if (len.isZero) {
+    if (len.is_zero) {
         return []
     }
 
-    if ((len & 3).isNotZero) {
+    if ((len & 3).is_not_zero) {
         throw error.InvalidPadding
     }
 
@@ -24,7 +24,7 @@ export default function decodeBase64(in: Input): Output {
         _ => 1
     }
 
-    const body = pad.isZero ? len : len - 4
+    const body = pad.is_zero ? len : len - 4
     const max_len = (len / 4) * 3
     const out: u8[] = Array.withCapacity(max_len - pad)
     const zero: Block = Vec.splat(0)
@@ -57,7 +57,7 @@ export default function decodeBase64(in: Input): Output {
     const tail = loop({
         pos: blocks.pos,
         out: blocks.out,
-        invalid: blocks.errors.reduceOr >= 128
+        invalid: blocks.errors.reduce_or >= 128
     }, {
         while: s => s.pos < body && !s.invalid,
         next: s => {
@@ -85,7 +85,7 @@ export default function decodeBase64(in: Input): Output {
         throw error.InvalidCharacter
     }
 
-    if (pad.isZero) {
+    if (pad.is_zero) {
         return tail.out
     }
 
@@ -93,7 +93,7 @@ export default function decodeBase64(in: Input): Output {
     const b = decodePadByte(raw[body + 1])
 
     if (pad == 2) {
-        if ((b & 15).isNotZero) {
+        if ((b & 15).is_not_zero) {
             throw error.InvalidPadding
         }
 
@@ -102,7 +102,7 @@ export default function decodeBase64(in: Input): Output {
 
     const c = decodePadByte(raw[body + 2])
 
-    if ((c & 3).isNotZero) {
+    if ((c & 3).is_not_zero) {
         throw error.InvalidPadding
     }
 

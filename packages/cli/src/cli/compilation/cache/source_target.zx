@@ -23,7 +23,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const relative = readTextColumn(in.source_paths, in.index, false).orEmpty
+    const relative = readTextColumn(in.source_paths, in.index, false).or_empty
 
     const key = resolvePlatform([
         [
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         key: key.bytes
     })
 
-    if (existing.isNotNull) {
+    if (existing.is_not_null) {
         return {
             key
         }

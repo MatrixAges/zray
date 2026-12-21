@@ -75,7 +75,7 @@ export default function (in: Input): Output {
     }
 
     const r1 = match {
-        in.growth.isNotNull => applyGrowth(
+        in.growth.is_not_null => applyGrowth(
             {
                 state: s2,
                 spans: empty_spans,
@@ -91,32 +91,32 @@ export default function (in: Input): Output {
     }
 
     const r2 = match {
-        in.maps.isNotNull => applyMap(r1, in.maps),
+        in.maps.is_not_null => applyMap(r1, in.maps),
         _ => r1
     }
 
     const r3 = match {
-        in.arena.isNotNull => applyArena(r2, in.arena),
+        in.arena.is_not_null => applyArena(r2, in.arena),
         _ => r2
     }
 
     const r4 = match {
-        in.vectors.isNotNull => applyMap(r3, in.vectors),
+        in.vectors.is_not_null => applyMap(r3, in.vectors),
         _ => r3
     }
 
     const r5 = match {
-        in.mem.isNotNull => applyMap(r4, in.mem),
+        in.mem.is_not_null => applyMap(r4, in.mem),
         _ => r4
     }
 
     const r6 = match {
-        in.page_region.isNotNull => applyMap(r5, in.page_region),
+        in.page_region.is_not_null => applyMap(r5, in.page_region),
         _ => r5
     }
 
     const r7 = match {
-        in.parallel_map.isNotNull => applyMap(r6, in.parallel_map),
+        in.parallel_map.is_not_null => applyMap(r6, in.parallel_map),
         _ => r6
     }
 
@@ -157,7 +157,7 @@ function applyGrowth(
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
     const spans = match {
-        len.isNotZero => acc.spans.push({
+        len.is_not_zero => acc.spans.push({
             start: integers.narrow(start),
             len: integers.narrow(len)
         }).value,
@@ -210,7 +210,7 @@ function applyMap(
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
     const spans = match {
-        len.isNotZero => acc.spans.push({
+        len.is_not_zero => acc.spans.push({
             start: integers.narrow(start),
             len: integers.narrow(len)
         }).value,
@@ -262,7 +262,7 @@ function applyArena(
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
     const spans = match {
-        len.isNotZero => acc.spans.push({
+        len.is_not_zero => acc.spans.push({
             start: integers.narrow(start),
             len: integers.narrow(len)
         }).value,

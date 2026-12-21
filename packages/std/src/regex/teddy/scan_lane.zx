@@ -95,7 +95,7 @@ function collectHitBlock(args: {
         args.c3.ne(zero)
     )
 
-    if (mask64.isZero) {
+    if (mask64.is_zero) {
         return args.matches
     }
 
@@ -104,9 +104,9 @@ function collectHitBlock(args: {
     const block_pos = args.block_pos
 
     return loop({ mask: mask64, out: args.matches }, {
-        while: w => w.mask.isNotZero,
+        while: w => w.mask.is_not_zero,
         next: w => {
-            const bi = w.mask.trailingZeros
+            const bi = w.mask.trailing_zeros
             const lane = bi >> 4
             const off = bi & 15
 
@@ -143,9 +143,9 @@ function collectBucketMatches(
     const cand_start = at.cand_start
 
     return loop({ bm: at.bucket_mask, out: matches }, {
-        while: s => s.bm.isNotZero,
+        while: s => s.bm.is_not_zero,
         next: s => {
-            const b = s.bm.trailingZeros
+            const b = s.bm.trailing_zeros
             const start_idx = bucket_starts[b]
             const end_idx = bucket_starts[b + 1]
 
@@ -174,7 +174,7 @@ function collectBucketMatches(
 }
 
 function countOrFirstHitBlock(cfg: Input): HitState {
-    const h0 = match cfg.c0.reduceOr.isNotZero {
+    const h0 = match cfg.c0.reduce_or.is_not_zero {
         true => processHitLane(cfg.verify, cfg.hit, {
             cand_v: cfg.c0,
             lane_base: cfg.block_pos
@@ -186,7 +186,7 @@ function countOrFirstHitBlock(cfg: Input): HitState {
         return h0
     }
 
-    const h1 = match cfg.c1.reduceOr.isNotZero {
+    const h1 = match cfg.c1.reduce_or.is_not_zero {
         true => processHitLane(cfg.verify, h0, {
             cand_v: cfg.c1,
             lane_base: cfg.block_pos + 16
@@ -198,7 +198,7 @@ function countOrFirstHitBlock(cfg: Input): HitState {
         return h1
     }
 
-    const h2 = match cfg.c2.reduceOr.isNotZero {
+    const h2 = match cfg.c2.reduce_or.is_not_zero {
         true => processHitLane(cfg.verify, h1, {
             cand_v: cfg.c2,
             lane_base: cfg.block_pos + 32
@@ -210,7 +210,7 @@ function countOrFirstHitBlock(cfg: Input): HitState {
         return h2
     }
 
-    if (cfg.c3.reduceOr.isZero) {
+    if (cfg.c3.reduce_or.is_zero) {
         return h2
     }
 
@@ -228,18 +228,18 @@ function processHitLane(
     const zero: Vec<u8, 16> = Vec.splat(0)
     const nonzero = lane.cand_v.ne(zero)
 
-    if (!nonzero.reduceOr) {
+    if (!nonzero.reduce_or) {
         return hit
     }
 
     const fp_minus1 = verify.fp_len - 1
-    const stop_first = verify.op_mode.isZero
+    const stop_first = verify.op_mode.is_zero
     const init_mask = simd.boolMask16(nonzero)
 
     return loop({ mask: init_mask, st: hit }, {
-        while: w => w.mask.isNotZero && !w.st.stopped,
+        while: w => w.mask.is_not_zero && !w.st.stopped,
         next: w => {
-            const bi = w.mask.trailingZeros
+            const bi = w.mask.trailing_zeros
             const cand_start = lane.lane_base + bi - fp_minus1
             const bmask = lane.cand_v[bi]
 

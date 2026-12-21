@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const { st, stack, res_vals, res_safes } = in.walk
     const [rest_stack, f] = stack.pop()
 
-    if (f.isNull) {
+    if (f.is_null) {
         return {
             st,
             stack: rest_stack,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     }
 
     if (f.stage == 2) {
-        if (count.isZero) {
+        if (count.is_zero) {
             const total = binary({
                 builder: st.builder,
                 op: Operator.logical_and,
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
 
     const stage_u64: u64 = f.stage
     const rel = stage_u64 - 3
-    const is_cond = rel.isEven
+    const is_cond = rel.is_even
     const step = rel / 2
     const arm_idx = count - 1 - step
 
@@ -175,7 +175,7 @@ export default function (in: Input): Output {
         origin
     })
 
-    if (arm_idx.isZero) {
+    if (arm_idx.is_zero) {
         const total = binary({
             builder: cs.builder,
             op: Operator.logical_and,

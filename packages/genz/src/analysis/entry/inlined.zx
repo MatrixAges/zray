@@ -25,10 +25,11 @@ export default function (in: Input): Output {
     const output: u64 = in.output_type
 
     const has_kinds = in.expressions.kinds.length > maximum_body_expressions
+    const has_contracts = in.contracts.kinds.is_not_empty
 
     const condition = (
-        - owner.isNull
-        - or in.contracts.kinds.isNotEmpty
+        - owner.is_null
+        - or has_contracts
         - or has_kinds
     )
 

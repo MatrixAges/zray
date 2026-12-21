@@ -49,13 +49,13 @@ export default function countRuns(in: Input): Output {
             })
 
             s.prev_msb = inner.prev_msb
-            s.total += inner.sum.reduceAdd
+            s.total += inner.sum.reduce_add
             s.pos = inner.pos
         },
         return: s => s.total
     })
 
-    return total.tryU32.orZero
+    return total.try_u32.or_zero
 }
 
 function transitions(v: Vec<u64, 4>, prev_msb: u64): Vec<u64, 4> {

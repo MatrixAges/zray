@@ -14,11 +14,11 @@ export type Input = ContainerPair
 export type Output = Container?
 
 export default function containerXor(in: Input): Output {
-    if (containerCardinality(in.a).isZero) {
+    if (containerCardinality(in.a).is_zero) {
         return normalizeContainer(in.b)
     }
 
-    if (containerCardinality(in.b).isZero) {
+    if (containerCardinality(in.b).is_zero) {
         return normalizeContainer(in.a)
     }
 
@@ -58,7 +58,7 @@ function bitmapXorArray(bmp: BitmapData, arr: u16[]): Container? {
 
             s.words = s.words.with(w, old ^ mask)
 
-            if ((old & mask).isNotZero) {
+            if ((old & mask).is_not_zero) {
                 s.card -= 1
             } else {
                 s.card += 1
@@ -199,8 +199,8 @@ function runXorArray(runs: Run[], arr: u16[]): Container? {
                         s.cur_start = pos
                     } else {
                         s.out = s.out.appendAssumeCapacity({
-                            start: s.cur_start.tryU16.orZero,
-                            length: (pos - 1 - s.cur_start).tryU16.orZero
+                            start: s.cur_start.try_u16.or_zero,
+                            length: (pos - 1 - s.cur_start).try_u16.or_zero
                         })
                     }
 
@@ -211,7 +211,7 @@ function runXorArray(runs: Run[], arr: u16[]): Container? {
         return: s => s.out
     })
 
-    if (out.isEmpty) {
+    if (out.is_empty) {
         return null
     }
 

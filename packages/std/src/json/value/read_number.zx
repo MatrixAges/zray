@@ -29,7 +29,7 @@ export default function readNumber(in: Input): Output {
     }
 
     const second = first + 1
-    const leading_zero = d0.isZero && second < limit && raw[second] -% 48 <= 9
+    const leading_zero = d0.is_zero && second < limit && raw[second] -% 48 <= 9
 
     if (leading_zero) {
         throw error.InvalidJson
@@ -42,25 +42,25 @@ export default function readNumber(in: Input): Output {
         digit: d0
     })
 
-    const dot = digits.fraction.isNotZero
+    const dot = digits.fraction.is_not_zero
     const length = digits.pos -% first -% (dot ? 1 : 0)
     const spaces: u64 = 4294977024
     const next_b = digits.pos < limit ? raw[digits.pos] : 32
 
     const valid_end = digits.pos == limit ||
-        (next_b <= 32 && ((spaces >> next_b) & 1).isNotZero)
+        (next_b <= 32 && ((spaces >> next_b) & 1).is_not_zero)
 
     if (valid_end && length <= 18) {
         const n = digits.value
 
         if (!dot) {
-            return negative ? -n.toF64 : n.toF64
+            return negative ? -n.to_f64 : n.to_f64
         }
 
         const places = digits.pos -% digits.fraction
 
         if (n <= 9007199254740991) {
-            const scaled = n.toF64 / floatCodec.decimalPower(places)
+            const scaled = n.to_f64 / floatCodec.decimalPower(places)
 
             return negative ? -scaled : scaled
         }
@@ -68,7 +68,7 @@ export default function readNumber(in: Input): Output {
         const sign: u64 = negative ? 9223372036854775808 : 0
         const exact = floatCodec.eiselLemire(n, 342 -% places, sign)
 
-        if (!exact.isNull) {
+        if (!exact.is_null) {
             return exact
         }
     }

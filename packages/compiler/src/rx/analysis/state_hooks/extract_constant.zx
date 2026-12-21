@@ -90,12 +90,12 @@ export default function (in: Input): Output {
                     })
 
                     const next_hooks = match {
-                        mres.hook.isNotNull => copy(cur.hooks).push(mres.hook).value,
+                        mres.hook.is_not_null => copy(cur.hooks).push(mres.hook).value,
                         _ => cur.hooks
                     }
 
                     const next_locals = match {
-                        mres.local_hook.isNotNull =>
+                        mres.local_hook.is_not_null =>
                             copy(cur.local_state_hooks).push(mres.local_hook).value,
                         _ => cur.local_state_hooks
                     }
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                     })
 
                     const next_sel_hooks = match {
-                        sel.hook.isNotNull =>
+                        sel.hook.is_not_null =>
                             copy(cur.selector_hooks).push(sel.hook).value,
                         _ => cur.selector_hooks
                     }
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
                 }
 
                 if (!shadowed && hooks.use_dispatch_names.includes(cname)) {
-                    if (init_node.count.isNotZero) {
+                    if (init_node.count.is_not_zero) {
                         return {
                             ...cur,
                             diagnostic: {
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    if (stmt.annotation.isNotZero) {
+                    if (stmt.annotation.is_not_zero) {
                         return {
                             ...cur,
                             diagnostic: {
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
                 }
 
                 if (!shadowed && hooks.use_emit_names.includes(cname)) {
-                    if (init_node.count.isNotZero) {
+                    if (init_node.count.is_not_zero) {
                         return {
                             ...cur,
                             diagnostic: {
@@ -188,7 +188,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    if (stmt.annotation.isNotZero) {
+                    if (stmt.annotation.is_not_zero) {
                         return {
                             ...cur,
                             diagnostic: {
@@ -225,7 +225,7 @@ export default function (in: Input): Output {
                     })
 
                     const next_ctx_hooks = match {
-                        ctx_res.hook.isNotNull =>
+                        ctx_res.hook.is_not_null =>
                             copy(cur.context_hooks).push(ctx_res.hook).value,
                         _ => cur.context_hooks
                     }
@@ -253,7 +253,7 @@ export default function (in: Input): Output {
                         is_destructure: false
                     })
 
-                    if (ref_res.local_hook.isNotNull) {
+                    if (ref_res.local_hook.is_not_null) {
                         if (
                             cur.shadows.includes(vname) ||
                                 cur.local_ref_hooks.some(lr => lr.value_name == vname)
@@ -279,7 +279,7 @@ export default function (in: Input): Output {
                     }
 
                     const next_ref_hooks = match {
-                        ref_res.hook.isNotNull =>
+                        ref_res.hook.is_not_null =>
                             copy(cur.ref_hooks).push(ref_res.hook).value,
                         _ => cur.ref_hooks
                     }

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                     name_span: priv.name
                 })
 
-                if (found.isNotEmpty) {
+                if (found.is_not_empty) {
                     cur.issues = cur.issues.concat(found).value
                 }
             }
@@ -59,7 +59,7 @@ function collectAllDirectCollects(arg: {
     const exprs = header.expressions
     const all_refs = collectIds({ source, header, name: name_span })
 
-    if (all_refs.isEmpty) {
+    if (all_refs.is_empty) {
         return []
     }
 
@@ -80,7 +80,7 @@ function collectAllDirectCollects(arg: {
                 name_span
             })
 
-            if (sp.isNull) {
+            if (sp.is_null) {
                 st.ok = false
             } else {
                 st.issues = st.issues.push({
@@ -117,34 +117,34 @@ function directCollectSpan(arg: {
 
     const call_row = parents[id_row]
 
-    if (call_row.isNull || call_row >= parents.length) {
+    if (call_row.is_null || call_row >= parents.length) {
         return null
     }
 
     const cn = directCall({ exprs, row: call_row })
 
-    if (cn.isNull || !sameText({ source, a: cn, b: name_span })) {
+    if (cn.is_null || !sameText({ source, a: cn, b: name_span })) {
         return null
     }
 
     const p1 = parents[call_row]
 
-    if (p1.isNull || p1 >= parents.length) {
+    if (p1.is_null || p1 >= parents.length) {
         return null
     }
 
     const p2 = parents[p1]
 
-    if (p2.isNull || p2 >= exprs.nodes.length) {
+    if (p2.is_null || p2 >= exprs.nodes.length) {
         return null
     }
 
     const mc = methodCall({ source, exprs, row: p2 })
 
     const is_collect_method =
-        mc.isNotNull && mc.receiver == call_row && mc.is_collect
+        mc.is_not_null && mc.receiver == call_row && mc.is_collect
 
-    const valid_collect = is_collect_method && mc.arg_count.isZero
+    const valid_collect = is_collect_method && mc.arg_count.is_zero
 
     if (!valid_collect) {
         return null

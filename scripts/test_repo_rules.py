@@ -338,7 +338,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 "export default function (in: Input): Output {\n"
                 "    const next = in.xs.push(1).value\n"
                 "\n"
-                "    return in.opt.isNull || next.isEmpty\n"
+                "    return in.opt.is_null || next.is_empty\n"
                 "}\n",
                 encoding="utf-8",
             )
@@ -430,7 +430,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             )
             res = self._run_zxc(["build", "main.rx", "--out", str(root / "out_bin")], root)
             self.assertNotEqual(res.returncode, 0, "zxc build must reject contract verification with Store capabilities")
-            self.assertIn("Store capabilities", res.stderr)
+            self.assertIn("State capabilities", res.stderr)
 
     def test_report_unreferenced_merge_and_warning_hook(self) -> None:
         import json
@@ -875,8 +875,8 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 "export default function (in: Input): Output {\n"
                 "    return helper(in) + v\n"
                 "}\n\n"
-                "function helper(in: Input): Output {\n"
-                "    return in\n"
+                "function helper(x: Input): Output {\n"
+                "    return x\n"
                 "}\n",
                 encoding="utf-8",
             )

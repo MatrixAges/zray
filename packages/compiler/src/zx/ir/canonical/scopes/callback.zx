@@ -32,7 +32,7 @@ function stepIteration(in_step: StepInput): StepOutput {
     const depth = in_step.walk_context.depth + 1
     const flags = in_step.walk_context.flags
 
-    if (in_step.local.step.isZero) {
+    if (in_step.local.step.is_zero) {
         return visitExpr(
             in_step.state,
             in_step.local,
@@ -46,7 +46,7 @@ function stepIteration(in_step: StepInput): StepOutput {
 
     const environment = decodeOptional(expressions.extra[lhs + 3])
 
-    if (environment.isNotNull) {
+    if (environment.is_not_null) {
         const sym: u64 = environment
 
         if (
@@ -90,7 +90,7 @@ function stepIteration(in_step: StepInput): StepOutput {
     }
 
     const in_task = flags == 2 || flags == 3
-    const orchestration = flags.isZero || flags == 4
+    const orchestration = flags.is_zero || flags == 4
 
     const next_flags: u64 =
         match {
@@ -111,7 +111,7 @@ function stepTransform(in_step: StepInput): StepOutput {
     const depth = in_step.walk_context.depth + 1
     const flags = in_step.walk_context.flags
 
-    if (in_step.local.step.isZero) {
+    if (in_step.local.step.is_zero) {
         return visitExpr(
             in_step.state,
             { ...in_step.local, step: 1 },
@@ -126,7 +126,7 @@ function stepTransform(in_step: StepInput): StepOutput {
     if (in_step.local.step == 1) {
         const initial = decodeOptional(expressions.extra[lhs + 3])
 
-        if (initial.isNotNull) {
+        if (initial.is_not_null) {
             return visitExpr(
                 in_step.state,
                 { ...in_step.local, step: 2 },
@@ -196,7 +196,7 @@ function visitExpr(
     return visit({
         state,
         local,
-        next_step: local.step.isZero ? 1 : local.step,
+        next_step: local.step.is_zero ? 1 : local.step,
         kind: NodeKind.Expression,
         id: target.id,
         depth: target.depth,
@@ -216,7 +216,7 @@ function captureMarks(state: State, step: u64): Local {
 function resetActivity(activity: Activity, environment: u32?): Activity {
     const cleared = clear(activity)
 
-    if (environment.isNull) {
+    if (environment.is_null) {
         return cleared
     }
 

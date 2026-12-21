@@ -39,7 +39,7 @@ export default function (in: Input): Output {
 
     const unprefixed =
         !tree.function_abi_export[row] &&
-        tree.function_calling_convention[row].isNull
+        tree.function_calling_convention[row].is_null
 
     const noinline_helper = unprefixed && tree.function_no_inline[row]
 
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.count,
         next: current => {
-            if (current.index.isNotZero) {
+            if (current.index.is_not_zero) {
                 current.frames = current.frames.push({
                     ...current.frame,
                     token: Token.CommaSpace
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
     const convention = tree.function_calling_convention[row]
 
     const calling = match {
-        convention.isNull => signature,
+        convention.is_null => signature,
         _ => signature.concat([
             {
                 ...frame,

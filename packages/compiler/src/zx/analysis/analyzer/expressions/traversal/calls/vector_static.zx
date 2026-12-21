@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             base: in.state.types.context.base,
             delta: in.state.types.delta
         },
-        id: hint.orZero
+        id: hint.or_zero
     })
 
     const unknown = method.text != "splat"
@@ -40,12 +40,12 @@ export default function (in: Input): Output {
     const message = match {
         unknown => "unknown Vec operation",
         node.count != 1 => "Vec.splat requires one argument",
-        hint.isNull || target.kind != Kind.Vector =>
+        hint.is_null || target.kind != Kind.Vector =>
             "Vec.splat requires a vector target type",
         _ => ""
     }
 
-    if (message.isNotEmpty || hint.isNull) {
+    if (message.is_not_empty || hint.is_null) {
         return {
             ...in,
             state.diagnostic: {

@@ -17,7 +17,7 @@ export default function (in: Input): Output {
 
     const empty_names: string[] = []
 
-    if (stmt.second.isZero) {
+    if (stmt.second.is_zero) {
         return loop({
             pos: 0,
             names: empty_names
@@ -44,13 +44,13 @@ export default function (in: Input): Output {
         stack: start_stack,
         names: empty_names
     }, {
-        while: cur => cur.stack.isNotEmpty,
+        while: cur => cur.stack.is_not_empty,
         next: cur => {
             const [rest, pat_idx] = cur.stack.pop()
 
             cur.stack = rest
 
-            if (pat_idx.isNotNull) {
+            if (pat_idx.is_not_null) {
                 const pat = blocks.names[pat_idx]
 
                 if (pat.kind == PatternKind.Name) {

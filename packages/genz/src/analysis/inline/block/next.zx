@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     })
 
     const count: u64 = match {
-        in.frame.id.isZero => 0,
+        in.frame.id.is_zero => 0,
         _ => control.block_count[in.frame.id - 1]
     }
 
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             frames: state.frames.concat(match {
-                value.isNull => pending,
+                value.is_null => pending,
                 _ => pending.push(frame({
                     op: map,
                     mapping: in.frame.mapping,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
             first: parallel_first,
             remaining: parallel_count
         }, {
-            while: current => current.remaining.isNotZero,
+            while: current => current.remaining.is_not_zero,
             next: current => {
                 current.remaining -= 1
                 current.frames = current.frames.push(frame({
@@ -161,7 +161,7 @@ export default function (in: Input): Output {
             first: selection_first,
             remaining: selection_count
         }, {
-            while: current => current.remaining.isNotZero,
+            while: current => current.remaining.is_not_zero,
             next: current => {
                 current.remaining -= 1
 
@@ -175,7 +175,7 @@ export default function (in: Input): Output {
                     id: case_body + 1
                 })).value
 
-                if (value.isNotNull) {
+                if (value.is_not_null) {
                     current.frames = current.frames.push(frame({
                         op: InlineOp.Map,
                         mapping: current.mapping,

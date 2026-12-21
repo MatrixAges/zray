@@ -12,7 +12,7 @@
         out={M.LoopState}
     />
 
-    <If on={$in.loop.env.attr.tree.isNotNull}>
+    <If on={$in.loop.env.attr.tree.is_not_null}>
         <Switch on={$in.frame.kind}>
             <Case value={M.FrameKind.Post}>
                 <Call
@@ -28,7 +28,7 @@
                     }}
                 />
 
-                <If on={$ctx.post.reject.isNotNull}>
+                <If on={$ctx.post.reject.is_not_null}>
                     <Return
                         value={{
                             ...$in.loop.omit(
@@ -113,7 +113,7 @@
                     }}
                 />
 
-                <If on={$ctx.known.reject.isNotNull}>
+                <If on={$ctx.known.reject.is_not_null}>
                     <Return
                         value={{
                             ...$in.loop.omit(
@@ -164,7 +164,7 @@
                 />
 
                 <If on={$ctx.union_field.handled}>
-                    <If on={$ctx.union_field.message.isNotEmpty}>
+                    <If on={$ctx.union_field.message.is_not_empty}>
                         <Call
                             fn="stack/fail_state"
                             in={[
@@ -208,7 +208,7 @@
                         }}
                     />
 
-                    <If on={$ctx.known.reject.isNotNull}>
+                    <If on={$ctx.known.reject.is_not_null}>
                         <Return
                             value={{
                                 ...$in.loop.omit(
@@ -272,7 +272,7 @@
                     }}
                 />
 
-                <If on={$ctx.field.reject.isNotNull}>
+                <If on={$ctx.field.reject.is_not_null}>
                     <Return
                         value={{
                             ...$in.loop.omit(
@@ -392,7 +392,7 @@
                     }}
                 />
 
-                <If on={$ctx.payload.reject.isNotNull}>
+                <If on={$ctx.payload.reject.is_not_null}>
                     <Return
                         value={{
                             ...$in.loop.omit(
@@ -415,7 +415,7 @@
                     />
                 </If>
 
-                <If on={$in.frame.expected.isNotNull}>
+                <If on={$in.frame.expected.is_not_null}>
                     <Call
                         module="coalesce_expect"
                         in={{
@@ -473,7 +473,7 @@
 
                 <If
                     on={!$ctx.read_obj_field.spread &&
-                        $in.frame.expected.isNotNull &&
+                        $in.frame.expected.is_not_null &&
                         $in.frame.flag2}
                 >
                     <Call
@@ -502,7 +502,7 @@
                         }}
                     />
 
-                    <If on={$ctx.field.reject.isNotNull}>
+                    <If on={$ctx.field.reject.is_not_null}>
                         <Return
                             value={{
                                 ...$in.loop.omit(
@@ -593,7 +593,7 @@
                     ]}
                 />
 
-                <If on={$ctx.apply_obj_part.spread_obj.isNotNull}>
+                <If on={$ctx.apply_obj_part.spread_obj.is_not_null}>
                     <Call
                         module="../graph/unify"
                         in={{
@@ -619,7 +619,7 @@
                         }}
                     />
 
-                    <If on={$ctx.unify.reject.isNotNull}>
+                    <If on={$ctx.unify.reject.is_not_null}>
                         <Return
                             value={{
                                 ...$in.loop.omit(
@@ -686,7 +686,7 @@
                     ]}
                 />
 
-                <If on={$in.frame.expected.isNotNull}>
+                <If on={$in.frame.expected.is_not_null}>
                     <Call
                         module="../graph/expect"
                         in={{
@@ -717,7 +717,7 @@
                         }}
                     />
 
-                    <If on={$ctx.expect.reject.isNotNull}>
+                    <If on={$ctx.expect.reject.is_not_null}>
                         <Return
                             value={{
                                 ...$in.loop.omit(
@@ -853,7 +853,7 @@
                     }}
                 />
 
-                <If on={$ctx.known.reject.isNotNull}>
+                <If on={$ctx.known.reject.is_not_null}>
                     <Return
                         value={{
                             ...$in.loop.omit(
@@ -961,7 +961,7 @@
                         }}
                     />
 
-                    <If on={$ctx.known.reject.isNotNull}>
+                    <If on={$ctx.known.reject.is_not_null}>
                         <Return
                             value={{
                                 ...$in.loop.omit(

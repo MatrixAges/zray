@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.file_names.length,
         next: state => {
-            if (state.index < in.initializers || in.unit_count.isZero) {
+            if (state.index < in.initializers || in.unit_count.is_zero) {
                 state.meta = state.meta.push({
                     variant: 0,
                     inlined: false
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             } else {
                 const unit_row = indexed.get(in.file_names[state.index])
 
-                if (unit_row.isNull) {
+                if (unit_row.is_null) {
                     state.meta = state.meta.push({
                         variant: 0,
                         inlined: false
@@ -58,8 +58,8 @@ export default function (in: Input): Output {
                         row: unit_row
                     })
 
-                    const has_stores = in.functions.stores[idx].paths.isNotEmpty
-                    const no_native = in.functions.externals[idx].isNull
+                    const has_stores = in.functions.stores[idx].paths.is_not_empty
+                    const no_native = in.functions.externals[idx].is_null
                     const is_value = in.analysis.values[idx]
                     const thread_in_bounds = idx < in.analysis.thread.length
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
 
                     const variant: u8 = has_thread ? base_variant + 4 : base_variant
                     const small_body = in.functions.expressions[idx].kinds.length <= 192
-                    const no_contracts = in.functions.contracts[idx].kinds.isEmpty
+                    const no_contracts = in.functions.contracts[idx].kinds.is_empty
 
                     const can_inline = (
                         - !has_stores

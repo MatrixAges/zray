@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         nested: false
     })
 
-    if (shortcut.isNotNull) {
+    if (shortcut.is_not_null) {
         return {
             span: node.span,
             naming: false,
@@ -104,12 +104,12 @@ export default function (in: Input): Output {
     })
 
     const message: string? = match {
-        wide.isNotNull => wide,
+        wide.is_not_null => wide,
         in.nested => "nested conditional expressions are not allowed; use match",
         _ => null
     }
 
-    if (message.isNull) {
+    if (message.is_null) {
         return null
     }
 

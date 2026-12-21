@@ -13,10 +13,10 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const { offsets, first, kinds } = in
 
-    if (offsets.isNotNull) {
+    if (offsets.is_not_null) {
         const { children, fields, names } = offsets
 
-        const shifted = children.isNotZero || fields.isNotZero || names.isNotZero
+        const shifted = children.is_not_zero || fields.is_not_zero || names.is_not_zero
 
         if (shifted) {
             return rebase({

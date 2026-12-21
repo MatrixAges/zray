@@ -10,11 +10,11 @@ import type { Settlement as Input } from "./closure_model"
 import type { State as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.repetitions.isEmpty) {
+    if (in.repetitions.is_empty) {
         return in.state
     }
 
-    if (in.repetitions.isSingle) {
+    if (in.repetitions.is_single) {
         return settleSimple(in)
     }
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                                         integers.andBits(
                                             row_deps,
                                             slots_scope.active_mask
-                                        ).isNotZero
+                                        ).is_not_zero
                                 )
 
                             if (active) {
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
                                 })
 
                                 item.known = step.known
-                                if (step.changed_mask.isNotZero) {
+                                if (step.changed_mask.is_not_zero) {
                                     item.carried_values[dep_idx] =
                                         step.next_value
                                 }
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
             current.reads = round.reads
             current.item_deps = round.item_deps
             current.active_mask = round.changed_mask
-            current.changed = round.changed_mask.isNotZero
+            current.changed = round.changed_mask.is_not_zero
             current.first = false
         }
     })

@@ -87,7 +87,7 @@ export default function (in: Input): Output {
         const owner: u64 = in.slot_layout.unwrapped[type_id]
         const offsets = in.slot_layout.offsets[owner]
 
-        if (offsets.isEmpty || in.slot >= in.slot_counts[type_id]) {
+        if (offsets.is_empty || in.slot >= in.slot_counts[type_id]) {
             return {
                 stepped: false,
                 expr_id: in.expr_id,
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
                 index: member_index
             })
 
-            if (target.isNotNull) {
+            if (target.is_not_null) {
                 return {
                     stepped: true,
                     expr_id: target,
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
 
             const spread = decodeOptional(in.expressions.extra[lhs])
 
-            if (spread.isNotNull) {
+            if (spread.is_not_null) {
                 return {
                     stepped: true,
                     expr_id: spread,

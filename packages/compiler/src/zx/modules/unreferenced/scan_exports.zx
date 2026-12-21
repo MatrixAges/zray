@@ -38,14 +38,14 @@ export default function (in: Input): Output {
 
                 if (c == '{') {
                     s.depth += 1
-                } else if (c == '}' && s.depth.isPositive) {
+                } else if (c == '}' && s.depth.is_positive) {
                     s.depth -= 1
                 }
 
                 s.exporting = false
                 s.kind = none
-            } else if (name.isNotEmpty) {
-                const total = s.counts.get(name).orZero
+            } else if (name.is_not_empty) {
+                const total = s.counts.get(name).or_zero
 
                 s.counts = s.counts.set(name, total + 1).value
 
@@ -64,13 +64,13 @@ export default function (in: Input): Output {
                 }
 
                 s.kind = s.exporting ? exportKind(name) : none
-                s.exporting = s.depth.isZero && name == "export"
+                s.exporting = s.depth.is_zero && name == "export"
             }
 
             const span = bytes.slice(source, s.i, token.end)
             const last = bytes.lastIndexOfScalar(span, 10)
 
-            if (last.isNotNull) {
+            if (last.is_not_null) {
                 s.line += bytes.count(span, 10)
                 s.col = span.length - last
             } else {
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
     return visible.map(item => ({
         ...item,
-        self_used: scan.counts.get(item.name).orZero > 1
+        self_used: scan.counts.get(item.name).or_zero > 1
     })).value
 }
 

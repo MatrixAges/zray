@@ -9,11 +9,11 @@ export type Block = Vec<u8, 16>
 export default function decodeHex(in: Input): Output {
     const raw = in.bytes
 
-    if ((raw.length & 1).isNotZero) {
+    if ((raw.length & 1).is_not_zero) {
         throw error.InvalidHex
     }
 
-    if (raw.length.isZero) {
+    if (raw.length.is_zero) {
         return []
     }
 
@@ -35,7 +35,7 @@ export default function decodeHex(in: Input): Output {
         return: s => s
     })
 
-    if (blocks.errors.reduceOr >= 128) {
+    if (blocks.errors.reduce_or >= 128) {
         throw error.InvalidCharacter
     }
 

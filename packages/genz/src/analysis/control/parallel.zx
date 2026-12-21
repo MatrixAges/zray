@@ -12,7 +12,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const root = in.root
 
-    if (root.isNull) {
+    if (root.is_null) {
         return false
     }
 
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         blocks,
         found: false
     }, {
-        while: current => !current.found && current.blocks.isNotEmpty,
+        while: current => !current.found && current.blocks.is_not_empty,
         next: current => {
             const block: u64 = current.blocks[current.blocks.length - 1]
 

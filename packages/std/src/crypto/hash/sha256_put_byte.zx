@@ -9,7 +9,7 @@ export type Input = {
 export type Output = Block32
 
 export default function sha256PutByte(in: Input): Output {
-    const shift: u8 = ((3 - (in.pos & 3)) * 8).tryU8.orZero
+    const shift: u8 = ((3 - (in.pos & 3)) * 8).try_u8.or_zero
     const val: u32 = in.byte
     const bits = val << shift
     const idx = in.pos >> 2

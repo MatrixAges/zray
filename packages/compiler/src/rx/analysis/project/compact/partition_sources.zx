@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < in.count,
         next: s => {
-            const raw = memory.readTextColumn(in.paths, s.i, false).orEmpty
+            const raw = memory.readTextColumn(in.paths, s.i, false).or_empty
             const is_state =
                 strings.endsWith(raw, app_listener_suffix) ||
                 strings.endsWith(raw, app_state_suffix)
@@ -54,7 +54,7 @@ function normalizeStatePath(
     item: string,
     root_dir: string
 ): { path: string, needs_rel: bool } {
-    if (root_dir.isEmpty || !path.isAbsolute(item)) {
+    if (root_dir.is_empty || !path.isAbsolute(item)) {
         return { path: item, needs_rel: false }
     }
 
@@ -75,7 +75,7 @@ function normalizeStatePath(
     const normalized = strings.replaceAll(rel, "\\", "/")
 
     return {
-        path: normalized.isEmpty ? "." : normalized,
+        path: normalized.is_empty ? "." : normalized,
         needs_rel: false
     }
 }

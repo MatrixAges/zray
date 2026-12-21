@@ -24,7 +24,7 @@ export type Output = Input.Omit("span", "hint")
 export default function (in: Input): Output {
     const hint = in.hint
 
-    if (hint.isNull) {
+    if (hint.is_null) {
         return {
             state: in.state,
             entries: in.entries,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const enough_fields = in.entries.names.length >= indexed_field_minimum &&
         count >= indexed_field_minimum
 
-    const use_sorted_lookup = target.label.isEmpty && enough_fields
+    const use_sorted_lookup = target.label.is_empty && enough_fields
 
     const indices: u32[] = match {
         use_sorted_lookup => order(in.entries.names),
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         last_default: missing
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message.isEmpty,
+            current.index < current.count && current.state.diagnostic.message.is_empty,
         next: current => {
             const name = current.names[current.first + current.index]
             const type_id = current.types[current.first + current.index]
@@ -99,11 +99,12 @@ export default function (in: Input): Output {
                 current.cursor < indices.length &&
                     current.entries.names[indices[current.cursor]] == name =>
                     indices[current.cursor],
-                previous.isNotNull && current.entries.names[previous] == name => previous,
+                previous.is_not_null && current.entries.names[previous] == name =>
+                    previous,
                 _ => null
             }
 
-            if (found.isNotNull) {
+            if (found.is_not_null) {
                 const coerced = coerce({
                     state: current.state,
                     value: current.entries.values[found],
@@ -148,7 +149,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const extra = result.state.diagnostic.message.isEmpty &&
+    const extra = result.state.diagnostic.message.is_empty &&
         result.entries.names.length != count
 
     const extra_name = match {
@@ -162,7 +163,7 @@ export default function (in: Input): Output {
     }
 
     const extra_message = match {
-        extra_name.isNotNull =>
+        extra_name.is_not_null =>
             `spread introduces unknown field '${extra_name}' outside the required object type`,
         _ => "spread introduces fields outside the required object type"
     }
@@ -204,7 +205,7 @@ function firstExtraField(req: {
         found: none
     }, {
         while: current =>
-            current.index < current.actual.length && current.found.isNull,
+            current.index < current.actual.length && current.found.is_null,
         next: current => {
             const name = current.actual[current.index]
 

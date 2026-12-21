@@ -3,10 +3,10 @@
 
     <Args in={SIMD.Request} out={SIMD.Response} />
 
-    <If on={$in.receipt.isNotNull}>
+    <If on={$in.receipt.is_not_null}>
         <Call module="resume" in={$in.receipt} />
 
-        <If on={$ctx.resume.work.isNotNull}>
+        <If on={$ctx.resume.work.is_not_null}>
             <Return
                 value={{
                     work: {
@@ -17,7 +17,9 @@
             />
         </If>
 
-        <If on={$in.receipt.work.consumer_pending.isNotNull && $in.consumer.isNotNull}>
+        <If
+            on={$in.receipt.work.consumer_pending.is_not_null && $in.consumer.is_not_null}
+        >
             <Call
                 module="../../consumer/execute/run"
                 in={{
@@ -45,12 +47,12 @@
         />
     </If>
 
-    <If on={$in.consumer.isNotNull}>
+    <If on={$in.consumer.is_not_null}>
         <Call module="../../consumer/execute/run" in={$in.consumer} />
 
         <If
-            on={$ctx.run.pending.isNotNull && $ctx.run.pending.attempt.simd &&
-                $in.host.isNotNull}
+            on={$ctx.run.pending.is_not_null && $ctx.run.pending.attempt.simd &&
+                $in.host.is_not_null}
         >
             <Call
                 fn="from_consumer"
@@ -63,7 +65,7 @@
 
             <Call module="scoped" />
 
-            <If on={$ctx.scoped.work.isNotNull}>
+            <If on={$ctx.scoped.work.is_not_null}>
                 <Return
                     value={{
                         work: {
@@ -101,7 +103,7 @@
         />
     </If>
 
-    <If on={$in.simd.isNotNull}>
+    <If on={$in.simd.is_not_null}>
         <Call
             module="scoped"
             in={{

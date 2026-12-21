@@ -96,7 +96,7 @@ export default function (in: Input): Output {
             bits: value.integer,
             result: 0
         }, {
-            while: current => current.remaining.isNotZero,
+            while: current => current.remaining.is_not_zero,
             next: current => {
                 current.result = current.result * 2 + current.bits % 2
                 current.bits = integers.shiftRight(current.bits, 1)
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const negative = value.integer.isNotZero && !value.negative
+    const negative = value.integer.is_not_zero && !value.negative
 
     const limit = maximum({
         id: value.type_id,

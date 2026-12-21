@@ -14,9 +14,9 @@ export default function (in: Input): Output {
     const own_labels = text_mode == TextMode.Own ||
         text_mode == TextMode.OwnSharedOrigin
 
-    const owned = own_labels && native_owner.isNull
+    const owned = own_labels && native_owner.is_null
     const shared = owned && text_mode == TextMode.OwnSharedOrigin
-    const first_only = shared && count.isNotZero
+    const first_only = shared && count.is_not_zero
 
     const owned_origins = match {
         first_only => 1,
@@ -25,13 +25,13 @@ export default function (in: Input): Output {
     }
 
     const owner = match {
-        own_labels && native_owner.isNotNull => native_owner,
+        own_labels && native_owner.is_not_null => native_owner,
         first_only => origins.owners[0],
         _ => null
     }
 
     const member: string? = match {
-        own_labels && native_owner.isNotNull => "",
+        own_labels && native_owner.is_not_null => "",
         first_only => origins.members[0],
         _ => null
     }

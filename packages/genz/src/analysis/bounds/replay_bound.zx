@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         valid: true,
         acc: in.base
     }, {
-        while: s => s.valid && s.pos.isPositive,
+        while: s => s.valid && s.pos.is_positive,
         next: s => {
             s.pos -= 1
             const amount = in.amounts[s.pos]
@@ -35,13 +35,13 @@ export default function (in: Input): Output {
             } else if (op == BinaryOperator.ShiftRight) {
                 s.acc = s.acc >> amount
             } else if (op == BinaryOperator.Divide) {
-                if (amount.isPositive) {
+                if (amount.is_positive) {
                     s.acc = s.acc / amount
                 } else {
                     s.valid = false
                 }
             } else if (op == BinaryOperator.Multiply) {
-                if (amount.isZero) {
+                if (amount.is_zero) {
                     s.acc = 0
                 } else if (s.acc <= max_u64 / amount) {
                     s.acc = s.acc * amount

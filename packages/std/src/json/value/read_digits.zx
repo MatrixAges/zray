@@ -18,14 +18,7 @@ export default function readDigits(in: Input): Output {
     }
 
     const pow10: u64[] = [
-        1,
-        10,
-        100,
-        1000,
-        10000,
-        100000,
-        1000000,
-        10000000
+        1, 10, 100, 1000, 10000, 100000, 1000000, 10000000
     ]
 
     return loop({ i: in.start, n: in.initial }, {
@@ -36,7 +29,7 @@ export default function readDigits(in: Input): Output {
                 const high = word +% 5063812098665367110
                 const low = word -% 3472328296227680304
                 const bad = (high | low) & 9259542123273814144
-                const digits: u64 = bad.isZero ? 8 : bad.trailingZeros >> 3
+                const digits: u64 = bad.is_zero ? 8 : bad.trailing_zeros >> 3
                 const left = limit - s.i
                 const count = digits < left ? digits : left
                 const padded = word << ((8 -% count) *% 8)

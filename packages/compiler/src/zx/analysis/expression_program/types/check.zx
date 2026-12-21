@@ -16,7 +16,7 @@ export type Input = {
 export type Output = Analysis
 
 export default function (in: Input): Output {
-    if (in.analysis.state.diagnostic.message.isNotEmpty) {
+    if (in.analysis.state.diagnostic.message.is_not_empty) {
         return in.analysis
     }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const values_valid = in.constant_values.isNull || constants({
+    const values_valid = in.constant_values.is_null || constants({
         constants: in.constant_values,
         types: {
             base: in.analysis.state.types.context.base,
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
 
     const expected = in.expected
 
-    if (expected.isNotNull && expected >= count) {
+    if (expected.is_not_null && expected >= count) {
         return {
             ...in.analysis,
             state.diagnostic: {

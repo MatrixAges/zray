@@ -26,12 +26,12 @@ export default function (in: Input): Output {
             base: in.state.types.context.base,
             delta: in.state.types.delta
         },
-        id: hint.orZero
+        id: hint.or_zero
     })
 
-    const tuple = hint.isNotNull && target.kind == Kind.Tuple
-    const vector = hint.isNotNull && target.kind == Kind.Vector
-    const fixed_array = hint.isNotNull && target.kind == Kind.FixedArray
+    const tuple = hint.is_not_null && target.kind == Kind.Tuple
+    const vector = hint.is_not_null && target.kind == Kind.Vector
+    const fixed_array = hint.is_not_null && target.kind == Kind.FixedArray
 
     const fixed = tuple || vector || fixed_array
 
@@ -42,14 +42,14 @@ export default function (in: Input): Output {
             "FixedArray literal length does not match expected length",
         tuple && target.second != node.count =>
             "tuple arity does not match the declared type",
-        hint.isNotNull && !fixed && target.kind != Kind.List =>
+        hint.is_not_null && !fixed && target.kind != Kind.List =>
             "a list literal requires a list, fixed array, tuple or vector type",
-        hint.isNull && node.count.isZero =>
+        hint.is_null && node.count.is_zero =>
             "an empty list requires a declared element type",
         _ => "",
     }
 
-    if (message.isNotEmpty) {
+    if (message.is_not_empty) {
         return {
             ...in,
             state.diagnostic: {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hint.isNotNull) {
+    if (hint.is_not_null) {
         const cap_check = containsCapability({
             tables: {
                 base: in.state.types.context.base,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     const frame: Sequence = {
         node: in.node,
         fixed: fixed ? hint : null,
-        element: hint.isNotNull && !tuple ? target.first : null,
+        element: hint.is_not_null && !tuple ? target.first : null,
         items: items({
             extra_data: in.source.tree.extra_data,
             head: node.head,

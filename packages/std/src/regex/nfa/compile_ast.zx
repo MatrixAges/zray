@@ -84,7 +84,7 @@ export default function compileAst(in: Input): Output {
         next: in.next,
         err: err_none
     }, {
-        while: s => s.err == err_none && s.work.isNotEmpty,
+        while: s => s.err == err_none && s.work.is_not_empty,
         next: s => {
             const top = s.work[s.work.length - 1]
 
@@ -122,7 +122,7 @@ export default function compileAst(in: Input): Output {
                     } else {
                         const a_br = top.greedy ? s.cur_entry : prev_cur
                         const b_br = top.greedy ? prev_cur : s.cur_entry
-                        const sid = s.op_kind.length.tryU32.orZero
+                        const sid = s.op_kind.length.try_u32.or_zero
 
                         s.op_kind = s.op_kind.push(nfa_split).value
                         s.op_a = s.op_a.push(a_br).value
@@ -144,7 +144,7 @@ export default function compileAst(in: Input): Output {
                     s.op_a[loop_split] = top.greedy ? body_entry : eff_next
                     s.op_b[loop_split] = top.greedy ? eff_next : body_entry
 
-                    if (top.min_cnt.isZero) {
+                    if (top.min_cnt.is_zero) {
                         s.cur_entry = loop_split
                     } else {
                         s.cur_entry = body_entry
@@ -178,7 +178,7 @@ export default function compileAst(in: Input): Output {
                     if (s.op_kind.length >= max_nfa_states) {
                         s.err = err_pattern_too_large
                     } else {
-                        const sid = s.op_kind.length.tryU32.orZero
+                        const sid = s.op_kind.length.try_u32.or_zero
                         const st_kind = match {
                             kind == ast_byte => nfa_byte,
                             kind == ast_class => nfa_class,
@@ -203,7 +203,7 @@ export default function compileAst(in: Input): Output {
 
                     s.cur_entry = eff_next
 
-                    if (len.isPositive) {
+                    if (len.is_positive) {
                         s.work = pushTasks({
                             op: push_concat,
                             work: s.work,
@@ -222,7 +222,7 @@ export default function compileAst(in: Input): Output {
                     const start = ast.node_a[top.nid]
                     const len = ast.node_b[top.nid]
 
-                    if (len.isZero) {
+                    if (len.is_zero) {
                         s.cur_entry = eff_next
                     } else if (len == 1) {
                         s.work = s.work.push({
@@ -255,13 +255,13 @@ export default function compileAst(in: Input): Output {
                     const greedy = (ast.node_b[top.nid] & 1) == 1
                     const max = ast.node_c[top.nid]
 
-                    if (max.isZero) {
+                    if (max.is_zero) {
                         s.cur_entry = eff_next
                     } else if (max == unbounded) {
                         if (s.op_kind.length >= max_nfa_states) {
                             s.err = err_pattern_too_large
                         } else {
-                            const loop_split = s.op_kind.length.tryU32.orZero
+                            const loop_split = s.op_kind.length.try_u32.or_zero
 
                             s.op_kind = s.op_kind.push(nfa_split).value
                             s.op_a = s.op_a.push(no_state).value

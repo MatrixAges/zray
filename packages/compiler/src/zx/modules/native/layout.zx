@@ -14,7 +14,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [source, declarations, diagnostic] = in
 
-    if (diagnostic.message.isNotEmpty) {
+    if (diagnostic.message.is_not_empty) {
         return {
             diagnostic
         }
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const has_crlf = indexOfText(source, 0, "\r\n").isNotNull
+    const has_crlf = indexOfText(source, 0, "\r\n").is_not_null
 
     return {
         walk: {

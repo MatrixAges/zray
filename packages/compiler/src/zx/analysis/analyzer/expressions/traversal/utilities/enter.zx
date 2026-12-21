@@ -36,8 +36,8 @@ export default function (in: Input): Output {
 
     const operation = interpret(binding.intrinsic)
 
-    if (operation.isNull) {
-        if (binding.intrinsic.isNotNull &&
+    if (operation.is_null) {
+        if (binding.intrinsic.is_not_null &&
             binding.intrinsic == capability_hook_intrinsic)
         {
             return capabilityHook({
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (binding.intrinsic.isNotNull &&
+        if (binding.intrinsic.is_not_null &&
             binding.intrinsic >= utility_intrinsic_count)
         {
             return {

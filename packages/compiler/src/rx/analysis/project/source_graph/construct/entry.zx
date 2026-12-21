@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const path = resolve(in.pick("root", "path"))
 
     const row = match {
-        in.index.buckets.isEmpty => 0,
+        in.index.buckets.is_empty => 0,
         _ => in.index
             .buckets[probe({
                 index: in.index,
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             })]
     }
 
-    if (row.isZero) {
+    if (row.is_zero) {
         return {
             row: 0,
             issue: {

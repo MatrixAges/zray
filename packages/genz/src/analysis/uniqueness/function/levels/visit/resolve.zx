@@ -61,7 +61,7 @@ export default function (in: Input): Output {
             index: expressions.rhs[node]
         })
 
-        if (selected.isNull) {
+        if (selected.is_null) {
             return base
         }
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
         ...base,
         linear_root: integers.narrow(body.symbols + node),
         empty: (kind == ExpressionKind.List || kind == ExpressionKind.Map) &&
-            expressions.rhs[node].isZero
+            expressions.rhs[node].is_zero
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
         })
 
         return match {
-            selected.isNull => current,
+            selected.is_null => current,
             _ => {
                 ...current,
                 child_node: selected.node,
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
             return current
 
         case ExpressionKind.Call:
-            if (body.output_lengths.count.isZero) {
+            if (body.output_lengths.count.is_zero) {
                 return current
             }
 
@@ -190,7 +190,7 @@ export default function (in: Input): Output {
         case ExpressionKind.ListUpdate:
             const update_target = expressions.rhs[node]
 
-            if (body.counts[expressions.types[update_target]].isZero) {
+            if (body.counts[expressions.types[update_target]].is_zero) {
                 return current
             }
 
@@ -211,7 +211,7 @@ export default function (in: Input): Output {
             const payload = decodeOptional(expressions.rhs[node])
 
             return match {
-                payload.isNull => {
+                payload.is_null => {
                     ...base,
                     empty: true,
                     value: Knowledge.All

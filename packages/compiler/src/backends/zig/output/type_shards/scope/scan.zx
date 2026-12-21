@@ -116,9 +116,9 @@ export default function (in: Input): Output {
                         source[next_token.start] == ascii_equals
                     const is_const_decl = is_const_keyword && is_assign
                     const matches_abi =
-                        abi_ref.isNotNull && bytes.equals(spelling, abi_ref)
+                        abi_ref.is_not_null && bytes.equals(spelling, abi_ref)
                     const matches_sig =
-                        sig_ref.isNotNull && bytes.equals(spelling, sig_ref)
+                        sig_ref.is_not_null && bytes.equals(spelling, sig_ref)
 
                     if (!is_const_decl && matches_abi) {
                         if (!state.abi_whole) {
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
 
                             if (hit.whole) {
                                 state.abi_whole = true
-                            } else if (hit.target.isNotNull) {
+                            } else if (hit.target.is_not_null) {
                                 state.abi_used[hit.target] = true
                             }
                         }
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
 
                             if (hit.whole) {
                                 state.sig_whole = true
-                            } else if (hit.target.isNotNull) {
+                            } else if (hit.target.is_not_null) {
                                 state.sig_used[hit.target] = true
                             }
                         }
@@ -155,7 +155,7 @@ export default function (in: Input): Output {
                 ) {
                     const call = imported(after)
 
-                    if (call.isNotNull) {
+                    if (call.is_not_null) {
                         const has_eq = source[previous.start] == ascii_equals
                         const at_binding =
                             before.kind == Kind.Identifier && has_eq
@@ -170,8 +170,8 @@ export default function (in: Input): Output {
                         })
 
                         if (bytes.equals(call.module, abi)) {
-                            if (selected.isNull && binding.isNotNull) {
-                                if (state.abi_alias.isNull && state.saw_dot) {
+                            if (selected.is_null && binding.is_not_null) {
+                                if (state.abi_alias.is_null && state.saw_dot) {
                                     state.rescan = true
                                 }
 
@@ -184,13 +184,13 @@ export default function (in: Input): Output {
 
                                 if (hit.whole) {
                                     state.abi_whole = true
-                                } else if (hit.target.isNotNull) {
+                                } else if (hit.target.is_not_null) {
                                     state.abi_used[hit.target] = true
                                 }
                             }
                         } else if (bytes.equals(call.module, signatures)) {
-                            if (selected.isNull && binding.isNotNull) {
-                                if (state.sig_alias.isNull && state.saw_dot) {
+                            if (selected.is_null && binding.is_not_null) {
+                                if (state.sig_alias.is_null && state.saw_dot) {
                                     state.rescan = true
                                 }
 
@@ -203,7 +203,7 @@ export default function (in: Input): Output {
 
                                 if (hit.whole) {
                                     state.sig_whole = true
-                                } else if (hit.target.isNotNull) {
+                                } else if (hit.target.is_not_null) {
                                     state.sig_used[hit.target] = true
                                 }
                             }
@@ -224,7 +224,7 @@ export default function (in: Input): Output {
                                     member: "native"
                                 })
 
-                                if (native.target.isNotNull) {
+                                if (native.target.is_not_null) {
                                     state.abi_used[native.target] = true
                                 }
 
@@ -233,7 +233,7 @@ export default function (in: Input): Output {
                                     member: "layouts"
                                 })
 
-                                if (layouts.target.isNotNull) {
+                                if (layouts.target.is_not_null) {
                                     state.abi_used[layouts.target] = true
                                 }
                             }

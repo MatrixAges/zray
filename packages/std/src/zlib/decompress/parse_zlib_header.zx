@@ -20,11 +20,11 @@ export default function parseZlibHeader(in: Input): Output {
     const flg16: u16 = flg
     const hdr16 = (cmf16 << 8) | flg16
 
-    if ((hdr16 % 31).isNotZero) {
+    if ((hdr16 % 31).is_not_zero) {
         throw error.InvalidHeader
     }
 
-    if ((flg & 0x20).isNotZero) {
+    if ((flg & 0x20).is_not_zero) {
         throw error.UnsupportedDictionary
     }
 

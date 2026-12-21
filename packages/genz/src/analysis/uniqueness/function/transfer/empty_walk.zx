@@ -40,7 +40,7 @@ export default function emptyWalk(in: Input): Output {
     const next_depth = in.depth + 1
 
     if (kind == ExpressionKind.List || kind == ExpressionKind.Map) {
-        return expressions.rhs[node].isZero
+        return expressions.rhs[node].is_zero
     }
 
     if (kind == ExpressionKind.None || kind == ExpressionKind.Unit) {
@@ -55,7 +55,7 @@ export default function emptyWalk(in: Input): Output {
             index: expressions.rhs[node]
         })
 
-        if (selected.isNull) {
+        if (selected.is_null) {
             return false
         }
 
@@ -70,7 +70,7 @@ export default function emptyWalk(in: Input): Output {
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const selected = aggregate({ body, node: in.node, slot: in.slot })
 
-        return selected.isNotNull &&
+        return selected.is_not_null &&
             emptyWalk({
                 ...in,
                 node: selected.node,
@@ -94,7 +94,7 @@ export default function emptyWalk(in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         const payload = decodeOptional(expressions.rhs[node])
 
-        return payload.isNull ||
+        return payload.is_null ||
             emptyWalk({ ...in, node: payload, depth: next_depth })
     }
 
@@ -124,7 +124,7 @@ export default function emptyWalk(in: Input): Output {
         const fallback = decodeOptional(expressions.extra[lhs + 1])
 
         if (
-            fallback.isNotNull &&
+            fallback.is_not_null &&
                 !emptyWalk({ ...in, node: fallback, depth: next_depth })
         ) {
             return false
@@ -178,7 +178,7 @@ export default function emptyWalk(in: Input): Output {
             index: defs.index[sym_idx]
         })
 
-        if (selected.isNull) {
+        if (selected.is_null) {
             return false
         }
 
@@ -231,8 +231,8 @@ export default function emptyWalk(in: Input): Output {
 
     const next_state = {
         ...in,
-        c0_sym: in.c_count.isZero ? sym : in.c0_sym,
-        c0_slot: in.c_count.isZero ? in.slot : in.c0_slot,
+        c0_sym: in.c_count.is_zero ? sym : in.c0_sym,
+        c0_slot: in.c_count.is_zero ? in.slot : in.c0_slot,
         c1_sym: in.c_count == 1 ? sym : in.c1_sym,
         c1_slot: in.c_count == 1 ? in.slot : in.c1_slot,
         c_count: in.c_count + 1,

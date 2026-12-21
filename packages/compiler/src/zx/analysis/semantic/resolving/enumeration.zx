@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         reference: head.reference
     })
 
-    if (value.count.isZero) {
+    if (value.count.is_zero) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         diagnostic: in.diagnostic
     }, {
         while: current =>
-            current.index < current.count && current.diagnostic.message.isEmpty,
+            current.index < current.count && current.diagnostic.message.is_empty,
         next: current => {
             const selected = member({
                 source: current.source,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (state.diagnostic.message.isNotEmpty) {
+    if (state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             diagnostic: state.diagnostic
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     }
 
     const label = match {
-        head.c_extern_label.isNotEmpty => head.c_extern_label,
+        head.c_extern_label.is_not_empty => head.c_extern_label,
         _ => head.declaration.text
     }
 

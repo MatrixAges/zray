@@ -30,11 +30,11 @@ export default function (in: Input): Output {
                 _ => null
             }
             const alias = match {
-                separator.isNotNull => encoding.sliceBytes(value, 0, separator),
+                separator.is_not_null => encoding.sliceBytes(value, 0, separator),
                 _ => value
             }
             const target = match {
-                separator.isNotNull =>
+                separator.is_not_null =>
                     encoding.sliceBytes(value, separator + 1, value.length),
                 _ => value
             }
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                 key: target.bytes
             })
             current.state = match {
-                module.isNull => {
+                module.is_null => {
                     ...current.state,
                     status: Status.UnknownModuleDependency
                 },

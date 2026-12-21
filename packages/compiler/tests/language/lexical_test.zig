@@ -46,7 +46,7 @@ test "lexical positive: hexadecimal literals and properties" {
         \\        i: -0x8000_0000_0000_0000,
         \\        j: 0x10,
         \\        k: 0x100_0000,
-        \\        z: 0xff.isZero
+        \\        z: 0xff.is_zero
         \\    }
         \\}
     , null);
@@ -89,8 +89,8 @@ test "lexical positive: binary, octal, and string/char null and hex escapes" {
         \\        g: -0o1000000000000000000000,
         \\        h: 0b1_0000_0000_0000_0000_0000_0000,
         \\        i: 0o400000000000000000,
-        \\        j: 0b1010.isZero,
-        \\        k: 0o755.isZero,
+        \\        j: 0b1010.is_zero,
+        \\        k: 0o755.is_zero,
         \\        s1: "\0",
         \\        s2: "\x00\x41\0\x7f",
         \\        s3: "\xc3\xa9",

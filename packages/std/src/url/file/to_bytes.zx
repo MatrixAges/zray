@@ -12,14 +12,14 @@ export type Input = FileUrl
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const host = in.url.host.orEmpty
+    const host = in.url.host.or_empty
 
-    if (in.url.scheme != "file" || in.url.host.isNull) {
+    if (in.url.scheme != "file" || in.url.host.is_null) {
         throw error.InvalidFileUrl
     }
 
     if (os.platform() != "win32") {
-        if (host.isNotEmpty) {
+        if (host.is_not_empty) {
             throw error.InvalidFileUrlHost
         }
 
@@ -32,20 +32,20 @@ export default function (in: Input): Output {
 
     const [failure, text] = try encoding.decodeUtf8(replaced)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         throw error.InvalidFileUrlPath
     }
 
     const decoded = decodeBytes(text)
 
-    if (host.isNotEmpty) {
+    if (host.is_not_empty) {
         const [err, unicode] = try toUnicode(host)
 
         if (err == error.OutOfMemory) {
             throw error.OutOfMemory
         }
 
-        if (err.isNull) {
+        if (err.is_null) {
             return prependUnc(unicode, decoded)
         }
 

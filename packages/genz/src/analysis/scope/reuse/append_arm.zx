@@ -32,11 +32,11 @@ export default function (in: Input): Output {
     if (conditional || kind == ExpressionKind.Match) {
         const count: u64 = conditional ? 1 : table.rhs[arm.id]
 
-        if (count.isZero) {
+        if (count.is_zero) {
             return invalid
         }
 
-        const fallback = conditional && arm.condition.isNull
+        const fallback = conditional && arm.condition.is_null
 
         if (fallback && table.kinds[scan.id] == ExpressionKind.Conditional) {
             return {
@@ -67,17 +67,17 @@ export default function (in: Input): Output {
         }
     }
 
-    const previous: u32? = change.isNull ? arm.previous : change.previous
+    const previous: u32? = change.is_null ? arm.previous : change.previous
 
-    const different = scan.previous.isNotNull && previous != scan.previous
+    const different = scan.previous.is_not_null && previous != scan.previous
 
-    if (previous.isNull || different) {
+    if (previous.is_null || different) {
         return invalid
     }
 
     const selected: Change = match {
-        change.isNotNull => change,
-        scan.change.isNotNull => scan.change,
+        change.is_not_null => change,
+        scan.change.is_not_null => scan.change,
         _ => {
             previous,
             reference: arm.id,
@@ -96,13 +96,13 @@ export default function (in: Input): Output {
             sibling: scan.sibling,
             condition: arm.condition,
             scope: arm.scope,
-            field: change.isNull ? null : change.field_index,
-            value: change.isNull ? null : change.field_value
+            field: change.is_null ? null : change.field_index,
+            value: change.is_null ? null : change.field_value
         }).value
     }
 
     return loop(appended, {
-        while: state => state.index == state.count && state.parents.isNotEmpty,
+        while: state => state.index == state.count && state.parents.is_not_empty,
         next: state => {
             const parent = state.parents[state.parents.length - 1]
 

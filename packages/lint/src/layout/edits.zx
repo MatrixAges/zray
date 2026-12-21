@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             const token = tokens[planned.index]
             const offset = token.start
 
-            if (planned.replace && planned.index.isPositive) {
+            if (planned.replace && planned.index.is_positive) {
                 const start = tokens[planned.index - 1].end
 
                 const valid_gap = whitespaceGap({
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                         count: planned.count
                     }).value
                 }
-            } else if (planned.index.isZero || token.newline) {
+            } else if (planned.index.is_zero || token.newline) {
                 const scanned = lineScan({
                     source: source,
                     offset,

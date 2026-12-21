@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                 })
 
                 const lhs: u32? = match {
-                    width.isNotNull => integers.narrow(
+                    width.is_not_null => integers.narrow(
                         source.base_extra + state.destination.extra.length
                     ),
                     kind == ExpressionKind.String => integers.narrow(
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                     value: data.rhs[row]
                 })
 
-                if (lhs.isNull || rhs.isNull) {
+                if (lhs.is_null || rhs.is_null) {
                     state.valid = false
                 } else {
                     state.destination.lhs = state.destination.lhs.push(lhs).value
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
                             state.destination.strings.push(data.strings[first]).value
                     }
 
-                    if (width.isNotNull) {
+                    if (width.is_not_null) {
                         const segment = loop({
                             extra: state.destination.extra,
                             index: 0,
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
                                     value: data.extra[first + item.index]
                                 })
 
-                                if (value.isNull) {
+                                if (value.is_null) {
                                     item.valid = false
                                 } else {
                                     item.extra = item.extra.push(value).value

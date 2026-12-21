@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const bits: u64 = in.negative ? 9223372036854775808 : 0
     const result = floatCodec.eiselLemire(in.magnitude, in.power, bits)
 
-    if (result.isNull) {
+    if (result.is_null) {
         return fallback(in.raw, in.start, in.next)
     }
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 function fallback(text: u8[], start: u64, end: u64): f64 {
     const parsed = floats.parse64(text.slice(start, end))
 
-    if (parsed.isNull || !parsed.isFinite) {
+    if (parsed.is_null || !parsed.is_finite) {
         throw error.InvalidJson
     }
 

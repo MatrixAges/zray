@@ -34,13 +34,13 @@ export default function (in: Input): Output {
     const fields = kind == Kind.Object ? storage[index] : null
 
     const names: string[] = match {
-        fields.isNotNull => fields.names.slice(0, in.count),
+        fields.is_not_null => fields.names.slice(0, in.count),
         _ => []
     }
 
     return {
         kind,
-        first: in.completed.orZero,
+        first: in.completed.or_zero,
         second: 0,
         label: "",
         children: kind == Kind.Tuple ? members : empty,

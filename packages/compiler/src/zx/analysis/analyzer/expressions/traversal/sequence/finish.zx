@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const fixed = frame.fixed
 
     const type_id = match {
-        fixed.isNotNull => {
+        fixed.is_not_null => {
             state: in.state,
             id: fixed
         },
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             state: in.state,
             candidate: {
                 kind: Kind.List,
-                first: frame.element.orZero,
+                first: frame.element.or_zero,
                 second: 0,
                 label: "",
                 children: [],
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (type_id.state.diagnostic.message.isNotEmpty) {
+    if (type_id.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state: type_id.state
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     }
 
     const is_fixed_array =
-        fixed.isNotNull &&
+        fixed.is_not_null &&
         row({
             tables: {
                 base: type_id.state.types.context.base,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         }).kind == Kind.FixedArray
 
     const sequence_kind =
-        fixed.isNotNull && !is_fixed_array ? SequenceKind.Tuple : SequenceKind.List
+        fixed.is_not_null && !is_fixed_array ? SequenceKind.Tuple : SequenceKind.List
 
     const result = append({
         table: type_id.state.local.expressions,

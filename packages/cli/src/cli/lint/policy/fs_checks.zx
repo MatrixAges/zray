@@ -84,7 +84,7 @@ export default function (in: Input): Output {
 
         const base = resolveImportTarget([paths, norm])
 
-        if (base.isNotNull && regular(`${base}/index.zx`)) {
+        if (base.is_not_null && regular(`${base}/index.zx`)) {
             return {}
         }
 
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
 
     const target = resolveImportTarget([paths, norm])
 
-    if (target.isNull) {
+    if (target.is_null) {
         return {}
     }
 
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
 
     const parent_dir = parent(target)
 
-    if (parent_dir.isNull || ancestor([parent_dir, current])) {
+    if (parent_dir.is_null || ancestor([parent_dir, current])) {
         return {}
     }
 
@@ -138,14 +138,14 @@ export default function (in: Input): Output {
 }
 
 function isSystemSource(dir: string): bool {
-    if (strings.indexOf(dir, "/../").isNotNull) {
+    if (strings.indexOf(dir, "/../").is_not_null) {
         return false
     }
 
-    const in_std_src = strings.indexOf(dir, "/std/src/").isNotNull ||
+    const in_std_src = strings.indexOf(dir, "/std/src/").is_not_null ||
         strings.endsWith(dir, "/std/src")
 
-    const in_cli_src = strings.indexOf(dir, "/cli/src/").isNotNull ||
+    const in_cli_src = strings.indexOf(dir, "/cli/src/").is_not_null ||
         strings.endsWith(dir, "/cli/src")
 
     return in_std_src || in_cli_src

@@ -19,16 +19,16 @@ export type Output = {
 }
 
 export default function insertHashOnly(in: Input): Output {
-    const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).tryU32.orZero
+    const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).try_u32.or_zero
     const v4 = bytes.readU32LeOrZero(in.src, in.pos)
     const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
     const next_head3 = in.head3.with(h3, rel_pos)
 
     const h: u64 = (v4 *% hash_mult) >> hash_shift
     const old_head = in.head[h]
-    const win32 = window_size.tryU32.orZero
+    const win32 = window_size.try_u32.or_zero
     const has_prev = old_head != none_u32 && rel_pos - old_head <= win32
-    const delta = has_prev ? ((rel_pos - old_head) & 0xffff).tryU16.orZero : 0
+    const delta = has_prev ? ((rel_pos - old_head) & 0xffff).try_u16.or_zero : 0
     const next_prev = in.prev.with(in.pos & window_mask, delta)
     const next_head = in.head.with(h, rel_pos)
 

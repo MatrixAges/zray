@@ -38,10 +38,10 @@ export default function (in: Input): Output {
 
     const { backend, target, host_arch, host_linker } = spec.selection
 
-    const native_debug = spec.optimize == "debug" && target.isNull
+    const native_debug = spec.optimize == "debug" && target.is_null
 
     const self_hosted = match {
-        backend.isNotNull => backend == Backend.self_hosted,
+        backend.is_not_null => backend == Backend.self_hosted,
         _ => native_debug && host_arch == "x86_64" && host_linker
     }
 

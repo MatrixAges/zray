@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         count,
         items: empty
     }, {
-        while: state => state.count.isPositive,
+        while: state => state.count.is_positive,
         next: state => {
             state.count -= 1
             state.items = append([
@@ -69,8 +69,8 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    if (components.isEmpty) {
-        return root.prefix.isEmpty ? "." : root.prefix
+    if (components.is_empty) {
+        return root.prefix.is_empty ? "." : root.prefix
     }
 
     const delimiter = windows ? "\\" : "/"
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     if (root.kind == Kind.DriveRelative) {
         const first = `${root.prefix}${components[0]}`
 
-        if (components.isSingle) {
+        if (components.is_single) {
             return first
         }
 

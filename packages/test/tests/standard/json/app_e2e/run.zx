@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const matcher = json.buildFieldMatcher(["id"])
     const index = json.matchField({ matcher, key: field.key })
 
-    const matched = probe.isNotNull && field.found && (index ?? 1).isZero
+    const matched = probe.is_not_null && field.found && (index ?? 1).is_zero
     const same = compact == json.stringifyTape(tape) && compact == json.minify(in)
     const formatted = pretty != compact && json.minify(pretty) == compact
 

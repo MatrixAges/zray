@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         )
     }
 
-    if (in.init_node.type_argument.isNotZero && in.stmt.annotation.isNotZero) {
+    if (in.init_node.type_argument.is_not_zero && in.stmt.annotation.is_not_zero) {
         return failMemo(
             base_used,
             in.stmt.span.start,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         )
     }
 
-    if (raw_node.count.isNotZero) {
+    if (raw_node.count.is_not_zero) {
         return failMemo(
             base_used,
             raw_node.span.start,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         options_arg_pos: 1
     })
 
-    if (opts.diagnostic.isNotNull) {
+    if (opts.diagnostic.is_not_null) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
     }
 
     const type_arg = match {
-        in.init_node.type_argument.isNotZero => in.init_node.type_argument,
+        in.init_node.type_argument.is_not_zero => in.init_node.type_argument,
         _ => in.stmt.annotation
     }
 

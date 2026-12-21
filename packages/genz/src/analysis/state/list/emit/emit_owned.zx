@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     })
 
     const capacity: Node = match {
-        in.reuse.isNotNull => field({
+        in.reuse.is_not_null => field({
             state: context,
             target: in.reuse.source,
             name: cap_field.bytes
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     const exact = nullValue(capacity.state)
 
     const retained = match {
-        in.reuse.isNotNull => conditional({
+        in.reuse.is_not_null => conditional({
             state: exact.state,
             condition: in.reuse.allowed,
             yes: cap_id,
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
         first: field_base,
         layout,
         value: in.value,
-        owned: in.owned.orTrue,
+        owned: in.owned.or_true,
         capacity: retained.id
     })
 

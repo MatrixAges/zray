@@ -5,18 +5,18 @@ export type Input = u8[]
 export type Output = RevBitState
 
 export default function initRevBits(in: Input): Output {
-    if (in.length.isZero) {
+    if (in.length.is_zero) {
         throw error.EndOfStream
     }
 
     const last = in[in.length - 1]
 
-    if (last.isZero) {
+    if (last.is_zero) {
         throw error.MissingStartBit
     }
 
     const last32: u32 = last
-    const msb_from_top: u64 = last32.leadingZeros - 24
+    const msb_from_top: u64 = last32.leading_zeros - 24
     const bit_pos = msb_from_top + 1
     const total_bits = in.length * 8
 

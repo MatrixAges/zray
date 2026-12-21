@@ -5,8 +5,8 @@
 
     <State from="state" as="watch_state" />
 
-    <If on={$in.response.compilation.isNotNull}>
-        <If on={$in.response.compilation.backend_paths.isNotNull}>
+    <If on={$in.response.compilation.is_not_null}>
+        <If on={$in.response.compilation.backend_paths.is_not_null}>
             <Call
                 fn="record_backend"
                 in={{
@@ -36,7 +36,7 @@
             }}
         />
 
-        <If on={$ctx.diagnostic_key.isNotNull}>
+        <If on={$ctx.diagnostic_key.is_not_null}>
             <Return
                 value={{
                     ...$in,

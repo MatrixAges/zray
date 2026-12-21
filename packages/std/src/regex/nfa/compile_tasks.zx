@@ -32,7 +32,7 @@ export type Input = {
 export type Output = BuildFrame[]
 
 export default function pushTasks(in: Input): Output {
-    if (in.op.isZero) {
+    if (in.op.is_zero) {
         return pushConcatTasks(in)
     }
 
@@ -68,7 +68,7 @@ function pushConcatTasks(req: Input): BuildFrame[] {
     }
 
     return loop({ rem: req.len, st: req.work }, {
-        while: w => w.rem.isPositive,
+        while: w => w.rem.is_positive,
         next: w => {
             w.rem -= 1
             w.st = w.st.push({
@@ -97,7 +97,7 @@ function pushAltTasks(req: Input): BuildFrame[] {
     }).value
 
     return loop({ rem: req.len, st: with_join }, {
-        while: w => w.rem.isPositive,
+        while: w => w.rem.is_positive,
         next: w => {
             w.rem -= 1
             w.st = w.st.push({
@@ -125,7 +125,7 @@ function pushAltTasks(req: Input): BuildFrame[] {
 
 function pushRepeatCopies(work: BuildFrame[], child: u32, count: u32): BuildFrame[] {
     return loop({ rem: count, st: work }, {
-        while: w => w.rem.isPositive,
+        while: w => w.rem.is_positive,
         next: w => {
             w.st = w.st.push({
                 kind: task_compile,
@@ -146,7 +146,7 @@ function pushBoundedRepeatTasks(req: Input): BuildFrame[] {
     const with_min = pushRepeatCopies(req.work, req.child, req.min)
 
     return loop({ rem: req.opt_count, st: with_min }, {
-        while: w => w.rem.isPositive,
+        while: w => w.rem.is_positive,
         next: w => {
             w.st = w.st.push({
                 kind: task_opt_wrap,

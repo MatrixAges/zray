@@ -11,10 +11,10 @@ export type Output = Result?
 export default function (in: Input): Output {
     const { source, selection, type_ids, functions } = in
 
-    const count = selection.isNotNull ? selection.count : source.count
+    const count = selection.is_not_null ? selection.count : source.count
 
     const intrinsics = match {
-        selection.isNotNull && count.isNotZero =>
+        selection.is_not_null && count.is_not_zero =>
             selectColumn({
                 source: selection.lists.intrinsics,
                 row: selection.row
@@ -34,21 +34,21 @@ export default function (in: Input): Output {
             const intrinsic = memory.readColumnOptionalU8(intrinsics, index)
 
             const name = match {
-                selection.isNotNull =>
+                selection.is_not_null =>
                     memory.readListText(selection.lists.names, selection.row, index),
-                _ => (memory.readTextColumn(source.names, index, false).orEmpty)
+                _ => (memory.readTextColumn(source.names, index, false).or_empty)
             }
             state.row += 1
 
             const keep = (
                 - in.anonymous != Anonymous.Skip
-                - or name.isNotEmpty
-                - or intrinsic.isNotNull
+                - or name.is_not_empty
+                - or intrinsic.is_not_null
             )
 
             if (keep) {
                 const id = match {
-                    selection.isNotNull =>
+                    selection.is_not_null =>
                         memory.readListOptionalU32(
                             selection.lists.ids,
                             selection.row,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                     _ => memory.readColumnOptionalU32(source.ids, index)
                 }
                 const input_type = match {
-                    selection.isNotNull =>
+                    selection.is_not_null =>
                         memory.readListOptionalU32(
                             selection.lists.inputs,
                             selection.row,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                     _ => memory.readColumnOptionalU32(source.inputs, index)
                 }
                 const output_type = match {
-                    selection.isNotNull =>
+                    selection.is_not_null =>
                         memory.readListOptionalU32(
                             selection.lists.outputs,
                             selection.row,
@@ -80,15 +80,15 @@ export default function (in: Input): Output {
                     id,
                     input_type,
                     output_type,
-                    intrinsic: intrinsic.isNotNull,
+                    intrinsic: intrinsic.is_not_null,
                     type_ids,
                     functions
                 })
 
-                if (member.isNull) {
+                if (member.is_null) {
                     state.valid = false
                 } else if (in.anonymous == Anonymous.Entry && member.entry) {
-                    state.valid = state.entry.isNull
+                    state.valid = state.entry.is_null
                     state.entry = member.id
                 } else {
                     state.rows = state.rows.push({

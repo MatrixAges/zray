@@ -14,7 +14,7 @@ export default function isMatchAny(in: Input): Output {
     const s = in.set
     const empty = emptyStream({})
 
-    if (s.kind == EngineKind.Literal && s.teddy.isNotNull) {
+    if (s.kind == EngineKind.Literal && s.teddy.is_not_null) {
         return execTeddy({
             teddy: s.teddy,
             mode: 1,
@@ -24,7 +24,7 @@ export default function isMatchAny(in: Input): Output {
         }).matched
     }
 
-    if (s.kind == EngineKind.LimEx64 && s.limex64.isNotNull) {
+    if (s.kind == EngineKind.LimEx64 && s.limex64.is_not_null) {
         return exec64({
             limex: s.limex64,
             mode: 0,
@@ -34,7 +34,7 @@ export default function isMatchAny(in: Input): Output {
         }).matched
     }
 
-    if (s.kind == EngineKind.LimEx128 && s.limex128.isNotNull) {
+    if (s.kind == EngineKind.LimEx128 && s.limex128.is_not_null) {
         return exec128({
             limex: s.limex128,
             mode: 0,
@@ -44,7 +44,7 @@ export default function isMatchAny(in: Input): Output {
         }).matched
     }
 
-    if (s.kind == EngineKind.ThompsonNfa && s.multi_nfa.isNotNull) {
+    if (s.kind == EngineKind.ThompsonNfa && s.multi_nfa.is_not_null) {
         return thompsonMatch({
             nfa: s.multi_nfa,
             text: in.text,

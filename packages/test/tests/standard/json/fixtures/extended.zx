@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
         const index = json.matchField({ matcher, key: in.text })
 
-        return { ...empty, unsigned: index ?? 99, valid: index.isNotNull }
+        return { ...empty, unsigned: index ?? 99, valid: index.is_not_null }
     }
 
     if (in.op == "cursor") {
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
     const name = json.tapeNext({ doc, idx: key })
     const values = json.tapeFindKey({ doc, obj_idx: root, key: "values" })
     const missing = json.tapeFindKey({ doc, obj_idx: root, key: "missing" })
-    const array = values.orZero
+    const array = values.or_zero
     const signed = array + 1
     const unsigned = json.tapeNext({ doc, idx: signed })
     const ratio = json.tapeNext({ doc, idx: unsigned })
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
         unsigned: json.tapeUint64({ doc, idx: unsigned }),
         ratio: json.tapeFloat64({ doc, idx: ratio }),
         flag: json.tapeBool({ doc, idx: flag }),
-        valid: shape && missing.isNull && json.tapeIsNull(
+        valid: shape && missing.is_null && json.tapeIsNull(
             { doc, idx: nil }
         )
     }
@@ -201,7 +201,7 @@ function readCursor(text: string): Output {
 
     const pending = values.next_cursor.pos == values.value_cursor.pos
     const aligned = skipped.pos == rest.pos && pending
-    const complete = end.pos == doc.count && end.depth.isZero
+    const complete = end.pos == doc.count && end.depth.is_zero
 
     return {
         key: field.key,

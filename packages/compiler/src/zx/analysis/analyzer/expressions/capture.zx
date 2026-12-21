@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         value: in.operand
     })
 
-    if (members.isNull) {
+    if (members.is_null) {
         return {
             state: {
                 ...in.state,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.propagate.orFalse) {
+    if (in.propagate.or_false) {
         return {
             state: in.state,
             value: in.operand
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         error_type.state.local.expressions.types[in.operand]
 
     const result_type = match {
-        payload.isZero => {
+        payload.is_zero => {
             state: error_type.state,
             id: payload
         },
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (result_type.state.diagnostic.message.isNotEmpty) {
+    if (result_type.state.diagnostic.message.is_not_empty) {
         return {
             state: result_type.state,
             value: 0
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (tuple.state.diagnostic.message.isNotEmpty) {
+    if (tuple.state.diagnostic.message.is_not_empty) {
         return {
             state: tuple.state,
             value: 0

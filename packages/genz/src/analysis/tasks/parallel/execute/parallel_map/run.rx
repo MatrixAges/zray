@@ -12,7 +12,7 @@
         out={Parallel.Dispatch}
     />
 
-    <If on={$in.action.isNotNull}>
+    <If on={$in.action.is_not_null}>
         <Switch on={$in.action}>
             <Case value={Parallel.HostReply.ParallelMapBody}>
                 <Call
@@ -46,12 +46,12 @@
             writer: $in.eval.writer,
             state_active: $in.eval.store.active,
             cursor: $in.cursor,
-            receipt: $in.receipt.orZero
+            receipt: $in.receipt.or_zero
         }}
     />
 
-    <If on={$ctx.advance.cursor.isNotNull}>
-        <If on={$ctx.advance.next_expression.isNotNull}>
+    <If on={$ctx.advance.cursor.is_not_null}>
+        <If on={$ctx.advance.next_expression.is_not_null}>
             <Return
                 value={{
                     uses_context: false,
@@ -69,7 +69,7 @@
             />
         </If>
 
-        <If on={$ctx.advance.worker_request.isNotNull}>
+        <If on={$ctx.advance.worker_request.is_not_null}>
             <Return
                 value={{
                     uses_context: false,

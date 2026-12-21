@@ -23,7 +23,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.lambda_node_idx.isNotNull) {
+    if (in.lambda_node_idx.is_not_null) {
         const node = in.program.expressions.nodes[in.lambda_node_idx]
 
         const w1 = copy(in.work).push({
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const si = in.stmt_idx.orZero
+    const si = in.stmt_idx.or_zero
     const stmt = in.program.blocks.statements[si]
     const k = stmt.kind
 
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     if (is_ret_or_yield) {
         const next_w = match {
-            stmt.first.isNotZero => pushExpr(in.work, stmt.first - 1),
+            stmt.first.is_not_zero => pushExpr(in.work, stmt.first - 1),
             _ => copy(in.work)
         }
 

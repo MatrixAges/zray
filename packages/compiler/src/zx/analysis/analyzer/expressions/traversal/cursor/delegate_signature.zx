@@ -57,9 +57,9 @@ export default function (in: Input): Output {
     const advance = method(imports, cursor_next_prefix, id)
     const start = init ? method(imports, cursor_start_prefix, id) : null
 
-    const missing_start = init && start.isNull
+    const missing_start = init && start.is_null
 
-    if (advance.isNull || missing_start) {
+    if (advance.is_null || missing_start) {
         return {
             ...invalid,
             code: "unsupported",
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.resume_node.isNotNull && return_type == scalar_void) {
+    if (in.resume_node.is_not_null && return_type == scalar_void) {
         return {
             ...invalid,
             code: "contract",
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
             pull: 0,
             step: 0
         },
-        start_id: start.isNull ? null : start.id,
+        start_id: start.is_null ? null : start.id,
         code: "",
         message: ""
     }
@@ -153,7 +153,7 @@ function method(imports: FunctionImports, prefix: string, suffix: string): Metho
 
     const {id, input_type, output_type} = binding
 
-    const missing = id.isNull || input_type.isNull || output_type.isNull
+    const missing = id.is_null || input_type.is_null || output_type.is_null
 
     if (missing) {
         return null

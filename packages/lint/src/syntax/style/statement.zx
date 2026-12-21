@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     }
 
     if (has_tail_expr) {
-        if (node.first.isZero) {
+        if (node.first.is_zero) {
             return {
                 work: in.work
             }
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             nested: false
         })
 
-        if (message.isNotNull) {
+        if (message.is_not_null) {
             return {
                 work: in.work,
                 issue: {
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
         }
 
         const work = match {
-            node.third.isZero => in.work,
+            node.third.is_zero => in.work,
             _ => in.work.push({
                 ...expression,
                 kind: Kind.Block,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
             work: in.work,
             remaining: node.count
         }, {
-            while: state => state.remaining.isNotZero,
+            while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
 
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
                     row: item.body
                 }).value
 
-                if (item.value.isNotZero) {
+                if (item.value.is_not_zero) {
                     state.work = state.work.push({
                         ...expression,
                         row: item.value - 1
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
     if (node.kind == StatementKind.Destructure) {
         const work = in.work.push(expression).value
 
-        if (node.second.isNotZero) {
+        if (node.second.is_not_zero) {
             return {
                 work: work.push({
                     ...expression,
@@ -158,7 +158,7 @@ export default function (in: Input): Output {
             remaining: node.count,
             work
         }, {
-            while: state => state.remaining.isNotZero,
+            while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
                 state.work = state.work.push({

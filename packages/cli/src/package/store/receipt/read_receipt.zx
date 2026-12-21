@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     if (in.allow_missing) {
         const [root_err, root_info] = try fs.lstat(in.root)
 
-        if (root_err.isNotNull) {
+        if (root_err.is_not_null) {
             if (root_err == error.FileNotFound) {
                 return {
                     missing: true,
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
 
     const [dec_err, text] = try encoding.decodeUtf8(raw)
 
-    if (dec_err.isNotNull) {
+    if (dec_err.is_not_null) {
         return {
             missing: false,
             text: no_text

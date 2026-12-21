@@ -16,13 +16,13 @@ export default function sha512Update(in: Input): Output {
     const data = in.data
     const len = data.length
 
-    if (len.isZero) {
+    if (len.is_zero) {
         return in.ctx
     }
 
     const total = in.ctx.total +% len
 
-    const after_head = match in.ctx.used.isPositive {
+    const after_head = match in.ctx.used.is_positive {
         true => fillHead(in.ctx, data, 0),
         _ => {
             state: in.ctx.state,
@@ -121,22 +121,22 @@ function fillHead(ctx: Sha512Ctx, data: u8[], start: u64): {
 
 function loadBlock(data: u8[], offset: u64): Block64 {
     return {
-        w0: bytes.readU64LeOrZero(data, offset).byteSwap,
-        w1: bytes.readU64LeOrZero(data, offset + 8).byteSwap,
-        w2: bytes.readU64LeOrZero(data, offset + 16).byteSwap,
-        w3: bytes.readU64LeOrZero(data, offset + 24).byteSwap,
-        w4: bytes.readU64LeOrZero(data, offset + 32).byteSwap,
-        w5: bytes.readU64LeOrZero(data, offset + 40).byteSwap,
-        w6: bytes.readU64LeOrZero(data, offset + 48).byteSwap,
-        w7: bytes.readU64LeOrZero(data, offset + 56).byteSwap,
-        w8: bytes.readU64LeOrZero(data, offset + 64).byteSwap,
-        w9: bytes.readU64LeOrZero(data, offset + 72).byteSwap,
-        w10: bytes.readU64LeOrZero(data, offset + 80).byteSwap,
-        w11: bytes.readU64LeOrZero(data, offset + 88).byteSwap,
-        w12: bytes.readU64LeOrZero(data, offset + 96).byteSwap,
-        w13: bytes.readU64LeOrZero(data, offset + 104).byteSwap,
-        w14: bytes.readU64LeOrZero(data, offset + 112).byteSwap,
-        w15: bytes.readU64LeOrZero(data, offset + 120).byteSwap
+        w0: bytes.readU64LeOrZero(data, offset).byte_swap,
+        w1: bytes.readU64LeOrZero(data, offset + 8).byte_swap,
+        w2: bytes.readU64LeOrZero(data, offset + 16).byte_swap,
+        w3: bytes.readU64LeOrZero(data, offset + 24).byte_swap,
+        w4: bytes.readU64LeOrZero(data, offset + 32).byte_swap,
+        w5: bytes.readU64LeOrZero(data, offset + 40).byte_swap,
+        w6: bytes.readU64LeOrZero(data, offset + 48).byte_swap,
+        w7: bytes.readU64LeOrZero(data, offset + 56).byte_swap,
+        w8: bytes.readU64LeOrZero(data, offset + 64).byte_swap,
+        w9: bytes.readU64LeOrZero(data, offset + 72).byte_swap,
+        w10: bytes.readU64LeOrZero(data, offset + 80).byte_swap,
+        w11: bytes.readU64LeOrZero(data, offset + 88).byte_swap,
+        w12: bytes.readU64LeOrZero(data, offset + 96).byte_swap,
+        w13: bytes.readU64LeOrZero(data, offset + 104).byte_swap,
+        w14: bytes.readU64LeOrZero(data, offset + 112).byte_swap,
+        w15: bytes.readU64LeOrZero(data, offset + 120).byte_swap
     }
 }
 

@@ -12,11 +12,11 @@ export default function (in: Input): Output {
     const { trace_row, memo_row, ahead, following_trace } = in
 
     const record: Record? = match {
-        trace_row.isNotNull => {
+        trace_row.is_not_null => {
             trace: true,
             row: trace_row
         },
-        memo_row.isNotNull => {
+        memo_row.is_not_null => {
             trace: false,
             row: memo_row
         },
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }
 
     const origin = choose({
-        cached: record.isNotNull,
+        cached: record.is_not_null,
         ahead
     })
 

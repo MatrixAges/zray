@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const bytes = toBytes(in)
     const windows = os.platform() == "win32"
 
-    if (in.url.opaque_path.isNotNull) {
+    if (in.url.opaque_path.is_not_null) {
         if (!valid(in.url.opaque_path, windows)) {
             throw error.InvalidFileUrlPath
         }
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
     const [failure, text] = try encoding.decodeUtf8(bytes)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         throw error.InvalidFileUrlPath
     }
 

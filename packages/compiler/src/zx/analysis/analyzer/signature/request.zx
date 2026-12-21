@@ -21,14 +21,14 @@ export type Output = {
 export default function (in: Input): Output {
     const syntax = in.syntax
 
-    if (syntax.isNotNull) {
+    if (syntax.is_not_null) {
         const ret_type = syntax.generator_return_type
 
-        if (ret_type.isNotNull) {
+        if (ret_type.is_not_null) {
             const node = syntax.types.nodes[ret_type]
 
             const child: u64 = match {
-                syntax.generator || node.count.isZero => node.child,
+                syntax.generator || node.count.is_zero => node.child,
                 _ => syntax.types.extra_data[node.head]
             }
 

@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     const empty_shadows: string[] = []
     const no_diag: DiagnosticOut? = null
 
-    if (program.body.isNull) {
+    if (program.body.is_null) {
         return {
             used: empty_used,
             used_contexts: empty_used_contexts,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         idx: 0,
         cur: init_cur
     }, {
-        while: st => st.idx < blk.count && st.cur.diagnostic.isNull,
+        while: st => st.idx < blk.count && st.cur.diagnostic.is_null,
         next: st => {
             const stmt_idx: u64 = program.blocks.extra_data[blk.head + st.idx]
             const stmt = program.blocks.statements[stmt_idx]

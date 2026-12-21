@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
     const values = constants.values
 
-    if (constants.count.isZero) {
+    if (constants.count.is_zero) {
         return parts
     }
 
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         while: state => state.row < constants.count,
         next: state => {
             const row = state.row
-            const name = (memory.readTextColumn(constants.names, row, false).orEmpty)
+            const name = (memory.readTextColumn(constants.names, row, false).or_empty)
 
             const id = readU32({
                 ...constants.types,
@@ -120,7 +120,7 @@ function appendScalarParts(parts: u8[][], values: ReadColumn, row: u64): u8[][] 
     }
 
     if (kind == scalar_string) {
-        const value = (readBorrowedRowText(payload, 0, false).orEmpty)
+        const value = (readBorrowedRowText(payload, 0, false).or_empty)
 
         return parts.push(bytes.encodeU64Le(tag)).value.push(text(value)).value
     }

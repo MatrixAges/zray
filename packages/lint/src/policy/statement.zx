@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             work,
             remaining: block.count
         }, {
-            while: state => state.remaining.isNotZero,
+            while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
     }
 
     if (tail) {
-        if (node.first.isZero) {
+        if (node.first.is_zero) {
             return work
         }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 
     if (kind == StatementKind.Branch) {
         const rest = match {
-            node.third.isZero => work,
+            node.third.is_zero => work,
             _ => work.push({
                 kind: Kind.Block,
                 row: node.third - 1
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
             work,
             remaining: node.count
         }, {
-            while: state => state.remaining.isNotZero,
+            while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
 
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                     row: item.body
                 }).value
 
-                if (item.value.isNotZero) {
+                if (item.value.is_not_zero) {
                     state.work = state.work.push({
                         ...first,
                         row: item.value - 1

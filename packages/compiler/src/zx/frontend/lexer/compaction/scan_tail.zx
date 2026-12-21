@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const zero: u64 = 0
 
     const st = loop(in.state, {
-        while: t => t.pos < length && t.diag_msg.isEmpty,
+        while: t => t.pos < length && t.diag_msg.is_empty,
         next: t => {
             const pos = t.pos
             const b = source[pos]
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                     word,
                     symbol: Symbol.None,
                     span: { start: pos, end: end_pos },
-                    line_break: t.tokens.isNotEmpty && t.line_break,
+                    line_break: t.tokens.is_not_empty && t.line_break,
                     dollar: b == '$'
                 })
                 t.line_break = false
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                     word: Keyword.Root,
                     symbol: sym,
                     span: { start: pos, end: pos + 1 },
-                    line_break: t.tokens.isNotEmpty && t.line_break,
+                    line_break: t.tokens.is_not_empty && t.line_break,
                     dollar: false
                 })
                 t.line_break = false
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                     word: Keyword.Root,
                     symbol: sym,
                     span: { start: pos, end: pos + op_len },
-                    line_break: t.tokens.isNotEmpty && t.line_break,
+                    line_break: t.tokens.is_not_empty && t.line_break,
                     dollar: false
                 })
                 t.line_break = false
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
                         word: Keyword.Root,
                         symbol: sp.symbol,
                         span: { start: pos, end: sp.end },
-                        line_break: t.tokens.isNotEmpty && t.line_break,
+                        line_break: t.tokens.is_not_empty && t.line_break,
                         dollar: false
                     })
                     t.line_break = false
@@ -143,7 +143,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const has_diag = st.diag_msg.isNotEmpty
+    const has_diag = st.diag_msg.is_not_empty
     const bad_utf8 = (has_diag || st.non_ascii) && !validateUtf8(source)
 
     if (bad_utf8 || has_diag) {
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
         word: Keyword.Root,
         symbol: Symbol.None,
         span: { start: length, end: length },
-        line_break: st.tokens.isNotEmpty && st.line_break,
+        line_break: st.tokens.is_not_empty && st.line_break,
         dollar: false
     })
 

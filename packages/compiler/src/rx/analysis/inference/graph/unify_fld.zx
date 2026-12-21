@@ -24,21 +24,21 @@ export default function (in: Input): Output {
     const empty_strings: string[] = []
     const no_storage: Storage? = null
 
-    if (frame.isNotNull) {
+    if (frame.is_not_null) {
         const left_idx: u64 = frame.parent
         const left_storage = core.fields[left_idx]
         const left_members = frame.left_members
 
         if (length == left_members.length) {
             const kept_names: string[] = match {
-                left_storage.isNotNull =>
+                left_storage.is_not_null =>
                     left_storage.names.slice(0, left_members.length).map(name =>
                         name).value,
                 _ => empty_strings
             }
 
             const kept_storage: Storage? = match {
-                left_members.isNotEmpty && left_storage.isNotNull => {
+                left_members.is_not_empty && left_storage.is_not_null => {
                     names: kept_names,
                     published: left_members.length
                 },
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         }
 
         const base_names: string[] = match {
-            left_storage.isNotNull =>
+            left_storage.is_not_null =>
                 left_storage.names.slice(0, left_members.length).map(name =>
                     name).value,
             _ => empty_strings
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (publish.kind != Kind.Object || publish.members.isEmpty) {
+    if (publish.kind != Kind.Object || publish.members.is_empty) {
         return {
             members: publish.members,
             storage: no_storage
@@ -101,13 +101,13 @@ export default function (in: Input): Output {
     const parent_storage = core.fields[parent_idx]
     const child_storage = core.fields[child_idx]
 
-    const use_parent = parent_storage.isNotNull &&
+    const use_parent = parent_storage.is_not_null &&
         core.members[parent_idx].length == publish.members.length
 
     const chosen = use_parent ? parent_storage : child_storage
 
     const copied_storage: Storage? = match {
-        chosen.isNotNull => {
+        chosen.is_not_null => {
             names: chosen.names.slice(0, publish.members.length).map(name =>
                 name).value,
             published: publish.members.length

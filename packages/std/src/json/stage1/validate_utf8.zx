@@ -41,7 +41,7 @@ export default function validateUtf8(in: Input): Output {
                 const c = simd.loadVec16(in, s.pos + 32)
                 const d = simd.loadVec16(in, s.pos + 48)
 
-                if (((a | b) | (c | d)).reduceMax < 128) {
+                if (((a | b) | (c | d)).reduce_max < 128) {
                     if (s.pending) {
                         s.checker = {
                             errors: s.checker.errors | s.checker.incomplete,
@@ -58,7 +58,7 @@ export default function validateUtf8(in: Input): Output {
                         c,
                         d
                     })
-                    s.pending = s.checker.incomplete.reduceMax.isNotZero
+                    s.pending = s.checker.incomplete.reduce_max.is_not_zero
                 }
 
                 s.pos += 64
@@ -77,8 +77,8 @@ function finish(state: Checker, text: u8[], pos: u64): bool {
         const c = simd.loadVec16Padded(text, pos +% 32)
         const d = simd.loadVec16Padded(text, pos +% 48)
 
-        if (((a | b) | (c | d)).reduceMax < 128) {
-            return (state.errors | state.incomplete).reduceOr.isZero
+        if (((a | b) | (c | d)).reduce_max < 128) {
+            return (state.errors | state.incomplete).reduce_or.is_zero
         }
 
         const tail = checkUtf8({
@@ -89,8 +89,8 @@ function finish(state: Checker, text: u8[], pos: u64): bool {
             d
         })
 
-        return (tail.errors | tail.incomplete).reduceOr.isZero
+        return (tail.errors | tail.incomplete).reduce_or.is_zero
     }
 
-    return (state.errors | state.incomplete).reduceOr.isZero
+    return (state.errors | state.incomplete).reduce_or.is_zero
 }

@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         items,
         index: in.owners.length
     }, {
-        while: state => state.index.isNotZero,
+        while: state => state.index.is_not_zero,
         next: state => {
             state.index -= 1
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
             const position: u64 = state.first[owner]
 
-            if (supplied.isNull) {
+            if (supplied.is_null) {
                 state.items[position] = integers.narrow(state.index)
             } else {
                 state.items[position] = supplied[state.index]

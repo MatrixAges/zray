@@ -26,14 +26,14 @@ export default function (in: Input): Output {
         constants: empty_consts
     }, {
         while: cur =>
-            cur.pos < in.constants.length && cur.state.diagnostic.message.isEmpty,
+            cur.pos < in.constants.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const item = in.constants[cur.pos]
             const resolved = resolveNode(cur.state, item.annotation)
 
             cur.state = resolved
 
-            if (resolved.diagnostic.message.isEmpty) {
+            if (resolved.diagnostic.message.is_empty) {
                 if (containsCapability({
                     tables: {
                         base: resolved.context.base,

@@ -8,7 +8,7 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    if (in.spec.commands.isEmpty || in.command_id >= in.spec.commands.length) {
+    if (in.spec.commands.is_empty || in.command_id >= in.spec.commands.length) {
         return []
     }
 
@@ -20,11 +20,11 @@ export default function (in: Input): Output {
         steps: 0,
         parts: empty_parts
     }, {
-        while: s => s.cur.isNotNull && s.steps < in.spec.commands.length,
+        while: s => s.cur.is_not_null && s.steps < in.spec.commands.length,
         next: s => {
             const id = s.cur
 
-            if (id.isNotNull && id < in.spec.commands.length) {
+            if (id.is_not_null && id < in.spec.commands.length) {
                 const cmd = in.spec.commands[id]
 
                 s.parts = s.parts.push(cmd.name).value
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         index: rev.length,
         ordered: empty_parts
     }, {
-        while: s => s.index.isPositive,
+        while: s => s.index.is_positive,
         next: s => {
             const next_idx = s.index - 1
 

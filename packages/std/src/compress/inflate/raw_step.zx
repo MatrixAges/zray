@@ -62,14 +62,14 @@ export default function decompressRawStep(in: Input): Output {
             if (s.bitsleft < 3) {
                 s.err = err_truncated_input
             } else {
-                const bfinal = (s.bitbuf & 1).isNotZero
+                const bfinal = (s.bitbuf & 1).is_not_zero
                 const btype = (s.bitbuf >> 1) & 3
 
                 s.bitbuf = s.bitbuf >> 3
                 s.bitsleft -= 3
                 s.bfinal = bfinal
 
-                if (btype.isZero) {
+                if (btype.is_zero) {
                     const aligned = s.in_pos - (s.bitsleft >> 3)
 
                     s.bitbuf = 0

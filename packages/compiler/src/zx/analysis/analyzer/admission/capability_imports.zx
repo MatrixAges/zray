@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         index: 0,
         diagnostic: empty
     }, {
-        while: cur => cur.diagnostic.message.isEmpty && cur.index < in.imports.length,
+        while: cur => cur.diagnostic.message.is_empty && cur.index < in.imports.length,
         next: cur => {
             const item = in.imports[cur.index]
 
@@ -81,7 +81,7 @@ function checkItem(req: {
         pos: 0,
         diagnostic: req.empty
     }, {
-        while: state => state.diagnostic.message.isEmpty && state.pos < req.item.count,
+        while: state => state.diagnostic.message.is_empty && state.pos < req.item.count,
         next: state => {
             const name = importName({
                 source_text: req.source_text,
@@ -96,7 +96,7 @@ function checkItem(req: {
                 end: req.end
             })
 
-            if (candidate.isNotNull && isCapability({
+            if (candidate.is_not_null && isCapability({
                 tables: req.tables,
                 id: candidate
             })) {

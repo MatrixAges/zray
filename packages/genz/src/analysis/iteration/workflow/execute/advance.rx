@@ -22,7 +22,7 @@
             <If
                 on={
                 $ctx.unwrap_init.phase == Flow.InitPhase.Seed &&
-                    $in.receipt.expression.isNotNull
+                    $in.receipt.expression.is_not_null
                 }
             >
                 <Call
@@ -40,7 +40,7 @@
         <Case value={Flow.Continuation.Guard}>
             <Switch on={$in.continuation.Guard}>
                 <Case value={Flow.GuardContinuation.Start}>
-                    <If on={$in.receipt.spans.isNotNull}>
+                    <If on={$in.receipt.spans.is_not_null}>
                         <Call
                             fn="continuation/unwrap_guard_start"
                             in={[
@@ -62,7 +62,7 @@
                 </Case>
 
                 <Case value={Flow.GuardContinuation.Finish}>
-                    <If on={$in.receipt.expression.isNotNull}>
+                    <If on={$in.receipt.expression.is_not_null}>
                         <Call
                             fn="continuation/unwrap_guard_finish"
                             in={[
@@ -136,7 +136,7 @@
 
             <Switch on={$ctx.unwrap_step.phase}>
                 <Case value={Flow.StepPhase.Condition}>
-                    <If on={$in.receipt.expression.isNotNull}>
+                    <If on={$in.receipt.expression.is_not_null}>
                         <Call
                             module="condition_request"
                             in={{
@@ -150,7 +150,7 @@
                 </Case>
 
                 <Case value={Flow.StepPhase.Step}>
-                    <If on={$in.receipt.expression.isNotNull}>
+                    <If on={$in.receipt.expression.is_not_null}>
                         <Call
                             module="evaluate_step"
                             in={[
@@ -164,7 +164,7 @@
                 </Case>
 
                 <Case value={Flow.StepPhase.Update}>
-                    <If on={$in.receipt.expression.isNotNull}>
+                    <If on={$in.receipt.expression.is_not_null}>
                         <Call
                             fn="continuation/make_step"
                             in={{
@@ -222,7 +222,7 @@
                 </Case>
 
                 <Case value={Flow.EmitContinuation.Result}>
-                    <If on={$in.receipt.spans.isNotNull}>
+                    <If on={$in.receipt.spans.is_not_null}>
                         <Call
                             fn="continuation/unwrap_emit_result"
                             in={[
@@ -244,7 +244,7 @@
                 </Case>
 
                 <Case value={Flow.EmitContinuation.Emit}>
-                    <If on={$in.receipt.spans.isNotNull}>
+                    <If on={$in.receipt.spans.is_not_null}>
                         <Call
                             fn="continuation/unwrap_emit_drain"
                             in={[
@@ -279,7 +279,7 @@
         <Case value={Flow.Continuation.Exit}>
             <Switch on={$in.continuation.Exit}>
                 <Case value={Flow.ExitContinuation.Projection}>
-                    <If on={$in.receipt.expression.isNotNull}>
+                    <If on={$in.receipt.expression.is_not_null}>
                         <Call
                             module="../../result/apply/resume"
                             in={{
@@ -324,7 +324,7 @@
                 </Case>
 
                 <Case value={Flow.ExitContinuation.Outer}>
-                    <If on={$in.receipt.spans.isNotNull}>
+                    <If on={$in.receipt.spans.is_not_null}>
                         <Call
                             fn="continuation/unwrap_exit_outer"
                             in={[

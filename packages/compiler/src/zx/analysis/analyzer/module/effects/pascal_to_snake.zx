@@ -21,8 +21,8 @@ export default function (in: Input): Output {
             const b = raw[st.pos]
 
             const insert_sep = (
-                - b.isUpper
-                - and st.pos.isPositive
+                - b.is_upper
+                - and st.pos.is_positive
                 - and raw[st.pos - 1] != '_'
             )
 
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 st.bytes = st.bytes.push('_').value
             }
 
-            st.bytes = st.bytes.push(b.toLower).value
+            st.bytes = st.bytes.push(b.to_lower).value
             st.pos += 1
         },
         return: st => st.bytes

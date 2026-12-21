@@ -3,7 +3,7 @@
 
     <Args in={Delivery.Input} out={Delivery.Output?} />
 
-    <If on={$in.normalize.isNotNull}>
+    <If on={$in.normalize.is_not_null}>
         <Call module="../normalize/build" in={$in.normalize} />
 
         <Call
@@ -18,7 +18,7 @@
         <Return value={$ctx.finish} />
     </If>
 
-    <If on={$in.entry.isNotNull}>
+    <If on={$in.entry.is_not_null}>
         <Call module="../renew/entry/build" in={$in.entry} />
 
         <Call
@@ -34,7 +34,7 @@
         <Return value={$ctx.finish} />
     </If>
 
-    <If on={$in.value.isNotNull}>
+    <If on={$in.value.is_not_null}>
         <Call module="../value/build" in={$in.value} />
 
         <Call

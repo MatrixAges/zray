@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const [failure, name] = try encoding.sliceBytes(in.text, 0, colon)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         throw error.InvalidUrl
     }
 
@@ -39,12 +39,12 @@ function alpha(b: u8): bool {
 }
 
 function schemeEnd(raw: u8[]): u64 {
-    if (raw.isEmpty || !alpha(raw[0])) {
+    if (raw.is_empty || !alpha(raw[0])) {
         return raw.length
     }
 
     const marker = raw.indexOf(':')
-    const colon = marker.isNull ? raw.length : marker
+    const colon = marker.is_null ? raw.length : marker
     const rest = raw.slice(1, colon)
 
     const bad = rest.some(b => !alpha(b) && !schemeExtra(b))

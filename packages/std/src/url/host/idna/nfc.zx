@@ -25,13 +25,13 @@ export default function (in: Input): Output {
         next: s => {
             const cp = points[s.i]
             const rank = combiningClass(cp)
-            const allowed = s.active && (s.previous.isZero || s.previous < rank)
+            const allowed = s.active && (s.previous.is_zero || s.previous < rank)
             const combined: u32 = allowed ? compose(s.out[s.starter], cp) : 0
 
-            if (combined.isNotZero) {
+            if (combined.is_not_zero) {
                 s.out = s.out.with(s.starter, combined)
             } else {
-                if (rank.isZero) {
+                if (rank.is_zero) {
                     s.starter = s.out.length
                     s.active = true
                 }
@@ -57,7 +57,7 @@ function compose(first: u32, second: u32): u32 {
     const syllable = first >= 44032 && first < 55204
     const trailing = second > 4519 && second < 4547
 
-    const combine = syllable && trailing && ((first - 44032) % 28).isZero
+    const combine = syllable && trailing && ((first - 44032) % 28).is_zero
 
     if (combine) {
         return first + second - 4519

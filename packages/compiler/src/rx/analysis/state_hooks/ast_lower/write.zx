@@ -149,7 +149,7 @@ function emitDispatchWrite(
     })
 
     const base = match {
-        req.draft_target.base_name.isNotEmpty =>
+        req.draft_target.base_name.is_not_empty =>
             emitDraftDispatchUpdate(call.buf, {
                 draft_target: req.draft_target,
                 call_id: call.id,
@@ -170,14 +170,14 @@ function emitDispatchWrite(
         })
     }
 
-    if (req.wc.listener_alias.isEmpty) {
+    if (req.wc.listener_alias.is_empty) {
         return base
     }
 
     const empty_u: u64[] = []
 
     const arg_prep = match {
-        req.wc.listener_takes_payload && req.shared_var.isNotEmpty =>
+        req.wc.listener_takes_payload && req.shared_var.is_not_empty =>
             buildListenerPayloadArgs(base.buf, req.shared_var, req.span),
         _ => { buf: base.buf, args: empty_u }
     }
@@ -291,14 +291,14 @@ function prepareSharedArg(
             const wc = calls[st.pos]
             const arg = wc.arg_node
 
-            if (arg.isNotNull) {
-                if (st.first.isNull) {
+            if (arg.is_not_null) {
+                if (st.first.is_null) {
                     st.first = arg
                 }
 
                 st.count += 1
 
-                if (wc.listener_alias.isNotEmpty && wc.listener_takes_payload) {
+                if (wc.listener_alias.is_not_empty && wc.listener_takes_payload) {
                     st.need_lst = true
                 }
             }
@@ -308,7 +308,7 @@ function prepareSharedArg(
     })
 
     const no_shared = !stats.need_lst && stats.count < 2
-    const no_arg = stats.first.isNull
+    const no_arg = stats.first.is_null
 
     if (no_shared || no_arg) {
         return {

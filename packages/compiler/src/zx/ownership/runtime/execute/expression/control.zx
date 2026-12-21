@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         return {
             ...in.machine,
             work: match {
-                subject.isNotNull => push({
+                subject.is_not_null => push({
                     work,
                     frame: {
                         action: WorkAction.Value,
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
         const first: u64 = target.first
 
         const child = match {
-            target.kind == Kind.Tuple && target.second.isNotZero => row({
+            target.kind == Kind.Tuple && target.second.is_not_zero => row({
                 tables,
                 id: table.children[first]
             }),

@@ -3,13 +3,13 @@
 
     <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <If on={$in.poll.isNotNull}>
+    <If on={$in.poll.is_not_null}>
         <Call
             fn="next_poll"
             in={{
                 poll: $in.poll,
                 result: {
-                    changed: $in.response.message.isNull && $in.poll.changed,
+                    changed: $in.response.message.is_null && $in.poll.changed,
                     error_name: $in.response.message
                 }
             }}
@@ -17,7 +17,7 @@
 
         <If
             on={$ctx.next_poll.scan_error != $in.poll.scan_error &&
-                $ctx.next_poll.scan_error.isNotNull}
+                $ctx.next_poll.scan_error.is_not_null}
         >
             <Call
                 fn="notice"

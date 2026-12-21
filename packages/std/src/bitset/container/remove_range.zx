@@ -36,19 +36,19 @@ function removeRangeArray(items: u16[], start: u16, end: u16): Container? {
     const hi = upperBoundU16(items, end)
 
     if (lo == hi) {
-        return items.isEmpty ? null : Container.Array(items)
+        return items.is_empty ? null : Container.Array(items)
     }
 
     const new_len = items.length - (hi - lo)
 
-    if (new_len.isZero) {
+    if (new_len.is_zero) {
         return null
     }
 
     const base: u16[] = Array.withCapacity(new_len)
 
     const with_head = match {
-        lo.isNotZero => base.appendSliceAssumeCapacity(items.slice(0, lo)),
+        lo.is_not_zero => base.appendSliceAssumeCapacity(items.slice(0, lo)),
         _ => base
     }
 
@@ -64,7 +64,7 @@ function removeRangeArray(items: u16[], start: u16, end: u16): Container? {
 function removeRangeRun(runs: Run[], start: u16, end: u16): Container? {
     const next_runs = runRemoveRange({ runs, start, end })
 
-    if (next_runs.isEmpty) {
+    if (next_runs.is_empty) {
         return null
     }
 

@@ -17,11 +17,11 @@ export type Input = ContainerPair
 export type Output = Container?
 
 export default function containerDiff(in: Input): Output {
-    if (containerCardinality(in.a).isZero || isFullRun(in.b)) {
+    if (containerCardinality(in.a).is_zero || isFullRun(in.b)) {
         return null
     }
 
-    if (containerCardinality(in.b).isZero) {
+    if (containerCardinality(in.b).is_zero) {
         return in.a
     }
 
@@ -83,7 +83,7 @@ function bitmapDiffArray(bmp: BitmapData, arr: u16[]): Container? {
             const mask = one64 << (v64 & 63)
             const old = s.words[w]
 
-            if ((old & mask).isNotZero) {
+            if ((old & mask).is_not_zero) {
                 s.words = s.words.with(w, old & ~mask)
                 s.card -= 1
             }

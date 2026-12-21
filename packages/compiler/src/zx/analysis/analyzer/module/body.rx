@@ -10,9 +10,9 @@
         out={Model.Analysis}
     />
 
-    <If on={$in.analysis.state.diagnostic.message.isEmpty && !$in.analysis.type_only}>
+    <If on={$in.analysis.state.diagnostic.message.is_empty && !$in.analysis.type_only}>
         <If
-            on={$in.module.syntax.generator_return_type.isNotNull &&
+            on={$in.module.syntax.generator_return_type.is_not_null &&
                 !$in.analysis.is_generator_module}
         >
             <Call module="exported_cursor" in={$in} />
@@ -53,11 +53,11 @@
                             generators: $in.analysis.private_generators,
                             imported_generators: $in.analysis.imported_generators,
                             gen_modules: $in.analysis.gen_modules,
-                            block: $in.module.syntax.body.orZero,
+                            block: $in.module.syntax.body.or_zero,
                             span:
                                 $in.module.syntax.blocks
                                 .blocks[
-                                    $in.module.syntax.body.orZero
+                                    $in.module.syntax.body.or_zero
                                 ].span
                         }}
                     />
@@ -85,11 +85,11 @@
                                 generators: $in.analysis.private_generators,
                                 imported_generators: $in.analysis.imported_generators,
                                 gen_modules: $in.analysis.gen_modules,
-                                block: $in.module.syntax.body.orZero,
+                                block: $in.module.syntax.body.or_zero,
                                 span:
                                     $in.module.syntax.blocks
                                     .blocks[
-                                        $in.module.syntax.body.orZero
+                                        $in.module.syntax.body.or_zero
                                     ].span
                             }}
                         />

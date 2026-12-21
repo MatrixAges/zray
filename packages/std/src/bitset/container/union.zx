@@ -18,52 +18,52 @@ export default function containerUnion(in: Input): Output {
         Container.Array(aa) => match in.b {
             Container.Array(ba) => normalizeContainer(arrayUnion({ a: aa, b: ba })),
             Container.Bitmap(bb) => match {
-                aa.isEmpty => normalizeContainer(in.b),
-                bb.card.isZero => normalizeContainer(in.a),
+                aa.is_empty => normalizeContainer(in.b),
+                bb.card.is_zero => normalizeContainer(in.a),
                 _ => Container.Bitmap(bitmapUnionArray(bb, aa))
             },
             Container.Run(br) => match {
                 isFullRun(in.b) =>
-                    Container.Run([{ start: 0, length: max_u16.tryU16.orZero }]),
-                aa.isEmpty => normalizeContainer(in.b),
-                br.isEmpty => normalizeContainer(in.a),
+                    Container.Run([{ start: 0, length: max_u16.try_u16.or_zero }]),
+                aa.is_empty => normalizeContainer(in.b),
+                br.is_empty => normalizeContainer(in.a),
                 _ => runUnionArray(br, aa)
             }
         },
         Container.Bitmap(ab) => match in.b {
             Container.Array(ba) => match {
-                ba.isEmpty => normalizeContainer(in.a),
-                ab.card.isZero => normalizeContainer(in.b),
+                ba.is_empty => normalizeContainer(in.a),
+                ab.card.is_zero => normalizeContainer(in.b),
                 _ => Container.Bitmap(bitmapUnionArray(ab, ba))
             },
             Container.Bitmap(bb) => match {
-                ab.card.isZero => normalizeContainer(in.b),
-                bb.card.isZero => normalizeContainer(in.a),
+                ab.card.is_zero => normalizeContainer(in.b),
+                bb.card.is_zero => normalizeContainer(in.a),
                 _ => Container.Bitmap(bitmapOr({ a: ab.words, b: bb.words }))
             },
             Container.Run(br) => match {
                 isFullRun(in.b) =>
-                    Container.Run([{ start: 0, length: max_u16.tryU16.orZero }]),
-                ab.card.isZero => normalizeContainer(in.b),
-                br.isEmpty => normalizeContainer(in.a),
+                    Container.Run([{ start: 0, length: max_u16.try_u16.or_zero }]),
+                ab.card.is_zero => normalizeContainer(in.b),
+                br.is_empty => normalizeContainer(in.a),
                 _ => Container.Bitmap(bitmapUnionRun(ab, br))
             }
         },
         Container.Run(ar) => match {
             isFullRun(in.a) || isFullRun(in.b) =>
-                Container.Run([{ start: 0, length: max_u16.tryU16.orZero }]),
-            ar.isEmpty => normalizeContainer(in.b),
+                Container.Run([{ start: 0, length: max_u16.try_u16.or_zero }]),
+            ar.is_empty => normalizeContainer(in.b),
             _ => match in.b {
                 Container.Array(ba) => match {
-                    ba.isEmpty => normalizeContainer(in.a),
+                    ba.is_empty => normalizeContainer(in.a),
                     _ => runUnionArray(ar, ba)
                 },
                 Container.Bitmap(bb) => match {
-                    bb.card.isZero => normalizeContainer(in.a),
+                    bb.card.is_zero => normalizeContainer(in.a),
                     _ => Container.Bitmap(bitmapUnionRun(bb, ar))
                 },
                 Container.Run(br) => match {
-                    br.isEmpty => normalizeContainer(in.a),
+                    br.is_empty => normalizeContainer(in.a),
                     _ => runUnion({ a: ar, b: br })
                 }
             }
@@ -82,7 +82,7 @@ function bitmapUnionArray(bmp: BitmapData, arr: u16[]): BitmapData {
             const mask = one64 << (v64 & 63)
             const old = s.words[w]
 
-            if ((old & mask).isZero) {
+            if ((old & mask).is_zero) {
                 s.words = s.words.with(w, old | mask)
                 s.card += 1
             }
@@ -199,7 +199,7 @@ function runUnionArray(runs: Run[], arr: u16[]): Container {
 function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
     const s32: u32 = start
 
-    if (out.isNotEmpty) {
+    if (out.is_not_empty) {
         const last_idx = out.length - 1
         const last = out[last_idx]
         const last_s32: u32 = last.start
@@ -209,7 +209,7 @@ function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
             if (end32 > last_e32) {
                 return out.with(last_idx, {
                     start: last.start,
-                    length: (end32 - last_s32).tryU16.orZero
+                    length: (end32 - last_s32).try_u16.or_zero
                 })
             }
 
@@ -219,6 +219,6 @@ function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
 
     return out.appendAssumeCapacity({
         start,
-        length: (end32 - s32).tryU16.orZero
+        length: (end32 - s32).try_u16.or_zero
     })
 }

@@ -65,12 +65,12 @@ export default function (in: Input): Output {
     const ready = project({
         state: test.state,
         target: test.value,
-        name: layout.step.isNull ? "has_output" : field,
+        name: layout.step.is_null ? "has_output" : field,
         span
     })
 
     const more = match {
-        layout.step.isNull => unary({
+        layout.step.is_null => unary({
             table: ready.state.local.expressions,
             metadata: {...metadata, type_id: scalar_bool},
             operator: UnaryOperator.Not,
@@ -130,7 +130,7 @@ export default function (in: Input): Output {
         {state: final_state, symbol: final_id, span}
     )
 
-    if (layout.step.isNotNull) {
+    if (layout.step.is_not_null) {
         const {state: out_state, value: out_id} = project({
             state: ref_state,
             target: final_ref,

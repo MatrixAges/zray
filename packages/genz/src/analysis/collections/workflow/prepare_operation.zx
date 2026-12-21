@@ -52,7 +52,7 @@ export type Output = Operation
 export default function (in: Input): Output {
     const id: u64 = in.id
     const bounds = in.proven_bounds
-    const proven = bounds.isNotNull && id < bounds.length && bounds[id]
+    const proven = bounds.is_not_null && id < bounds.length && bounds[id]
 
     const base: u64 = in.rows.lhs[id]
     const kind = decodeCollectionKind(in.rows.extra[base])
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
         kind == CollectionKind.Concat
 
     const capacity: Capacity? = match {
-        fields.isNotNull && needs_capacity => {
+        fields.is_not_null && needs_capacity => {
             types: elements.types,
             type_id: fields.type_id,
             value: fields.seed,

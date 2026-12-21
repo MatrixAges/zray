@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }
 
     const node: u32? = null
-    const single = in.single.orFalse
+    const single = in.single.or_false
 
     const result = loop({
         row: in.row,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                         _ => null
                     }
                     const node: u32? = match {
-                        type_id.isNotNull => knownNode({
+                        type_id.is_not_null => knownNode({
                             known: request.known,
                             type_id
                         }),
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                         _ => null
                     }
 
-                    const same = node.isNotNull && representative({
+                    const same = node.is_not_null && representative({
                         parents: request.parents,
                         value: node
                     }) == representative({

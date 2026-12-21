@@ -16,12 +16,12 @@ export default function (in: Input): Output {
     const ctx = eval.loop_context
 
     const mode = match {
-        override.isNotNull => override.mode,
-        eval.value_mode.isNotNull => Mode.Value,
+        override.is_not_null => override.mode,
+        eval.value_mode.is_not_null => Mode.Value,
         _ => Mode.Reference
     }
 
-    const consumer = override.isNotNull ? override.consumer : null
+    const consumer = override.is_not_null ? override.consumer : null
 
     const scratch = loop({
         idx: 0,

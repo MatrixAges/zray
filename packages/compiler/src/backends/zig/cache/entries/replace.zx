@@ -9,7 +9,7 @@ export default function (in: Input): Output {
     const append: u64? = persistent && needs_write ? count : null
     const none: u64? = null
 
-    if (previous.isNull) {
+    if (previous.is_null) {
         return {
             append,
             retire: none
@@ -18,14 +18,14 @@ export default function (in: Input): Output {
 
     const row = previous.pending
 
-    if (row.isNull || row >= count) {
+    if (row.is_null || row >= count) {
         return {
             append,
             retire: none
         }
     }
 
-    const pending = (memory.readTextColumn(queue, row, false).orEmpty)
+    const pending = (memory.readTextColumn(queue, row, false).or_empty)
     const same = strings.sameStorage(previous.source, pending)
 
     return {

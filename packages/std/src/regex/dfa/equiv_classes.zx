@@ -21,7 +21,7 @@ export default function equivClasses(in: Input): Output {
     const after_fwd = refineFromNfa(in.fwd_nfa, init_bc, 1)
 
     const final_state = match {
-        in.rev_nfa.isNotNull =>
+        in.rev_nfa.is_not_null =>
             refineFromNfa(in.rev_nfa, after_fwd.byte_class, after_fwd.num_classes),
         _ => after_fwd
     }
@@ -34,7 +34,7 @@ export default function equivClasses(in: Input): Output {
         next: s => {
             const cls = final_state.byte_class[s.b]
 
-            s.rep[cls] = s.b.tryU8.orZero
+            s.rep[cls] = s.b.try_u8.or_zero
             s.b += 1
         },
         return: s => s.rep
@@ -62,7 +62,7 @@ function refineFromNfa(
             const kind = nfa.op_kind[s.idx]
 
             if (kind == nfa_byte) {
-                const target = (nfa.op_a[s.idx] & 255).tryU8.orZero
+                const target = (nfa.op_a[s.idx] & 255).try_u8.or_zero
                 const next = refineByByte(s.byte_class, s.num_classes, target)
 
                 s.byte_class = next.byte_class
@@ -112,7 +112,7 @@ function refineByByte(
     })
 
     if (has_other) {
-        const next_id = num_classes.tryU8.orZero
+        const next_id = num_classes.try_u8.or_zero
 
         return {
             byte_class: byte_class.with(target, next_id),
@@ -140,7 +140,7 @@ function refineByClass(
         while: s => s.b < 256,
         next: s => {
             const c = byte_class[s.b]
-            const byte = s.b.tryU8.orZero
+            const byte = s.b.try_u8.or_zero
 
             if (contains({ cc, byte })) {
                 s.has_in[c] = true
@@ -164,10 +164,10 @@ function refineByClass(
             const split = marks.has_in[s.c] && marks.has_out[s.c]
 
             if (split && s.cur < 256) {
-                s.new_id[s.c] = s.cur.tryU8.orZero
+                s.new_id[s.c] = s.cur.try_u8.or_zero
                 s.cur += 1
             } else {
-                s.new_id[s.c] = s.c.tryU8.orZero
+                s.new_id[s.c] = s.c.try_u8.or_zero
             }
 
             s.c += 1
@@ -184,7 +184,7 @@ function refineByClass(
     }, {
         while: s => s.b < 256,
         next: s => {
-            const byte = s.b.tryU8.orZero
+            const byte = s.b.try_u8.or_zero
 
             if (contains({ cc, byte })) {
                 s.bc[s.b] = remap.new_id[s.bc[s.b]]

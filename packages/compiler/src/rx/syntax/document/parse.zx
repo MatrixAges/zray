@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 depth: frame.context,
                 previous_sibling: frame.node,
                 local: frame.local,
-                child_head: frame.values.last.orZero
+                child_head: frame.values.last.or_zero
             })
 
             const { state, local, next } = step_out
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (res.value.isZero) {
+    if (res.value.is_zero) {
         return res.state
     }
 
@@ -113,7 +113,7 @@ function stepElement(req: {
     local: ElementLocal,
     next: StepNext
 } {
-    if (req.local.opened && req.child_head.isZero) {
+    if (req.local.opened && req.child_head.is_zero) {
         return {
             state: req.state,
             local: req.local,

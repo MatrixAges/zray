@@ -5,7 +5,7 @@
 
     <State from="state" as="watch_state" />
 
-    <If on={$in.response.compilation.isNotNull}>
+    <If on={$in.response.compilation.is_not_null}>
         <Call module="report_turn" in={$in} />
 
         <Return value={$ctx.report_turn} />
@@ -13,7 +13,7 @@
 
     <Call
         fn="record_diagnostic"
-        in={$in.response.message.orEmpty}
+        in={$in.response.message.or_empty}
     />
 
     <Return

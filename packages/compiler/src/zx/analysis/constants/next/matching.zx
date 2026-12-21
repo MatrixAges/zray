@@ -21,11 +21,11 @@ export default function (in: Input): Output {
 
     const subject =
         match {
-            subject_id.isNotNull => in.cursor.values[subject_id],
+            subject_id.is_not_null => in.cursor.values[subject_id],
             _ => null
         }
 
-    if (subject_id.isNotNull && subject.isNull) {
+    if (subject_id.is_not_null && subject.is_null) {
         return {
             frame: in.frame,
             child: subject_id,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         const condition_id = expressions.extra[arm]
         const condition = in.cursor.values[condition_id]
 
-        if (condition.isNull) {
+        if (condition.is_null) {
             return {
                 frame: in.frame,
                 child: condition_id,
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         }
 
         const matches = match {
-            subject.isNotNull => compare({
+            subject.is_not_null => compare({
                 left: subject,
                 right: condition,
                 operator: BinaryOperator.Equal,
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
 
     return {
         frame: in.frame,
-        child: value.isNull ? selected : null,
+        child: value.is_null ? selected : null,
         value,
         list: null,
         message: ""

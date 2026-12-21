@@ -66,7 +66,7 @@ export default function decodeHuffmanTree(in: Input): Output {
         next: s => {
             const byte = in.data[body_start + (s.i >> 1)]
 
-            if ((s.i & 1).isZero) {
+            if ((s.i & 1).is_zero) {
                 s.arr[s.i] = byte >> 4
             } else {
                 s.arr[s.i] = byte & 0x0f
@@ -136,7 +136,7 @@ function decodeFseWeights(
                     strict: false
                 })
 
-                s.weights[s.i] = e_sym.tryU8.orZero
+                s.weights[s.i] = e_sym.try_u8.or_zero
                 s.i += 1
                 s.bit_pos = er.bit_pos
 
@@ -146,7 +146,7 @@ function decodeFseWeights(
                     if (last_sym > 15) {
                         s.err = true
                     } else {
-                        s.weights[s.i] = last_sym.tryU8.orZero
+                        s.weights[s.i] = last_sym.try_u8.or_zero
                         s.i += 1
                         s.done = true
                     }
@@ -168,7 +168,7 @@ function decodeFseWeights(
                             strict: false
                         })
 
-                        s.weights[s.i] = o_sym.tryU8.orZero
+                        s.weights[s.i] = o_sym.try_u8.or_zero
                         s.i += 1
                         s.bit_pos = odd_bits_res.bit_pos
 
@@ -178,7 +178,7 @@ function decodeFseWeights(
                             if (s.i == 255 || last_sym2 > 15) {
                                 s.err = true
                             } else {
-                                s.weights[s.i] = last_sym2.tryU8.orZero
+                                s.weights[s.i] = last_sym2.try_u8.or_zero
                                 s.i += 1
                                 s.done = true
                             }
@@ -214,7 +214,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         next: s => {
             const w: u64 = weights_in[s.idx]
 
-            if (w.isNotZero) {
+            if (w.is_not_zero) {
                 s.total += one64 << ((w - 1) & 63)
             }
 
@@ -223,11 +223,11 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         return: s => s.total
     })
 
-    if (sum.isZero) {
+    if (sum.is_zero) {
         throw error.MalformedHuffmanTree
     }
 
-    const max_bits = (63 - sum.leadingZeros) + 1
+    const max_bits = (63 - sum.leading_zeros) + 1
 
     if (max_bits > 11) {
         throw error.MalformedHuffmanTree
@@ -236,11 +236,11 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
     const table_size = one64 << (max_bits & 63)
     const leftover = table_size - sum
 
-    if (leftover.isZero || (leftover & (leftover - 1)).isNotZero) {
+    if (leftover.is_zero || (leftover & (leftover - 1)).is_not_zero) {
         throw error.HuffmanTreeIncomplete
     }
 
-    const last_weight = leftover.trailingZeros + 1
+    const last_weight = leftover.trailing_zeros + 1
 
     const weights = loop({ arr: weights_in, done: false }, {
         while: s => !s.done,
@@ -261,7 +261,7 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         next: s => {
             const w: u64 = weights[s.idx]
 
-            if (w.isNotZero) {
+            if (w.is_not_zero) {
                 const nb = max_bits + 1 - w
 
                 s.arr[nb] += 1
@@ -302,12 +302,12 @@ function buildCanonicalTable(weights_in: u8[], symbol_count: u64): HuffTable {
         next: s => {
             const w: u64 = weights[s.sym]
 
-            if (w.isNotZero) {
+            if (w.is_not_zero) {
                 const nb = max_bits + 1 - w
                 const span = one64 << ((max_bits - nb) & 63)
                 const start_idx = s.starts[nb]
-                const sym_u8 = s.sym.tryU8.orZero
-                const nb_u8 = nb.tryU8.orZero
+                const sym_u8 = s.sym.try_u8.or_zero
+                const nb_u8 = nb.try_u8.or_zero
 
                 const wrote = loop({
                     k: 0,

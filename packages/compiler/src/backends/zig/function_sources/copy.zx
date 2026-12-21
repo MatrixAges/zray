@@ -20,16 +20,16 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < count,
         next: state => {
             const { row, size } = state
-            const index = source_rows.isNull ? row : source_rows[row]
+            const index = source_rows.is_null ? row : source_rows[row]
             const chunk = memory.readTextColumn(items, index, true)
 
-            if (chunk.isNull) {
+            if (chunk.is_null) {
                 state.valid = false
             } else {
                 memory.requireAllocation(chunk.length <= limit - size)
 
                 const end = size + chunk.length
-                const position = positions.isNull ? row : positions[row]
+                const position = positions.is_null ? row : positions[row]
 
                 state.sources = state.sources.push({
                     position,

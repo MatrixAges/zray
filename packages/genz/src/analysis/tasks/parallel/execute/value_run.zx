@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const mode = in.value_mode
 
     const previous: ValueOutput? = match {
-        in.resume.isNotNull && in.resume.state.pending.isNotNull =>
+        in.resume.is_not_null && in.resume.state.pending.is_not_null =>
             match in.resume.state.pending {
                 PendingState.Value(value) => value,
                 _ => null
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     }
 
     const resumed: ValueResume? = match {
-        in.resume.isNotNull && previous.isNotNull => {
+        in.resume.is_not_null && previous.is_not_null => {
             state: previous,
             receipt: in.resume.receipt
         },
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     })
 
     const term: LoweringTermRequest? = match {
-        result.term.isNotNull => {
+        result.term.is_not_null => {
             operation: result.term,
             id: in.id
         },
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
     }
 
     const pending: PendingState? = match {
-        result.work.isNotNull => PendingState.Value(result),
+        result.work.is_not_null => PendingState.Value(result),
         _ => null
     }
 

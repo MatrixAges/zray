@@ -53,14 +53,14 @@ function addRangeArray(items: u16[], start: u16, end: u16): Container {
         const base: u16[] = Array.withCapacity(new_card)
 
         const with_head = match {
-            lo.isNotZero => base.appendSliceAssumeCapacity(items.slice(0, lo)),
+            lo.is_not_zero => base.appendSliceAssumeCapacity(items.slice(0, lo)),
             _ => base
         }
 
         const with_mid = loop({ v: s32, out: with_head }, {
             while: s => s.v <= e32,
             next: s => {
-                s.out = s.out.appendAssumeCapacity(s.v.tryU16.orZero)
+                s.out = s.out.appendAssumeCapacity(s.v.try_u16.or_zero)
                 s.v += 1
             },
             return: s => s.out

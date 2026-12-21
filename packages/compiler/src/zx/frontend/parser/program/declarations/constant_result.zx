@@ -14,16 +14,16 @@ export default function (in: Input): Output {
     const value = parsed.constant
 
     const constants = match {
-        value.isNotNull => stage.constants.push(value).value,
+        value.is_not_null => stage.constants.push(value).value,
         _ => stage.constants
     }
 
     return {
         ...stage,
         constants,
-        finished: value.isNull,
+        finished: value.is_null,
         pending_constant: false,
-        declarations.control.phase: value.isNotNull ? Phase.Start : Phase.Done,
+        declarations.control.phase: value.is_not_null ? Phase.Start : Phase.Done,
         declarations.control.index: parsed.index,
         declarations.control.diagnostic: parsed.diagnostic
     }

@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const import_diag = in.imports.control.diagnostic
 
     const prior_diag =
-        lexical_diag.message.isNotEmpty ? lexical_diag : import_diag
+        lexical_diag.message.is_not_empty ? lexical_diag : import_diag
 
     const empty_types = typeInitial({
         start: 0,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     const empty_refs: RefDecl[] = []
     const empty_listeners: ListenerDecl[] = []
 
-    if (prior_diag.message.isNotEmpty) {
+    if (prior_diag.message.is_not_empty) {
         return {
             types: empty_types,
             imports: in.imports.imports,
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: prior_diag
     }, {
-        while: cur => !cur.done && cur.diagnostic.message.isEmpty,
+        while: cur => !cur.done && cur.diagnostic.message.is_empty,
         next: cur => {
             cur = step(cur)
         }
@@ -129,15 +129,15 @@ export default function (in: Input): Output {
     const eof_tok =
         tokens[result.index < tokens.length ? result.index : tokens.length - 1]
 
-    const empty_slices_acts = result.slices.isEmpty && result.actions.isEmpty
-    const empty_ctx_roots = result.contexts.isEmpty && result.roots.isEmpty
-    const empty_ctx_roots_refs = empty_ctx_roots && result.refs.isEmpty
+    const empty_slices_acts = result.slices.is_empty && result.actions.is_empty
+    const empty_ctx_roots = result.contexts.is_empty && result.roots.is_empty
+    const empty_ctx_roots_refs = empty_ctx_roots && result.refs.is_empty
 
     const empty_mod =
-        empty_slices_acts && empty_ctx_roots_refs && result.listeners.isEmpty
+        empty_slices_acts && empty_ctx_roots_refs && result.listeners.is_empty
 
     const final_diag: Diagnostic = match {
-        result.diagnostic.message.isNotEmpty => result.diagnostic,
+        result.diagnostic.message.is_not_empty => result.diagnostic,
         empty_mod => {
             code: "contract",
             start: eof_tok.span.start,

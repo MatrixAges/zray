@@ -20,14 +20,14 @@ export default function (in: Input): Output {
 
     const layout = tree.layout
 
-    if (layout.isNotNull) {
+    if (layout.is_not_null) {
         const row = attributeRow({
             layout,
             node: node.rows,
             key
         })
 
-        if (row.isNull) {
+        if (row.is_null) {
             return null
         }
 
@@ -38,9 +38,9 @@ export default function (in: Input): Output {
                         row,
                         layout.attribute_value,
                         false
-                    ).orEmpty
+                    ).or_empty
                 ),
-            expression: row[layout.attribute_kind].isNotZero
+            expression: row[layout.attribute_kind].is_not_zero
         }
     }
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         row: parent.attribute_start,
         found
     }, {
-        while: state => state.found.isNull && state.row < end,
+        while: state => state.found.is_null && state.row < end,
         next: state => {
             const row = tree.attributes[state.row]
             const name = encoding.sliceBytes(tree.source, row.name.start, row.name.end)

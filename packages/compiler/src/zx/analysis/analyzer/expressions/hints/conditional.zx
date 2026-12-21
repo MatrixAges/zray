@@ -17,7 +17,7 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
-    if (in.expected.isNotNull) {
+    if (in.expected.is_not_null) {
         return in.expected
     }
 
@@ -33,14 +33,14 @@ export default function (in: Input): Output {
         node: node.third
     })
 
-    if (yes.isNotNull) {
+    if (yes.is_not_null) {
         if (yes == scalar_string) {
             const inner = payload({
                 types: in.context.state.types,
                 expected: no
             })
 
-            if (inner.isNotNull) {
+            if (inner.is_not_null) {
                 const target = row({
                     tables: {
                         base: in.context.state.types.context.base,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        no.isNotNull => no,
+        no.is_not_null => no,
         _ => literal({
             source: in.context.source,
             left: node.second,

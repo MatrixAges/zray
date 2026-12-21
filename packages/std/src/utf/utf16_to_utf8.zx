@@ -21,10 +21,10 @@ export default function utf16LeToUtf8(in: Input): Output {
             if (in.length - start >= 8) {
                 const v = simd.loadVec8U16(in, start)
 
-                if (v.reduceMax < 128) {
+                if (v.reduce_max < 128) {
                     s.out = s.out.appendSliceAssumeCapacity(simd.truncateU16ToU8Vec8(v))
                     s.pos += 8
-                } else if (v.reduceMin >= 2048 && (v -% base).reduceMin >= 2048) {
+                } else if (v.reduce_min >= 2048 && (v -% base).reduce_min >= 2048) {
                     const lead: Vec<u16, 8> = Vec.splat(224)
                     const tag: Vec<u16, 8> = Vec.splat(128)
                     const mask: Vec<u16, 8> = Vec.splat(63)

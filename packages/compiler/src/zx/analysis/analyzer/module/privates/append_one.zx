@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     const idx = loop_state.order[loop_state.pos]
     const sig = loop_state.signatures[idx]
 
-    const no_diag = state.diagnostic.message.isEmpty
+    const no_diag = state.diagnostic.message.is_empty
 
     const check_pure = (
         - no_diag
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         span_end: []
     }
 
-    const c_error_check = sig.c_extern && state.diagnostic.message.isEmpty
+    const c_error_check = sig.c_extern && state.diagnostic.message.is_empty
     const c_empty_errs: string[]? = []
 
     const c_has_unhandled = match {
@@ -94,10 +94,10 @@ export default function (in: Input): Output {
     }
 
     const c_err_bad =
-        c_error_check && (c_has_unhandled.isNull || c_has_unhandled.isNotEmpty)
+        c_error_check && (c_has_unhandled.is_null || c_has_unhandled.is_not_empty)
 
     const fail_diag = match {
-        state.diagnostic.message.isNotEmpty => state.diagnostic,
+        state.diagnostic.message.is_not_empty => state.diagnostic,
         impure_private => {
             code: "contract",
             message: "private pure functions cannot perform capability effects",
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
         _ => state.diagnostic
     }
 
-    if (fail_diag.message.isNotEmpty) {
+    if (fail_diag.message.is_not_empty) {
         return {
             state: {
                 ...loop_state,

@@ -32,10 +32,10 @@ export default function (in: Input): Output {
     const { owner, roots } = in.components
     const { names, exported, dep_targets, dep_starts, dep_counts } = in.types
 
-    const isolated = in.root_used.isNotNull
-    const root_used: bool[] = in.root_used.orEmpty
-    const has_live = in.live_used.isNotNull
-    const live_used: bool[] = in.live_used.orEmpty
+    const isolated = in.root_used.is_not_null
+    const root_used: bool[] = in.root_used.or_empty
+    const has_live = in.live_used.is_not_null
+    const live_used: bool[] = in.live_used.or_empty
     const total_buckets = isolated ? bucket_count + 1 : bucket_count
     const dead_bucket = total_buckets
 
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
             state.indices = state.indices.push(state.ids.length).value
 
-            if (count.isNotZero) {
+            if (count.is_not_zero) {
                 state.ids = state.ids.push(state.id).value
                 state.starts = state.starts.push(state.next).value
                 state.next += count
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
         id => id < total_buckets ? indices[id] : dead_dense
     ).value
 
-    const live_count = layout.ends.isEmpty ? zero : layout.ends[layout.ends.length - 1]
+    const live_count = layout.ends.is_empty ? zero : layout.ends[layout.ends.length - 1]
     const empty_members: u64[] = []
 
     const initial_members = loop({

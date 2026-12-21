@@ -34,7 +34,7 @@ export default function readNumber(in: Input): Output {
         throw error.InvalidJson
     }
 
-    if (digit.isZero && second < limit) {
+    if (digit.is_zero && second < limit) {
         if (raw[second] -% 48 <= 9) {
             throw error.InvalidJson
         }
@@ -47,7 +47,7 @@ export default function readNumber(in: Input): Output {
         digit
     })
 
-    const dot = digits.fraction.isNotZero
+    const dot = digits.fraction.is_not_zero
     const length = digits.pos -% first -% (dot ? 1 : 0)
     const n = digits.value
     const valid_end = digits.pos == limit || isSpaceAt(raw, digits.pos)
@@ -56,7 +56,7 @@ export default function readNumber(in: Input): Output {
         return fallback(raw, start, limit)
     }
 
-    const floating = dot || (negative && n.isZero)
+    const floating = dot || (negative && n.is_zero)
 
     if (floating) {
         if (dot && digits.pos < digits.fraction) {
@@ -73,14 +73,14 @@ export default function readNumber(in: Input): Output {
             const sign: u64 = negative ? 9223372036854775808 : 0
             const converted = floatCodec.eiselLemire(n, 342 - places, sign)
 
-            if (!converted.isNull) {
+            if (!converted.is_null) {
                 return { tag: 'd', bits: converted.bits }
             }
 
             return fallback(raw, start, limit)
         }
 
-        const scaled = n.toF64 / floatCodec.decimalPower(places)
+        const scaled = n.to_f64 / floatCodec.decimalPower(places)
         const value = negative ? -scaled : scaled
 
         return { tag: 'd', bits: value.bits }
@@ -109,5 +109,5 @@ function isSpaceAt(raw: u8[], pos: u64): bool {
     const byte = raw[pos]
     const spaces: u64 = 4294977024
 
-    return byte <= 32 && ((spaces >> byte) & 1).isNotZero
+    return byte <= 32 && ((spaces >> byte) & 1).is_not_zero
 }

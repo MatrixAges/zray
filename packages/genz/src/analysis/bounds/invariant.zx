@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         steps: 0,
         valid: true
     }, {
-        while: s => s.valid && s.stack.isNotEmpty,
+        while: s => s.valid && s.stack.is_not_empty,
         next: s => {
             const step = s.stack[s.stack.length - 1]
             const resolved = source({
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                                         expressions.extra[first + 1 + a.i]
                                     )
 
-                                if (sym.isNotNull) {
+                                if (sym.is_not_null) {
                                     a.list = a.list.push({
                                         symbol: sym,
                                         value: expressions.extra[first + 1 + count +
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
                             field
                         })
 
-                        if (selected.isNotNull) {
+                        if (selected.is_not_null) {
                             s.stack = s.stack.push({
                                 id: selected,
                                 projected: true
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
 
                         s.valid = same && match {
                             step.projected => key.field_depth == 1 && key.field0 == field,
-                            _ => key.field_depth.isZero
+                            _ => key.field_depth.is_zero
                         }
                     }
                 }

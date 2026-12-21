@@ -24,10 +24,10 @@ export default function (in: Input): Output {
     return view({
         kind,
         argument: columns.arguments[index],
-        restricted: columns.allowed[index].isNotNull,
+        restricted: columns.allowed[index].is_not_null,
         inferred_count: object ? values.length : 0,
         inferred: match {
-            fields.isNotNull => ({
+            fields.is_not_null => ({
                 names: fields.names.slice(0, values.length).map(name => name).value,
                 values: values.map(item => item).value,
                 capacity: fields.names.length,

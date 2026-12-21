@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         name: name.text
     })
 
-    if (callee.isNull) {
+    if (callee.is_null) {
         return {
             ...work,
             state.diagnostic: {
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
         frames.yield_alls: work.frames.yield_alls.push(ya).value
     }
 
-    if (arg_nodes.isEmpty) {
+    if (arg_nodes.is_empty) {
         return yieldAllEnterBody(next_work)
     }
 
@@ -191,11 +191,11 @@ function isActiveGenerator(
 }
 
 function sameOptionalIdx(a: u32?, b: u32?): bool {
-    if (a.isNull && b.isNull) {
+    if (a.is_null && b.is_null) {
         return true
     }
 
-    if (a.isNotNull && b.isNotNull) {
+    if (a.is_not_null && b.is_not_null) {
         return a == b
     }
 

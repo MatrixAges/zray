@@ -9,8 +9,8 @@ export type Output = u64
 
 export default function rank(in: Input): Output {
     const entries = in.bitmap.entries
-    const key: u16 = (in.value >> 16).tryU16.orZero
-    const lo: u16 = (in.value & max_u16).tryU16.orZero
+    const key: u16 = (in.value >> 16).try_u16.or_zero
+    const lo: u16 = (in.value & max_u16).try_u16.or_zero
     const zero64: u64 = 0
 
     return loop({ i: 0, total: zero64, done: false }, {

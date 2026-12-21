@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const { core, meta } = state.buf
 
     const next_allowed = match {
-        outcome.allowed.isNotNull =>
+        outcome.allowed.is_not_null =>
             meta.allowed.with(outcome.root, outcome.allowed),
         _ => meta.allowed
     }
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (outcome.message.isNotNull) {
+    if (outcome.message.is_not_null) {
         const origin = resolveSite([
             updated.meta.sites,
             site

@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message.isEmpty,
+            current.index < current.count && current.state.diagnostic.message.is_empty,
         next: current => {
             const source = current.state.types.context.source
             const entry = declaration({
@@ -48,8 +48,8 @@ export default function (in: Input): Output {
             }
 
             const output =
-                source.native.isNull && !entry.value.enumeration && name.text == "Output"
-            const skip_output = output && (cursorArgs(args).isNotZero || isSeq(args))
+                source.native.is_null && !entry.value.enumeration && name.text == "Output"
+            const skip_output = output && (cursorArgs(args).is_not_zero || isSeq(args))
             const skip = entry.hook || skip_output
 
             if (!skip) {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                 current.state.types.cache = resolved.cache
                 current.state.diagnostic = resolved.diagnostic
 
-                if (resolved.diagnostic.message.isEmpty) {
+                if (resolved.diagnostic.message.is_empty) {
                     current.names = current.names.push(name.text).value
                     current.types = current.types.push(resolved.result).value
                 }

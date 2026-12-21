@@ -58,22 +58,22 @@ export default function (in: Input): Output {
         names: in.state.local.symbols.names,
         scope_floor: 0,
         name: owner_name
-    }).isNotNull) {
+    }).is_not_null) {
         return ""
     }
 
-    if (in.source.constant_values.isNotNull && constant({
+    if (in.source.constant_values.is_not_null && constant({
         active: in.state.local.active,
         names: in.state.local.symbols.names,
         constants: in.source.constant_values,
         name: owner_name
-    }).isNotNull) {
+    }).is_not_null) {
         return ""
     }
 
     const has_injected =
-        in.state.local.expression_bindings.isNotEmpty ||
-        in.state.local.expression_units.isNotEmpty
+        in.state.local.expression_bindings.is_not_empty ||
+        in.state.local.expression_units.is_not_empty
 
     if (has_injected) {
         const root_binding = injected({
@@ -89,10 +89,10 @@ export default function (in: Input): Output {
         })
 
         const shadowed =
-            root_binding.unit || root_binding.symbol.isNotNull
+            root_binding.unit || root_binding.symbol.is_not_null
 
         const member_shadowed =
-            member_binding.unit || member_binding.symbol.isNotNull
+            member_binding.unit || member_binding.symbol.is_not_null
 
         if (shadowed || member_shadowed) {
             return ""

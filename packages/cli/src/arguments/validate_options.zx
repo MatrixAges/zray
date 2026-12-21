@@ -55,35 +55,35 @@ function validateBuild(req: {
         getString({
             success: ok,
             name: "mode"
-        }).orEmpty ==
+        }).or_empty ==
         mode_lib
 
     const node =
         getString({
             success: ok,
             name: "host"
-        }).orEmpty ==
+        }).or_empty ==
         host_node
 
     const has_node_lib = getString({
         success: ok,
         name: "node-lib"
-    }).isNotNull
+    }).is_not_null
 
     const has_target = getString({
         success: ok,
         name: "target"
-    }).isNotNull
+    }).is_not_null
 
     const has_asm = getString({
         success: ok,
         name: "asm"
-    }).isNotNull
+    }).is_not_null
 
     const has_cpu = getString({
         success: ok,
         name: "cpu"
-    }).isNotNull
+    }).is_not_null
 
     const has_opt = explicit_opt || has_cpu
 
@@ -104,7 +104,7 @@ function validateBuild(req: {
     const has_backend = getString({
         success: ok,
         name: "backend"
-    }).isNotNull
+    }).is_not_null
 
     const lib_backend = has_asm || has_target || has_backend
     const lib_flag = has_opt || explicit_result

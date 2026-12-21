@@ -11,10 +11,10 @@ export type Input = {
 export default function (in: Input): Output {
     const { source, receipt, tx_plan } = in
 
-    const tx_op: u8 = tx_plan.isNotNull ? tx_plan.tx_op : 0
+    const tx_op: u8 = tx_plan.is_not_null ? tx_plan.tx_op : 0
 
     const store_mode = match {
-        tx_plan.isNotNull => tx_plan.mode,
+        tx_plan.is_not_null => tx_plan.mode,
         _ => source.transaction.source.raw_mode
     }
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
 
     const uses_context = receipt.uses_context || is_tx_ctx || tx_op == 5
 
-    const dispatch_has_payload = tx_plan.isNotNull && tx_plan.dispatch_has_payload
+    const dispatch_has_payload = tx_plan.is_not_null && tx_plan.dispatch_has_payload
 
     const used_input = match {
         tx_op == 3 => dispatch_has_payload,

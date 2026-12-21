@@ -23,7 +23,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const root = in.context.program.body.root
 
-    if (root.isNull) {
+    if (root.is_null) {
         return {
             state: in.state,
             valid: true
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     }, {
         step: frame => {
             const last_ok = frame.values.last
-            const failed = last_ok.isNotNull && !last_ok
+            const failed = last_ok.is_not_null && !last_ok
 
             const out: StepOutput = match {
                 failed => {

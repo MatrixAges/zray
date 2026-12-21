@@ -16,7 +16,7 @@ export type Output = DecodeLiteralsOutput
 export default function decodeLiterals(in: Input): Output {
     const hdr = parseLiteralsHeader(in.data, in.offset, in.end)
 
-    if (hdr.lit_type.isZero) {
+    if (hdr.lit_type.is_zero) {
         if (in.end - hdr.body_offset < hdr.regen_size) {
             throw error.MalformedLiteralsSection
         }
@@ -71,7 +71,7 @@ export default function decodeLiterals(in: Input): Output {
     const table = tree_res.table
 
     const literals = match {
-        hdr.size_format.isZero => decodeOneStream(
+        hdr.size_format.is_zero => decodeOneStream(
             streams_data,
             hdr.regen_size,
             table
@@ -97,7 +97,7 @@ function parseLiteralsHeader(data: u8[], off: u64, end: u64): LitHeader {
     const size_format = (b0 >> 2) & 3
 
     if (lit_type <= 1) {
-        if (size_format.isZero || size_format == 2) {
+        if (size_format.is_zero || size_format == 2) {
             return {
                 lit_type,
                 size_format,
@@ -216,7 +216,7 @@ function decodeOneStream(stream: u8[], count: u64, table: HuffTable): u8[] {
             const sym = table.symbols[peek.value]
             const nb: u64 = table.num_bits[peek.value]
 
-            if (nb.isZero || s.bit_pos + nb > rev.total_bits) {
+            if (nb.is_zero || s.bit_pos + nb > rev.total_bits) {
                 s.err = true
             } else {
                 s.bit_pos += nb

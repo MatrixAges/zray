@@ -47,14 +47,14 @@ export default function (in: Input): Output {
         out: "",
         steps: 0
     }, {
-        while: st => st.stack.isNotEmpty && st.steps < max_steps,
+        while: st => st.stack.is_not_empty && st.steps < max_steps,
         next: st => {
             const popped = st.stack.pop()
             st.stack = popped[0]
             st.steps += 1
             const part = popped[1]
 
-            if (part.isNotNull) {
+            if (part.is_not_null) {
                 if (!part.is_type) {
                     st.out = `${st.out}${part.text}`
                 } else {
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                         const target = row({ tables: st.tables, id: part.type_id })
                         const expanded = expandParts(st.tables, target, part.depth)
 
-                        if (expanded.isNotNull) {
+                        if (expanded.is_not_null) {
                             st.stack = loop({ i: 0, stack: st.stack }, {
                                 while: p => p.i < expanded.length,
                                 next: p => {
@@ -145,7 +145,7 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
         _ => ""
     }
 
-    if (suffix.isNotEmpty) {
+    if (suffix.is_not_empty) {
         const prefix = match target.kind {
             Kind.Set => "Set<",
             Kind.Atomic => "Atomic<",
@@ -158,16 +158,16 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
 
         const item = typePart(target.first, next_depth)
 
-        return match prefix.isNotEmpty {
+        return match prefix.is_not_empty {
             true => [textPart(suffix), item, textPart(prefix)],
             _ => [textPart(suffix), item]
         }
     }
 
-    const is_obj = target.kind == Kind.Object && target.label.isEmpty
+    const is_obj = target.kind == Kind.Object && target.label.is_empty
     const is_struct = is_obj || target.kind == Kind.Tuple
 
-    if (!is_struct || target.second.isZero) {
+    if (!is_struct || target.second.is_zero) {
         return null
     }
 
@@ -199,7 +199,7 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
     const init_parts: Part[] = [textPart(closing)]
 
     const built = loop({ parts: init_parts, remaining: shown }, {
-        while: p => p.remaining.isPositive,
+        while: p => p.remaining.is_positive,
         next: p => {
             const idx = p.remaining - 1
             const pos = first + idx
@@ -211,7 +211,7 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
                 p.parts = p.parts.push(textPart(`${table.field_names[pos]}: `)).value
             }
 
-            if (idx.isPositive) {
+            if (idx.is_positive) {
                 p.parts = p.parts.push(textPart(", ")).value
             }
 
@@ -252,11 +252,11 @@ function formatLeaf(req: {
     }
 
     if (target.kind == Kind.ErrorSet) {
-        if (target.label.isNotEmpty) {
+        if (target.label.is_not_empty) {
             return target.label
         }
 
-        if (target.second.isZero || depth >= max_depth) {
+        if (target.second.is_zero || depth >= max_depth) {
             return "ErrorSet"
         }
 
@@ -273,7 +273,7 @@ function formatLeaf(req: {
         const body = loop({ i: 0, out: "ErrorSet{" }, {
             while: st => st.i < shown,
             next: st => {
-                const sep = st.i.isPositive ? ", " : ""
+                const sep = st.i.is_positive ? ", " : ""
 
                 st.out = `${st.out}${sep}${table.names[first + st.i]}`
                 st.i += 1
@@ -297,15 +297,15 @@ function formatLeaf(req: {
         Kind.FixedArray => "FixedArray",
         Kind.Task => "Task",
         Kind.PageRegion => "PageRegion",
-        Kind.Tuple => target.second.isZero ? "[]" : "Tuple",
+        Kind.Tuple => target.second.is_zero ? "[]" : "Tuple",
         Kind.Object => match {
-            target.label.isNotEmpty => target.label,
-            target.second.isZero => "{}",
+            target.label.is_not_empty => target.label,
+            target.second.is_zero => "{}",
             _ => "Object"
         },
-        Kind.Enumeration => target.label.isNotEmpty ? target.label : "Enum",
-        Kind.TaggedUnion => target.label.isNotEmpty ? target.label : "Union",
-        Kind.NativeReference => target.label.isNotEmpty ? target.label : "Ref",
+        Kind.Enumeration => target.label.is_not_empty ? target.label : "Enum",
+        Kind.TaggedUnion => target.label.is_not_empty ? target.label : "Union",
+        Kind.NativeReference => target.label.is_not_empty ? target.label : "Ref",
         _ => "unknown"
     }
 
@@ -316,10 +316,10 @@ function formatLeaf(req: {
         _ => false
     }
 
-    if (is_nominal && origins.isNotNull) {
+    if (is_nominal && origins.is_not_null) {
         const origin = formatOrigin(origins, id)
 
-        if (origin.isNotNull && origin.isNotEmpty) {
+        if (origin.is_not_null && origin.is_not_empty) {
             return `${base} (${origin})`
         }
     }
@@ -331,9 +331,9 @@ function formatOrigin(origins: Origins, id: u32): string? {
     const none: string? = null
 
     return loop({ pass: 0, idx: 0, found: none }, {
-        while: st => st.found.isNull && st.pass < 2,
+        while: st => st.found.is_null && st.pass < 2,
         next: st => {
-            const table = st.pass.isZero ? origins.delta : origins.base
+            const table = st.pass.is_zero ? origins.delta : origins.base
 
             if (st.idx < table.ids.length) {
                 if (table.ids[st.idx] == id) {
@@ -341,7 +341,7 @@ function formatOrigin(origins: Origins, id: u32): string? {
                     const member = table.members[st.idx]
 
                     st.found = match {
-                        table.kinds[st.idx] == 2 && member.isNotEmpty =>
+                        table.kinds[st.idx] == 2 && member.is_not_empty =>
                             `${owner}#${member}`,
                         _ => owner
                     }

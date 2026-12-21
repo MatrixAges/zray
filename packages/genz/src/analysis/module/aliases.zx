@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const output_type = in.output_type
 
     const input = match {
-        input_type.isNotNull => constant({
+        input_type.is_not_null => constant({
             table: initial.table,
             value: {
                 name: input_type_name.bytes,
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         _ => initial
     }
 
-    if (output_type.isNull) {
+    if (output_type.is_null) {
         return input
     }
 

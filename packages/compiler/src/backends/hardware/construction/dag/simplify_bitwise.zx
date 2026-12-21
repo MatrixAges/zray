@@ -33,8 +33,8 @@ export default function (in: Input): Output {
     } = in
 
     if (op == Operator.bit_and) {
-        const l_zero = l_wide.isNotNull && traits(l_wide).is_zero
-        const r_zero = r_wide.isNotNull && traits(r_wide).is_zero
+        const l_zero = l_wide.is_not_null && traits(l_wide).is_zero
+        const r_zero = r_wide.is_not_null && traits(r_wide).is_zero
 
         if (l_zero || r_zero) {
             return {
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (l_wide.isNotNull && traits(l_wide).is_all_ones) {
+        if (l_wide.is_not_null && traits(l_wide).is_all_ones) {
             return {
                 hit: true,
                 result: {
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (r_wide.isNotNull && traits(r_wide).is_all_ones) {
+        if (r_wide.is_not_null && traits(r_wide).is_all_ones) {
             return {
                 hit: true,
                 result: {
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.bit_or) {
-        const l_ones = l_wide.isNotNull && traits(l_wide).is_all_ones
-        const r_ones = r_wide.isNotNull && traits(r_wide).is_all_ones
+        const l_ones = l_wide.is_not_null && traits(l_wide).is_all_ones
+        const r_ones = r_wide.is_not_null && traits(r_wide).is_all_ones
 
         if (l_ones || r_ones) {
             return {
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (l_wide.isNotNull && traits(l_wide).is_zero) {
+        if (l_wide.is_not_null && traits(l_wide).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (r_wide.isNotNull && traits(r_wide).is_zero) {
+        if (r_wide.is_not_null && traits(r_wide).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.bit_xor) {
-        if (l_wide.isNotNull && traits(l_wide).is_zero) {
+        if (l_wide.is_not_null && traits(l_wide).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (r_wide.isNotNull && traits(r_wide).is_zero) {
+        if (r_wide.is_not_null && traits(r_wide).is_zero) {
             return {
                 hit: true,
                 result: {

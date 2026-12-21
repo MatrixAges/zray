@@ -29,17 +29,17 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
 
     const store_mode = match {
-        tx_plan.isNotNull => tx_plan.mode,
+        tx_plan.is_not_null => tx_plan.mode,
         _ => source.transaction.source.raw_mode
     }
 
     const atomic_slots = match {
-        tx_plan.isNotNull => tx_plan.atomic_slots,
+        tx_plan.is_not_null => tx_plan.atomic_slots,
         _ => empty_bools
     }
 
     const commit_apply = match {
-        tx_plan.isNotNull => tx_plan.commit_apply,
+        tx_plan.is_not_null => tx_plan.commit_apply,
         _ => null
     }
 
@@ -97,14 +97,14 @@ export default function (in: Input): Output {
         symbols: sync.symbols
     }
 
-    if (prior.isNull) {
+    if (prior.is_null) {
         return StmtRequest.Start(start)
     }
 
     return match prior {
         StmtOutcome.FlatWork(fw) =>
             match {
-                receipt.isNull => StmtRequest.Start(start),
+                receipt.is_null => StmtRequest.Start(start),
                 _ => StmtRequest.FlatRows({
                     flat: {
                         ...fw.flat,
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
                     }),
                 WalkPause.Work(_) =>
                     match {
-                        receipt.isNull => StmtRequest.Start(start),
+                        receipt.is_null => StmtRequest.Start(start),
                         _ => StmtRequest.WalkReceipt({
                             walk: {
                                 ...w.walk,

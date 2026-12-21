@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                             .extra[readonly_expressions.lhs[current.index]]
                     )
 
-                if (subject.isNotNull) {
+                if (subject.is_not_null) {
                     current.state = observe({
                         state: current.state,
                         id: subject
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                         const value = readonly_expressions.extra[row.position + count]
 
                         row.state = match {
-                            symbol.isNull => observe({
+                            symbol.is_null => observe({
                                 state: row.state,
                                 id: value
                             }),
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
                                 index: row.index
                             })
 
-                            if (value.isNull) {
+                            if (value.is_null) {
                                 row.done = true
                             } else {
                                 row.state = observe({

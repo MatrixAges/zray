@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const mark = frame.probe_mark
     const saved = frame.probe_saved_consumer
 
-    if (mark.isNull || saved.isNull) {
+    if (mark.is_null || saved.is_null) {
         return probeStages(in)
     }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         probe_saved_consumer: null
     }
 
-    if (in.state.diagnostic.message.isNotEmpty) {
+    if (in.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state.local: restored_local,

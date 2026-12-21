@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.skip_name.isNotNull && ident == in.skip_name) {
+    if (in.skip_name.is_not_null && ident == in.skip_name) {
         return {
             captures: in.captures,
             substs: copy(in.substs).push({
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
     const loc = findLastLocal(in.locals, ident)
 
-    if (loc.isNull) {
+    if (loc.is_null) {
         return {
             captures: in.captures,
             substs: in.substs,
@@ -101,7 +101,7 @@ function findLastLocal(locals: LocalEntry[], name: string): LocalEntry? {
         rem: locals.length,
         found: empty_l
     }, {
-        while: c => c.rem.isPositive && c.found.isNull,
+        while: c => c.rem.is_positive && c.found.is_null,
         next: c => {
             const p = c.rem - 1
 
@@ -125,7 +125,7 @@ function ensureCapture(
 } {
     const existing = captures.find(c => c.local_name == loc.name)
 
-    if (existing.isNotNull) {
+    if (existing.is_not_null) {
         return {
             ok: true,
             captures: copy(captures),

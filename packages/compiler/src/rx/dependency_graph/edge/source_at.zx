@@ -12,12 +12,14 @@ export default function (in: Input): Output {
 
     const entries = in.indices[owner]
     const path = in.registry.keys[owner]
-    const alias_root = (memory.readTextColumn(in.alias_roots.items, owner, false).orEmpty)
+
+    const alias_root =
+        (memory.readTextColumn(in.alias_roots.items, owner, false).or_empty)
 
     const separator = bytes.lastIndexOfScalar(path, ascii_slash)
 
     const directory = match {
-        separator.isNull => current_directory.bytes,
+        separator.is_null => current_directory.bytes,
         _ => memory.borrowU8Range(path, 0, separator)
     }
 
@@ -40,7 +42,7 @@ export default function (in: Input): Output {
             length
         },
         indexed: match {
-            entries.isNull => null,
+            entries.is_null => null,
             _ => ({
                 count: entries.length / width,
                 values: {

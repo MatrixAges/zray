@@ -11,7 +11,7 @@ export type Output = string?
 export default function (in: Input): Output {
     const source = in.bytes
     const windows = os.platform() == "win32"
-    const rooted = source.isNotEmpty && source[0] == ascii_slash
+    const rooted = source.is_not_empty && source[0] == ascii_slash
 
     const root = match {
         windows => windowsRoot(source).end,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (!parent.leaf || parent.end.isZero) {
+    if (!parent.leaf || parent.end.is_zero) {
         return null
     }
 

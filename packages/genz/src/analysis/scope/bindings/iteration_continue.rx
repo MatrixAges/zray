@@ -4,11 +4,11 @@
 
     <Args in={Iteration.Cursor} out={Step.Outcome} />
 
-    <Loop on={$in.remaining.isNotZero && $in.binding.isNull}>
+    <Loop on={$in.remaining.is_not_zero && $in.binding.is_null}>
         <Call module="iteration_binding" in={$in} />
     </Loop>
 
-    <If on={$ctx.iteration_binding.binding.isNotNull}>
+    <If on={$ctx.iteration_binding.binding.is_not_null}>
         <Call
             fn="outcome/iteration_work"
             in={{

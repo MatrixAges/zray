@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const column = in.roots_column
 
     const count = match {
-        column.isNotNull => column.count,
+        column.is_not_null => column.count,
         _ => in.roots.length
     }
 
@@ -36,11 +36,11 @@ export default function (in: Input): Output {
         while: state => state.row < count,
         next: state => {
             const root = match {
-                column.isNotNull =>
-                    (memory.readTextColumn(column, state.row, false).orEmpty),
+                column.is_not_null =>
+                    (memory.readTextColumn(column, state.row, false).or_empty),
                 _ => in.roots[state.row]
             }
-            const preferred = state.index.isNull || root.length > state.root.length
+            const preferred = state.index.is_null || root.length > state.root.length
 
             if (preferred && contains({
                 path,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
             const row = state.index
 
             return match {
-                row.isNotNull => {
+                row.is_not_null => {
                     index: row,
                     root: state.root
                 },

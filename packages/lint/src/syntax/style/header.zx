@@ -22,14 +22,14 @@ export default function (in: Input): Output {
 
     const empty: Issue? = null
 
-    if (header.function_name.isNotNull) {
+    if (header.function_name.is_not_null) {
         const issue = binding({
             source,
             span: header.function_name,
             kind: NameKind.Callable
         })
 
-        if (issue.isNotNull) {
+        if (issue.is_not_null) {
             return issue
         }
     }
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         row: 0,
         issue: empty
     }, {
-        while: state => state.issue.isNull && state.row < header.imports.length,
+        while: state => state.issue.is_null && state.row < header.imports.length,
         next: state => {
             const item = header.imports[state.row]
 
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
                 issue: state.issue
             }, {
                 while: names =>
-                    names.issue.isNull && names.row < item.first + item.count,
+                    names.issue.is_null && names.row < item.first + item.count,
                 next: names => {
                     names.issue = binding({
                         source,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         return: state => state.issue
     })
 
-    if (names.isNotNull) {
+    if (names.is_not_null) {
         return names
     }
 
@@ -78,10 +78,10 @@ export default function (in: Input): Output {
             source,
             span: decl.name,
             kind: decl.hook ? NameKind.Callable : NameKind.TypeDecl
-        }).isNotNull
+        }).is_not_null
     )
 
-    if (decl_idx.isNotNull) {
+    if (decl_idx.is_not_null) {
         const decl = header.declarations[decl_idx]
 
         return binding({
@@ -96,10 +96,10 @@ export default function (in: Input): Output {
             source,
             span: item.name,
             kind: NameKind.Value
-        }).isNotNull
+        }).is_not_null
     )
 
-    if (const_idx.isNotNull) {
+    if (const_idx.is_not_null) {
         return binding({
             source,
             span: header.constants[const_idx].name,
@@ -108,10 +108,10 @@ export default function (in: Input): Output {
     }
 
     const fn_idx = header.private_functions.findIndex(
-        fn_item => privateFunctionIssue(source, header, fn_item).isNotNull
+        fn_item => privateFunctionIssue(source, header, fn_item).is_not_null
     )
 
-    if (fn_idx.isNull) {
+    if (fn_idx.is_null) {
         return null
     }
 
@@ -126,7 +126,7 @@ function privateFunctionIssue(
     const must_follow = (
         - fn_item.before_default
         - and !fn_item.c_extern
-        - and header.body.isNotNull
+        - and header.body.is_not_null
     )
 
     if (must_follow) {
@@ -141,7 +141,7 @@ function privateFunctionIssue(
     if (!fn_item.c_extern) {
         const reserved = reservedFunctionIssue(source, fn_item.name)
 
-        if (reserved.isNotNull) {
+        if (reserved.is_not_null) {
             return reserved
         }
 
@@ -151,7 +151,7 @@ function privateFunctionIssue(
             kind: NameKind.Callable
         })
 
-        if (name_issue.isNotNull) {
+        if (name_issue.is_not_null) {
             return name_issue
         }
     }
@@ -167,12 +167,12 @@ function privateFunctionIssue(
         row: 0,
         issue: empty
     }, {
-        while: state => state.issue.isNull && state.row < params.length,
+        while: state => state.issue.is_null && state.row < params.length,
         next: state => {
             const span = params[state.row].name
             const reserved = reservedParameterIssue(source, span)
 
-            if (reserved.isNotNull) {
+            if (reserved.is_not_null) {
                 state.issue = reserved
             } else {
                 state.issue = binding({
@@ -192,7 +192,7 @@ function reservedFunctionIssue(source: u8[], span: Span): Issue? {
         borrowU8Range(source, span.start, span.end - span.start)
     )
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         return null
     }
 
@@ -233,7 +233,7 @@ function reservedParameterIssue(source: u8[], span: Span): Issue? {
         borrowU8Range(source, span.start, span.end - span.start)
     )
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         return null
     }
 
@@ -246,7 +246,7 @@ function reservedParameterIssue(source: u8[], span: Span): Issue? {
         _ => null
     }
 
-    if (message.isNull) {
+    if (message.is_null) {
         return null
     }
 

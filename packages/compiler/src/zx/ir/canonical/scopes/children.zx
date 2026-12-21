@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        if (step.isZero) {
+        if (step.is_zero) {
             return visitChild(in, 1, expressions.extra[lhs + 1])
         }
 
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListUpdate) {
-        if (step.isZero) {
+        if (step.is_zero) {
             return visitChild(in, 1, rhs)
         }
 
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Index) {
-        if (step.isZero) {
+        if (step.is_zero) {
             return visitChild(in, 1, lhs)
         }
 
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         return doneStep(in)
     }
 
-    if (step.isNotZero) {
+    if (step.is_not_zero) {
         return doneStep(in)
     }
 

@@ -8,7 +8,7 @@ export type Output = u32[]
 export default function buildLineOffsets(in: Input): Output {
     const haystack = in.haystack
 
-    if (haystack.length.isZero) {
+    if (haystack.length.is_zero) {
         return []
     }
 
@@ -31,11 +31,11 @@ export default function buildLineOffsets(in: Input): Output {
                 c3.eq(target)
             )
 
-            if (bits.isNotZero) {
+            if (bits.is_not_zero) {
                 s.out = loop({ out: s.out, bits }, {
-                    while: w => w.bits.isNotZero,
+                    while: w => w.bits.is_not_zero,
                     next: w => {
-                        const bit: u32 = w.bits.trailingZeros
+                        const bit: u32 = w.bits.trailing_zeros
 
                         w.out = w.out.appendAssumeCapacity(s.base +% bit)
                         w.bits = w.bits & (w.bits - 1)
@@ -55,11 +55,11 @@ export default function buildLineOffsets(in: Input): Output {
             const v = simd.loadVec16(haystack, s.pos)
             const bits: u64 = simd.boolMask16(v.eq(target))
 
-            if (bits.isNotZero) {
+            if (bits.is_not_zero) {
                 s.out = loop({ out: s.out, bits }, {
-                    while: w => w.bits.isNotZero,
+                    while: w => w.bits.is_not_zero,
                     next: w => {
-                        const bit: u32 = w.bits.trailingZeros
+                        const bit: u32 = w.bits.trailing_zeros
 
                         w.out = w.out.appendAssumeCapacity(s.base +% bit)
                         w.bits = w.bits & (w.bits - 1)

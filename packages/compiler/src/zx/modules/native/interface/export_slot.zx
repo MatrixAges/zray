@@ -12,7 +12,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.slots.isEmpty) {
+    if (in.slots.is_empty) {
         return {
             slot: 0,
             position: null
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         next: current => {
             const selected = current.slots[current.slot]
 
-            if (selected.isNull) {
+            if (selected.is_null) {
                 current.active = false
             } else if (current.names[selected] == current.name) {
                 current.position = selected

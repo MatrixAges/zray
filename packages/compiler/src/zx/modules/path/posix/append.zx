@@ -42,12 +42,12 @@ export default function (in: Input): Output {
             const name = encoding.sliceBytes(path, value.cursor, end)
 
             if (name == parent_directory) {
-                if (value.names.isNotEmpty) {
+                if (value.names.is_not_empty) {
                     value.names = value.names.pop().value
                 } else if (!value.absolute) {
                     value.parents += 1
                 }
-            } else if (name.isNotEmpty && name != current_directory) {
+            } else if (name.is_not_empty && name != current_directory) {
                 value.names = value.names.push(name).value
             }
 

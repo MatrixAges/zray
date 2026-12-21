@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }, {
         while: cur =>
-            cur.pos < in.raw_adapters.length && cur.diagnostic.isNull,
+            cur.pos < in.raw_adapters.length && cur.diagnostic.is_null,
         next: cur => {
             const decl = in.raw_adapters[cur.pos]
             const name = text({ source: in.source, span: decl.name }).text
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
 
                 cur.state = resolved
 
-                if (resolved.diagnostic.message.isNotEmpty) {
+                if (resolved.diagnostic.message.is_not_empty) {
                     cur.diagnostic = resolved.diagnostic
                 } else {
                     const one = buildAdapter({
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                     cur.state = one.state
                     cur.diagnostic = one.diagnostic
 
-                    if (one.adapter.isNotNull) {
+                    if (one.adapter.is_not_null) {
                         cur.adapters = cur.adapters.push(one.adapter).value
                     }
                 }

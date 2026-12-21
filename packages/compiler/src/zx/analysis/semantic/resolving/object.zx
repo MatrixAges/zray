@@ -18,7 +18,7 @@ export type Output = State
 export default function (in: Input): Output {
     const previous = current(in.frames)
 
-    if (previous.waiting && in.result.isZero) {
+    if (previous.waiting && in.result.is_zero) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -84,8 +84,8 @@ export default function (in: Input): Output {
     const align_val_name = selected.align_value
     const raw_align = selected.alignment
 
-    if (align_val_name.isNotNull) {
-        const kw_ok = align_kw.isNotNull && align_kw.text == "align"
+    if (align_val_name.is_not_null) {
+        const kw_ok = align_kw.is_not_null && align_kw.text == "align"
 
         if (!kw_ok) {
             return fail({
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (parseFieldAlignment(align_val_name.text).isZero) {
+        if (parseFieldAlignment(align_val_name.text).is_zero) {
             return fail({
                 state,
                 code: "type_mismatch",
@@ -105,8 +105,8 @@ export default function (in: Input): Output {
                 name: align_val_name
             })
         }
-    } else if (raw_align.isNotZero) {
-        const pow2 = raw_align <= 536870912 && (raw_align & (raw_align - 1)).isZero
+    } else if (raw_align.is_not_zero) {
+        const pow2 = raw_align <= 536870912 && (raw_align & (raw_align - 1)).is_zero
 
         if (!pow2) {
             return fail({
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
     }
 
     const field_align: u32 = match {
-        align_val_name.isNotNull => parseFieldAlignment(align_val_name.text),
+        align_val_name.is_not_null => parseFieldAlignment(align_val_name.text),
         _ => raw_align
     }
 
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
             name: selected.name,
             position: selected.next,
             pending_align: field_align,
-            has_align: head.has_align || field_align.isNotZero,
+            has_align: head.has_align || field_align.is_not_zero,
             waiting: true
         }
     })
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
 }
 
 function parseFieldAlignment(text: string): u32 {
-    if (text.isEmpty || text.length > 9) {
+    if (text.is_empty || text.length > 9) {
         return 0
     }
 
@@ -183,11 +183,11 @@ function parseFieldAlignment(text: string): u32 {
         }
     })
 
-    if (!parsed.ok || parsed.value.isZero) {
+    if (!parsed.ok || parsed.value.is_zero) {
         return 0
     }
 
-    const pow2 = (parsed.value & (parsed.value - 1)).isZero
+    const pow2 = (parsed.value & (parsed.value - 1)).is_zero
 
     return pow2 ? integers.narrow(parsed.value) : 0
 }

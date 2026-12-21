@@ -4,18 +4,18 @@
     <Args in={Flow.VisitState} out={Flow.Outcome} />
 
     <Loop
-        on={$in.cursor.remaining.isNotZero &&
-            $in.pending_call.isNull &&
-            $in.issue.isNull}
+        on={$in.cursor.remaining.is_not_zero &&
+            $in.pending_call.is_null &&
+            $in.issue.is_null}
     >
         <Call module="step" in={$in} />
     </Loop>
 
-    <If on={$ctx.step.issue.isNotNull}>
+    <If on={$ctx.step.issue.is_not_null}>
         <Return value={Flow.Outcome.Issue($ctx.step.issue)} />
     </If>
 
-    <If on={$ctx.step.pending_call.isNotNull}>
+    <If on={$ctx.step.pending_call.is_not_null}>
         <Return
             value={Flow.Outcome.PendingCall({
                 ...$ctx.step.pending_call,

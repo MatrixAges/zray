@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                 resolved.attribute,
                 layout.attribute_value,
                 false
-            ).orEmpty
+            ).or_empty
             const r_start = mod.span_offset + val_offset
 
             return {
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
     const sc = mod.shortcut_attr
 
     const shortcut_name = match {
-        sc.isNotNull => selectResultName({
+        sc.is_not_null => selectResultName({
             reference: sc.value,
             function_target: sc.name == "fn"
         }),
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     }
 
     const shortcut_span: Span = match {
-        sc.isNotNull => {
+        sc.is_not_null => {
             start: mod.span_offset + sc.offset,
             end: mod.span_offset + sc.offset + sc.value.length
         },

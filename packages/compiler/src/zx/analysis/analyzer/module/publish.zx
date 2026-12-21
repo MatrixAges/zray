@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const type_only = in.type_only || in.is_generator_module
 
     const c_exports = match {
-        diagnostic.isNull => in.c_exports,
+        diagnostic.is_null => in.c_exports,
         _ => []
     }
 
@@ -25,9 +25,9 @@ export default function (in: Input): Output {
             symbols: in.state.local.symbols,
             expressions: in.state.local.expressions,
             control: in.state.local.control,
-            root: diagnostic.isNull && !in.is_generator_module ? in.root : null
+            root: diagnostic.is_null && !in.is_generator_module ? in.root : null
         },
-        private_functions: diagnostic.isNull ? in.privates : null,
+        private_functions: diagnostic.is_null ? in.privates : null,
         contracts: in.contracts,
         export_names: in.names,
         export_types: in.types,

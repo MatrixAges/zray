@@ -141,7 +141,7 @@ export default function (in: Input): Output {
     const rc = builder.nodes[right].wide
 
     if (op == Operator.logical_and) {
-        if (lc.isNotNull) {
+        if (lc.is_not_null) {
             const res = match traits(lc).is_zero {
                 true => constant({
                     builder,
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc.isNotNull) {
+        if (rc.is_not_null) {
             const res = match traits(rc).is_zero {
                 true => constant({
                     builder,
@@ -185,7 +185,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.logical_or) {
-        if (lc.isNotNull) {
+        if (lc.is_not_null) {
             const res = match !traits(lc).is_zero {
                 true => constant({
                     builder,
@@ -206,7 +206,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc.isNotNull) {
+        if (rc.is_not_null) {
             const res = match !traits(rc).is_zero {
                 true => constant({
                     builder,
@@ -240,7 +240,7 @@ export default function (in: Input): Output {
         r_wide: rc
     })
 
-    if (arith.hit || arith.rewrite.isNotNull) {
+    if (arith.hit || arith.rewrite.is_not_null) {
         return arith
     }
 

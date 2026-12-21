@@ -7,7 +7,7 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { event, listeners, void_id } = in
 
-    if (event.isNull) {
+    if (event.is_null) {
         return missing("Emit requires an event attribute")
     }
 
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         return missing("Emit requires a value attribute")
     }
 
-    if (event.isEmpty) {
+    if (event.is_empty) {
         return conflict("Emit event name cannot be empty")
     }
 
@@ -32,8 +32,8 @@ export default function (in: Input): Output {
             const value = listener.payload
 
             if (listener.event && listener.root == event) {
-                if (value.isNotNull && value != void_id) {
-                    s.conflict = s.payload.isNotNull && s.payload != value
+                if (value.is_not_null && value != void_id) {
+                    s.conflict = s.payload.is_not_null && s.payload != value
                     s.payload = value
                 }
             }

@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
     if (visit.kind == Kind.Condition) {
         const anchor = visit.anchor
-        const head = anchor.isNotNull && node.condition_list && span.start == anchor
+        const head = anchor.is_not_null && node.condition_list && span.start == anchor
 
         if (head && node.kind == ExprKind.Unary) {
             return {
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
             nested: visit.kind != Kind.Item
         })
 
-        if (message.isNotNull) {
+        if (message.is_not_null) {
             return {
                 work,
                 issue: {
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
         nested: visit.nested
     })
 
-    if (issue.isNotNull) {
+    if (issue.is_not_null) {
         return {
             work,
             issue

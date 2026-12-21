@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 catalog.implementation_paths,
                 target_meta,
                 false
-            ).orEmpty
+            ).or_empty
             const iter_added: u64[] = []
 
             const collected = loop({
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                             catalog.paths,
                             inner.row,
                             false
-                        ).orEmpty
+                        ).or_empty
 
                         const exists = match {
                             strings.startsWith(item_path, "std/") =>
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
             state.extra_source_indices = collected.extra_source_indices
             state.std_roots = collected.std_roots
 
-            if (collected.iter_added.isNotEmpty) {
+            if (collected.iter_added.is_not_empty) {
                 state.pkg_indices = discoverTransitive({
                     catalog,
                     bundle,
@@ -138,7 +138,7 @@ function collectStdAdded(
             )
             const slice = bytes.slice(bundle, offset, offset + len)
 
-            if (bytes.indexOfText(slice, 0, "std:").isNotNull) {
+            if (bytes.indexOfText(slice, 0, "std:").is_not_null) {
                 state.rows = state.rows.push(item_idx).value
             }
 
@@ -158,7 +158,7 @@ function discoverTransitive(req: {
 
     const candidate_added = collectStdAdded(catalog, bundle, added_indices)
 
-    if (candidate_added.isEmpty) {
+    if (candidate_added.is_empty) {
         return pkg_indices
     }
 
@@ -175,7 +175,7 @@ function discoverTransitive(req: {
                     catalog.specifiers,
                     idx,
                     false
-                ).orEmpty
+                ).or_empty
 
                 const hit = loop({
                     k: 0,
@@ -235,7 +235,7 @@ function collectStdSourcePaths(sources: Sources): Set<string> {
         while: state => state.row < sources.count,
         next: state => {
             const path =
-                memory.readTextColumn(sources.paths, state.row, false).orEmpty
+                memory.readTextColumn(sources.paths, state.row, false).or_empty
 
             if (strings.startsWith(path, "std/")) {
                 state.items = state.items.add(path).value

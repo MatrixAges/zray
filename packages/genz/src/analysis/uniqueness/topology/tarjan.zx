@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const empty_nodes: u32[] = []
     const scc_starts: u32[] = [zero_u32]
 
-    if (in.active.isEmpty) {
+    if (in.active.is_empty) {
         return {
             scc_of: [],
             in_scc: [],
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }, {
         while: st => st.popping ||
             st.root < scope.active.length ||
-            st.dfs_len.isPositive,
+            st.dfs_len.is_positive,
         next: st => {
             if (st.popping) {
                 const next_t = st.tarjan_len - 1
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                     st.scc_count += 1
                     st.popping = false
                 }
-            } else if (st.dfs_len.isZero) {
+            } else if (st.dfs_len.is_zero) {
                 const r = st.root
 
                 st.root += 1
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
 
                     st.dfs_len = top
 
-                    if (top.isPositive) {
+                    if (top.is_positive) {
                         const parent: u64 = st.dfs_node[top - 1]
 
                         if (u_low < st.low[parent]) {

@@ -21,12 +21,12 @@ export default function (in: Input): Output {
     const writes = writeAssignment(assignments, mark)
 
     const tags = match {
-        snapshots.tags.isEmpty => writes.tags,
+        snapshots.tags.is_empty => writes.tags,
         _ => snapshots.tags.concat(writes.tags).value
     }
 
     const offsets = match {
-        snapshots.offsets.isEmpty => writes.offsets,
+        snapshots.offsets.is_empty => writes.offsets,
         _ => snapshots.offsets.concat(writes.offsets).value
     }
 
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
             const origin = state.field_name_source[current.row]
             const raw = state.expressions.field_name[current.row]
             const retained: u8[] = match {
-                origin.isNull => raw,
+                origin.is_null => raw,
                 origin == current.row => retainText([
                     writer,
                     raw
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
 }
 
 function writeAssignment(assignments: Assignments, mark: Write?): Assignments {
-    if (mark.isNull) {
+    if (mark.is_null) {
         return assignments
     }
 

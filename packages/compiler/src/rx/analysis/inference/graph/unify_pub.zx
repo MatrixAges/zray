@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }
 
     const keyed_parent = match {
-        publish.parent_key.isNotNull =>
+        publish.parent_key.is_not_null =>
             meta.readiness_keys.with(parent_idx, publish.parent_key),
         _ => meta.readiness_keys
     }
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
     const next_fallback = meta.fallback.with(parent_idx, publish.fallback)
 
     const next_allowed = match {
-        publish.allowed.isNotNull => meta.allowed.with(parent_idx, publish.allowed),
+        publish.allowed.is_not_null => meta.allowed.with(parent_idx, publish.allowed),
         _ => meta.allowed
     }
 
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
 
     const message = publish.message
 
-    if (message.isNotNull) {
+    if (message.is_not_null) {
         return {
             state: next_state,
             reject: {

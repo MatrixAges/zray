@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         width: byte_width
     })
 
-    if (flags.end.isZero) {
+    if (flags.end.is_zero) {
         return null
     }
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         width: wide_width
     })
 
-    if (keys.end.isZero) {
+    if (keys.end.is_zero) {
         return null
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         width: word_width
     })
 
-    if (paths.end.isZero || paths.count != keys.count) {
+    if (paths.end.is_zero || paths.count != keys.count) {
         return null
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         path_offset: paths.start,
         previous: 0
     }, {
-        while: state => state.path_offset.isNotZero && state.key_offset < keys.end,
+        while: state => state.path_offset.is_not_zero && state.key_offset < keys.end,
         next: state => {
             const group: u64 = match trusted {
                 true => state.previous,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         return: state => state.path_offset
     })
 
-    if (transfers_start.isZero) {
+    if (transfers_start.is_zero) {
         return null
     }
 
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
         width: wide_width
     })
 
-    if (transfers.end.isZero) {
+    if (transfers.end.is_zero) {
         return null
     }
 
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
         start: slot_first.end
     })
 
-    if (end.isZero) {
+    if (end.is_zero) {
         return null
     }
 

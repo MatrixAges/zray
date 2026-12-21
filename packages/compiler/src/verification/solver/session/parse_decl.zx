@@ -24,15 +24,15 @@ export default function (in: Input): Output {
     }
 
     const prefix_len: u64 = is_const ? 15 : 13
-    const rest = encoding.sliceBytes(body, prefix_len, body.length).trimmedStart
+    const rest = encoding.sliceBytes(body, prefix_len, body.length).trimmed_start
     const sp = bytes.indexOfAny(rest.bytes, 0, " \t")
 
-    if (sp.isNull) {
+    if (sp.is_null) {
         return null
     }
 
     const name = encoding.sliceBytes(rest, 0, sp)
-    const after = encoding.sliceBytes(rest, sp, rest.length).trimmedStart
+    const after = encoding.sliceBytes(rest, sp, rest.length).trimmed_start
 
     if (!is_const && !strings.startsWith(after, "()")) {
         return null

@@ -21,12 +21,12 @@ export default function (in: Input): Output {
 
     const body = header.body
 
-    if (body.isNull || exempt(path)) {
+    if (body.is_null || exempt(path)) {
         return {}
     }
 
-    const declarations = header.private_functions.isNotEmpty ||
-        header.constants.isNotEmpty || header.contracts.isNotEmpty
+    const declarations = header.private_functions.is_not_empty ||
+        header.constants.is_not_empty || header.contracts.is_not_empty
 
     const unsupported = declarations || header.has_store || header.generator
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const row = header.blocks.extra_data[block.head]
     const stmt = header.blocks.statements[row]
 
-    if (stmt.kind != StatementKind.Result || stmt.first.isZero) {
+    if (stmt.kind != StatementKind.Result || stmt.first.is_zero) {
         return {}
     }
 

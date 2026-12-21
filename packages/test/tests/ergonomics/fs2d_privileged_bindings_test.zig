@@ -641,9 +641,9 @@ test "M1 runtime 3: std:sys/io exact max_bytes boundary, metadata, range, trunca
         \\export default function (in: Input): Output {
         \\    const exact = sys_io.readFile({ path: in.file_path, max_bytes: in.max_bytes })
         \\    const prefix = sys_io.readFilePrefix({ path: in.file_path, max_bytes: 3 })
-        \\    const prefix_len = prefix.orEmpty.length
+        \\    const prefix_len = prefix.or_empty.length
         \\    const missing = sys_io.readFileOptional(`${in.base_dir}/missing.txt`)
-        \\    const optional_present = missing.isNotNull
+        \\    const optional_present = missing.is_not_null
         \\    const range_bytes = sys_io.readRange({ path: in.file_path, offset: 2, length: 4 })
         \\    const info = sys_io.stat(in.file_path)
         \\    sys_io.copyFile({ from: in.file_path, to: in.copy_path, exclusive: true })

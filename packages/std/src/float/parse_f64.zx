@@ -15,35 +15,35 @@ export default function parseF64(in: Input): Output {
         return null
     }
 
-    if (d.mantissa.isZero) {
+    if (d.mantissa.is_zero) {
         const neg_zero: u64 = 9223372036854775808
 
-        return d.negative ? neg_zero.toF64Bits : 0.0
+        return d.negative ? neg_zero.to_f64_bits : 0.0
     }
 
     if (!d.truncated) {
         if (d.mantissa <= 9007199254740991) {
             if (d.exponent >= 0 && d.exponent <= 22) {
-                const idx: u64 = d.exponent.tryU16.orZero
-                const val = d.mantissa.toF64 * decimalPower(idx)
+                const idx: u64 = d.exponent.try_u16.or_zero
+                const val = d.mantissa.to_f64 * decimalPower(idx)
 
                 return d.negative ? -val : val
             }
 
-            if (d.exponent.isNegative && d.exponent >= -22) {
-                const idx: u64 = (-d.exponent).tryU16.orZero
-                const val = d.mantissa.toF64 / decimalPower(idx)
+            if (d.exponent.is_negative && d.exponent >= -22) {
+                const idx: u64 = (-d.exponent).try_u16.or_zero
+                const val = d.mantissa.to_f64 / decimalPower(idx)
 
                 return d.negative ? -val : val
             }
         }
 
         if (d.exponent >= -342 && d.exponent <= 308) {
-            const q: u64 = (d.exponent + 342).tryU16.orZero
+            const q: u64 = (d.exponent + 342).try_u16.or_zero
             const sign_bit: u64 = d.negative ? 9223372036854775808 : 0
             const fast = eiselLemire([d.mantissa, q, sign_bit])
 
-            if (fast.isNotNull) {
+            if (fast.is_not_null) {
                 return fast
             }
         }
@@ -51,11 +51,11 @@ export default function parseF64(in: Input): Output {
 
     const fallback = floats.parse64(in)
 
-    if (fallback.isNull) {
+    if (fallback.is_null) {
         return null
     }
 
-    if (!fallback.isFinite || fallback.isZero) {
+    if (!fallback.is_finite || fallback.is_zero) {
         return null
     }
 

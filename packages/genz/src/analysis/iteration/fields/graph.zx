@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         symbols: in.symbol_types.map(type_id => false).value,
         valid: true
     }, {
-        while: current => current.valid && current.pending.isNotEmpty,
+        while: current => current.valid && current.pending.is_not_empty,
         next: current => {
             const id: u64 = current.pending[current.pending.length - 1]
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                             index: items.index
                         })
 
-                        if (next.isNull) {
+                        if (next.is_null) {
                             items.active = false
                         } else {
                             items.valid =

@@ -12,7 +12,7 @@ export default function indexOf(in: Input): Output {
     const needle = in.needle
     const s = in.start >= haystack.length ? haystack.length : in.start
 
-    if (needle.length.isZero) {
+    if (needle.length.is_zero) {
         return s
     }
 
@@ -20,7 +20,7 @@ export default function indexOf(in: Input): Output {
         return null
     }
 
-    if (needle.isSingle) {
+    if (needle.is_single) {
         return indexOfScalar({ haystack, start: s, needle: needle[0] })
     }
 
@@ -57,7 +57,7 @@ export default function indexOf(in: Input): Output {
                 simd.loadVec16(h1, st.pos + 48).eq(n1) &
                 simd.loadVec16(h2, st.pos + 48).eq(n2)
 
-            if (((c0 | c1) | (c2 | c3)).reduceOr) {
+            if (((c0 | c1) | (c2 | c3)).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     c0,
                     c1,
@@ -66,9 +66,9 @@ export default function indexOf(in: Input): Output {
                 )
 
                 const hit = loop({ bits, at: span }, {
-                    while: w => w.bits.isNotZero && w.at == span,
+                    while: w => w.bits.is_not_zero && w.at == span,
                     next: w => {
-                        const cand = st.pos + w.bits.trailingZeros
+                        const cand = st.pos + w.bits.trailing_zeros
 
                         if (bytes.startsWith(haystack, cand, needle)) {
                             w.at = cand
@@ -102,13 +102,13 @@ export default function indexOf(in: Input): Output {
                 simd.loadVec16(h1, st.pos).eq(n1) &
                 simd.loadVec16(h2, st.pos).eq(n2)
 
-            if (h.reduceOr) {
+            if (h.reduce_or) {
                 const bits: u64 = simd.boolMask16(h)
 
                 const hit = loop({ bits, at: span }, {
-                    while: w => w.bits.isNotZero && w.at == span,
+                    while: w => w.bits.is_not_zero && w.at == span,
                     next: w => {
-                        const cand = st.pos + w.bits.trailingZeros
+                        const cand = st.pos + w.bits.trailing_zeros
 
                         if (bytes.startsWith(haystack, cand, needle)) {
                             w.at = cand
@@ -138,7 +138,7 @@ export default function indexOf(in: Input): Output {
     const found: u64? = null
 
     return loop({ pos: tail.pos, found }, {
-        while: st => st.pos < span && st.found.isNull,
+        while: st => st.pos < span && st.found.is_null,
         next: st => {
             if (
                 haystack[st.pos] == needle[0] &&
@@ -159,14 +159,14 @@ function findPair(haystack: u8[], start: u64, needle: u8[]): u64? {
     const found: u64? = null
 
     const tail = loop({ pos: start, found }, {
-        while: st => haystack.length - 1 - st.pos >= 16 && st.found.isNull,
+        while: st => haystack.length - 1 - st.pos >= 16 && st.found.is_null,
         next: st => {
             const a = simd.loadVec16(haystack, st.pos)
             const b = simd.loadVec16(haystack, st.pos + 1)
             const hits = a.eq(first) & b.eq(last)
 
-            if (hits.reduceOr) {
-                st.found = st.pos + simd.boolMask16(hits).trailingZeros
+            if (hits.reduce_or) {
+                st.found = st.pos + simd.boolMask16(hits).trailing_zeros
             }
 
             st.pos += 16
@@ -174,7 +174,7 @@ function findPair(haystack: u8[], start: u64, needle: u8[]): u64? {
     })
 
     return loop(tail, {
-        while: st => st.pos < haystack.length - 1 && st.found.isNull,
+        while: st => st.pos < haystack.length - 1 && st.found.is_null,
         next: st => {
             if (haystack[st.pos] == needle[0] && haystack[st.pos + 1] == needle[1]) {
                 st.found = st.pos

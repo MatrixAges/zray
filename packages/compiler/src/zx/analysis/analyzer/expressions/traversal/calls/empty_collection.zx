@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
     const expected_kind = is_map ? Kind.Map : Kind.Set
 
-    const wrong_kind = hint.isNotNull && row({
+    const wrong_kind = hint.is_not_null && row({
         tables: {
             base: in_work.state.types.context.base,
             delta: in_work.state.types.delta
@@ -60,11 +60,11 @@ export default function (in: Input): Output {
             is_map => "unknown Map operation",
             _ => "unknown Set operation"
         },
-        node.count.isNotZero => match {
+        node.count.is_not_zero => match {
             is_map => "Map.empty requires 0 arguments",
             _ => "Set.empty requires 0 arguments"
         },
-        hint.isNull => match {
+        hint.is_null => match {
             is_map => "Map.empty() requires a declared Map type",
             _ => "Set.empty() requires a declared Set type"
         },
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (error_message.isNotEmpty || hint.isNull) {
+    if (error_message.is_not_empty || hint.is_null) {
         const bad_name = method_name.text != "empty"
 
         return {

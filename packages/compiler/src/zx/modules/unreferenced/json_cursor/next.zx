@@ -103,7 +103,7 @@ function value(source: string, offset: u64): Read {
         _ => ""
     }
 
-    if (literal.isNotEmpty && !bytes.startsWithText(source.bytes, offset, literal)) {
+    if (literal.is_not_empty && !bytes.startsWithText(source.bytes, offset, literal)) {
         return invalid
     }
 
@@ -116,7 +116,7 @@ function value(source: string, offset: u64): Read {
         _ => Kind.Invalid
     }
 
-    const size = literal.isEmpty ? 1 : literal.length
+    const size = literal.is_empty ? 1 : literal.length
 
     return { kind, text: "", after: offset + size }
 }

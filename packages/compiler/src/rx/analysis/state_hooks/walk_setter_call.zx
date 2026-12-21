@@ -23,11 +23,11 @@ export default function (in: Input): Output {
     const hook = extracted.hooks[hook_idx]
 
     const ls_reducer =
-        hook.local_state_idx.isNotNull &&
+        hook.local_state_idx.is_not_null &&
         extracted.local_state_hooks[hook.local_state_idx].is_reducer
 
     const ls_keyed =
-        hook.local_state_idx.isNotNull &&
+        hook.local_state_idx.is_not_null &&
         extracted.local_state_hooks[hook.local_state_idx].is_keyed
 
     if (item.in_lambda) {
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
     const arg_idx: u64 = program.expressions.extra_data[node.head]
     const arg_node = program.expressions.nodes[arg_idx]
 
-    const has_path = hook.field_path.isNotEmpty
+    const has_path = hook.field_path.is_not_empty
     const is_lambda = arg_node.kind == ExprKind.Lambda
     const not_top = !item.is_default_top
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
     const prev_u = state.used[hook.used_idx]
 
     const write_off: u64? = match {
-        prev_u.first_write_offset.isNull => node.span.start,
+        prev_u.first_write_offset.is_null => node.span.start,
         _ => prev_u.first_write_offset
     }
 

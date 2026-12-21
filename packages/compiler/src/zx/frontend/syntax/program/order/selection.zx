@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (call.type_argument.isNotZero || call.count < offset) {
+    if (call.type_argument.is_not_zero || call.count < offset) {
         return {
             ...call.span,
             names: [],
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
     const remaining = call.count - offset
 
-    if (remaining.isZero) {
+    if (remaining.is_zero) {
         return start
     }
 
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
         position: 0,
         invalid
     }, {
-        while: state => state.position < size && state.invalid.isNull,
+        while: state => state.position < size && state.invalid.is_null,
         next: state => {
             const id: u64 = extra_data[first + state.position]
 
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
         return: state => state.invalid
     })
 
-    if (checked.isNotNull) {
+    if (checked.is_not_null) {
         return {
             ...nodes[checked].span,
             names: [],
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
         position: 0,
         result: start
     }, {
-        while: state => state.position < size && state.result.message.isEmpty,
+        while: state => state.position < size && state.result.message.is_empty,
         next: state => {
             const id: u64 = extra_data[first + state.position]
             const row = nodes[id]
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
                 memory.borrowU8Range(source, span.start + 1, span.end - span.start - 2)
             const decoded_key = decodeKey(literal)
 
-            if (decoded_key.isNull) {
+            if (decoded_key.is_null) {
                 state.result = {
                     ...row.span,
                     names: [],
@@ -161,10 +161,10 @@ function decodeKey(literal: u8[]): string? {
         template: false
     })
 
-    if (decoded.isNull) {
+    if (decoded.is_null) {
         const [err, text] = try encoding.decodeUtf8(literal)
 
-        if (err.isNotNull) {
+        if (err.is_not_null) {
             return null
         }
 
@@ -173,5 +173,5 @@ function decodeKey(literal: u8[]): string? {
 
     const [err, text] = try encoding.decodeUtf8(decoded)
 
-    return err.isNotNull ? null : text
+    return err.is_not_null ? null : text
 }

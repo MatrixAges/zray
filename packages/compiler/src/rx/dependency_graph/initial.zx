@@ -8,7 +8,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const root = in.root
-    const limit = root.isNull ? in.offsets.length - 1 : root + 1
+    const limit = root.is_null ? in.offsets.length - 1 : root + 1
     const roots = in.roots
 
     const depths: u64[] = match {
@@ -22,8 +22,8 @@ export default function (in: Input): Output {
         marks: in.offsets.map(offset => Mark.Unseen).value.pop().value,
         depths,
         cursors: in.offsets.map(offset => offset).value.pop().value,
-        root: root.orZero,
-        limit: roots.isNull ? limit : roots.length,
+        root: root.or_zero,
+        limit: roots.is_null ? limit : roots.length,
         depth: 0,
         count: 0,
         first_end: 0,

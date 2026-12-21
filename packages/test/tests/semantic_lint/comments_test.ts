@@ -126,10 +126,10 @@ export default function (in: Input): Output {
 
     return (
         - in == url
-        - and block.isNotEmpty
+        - and block.is_not_empty
         - and bytes.isNotEmpty(raw)
-        - and tmpl.isNotEmpty
-        - and nested.isNotEmpty
+        - and tmpl.is_not_empty
+        - and nested.is_not_empty
         - and slash == '/'
     )
 }

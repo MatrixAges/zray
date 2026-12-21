@@ -5,7 +5,7 @@ export type Input = string[]
 export type Output = FieldMatcher
 
 export default function (in: Input): Output {
-    if (in.length.isZero) {
+    if (in.length.is_zero) {
         return {
             names: in,
             min_len: 0,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     const links: u64[] = Array.filled(in.length, in.length)
 
     const groups = loop({ i: in.length, heads, links }, {
-        while: s => s.i.isNotZero,
+        while: s => s.i.is_not_zero,
         next: s => {
             s.i -= 1
             const slot = in[s.i].bytes.length - bounds.min
@@ -93,11 +93,12 @@ export default function (in: Input): Output {
             const disc = discriminator(in, entries, s.length)
 
             const tag = match {
-                entries.isSingle => entries[0],
-                entries.length.isZero => in.length,
+                entries.is_single => entries[0],
+                entries.length.is_zero => in.length,
                 _ => in.length + 1
             }
-            const byte: u8 = tag < in.length && s.length.isNotZero ? in[tag].bytes[0] : 0
+            const has_byte = tag < in.length && s.length.is_not_zero
+            const byte: u8 = has_byte ? in[tag].bytes[0] : 0
 
             s.single = s.single.appendAssumeCapacity(tag)
             s.first_bytes = s.first_bytes.appendAssumeCapacity(byte)
@@ -123,7 +124,7 @@ export default function (in: Input): Output {
 }
 
 function discriminator(names: string[], indices: u64[], length: u64): u64 {
-    if (indices.length < 2 || length.isZero) {
+    if (indices.length < 2 || length.is_zero) {
         return 0
     }
 

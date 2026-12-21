@@ -14,7 +14,7 @@ export default function trace(in: Input): Output {
     const prepared = prepare(in)
     const active = prepared.request
 
-    if (active.isNull) {
+    if (active.is_null) {
         return prepared.working
     }
 
@@ -31,7 +31,7 @@ export default function trace(in: Input): Output {
     const is_collection =
         type_kind == Kind.List || type_kind == Kind.Map || type_kind == Kind.Set
 
-    const root_collection = request.slot.isZero && is_collection
+    const root_collection = request.slot.is_zero && is_collection
     const leaf: u32? = root_collection ? request.node : request.outer
 
     const nested = {
@@ -47,7 +47,7 @@ export default function trace(in: Input): Output {
             index: rhs
         })
 
-        if (selected.isNull) {
+        if (selected.is_null) {
             return match {
                 request.repeated => provide({
                     source: in.source,
@@ -93,7 +93,7 @@ export default function trace(in: Input): Output {
         const child = carried.request
 
         return match {
-            child.isNull => carried.working,
+            child.is_null => carried.working,
             _ => trace({
                 source: in.source,
                 working: carried.working,
@@ -123,7 +123,7 @@ export default function trace(in: Input): Output {
                     slot: active.slot
                 })
 
-                if (selected.isNotNull) {
+                if (selected.is_not_null) {
                     state.working = trace({
                         source: in.source,
                         working: state.working,
@@ -148,7 +148,7 @@ export default function trace(in: Input): Output {
             _ => decodeOptional(rhs)
         }
 
-        if (value.isNull) {
+        if (value.is_null) {
             return working
         }
 
@@ -209,7 +209,7 @@ export default function trace(in: Input): Output {
             _ => null
         }
 
-        if (fallback.isNull) {
+        if (fallback.is_null) {
             return arms
         }
 
@@ -233,7 +233,7 @@ export default function trace(in: Input): Output {
     const child = final.request
 
     return match {
-        child.isNull => final.working,
+        child.is_null => final.working,
         _ => trace({
             source: in.source,
             working: final.working,

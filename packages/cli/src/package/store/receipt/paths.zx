@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             if (!valid) {
                 state.status = Status.InvalidPackageArchivePath
             } else {
-                const matching = range.start.isZero && range.end == path.length
+                const matching = range.start.is_zero && range.end == path.length
                 const sized = sha256.length == digest_width
 
                 if (!matching || !sized) {
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                         key: path
                     })
 
-                    if (duplicate.isNotNull) {
+                    if (duplicate.is_not_null) {
                         state.status = Status.InvalidPackageReceipt
                     } else {
                         state.index = insert({

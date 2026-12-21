@@ -47,13 +47,13 @@ export default function (in: Input): Output {
         defs: in.defs
     })
 
-    if (def_idx.isNull) {
+    if (def_idx.is_null) {
         return fail("unknown state module for Provider context")
     }
 
     const ctx = findContext(in.contexts, def_idx, parts.member)
 
-    if (ctx.isNull) {
+    if (ctx.is_null) {
         return fail("unknown context export")
     }
 
@@ -87,14 +87,14 @@ function findContext(
         pos: 0,
         found: empty_ctx
     }, {
-        while: c => c.pos < contexts.length && c.found.isNull,
+        while: c => c.pos < contexts.length && c.found.is_null,
         next: c => {
             const ctx = contexts[c.pos]
 
             if (ctx.def_idx == def_idx) {
                 const matched = match {
-                    member.isNotNull =>
-                        ctx.export_name.isNotNull && ctx.export_name == member,
+                    member.is_not_null =>
+                        ctx.export_name.is_not_null && ctx.export_name == member,
                     _ => ctx.is_default
                 }
 

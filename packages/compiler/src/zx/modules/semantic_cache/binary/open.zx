@@ -80,7 +80,7 @@ export default function (in: Input): Output {
             const entry_offset = directory[state.index * 2]
             const entry_len = directory[state.index * 2 + 1]
             const remainder = state.end % alignment
-            const padding = remainder.isZero ? 0 : alignment - remainder
+            const padding = remainder.is_zero ? 0 : alignment - remainder
             const expected_offset = state.end + padding
 
             const in_bounds = entry_offset == expected_offset
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                     end: section_end
                 }
 
-                if (state.index.isZero) {
+                if (state.index.is_zero) {
                     state.metadata = section_range
                 } else if (state.index == 1) {
                     state.offsets = section_range
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
     const offsets_len = scanned.offsets.end - scanned.offsets.start
     const blob_len = scanned.blob.end - scanned.blob.start
 
-    if (offsets_len.isZero || (offsets_len % 4).isNotZero) {
+    if (offsets_len.is_zero || (offsets_len % 4).is_not_zero) {
         return {
             layout: null
         }
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
 
     const offsets = bytes.readU32sLe(source, scanned.offsets.start, scanned.offsets.end)
 
-    if (offsets.isEmpty || offsets[0].isNotZero) {
+    if (offsets.is_empty || offsets[0].is_not_zero) {
         return {
             layout: null
         }

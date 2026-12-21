@@ -30,12 +30,12 @@ export default function (in: Input): Output {
         path
     }, {
         while: state =>
-            state.frame.isNotNull &&
-            (in.owner.isNull || state.frame != in.owner),
+            state.frame.is_not_null &&
+            (in.owner.is_null || state.frame != in.owner),
         next: state => {
             const frame = state.frame
 
-            if (frame.isNotNull) {
+            if (frame.is_not_null) {
                 state.path = state.path.push(frame).value
                 state.frame = in.state.local.captures.frames
                     .parents[
@@ -64,8 +64,8 @@ export default function (in: Input): Output {
     }
 
     return loop(loop_initial, {
-        while: current => current.remaining.isPositive &&
-            current.state.diagnostic.message.isEmpty,
+        while: current => current.remaining.is_positive &&
+            current.state.diagnostic.message.is_empty,
         next: current => {
             current.remaining -= 1
 

@@ -56,11 +56,11 @@ export default function (in: Input): Output {
     const index = source.indexed
 
     const pending: u8[][] = match {
-        index.isNull => [source.root],
+        index.is_null => [source.root],
         _ => []
     }
 
-    const count = index.isNull ? 0 : index.count
+    const count = index.is_null ? 0 : index.count
 
     const empty: Batch = {
         targets: [],
@@ -73,11 +73,11 @@ export default function (in: Input): Output {
         row: 0,
         batch: empty
     }, {
-        while: state => state.pending.isNotEmpty || state.row < count,
+        while: state => state.pending.is_not_empty || state.row < count,
         next: state => {
-            const row = index.isNull ? state.row : count - state.row - 1
+            const row = index.is_null ? state.row : count - state.row - 1
             const step: TreeStep = match {
-                index.isNotNull => ({
+                index.is_not_null => ({
                     pending: state.pending
                 }),
                 _ => next({
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
             const reference: Reference? = step.reference
 
             const candidate: Candidate? = match {
-                index.isNotNull && readBool({
+                index.is_not_null && readBool({
                     column: index.graph,
                     row
                 }) => ({
@@ -109,19 +109,19 @@ export default function (in: Input): Output {
                     }),
                     row
                 }),
-                reference.isNotNull => ({
+                reference.is_not_null => ({
                     value: columns.readBorrowedRowText(
-                        reference.attribute.orEmpty,
+                        reference.attribute.or_empty,
                         layout.attribute_value,
                         false
-                    ).orEmpty,
+                    ).or_empty,
                     allowed: reference.package_allowed,
                     row
                 }),
                 _ => null
             }
 
-            if (candidate.isNotNull) {
+            if (candidate.is_not_null) {
                 const edge = resolve({
                     directory: source.directory,
                     alias_root: source.alias_root,

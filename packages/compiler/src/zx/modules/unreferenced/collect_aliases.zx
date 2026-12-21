@@ -17,12 +17,12 @@ export default function (in: Input): Output {
                 const from = node.attributes.find(attr => attr.name == "from")
                 const alias = node.attributes.find(attr => attr.name == "as")
 
-                if (from.isNotNull && alias.isNotNull) {
+                if (from.is_not_null && alias.is_not_null) {
                     const edge = in.edges.find(row =>
                         row.offset == from.offset && row.target < in.paths.length
                     )
 
-                    if (edge.isNotNull) {
+                    if (edge.is_not_null) {
                         s.aliases = s.aliases.set(alias.value, edge.target).value
                     }
                 }

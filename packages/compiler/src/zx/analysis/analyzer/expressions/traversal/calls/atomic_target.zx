@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const { work, call_node, name, target, args, span } = in
 
     const in_draft =
-        work.frames.drafts.isNotEmpty || work.state.local.draft_symbol.isNotNull
+        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
 
     if (in_draft) {
         return fail({
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (op.isNull) {
+    if (op.is_null) {
         return fail({
             work,
             code: "name",
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
 
     const mo = ensureMemoryOrder(work.state, span)
 
-    if (mo.state.diagnostic.message.isNotEmpty) {
+    if (mo.state.diagnostic.message.is_not_empty) {
         return {
             ...work,
             state: mo.state
@@ -138,7 +138,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (result_info.state.diagnostic.message.isNotEmpty) {
+    if (result_info.state.diagnostic.message.is_not_empty) {
         return {
             ...work,
             state: result_info.state
@@ -191,7 +191,7 @@ function ensureMemoryOrder(state: Prepared, span: Span): {
         delta: state.types.delta
     })
 
-    if (existing.isNotNull) {
+    if (existing.is_not_null) {
         return {
             state,
             id: existing

@@ -19,7 +19,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, selection } = in
 
-    if (selection.isNull) {
+    if (selection.is_null) {
         return {
             status: Status.Ready,
             selection: null
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                         selection.modules,
                         current.index,
                         false
-                    ).orEmpty
+                    ).or_empty
                 )
             const row = lookup({
                 source,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                 name: module
             })
 
-            if (row.isNotNull) {
+            if (row.is_not_null) {
                 const selected_rows = current.rows
                 const selected = loop({
                     index: 0

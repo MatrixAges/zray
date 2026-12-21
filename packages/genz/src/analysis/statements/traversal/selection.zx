@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             ...local,
             phase: Phase.Named,
             action: Action.SaveCase,
-            offset: label.orZero,
+            offset: label.or_zero,
             length: integers.narrow(local.named),
             child: null
         }
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     if (local.phase == Phase.Defaults) {
         const cursor = loop(local.case_cursor, {
             while: cursor =>
-                cursor < local.case_end && rows.case_values[cursor].isNotNull,
+                cursor < local.case_end && rows.case_values[cursor].is_not_null,
             next: cursor => {
                 cursor += 1
             },
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (local.named.isZero) {
+    if (local.named.is_zero) {
         return {
             ...local,
             phase: Phase.Statements,
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     }
 
     const end = loop(local.case_cursor, {
-        while: cursor => rows.case_values[cursor - 1].isNull,
+        while: cursor => rows.case_values[cursor - 1].is_null,
         next: cursor => {
             cursor -= 1
         },
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         case_cursor: cursor,
         named,
         action: Action.Case,
-        offset: label.orZero,
+        offset: label.or_zero,
         length: integers.narrow(named),
         child: rows.case_bodies[cursor]
     }

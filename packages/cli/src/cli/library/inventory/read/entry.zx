@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         detail: empty,
         error_name: empty
     }, {
-        while: state => !state.done && state.error_name.isNull,
+        while: state => !state.done && state.error_name.is_null,
         next: state => {
             const field = member({
                 source: in.source,
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
                     state.offset = item.after
                     state.error_name = match {
-                        previous.isNotNull => "DuplicateField",
+                        previous.is_not_null => "DuplicateField",
                         _ => item.error_name
                     }
 
@@ -82,14 +82,14 @@ export default function (in: Input): Output {
 
     const { offset: after, path, detail, error_name } = result
 
-    if (error_name.isNotNull) {
+    if (error_name.is_not_null) {
         return {
             after,
             error_name
         }
     }
 
-    if (path.isNull || detail.isNull) {
+    if (path.is_null || detail.is_null) {
         return {
             after,
             error_name: "MissingField"

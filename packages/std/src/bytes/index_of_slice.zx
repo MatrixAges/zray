@@ -22,7 +22,7 @@ export default function indexOfSlice(in: Input): Output {
         return null
     }
 
-    if (needle.isEmpty) {
+    if (needle.is_empty) {
         return start
     }
 
@@ -30,7 +30,7 @@ export default function indexOfSlice(in: Input): Output {
         return null
     }
 
-    if (needle.isSingle) {
+    if (needle.is_single) {
         return indexOfScalar([haystack, start, needle[0]])
     }
 
@@ -64,7 +64,7 @@ export default function indexOfSlice(in: Input): Output {
                 simd.loadVec16(haystack, s.pos + 48 + off_mid).eq(nm) &
                 simd.loadVec16(haystack, s.pos + 48 + off_last).eq(nl)
 
-            if ((c0 | c1 | c2 | c3).reduceOr) {
+            if ((c0 | c1 | c2 | c3).reduce_or) {
                 const hit = checkCandidates(haystack, needle, {
                     base: s.pos,
                     limit,
@@ -99,7 +99,7 @@ export default function indexOfSlice(in: Input): Output {
                 simd.loadVec16(haystack, s.pos + off_mid).eq(nm) &
                 simd.loadVec16(haystack, s.pos + off_last).eq(nl)
 
-            if (c.reduceOr) {
+            if (c.reduce_or) {
                 const bits: u64 = simd.boolMask16(c)
                 const hit = checkCandidates(
                     haystack,
@@ -126,7 +126,7 @@ export default function indexOfSlice(in: Input): Output {
     const found: u64? = null
 
     return loop({ pos: tail.pos, found }, {
-        while: s => s.pos < limit && s.found.isNull,
+        while: s => s.pos < limit && s.found.is_null,
         next: s => {
             const first_ok = haystack[s.pos] == needle[0]
             const last_ok = haystack[s.pos + off_last] == needle[off_last]
@@ -148,9 +148,9 @@ export default function indexOfSlice(in: Input): Output {
 
 function checkCandidates(haystack: u8[], needle: u8[], span: CandidateSpan): u64 {
     return loop({ bits: span.initial_bits, at: span.limit }, {
-        while: w => w.bits.isNotZero && w.at == span.limit,
+        while: w => w.bits.is_not_zero && w.at == span.limit,
         next: w => {
-            const cand = span.base + w.bits.trailingZeros
+            const cand = span.base + w.bits.trailing_zeros
 
             if (equals([
                 haystack.slice(cand, cand + needle.length),
@@ -172,14 +172,14 @@ function findPair(haystack: u8[], start: u64, needle: u8[]): u64? {
     const found: u64? = null
 
     const tail = loop({ pos: start, found }, {
-        while: s => limit - s.pos >= 16 && s.found.isNull,
+        while: s => limit - s.pos >= 16 && s.found.is_null,
         next: s => {
             const a = simd.loadVec16(haystack, s.pos)
             const b = simd.loadVec16(haystack, s.pos + 1)
             const hits = a.eq(first) & b.eq(last)
 
-            if (hits.reduceOr) {
-                s.found = s.pos + simd.boolMask16(hits).trailingZeros
+            if (hits.reduce_or) {
+                s.found = s.pos + simd.boolMask16(hits).trailing_zeros
             }
 
             s.pos += 16
@@ -187,7 +187,7 @@ function findPair(haystack: u8[], start: u64, needle: u8[]): u64? {
     })
 
     return loop(tail, {
-        while: s => s.pos < limit && s.found.isNull,
+        while: s => s.pos < limit && s.found.is_null,
         next: s => {
             if (haystack[s.pos] == needle[0] && haystack[s.pos + 1] == needle[1]) {
                 s.found = s.pos

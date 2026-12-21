@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const selectors = resolved.selectors.map(sel => {
         const body_source: u8[] = match {
-            sel.adapter_op.isNotNull => [],
+            sel.adapter_op.is_not_null => [],
             _ => source.slice(sel.body_span.start, sel.body_span.end)
         }
 
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
     const contexts = resolved.contexts.map(ctx => {
         const default_body: Fragment? = match {
-            ctx.default_span.isNotNull => {
+            ctx.default_span.is_not_null => {
                 source: source.slice(ctx.default_span.start, ctx.default_span.end),
                 start: ctx.default_span.start,
                 is_block: false,
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
     const refs = resolved.refs.map(item => {
         const span = item.init_body_span
         const init_body_source: u8[]? = match {
-            span.isNotNull => source.slice(span.start, span.end),
+            span.is_not_null => source.slice(span.start, span.end),
             _ => null
         }
 
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
     }).value
 
     return {
-        default_slice: slices.isSingle && slices[0].export_name.isNull,
+        default_slice: slices.is_single && slices[0].export_name.is_null,
         slices: slices.map(item => planSlice(in, lines, item)).value,
         selectors,
         actions: resolved.actions.map(action => ({
@@ -126,12 +126,12 @@ function planSlice(data: Input, lines: u64[], item: PreparedSlice): SlicePlan {
     const { source, resolved } = data
 
     const span: Span = match {
-        item.extra_initial_span.isNotNull => item.extra_initial_span,
+        item.extra_initial_span.is_not_null => item.extra_initial_span,
         item.is_adapter => {
             start: item.initial_span.start,
             end: item.initial_span.start
         },
-        item.const_index.isNotNull => resolved.constants[item.const_index].value_span,
+        item.const_index.is_not_null => resolved.constants[item.const_index].value_span,
         _ => item.initial_span
     }
 
@@ -149,7 +149,7 @@ function planSlice(data: Input, lines: u64[], item: PreparedSlice): SlicePlan {
 
     const reducers = rows.map(row => {
         const body_source: u8[] = match {
-            row.adapter_op.isNotNull => [],
+            row.adapter_op.is_not_null => [],
             _ => source.slice(row.body_span.start, row.body_span.end)
         }
 
@@ -210,11 +210,11 @@ function lineStarts(source: u8[]): u64[] {
                 d.eq(nl)
             )
 
-            if (mask.isNotZero) {
+            if (mask.is_not_zero) {
                 cur.starts = loop({ starts: cur.starts, bits: mask }, {
-                    while: w => w.bits.isNotZero,
+                    while: w => w.bits.is_not_zero,
                     next: w => {
-                        const bit: u64 = w.bits.trailingZeros
+                        const bit: u64 = w.bits.trailing_zeros
 
                         w.starts = w.starts.appendAssumeCapacity(cur.pos + bit + 1)
                         w.bits = w.bits & (w.bits - 1)
@@ -234,11 +234,11 @@ function lineStarts(source: u8[]): u64[] {
             const v = simd.loadVec16(source, cur.pos)
             const mask: u64 = simd.boolMask16(v.eq(nl))
 
-            if (mask.isNotZero) {
+            if (mask.is_not_zero) {
                 cur.starts = loop({ starts: cur.starts, bits: mask }, {
-                    while: w => w.bits.isNotZero,
+                    while: w => w.bits.is_not_zero,
                     next: w => {
-                        const bit: u64 = w.bits.trailingZeros
+                        const bit: u64 = w.bits.trailing_zeros
 
                         w.starts = w.starts.appendAssumeCapacity(cur.pos + bit + 1)
                         w.bits = w.bits & (w.bits - 1)

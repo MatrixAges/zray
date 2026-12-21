@@ -52,22 +52,22 @@ export default function (in: Input): Output {
 
     const has_borrow =
         pos < source.selection.borrows.length &&
-        source.selection.borrows[pos].isNotZero
+        source.selection.borrows[pos].is_not_zero
 
     const not_reused = match {
-        aliases.isNull => true,
-        _ => pos >= aliases.changes.length || aliases.changes[pos].isNull
+        aliases.is_null => true,
+        _ => pos >= aliases.changes.length || aliases.changes[pos].is_null
     }
 
     const not_mutated = match {
-        aliases.isNull => true,
+        aliases.is_null => true,
         _ => pos >= aliases.variables.length || !aliases.variables[pos]
     }
 
     const kind_ok = is_ref || is_tuple_field
 
     const eligible = (
-        - sym.isNotNull
+        - sym.is_not_null
         - and kind_ok
         - and not_reused
         - and not_mutated
@@ -95,25 +95,25 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (resolved_src.isNull) {
+    if (resolved_src.is_null) {
         return empty
     }
 
     const src = resolved_src
     const src_idx: u64 = src
 
-    if (env.isNull && !is_atomic) {
+    if (env.is_null && !is_atomic) {
         return empty
     }
 
     const fields = source.loop_fields
 
     const not_loop_field =
-        fields.isNull ||
+        fields.is_null ||
         sym_idx >= fields.symbols.length ||
         !fields.symbols[sym_idx]
 
-    const src_input = src.isZero && source.allow_borrow_input
+    const src_input = src.is_zero && source.allow_borrow_input
     const borrowed_len = borrowed_symbols.length
     const src_alias = src_idx < borrowed_len && borrowed_symbols[src_idx]
     const src_borrowed = src_input || src_alias
@@ -122,30 +122,30 @@ export default function (in: Input): Output {
         source.symbol_types[sym_idx] == source.symbol_types[src_idx]
 
     const not_stack = match {
-        env.isNull => true,
+        env.is_null => true,
         _ => get({
             index: env.stack_members,
             key: sym_id
-        }).isNull &&
+        }).is_null &&
             get({
                 index: env.stack_members,
                 key: src
-            }).isNull
+            }).is_null
     }
 
     const not_state = match {
-        env.isNull => true,
+        env.is_null => true,
         !env.state_active => true,
         _ => get({
             index: env.state_members,
             key: sym_id
-        }).isNull &&
+        }).is_null &&
             (
-                src.isZero ||
+                src.is_zero ||
                     get({
                         index: env.state_members,
                         key: src
-                    }).isNull
+                    }).is_null
             )
     }
 
@@ -169,19 +169,19 @@ export default function (in: Input): Output {
         src_idx >= source.mutable_symbols.length ||
         !source.mutable_symbols[src_idx]
 
-    const not_alias_src = aliases.isNull ||
+    const not_alias_src = aliases.is_null ||
         !aliases.alias_sources.some(id => id == src)
 
-    const not_alias_sym = aliases.isNull ||
+    const not_alias_sym = aliases.is_null ||
         !aliases.alias_symbols.some(id => id == src)
 
     const mode_ok = match {
-        is_atomic => target_name.isNotEmpty,
+        is_atomic => target_name.is_not_empty,
         has_borrow => src_borrowed,
         _ => (
             - !src_borrowed
-            - and src.isNotZero
-            - and target_name.isNotEmpty
+            - and src.is_not_zero
+            - and target_name.is_not_empty
             - and immutable_src
             - and not_alias_src
             - and not_alias_sym
@@ -228,7 +228,7 @@ function resolveAtomicTupleSource(req: {
         idx: 0,
         found: no_sym
     }, {
-        while: st => st.found.isNull && st.idx < expr_count,
+        while: st => st.found.is_null && st.idx < expr_count,
         next: st => {
             if (expressions.kinds[st.idx] == ExpressionKind.Scope) {
                 const offset: u64 = expressions.lhs[st.idx]
@@ -238,7 +238,7 @@ function resolveAtomicTupleSource(req: {
                     j: 0,
                     sym: no_sym
                 }, {
-                    while: bs => bs.sym.isNull && bs.j < sc,
+                    while: bs => bs.sym.is_null && bs.j < sc,
                     next: bs => {
                         const bound =
                             decodeOptional(expressions.extra[offset + 1 + bs.j])
@@ -272,7 +272,7 @@ function resolveAtomicTupleSource(req: {
                     return: bs => bs.sym
                 })
 
-                if (hit.isNotNull) {
+                if (hit.is_not_null) {
                     st.found = hit
                 }
             }

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             const empty_hint: u32? = null
 
             const element = match {
-                hint.isNull => empty_hint,
+                hint.is_null => empty_hint,
                 _ => row({
                     tables: {
                         base: state.types.context.base,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         const result = append({
             table: state.local.expressions,
             metadata: {
-                type_id: hint.orZero,
+                type_id: hint.or_zero,
                 span_start: node.span.start,
                 span_end: node.span.end
             },
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
     }
 
     const list = match {
-        hint.isNotNull => {state, id: hint},
+        hint.is_not_null => {state, id: hint},
         _ => construct({
             state,
             candidate: {
@@ -90,11 +90,11 @@ export default function (in: Input): Output {
         })
     }
 
-    if (list.state.diagnostic.message.isNotEmpty) {
+    if (list.state.diagnostic.message.is_not_empty) {
         return {...work, state: list.state}
     }
 
-    if (hint.isNull && containsCapability({
+    if (hint.is_null && containsCapability({
         tables: {
             base: list.state.types.context.base,
             delta: list.state.types.delta

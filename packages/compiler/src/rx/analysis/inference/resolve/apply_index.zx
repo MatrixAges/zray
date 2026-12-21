@@ -15,17 +15,17 @@ export type Output = TypeHashIndex?
 export default function (in: Input): Output {
     const { current, refreshed, insertion } = in
 
-    if (refreshed.isNull && insertion.isNull) {
+    if (refreshed.is_null && insertion.is_null) {
         return current
     }
 
     const started = refreshed ?? (current ?? emptyIndex({}))
 
-    if (insertion.isNull) {
+    if (insertion.is_null) {
         return started
     }
 
-    if (insertion.hash.isZero) {
+    if (insertion.hash.is_zero) {
         return {
             buckets: started.buckets,
             next_in_bucket: started.next_in_bucket.push(0).value,

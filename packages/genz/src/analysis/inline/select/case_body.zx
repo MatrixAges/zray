@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const exhaustive = control.selection_exhaustive
 
     const condition = (
-        - in.frame.k.isZero
+        - in.frame.k.is_zero
         - and exhaustive[payload]
         - and last
     )
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         control
         .case_values[control.selection_first[payload] + index]
 
-    const target: u64 = value.isNull ? 0 : value
+    const target: u64 = value.is_null ? 0 : value
 
     return {
         ...state,

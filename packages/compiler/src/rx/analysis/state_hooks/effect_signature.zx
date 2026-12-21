@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const env = in.fields.findIndex(name => name == "__env")
     const split = in.has_env && !orig_output_void
 
-    const missing = out.isNull || env.isNull
+    const missing = out.is_null || env.is_null
 
     if (split && missing) {
         return null
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         is_defer: false,
         input_void: in.input_type == type_id_void,
         orig_output_void,
-        out_field_idx: integers.narrow(out.orZero),
-        env_field_idx: integers.narrow(env.orZero)
+        out_field_idx: integers.narrow(out.or_zero),
+        env_field_idx: integers.narrow(env.or_zero)
     }
 }

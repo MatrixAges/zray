@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const [cursor, position, span] = in
 
     const spans = match {
-        span.isZero => cursor.spans,
+        span.is_zero => cursor.spans,
         _ => copy(cursor.spans).with(position, span)
     }
 
@@ -16,6 +16,6 @@ export default function (in: Input): Output {
         ...cursor,
         remaining: position,
         spans,
-        running: position.isNotZero
+        running: position.is_not_zero
     }
 }

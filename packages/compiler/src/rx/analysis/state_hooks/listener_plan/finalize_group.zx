@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     }, {
         while: st => st.callee < in.callee_fn_ids.length,
         next: st => {
-            if (st.offset.isZero) {
+            if (st.offset.is_zero) {
                 const start: u32 = integers.narrow(st.slots.length)
 
                 st.first = st.first.push(start).value
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                 const path = in.store_paths[row]
                 const found = st.index.get(path)
 
-                if (found.isNull) {
+                if (found.is_null) {
                     const [next_paths, slot] = st.paths.append(path)
 
                     st.index = st.index.set(path, slot).value
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
     return {
         disp_name: `__zx_lst_disp::${in.group_key}`,
         def_name: `__zx_lst_defer::${in.group_key}`,
-        needs_defer: in.has_app_store || table.paths.isNotEmpty,
+        needs_defer: in.has_app_store || table.paths.is_not_empty,
         store_paths: table.paths,
         store_handles: table.handles,
         store_types: table.types,

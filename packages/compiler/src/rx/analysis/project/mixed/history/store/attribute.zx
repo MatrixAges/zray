@@ -15,15 +15,15 @@ export default function (in: Input): Output {
     }
 
     if (
-        (columns.readBorrowedRowText(left, name, false).orEmpty) !=
-            (columns.readBorrowedRowText(right, name, false).orEmpty)
+        (columns.readBorrowedRowText(left, name, false).or_empty) !=
+            (columns.readBorrowedRowText(right, name, false).or_empty)
     ) {
         return false
     }
 
     if (
-        (columns.readBorrowedRowText(left, value, false).orEmpty) !=
-            (columns.readBorrowedRowText(right, value, false).orEmpty)
+        (columns.readBorrowedRowText(left, value, false).or_empty) !=
+            (columns.readBorrowedRowText(right, value, false).or_empty)
     ) {
         return false
     }
@@ -52,11 +52,11 @@ export default function (in: Input): Output {
     const raw_left = columns.readBorrowedRowText(left, offset, true)
     const raw_right = columns.readBorrowedRowText(right, offset, true)
 
-    if (raw_left.isNull) {
-        return raw_right.isNull
+    if (raw_left.is_null) {
+        return raw_right.is_null
     }
 
-    if (raw_right.isNull) {
+    if (raw_right.is_null) {
         return false
     }
 

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
             if (in.expr_kinds[state.row] == ExpressionKind.Iteration) {
                 const issue = checkIteration(in, state.row)
 
-                if (issue.isNotNull) {
+                if (issue.is_not_null) {
                     state.issues = state.issues.push(issue).value
                 }
             }
@@ -55,14 +55,14 @@ function checkIteration(req: Input, row: u64): ShortcutIssue? {
     const iter_span = validSpan(req, row)
     const lhs: u64 = req.expr_lhs[row]
 
-    if (iter_span.isNull || lhs + 5 >= req.expr_extra.length) {
+    if (iter_span.is_null || lhs + 5 >= req.expr_extra.length) {
         return null
     }
 
     const init_row: u64 = req.expr_extra[lhs]
     const body_span = validSpan(req, req.expr_extra[lhs + 5])
 
-    if (init_row >= req.expr_types.length || body_span.isNull) {
+    if (init_row >= req.expr_types.length || body_span.is_null) {
         return null
     }
 
@@ -183,7 +183,7 @@ function bodyHasPush(req: Input, body_span: Span): bool {
                 if (is_push) {
                     const sp = validSpan(req, state.row)
                     const inside =
-                        sp.isNotNull &&
+                        sp.is_not_null &&
                         sp.start >= body_span.start &&
                         sp.end <= body_span.end
 

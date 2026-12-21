@@ -13,11 +13,11 @@ export default function (in: Input): Output {
     const { borrowed, columns } = in.fields
 
     return match {
-        borrowed.isNotNull => readRowName({
+        borrowed.is_not_null => readRowName({
             rows: borrowed.rows,
             index: in.row
         }),
-        columns.isNotNull => columns.names[in.row],
+        columns.is_not_null => columns.names[in.row],
         _ => ""
     }
 }

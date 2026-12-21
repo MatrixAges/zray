@@ -24,9 +24,9 @@ export type OptionsSectionRequest = {
 export default function (in: Input): Output {
     const { spec } = in
 
-    const id = in.command_id.orZero
+    const id = in.command_id.or_zero
 
-    if (spec.commands.isEmpty || id >= spec.commands.length) {
+    if (spec.commands.is_empty || id >= spec.commands.length) {
         return spec.name
     }
 
@@ -38,23 +38,23 @@ export default function (in: Input): Output {
     })
 
     const empty_lines: string[] = []
-    const cmd_desc = cmd.description.orEmpty
+    const cmd_desc = cmd.description.or_empty
 
     const desc = match {
-        cmd_desc.isNotEmpty => cmd_desc,
-        id.isZero => spec.description.orEmpty,
+        cmd_desc.is_not_empty => cmd_desc,
+        id.is_zero => spec.description.or_empty,
         _ => ""
     }
 
-    const ver_raw = spec.version.orEmpty
+    const ver_raw = spec.version.or_empty
 
     const ver = match {
-        id.isZero && ver_raw.isNotEmpty => strings.concatAll([" ", ver_raw]),
+        id.is_zero && ver_raw.is_not_empty => strings.concatAll([" ", ver_raw]),
         _ => ""
     }
 
     const header = match {
-        desc.isNotEmpty => strings.concatAll([
+        desc.is_not_empty => strings.concatAll([
             title,
             ver,
             " - ",
@@ -71,12 +71,12 @@ export default function (in: Input): Output {
     const base_lines =
         empty_lines.push(header).value.push("").value.push(usage_line).value
 
-    const with_cmds = appendCommandsSection(spec, cmd.subcommands.orEmpty, base_lines)
+    const with_cmds = appendCommandsSection(spec, cmd.subcommands.or_empty, base_lines)
 
     const all_lines = appendOptionsSection({
         spec,
         cmd_id: id,
-        opts: cmd.options.orEmpty,
+        opts: cmd.options.or_empty,
         lines: with_cmds
     })
 
@@ -100,12 +100,12 @@ function formatOptionLabel(opt: OptionSpec): string {
     const short = opt.short
 
     const prefix = match {
-        short.isNotNull => strings.concatAll(["-", shortChar(short), ", "]),
+        short.is_not_null => strings.concatAll(["-", shortChar(short), ", "]),
         _ => "    "
     }
 
     const name_part = match {
-        opt.kind == OptionKind.Flag && opt.negatable.orFalse =>
+        opt.kind == OptionKind.Flag && opt.negatable.or_false =>
             strings.concatAll(["--[no-]", opt.name]),
         _ => strings.concatAll(["--", opt.name])
     }
@@ -114,8 +114,8 @@ function formatOptionLabel(opt: OptionSpec): string {
         return strings.concatAll([prefix, name_part])
     }
 
-    const raw_vname = opt.value_name.orEmpty
-    const vname = raw_vname.isNotEmpty ? raw_vname : "value"
+    const raw_vname = opt.value_name.or_empty
+    const vname = raw_vname.is_not_empty ? raw_vname : "value"
 
     return strings.concatAll([
         prefix,
@@ -136,7 +136,7 @@ function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): str
             const sub_id = subs[s.index]
 
             if (
-                sub_id < spec.commands.length && !spec.commands[sub_id].hidden.orFalse
+                sub_id < spec.commands.length && !spec.commands[sub_id].hidden.or_false
             ) {
                 s.count += 1
             }
@@ -146,7 +146,7 @@ function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): str
         return: s => s.count
     })
 
-    if (visible_count.isZero) {
+    if (visible_count.is_zero) {
         return lines
     }
 
@@ -163,13 +163,13 @@ function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): str
             if (sub_id < spec.commands.length) {
                 const sub = spec.commands[sub_id]
 
-                if (!sub.hidden.orFalse) {
-                    const sum = sub.summary.orEmpty
-                    const text = sum.isNotEmpty ? sum : sub.description.orEmpty
+                if (!sub.hidden.or_false) {
+                    const sum = sub.summary.or_empty
+                    const text = sum.is_not_empty ? sum : sub.description.or_empty
 
-                    const aliases = sub.aliases.orEmpty
+                    const aliases = sub.aliases.or_empty
                     const alias_note = match {
-                        aliases.isNotEmpty =>
+                        aliases.is_not_empty =>
                             strings.concatAll(
                                 [
                                     " (aliases: ",
@@ -181,7 +181,7 @@ function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): str
                     }
 
                     const entry = match {
-                        text.isNotEmpty =>
+                        text.is_not_empty =>
                             strings.concatAll([
                                 "  ",
                                 sub.name,
@@ -214,18 +214,18 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
         next: s => {
             const opt = opts[s.index]
 
-            if (!opt.hidden.orFalse && opt.kind == OptionKind.Positional) {
+            if (!opt.hidden.or_false && opt.kind == OptionKind.Positional) {
                 if (!s.has_pos) {
                     s.out = s.out.push("").value.push("Arguments:").value
                     s.has_pos = true
                 }
 
-                const raw_vname = opt.value_name.orEmpty
-                const label = raw_vname.isNotEmpty ? raw_vname : opt.name
-                const desc = opt.description.orEmpty
-                const def_val = opt.default_value.orEmpty
+                const raw_vname = opt.value_name.or_empty
+                const label = raw_vname.is_not_empty ? raw_vname : opt.name
+                const desc = opt.description.or_empty
+                const def_val = opt.default_value.or_empty
                 const def_note = match {
-                    def_val.isNotEmpty => strings.concatAll(
+                    def_val.is_not_empty => strings.concatAll(
                         [" (default: ", def_val, ")"]
                     ),
                     _ => ""
@@ -257,12 +257,12 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
         next: s => {
             const opt = opts[s.index]
 
-            if (opt.kind != OptionKind.Positional && !opt.hidden.orFalse) {
+            if (opt.kind != OptionKind.Positional && !opt.hidden.or_false) {
                 const label = formatOptionLabel(opt)
-                const desc = opt.description.orEmpty
-                const choices = opt.choices.orEmpty
+                const desc = opt.description.or_empty
+                const choices = opt.choices.or_empty
                 const choice_note = match {
-                    choices.isNotEmpty =>
+                    choices.is_not_empty =>
                         strings.concatAll(
                             [
                                 " (choices: ",
@@ -273,9 +273,9 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
                     _ => ""
                 }
 
-                const def_val = opt.default_value.orEmpty
+                const def_val = opt.default_value.or_empty
                 const def_note = match {
-                    def_val.isNotEmpty => strings.concatAll(
+                    def_val.is_not_empty => strings.concatAll(
                         [" (default: ", def_val, ")"]
                     ),
                     _ => ""
@@ -284,7 +284,7 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
                 const row = strings.concatAll([
                     "  ",
                     label,
-                    desc.isNotEmpty ? "  " : "",
+                    desc.is_not_empty ? "  " : "",
                     desc,
                     choice_note,
                     def_note
@@ -300,7 +300,7 @@ function appendOptionsSection(req: OptionsSectionRequest): string[] {
 
     const with_help = with_declared.push("  -h, --help  Show help").value
 
-    if (cmd_id.isZero && spec.version.isNotNull) {
+    if (cmd_id.is_zero && spec.version.is_not_null) {
         return with_help.push("  -v, --version  Show version").value
     }
 

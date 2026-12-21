@@ -18,7 +18,7 @@ export default function compile(in: Input): Output {
         return null
     }
 
-    if (in.rev_nfa.isNotNull) {
+    if (in.rev_nfa.is_not_null) {
         if (in.rev_nfa.has_anchors || in.rev_nfa.op_kind.length > max_nfa_states) {
             return null
         }
@@ -36,7 +36,7 @@ export default function compile(in: Input): Output {
         unanchored: true
     })
 
-    if (unanchored_tbl.isNull) {
+    if (unanchored_tbl.is_null) {
         return null
     }
 
@@ -47,7 +47,7 @@ export default function compile(in: Input): Output {
         unanchored: false
     })
 
-    if (anchored_tbl.isNull) {
+    if (anchored_tbl.is_null) {
         return null
     }
 
@@ -55,7 +55,7 @@ export default function compile(in: Input): Output {
     const empty_acc: bool[] = []
 
     const rev_tbl = match {
-        in.rev_nfa.isNotNull => subset({
+        in.rev_nfa.is_not_null => subset({
             nfa: in.rev_nfa,
             num_classes: eq.num_classes,
             class_rep: eq.class_rep,
@@ -64,13 +64,13 @@ export default function compile(in: Input): Output {
         _ => { trans: empty_trans, accept: empty_acc, num_states: 0 }
     }
 
-    if (rev_tbl.isNull) {
+    if (rev_tbl.is_null) {
         return null
     }
 
-    const rev_trans = in.rev_nfa.isNotNull ? rev_tbl.trans : empty_trans
-    const rev_accept = in.rev_nfa.isNotNull ? rev_tbl.accept : empty_acc
-    const has_rev = in.rev_nfa.isNotNull
+    const rev_trans = in.rev_nfa.is_not_null ? rev_tbl.trans : empty_trans
+    const rev_accept = in.rev_nfa.is_not_null ? rev_tbl.accept : empty_acc
+    const has_rev = in.rev_nfa.is_not_null
 
     const reset_classes = computeResetClasses(
         unanchored_tbl.trans,
@@ -114,7 +114,7 @@ function computeResetClasses(
             const all_zero = loop({ st: 0, ok: true }, {
                 while: ps => ps.st < num_states && ps.ok,
                 next: ps => {
-                    if (trans[ps.st * num_classes + s.c].isNotZero) {
+                    if (trans[ps.st * num_classes + s.c].is_not_zero) {
                         ps.ok = false
                     }
 

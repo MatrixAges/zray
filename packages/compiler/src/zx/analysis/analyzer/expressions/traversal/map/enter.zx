@@ -27,20 +27,20 @@ export default function (in: Input): Output {
             base: in.state.types.context.base,
             delta: in.state.types.delta
         },
-        id: hint.orZero
+        id: hint.or_zero
     })
 
-    const empty = node.count.isZero
-    const wrong_kind = hint.isNotNull && target.kind != Kind.Map
+    const empty = node.count.is_zero
+    const wrong_kind = hint.is_not_null && target.kind != Kind.Map
 
     const message = match {
-        empty && hint.isNull => "empty map literal #{} requires a declared Map type",
+        empty && hint.is_null => "empty map literal #{} requires a declared Map type",
         empty && wrong_kind => "empty map literal #{} requires a Map target type",
         wrong_kind => "map literal requires a Map target type",
         _ => ""
     }
 
-    if (message.isNotEmpty) {
+    if (message.is_not_empty) {
         return {
             ...in,
             state.diagnostic: {
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hint.isNotNull && containsCapability({
+    if (hint.is_not_null && containsCapability({
         tables: {
             base: in.state.types.context.base,
             delta: in.state.types.delta
@@ -74,8 +74,8 @@ export default function (in: Input): Output {
     const frame: MapLiteral = {
         node: in.node,
         type_id: hint,
-        key: hint.isNotNull ? target.first : null,
-        value: hint.isNotNull ? target.second : null,
+        key: hint.is_not_null ? target.first : null,
+        value: hint.is_not_null ? target.second : null,
         items: items({
             extra_data: in.source.tree.extra_data,
             head: node.head,

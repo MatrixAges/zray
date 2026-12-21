@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         types,
         i: 0
     }, {
-        while: s => s.i < slots.length && s.state.diagnostic.message.isEmpty,
+        while: s => s.i < slots.length && s.state.diagnostic.message.is_empty,
         next: s => {
             const ids = slots[s.i]
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
                     types: [sig.cursor_return_type],
                     span
                 }),
-                ids.isEmpty => {state: s.state, id: scalar_void},
+                ids.is_empty => {state: s.state, id: scalar_void},
                 _ => constructObject({
                     state: s.state,
                     names: payload.names,
@@ -305,7 +305,7 @@ function constructIf(arg: {
 }): {state: Prepared, id: u32} {
     const {state, span, fallback, candidate} = arg
 
-    if (candidate.isNull) {
+    if (candidate.is_null) {
         return {state, id: fallback}
     }
 

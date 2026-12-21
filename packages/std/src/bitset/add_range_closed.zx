@@ -17,22 +17,22 @@ export default function addRangeClosed(in: Input): Output {
     const old = in.bitmap.entries
     const key_lo: u64 = in.min >> 16
     const key_hi: u64 = in.max >> 16
-    const low_min: u16 = (in.min & max_u16).tryU16.orZero
-    const low_max: u16 = (in.max & max_u16).tryU16.orZero
-    const max16: u16 = max_u16.tryU16.orZero
-    const start_idx = lowerBoundKey(old, key_lo.tryU16.orZero)
+    const low_min: u16 = (in.min & max_u16).try_u16.or_zero
+    const low_max: u16 = (in.max & max_u16).try_u16.or_zero
+    const max16: u16 = max_u16.try_u16.or_zero
+    const start_idx = lowerBoundKey(old, key_lo.try_u16.or_zero)
     const span = key_hi - key_lo + 1
     const base: Entry[] = Array.withCapacity(old.length + span)
 
     const with_head = match {
-        start_idx.isNotZero => base.appendSliceAssumeCapacity(old.slice(0, start_idx)),
+        start_idx.is_not_zero => base.appendSliceAssumeCapacity(old.slice(0, start_idx)),
         _ => base
     }
 
     const merged = loop({ k: key_lo, oi: start_idx, out: with_head }, {
         while: s => s.k <= key_hi,
         next: s => {
-            const k16 = s.k.tryU16.orZero
+            const k16 = s.k.try_u16.or_zero
             const c_min = s.k == key_lo ? low_min : 0
             const c_max = s.k == key_hi ? low_max : max16
 
@@ -75,7 +75,7 @@ function containerFromRange(start: u16, end: u16): Container {
         const items = loop({ v: s32, out: init_items }, {
             while: s => s.v <= e32,
             next: s => {
-                s.out = s.out.appendAssumeCapacity(s.v.tryU16.orZero)
+                s.out = s.out.appendAssumeCapacity(s.v.try_u16.or_zero)
                 s.v += 1
             },
             return: s => s.out

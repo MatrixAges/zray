@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                             findPosition({
                                 names: names.input.gen_import_names,
                                 name
-                            }).isNotNull
+                            }).is_not_null
 
                         const check_callable =
                             names.valid && names.item.kind != ImportKind.TypeOnly
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
                             const value =
                                 match {
                                     names.item.kind == ImportKind.Enumeration &&
-                                        names.input.constants.isNotNull => constant({
+                                        names.input.constants.is_not_null => constant({
                                             constants: names.input.constants,
                                             name
                                         }),
@@ -161,8 +161,8 @@ export default function (in: Input): Output {
                             })
 
                             const enum_candidate =
-                                value.isNull &&
-                                candidate.isNotNull &&
+                                value.is_null &&
+                                candidate.is_not_null &&
                                 names.item.kind == ImportKind.Enumeration
 
                             const cap_import =
@@ -186,8 +186,8 @@ export default function (in: Input): Output {
                                 }
                             } else {
                                 names.valid = match {
-                                    value.isNotNull => true,
-                                    candidate.isNull => false,
+                                    value.is_not_null => true,
+                                    candidate.is_null => false,
                                     names.item.kind != ImportKind.Enumeration => true,
                                     _ =>
                                         kind(

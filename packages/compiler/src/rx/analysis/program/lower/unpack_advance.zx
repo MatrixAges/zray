@@ -14,17 +14,17 @@ export default function (in: Input): Output {
         paused: in.paused,
         reject: out.reject,
         write: out.write,
-        prepare_call: out.prepare_call.isNotNull ? out.prepare_call : null,
+        prepare_call: out.prepare_call.is_not_null ? out.prepare_call : null,
         link_call: out.link_call,
-        constant_count: out.constant_count.orZero,
+        constant_count: out.constant_count.or_zero,
         evaluate_value: match {
-            ev.isNotNull => ({
+            ev.is_not_null => ({
                 row: ev.row,
                 borrowed: ev.borrowed,
                 define_task: ev.define_task
             }),
             _ => null
         },
-        open_case: out.open_case.isNotNull ? out.open_case : null
+        open_case: out.open_case.is_not_null ? out.open_case : null
     }
 }

@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         overflow: false,
         any_true: false
     }, {
-        while: s => !s.overflow && s.ids.isNotEmpty,
+        while: s => !s.overflow && s.ids.is_not_empty,
         next: s => {
             const popped_id = s.ids.pop()
             const popped_d = s.depths.pop()
@@ -65,9 +65,9 @@ export default function (in: Input): Output {
             s.depths = popped_d[0]
             s.oks = popped_ok[0]
 
-            const have_ok = cur_id.isNotNull && cur_d.isNotNull
+            const have_ok = cur_id.is_not_null && cur_d.is_not_null
 
-            if (have_ok && cur_ok.isNotNull) {
+            if (have_ok && cur_ok.is_not_null) {
                 const idx: u64 = cur_id
 
                 if (cur_d < 8 && idx < in.types.kinds.length) {
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                             oks: s.oks,
                             k: count
                         }, {
-                            while: p => p.k.isPositive,
+                            while: p => p.k.is_positive,
                             next: p => {
                                 p.k -= 1
                                 const pos = base_pos + p.k

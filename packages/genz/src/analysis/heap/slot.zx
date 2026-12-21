@@ -21,7 +21,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const fast = fastHeapExpr(in)
 
-    if (fast.isNotNull) {
+    if (fast.is_not_null) {
         return fast
     }
 
@@ -37,14 +37,14 @@ export default function (in: Input): Output {
         valid: true,
         allocated: false
     }, {
-        while: s => s.valid && s.pending.isNotEmpty && s.steps < 2048,
+        while: s => s.valid && s.pending.is_not_empty && s.steps < 2048,
         next: s => {
             const popped = s.pending.pop()
             const last = popped[1]
 
             s.pending = popped[0]
 
-            if (last.isNotNull) {
+            if (last.is_not_null) {
                 const id = last.id
                 const slot = last.slot
                 const row: u64 = id
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                                         inner: slot
                                     })
 
-                                    if (off.isNotNull) {
+                                    if (off.is_not_null) {
                                         s.pending = pushPath(s.pending, dv, off)
                                     } else {
                                         s.valid = false
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                                 s.pending =
                                     pushPath(s.pending, table.extra[first + 5], slot)
                             } else if (
-                                dk == Definition.Input && in.current_fn.isNotNull
+                                dk == Definition.Input && in.current_fn.is_not_null
                             ) {
                                 const fn_idx: u64 = in.current_fn
                                 const is_heap_input = fn_idx < in.input_types.length &&
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
                         }
                         const fallback = decodeOptional(table.extra[base + 1])
 
-                        if (count.isZero && fallback.isNull) {
+                        if (count.is_zero && fallback.is_null) {
                             s.valid = false
                         } else {
                             const pushed = loop({ pending: s.pending, i: 0 }, {
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
 
                             s.pending = pushed.pending
 
-                            if (fallback.isNotNull) {
+                            if (fallback.is_not_null) {
                                 s.pending = pushPath(s.pending, fallback, slot)
                             }
                         }
@@ -172,7 +172,7 @@ export default function (in: Input): Output {
                                 inner: slot
                             })
 
-                            if (off.isNotNull) {
+                            if (off.is_not_null) {
                                 s.pending = pushPath(s.pending, lhs, off)
                             } else {
                                 s.valid = false
@@ -190,7 +190,7 @@ export default function (in: Input): Output {
                                 slot
                             })
 
-                            if (loc.isNull) {
+                            if (loc.is_null) {
                                 s.valid = false
                             } else {
                                 const member = objectMember({
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
                                     index: loc.index
                                 })
 
-                                if (member.isNotNull) {
+                                if (member.is_not_null) {
                                     s.pending = pushPath(s.pending, member, loc.inner)
                                 } else {
                                     const spreads: u64 = table.extra[base]
@@ -234,7 +234,7 @@ export default function (in: Input): Output {
                                 slot
                             })
 
-                            if (loc.isNotNull && loc.index < rhs) {
+                            if (loc.is_not_null && loc.index < rhs) {
                                 s.pending = pushPath(
                                     s.pending,
                                     table.extra[base + loc.index],
@@ -261,7 +261,7 @@ export default function (in: Input): Output {
                             s.valid = false
                         }
                     } else {
-                        const is_leaf_list = slot.isZero &&
+                        const is_leaf_list = slot.is_zero &&
                             row < table.types.length &&
                             isListType(in.types, table.types[row])
 
@@ -278,7 +278,7 @@ export default function (in: Input): Output {
                             ])
                             const previous = source.previous
 
-                            if (previous.isNotNull) {
+                            if (previous.is_not_null) {
                                 s.pending = pushPath(s.pending, previous, slot)
                             } else {
                                 s.valid = source.allocated
@@ -291,7 +291,7 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => s.valid && s.allocated && s.pending.isEmpty
+        return: s => s.valid && s.allocated && s.pending.is_empty
     })
 }
 

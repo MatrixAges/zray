@@ -10,10 +10,10 @@ export default function (in: Input): Output {
     const matches: DefImportMatch[] = []
 
     if (in.is_default) {
-        if (in.local_names.isSingle) {
+        if (in.local_names.is_single) {
             const member = defaultMember(in, in.local_names[0])
 
-            if (member.isNotNull) {
+            if (member.is_not_null) {
                 return {
                     ok: true,
                     error_message: "",
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             const k = st.matches.length
             const member = namedMember(in, in.orig_names[k], in.local_names[k])
 
-            if (member.isNull) {
+            if (member.is_null) {
                 st.ok = false
             } else {
                 st.matches = st.matches.push(member).value
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 function defaultMember(req: Input, local_name: string): DefImportMatch? {
     const context = req.context_defaults.findIndex(flag => flag)
 
-    if (context.isNotNull) {
+    if (context.is_not_null) {
         return {
             kind: DefMemberKind.Context,
             index: context,
@@ -74,7 +74,7 @@ function defaultMember(req: Input, local_name: string): DefImportMatch? {
 
     const ref_index = req.ref_defaults.findIndex(flag => flag)
 
-    if (ref_index.isNotNull) {
+    if (ref_index.is_not_null) {
         return {
             kind: DefMemberKind.Ref,
             index: ref_index,
@@ -95,10 +95,10 @@ function defaultMember(req: Input, local_name: string): DefImportMatch? {
 
 function namedMember(req: Input, name: string, local_name: string): DefImportMatch? {
     const slice_index = req.slice_exports.findIndex(
-        item => item.isNotNull && item == name
+        item => item.is_not_null && item == name
     )
 
-    if (slice_index.isNotNull) {
+    if (slice_index.is_not_null) {
         return {
             kind: DefMemberKind.Slice,
             index: slice_index,
@@ -110,7 +110,7 @@ function namedMember(req: Input, name: string, local_name: string): DefImportMat
         item => item == name
     )
 
-    if (selector_index.isNotNull) {
+    if (selector_index.is_not_null) {
         return {
             kind: DefMemberKind.Selector,
             index: selector_index,
@@ -122,7 +122,7 @@ function namedMember(req: Input, name: string, local_name: string): DefImportMat
         item => item == name
     )
 
-    if (action_index.isNotNull) {
+    if (action_index.is_not_null) {
         return {
             kind: DefMemberKind.Action,
             index: action_index,
@@ -131,10 +131,10 @@ function namedMember(req: Input, name: string, local_name: string): DefImportMat
     }
 
     const context_index = req.context_exports.findIndex(
-        item => item.isNotNull && item == name
+        item => item.is_not_null && item == name
     )
 
-    if (context_index.isNotNull) {
+    if (context_index.is_not_null) {
         return {
             kind: DefMemberKind.Context,
             index: context_index,
@@ -143,10 +143,10 @@ function namedMember(req: Input, name: string, local_name: string): DefImportMat
     }
 
     const ref_index = req.ref_exports.findIndex(
-        item => item.isNotNull && item == name
+        item => item.is_not_null && item == name
     )
 
-    if (ref_index.isNotNull) {
+    if (ref_index.is_not_null) {
         return {
             kind: DefMemberKind.Ref,
             index: ref_index,

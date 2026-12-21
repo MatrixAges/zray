@@ -66,7 +66,7 @@ export default function (in: Input): Output {
 
                     const push_target =
                         kind != ExpressionKind.ListUpdate ||
-                        body.counts[expressions.types[target]].isNotZero
+                        body.counts[expressions.types[target]].is_not_zero
 
                     if (push_target) {
                         state.roots = readsPush({
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
                 } else if (kind == ExpressionKind.UnionValue) {
                     const payload = decodeOptional(rhs)
 
-                    if (payload.isNotNull) {
+                    if (payload.is_not_null) {
                         state.roots = readsPush({
                             roots: state.roots,
                             first: prepared_first,
@@ -202,7 +202,7 @@ export default function (in: Input): Output {
                         if (kind == ExpressionKind.Match) {
                             const subj = decodeOptional(expressions.extra[pos])
 
-                            if (subj.isNotNull) {
+                            if (subj.is_not_null) {
                                 state.roots = readsPush({
                                     roots: state.roots,
                                     first: prepared_first,

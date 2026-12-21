@@ -28,11 +28,11 @@ export default function (in: Input): Output {
 
     if (in.control.token.symbol == Symbol.Minus && in.control.token.line_break) {
         const tokens = match {
-            in.control.stream.isZero => in.prepared.lexical.lexed.tokens,
+            in.control.stream.is_zero => in.prepared.lexical.lexed.tokens,
             _ => in.prepared.lexical.interpolations[in.control.stream - 1].lexed.tokens
         }
 
-        const root_condition = in.control.allow_condition && in.frames.isSingle
+        const root_condition = in.control.allow_condition && in.frames.is_single
 
         const grouped = in.frames.length > 1 &&
             in.frames[in.frames.length - 2].kind == FrameKind.Group
@@ -40,9 +40,9 @@ export default function (in: Input): Output {
         const condition_context = root_condition || grouped
 
         const at_condition_start = (
-            - in.control.minimum.isZero
+            - in.control.minimum.is_zero
             - and condition_context
-            - and in.control.index.isPositive
+            - and in.control.index.is_positive
         )
 
         const condition = match {
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
 
     if (state.control.allow_lambda) {
         const tokens = match {
-            state.control.stream.isZero => state.prepared.lexical.lexed.tokens,
+            state.control.stream.is_zero => state.prepared.lexical.lexed.tokens,
             _ =>
                 state.prepared.lexical.interpolations[state.control.stream -
                     1].lexed.tokens

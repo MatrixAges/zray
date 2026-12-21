@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         pos: in.idx,
         out: ""
     }, {
-        while: cur => cur.pos < in.nodes.length && cur.out.isEmpty,
+        while: cur => cur.pos < in.nodes.length && cur.out.is_empty,
         next: cur => {
             const node = in.nodes[cur.pos]
 
@@ -31,6 +31,6 @@ export default function (in: Input): Output {
                 cur.pos = in.nodes.length
             }
         },
-        return: cur => cur.out.isEmpty ? no_str : cur.out
+        return: cur => cur.out.is_empty ? no_str : cur.out
     })
 }

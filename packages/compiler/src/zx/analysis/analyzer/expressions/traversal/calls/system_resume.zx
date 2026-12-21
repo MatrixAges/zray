@@ -101,7 +101,7 @@ export default function (in: Input): Output {
     const empty_args: u32[] = []
 
     const base_args: u32[] = match {
-        frame.target.isNotNull => [frame.target],
+        frame.target.is_not_null => [frame.target],
         _ => empty_args
     }
 
@@ -181,7 +181,7 @@ function finishAtomicInit(req: {
         })
     }
 
-    if (result_type.state.diagnostic.message.isNotEmpty) {
+    if (result_type.state.diagnostic.message.is_not_empty) {
         return {
             ...work,
             state: result_type.state,
@@ -253,7 +253,7 @@ function validateSingleOrder(req: {
                 message: "atomic store cannot use Acquire or AcqRel memory order"
             }
         }
-    } else if (order.isZero) {
+    } else if (order.is_zero) {
         return {
             ok: false,
             flags: 0,
@@ -299,7 +299,7 @@ function validateCmpXchgOrder(req: {
     const ok_ord = lhs[ok_id]
     const fail_ord = lhs[fail_id]
 
-    if (ok_ord.isZero) {
+    if (ok_ord.is_zero) {
         return {
             ok: false,
             flags: 0,

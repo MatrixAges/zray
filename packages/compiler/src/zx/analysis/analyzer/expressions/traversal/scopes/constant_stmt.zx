@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         name
     })
 
-    if (diagnostic.message.isNotEmpty) {
+    if (diagnostic.message.is_not_empty) {
         return {
             ...work,
             state.diagnostic: diagnostic
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         state: Prepared,
         id: u32
     } = match {
-        statement.annotation.isZero => {
+        statement.annotation.is_zero => {
             state: work.state,
             id: 0
         },
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const checked_state = match statement.annotation.isZero {
+    const checked_state = match statement.annotation.is_zero {
         true => resolved.state,
         _ => checkAnnotation({
             state: resolved.state,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     return {
         ...work,
         state: checked_state,
-        expected: statement.annotation.isZero ? null : resolved.id,
+        expected: statement.annotation.is_zero ? null : resolved.id,
         frames.statements: work.frames.statements.push(id).value,
         frames.actions: work.frames.actions.push(Action.StateConstant).value
     }

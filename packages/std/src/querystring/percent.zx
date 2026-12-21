@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     const needles = plus_space ? "%+" : "%"
 
-    if (bytes.indexOfAny(raw, 0, needles.bytes).isNull) {
+    if (bytes.indexOfAny(raw, 0, needles.bytes).is_null) {
         return decodeUtf8OrReplace(raw)
     }
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         next: s => {
             const decoded_byte = percentByte(raw, s.index)
 
-            if (decoded_byte.isNotNull) {
+            if (decoded_byte.is_not_null) {
                 s.output = s.output.push(decoded_byte).value
                 s.index += 3
             } else {
@@ -62,7 +62,7 @@ function percentByte(raw: u8[], index: u64): u8? {
     const high = hexValue(raw[index + 1])
     const low = hexValue(raw[index + 2])
 
-    if (high.isNull || low.isNull) {
+    if (high.is_null || low.is_null) {
         return null
     }
 

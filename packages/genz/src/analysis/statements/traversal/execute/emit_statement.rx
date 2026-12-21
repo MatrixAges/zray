@@ -6,7 +6,7 @@
 
     <Call module="../../emit/run" in={$in[1]} />
 
-    <If on={$ctx.run.work.isNotNull}>
+    <If on={$ctx.run.work.is_not_null}>
         <Return
             value={{
                 ...$in[0],
@@ -36,9 +36,9 @@
             $ctx.run.emitted,
             {
                 uses_context:
-                    $in[1].uses_context || ($ctx.run.uses_context.orFalse),
+                    $in[1].uses_context || ($ctx.run.uses_context.or_false),
                 uses_parallel: $in[1].parallel,
-                uses_io: $ctx.run.uses_io.orFalse
+                uses_io: $ctx.run.uses_io.or_false
             }
         ]}
     />

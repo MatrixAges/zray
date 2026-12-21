@@ -20,7 +20,7 @@ export default function gunzip(in: Input): Output {
         done: false,
         err: 0
     }, {
-        while: s => !s.done && s.err.isZero,
+        while: s => !s.done && s.err.is_zero,
         next: s => {
             const hdr = parseGzipHeader({ data, offset: s.offset })
             const remaining = max_out - s.out.length
@@ -50,7 +50,7 @@ export default function gunzip(in: Input): Output {
                     const s2: u32 = data[trailer + 6]
                     const s3: u32 = data[trailer + 7]
                     const expected_isize = s0 | (s1 << 8) | (s2 << 16) | (s3 << 24)
-                    const actual_isize = (res.bytes.length & 0xffffffff).tryU32.orZero
+                    const actual_isize = (res.bytes.length & 0xffffffff).try_u32.or_zero
 
                     if (actual_isize != expected_isize) {
                         s.err = 3
@@ -60,7 +60,7 @@ export default function gunzip(in: Input): Output {
                         if (s.first) {
                             s.out = res.bytes
                             s.first = false
-                        } else if (res.bytes.length.isNotZero) {
+                        } else if (res.bytes.length.is_not_zero) {
                             const combined: u8[] = Array.withCapacity(
                                 s.out.length + res.bytes.length
                             )

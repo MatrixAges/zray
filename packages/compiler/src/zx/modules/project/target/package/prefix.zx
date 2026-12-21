@@ -13,7 +13,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.prefixes.length.isZero || in.name.isEmpty) {
+    if (in.prefixes.length.is_zero || in.name.is_empty) {
         return false
     }
 
@@ -26,21 +26,21 @@ export default function (in: Input): Output {
         while: state => !state.matched && state.row < in.prefixes.length,
         next: state => {
             const raw =
-                memory.readTextColumn(in.prefixes.items, state.row, false).orEmpty
+                memory.readTextColumn(in.prefixes.items, state.row, false).or_empty
             const raw_bytes = raw.bytes
 
             const prefix_len = loop({
                 len: raw_bytes.length
             }, {
                 while: cursor =>
-                    cursor.len.isPositive && raw_bytes[cursor.len - 1] == ascii_slash,
+                    cursor.len.is_positive && raw_bytes[cursor.len - 1] == ascii_slash,
                 next: cursor => {
                     cursor.len -= 1
                 },
                 return: cursor => cursor.len
             })
 
-            if (prefix_len.isNotZero && name_bytes.length > prefix_len + 1) {
+            if (prefix_len.is_not_zero && name_bytes.length > prefix_len + 1) {
                 if (name_bytes[prefix_len] == ascii_slash) {
                     const prefix = encoding.sliceBytes(raw, 0, prefix_len)
 

@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const target_index: u64 = target
 
     const empty_collection = definition == Definition.Value &&
-        expressions.rhs[target_index].isZero &&
+        expressions.rhs[target_index].is_zero &&
         match expressions.kinds[target_index] {
             ExpressionKind.List => true,
             ExpressionKind.Map => true,
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
             index: body.facts.definitions.index[symbol_index]
         })
 
-        if (selected.isNull) {
+        if (selected.is_null) {
             return reference
         }
 

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (in.store_count.isNotZero || in.thread) {
+    if (in.store_count.is_not_zero || in.thread) {
         return expressions.kinds.some(
             (kind, row) => match kind {
                 ExpressionKind.Call => callEligible([
@@ -54,8 +54,8 @@ export default function (in: Input): Output {
                     TransformKind.Filter => true,
                     _ => false
                 },
-                ExpressionKind.Template => expressions.rhs[row].isNotZero,
-                ExpressionKind.List => expressions.rhs[row].isNotZero,
+                ExpressionKind.Template => expressions.rhs[row].is_not_zero,
+                ExpressionKind.List => expressions.rhs[row].is_not_zero,
                 ExpressionKind.Unary =>
                     decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
                 _ => false
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
                     state.has_candidate = true
                 }
             } else if (kind == ExpressionKind.Template || kind == ExpressionKind.List) {
-                if (state.expressions.rhs[state.row].isNotZero) {
+                if (state.expressions.rhs[state.row].is_not_zero) {
                     state.has_candidate = true
                 }
             } else if (

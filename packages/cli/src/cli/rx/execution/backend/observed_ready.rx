@@ -23,7 +23,7 @@
         />
     </If>
 
-    <If on={$ctx.plan.paths.isNotNull && $in.declaration.isNull}>
+    <If on={$ctx.plan.paths.is_not_null && $in.declaration.is_null}>
         <Return
             value={{
                 phase: Backend.Phase.RenderBindings
@@ -39,7 +39,7 @@
         }}
     />
 
-    <If on={$in.observed_result.isNotNull && $in.registration.isNotNull}>
+    <If on={$in.observed_result.is_not_null && $in.registration.is_not_null}>
         <Call
             fn="artifact_name"
             in={{
@@ -54,7 +54,7 @@
             in={{
                 observed: $ctx.artifact_name,
                 separator: $in.separator,
-                assembly: $in.assembly.isNotNull
+                assembly: $in.assembly.is_not_null
             }}
         />
 

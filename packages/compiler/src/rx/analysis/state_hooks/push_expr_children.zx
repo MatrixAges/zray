@@ -95,7 +95,7 @@ export default function (in: Input): Output {
             rem: node.count,
             items
         }, {
-            while: cur => cur.rem.isPositive,
+            while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
                 const idx: u64 = expressions.extra_data[node.head + pos]
@@ -130,7 +130,7 @@ export default function (in: Input): Output {
             rem: node.count,
             items
         }, {
-            while: cur => cur.rem.isPositive,
+            while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
                 const base = node.head + pos * 2
@@ -161,7 +161,7 @@ export default function (in: Input): Output {
             rem: node.count,
             items
         }, {
-            while: cur => cur.rem.isPositive,
+            while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
                 const f_idx: u64 = expressions.extra_data[node.head + pos]
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
             rem: node.count,
             items
         }, {
-            while: cur => cur.rem.isPositive,
+            while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
                 const p_idx: u64 = expressions.extra_data[node.head + pos]
@@ -210,7 +210,7 @@ export default function (in: Input): Output {
 
     if (k == ExprKind.Match) {
         const with_fallback = match {
-            node.second.isNotZero => items.push({
+            node.second.is_not_zero => items.push({
                 kind: WorkKind.Expr,
                 index: node.second - 1,
                 is_default_top: false,
@@ -224,7 +224,7 @@ export default function (in: Input): Output {
             rem: node.count,
             items: with_fallback
         }, {
-            while: cur => cur.rem.isPositive,
+            while: cur => cur.rem.is_positive,
             next: cur => {
                 const pos = cur.rem - 1
                 const a_idx: u64 = expressions.extra_data[node.head + pos]
@@ -248,7 +248,7 @@ export default function (in: Input): Output {
             return: cur => cur.items
         })
 
-        if (node.first.isNotZero) {
+        if (node.first.is_not_zero) {
             return with_arms.push({
                 kind: WorkKind.Expr,
                 index: node.first - 1,

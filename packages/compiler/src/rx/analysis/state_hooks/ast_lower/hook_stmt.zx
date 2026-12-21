@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         pos: 0,
         idx: no_idx
     }, {
-        while: c => c.pos < analyzed.hooks.length && c.idx.isNull,
+        while: c => c.pos < analyzed.hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.hooks[c.pos].stmt_idx == stmt_idx) {
                 c.idx = c.pos
@@ -48,10 +48,10 @@ export default function (in: Input): Output {
         return: c => c.idx
     })
 
-    if (hook_idx.isNotNull) {
+    if (hook_idx.is_not_null) {
         const hook = analyzed.hooks[hook_idx]
 
-        if (hook.local_state_idx.isNotNull) {
+        if (hook.local_state_idx.is_not_null) {
             const ls = analyzed.local_state_hooks[hook.local_state_idx]
 
             if (ls.is_memo) {
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (hook.value_name.isNull) {
+        if (hook.value_name.is_null) {
             return {
                 buf: in.buf,
                 handled: true,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         pos: 0,
         idx: no_idx
     }, {
-        while: c => c.pos < analyzed.selector_hooks.length && c.idx.isNull,
+        while: c => c.pos < analyzed.selector_hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.selector_hooks[c.pos].stmt_idx == stmt_idx) {
                 c.idx = c.pos
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         return: c => c.idx
     })
 
-    if (sel_idx.isNotNull) {
+    if (sel_idx.is_not_null) {
         const sel = analyzed.selector_hooks[sel_idx]
 
         const snap = exprRef({
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
         })
 
         const args = match {
-            sel.arg_node.isNotNull => [snap.id, sel.arg_node],
+            sel.arg_node.is_not_null => [snap.id, sel.arg_node],
             _ => [snap.id]
         }
 
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         pos: 0,
         idx: no_idx
     }, {
-        while: c => c.pos < analyzed.context_hooks.length && c.idx.isNull,
+        while: c => c.pos < analyzed.context_hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.context_hooks[c.pos].stmt_idx == stmt_idx) {
                 c.idx = c.pos
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
         return: c => c.idx
     })
 
-    if (ch_idx.isNotNull) {
+    if (ch_idx.is_not_null) {
         const ch = analyzed.context_hooks[ch_idx]
 
         const val = exprRef({
@@ -170,7 +170,7 @@ export default function (in: Input): Output {
         pos: 0,
         idx: no_idx
     }, {
-        while: c => c.pos < analyzed.ref_hooks.length && c.idx.isNull,
+        while: c => c.pos < analyzed.ref_hooks.length && c.idx.is_null,
         next: c => {
             if (analyzed.ref_hooks[c.pos].stmt_idx == stmt_idx) {
                 c.idx = c.pos
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
         return: c => c.idx
     })
 
-    if (rh_idx.isNotNull) {
+    if (rh_idx.is_not_null) {
         const rh = analyzed.ref_hooks[rh_idx]
 
         const fv = exprRef({
@@ -234,12 +234,12 @@ function emitKeyedHook(
         buf,
         kind: EmitStmt.Const,
         name: key_name,
-        target: ls.key_expr.orZero,
+        target: ls.key_expr.or_zero,
         values: empty_u,
         span: orig_stmt.span
     })
 
-    if (ls.value_name.isNull) {
+    if (ls.value_name.is_null) {
         return {
             buf: key_stmt.buf,
             handled: true,
@@ -284,7 +284,7 @@ function emitKeyedHook(
     })
 
     const val_buf = match {
-        ls.type_arg.isNotZero => withStmtAnnotation(
+        ls.type_arg.is_not_zero => withStmtAnnotation(
             val_stmt.buf,
             val_stmt.id,
             ls.type_arg

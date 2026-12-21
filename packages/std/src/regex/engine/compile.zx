@@ -35,7 +35,7 @@ export default function compile(in: Input): Output {
         const rev_nfa = compileReverse({ ast, pattern_id: 0 })
         const compiled_dfa = dfaCompile({ fwd_nfa, rev_nfa })
 
-        if (compiled_dfa.isNotNull) {
+        if (compiled_dfa.is_not_null) {
             return {
                 kind: EngineKind.DenseDfa,
                 prefilter,
@@ -49,7 +49,7 @@ export default function compile(in: Input): Output {
 
         const l64 = compile64(fwd_nfa)
 
-        if (l64.isNotNull) {
+        if (l64.is_not_null) {
             return {
                 kind: EngineKind.LimEx64,
                 prefilter,
@@ -63,7 +63,7 @@ export default function compile(in: Input): Output {
 
         const l128 = compile128(fwd_nfa)
 
-        if (l128.isNotNull) {
+        if (l128.is_not_null) {
             return {
                 kind: EngineKind.LimEx128,
                 prefilter,

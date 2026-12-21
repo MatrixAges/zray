@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const position = in.scopes.frames.length - 1
     const frame = in.scopes.frames[position]
 
-    if (frame.value_block && frame.result.isNull) {
+    if (frame.value_block && frame.result.is_null) {
         return {
             ...in,
             state.diagnostic: {
@@ -27,10 +27,10 @@ export default function (in: Input): Output {
 
     const span = in.source.blocks.blocks[frame.source_block].span
 
-    const pair_block = !frame.value_block && frame.result.isNull
+    const pair_block = !frame.value_block && frame.result.is_null
 
     const has_gen_state =
-        frame.gen_symbol.isNotNull && frame.gen_symbol != frame.state_symbol
+        frame.gen_symbol.is_not_null && frame.gen_symbol != frame.state_symbol
 
     if (pair_block && has_gen_state) {
         const paired = pairState({

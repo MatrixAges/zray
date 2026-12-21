@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                 const cached = current.memo[current.expression]
                 const kind = current.expressions.kinds[current.expression]
 
-                if (cached.isNotZero) {
+                if (cached.is_not_zero) {
                     current.found = true
                     current.position = cached - 1
                     current.ascending = false
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 } else {
                     current.active = false
                 }
-            } else if (current.trail.isEmpty) {
+            } else if (current.trail.is_empty) {
                 current.active = false
             } else {
                 const field = current.trail[current.trail.length - 1]

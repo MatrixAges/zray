@@ -40,11 +40,11 @@ export default function (in: Input): Output {
     const first = lhs + 2
 
     if (op == SystemOpKind.SpinLoopHint) {
-        return count.isZero && flags.isZero && in.type_id == scalar_void
+        return count.is_zero && flags.is_zero && in.type_id == scalar_void
     }
 
     if (op == SystemOpKind.AtomicInit) {
-        const header_ok = count == 1 && flags.isZero
+        const header_ok = count == 1 && flags.is_zero
 
         if (!header_ok || in.target != Kind.Atomic) {
             return false
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
     }
 
     if (op == SystemOpKind.AlignedSliceAlloc) {
-        const header_ok = count == 1 && flags.isZero
+        const header_ok = count == 1 && flags.is_zero
         const kind_ok = in.target == Kind.AlignedSlice
 
         return header_ok && kind_ok &&
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
     }
 
     if (op == SystemOpKind.PageRegionMap) {
-        const header_ok = count == 1 && flags.isZero
+        const header_ok = count == 1 && flags.is_zero
         const kind_ok = in.target == Kind.PageRegion
 
         return header_ok && kind_ok &&
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
     }
 
     if (op == SystemOpKind.FixedArrayFilled) {
-        const header_ok = count == 1 && flags.isZero
+        const header_ok = count == 1 && flags.is_zero
 
         return header_ok &&
             in.target == Kind.FixedArray &&
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
             })
     }
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return false
     }
 
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
         target_kind
     })
 
-    if (memory_res.isNotNull) {
+    if (memory_res.is_not_null) {
         return memory_res
     }
 
@@ -169,7 +169,7 @@ export default function (in: Input): Output {
         const fail_ord = (flags >> 8) & 255
         const extra_bits = flags >> 16
 
-        const header_ok = count == 3 && extra_bits.isZero
+        const header_ok = count == 3 && extra_bits.is_zero
 
         if (!header_ok || in.target != Kind.Optional) {
             return false

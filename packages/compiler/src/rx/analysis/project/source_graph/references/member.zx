@@ -11,17 +11,17 @@ export type Output = string?
 export default function (in: Input): Output {
     const spelling = in.bytes
 
-    if (spelling.isEmpty || spelling[spelling.length - 1] == ascii_slash) {
+    if (spelling.is_empty || spelling[spelling.length - 1] == ascii_slash) {
         return null
     }
 
     const separator = bytes.lastIndexOfScalar(spelling, ascii_slash)
-    const first: u64 = separator.isNull ? 0 : separator + 1
+    const first: u64 = separator.is_null ? 0 : separator + 1
 
     const name = encoding.sliceBytes(in, first, spelling.length)
     const start = offset(name)
 
-    if (start.isNull) {
+    if (start.is_null) {
         return null
     }
 

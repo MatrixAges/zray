@@ -7,10 +7,12 @@ export default function readU64sLe(in: Input): Output {
     const start = in[1]
     const end = in[2]
 
+    const unaligned = ((end - start) & 7).is_not_zero
+
     const bad = (
         - start > end
         - or end > source.length
-        - or ((end - start) & 7).isNotZero
+        - or unaligned
     )
 
     if (bad) {

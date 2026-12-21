@@ -17,7 +17,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const inputs = match {
-        in.inputs.isEmpty => [in.input],
+        in.inputs.is_empty => [in.input],
         _ => in.inputs
     }
 
@@ -30,12 +30,12 @@ export default function (in: Input): Output {
         files: empty,
         rejected_input: no_reject
     }, {
-        while: s => s.rejected_input.isNull && s.idx < inputs.length,
+        while: s => s.rejected_input.is_null && s.idx < inputs.length,
         next: s => {
             const path = inputs[s.idx]
             const [err, info] = try fs.stat(path)
 
-            if (err.isNull && info.kind == Kind.Directory) {
+            if (err.is_null && info.kind == Kind.Directory) {
                 s.dirs = s.dirs.push(path).value
             } else if (sourcePath(path).source) {
                 s.files = s.files.push(path).value

@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
                 const misplaced = part.at != end || s.words.length > 6
 
-                if (misplaced || tail.isEmpty) {
+                if (misplaced || tail.is_empty) {
                     s.ok = false
                 } else {
                     s.words = s.words.concat(tail).value
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             } else {
                 const word = hexWord(raw, s.at, part.at)
 
-                if (word.isNull) {
+                if (word.is_null) {
                     s.ok = false
                 } else {
                     s.words = s.words.push(word).value
@@ -81,14 +81,7 @@ export default function (in: Input): Output {
     }
 
     const zeros: u16[] = [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
+        0, 0, 0, 0, 0, 0, 0, 0
     ]
 
     return parsed.words.splice(parsed.split, 0, zeros.slice(0, 8 - count)).value
@@ -142,9 +135,9 @@ function dottedTail(raw: u8[], start: u64): u16[] {
         while: s => s.ok && s.at <= raw.length,
         next: s => {
             if (s.at == raw.length || raw[s.at] == '.') {
-                if (s.digits.isZero || s.count >= 4) {
+                if (s.digits.is_zero || s.count >= 4) {
                     s.ok = false
-                } else if (s.count.isEven) {
+                } else if (s.count.is_even) {
                     s.high = s.octet * 256
                 } else {
                     s.words = s.words.push(s.high + s.octet).value
@@ -156,7 +149,7 @@ function dottedTail(raw: u8[], start: u64): u16[] {
             } else {
                 const byte = raw[s.at]
 
-                const leading_zero = s.digits.isPositive && s.octet.isZero
+                const leading_zero = s.digits.is_positive && s.octet.is_zero
                 const decimal = byte >= '0' && byte <= '9'
 
                 if (!decimal || leading_zero) {

@@ -18,7 +18,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { node, layout } = in
 
-    const tag = columns.readBorrowedRowText(node, layout.node_name, false).orEmpty
+    const tag = columns.readBorrowedRowText(node, layout.node_name, false).or_empty
 
     if (tag == "Task") {
         const attr = attributeRow({
@@ -27,14 +27,14 @@ export default function (in: Input): Output {
             key: "name"
         })
 
-        if (attr.isNotNull) {
+        if (attr.is_not_null) {
             return {
                 name:
                     columns.readBorrowedRowText(
                         attr,
                         layout.attribute_value,
                         false
-                    ).orEmpty,
+                    ).or_empty,
                 attribute: attr
             }
         }
@@ -48,9 +48,9 @@ export default function (in: Input): Output {
         key: "fn"
     })
 
-    if (fn_attr.isNotNull) {
+    if (fn_attr.is_not_null) {
         const reference =
-            columns.readBorrowedRowText(fn_attr, layout.attribute_value, false).orEmpty
+            columns.readBorrowedRowText(fn_attr, layout.attribute_value, false).or_empty
 
         return {
             name: select({
@@ -67,9 +67,9 @@ export default function (in: Input): Output {
         key: "module"
     })
 
-    if (mod_attr.isNotNull) {
+    if (mod_attr.is_not_null) {
         const reference =
-            columns.readBorrowedRowText(mod_attr, layout.attribute_value, false).orEmpty
+            columns.readBorrowedRowText(mod_attr, layout.attribute_value, false).or_empty
 
         return {
             name: select({

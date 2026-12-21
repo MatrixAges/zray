@@ -201,7 +201,7 @@ export default function (in: Input): Output {
             span: in.span
         })
 
-        if (wrapped.state.diagnostic.message.isNotEmpty) {
+        if (wrapped.state.diagnostic.message.is_not_empty) {
             return {
                 handled: true,
                 result: {
@@ -261,7 +261,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (!isStandardSource(in.file_name.orEmpty)) {
+        if (!isStandardSource(in.file_name.or_empty)) {
             return reject({
                 state: in.state,
                 code: capability_code,
@@ -292,7 +292,7 @@ function isStandardSource(file_name: string): bool {
     const path = file_name.bytes.map(ch => ch == '\\' ? slash : ch).value
 
     const standard = bytes.startsWithText(path, 0, "std/src/") ||
-        bytes.indexOfText(path, 0, "/std/src/").isNotNull
+        bytes.indexOfText(path, 0, "/std/src/").is_not_null
 
-    return standard && bytes.indexOfText(path, 0, "/../").isNull
+    return standard && bytes.indexOfText(path, 0, "/../").is_null
 }

@@ -106,7 +106,7 @@ function stepFrame(req: {
         child: no_child,
         closed: false
     }, {
-        while: state => !state.closed && state.child.isNull,
+        while: state => !state.closed && state.child.is_null,
         next: state => {
             const { cursor, phase, no, case_end, case_cursor, named } =
                 state.local
@@ -125,8 +125,8 @@ function stepFrame(req: {
 
             const action = next.action
 
-            if (action.isNotNull) {
-                const selection = state.selections.isZero ? 0 : state.selections - 1
+            if (action.is_not_null) {
+                const selection = state.selections.is_zero ? 0 : state.selections - 1
 
                 const placement = match action {
                     Action.Open => state.live,
@@ -213,7 +213,7 @@ function stepFrame(req: {
         selection_depth: next_selection_depth
     }
 
-    if (child.isNotNull) {
+    if (child.is_not_null) {
         const block_index: u64 = child
 
         return {

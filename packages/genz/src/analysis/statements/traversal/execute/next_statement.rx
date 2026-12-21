@@ -5,8 +5,8 @@
 
     <Call fn="statement_input" in={$in} />
 
-    <If on={$in.pending.isNotNull}>
-        <If on={$in.step.isNotNull}>
+    <If on={$in.pending.is_not_null}>
+        <If on={$in.step.is_not_null}>
             <Switch on={$in.step}>
                 <Case value={Execution.ScopeStep.Receipt}>
                     <Call
@@ -51,9 +51,9 @@
             $in,
             {
                 statement: $ctx.statement_input,
-                prefix: $ctx.prefix.orZero,
+                prefix: $ctx.prefix.or_zero,
                 parallel: $ctx.is_parallel,
-                uses_context: $ctx.prefix.isNotNull
+                uses_context: $ctx.prefix.is_not_null
             }
         ]}
     />

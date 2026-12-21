@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     const kind = table.kinds[id]
 
     if (
-        in_place_state.isNull ||
+        in_place_state.is_null ||
             table.types[id] != matching.symbol_types[in_place_state]
     ) {
         return null
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const unsupported = count.isZero && kind != ExpressionKind.Scope
+    const unsupported = count.is_zero && kind != ExpressionKind.Scope
 
     if (unsupported || !available([matching, id])) {
         return null

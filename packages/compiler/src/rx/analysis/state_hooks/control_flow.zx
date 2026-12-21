@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     })
 
     const start_stack: DfsNode[] = match {
-        body.isNotNull => [{
+        body.is_not_null => [{
             is_stmt: false,
             index: body,
             post: false
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         iter: 0,
         st: init_flow
     }, {
-        while: cur => cur.st.stack.isNotEmpty,
+        while: cur => cur.st.stack.is_not_empty,
         next: cur => {
             cur.st = stepNode(cur.st, blocks)
             cur.iter += 1
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
 function stepNode(st: FlowState, blocks: Tree): FlowState {
     const [rest, top] = copy(st.stack).pop()
 
-    if (top.isNull) {
+    if (top.is_null) {
         return {
             ...st,
             stack: rest
@@ -165,7 +165,7 @@ function stepBlock(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
     })
 
     const ends_ret = match {
-        blk.count.isPositive =>
+        blk.count.is_positive =>
             st.stmt_all_return[blocks.extra_data[blk.head + blk.count - 1]],
         _ => false
     }
@@ -219,7 +219,7 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
             }).value
 
             const s3 = match {
-                stmt.third.isNotZero => s2.push({
+                stmt.third.is_not_zero => s2.push({
                     is_stmt: false,
                     index: stmt.third - 1,
                     post: false
@@ -258,7 +258,7 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
     }
 
     if (stmt.kind == StatementKind.Branch) {
-        const has_else = stmt.third.isNotZero
+        const has_else = stmt.third.is_not_zero
         const b1 = stmt.second
         const b2 = has_else ? stmt.third - 1 : 0
 
@@ -297,7 +297,7 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
             const b_w = st.block_has_write[c.body]
             const b_e = st.block_ends_return[c.body]
 
-            it.has_def = it.has_def || c.value.isZero
+            it.has_def = it.has_def || c.value.is_zero
             it.has_w = it.has_w || b_w
             it.all_w_ret = it.all_w_ret && (!b_w || b_e)
             it.has_r = it.has_r || st.block_has_return[c.body]

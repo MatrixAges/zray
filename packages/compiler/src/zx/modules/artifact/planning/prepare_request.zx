@@ -60,7 +60,7 @@ function selectFunctionIndex(body: Body): u64? {
     if (body.kind == BodyKind.Function) {
         const fid = body.function_id
 
-        if (fid.isNotNull) {
+        if (fid.is_not_null) {
             return fid
         }
 
@@ -70,7 +70,7 @@ function selectFunctionIndex(body: Body): u64? {
     if (body.kind == BodyKind.Entry) {
         const own = body.own_function
 
-        if (own.isNotNull) {
+        if (own.is_not_null) {
             return own
         }
 
@@ -87,11 +87,11 @@ function selectExpressions(req: {
 }): Expressions? {
     const fn_id = selectFunctionIndex(req.body)
 
-    if (fn_id.isNotNull && fn_id < req.functions.expressions.length) {
+    if (fn_id.is_not_null && fn_id < req.functions.expressions.length) {
         return req.functions.expressions[fn_id]
     }
 
-    if (req.body.kind == BodyKind.Entry && req.body.own_function.isNull) {
+    if (req.body.kind == BodyKind.Entry && req.body.own_function.is_null) {
         return req.entry.expressions
     }
 
@@ -105,11 +105,11 @@ function selectContracts(req: {
 }): Contracts? {
     const fn_id = selectFunctionIndex(req.body)
 
-    if (fn_id.isNotNull && fn_id < req.functions.contracts.length) {
+    if (fn_id.is_not_null && fn_id < req.functions.contracts.length) {
         return req.functions.contracts[fn_id]
     }
 
-    if (req.body.kind == BodyKind.Entry && req.body.own_function.isNull) {
+    if (req.body.kind == BodyKind.Entry && req.body.own_function.is_null) {
         return req.entry.contracts
     }
 

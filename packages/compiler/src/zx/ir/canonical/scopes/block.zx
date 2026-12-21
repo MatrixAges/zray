@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const count: u64 = control.block_count[block_id]
     const first: u64 = control.block_first[block_id]
 
-    if (in.local.step.isZero) {
+    if (in.local.step.is_zero) {
         if (in.walk_context.depth > max_nesting_depth) {
             return {
                 state: in.state,
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (count.isZero) {
+        if (count.is_zero) {
             return {
                 state: in.state,
                 local: in.local,

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         depth: 0,
         found: empty
     }, {
-        while: s => s.found.isNull && s.depth < in.loops.length,
+        while: s => s.found.is_null && s.depth < in.loops.length,
         next: s => {
             const item = in.loops[s.depth]
             const matched = findInMatches({
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 id: in.id
             })
 
-            if (matched.isNotNull) {
+            if (matched.is_not_null) {
                 const type_idx: u64 = item.state_type_id
                 const field_idx: u64 = in.types.first[type_idx] + matched.field_index
                 const buf_idx: u64 = matched.buf_slot
@@ -66,7 +66,7 @@ function findInMatches(req: {
         idx: 0,
         found: empty
     }, {
-        while: s => s.found.isNull && s.idx < req.matches.length,
+        while: s => s.found.is_null && s.idx < req.matches.length,
         next: s => {
             if (req.matches[s.idx].template_expr == req.id) {
                 s.found = req.matches[s.idx]

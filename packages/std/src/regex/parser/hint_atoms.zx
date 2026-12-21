@@ -27,7 +27,7 @@ export default function extractLiteral(in: Input): Output {
     const atoms = collectPrefixAtoms(in.ast, in.node_id)
     const uniform_len = longestUniformLen(atoms)
 
-    if (uniform_len.isZero) {
+    if (uniform_len.is_zero) {
         return null
     }
 
@@ -56,7 +56,7 @@ function collectExactAtoms(ast: ParsedAst, root_id: u32): {
         atoms: empty_atoms,
         stack: init_stack
     }, {
-        while: s => s.ok && s.stack.isNotEmpty,
+        while: s => s.ok && s.stack.is_not_empty,
         next: s => {
             const top = s.stack[s.stack.length - 1]
 
@@ -84,7 +84,7 @@ function collectExactAtoms(ast: ParsedAst, root_id: u32): {
                 } else if (kind == ast_byte || kind == ast_class) {
                     const ac = nodeAsAtomChar({ ast, nid: top.node_id })
 
-                    if (ac.isNull) {
+                    if (ac.is_null) {
                         s.ok = false
                     } else {
                         s.atoms = s.atoms.push(ac).value
@@ -102,7 +102,7 @@ function collectExactAtoms(ast: ParsedAst, root_id: u32): {
 
                     if (min != max || min > 64) {
                         s.ok = false
-                    } else if (min.isPositive) {
+                    } else if (min.is_positive) {
                         s.stack = s.stack.push({
                             is_end: true,
                             node_id: 0,
@@ -135,7 +135,7 @@ function collectPrefixAtoms(ast: ParsedAst, root_id: u32): AtomChar[] {
         atoms: empty_atoms,
         stack: init_stack
     }, {
-        while: s => s.cont && s.stack.isNotEmpty,
+        while: s => s.cont && s.stack.is_not_empty,
         next: s => {
             const nid = s.stack[s.stack.length - 1]
 
@@ -148,7 +148,7 @@ function collectPrefixAtoms(ast: ParsedAst, root_id: u32): AtomChar[] {
             } else if (kind == ast_byte || kind == ast_class) {
                 const ac = nodeAsAtomChar({ ast, nid })
 
-                if (ac.isNull) {
+                if (ac.is_null) {
                     s.cont = false
                 } else {
                     s.atoms = s.atoms.push(ac).value
@@ -164,7 +164,7 @@ function collectPrefixAtoms(ast: ParsedAst, root_id: u32): AtomChar[] {
                 const min = ast.node_b[nid] >> 1
                 const max = ast.node_c[nid]
 
-                if (min.isZero) {
+                if (min.is_zero) {
                     s.cont = false
                 } else {
                     const sub = collectExactAtoms(ast, ast.node_a[nid])
@@ -178,7 +178,7 @@ function collectPrefixAtoms(ast: ParsedAst, root_id: u32): AtomChar[] {
                     } else {
                         const reps: u64 = min_u64 < 64 ? min_u64 : 64
                         const can_rep =
-                            sub.ok && sub.atoms.isNotEmpty &&
+                            sub.ok && sub.atoms.is_not_empty &&
                             sub.atoms.length * reps <= 256
 
                         if (can_rep) {
@@ -198,7 +198,7 @@ function collectPrefixAtoms(ast: ParsedAst, root_id: u32): AtomChar[] {
 }
 
 function buildLiteralPiece(atoms: AtomChar[], len: u64): LiteralPiece? {
-    if (len.isZero) {
+    if (len.is_zero) {
         return null
     }
 
@@ -320,7 +320,7 @@ function pushConcatReverse(req: {
     len: u32
 }): ExactFrame[] {
     return loop({ rem: req.len, st: req.stack }, {
-        while: w => w.rem.isPositive,
+        while: w => w.rem.is_positive,
         next: w => {
             w.rem -= 1
             const cid = req.children[req.start + w.rem]
@@ -343,7 +343,7 @@ function pushConcatIdsReverse(req: {
     len: u32
 }): u32[] {
     return loop({ rem: req.len, st: req.stack }, {
-        while: w => w.rem.isPositive,
+        while: w => w.rem.is_positive,
         next: w => {
             w.rem -= 1
             w.st = w.st.push(req.children[req.start + w.rem]).value

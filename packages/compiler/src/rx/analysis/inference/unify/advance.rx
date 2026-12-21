@@ -4,8 +4,8 @@
 
     <Args in={Walk.StepState} out={Walk.StepState} />
 
-    <If on={$in.cursor.isNotNull}>
-        <If on={$in.cursor.frames.isEmpty}>
+    <If on={$in.cursor.is_not_null}>
+        <If on={$in.cursor.frames.is_empty}>
             <Return
                 value={{
                     running: false,
@@ -24,7 +24,7 @@
             <If
                 on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action ==
                     Application.Action.Object &&
-                    $in.cursor.frames[$in.cursor.frames.length - 1].alignment.isNotNull}
+                    $in.cursor.frames[$in.cursor.frames.length - 1].alignment.is_not_null}
             >
                 <Call
                     fn="read_fields"
@@ -113,7 +113,7 @@
 
         <Call fn="reject_child" in={$ctx.scan.step} />
 
-        <If on={$ctx.reject_child.isNotNull}>
+        <If on={$ctx.reject_child.is_not_null}>
             <Return
                 value={{
                     running: false,

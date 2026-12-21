@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         next: state => {
             const escaped = escapeByte(raw[state.index])
 
-            if (escaped.isNotNull) {
+            if (escaped.is_not_null) {
                 if (state.index > state.start) {
                     const chunk = encoding.sliceBytes(in, state.start, state.index)
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    if (result.start.isZero) {
+    if (result.start.is_zero) {
         return `"${in}"`
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     }
 
     const finished: string[] = match {
-        tail.isEmpty => result.parts.push("\"").value,
+        tail.is_empty => result.parts.push("\"").value,
         _ => result.parts.push(tail).value.push("\"").value
     }
 

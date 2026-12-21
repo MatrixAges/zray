@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         text: stderr
     }]
 
-    if (bundle.isNull || bundle.words.isEmpty) {
+    if (bundle.is_null || bundle.words.is_empty) {
         return initial
     }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         frames,
         parts: initial
     }, {
-        while: state => state.frames.isNotEmpty,
+        while: state => state.frames.is_not_empty,
         next: state => {
             const frame = state.frames[state.frames.length - 1]
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             if (frame.index < frame.end) {
                 const index: u64 = words[frame.index]
                 const location: u64 = words[index + message_source]
-                const source: u64? = location.isZero ? null : location
+                const source: u64? = location.is_zero ? null : location
 
                 state.parts = renderMessage({
                     bundle,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                 }).value.push({
                     index: first,
                     end: first + words[index + message_notes],
-                    indent: source.isNull ? frame.indent + 4 : frame.indent,
+                    indent: source.is_null ? frame.indent + 4 : frame.indent,
                     trace_indent: frame.indent,
                     trace_source: source,
                     root: false
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
             } else {
                 const source = frame.trace_source
 
-                if (source.isNotNull) {
+                if (source.is_not_null) {
                     state.parts = renderTrace({
                         bundle,
                         source,
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
         start: words[root_compile_log]
     })
 
-    if (log.isEmpty) {
+    if (log.is_empty) {
         return rendered
     }
 

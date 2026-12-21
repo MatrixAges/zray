@@ -13,10 +13,10 @@ export type Output = Cache
 
 export default function (in: Input): Output {
     const grow =
-        in.cache.slots.isEmpty || in.cache.values.length >= in.cache.slots.length / 2
+        in.cache.slots.is_empty || in.cache.values.length >= in.cache.slots.length / 2
 
     const empty: u64[] = []
-    const capacity = in.cache.slots.isEmpty ? 16 : in.cache.slots.length * 2
+    const capacity = in.cache.slots.is_empty ? 16 : in.cache.slots.length * 2
 
     return loop({
         cache: {

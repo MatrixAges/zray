@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const limit = in.limit ?? dependency_depth_limit
 
     const marks = match {
-        initial_marks.isNotNull => copy(initial_marks),
+        initial_marks.is_not_null => copy(initial_marks),
         _ => bytes.repeat(in.count, workspace_root)
     }
 
@@ -38,12 +38,12 @@ export default function (in: Input): Output {
         owner: 0
     }, {
         while: s => {
-            const more = s.root < in.count || s.nodes.isNotEmpty
+            const more = s.root < in.count || s.nodes.is_not_empty
 
             return more && s.status == Status.Valid
         },
         next: s => {
-            if (s.nodes.isEmpty) {
+            if (s.nodes.is_empty) {
                 const row = s.root
                 const mark = s.marks[row]
                 s.root += 1
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                     s.nodes = s.nodes.pop().value
                     s.cursors = s.cursors.pop().value
 
-                    if (ranked && frame.isNotZero) {
+                    if (ranked && frame.is_not_zero) {
                         const parent = s.nodes[frame - 1]
                         const height = s.heights[owner]
 

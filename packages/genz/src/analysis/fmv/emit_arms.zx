@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
     requireAllocation(proc.state.valid)
 
-    if (proc.state.expressions.tags.isNotEmpty) {
+    if (proc.state.expressions.tags.is_not_empty) {
         const published = publishAstRows([
             writer,
             {
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
     const empty_fields = emptyFields({})
 
     const with_alloc: FieldRows = match {
-        alloc.id.isNotNull => appendField({
+        alloc.id.is_not_null => appendField({
             table: empty_fields,
             name: "allocator".bytes,
             value: alloc.id,
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
     }
 
     const with_io: FieldRows = match {
-        io.id.isNotNull => appendField({
+        io.id.is_not_null => appendField({
             table: with_input,
             name: "io".bytes,
             value: io.id,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
     }
 
     const param_fields: FieldRows = match {
-        proc.id.isNotNull => appendField({
+        proc.id.is_not_null => appendField({
             table: with_io,
             name: "process".bytes,
             value: proc.id,
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
 
             const param_start = integers.narrow(astFieldCount(writer))
 
-            if (param_fields.name.isNotEmpty) {
+            if (param_fields.name.is_not_empty) {
                 const published_fields = publishAstRows([
                     writer,
                     {
@@ -219,7 +219,7 @@ export default function (in: Input): Output {
 
             requireAllocation(body_state.valid)
 
-            if (body_state.expressions.tags.isNotEmpty) {
+            if (body_state.expressions.tags.is_not_empty) {
                 const published_exprs = publishAstRows([
                     writer,
                     {
@@ -233,7 +233,7 @@ export default function (in: Input): Output {
             }
 
             const local_span = match {
-                body_state.statements.tags.isNotEmpty => publishSpan({
+                body_state.statements.tags.is_not_empty => publishSpan({
                     writer,
                     rows: {
                         ...body_state.statements,
@@ -248,7 +248,7 @@ export default function (in: Input): Output {
             const arm_span = match fmv.form {
                 Form.Match => local_span,
                 _ => match {
-                    local_span.isNotZero => collectAstSpans([
+                    local_span.is_not_zero => collectAstSpans([
                         writer,
                         [],
                         [],

@@ -13,13 +13,14 @@ export type Output = LoopState
 export default function (in: Input): Output {
     const [scan, base_functions, step] = in
 
-    const waiting = step.reject || step.prepare_call.isNotNull || step.link_call.isNotNull
+    const waiting =
+        step.reject || step.prepare_call.is_not_null || step.link_call.is_not_null
 
-    const querying = waiting || step.evaluate_value.isNotNull
+    const querying = waiting || step.evaluate_value.is_not_null
 
-    if (querying || step.open_case.isNotNull) {
+    if (querying || step.open_case.is_not_null) {
         const constant_count: u32? = match {
-            step.link_call.isNotNull => scan.control.writer.cells[constants_lane],
+            step.link_call.is_not_null => scan.control.writer.cells[constants_lane],
             _ => null
         }
 
@@ -78,15 +79,15 @@ export default function (in: Input): Output {
 
     const next_saved = updateSaved(saved, scope, closing)
 
-    const appended = bindings.isNull ? 0 : bindings.length
-    const published = binding.isNull ? 0 : 1
+    const appended = bindings.is_null ? 0 : bindings.length
+    const published = binding.is_null ? 0 : 1
     const retained = restore ?? (active + appended)
-    const next_row = offset.isNull ? row + 1 : row
-    const next_offset = offset.orZero
+    const next_row = offset.is_null ? row + 1 : row
+    const next_offset = offset.or_zero
     const next_active = retained + published
 
-    const has_binding = restore.isNotNull || binding.isNotNull || bindings.isNotNull
-    const paused = has_binding || emit_call.isNotNull
+    const has_binding = restore.is_not_null || binding.is_not_null || bindings.is_not_null
+    const paused = has_binding || emit_call.is_not_null
 
     const write: HostWriteEffect? = match {
         paused => {
@@ -99,7 +100,7 @@ export default function (in: Input): Output {
     }
 
     const has_control_write =
-        statement.isNotNull || member.isNotNull || case_member.isNotNull
+        statement.is_not_null || member.is_not_null || case_member.is_not_null
 
     if (has_control_write) {
         const applied = applyEffect({
@@ -177,7 +178,7 @@ export default function (in: Input): Output {
 }
 
 function updateSaved(saved: Scope[], scope: Scope?, closing: bool): Scope[] {
-    if (scope.isNotNull) {
+    if (scope.is_not_null) {
         return saved.push(scope).value
     } else if (closing) {
         return saved.pop().value

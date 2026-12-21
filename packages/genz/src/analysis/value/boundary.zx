@@ -17,10 +17,10 @@ export default function (in: Input): Output {
     const types = in.program.types
 
     const ext_slot = functions.externals[in.position]
-    const ext: u64 = ext_slot.isNotNull ? ext_slot : 0
-    const io = ext_slot.isNotNull && functions.external.io[ext]
-    const process = ext_slot.isNotNull && functions.external.process[ext]
-    const expand_tuple = ext_slot.isNotNull && functions.external.tuples[ext]
+    const ext: u64 = ext_slot.is_not_null ? ext_slot : 0
+    const io = ext_slot.is_not_null && functions.external.io[ext]
+    const process = ext_slot.is_not_null && functions.external.process[ext]
+    const expand_tuple = ext_slot.is_not_null && functions.external.tuples[ext]
 
     const effects = io || process
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (functions.stores[in.position].paths.isNotEmpty) {
+    if (functions.stores[in.position].paths.is_not_empty) {
         return false
     }
 

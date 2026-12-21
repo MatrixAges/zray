@@ -70,8 +70,8 @@ function appendXorBlock(req: {
 
             if (pos < src.length) {
                 const word = selectWord(ks, s.j >> 2)
-                const shift: u32 = ((3 - (s.j & 3)) * 8).tryU32.orZero
-                const kbyte: u8 = ((word >> (shift & 31)) & 255).tryU8.orZero
+                const shift: u32 = ((3 - (s.j & 3)) * 8).try_u32.or_zero
+                const kbyte: u8 = ((word >> (shift & 31)) & 255).try_u8.or_zero
 
                 s.out = s.out.appendAssumeCapacity(src[pos] ^ kbyte)
             }

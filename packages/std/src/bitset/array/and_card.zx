@@ -12,15 +12,15 @@ export default function arrayAndCard(in: Input): Output {
     const short = in.a.length <= in.b.length ? in.a : in.b
     const long = in.a.length <= in.b.length ? in.b : in.a
 
-    if (short.isEmpty) {
+    if (short.is_empty) {
         return 0
     }
 
     if (long.length >= short.length * 64) {
-        return gallopCount(short, long).tryU32.orZero
+        return gallopCount(short, long).try_u32.or_zero
     }
 
-    return mergeCount(short, long).tryU32.orZero
+    return mergeCount(short, long).try_u32.or_zero
 }
 
 function gallopCount(short: u16[], long: u16[]): u64 {
@@ -60,7 +60,7 @@ function mergeCount(short: u16[], long: u16[]): u64 {
                 const bj = long[s.j]
                 const target: Vec<u16, 8> = Vec.splat(bj)
 
-                if (va.eq(target).reduceOr) {
+                if (va.eq(target).reduce_or) {
                     s.count += 1
                 }
 

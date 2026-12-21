@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.buckets.isEmpty) {
+    if (in.buckets.is_empty) {
         const result = loop({
             entries: in.entries,
             request: in.request,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             value,
             layout
         }, {
-            while: current => !current.found && current.remaining.isNotZero,
+            while: current => !current.found && current.remaining.is_not_zero,
             next: current => {
                 current.remaining -= 1
                 const entry = current.entries[current.remaining]

@@ -141,7 +141,7 @@ test "DX-2: enriched type, object field, atomic arity, projection, and syntax di
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    return in.isNull
+        \\    return in.is_null
         \\}
     , .type_mismatch, "optional");
 

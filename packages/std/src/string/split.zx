@@ -8,7 +8,7 @@ export default function split(in: Input): Output {
     const hay = in[0].bytes
     const sep = in[1].bytes
 
-    if (sep.length.isZero) {
+    if (sep.length.is_zero) {
         throw error.EmptyPattern
     }
 
@@ -20,12 +20,12 @@ export default function split(in: Input): Output {
         next: s => {
             const hit = findBytes([hay, s.pos, sep])
 
-            if (hit.isNull) {
+            if (hit.is_null) {
                 s.out = s.out.appendAssumeCapacity(
                     hay.slice(
                         s.pos,
                         hay.length
-                    ).unsafeUtf8String
+                    ).unsafe_utf8_string
                 )
                 s.more = false
             } else {
@@ -33,7 +33,7 @@ export default function split(in: Input): Output {
                     hay.slice(
                         s.pos,
                         hit
-                    ).unsafeUtf8String
+                    ).unsafe_utf8_string
                 )
                 s.pos = hit + sep.length
             }
@@ -48,7 +48,7 @@ function countMatches(hay: u8[], sep: u8[]): u64 {
         next: s => {
             const hit = findBytes([hay, s.pos, sep])
 
-            if (hit.isNull) {
+            if (hit.is_null) {
                 s.more = false
             } else {
                 s.count += 1

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         in.slice_path
     )
 
-    if (active_match.isNotNull) {
+    if (active_match.is_not_null) {
         return {
             ok: true,
             new_path: formatScopedStorePath(active_match, in.slice_path),
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         return: c => c.arr
     })
 
-    if (owners.isEmpty) {
+    if (owners.is_empty) {
         return {
             ok: true,
             new_path: empty_str,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (owners.isSingle || in.is_tx_handle) {
+    if (owners.is_single || in.is_tx_handle) {
         return {
             ok: true,
             new_path: formatScopedStorePath(owners[0], in.slice_path),
@@ -114,7 +114,7 @@ function formatScopedStorePath(root_id: string, raw_path: string): string {
 function baseIdentityOf(path: string): string {
     const marker = bytes.indexOfText(path.bytes, 0, ")/")
 
-    if (marker.isNull) {
+    if (marker.is_null) {
         return path
     }
 
@@ -134,12 +134,12 @@ function findInnermostActiveRoot(
         rem: active_roots.length,
         found: empty_str
     }, {
-        while: c => c.rem.isPositive && c.found.isNull,
+        while: c => c.rem.is_positive && c.found.is_null,
         next: c => {
             const rid = active_roots[c.rem - 1]
             const rt = all_roots.find(item => item.identity == rid)
 
-            if (rt.isNotNull && rt.slice_identities.some(s => s == slice_path)) {
+            if (rt.is_not_null && rt.slice_identities.some(s => s == slice_path)) {
                 c.found = rid
             }
 

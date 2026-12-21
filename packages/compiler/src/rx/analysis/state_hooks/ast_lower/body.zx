@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const empty_u: u64[] = []
 
     const start_stack: LowerFrame[] = match {
-        orig_program.body.isNull => empty_frames,
+        orig_program.body.is_null => empty_frames,
         _ => [{
             kind: FrameKind.Block,
             blk_idx: orig_program.body,
@@ -67,10 +67,10 @@ export default function (in: Input): Output {
         buf: hdr.buf,
         ver: 0,
         stack: start_stack,
-        root_blk: orig_program.body.orZero,
+        root_blk: orig_program.body.or_zero,
         diagnostic: no_diag
     }, {
-        while: st => st.stack.isNotEmpty && st.diagnostic.isNull,
+        while: st => st.stack.is_not_empty && st.diagnostic.is_null,
         next: st => {
             const step = bodyStep({
                 buf: st.buf,
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (done.diagnostic.isNotNull) {
+    if (done.diagnostic.is_not_null) {
         return {
             pool: done.buf.pool,
             program: orig_program,
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         declarations: hdr.hdr.declarations,
         expressions: done.buf.expressions,
         blocks: done.buf.blocks,
-        body: orig_program.body.isNull ? no_u : done.root_blk
+        body: orig_program.body.is_null ? no_u : done.root_blk
     }
 
     const lp = localProbe({

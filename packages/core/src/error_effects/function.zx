@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     const functions = state.context.functions
     const ext = functions.externals[in.index]
 
-    if (ext.isNotNull) {
+    if (ext.is_not_null) {
         const ext_row: u64 = ext
 
         if (!functions.external.fallible[ext_row]) {
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         const names = functions.external.errors[ext_row]
 
         return match {
-            names.isNull => {
+            names.is_null => {
                 ...state,
                 unknown: true
             },
@@ -73,11 +73,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (state.known.isNotNull) {
+    if (state.known.is_not_null) {
         const names = state.known[in.index]
 
         return match {
-            names.isNull => {
+            names.is_null => {
                 ...state,
                 unknown: true
             },
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
     })
 
     const frames = match {
-        root.isNull => registered.state.frames,
+        root.is_null => registered.state.frames,
         _ => registered.state.frames.push({
             operation: Operation.Block,
             source: registered.source,

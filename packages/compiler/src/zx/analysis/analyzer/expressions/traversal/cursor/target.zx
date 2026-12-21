@@ -37,11 +37,11 @@ export default function (in: Input): Output {
         init && name.text == "next" => "call .start() before .next(reply)",
         !init && name.text == "start" => "cannot call .start() on a started Cursor",
         name.text != "start" && name.text != "next" => "unknown Cursor<T> method",
-        init && node.count.isNotZero => "Cursor.start() takes no arguments",
+        init && node.count.is_not_zero => "Cursor.start() takes no arguments",
         _ => ""
     }
 
-    if (message.isNotEmpty) {
+    if (message.is_not_empty) {
         return {
             ...work,
             state.diagnostic: {
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
     const step_output = step_fn.output_type
     const input = step_fn.input_type
 
-    const missing = step_id.isNull || step_output.isNull || input.isNull
+    const missing = step_id.is_null || step_output.is_null || input.is_null
 
     if (missing) {
         return {

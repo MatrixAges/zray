@@ -19,18 +19,18 @@ export default function (in: Input): Output {
             const boundary = end || separator(raw[s.at], special)
             if (boundary) {
                 const [_, segment] = try encoding.sliceBytes(in.input, s.start, s.at)
-                const part = segment.orEmpty
+                const part = segment.or_empty
                 const dots = dotCount(part.bytes)
                 const size = s.parts.length
-                const first = file && size.isZero
+                const first = file && size.is_zero
 
-                if (dots.isPositive) {
+                if (dots.is_positive) {
                     const root = file && size == 1 && isWindowsDrive({
                         input: s.parts[0],
                         normalized: true
                     })
 
-                    const shorten = dots == 2 && size.isPositive && !root
+                    const shorten = dots == 2 && size.is_positive && !root
                     if (shorten) {
                         s.parts = s.parts.slice(0, size - 1)
                     }
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                     )
                 ) {
                     const [_, letter] = try encoding.sliceBytes(part, 0, 1)
-                    s.parts = s.parts.push(`${letter.orEmpty}:`).value
+                    s.parts = s.parts.push(`${letter.or_empty}:`).value
                 } else {
                     const encoded = encode({input: part, set: Set.Path})
                     s.parts = s.parts.push(encoded).value
@@ -66,8 +66,8 @@ function separator(b: u8, special: bool): bool {
 function dotCount(raw: u8[]): u64 {
     const first = dotWidth(raw, 0)
 
-    if (first.isZero || first == raw.length) {
-        return first.isZero ? 0 : 1
+    if (first.is_zero || first == raw.length) {
+        return first.is_zero ? 0 : 1
     }
 
     return first + dotWidth(raw, first) == raw.length ? 2 : 0

@@ -49,7 +49,7 @@ test "S2-C2b: exclusive filter emits a loop without ArrayListUnmanaged" {
         \\export type Output = u64[]
         \\
         \\export default function (in: Input): Output {
-        \\    return in.xs.push(1).value.filter(x => x.isPositive).value
+        \\    return in.xs.push(1).value.filter(x => x.is_positive).value
         \\}
     );
 
@@ -70,7 +70,7 @@ test "S2-C2b: aliased or callback-capturing filter avoids mutable casts and Arra
         \\
         \\export default function (in: Input): Output {
         \\    const ys = in.xs.push(1).value
-        \\    const filtered = ys.filter(x => x.isPositive).value
+        \\    const filtered = ys.filter(x => x.is_positive).value
         \\
         \\    return filtered.length + ys.length
         \\}
@@ -140,7 +140,7 @@ test "S2-C2b: scalar and SIMD maps omit bounds checks while cross-type and alias
         \\export type Output = bool[]
         \\
         \\export default function (in: Input): Output {
-        \\    return in.xs.push(1).value.map(x => x.isPositive).value
+        \\    return in.xs.push(1).value.map(x => x.is_positive).value
         \\}
     );
 

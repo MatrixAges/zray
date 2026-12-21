@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const index: u64 = in.input.root
     const value = in.cursor.values[index]
 
-    if (in.cursor.diagnostic.message.isNotEmpty || value.isNull) {
+    if (in.cursor.diagnostic.message.is_not_empty || value.is_null) {
         return {
             value: null,
             diagnostic: in.cursor.diagnostic
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const empty_items: ScalarLiteral[] = []
 
     const items = match {
-        value.list_index.isNotNull => in.cursor.lists[value.list_index],
+        value.list_index.is_not_null => in.cursor.lists[value.list_index],
         _ => empty_items
     }
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
 
 function hasNonFinite(value: Literal): bool {
     if (value.kind == ExpressionKind.Float) {
-        return !value.floating.isFinite
+        return !value.floating.is_finite
     }
 
     if (value.kind != ExpressionKind.List) {
@@ -67,7 +67,7 @@ function hasNonFinite(value: Literal): bool {
         next: state => {
             const item = value.items[state.index]
 
-            state.bad = item.kind == ExpressionKind.Float && !item.floating.isFinite
+            state.bad = item.kind == ExpressionKind.Float && !item.floating.is_finite
             state.index += 1
         },
         return: state => state.bad

@@ -13,14 +13,14 @@ export default function (in: Input): Output {
     const slash = bytes.lastIndexOfScalar(raw_bytes, 47)
 
     const tail_start: u64 = match {
-        slash.isNotNull => slash + 1,
+        slash.is_not_null => slash + 1,
         _ => 0
     }
 
     const tail = bytes.slice(raw_bytes, tail_start, raw_bytes.length)
     const dot_rel = bytes.lastIndexOfScalar(tail, 46)
 
-    if (dot_rel.isNull) {
+    if (dot_rel.is_null) {
         return {
             mod_ref: in,
             member: null

@@ -4,8 +4,8 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <If on={$in.formatted.isNotNull}>
-        <If on={$in.formatted.issue.isNotNull}>
+    <If on={$in.formatted.is_not_null}>
+        <If on={$in.formatted.issue.is_not_null}>
             <Call
                 fn="../lint/source/issue_text"
                 in={{
@@ -22,7 +22,7 @@
             />
         </If>
 
-        <If on={$in.source.isNotNull}>
+        <If on={$in.source.is_not_null}>
             <Call
                 module="output"
                 in={{
@@ -47,7 +47,7 @@
         ]}
     />
 
-    <If on={$ctx.readInput.bytes.isNull}>
+    <If on={$ctx.readInput.bytes.is_null}>
         <Call
             fn="stage_diagnostic"
             in={{

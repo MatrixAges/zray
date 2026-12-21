@@ -136,7 +136,7 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        if (try_inner.isNotNull) {
+        if (try_inner.is_not_null) {
             const valid_src = match try_inner {
                 type_id_u8 => in.type_id > type_id_u8,
                 type_id_u16 => in.type_id > type_id_u16,
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
                 span: in.span
             })
 
-            if (wrapped.state.diagnostic.message.isNotEmpty) {
+            if (wrapped.state.diagnostic.message.is_not_empty) {
                 return {
                     handled: true,
                     result: {
@@ -192,7 +192,7 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        if (trunc_dst.isNotNull) {
+        if (trunc_dst.is_not_null) {
             const valid_trunc = match trunc_dst {
                 type_id_u8 => in.type_id != type_id_u8,
                 type_id_u16 => in.type_id >= type_id_u32,

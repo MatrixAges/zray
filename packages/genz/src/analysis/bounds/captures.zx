@@ -71,16 +71,16 @@ export default function (in: Input): Output {
             const aggregate =
                 expressions.kinds[origin.value] == ExpressionKind.Tuple ||
                 expressions.kinds[origin.value] == ExpressionKind.Object
-            const candidate = length.isNotNull || origin.key.valid || aggregate
+            const candidate = length.is_not_null || origin.key.valid || aggregate
 
             if (candidate && invariant({
                 expressions,
                 body,
                 param,
                 field,
-                length_only: length.isNotNull
+                length_only: length.is_not_null
             })) {
-                if (length.isNotNull) {
+                if (length.is_not_null) {
                     const key: PathKey = {
                         valid: true,
                         symbol: param,

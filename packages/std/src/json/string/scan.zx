@@ -35,13 +35,13 @@ export default function findBackslashOrQuote(in: Input): Output {
 
                 const bs_bits = pair & 4294967295
                 const qt_bits = pair >> 32
-                const quote_first = ((bs_bits -% 1) & qt_bits).isNotZero
+                const quote_first = ((bs_bits -% 1) & qt_bits).is_not_zero
 
                 if (quote_first) {
-                    s.pos += qt_bits.trailingZeros
+                    s.pos += qt_bits.trailing_zeros
                     s.found = true
-                } else if (bs_bits.isNotZero) {
-                    s.pos += bs_bits.trailingZeros
+                } else if (bs_bits.is_not_zero) {
+                    s.pos += bs_bits.trailing_zeros
                     s.found = true
                     s.slash = true
                 } else {
@@ -51,8 +51,8 @@ export default function findBackslashOrQuote(in: Input): Output {
                 const a = simd.loadVec16(in.raw, s.pos)
                 const mask = simd.boolMask16(a.eq(bs) | a.eq(qt))
 
-                if (mask.isNotZero) {
-                    s.pos += mask.trailingZeros
+                if (mask.is_not_zero) {
+                    s.pos += mask.trailing_zeros
                     s.found = true
                     s.slash = in.raw[s.pos] == 92
                 } else {

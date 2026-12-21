@@ -12,7 +12,7 @@ export type Input = Resolve
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.base.isNull) {
+    if (in.base.is_null) {
         return valid(scan({
             input: in.input,
             parent: null,
@@ -41,14 +41,14 @@ export default function (in: Input): Output {
 }
 
 function valid(parts: Parts): bool {
-    if (parts.authority.isNull) {
+    if (parts.authority.is_null) {
         return true
     }
 
     const input = parts.authority
 
     if (parts.scheme == "file") {
-        if (input.isEmpty || drive(input)) {
+        if (input.is_empty || drive(input)) {
             return true
         }
 
@@ -58,7 +58,7 @@ function valid(parts: Parts): bool {
             throw error.OutOfMemory
         }
 
-        return failure.isNull
+        return failure.is_null
     }
 
     const [err, _] = try authority({scheme: parts.scheme, input, validate: true})
@@ -67,7 +67,7 @@ function valid(parts: Parts): bool {
         throw error.OutOfMemory
     }
 
-    return err.isNull
+    return err.is_null
 }
 
 function drive(input: string): bool {

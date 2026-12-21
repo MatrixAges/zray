@@ -13,7 +13,7 @@ export type Output = AdmissionDecision
 export default function (in: Input): Output {
     const publication = in.decision.publication
 
-    if (publication.isNull) {
+    if (publication.is_null) {
         return {
             ...in.decision,
             publication: {
@@ -25,11 +25,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (publication.failure.isNotNull) {
+    if (publication.failure.is_not_null) {
         return in.decision
     }
 
-    if (publication.fact.isNotNull && publication.fact.kind == FactKind.Failed) {
+    if (publication.fact.is_not_null && publication.fact.kind == FactKind.Failed) {
         return in.decision
     }
 

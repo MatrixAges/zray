@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     return: bin => bin.first
                 })
 
-                if (upper.isNotZero) {
+                if (upper.is_not_zero) {
                     state.node = memory.borrowU8Range(
                         children,
                         (upper - 1) * node_width,
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
         result: empty,
         done: false
     }, {
-        while: state => !state.done && state.stack.isNotEmpty,
+        while: state => !state.done && state.stack.is_not_empty,
         next: state => {
             const last = state.stack.length - 1
             const frame = state.stack[last]
@@ -143,7 +143,7 @@ export default function (in: Input): Output {
                             true
                         )
 
-                        if (raw.isNotNull) {
+                        if (raw.is_not_null) {
                             const start = readU64({
                                 source: attr,
                                 offset: attribute_value_location,

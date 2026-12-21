@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         id: in.result
     })
 
-    if (source.isNull) {
+    if (source.is_null) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         issue_code: "",
         issue_name: head.name
     }, {
-        while: state => state.index < head.count && state.issue.isEmpty,
+        while: state => state.index < head.count && state.issue.is_empty,
         next: state => {
             const literal = keyAt({
                 source: in.context.source,
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                 template: false
             })
 
-            if (key.isNull) {
+            if (key.is_null) {
                 state.issue = "string literal must be valid UTF-8"
                 state.issue_code = "lexical"
                 state.issue_name = literal.name
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (requested.issue.isNotEmpty) {
+    if (requested.issue.is_not_empty) {
         return fail({
             state: in,
             code: requested.issue_code,

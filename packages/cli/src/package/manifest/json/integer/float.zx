@@ -11,7 +11,7 @@ export type Input = [string, u64]
 export default function (in: Input): Output {
     const [text, maximum] = in
 
-    if (floats.parse64(text.bytes).isNull) {
+    if (floats.parse64(text.bytes).is_null) {
         return {
             error_name: "InvalidCharacter"
         }
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
     const number = readDigits(text)
 
-    if (number.significant.isZero) {
+    if (number.significant.is_zero) {
         return {
             value: 0
         }
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
     const has_fraction = number.significant > number.whole
     const above = whole.wide || whole.value > maximum
-    const zero = whole.width.isZero
+    const zero = whole.width.is_zero
 
     const places = zero ? 114 : 114 - whole.width
     const half_minimum = number.radix == 2 ? 16494 : 4965

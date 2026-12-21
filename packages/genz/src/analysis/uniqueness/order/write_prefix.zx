@@ -31,7 +31,9 @@ export default function (in: Input): Output {
             ) {
                 const callee: u64 = expressions.extra[expressions.lhs[row]]
 
-                if (expressions.rhs[row].isNotZero || externals[callee].isNotNull) {
+                if (
+                    expressions.rhs[row].is_not_zero || externals[callee].is_not_null
+                ) {
                     const value: u64 = done
 
                     if (!state.has_blocking || value > state.max_finish) {
@@ -74,7 +76,9 @@ export default function (in: Input): Output {
             ) {
                 const callee: u64 = expressions.extra[expressions.lhs[row]]
 
-                if (expressions.rhs[row].isNotZero || externals[callee].isNotNull) {
+                if (
+                    expressions.rhs[row].is_not_zero || externals[callee].is_not_null
+                ) {
                     const bucket: u64 = done
 
                     state.counts[bucket + 1] += 1

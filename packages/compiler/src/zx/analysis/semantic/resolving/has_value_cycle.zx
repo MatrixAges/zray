@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         stack_edges,
         found: false
     }, {
-        while: state => !state.found && state.stack_nodes.isNotEmpty,
+        while: state => !state.found && state.stack_nodes.is_not_empty,
         next: state => {
             const top = state.stack_nodes.length - 1
             const node = state.stack_nodes[top]
@@ -68,14 +68,14 @@ export default function (in: Input): Output {
                     _ => tbl.field_types[first + edge]
                 }
 
-                const check = target != Kind.TaggedUnion || child.isNotZero
+                const check = target != Kind.TaggedUnion || child.is_not_zero
 
                 if (check) {
                     const c = state.color[child]
 
                     if (c == 1) {
                         state.found = true
-                    } else if (c.isZero) {
+                    } else if (c.is_zero) {
                         state.color[child] = 1
                         state.stack_nodes = state.stack_nodes.push(child).value
                         state.stack_edges = state.stack_edges.push(0).value

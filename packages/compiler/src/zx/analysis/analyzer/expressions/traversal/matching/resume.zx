@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         const no_opt: u32? = null
 
         const is_int_subject =
-            frame.subject.isNotNull &&
+            frame.subject.is_not_null &&
             frame.subject_type >= scalar_u8 && frame.subject_type <= scalar_i64
 
         const checked = match {
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (checked.state.diagnostic.message.isNotEmpty) {
+        if (checked.state.diagnostic.message.is_not_empty) {
             return {
                 ...work,
                 state: checked.state
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         }
 
         const refinement = match {
-            frame.subject.isNull => assume({
+            frame.subject.is_null => assume({
                 state: checked.state.local.refinement,
                 expressions: checked.state.local.expressions,
                 condition: checked.value,
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
         }
 
         const refinement = match {
-            frame.subject.isNull => assume({
+            frame.subject.is_null => assume({
                 state: restored,
                 expressions: work.state.local.expressions,
                 condition: frame.conditions[frame.index],
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
         })
 
         const next_expected: u32? = match {
-            frame.expected.isNotNull => frame.expected,
+            frame.expected.is_not_null => frame.expected,
             arm_diverges => null,
             _ => type_id
         }
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
 
     const result_type: u32 = match {
         !fb_diverges => type_id,
-        frame.expected.isNotNull => frame.expected,
+        frame.expected.is_not_null => frame.expected,
         _ => scalar_void
     }
 
@@ -193,7 +193,7 @@ export default function (in: Input): Output {
     })
 
     const result = match {
-        frame.subject.isNull => conditional({
+        frame.subject.is_null => conditional({
             table: patched,
             conditions: frame.conditions,
             results: frame.results,

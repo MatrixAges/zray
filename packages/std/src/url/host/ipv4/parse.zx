@@ -4,7 +4,10 @@ export type Output = u32
 
 export default function (in: Input): Output {
     const raw = in.bytes
-    const end = raw.isNotEmpty && raw[raw.length - 1] == '.' ? raw.length - 1 : raw.length
+
+    const has_dot = raw.is_not_empty && raw[raw.length - 1] == '.'
+    const end = has_dot ? raw.length - 1 : raw.length
+
     const zero: u32 = 0
     const first: u32 = 16777216
     const maximum: u32 = 4294967295
@@ -29,7 +32,7 @@ export default function (in: Input): Output {
             const last = stop == end
             const value = number(raw.slice(s.at, stop), last ? s.limit : 255)
 
-            if (value.isNull) {
+            if (value.is_null) {
                 s.ok = false
             } else if (last) {
                 s.address += value
@@ -54,7 +57,7 @@ export default function (in: Input): Output {
 }
 
 function number(raw: u8[], limit: u32): u32? {
-    if (raw.isEmpty) {
+    if (raw.is_empty) {
         return null
     }
 

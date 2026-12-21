@@ -213,14 +213,14 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (try_inner.isNotNull) {
+    if (try_inner.is_not_null) {
         const wrapped = optional({
             state: in.state,
             type_id: try_inner,
             span: in.span
         })
 
-        if (wrapped.state.diagnostic.message.isNotEmpty) {
+        if (wrapped.state.diagnostic.message.is_not_empty) {
             return {
                 handled: true,
                 result: {

@@ -14,7 +14,7 @@
 
     <Call module="configuration" in={$in.omit("limit")} />
 
-    <If on={$ctx.configuration.snapshot.isNotNull}>
+    <If on={$ctx.configuration.snapshot.is_not_null}>
         <Call fn="members" in={$ctx.configuration.snapshot} />
 
         <Call
@@ -45,7 +45,7 @@
             }}
         />
 
-        <If on={$ctx.graph_diagnostic.isNotNull}>
+        <If on={$ctx.graph_diagnostic.is_not_null}>
             <Return
                 value={{
                     diagnostic: $ctx.graph_diagnostic

@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.f < in.functions.expressions.length,
         next: s => {
-            const is_local = in.functions.externals[s.f].isNull
+            const is_local = in.functions.externals[s.f].is_null
             const hit =
                 is_local &&
                 exprDirectMatches(in.functions.expressions[s.f], in.mut_mode)
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
             }, {
                 while: s => s.f < in.functions.expressions.length,
                 next: s => {
-                    if (!p.flags[s.f] && in.functions.externals[s.f].isNull) {
+                    if (!p.flags[s.f] && in.functions.externals[s.f].is_null) {
                         if (
                             exprCallsFlagged(
                                 in.functions.expressions[s.f],
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
                 return: a => a.flags
             })
 
-            p.changed = newly_set.isNotEmpty
+            p.changed = newly_set.is_not_empty
             p.pass += 1
         },
         return: p => p.flags

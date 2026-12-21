@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         entry
     ] = in
 
-    if (guard.isNotNull) {
+    if (guard.is_not_null) {
         const published_expression = publishAstRows([
             source.writer,
             {
@@ -98,10 +98,10 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const body = scoped.isNull ? loop_body : scoped.loop
+    const body = scoped.is_null ? loop_body : scoped.loop
 
     const base: u64 = astStatementCount(source.writer)
-    const wrapped = entry.isNotNull
+    const wrapped = entry.is_not_null
     const owned = source.prefix_count + 1
     const start = wrapped ? base + owned : base
     const count = wrapped ? 1 : owned
@@ -135,16 +135,16 @@ export default function (in: Input): Output {
     ])
 
     const bare_loop = (
-        - entry.isNull
-        - and source.prefix_count.isZero
-        - and scoped.isNull
+        - entry.is_null
+        - and source.prefix_count.is_zero
+        - and scoped.is_null
     )
 
     if (bare_loop) {
         return loop_span
     }
 
-    if (entry.isNotNull) {
+    if (entry.is_not_null) {
         const published_statement_2 = publishAstRows([
             source.writer,
             {
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
         ])
     }
 
-    if (scoped.isNotNull) {
+    if (scoped.is_not_null) {
         return collectAstSpans([
             source.writer,
             [

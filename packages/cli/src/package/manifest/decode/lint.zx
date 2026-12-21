@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const { document } = in
     const { pairs, problem } = mapping(in)
 
-    if (problem.isNotNull) {
+    if (problem.is_not_null) {
         return [
             null,
             problem
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     }
 
     const done = loop(initial, {
-        while: state => state.problem.isNull && state.index < pairs.length,
+        while: state => state.problem.is_null && state.index < pairs.length,
         next: state => {
             const key = nodeAt({
                 document,
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    if (done.problem.isNotNull) {
+    if (done.problem.is_not_null) {
         return [
             null,
             done.problem

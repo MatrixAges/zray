@@ -28,7 +28,7 @@
 
     <Call module="compile_program" />
 
-    <If on={$ctx.compile_program.diagnostic.isNotNull}>
+    <If on={$ctx.compile_program.diagnostic.is_not_null}>
         <Call
             fn="host_result"
             in={[
@@ -43,7 +43,7 @@
 
     <If
         on={($in.borrow_types || $in.existing_type_storage) &&
-            $ctx.compile_program.type_delta.kinds.isEmpty}
+            $ctx.compile_program.type_delta.kinds.is_empty}
     >
         <Call
             fn="host_result"
@@ -69,7 +69,7 @@
         }}
     />
 
-    <If on={!$in.existing_type_storage && $in.type_base.kinds.isNotEmpty}>
+    <If on={!$in.existing_type_storage && $in.type_base.kinds.is_not_empty}>
         <Call
             module="../semantic/merging/publication/snapshot"
             in={{

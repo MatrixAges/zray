@@ -8,7 +8,7 @@ export type Output = void
 
 export default function validateHeaders(in: Input): Output {
     const status = loop({ i: 0, code: 0 }, {
-        while: s => s.code.isZero && s.i < in.length,
+        while: s => s.code.is_zero && s.i < in.length,
         next: s => {
             const entry = in[s.i]
 
@@ -33,7 +33,7 @@ export default function validateHeaders(in: Input): Output {
 }
 
 function isValidHeader(name: u8[], value: u8[]): bool {
-    if (name.length.isZero) {
+    if (name.length.is_zero) {
         return false
     }
 

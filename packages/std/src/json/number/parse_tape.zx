@@ -36,7 +36,7 @@ export default function parseTapeNumber(in: Input): Output {
     const digit: u64 = raw[start] -% 48
     const second = start + 1
 
-    const leading_zero = digit.isZero && second < limit && raw[second] -% 48 <= 9
+    const leading_zero = digit.is_zero && second < limit && raw[second] -% 48 <= 9
 
     if (leading_zero) {
         throw error.InvalidJson
@@ -49,7 +49,7 @@ export default function parseTapeNumber(in: Input): Output {
         digit
     })
 
-    const dot = digits.fraction.isNotZero
+    const dot = digits.fraction.is_not_zero
     const places = dot ? digits.pos -% digits.fraction : 0
     const marker = digits.pos < limit ? raw[digits.pos] : 0
     const scientific = marker == 69 || marker == 101
@@ -68,7 +68,7 @@ export default function parseTapeNumber(in: Input): Output {
     const spaces: u64 = 4294977024
 
     const end = loop(next, {
-        while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).isNotZero,
+        while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).is_not_zero,
         next: i => {
             i += 1
         }
@@ -91,7 +91,7 @@ export default function parseTapeNumber(in: Input): Output {
             throw error.InvalidJson
         }
 
-        if (!negative || n.isNotZero) {
+        if (!negative || n.is_not_zero) {
             const kind: u8 = !negative && n > 9223372036854775807 ? 1 : 0
 
             return {
@@ -105,7 +105,7 @@ export default function parseTapeNumber(in: Input): Output {
     const long = length > 19
     const q = exp.power -% places
 
-    const zero = n.isZero || exp.underflow || exp.power < places
+    const zero = n.is_zero || exp.underflow || exp.power < places
 
     if (!long && zero) {
         const bits: u64 = negative ? 9223372036854775808 : 0
@@ -117,7 +117,7 @@ export default function parseTapeNumber(in: Input): Output {
     const exact = small && q >= 320 && q <= 364
 
     if (exact) {
-        const d = n.toF64
+        const d = n.to_f64
         const power = floatCodec.decimalPower(q < 342 ? 342 -% q : q -% 342)
         const scaled = q < 342 ? d / power : d * power
         const value = negative ? -scaled : scaled

@@ -17,7 +17,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.root_files.isNull) {
+    if (in.root_files.is_null) {
         return {
             root_used: null,
             live_used: null
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
     const root_used = closeScope(in.types, in.index, root_scanned)
 
-    if (in.part_files.isNull || in.part_files.isEmpty) {
+    if (in.part_files.is_null || in.part_files.is_empty) {
         return {
             root_used,
             live_used: root_used
@@ -99,7 +99,7 @@ function closeScope(types: RawSource, index: Index, scanned: Scope): bool[] {
                 member: seeds[state.index].bytes
             })
 
-            if (hit.target.isNotNull) {
+            if (hit.target.is_not_null) {
                 state.used[hit.target] = true
             }
 

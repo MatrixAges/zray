@@ -59,7 +59,7 @@ export default function countScalar(in: Input): Output {
                 simd.widenU8ToU16Vec16(batch.acc2 +% batch.acc6) +
                 simd.widenU8ToU16Vec16(batch.acc3 +% batch.acc7)
 
-            s.count += sum.reduceAdd
+            s.count += sum.reduce_add
             s.pos = batch.pos
         }
     })
@@ -91,7 +91,7 @@ export default function countScalar(in: Input): Output {
         simd.widenU8ToU16Vec16(rem64.acc2) +
         simd.widenU8ToU16Vec16(rem64.acc3)
 
-    const after_rem64_count = blocks.count + rem64_sum.reduceAdd
+    const after_rem64_count = blocks.count + rem64_sum.reduce_add
 
     const rem16 = loop({
         pos: rem64.pos,
@@ -107,7 +107,7 @@ export default function countScalar(in: Input): Output {
     })
 
     const after_rem16_count =
-        after_rem64_count + simd.widenU8ToU16Vec16(rem16.acc).reduceAdd
+        after_rem64_count + simd.widenU8ToU16Vec16(rem16.acc).reduce_add
 
     return loop({
         pos: rem16.pos,

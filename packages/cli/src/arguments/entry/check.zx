@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const spec = buildCliSpec(0)
     const rest = in.slice(1, in.length)
 
-    if (rest.isEmpty) {
+    if (rest.is_empty) {
         return {
             action: Action.UsageError,
             diagnostic: strings.concatAll([
@@ -92,7 +92,7 @@ function matchedCheck(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
         repeatable_flags: []
     })
 
-    if (dup.isNotNull) {
+    if (dup.is_not_null) {
         return {
             action: Action.UsageError,
             diagnostic: strings.concatAll([
@@ -113,7 +113,7 @@ function matchedCheck(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
         name: "entry"
     })
 
-    const valid_entry = entry.isNotNull && ok.positionals.isEmpty
+    const valid_entry = entry.is_not_null && ok.positionals.is_empty
 
     if (valid_entry) {
         return {

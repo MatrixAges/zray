@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         index: 0,
         count: 0
     }, {
-        while: s => s.count.isZero && s.index < in.body.results.length,
+        while: s => s.count.is_zero && s.index < in.body.results.length,
         next: s => {
             const r: u64 = in.body.results[s.index]
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
     })
 
     const kept_held = !has_prev && any_prev_held
-    const flat = in_count.isZero || out_count.isZero || kept_held
+    const flat = in_count.is_zero || out_count.is_zero || kept_held
 
     if (flat) {
         return slotFlat({
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
     }
 
     const no_quick_reach = !prep.every && !prep.changed
-    const no_held = !has_prev && no_quick_reach && text_slots.isEmpty
+    const no_held = !has_prev && no_quick_reach && text_slots.is_empty
 
     if (no_held) {
         return {

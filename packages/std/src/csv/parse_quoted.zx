@@ -28,7 +28,7 @@ export type UnescapeResult = {
 }
 
 export default function parseQuoted(in: Input): Output {
-    if (in.source.isEmpty) {
+    if (in.source.is_empty) {
         return { fields: [], row_starts: [], unescape_buf: [] }
     }
 
@@ -57,7 +57,7 @@ export default function parseQuoted(in: Input): Output {
         while: s => s.i < indices.length && !s.invalid,
         next: s => {
             const entry = indices[s.i]
-            const is_row_end = (entry & row_end_flag).isNotZero
+            const is_row_end = (entry & row_end_flag).is_not_zero
             const pos = entry & offset_mask
             const f_start = s.field_start
             const has_cr =
@@ -91,7 +91,7 @@ export default function parseQuoted(in: Input): Output {
                                 quote
                             )
 
-                        if (rel.isNull) {
+                        if (rel.is_null) {
                             s.fields = s.fields.appendAssumeCapacity({
                                 start: in_start,
                                 len_and_flag: in_end -% in_start
@@ -121,7 +121,7 @@ export default function parseQuoted(in: Input): Output {
                             ),
                             0,
                             quote
-                        ).isNotNull) {
+                        ).is_not_null) {
                             s.invalid = true
                         }
                     }
@@ -209,7 +209,7 @@ function emitTrailingField(
             const rel =
                 bytes.indexOfScalar(source.slice(in_start, in_end), 0, opts.quote)
 
-            if (rel.isNull) {
+            if (rel.is_null) {
                 return {
                     field: { start: in_start, len_and_flag: in_end -% in_start },
                     unescape_buf
@@ -236,7 +236,7 @@ function emitTrailingField(
             source.slice(f_start, f_end),
             0,
             opts.quote
-        ).isNotNull) {
+        ).is_not_null) {
             throw error.InvalidQuote
         }
     }
@@ -253,7 +253,7 @@ function unescapeField(
     unescape_buf: u8[]
 ): UnescapeResult {
     const buf0: u8[] = match {
-        unescape_buf.isEmpty => Array.withCapacity(source.length),
+        unescape_buf.is_empty => Array.withCapacity(source.length),
         _ => unescape_buf
     }
 
@@ -290,7 +290,7 @@ function unescapeField(
                         0,
                         span.options.quote
                     )
-                const nxt = rel.isNull ? span.end : s.p + rel
+                const nxt = rel.is_null ? span.end : s.p + rel
 
                 s.buf = s.buf.appendSliceAssumeCapacity(source.slice(s.p, nxt))
                 s.p = nxt
@@ -312,12 +312,12 @@ function unescapeField(
 }
 
 function endedWithRowEnd(indices: u32[], source_len: u64): bool {
-    if (indices.isEmpty) {
+    if (indices.is_empty) {
         return false
     }
 
     const last_entry = indices[indices.length - 1]
-    const is_row_end = (last_entry & row_end_flag).isNotZero
+    const is_row_end = (last_entry & row_end_flag).is_not_zero
     const end_pos: u64 = last_entry & offset_mask
 
     return is_row_end && end_pos + 1 == source_len

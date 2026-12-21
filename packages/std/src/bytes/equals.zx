@@ -13,7 +13,7 @@ export default function equals(in: Input): Output {
         return false
     }
 
-    if (len.isZero || left.sameStorage(right)) {
+    if (len.is_zero || left.sameStorage(right)) {
         return true
     }
 
@@ -24,7 +24,7 @@ export default function equals(in: Input): Output {
                 const a = simd.loadVec16(left, s.pos)
                 const b = simd.loadVec16(right, s.pos)
 
-                if (a.ne(b).reduceOr) {
+                if (a.ne(b).reduce_or) {
                     s.same = false
                 }
 
@@ -41,7 +41,7 @@ export default function equals(in: Input): Output {
             const a = simd.loadVec16(left, end)
             const b = simd.loadVec16(right, end)
 
-            return !a.ne(b).reduceOr
+            return !a.ne(b).reduce_or
         }
 
         return true

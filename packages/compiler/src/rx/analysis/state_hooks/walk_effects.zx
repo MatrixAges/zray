@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }, {
         while: cur =>
-            cur.pos < extracted.effect_hooks.length && cur.diagnostic.isNull,
+            cur.pos < extracted.effect_hooks.length && cur.diagnostic.is_null,
         next: cur => {
             const eff = extracted.effect_hooks[cur.pos]
 
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (done.diagnostic.isNotNull) {
+    if (done.diagnostic.is_not_null) {
         return {
             used: done.used,
             used_contexts: done.used_contexts,
@@ -198,7 +198,7 @@ function walkSingleEffect(req: {
     return loop({
         st: init_st
     }, {
-        while: c => c.st.work.isNotEmpty && c.st.diagnostic.isNull,
+        while: c => c.st.work.is_not_empty && c.st.diagnostic.is_null,
         next: c => {
             c.st = stepOne(c.st, { hooks, program, extracted })
         },
@@ -216,7 +216,7 @@ function stepOne(
 ): WalkState {
     const [rest, item] = copy(st.work).pop()
 
-    if (item.isNull) {
+    if (item.is_null) {
         return {
             ...st,
             work: rest

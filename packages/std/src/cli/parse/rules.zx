@@ -17,15 +17,15 @@ export type Output = ParseError?
 export default function (in: Input): Output {
     const { cmd_id, cmd, slots } = in
 
-    const opts = cmd.options.orEmpty
-    const rules = cmd.rules.orEmpty
+    const opts = cmd.options.or_empty
+    const rules = cmd.rules.or_empty
     const none_err: ParseError? = null
 
     return loop({
         index: 0,
         issue: none_err
     }, {
-        while: s => s.issue.isNull && s.index < rules.length,
+        while: s => s.issue.is_null && s.index < rules.length,
         next: s => {
             s.issue = match rules[s.index] {
                 OptionRule.Required(name) => match {
@@ -118,7 +118,7 @@ function isSlotPresent(
         name: req.name
     })
 
-    if (idx.isNull) {
+    if (idx.is_null) {
         return false
     }
 
@@ -158,11 +158,11 @@ function validateOneOf(req: {
         return: s => s.items
     })
 
-    if (active.isSingle) {
+    if (active.is_single) {
         return null
     }
 
-    if (active.isEmpty) {
+    if (active.is_empty) {
         return {
             kind: ParseErrorKind.OneOfViolation,
             command_id: cmd_id,

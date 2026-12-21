@@ -22,12 +22,12 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, adapters, state, s } = in
 
-    const target_adap = s.initial_adapter.orEmpty
+    const target_adap = s.initial_adapter.or_empty
     const adapter = adapters.find(item => item.name == target_adap)
     const no_tid: u32? = null
     const no_span: Span? = null
 
-    if (adapter.isNull) {
+    if (adapter.is_null) {
         return failSlice(state, {
             code: "contract",
             span: s.initial_span,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     }
 
     const extra_trimmed = match {
-        s.initial_extra_span.isNotNull =>
+        s.initial_extra_span.is_not_null =>
             text({
                 source,
                 span: {
@@ -47,12 +47,12 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    const extra_span = extra_trimmed.isEmpty ? no_span : s.initial_extra_span
+    const extra_span = extra_trimmed.is_empty ? no_span : s.initial_extra_span
 
-    if (s.state_type.isNotNull) {
+    if (s.state_type.is_not_null) {
         const resolved = resolveNode(state, s.state_type)
 
-        if (resolved.diagnostic.message.isNotEmpty) {
+        if (resolved.diagnostic.message.is_not_empty) {
             return { state: resolved, slice: null }
         }
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             id: tid
         })
 
-        if (obj_fields.isNull) {
+        if (obj_fields.is_null) {
             return failSlice(resolved, {
                 code: "contract",
                 span: s.span,
@@ -74,10 +74,10 @@ export default function (in: Input): Output {
         const ids_idx = obj_fields.names.findIndex(n => n == "ids")
         const ent_idx = obj_fields.names.findIndex(n => n == "entities")
 
-        const ids_ok = ids_idx.isNotNull &&
+        const ids_ok = ids_idx.is_not_null &&
             obj_fields.types[ids_idx] == adapter.ids_type
 
-        const ent_ok = ent_idx.isNotNull &&
+        const ent_ok = ent_idx.is_not_null &&
             obj_fields.types[ent_idx] == adapter.entities_map_type
 
         if (!ids_ok || !ent_ok) {
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (extra_trimmed.isEmpty) {
+    if (extra_trimmed.is_empty) {
         return okSlice(state, s, {
             state_type: adapter.state_type,
             extra_span: no_span,

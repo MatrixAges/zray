@@ -5,8 +5,10 @@
 
     <State from="seen" as="seen" />
 
-    <If on={$in.resolved.isNotNull && $in.resolved.target != Discovery.Target.Deferred}>
-        <If on={$in.resolved.compiled.isNotNull}>
+    <If
+        on={$in.resolved.is_not_null && $in.resolved.target != Discovery.Target.Deferred}
+    >
+        <If on={$in.resolved.compiled.is_not_null}>
             <Return
                 value={{
                     ...$in,

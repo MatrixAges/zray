@@ -5,7 +5,7 @@
 
     <Call fn="manifest_io.parsePackageManifest" in={$in[0]} />
 
-    <If on={$ctx.parsePackageManifest.diagnostic.isNotNull}>
+    <If on={$ctx.parsePackageManifest.diagnostic.is_not_null}>
         <Call
             fn="../package/manifest/input/diagnostic"
             in={{
@@ -32,12 +32,12 @@
         }}
     />
 
-    <If on={$ctx.collect.isNotNull}>
+    <If on={$ctx.collect.is_not_null}>
         <Call fn="manifest_io.parseFormattedManifest" in={$ctx.collect} />
 
         <If
-            on={$ctx.parseFormattedManifest.data.isNotNull &&
-                $ctx.parsePackageManifest.data.isNotNull}
+            on={$ctx.parseFormattedManifest.data.is_not_null &&
+                $ctx.parsePackageManifest.data.is_not_null}
         >
             <Call
                 fn="same_manifest/same_manifest"

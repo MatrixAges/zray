@@ -4,12 +4,13 @@
 
     <Args in={Delivery.PackageDelivery} out={Delivery.Outcome} />
 
-    <If on={$in.selected_package.isNotNull}>
+    <If on={$in.selected_package.is_not_null}>
         <Call
             fn="../../target/package/admit"
             in={{
                 present: true,
-                missing_owner: $in.file.roots.length.isPositive && $in.file.owner.isNull,
+                missing_owner:
+                    $in.file.roots.length.is_positive && $in.file.owner.is_null,
                 entry: $in.selected_package.entry,
                 members: $in.selected_package.compiled,
                 duplicate: false,
@@ -18,7 +19,7 @@
             }}
         />
 
-        <If on={$ctx.admit.issue.isNotNull}>
+        <If on={$ctx.admit.issue.is_not_null}>
             <Return
                 value={{
                     reject: {
@@ -31,7 +32,7 @@
             />
         </If>
 
-        <If on={$ctx.admit.compiled.isNull}>
+        <If on={$ctx.admit.compiled.is_null}>
             <Call
                 module="source"
                 in={{
@@ -78,7 +79,7 @@
         }}
     />
 
-    <If on={$ctx.select.first.isNotNull && !$ctx.select.duplicate}>
+    <If on={$ctx.select.first.is_not_null && !$ctx.select.duplicate}>
         <Return
             value={{
                 read_package: $ctx.select.first,
@@ -87,8 +88,10 @@
         />
     </If>
 
-    <If on={$ctx.select.first.isNull && !$ctx.select.duplicate}>
-        <If on={$in.file.roots.length.isZero && $in.package_prefixes.length.isPositive}>
+    <If on={$ctx.select.first.is_null && !$ctx.select.duplicate}>
+        <If
+            on={$in.file.roots.length.is_zero && $in.package_prefixes.length.is_positive}
+        >
             <Call
                 fn="../../target/package/convention"
                 in={{
@@ -103,7 +106,7 @@
                 }}
             />
 
-            <If on={$ctx.convention.isNotNull}>
+            <If on={$ctx.convention.is_not_null}>
                 <Call
                     module="source"
                     in={{
@@ -126,8 +129,8 @@
     <Call
         fn="../../target/package/admit"
         in={{
-            present: $ctx.select.first.isNotNull,
-            missing_owner: $in.file.roots.length.isPositive && $in.file.owner.isNull,
+            present: $ctx.select.first.is_not_null,
+            missing_owner: $in.file.roots.length.is_positive && $in.file.owner.is_null,
             entry: "",
             members: null,
             duplicate: $ctx.select.duplicate,
@@ -141,7 +144,7 @@
             reject: {
                 code: "module",
                 location: Effect.Location.Import,
-                message: $ctx.admit.issue.orEmpty
+                message: $ctx.admit.issue.or_empty
             },
             native: false
         }}

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const base: u64 = table.lhs[target.iter_row]
     const in_loop = collectLoopRows(table, table.extra[base + 4], table.extra[base + 5])
-    const init_tag: u8 = target.depth.isZero ? 3 : 1
+    const init_tag: u8 = target.depth.is_zero ? 3 : 1
     const state_type = table.types[target.iter_row]
     const zero_u8: u8 = 0
     const tags = table.kinds.map(k => zero_u8).value
@@ -112,11 +112,11 @@ function joinTag(a: u8, b: u8): u8 {
         return 5
     }
 
-    if (a.isZero) {
+    if (a.is_zero) {
         return b
     }
 
-    if (b.isZero || a == b) {
+    if (b.is_zero || a == b) {
         return a
     }
 
@@ -124,7 +124,7 @@ function joinTag(a: u8, b: u8): u8 {
 }
 
 function recordSym(syms: Syms, sym: u32, tag: u8): Syms {
-    if (sym == none_id || tag.isZero) {
+    if (sym == none_id || tag.is_zero) {
         return syms
     }
 
@@ -176,7 +176,7 @@ function collectLoopRows(table: FullExpressions, cond: u32, body: u32): bool[] {
         work,
         seen
     }, {
-        while: s => s.work.isNotEmpty,
+        while: s => s.work.is_not_empty,
         next: s => {
             const top: u64 = s.work[s.work.length - 1]
 
@@ -198,7 +198,7 @@ function collectLoopRows(table: FullExpressions, cond: u32, body: u32): bool[] {
                             index: c.idx
                         })
 
-                        if (item.isNull) {
+                        if (item.is_null) {
                             c.done = true
                         } else {
                             c.work = c.work.push(item).value
@@ -243,7 +243,7 @@ function bindRowSyms(req: {
         })
     }
 
-    if (kind == ExpressionKind.UnionMatch && tags[table.extra[first]].isNotZero) {
+    if (kind == ExpressionKind.UnionMatch && tags[table.extra[first]].is_not_zero) {
         return loop({
             k: 0,
             syms

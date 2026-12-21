@@ -55,9 +55,9 @@ export default function (in: Input): Output {
         const aligned_read =
             action == ReadAction.Length || action == ReadAction.Index
 
-        const direct_aligned = aligned_read && value.isNotNull
+        const direct_aligned = aligned_read && value.is_not_null
 
-        if (direct_aligned && cursor.index_target.isNull) {
+        if (direct_aligned && cursor.index_target.is_null) {
             return list({
                 source,
                 value,
@@ -66,11 +66,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (cursor.index_target.isNotNull && value.isNotNull) {
+    if (cursor.index_target.is_not_null && value.is_not_null) {
         return list({
             source,
             value: cursor.index_target,
-            raw: cursor.raw.orFalse,
+            raw: cursor.raw.or_false,
             position: value
         })
     }
@@ -79,11 +79,11 @@ export default function (in: Input): Output {
     const list_read = action == ReadAction.Index || action == ReadAction.Length
 
     const projection_needed = projecting || list_read
-    const allow_raw = value.isNull && !source.iteration && projection_needed
+    const allow_raw = value.is_null && !source.iteration && projection_needed
 
     const planned = match {
-        cursor.path.isNotNull => cursor.path.source,
-        allow_raw && projection.isNotNull => rawProjection({
+        cursor.path.is_not_null => cursor.path.source,
+        allow_raw && projection.is_not_null => rawProjection({
             ...source.pick("frame", "writer", "operand"),
             projection,
             type_id: source.target_type,
@@ -92,14 +92,14 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (planned.isNotNull) {
+    if (planned.is_not_null) {
         const current = path({
             source: planned,
             cursor: cursor.path,
             value
         })
 
-        if (current.request.isNotNull) {
+        if (current.request.is_not_null) {
             return {
                 work: {
                     cursor: {
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (value.isNotNull) {
+    if (value.is_not_null) {
         return complete({
             source,
             value,
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
     }
 
     const request: Operand = match {
-        projecting && !source.iteration && projection.isNotNull => {
+        projecting && !source.iteration && projection.is_not_null => {
             ...anchor({
                 anchors: projection.anchors,
                 operand

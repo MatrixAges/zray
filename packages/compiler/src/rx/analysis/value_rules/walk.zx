@@ -31,14 +31,14 @@ export default function (in: Input): Output {
         next: state => {
             const kind = in.tree.nodes[state.node].kind
 
-            if (state.ordinal.isZero) {
+            if (state.ordinal.is_zero) {
                 state.policy = admit({
                     walk: in,
                     node: state.node
                 })
 
                 if (kind == ExprKind.Conditional) {
-                    if (state.condition.isNull) {
+                    if (state.condition.is_null) {
                         state.condition = state.depth
                     } else if (state.style.issue == Issue.None) {
                         state.style = {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                     }
                 }
 
-                if (next.node.isNotNull) {
+                if (next.node.is_not_null) {
                     if (state.depth < state.ancestors.length) {
                         state.ancestors[state.depth] = state.node
                         state.positions[state.depth] = next.next
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                         state.condition = null
                     }
 
-                    if (state.depth.isZero) {
+                    if (state.depth.is_zero) {
                         state.active = false
                     } else {
                         state.depth -= 1

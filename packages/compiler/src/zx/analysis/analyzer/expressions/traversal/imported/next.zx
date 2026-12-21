@@ -18,18 +18,18 @@ export default function (in: Input): Output {
     const direct_fn = frame.direct_fn
 
     const input: u32? = match {
-        direct_fn.isNotNull => in.functions.input_types[direct_fn],
+        direct_fn.is_not_null => in.functions.input_types[direct_fn],
         _ => resolveImportedInput(in, frame.import_index)
     }
 
-    if (direct_fn.isNull) {
+    if (direct_fn.is_null) {
         const imported = readBinding({
             imports: in.imports,
             index: frame.import_index
         })
 
         if (frame.index == frame.arguments.length) {
-            if (imported.intrinsic.isNotNull) {
+            if (imported.intrinsic.is_not_null) {
                 return {
                     ...in,
                     phase: Phase.Intrinsic
@@ -39,14 +39,14 @@ export default function (in: Input): Output {
             return finish(in)
         }
 
-        if (imported.intrinsic.isNotNull) {
+        if (imported.intrinsic.is_not_null) {
             return intrinsic(in)
         }
     } else if (frame.index == frame.arguments.length) {
         return finish(in)
     }
 
-    if (input.isNull) {
+    if (input.is_null) {
         return invalid({
             work: in,
             node: frame.node

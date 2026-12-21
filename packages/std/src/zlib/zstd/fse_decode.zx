@@ -43,7 +43,7 @@ export default function decodeFseTable(in: Input): Output {
     }, {
         while: s => (s.in_zeros || s.accum < total_prob) && s.count < 256,
         next: s => {
-            if (s.zeros_left.isNotZero) {
+            if (s.zeros_left.is_not_zero) {
                 s.values[s.count] = 1
                 s.count += 1
                 s.zeros_left -= 1
@@ -65,7 +65,7 @@ export default function decodeFseTable(in: Input): Output {
                 }
             } else {
                 const rem = total_prob - s.accum + 1
-                const max_bits = (63 - rem.leadingZeros) + 1
+                const max_bits = (63 - rem.leading_zeros) + 1
                 const sm = readFwdBits({
                     data: sub,
                     bit_pos: s.bit_pos,
@@ -87,8 +87,8 @@ export default function decodeFseTable(in: Input): Output {
 
                 const value = val_res.value
 
-                s.accum += value.isNotZero ? value - 1 : 1
-                s.values[s.count] = value.tryU16.orZero
+                s.accum += value.is_not_zero ? value - 1 : 1
+                s.values[s.count] = value.try_u16.or_zero
                 s.count += 1
                 s.bit_pos = val_res.bit_pos
                 s.in_zeros = value == 1

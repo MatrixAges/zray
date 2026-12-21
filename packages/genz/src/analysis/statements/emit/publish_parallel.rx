@@ -3,7 +3,7 @@
 
     <Args in={Emit.ParallelEmission} out={Emit.Outcome} />
 
-    <If on={$in.outcome.child.isNotNull}>
+    <If on={$in.outcome.child.is_not_null}>
         <Return
             value={{
                 invocations: $in.outcome.pending,
@@ -14,7 +14,7 @@
         />
     </If>
 
-    <If on={$in.outcome.span.isNotNull}>
+    <If on={$in.outcome.span.is_not_null}>
         <Call
             fn="publish"
             in={[

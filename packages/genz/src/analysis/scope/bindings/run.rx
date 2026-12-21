@@ -44,7 +44,7 @@
         </Case>
 
         <Case value={Scope.Request.Start}>
-            <If on={$in.Start.locals.isNotNull}>
+            <If on={$in.Start.locals.is_not_null}>
                 <Call
                     module="../../value/locals/block"
                     in={$in.Start.locals}
@@ -97,9 +97,9 @@
             </If>
 
             <If
-                on={$ctx.prepare_scope.locals.isNull &&
-                    $ctx.prepare_scope.names.isNull &&
-                    $ctx.prepare_scope.borrow_aliases.isNull}
+                on={$ctx.prepare_scope.locals.is_null &&
+                    $ctx.prepare_scope.names.is_null &&
+                    $ctx.prepare_scope.borrow_aliases.is_null}
             >
                 <Call
                     module="lower_bindings"

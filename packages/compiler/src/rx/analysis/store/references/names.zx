@@ -7,9 +7,9 @@ export default function (in: Input): Output {
     const { alias, index, layout, stores, owner } = in
 
     const fallback =
-        (memory.readTextColumn(stores.names, owner - stores.first, false).orEmpty)
+        (memory.readTextColumn(stores.names, owner - stores.first, false).or_empty)
 
-    if (alias.isNull) {
+    if (alias.is_null) {
         return {
             index,
             explicit: null,
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
                     alias,
                     layout.attribute_value,
                     false
-                ).orEmpty
+                ).or_empty
             ),
         fallback
     }

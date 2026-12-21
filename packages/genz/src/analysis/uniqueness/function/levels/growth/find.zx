@@ -14,7 +14,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.rows.count.isZero) {
+    if (in.rows.count.is_zero) {
         return {
             index: 0,
             value: null
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
 
     const value: Knowledge? = match {
         !matched => null,
-        in.rows.stored.isNull => in.rows.items[index].value,
+        in.rows.stored.is_null => in.rows.items[index].value,
         _ => decode(in.rows.stored.wants[index])
     }
 

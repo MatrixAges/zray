@@ -13,7 +13,7 @@ export default function detectBom(in: Input): Output {
     const b = in[1]
 
     if (a == 255 && b == 254) {
-        const utf32_le = in.length >= 4 && in[2].isZero && in[3].isZero
+        const utf32_le = in.length >= 4 && in[2].is_zero && in[3].is_zero
 
         if (utf32_le) {
             return Bom.Utf32Le
@@ -32,7 +32,7 @@ export default function detectBom(in: Input): Output {
         }
     }
 
-    if (a.isZero && b.isZero) {
+    if (a.is_zero && b.is_zero) {
         const utf32_be = in.length >= 4 && in[2] == 254 && in[3] == 255
 
         if (utf32_be) {

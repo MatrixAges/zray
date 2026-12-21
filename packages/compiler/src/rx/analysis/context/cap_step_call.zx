@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const decl = findDecl(src.provider_decls, item)
 
-    if (decl.isNotNull) {
+    if (decl.is_not_null) {
         const res = validateCapProvider({
             decl,
             known_capabilities: src.known_capabilities,
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
 
     const item_idx: u64 = item
 
-    if (!src.call_rewritable[item_idx] || st.active.isEmpty) {
+    if (!src.call_rewritable[item_idx] || st.active.is_empty) {
         return st
     }
 
@@ -103,7 +103,7 @@ function findDecl(
         pos: 0,
         found: none_decl
     }, {
-        while: c => c.pos < decls.length && c.found.isNull,
+        while: c => c.pos < decls.length && c.found.is_null,
         next: c => {
             if (decls[c.pos].call_idx == call_idx) {
                 c.found = decls[c.pos]

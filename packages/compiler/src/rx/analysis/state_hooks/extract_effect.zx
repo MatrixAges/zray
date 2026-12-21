@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         return cur
     }
 
-    if (node.type_argument.isNotZero) {
+    if (node.type_argument.is_not_zero) {
         return failEffect(
             cur,
             node.span.start,
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         )
     }
 
-    if (arg_node.count.isNotZero) {
+    if (arg_node.count.is_not_zero) {
         return failEffect(
             cur,
             arg_node.span.start,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
 
     const bad_ret = findNonVoidReturn(program, arg_node.first)
 
-    if (bad_ret.isNotNull) {
+    if (bad_ret.is_not_null) {
         return failEffect(
             cur,
             bad_ret,
@@ -142,7 +142,7 @@ function buildRuntimeOuterLocals(
             const nm = cur.shadows[st.pos]
 
             const is_setter =
-                cur.hooks.some(h => h.setter_name.isNotNull && h.setter_name == nm)
+                cur.hooks.some(h => h.setter_name.is_not_null && h.setter_name == nm)
             const is_bdisp = cur.bound_dispatchers.some(d => d.local_name == nm)
             const is_dvar = cur.dispatch_vars.some(d => d.local_name == nm)
             const is_evar = cur.emit_vars.some(e => e.local_name == nm)
@@ -179,13 +179,13 @@ function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
         stack: stack_init,
         found: none_u
     }, {
-        while: st => st.stack.isNotEmpty && st.found.isNull,
+        while: st => st.stack.is_not_empty && st.found.is_null,
         next: st => {
             const [rest, blk_idx] = copy(st.stack).pop()
 
             st.stack = rest
 
-            if (blk_idx.isNotNull) {
+            if (blk_idx.is_not_null) {
                 const blk = program.blocks.blocks[blk_idx]
 
                 const scan = loop({
@@ -193,14 +193,14 @@ function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
                     stk: st.stack,
                     hit: none_u
                 }, {
-                    while: c => c.pos < blk.count && c.hit.isNull,
+                    while: c => c.pos < blk.count && c.hit.is_null,
                     next: c => {
                         const si: u64 =
                             program.blocks.extra_data[blk.head + c.pos]
                         const stmt = program.blocks.statements[si]
 
                         if (stmt.kind == StatementKind.Result) {
-                            if (stmt.first.isNotZero) {
+                            if (stmt.first.is_not_zero) {
                                 const r_opt: u64? = stmt.span.start
 
                                 c.hit = r_opt
@@ -208,7 +208,7 @@ function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
                         } else if (stmt.kind == StatementKind.Branch) {
                             c.stk = c.stk.push(stmt.second).value
 
-                            if (stmt.third.isNotZero) {
+                            if (stmt.third.is_not_zero) {
                                 c.stk = c.stk.push(stmt.third - 1).value
                             }
                         } else if (stmt.kind == StatementKind.Switch) {

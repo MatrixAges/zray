@@ -18,7 +18,7 @@ export default function (in: Input): Output {
             throw error.OutOfMemory
         }
 
-        if (failure.isNotNull) {
+        if (failure.is_not_null) {
             return "null"
         }
 
@@ -29,19 +29,19 @@ export default function (in: Input): Output {
         return tuple(inner)
     }
 
-    return defaultPort(in.scheme).isNull ? "null" : tuple(in)
+    return defaultPort(in.scheme).is_null ? "null" : tuple(in)
 }
 
 function tuple(url: Url): string {
     const host = url.host
 
-    if (host.isNull) {
+    if (host.is_null) {
         throw error.InvalidUrl
     }
 
     const port = url.port
 
-    if (port.isNotNull) {
+    if (port.is_not_null) {
         return `${url.scheme}://${host}:${port}`
     }
 

@@ -11,9 +11,9 @@
         }}
     />
 
-    <If on={$ctx.ref_files.isNotNull}>
+    <If on={$ctx.ref_files.is_not_null}>
         <If on={$in.buckets.isolated}>
-            <If on={$in.root_used.isNotNull}>
+            <If on={$in.root_used.is_not_null}>
                 <Call
                     module="render/root_facade"
                     in={{
@@ -27,7 +27,7 @@
                     }}
                 />
 
-                <If on={$ctx.root_facade.isNotNull}>
+                <If on={$ctx.root_facade.is_not_null}>
                     <Call
                         fn="replace_types"
                         in={[
@@ -38,8 +38,11 @@
                     />
 
                     <If
-                        on={$in.partitions.isNotZero &&
-                            ($in.signatures.isNotNull || $in.signatures_ast.isNotNull)}
+                        on={$in.partitions.is_not_zero &&
+                            (
+                                $in.signatures.is_not_null ||
+                                    $in.signatures_ast.is_not_null
+                            )}
                     >
                         <Call
                             module="scope/append"
@@ -89,7 +92,7 @@
             }}
         />
 
-        <If on={$ctx.file.isNotNull}>
+        <If on={$ctx.file.is_not_null}>
             <Call
                 fn="replace_types"
                 in={[
@@ -100,8 +103,8 @@
             />
 
             <If
-                on={$in.partitions.isNotZero &&
-                    ($in.signatures.isNotNull || $in.signatures_ast.isNotNull)}
+                on={$in.partitions.is_not_zero &&
+                    ($in.signatures.is_not_null || $in.signatures_ast.is_not_null)}
             >
                 <Call
                     module="scope/append"

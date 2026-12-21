@@ -95,13 +95,13 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        const has_payload = member_names.isNotNull && loop({
+        const has_payload = member_names.is_not_null && loop({
             index: 0,
             found: false
         }, {
             while: state => !state.found && state.index < count,
             next: state => {
-                state.found = member_types[first + state.index].isNotNull
+                state.found = member_types[first + state.index].is_not_null
                 state.index += 1
             },
             return: state => state.found
@@ -199,7 +199,7 @@ export default function (in: Input): Output {
     }).value
 
     const function_label: Name? = match {
-        function_name.isNotNull => {
+        function_name.is_not_null => {
             text: encoding.sliceBytes(source, function_name.start, function_name.end),
             span: function_name
         },

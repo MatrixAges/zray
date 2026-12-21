@@ -79,17 +79,17 @@ export default function (in: Input): Output {
                 return rhs == target.f1 ? 3 : 0
             }
 
-            return ft.isNotZero ? 4 : 0
+            return ft.is_not_zero ? 4 : 0
         case ExpressionKind.TupleField:
             const tt = tags[lhs]
 
             return match {
-                tt == 3 && rhs.isZero => 3,
-                tt.isNotZero => 4,
+                tt == 3 && rhs.is_zero => 3,
+                tt.is_not_zero => 4,
                 _ => 0
             }
         case ExpressionKind.Index:
-            return tags[lhs].isNotZero ? 4 : 0
+            return tags[lhs].is_not_zero ? 4 : 0
         case ExpressionKind.Length:
             return 0
         case ExpressionKind.ListOperation:
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
                 count
             })
         case ExpressionKind.ListUpdate:
-            if (tags[table.extra[first + 1]].isNotZero) {
+            if (tags[table.extra[first + 1]].is_not_zero) {
                 return 5
             }
 
@@ -129,16 +129,16 @@ export default function (in: Input): Output {
                 return 0
             }
 
-            return tags[lhs].isNotZero ? 4 : 0
+            return tags[lhs].is_not_zero ? 4 : 0
         case ExpressionKind.Call:
-            return tags[table.extra[first + 1]].isNotZero ? 5 : 0
+            return tags[table.extra[first + 1]].is_not_zero ? 5 : 0
         case ExpressionKind.Transform:
             const init_opt = decodeOptional(table.extra[first + 3])
-            const init_hit = init_opt.isNotNull && tags[init_opt].isNotZero
+            const init_hit = init_opt.is_not_null && tags[init_opt].is_not_zero
 
-            return tags[table.extra[first + 1]].isNotZero || init_hit ? 5 : 0
+            return tags[table.extra[first + 1]].is_not_zero || init_hit ? 5 : 0
         case ExpressionKind.Iteration:
-            return tags[table.extra[first]].isNotZero ? 5 : 0
+            return tags[table.extra[first]].is_not_zero ? 5 : 0
         case ExpressionKind.Task:
             return 5
         case ExpressionKind.Parallel:
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
                 tags,
                 start: first + 2 + 2 * count,
                 count,
-                acc: fb.isNotNull ? tags[fb] : 0
+                acc: fb.is_not_null ? tags[fb] : 0
             })
         case ExpressionKind.Object:
             return evalObject({
@@ -179,13 +179,13 @@ export default function (in: Input): Output {
                 tags
             })
         case ExpressionKind.Some:
-            return tags[lhs].isNotZero ? 4 : 0
+            return tags[lhs].is_not_zero ? 4 : 0
         case ExpressionKind.OptionalValue:
-            return tags[lhs].isNotZero ? 4 : 0
+            return tags[lhs].is_not_zero ? 4 : 0
         case ExpressionKind.UnionValue:
             const payload = decodeOptional(rhs)
 
-            return payload.isNotNull && tags[payload].isNotZero ? 4 : 0
+            return payload.is_not_null && tags[payload].is_not_zero ? 4 : 0
         case ExpressionKind.List:
             return anyChildTagged(table, tags, row) ? 4 : 0
         case ExpressionKind.Tuple:
@@ -200,8 +200,8 @@ export default function (in: Input): Output {
 function joinTag(a: u8, b: u8): u8 {
     return match {
         a == 5 || b == 5 => 5,
-        a.isZero => b,
-        b.isZero || a == b => a,
+        a.is_zero => b,
+        b.is_zero || a == b => a,
         _ => 4
     }
 }
@@ -243,7 +243,7 @@ function evalListOp(req: {
     }, {
         while: a => !a.hit && a.i < count,
         next: a => {
-            if (tags[table.extra[first + 2 + a.i]].isNotZero) {
+            if (tags[table.extra[first + 2 + a.i]].is_not_zero) {
                 a.hit = true
             }
 
@@ -256,7 +256,7 @@ function evalListOp(req: {
         return 5
     }
 
-    if (tags[recv].isZero) {
+    if (tags[recv].is_zero) {
         return 0
     }
 
@@ -305,9 +305,9 @@ function evalObject(req: {
         next: o => {
             const ft = tags[table.extra[first + 1 + count + o.k]]
 
-            if (ft.isNotZero) {
+            if (ft.is_not_zero) {
                 const field_ok =
-                    want_field.isNotNull && table.extra[first + 1 + o.k] == want_field
+                    want_field.is_not_null && table.extra[first + 1 + o.k] == want_field
 
                 if (field_ok && ft == want_in) {
                     o.matched = true
@@ -345,9 +345,9 @@ function anyChildTagged(table: FullExpressions, tags: u8[], row: u64): bool {
                 index: c.idx
             })
 
-            if (item.isNull) {
+            if (item.is_null) {
                 c.done = true
-            } else if (tags[item].isNotZero) {
+            } else if (tags[item].is_not_zero) {
                 c.hit = true
                 c.done = true
             } else {

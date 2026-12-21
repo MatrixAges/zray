@@ -10,7 +10,7 @@ export type Input = StepInput
 export type Output = StepOutput
 
 export default function (in: Input): Output {
-    if (in.cursor.isNull) {
+    if (in.cursor.is_null) {
         const idx: u64 = in.id
         const lhs: u64 = in.expressions.lhs[idx]
         const rhs: u64 = in.expressions.rhs[idx]
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             lowered: []
         }
 
-        if (arg_count.isZero) {
+        if (arg_count.is_zero) {
             return { cursor }
         }
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const cursor = in.cursor
 
     const lowered = match {
-        in.receipt.isNotNull => copy(cursor.lowered).push(in.receipt).value,
+        in.receipt.is_not_null => copy(cursor.lowered).push(in.receipt).value,
         _ => cursor.lowered
     }
 

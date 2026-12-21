@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const cwd = in.cwd
     const paths = in.paths
     const cwd_root = root({ windows, bytes: cwd })
-    const invalid_cwd = !cwd_root.absolute || (windows && cwd_root.device_end.isZero)
+    const invalid_cwd = !cwd_root.absolute || (windows && cwd_root.device_end.is_zero)
 
     if (invalid_cwd) {
         throw error.InvalidWorkingDirectory
@@ -44,26 +44,26 @@ export default function (in: Input): Output {
         absolute: false,
         done: false
     }, {
-        while: s => s.offset.isPositive && !s.done,
+        while: s => s.offset.is_positive && !s.done,
         next: s => {
             s.offset -= 1
             const idx = s.offset
             const path = sourceBytes(cwd, paths, idx)
 
-            if (path.isNotEmpty) {
+            if (path.is_not_empty) {
                 const info = root({ windows, bytes: path })
-                const has_device = s.device.isNotEmpty
+                const has_device = s.device.is_not_empty
                 const candidate = match {
-                    info.device_end.isNotZero => path.slice(0, info.device_end),
+                    info.device_end.is_not_zero => path.slice(0, info.device_end),
                     _ => empty_u8
                 }
 
                 const conflict =
-                    info.device_end.isNotZero && has_device &&
+                    info.device_end.is_not_zero && has_device &&
                     !sameDevice(windows, s.device, candidate)
 
                 if (!conflict) {
-                    if (info.device_end.isNotZero) {
+                    if (info.device_end.is_not_zero) {
                         s.device = candidate
                         s.device_root = info
                     }
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                         s.absolute = info.absolute
                     }
 
-                    const ready = s.absolute && (!windows || s.device.isNotEmpty)
+                    const ready = s.absolute && (!windows || s.device.is_not_empty)
 
                     if (ready) {
                         s.done = true
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const missing_drive = !scanned.absolute || (windows && scanned.device.isEmpty)
+    const missing_drive = !scanned.absolute || (windows && scanned.device.is_empty)
 
     if (missing_drive) {
         throw error.MissingDriveDirectory
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     const segments = resolveSegments({ cwd, paths, windows }, scanned.tails)
     const sep: u8 = windows ? 92 : '/'
-    const is_unc = scanned.device_root.server.isNotEmpty
+    const is_unc = scanned.device_root.server.is_not_empty
 
     const prefix_len = match {
         is_unc =>
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
         next: s => {
             const seg = segments[s.index]
 
-            if (s.index.isPositive) {
+            if (s.index.is_positive) {
                 s.total += 1
             }
 
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
             const seg = segments[s.index]
             const src = sourceBytes(cwd, paths, seg.source)
 
-            if (s.index.isPositive) {
+            if (s.index.is_positive) {
                 s.out = s.out.appendAssumeCapacity(sep)
             }
 
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
 }
 
 function sourceBytes(cwd: u8[], paths: string[], index: u64): u8[] {
-    return index.isZero ? cwd : paths[index - 1].bytes
+    return index.is_zero ? cwd : paths[index - 1].bytes
 }
 
 function resolveSegments(
@@ -166,7 +166,7 @@ function resolveSegments(
     const empty: SourceSpan[] = []
 
     return loop({ tail_index: tails.length, segments: empty }, {
-        while: s => s.tail_index.isPositive,
+        while: s => s.tail_index.is_positive,
         next: s => {
             s.tail_index -= 1
             const tail = tails[s.tail_index]
@@ -203,12 +203,12 @@ function appendTailSegments(
 
                 const is_dot = seg_len == 1 && src[seg_start] == '.'
 
-                if (seg_len.isPositive && !is_dot) {
+                if (seg_len.is_positive && !is_dot) {
                     const two_bytes = seg_len == 2 && src[seg_start] == '.'
                     const is_dotdot = two_bytes && src[seg_start + 1] == '.'
 
                     if (is_dotdot) {
-                        if (s.out.isNotEmpty) {
+                        if (s.out.is_not_empty) {
                             s.out = s.out.slice(0, s.out.length - 1)
                         }
                     } else {
@@ -234,7 +234,7 @@ function writePrefix(
 ): u8[] {
     const device_root = dev.device_root
 
-    if (device_root.server.isNotEmpty) {
+    if (device_root.server.is_not_empty) {
         const b1 = buf.appendAssumeCapacity(92)
         const b2 = b1.appendAssumeCapacity(92)
         const b3 = b2.appendSliceAssumeCapacity(device_root.server)
@@ -259,7 +259,7 @@ function equalBytes(windows: bool, left: u8[], right: u8[]): bool {
 function sameDevice(windows: bool, left: u8[], right: u8[]): bool {
     const a = root({ windows, bytes: left })
     const b = root({ windows, bytes: right })
-    const both_unc = a.server.isNotEmpty && b.server.isNotEmpty
+    const both_unc = a.server.is_not_empty && b.server.is_not_empty
 
     if (both_unc) {
         const same_server = equalBytes(windows, a.server, b.server)

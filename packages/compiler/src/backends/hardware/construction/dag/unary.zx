@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const entry = builder.nodes[operand]
 
     if (kind == UnaryKind.Extend) {
-        if (extra.isZero) {
+        if (extra.is_zero) {
             return {
                 builder,
                 id: operand
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
         const width = entry.node.width + extra
 
-        if (entry.wide.isNotNull) {
+        if (entry.wide.is_not_null) {
             return constant({
                 builder,
                 width,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
 
         const existing = builder.table.get(key)
 
-        if (existing.isNotNull) {
+        if (existing.is_not_null) {
             return {
                 builder,
                 id: existing
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == UnaryKind.Invert) {
-        if (entry.wide.isNotNull) {
+        if (entry.wide.is_not_null) {
             return constant({
                 builder,
                 width: 1,
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
 
         const existing = builder.table.get(key)
 
-        if (existing.isNotNull) {
+        if (existing.is_not_null) {
             return {
                 builder,
                 id: existing
@@ -147,7 +147,7 @@ export default function (in: Input): Output {
 
     const width = entry.node.width
 
-    if (entry.wide.isNotNull) {
+    if (entry.wide.is_not_null) {
         return constant({
             builder,
             width,
@@ -171,7 +171,7 @@ export default function (in: Input): Output {
 
     const existing = builder.table.get(key)
 
-    if (existing.isNotNull) {
+    if (existing.is_not_null) {
         return {
             builder,
             id: existing

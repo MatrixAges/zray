@@ -20,9 +20,9 @@ export default function (in: Input): Output {
     const { registry, pending, text } = in
     const { buckets } = pending
 
-    const capacity = buckets.isNull ? registry.capacity : buckets.length
+    const capacity = buckets.is_null ? registry.capacity : buckets.length
 
-    if (capacity.isZero) {
+    if (capacity.is_zero) {
         return {
             slot: 0,
             entry: 0
@@ -44,19 +44,19 @@ export default function (in: Input): Output {
                 key: slot
             })
             const entry: u64 = match {
-                buckets.isNotNull => buckets[slot],
-                item.isNotNull => registry.count + item + 1,
+                buckets.is_not_null => buckets[slot],
+                item.is_not_null => registry.count + item + 1,
                 _ => registry.buckets[slot]
             }
             const matches = match {
-                entry.isZero => true,
+                entry.is_zero => true,
                 entry <= registry.count =>
                     (
                         memory.readTextColumn(
                             registry.published.identity,
                             entry - 1,
                             false
-                        ).orEmpty
+                        ).or_empty
                     ) == text,
                 _ => pending.rows[entry - registry.count - 1].identity == text
             }

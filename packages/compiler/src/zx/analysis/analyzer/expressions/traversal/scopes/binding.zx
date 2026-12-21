@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 span: statement.span
             })
 
-            if (target.state.diagnostic.message.isNotEmpty) {
+            if (target.state.diagnostic.message.is_not_empty) {
                 return {
                     ...work,
                     state: target.state
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                 span: statement.span
             })
 
-            if (thrown.state.diagnostic.message.isNotEmpty) {
+            if (thrown.state.diagnostic.message.is_not_empty) {
                 return {
                     ...work,
                     state: thrown.state
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                 span: statement.span
             })
 
-            if (target.state.diagnostic.message.isNotEmpty) {
+            if (target.state.diagnostic.message.is_not_empty) {
                 return {
                     ...work,
                     state: target.state
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
             ExpressionKind.Iteration
 
         const is_gen_loop =
-            cur_frame.gen_symbol.isNotNull &&
+            cur_frame.gen_symbol.is_not_null &&
             isLoopCall(work.source, statement.first)
 
         const result =
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                 })
             }
 
-        const skip_void_push = is_gen_loop || result.state.diagnostic.message.isNotEmpty
+        const skip_void_push = is_gen_loop || result.state.diagnostic.message.is_not_empty
 
         return {
             ...work,

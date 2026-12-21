@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const rows = in.rows
 
     const count = match {
-        rows.isNotNull => rows.owner.count,
+        rows.is_not_null => rows.owner.count,
         _ => in.keys.length
     }
 
@@ -32,12 +32,12 @@ export default function (in: Input): Output {
                 const row = state.index
 
                 const group = match {
-                    rows.isNotNull => 0,
+                    rows.is_not_null => 0,
                     _ => in.keys[row] / slot_stride
                 }
 
                 const owner: u64 = match {
-                    rows.isNotNull => readU32({
+                    rows.is_not_null => readU32({
                         ...rows.owner,
                         row
                     }),
@@ -45,16 +45,16 @@ export default function (in: Input): Output {
                 }
 
                 const path = match {
-                    rows.isNotNull => memory.readColumnU32List(rows.path, row),
+                    rows.is_not_null => memory.readColumnU32List(rows.path, row),
                     _ => in.paths[row]
                 }
 
                 const value = match {
-                    rows.isNotNull => readBool({
+                    rows.is_not_null => readBool({
                         column: rows.value,
                         row
                     }),
-                    _ => group.isOdd
+                    _ => group.is_odd
                 }
 
                 const tail: u8 = value ? 1 : 0

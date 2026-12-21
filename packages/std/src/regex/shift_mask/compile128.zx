@@ -71,13 +71,13 @@ export default function compile128(in: Input): Output {
             s.visited = eps.visited
             s.gen = eps.gen
 
-            if (eps.reaches_match && eps.pats.isNotEmpty) {
+            if (eps.reaches_match && eps.pats.is_not_empty) {
                 s.accept_lo = s.accept_lo | p_lo
                 s.accept_hi = s.accept_hi | p_hi
                 s.accept_patterns[s.p] = eps.pats[0]
             }
 
-            const has_self = ((eps.lo & p_lo) | (eps.hi & p_hi)).isNotZero
+            const has_self = ((eps.lo & p_lo) | (eps.hi & p_hi)).is_not_zero
 
             if (has_self) {
                 s.self_lo = s.self_lo | p_lo
@@ -92,7 +92,7 @@ export default function compile128(in: Input): Output {
             const s_lo = has_next && next_p < 64 ? one << next_p : zero64
             const s_hi = has_next && next_p >= 64 ? one << (next_p - 64) : zero64
             const has_shift =
-                has_next && ((no_self_lo & s_lo) | (no_self_hi & s_hi)).isNotZero
+                has_next && ((no_self_lo & s_lo) | (no_self_hi & s_hi)).is_not_zero
 
             if (has_shift) {
                 s.shift_lo = s.shift_lo | p_lo
@@ -102,7 +102,7 @@ export default function compile128(in: Input): Output {
             const r_lo = has_shift ? no_self_lo & ~s_lo : no_self_lo
             const r_hi = has_shift ? no_self_hi & ~s_hi : no_self_hi
 
-            if ((r_lo | r_hi).isNotZero) {
+            if ((r_lo | r_hi).is_not_zero) {
                 s.extra_src_lo = s.extra_src_lo | p_lo
                 s.extra_src_hi = s.extra_src_hi | p_hi
                 s.extra_src_bit = s.extra_src_bit.push(integer.narrowByte(s.p)).value
@@ -132,7 +132,7 @@ export default function compile128(in: Input): Output {
         extra_src_bit: trans.extra_src_bit,
         extra_dst_lo: trans.extra_dst_lo,
         extra_dst_hi: trans.extra_dst_hi,
-        is_pure_shift: trans.extra_src_bit.isEmpty,
+        is_pure_shift: trans.extra_src_bit.is_empty,
         accept_patterns: trans.accept_patterns,
         num_states: integer.narrowByte(mapped.num_pos),
         nullable: init_res.reaches_match,

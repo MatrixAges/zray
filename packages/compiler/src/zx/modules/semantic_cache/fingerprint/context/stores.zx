@@ -22,18 +22,18 @@ export default function (in: Input): Output {
             const row = state.row
 
             const encoded = encodeStore({
-                handle: (memory.readTextColumn(in.handle, row, false).orEmpty),
-                path: (memory.readTextColumn(in.path, row, false).orEmpty),
+                handle: (memory.readTextColumn(in.handle, row, false).or_empty),
+                path: (memory.readTextColumn(in.path, row, false).or_empty),
                 type_name: memory.readTextColumn(in.type_name, row, true),
                 type_id: memory.readColumnOptionalU32(in.type_id, row),
                 readable: readByte({
                     column: in.readable,
                     row
-                }).isNotZero,
+                }).is_not_zero,
                 writable: readByte({
                     column: in.writable,
                     row
-                }).isNotZero
+                }).is_not_zero
             })
 
             state.parts = state.parts.push(encoded).value

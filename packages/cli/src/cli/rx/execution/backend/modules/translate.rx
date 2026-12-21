@@ -48,13 +48,13 @@
             history: $state.translation,
             response: $ctx.listen,
             observed: $in.observed,
-            succeeded: $ctx.listen.response.digest.isNotNull &&
+            succeeded: $ctx.listen.response.digest.is_not_null &&
                 $ctx.listen.response.status != IO.ProtocolStatus.BackendFailed
         }}
     />
 
     <If
-        on={$ctx.listen.response.digest.isNull ||
+        on={$ctx.listen.response.digest.is_null ||
             $ctx.listen.response.status == IO.ProtocolStatus.BackendFailed}
     >
         <Return value={null} />

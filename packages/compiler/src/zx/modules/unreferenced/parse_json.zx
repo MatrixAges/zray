@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     const [_, source] = try encoding.decodeUtf8(in.bytes)
 
-    if (source.isNotNull) {
+    if (source.is_not_null) {
         return parse(source, in.scope, invalid)
     }
 
@@ -123,7 +123,7 @@ function parse(source: string, scope: string, invalid: Output): Output {
                 s.object = kind == Kind.OpenObject
                 s.keys = empty
             } else if (closing) {
-                if (s.stack.isEmpty) {
+                if (s.stack.is_empty) {
                     s.done = true
                 } else {
                     const parent = s.stack[s.stack.length - 1]
@@ -142,11 +142,11 @@ function parse(source: string, scope: string, invalid: Output): Output {
                 s.has_all = s.has_all || key == "all_files"
                 s.has_summary = s.has_summary || key == "unreferenced_files"
                 s.field = kind == Kind.OpenArray ? key : ""
-            } else if (depth == 2 && s.field.isNotEmpty) {
+            } else if (depth == 2 && s.field.is_not_empty) {
                 if (kind == Kind.Text && pathField(s.field)) {
                     const path = remap(text, scope)
 
-                    if (path.isNotNull) {
+                    if (path.is_not_null) {
                         switch (s.field) {
                             case "all_files":
                                 s.files = s.files.push(path).value
@@ -168,9 +168,9 @@ function parse(source: string, scope: string, invalid: Output): Output {
                 if (kind == Kind.CloseObject && s.has_name) {
                     const row = s.row
                     const path = remap(row.path, scope)
-                    const complete = row.path.isNotEmpty && row.name.isNotEmpty
+                    const complete = row.path.is_not_empty && row.name.is_not_empty
 
-                    if (path.isNotNull) {
+                    if (path.is_not_null) {
                         switch (s.field) {
                             case "referenced":
                                 if (complete) {

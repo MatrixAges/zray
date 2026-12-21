@@ -30,22 +30,22 @@ export default function (in: Input): Output {
 
             const eligible = parents[index] == node &&
                 nodes.kinds[index] == Kind.Unknown &&
-                nodes.allowed[index].isNull
+                nodes.allowed[index].is_null
 
             if (eligible) {
                 const group: u64 = classes.groups[index]
                 const payload = classes.representatives[group]
 
-                const blocked = deferred.isNotEmpty && integers.andBits(
+                const blocked = deferred.is_not_empty && integers.andBits(
                     deferred[index / unsigned_word_bits],
                     integers.bitMask(index % unsigned_word_bits)
-                ).isNotZero
+                ).is_not_zero
 
-                if (payload.isNotNull && !blocked) {
+                if (payload.is_not_null && !blocked) {
                     const layers = depths[index]
-                    const direct = layers.isZero
+                    const direct = layers.is_zero
 
-                    if (direct && state.optionals.isNotEmpty) {
+                    if (direct && state.optionals.is_not_empty) {
                         state.next = index
                     } else {
                         state.optionals = state.optionals.push({

@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (type_res.diagnostic.message.isNotEmpty) {
+    if (type_res.diagnostic.message.is_not_empty) {
         return {
             ref_decl: null,
             types: type_res.types,
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     const no_span: Span? = null
 
     if (arg_tok.symbol == Symbol.CloseParen) {
-        if (type_res.value_type.isNull) {
+        if (type_res.value_type.is_null) {
             return fail(type_res.types, {
                 index: arg_index,
                 code: "contract",
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
         index: arg_index
     })
 
-    if (opts.diagnostic.message.isNotEmpty) {
+    if (opts.diagnostic.message.is_not_empty) {
         return {
             ref_decl: null,
             types: opts.types,

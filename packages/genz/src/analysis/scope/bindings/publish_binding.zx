@@ -33,9 +33,9 @@ export default function (in: Input): Output {
     const { frame, writer, selection, variables, names } = source
     const { action, position, symbol, used } = binding
 
-    const row: u64 = symbol.orZero
+    const row: u64 = symbol.or_zero
     const fields = source.loop_fields
-    const loop_field = fields.isNotNull && symbol.isNotNull && fields.symbols[row]
+    const loop_field = fields.is_not_null && symbol.is_not_null && fields.symbols[row]
 
     const loop_layout: u32? = match {
         loop_field => fields.layout,
@@ -60,12 +60,12 @@ export default function (in: Input): Output {
             writer,
             frame,
             parts: match {
-                prepared.isNotNull && prepared.prepared => copy(prepared.parts),
+                prepared.is_not_null && prepared.prepared => copy(prepared.parts),
                 _ => []
             },
-            last: prepared.isNull ? 0 : prepared.last,
+            last: prepared.is_null ? 0 : prepared.last,
             policy: {
-                has_symbol: symbol.isNotNull,
+                has_symbol: symbol.is_not_null,
                 used,
                 by_value: action == Action.Value,
                 loop_field,

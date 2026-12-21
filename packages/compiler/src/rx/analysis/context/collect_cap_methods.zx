@@ -37,16 +37,19 @@ export default function (in: Input): Output {
         next: c => {
             const ext = in.fn_externals[c.pos]
 
-            if (ext.isNotNull) {
+            if (ext.is_not_null) {
                 const ext_idx: u64 = ext
                 const exp = in.ext_exports[ext_idx]
 
                 if (
-                    exp.isNotNull && strings.startsWith(exp, capability_method_prefix)
+                    exp.is_not_null && strings.startsWith(
+                        exp,
+                        capability_method_prefix
+                    )
                 ) {
                     const sep = bytes.indexOfText(exp.bytes, prefix_len, "__")
 
-                    if (sep.isNotNull && sep > prefix_len) {
+                    if (sep.is_not_null && sep > prefix_len) {
                         const label = encoding.sliceBytes(exp, prefix_len, sep)
 
                         const same =
@@ -72,7 +75,7 @@ export default function (in: Input): Output {
             } else if (c.pos < in.fn_files.length) {
                 const tag = parseCapTag(in.fn_files[c.pos])
 
-                if (tag.isNotNull) {
+                if (tag.is_not_null) {
                     const same =
                         tag.cap == in.raw_cap ||
                         pascalToSnake(tag.cap) == in.norm_cap

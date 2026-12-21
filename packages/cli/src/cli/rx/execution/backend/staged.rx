@@ -6,15 +6,15 @@
 
     <State from="translation" as="translation" />
 
-    <If on={$in.prepared.isNotNull}>
+    <If on={$in.prepared.is_not_null}>
         <Call
             fn="artifact_cache"
             in={{
                 cache: $in.cli_options.cache,
                 native_count: $in.native.modules.length,
                 library_count: $in.command.libraries.length,
-                has_assembly: $in.assembly.isNotNull,
-                has_bindings: $in.bindings.isNotNull,
+                has_assembly: $in.assembly.is_not_null,
+                has_bindings: $in.bindings.is_not_null,
                 node: $in.node,
                 target: $in.target,
                 separator: $in.separator,
@@ -42,7 +42,7 @@
                     }}
                 />
 
-                <If on={$ctx.stat_probe.opened && $ctx.stat_probe.file_size.isNotNull}>
+                <If on={$ctx.stat_probe.opened && $ctx.stat_probe.file_size.is_not_null}>
                     <Call
                         fn="@/publication/ops.copyPublishedFile"
                         in={[
@@ -81,7 +81,7 @@
             />
         </If>
 
-        <If on={$in.bindings.isNotNull}>
+        <If on={$in.bindings.is_not_null}>
             <Call
                 module="bindings/stage"
                 in={{
@@ -101,7 +101,7 @@
             </If>
         </If>
 
-        <If on={$in.files.assembly.isNotNull && $in.assembly.isNotNull}>
+        <If on={$in.files.assembly.is_not_null && $in.assembly.is_not_null}>
             <Call
                 fn="@/publication/ops.copyPublishedFile"
                 in={[
@@ -150,7 +150,7 @@
 
     <Call fn="pending_translation" in={$state.translation} />
 
-    <If on={$ctx.pending_translation.isNotNull}>
+    <If on={$ctx.pending_translation.is_not_null}>
         <Call fn="response_status" in={$ctx.pending_translation} />
 
         <If on={$ctx.response_status != IO.Status.Success}>

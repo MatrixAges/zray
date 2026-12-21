@@ -26,7 +26,7 @@ export default function (in: Input): Output {
 
     if (in.has_reply) {
         const out = match {
-            yielded.isNull => none(in.state, optional, span),
+            yielded.is_null => none(in.state, optional, span),
             _ => coerce({
                 state: in.state,
                 value: yielded,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const flag = boolean({state: in.state, value: in.ready, span})
 
     const value = match {
-        yielded.isNotNull => coerce({
+        yielded.is_not_null => coerce({
             state: flag.state,
             value: yielded,
             expected: optional,

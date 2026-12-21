@@ -18,7 +18,7 @@ export type Output = RemPio2Result
 // Uses fixed stack records only: zero allocation and zero error paths.
 export default function payneHanek(in: Input): Output {
     const bits = in.bits
-    const exp_u: u32 = ((bits >> 52) & 0x7ff).tryU32.orZero
+    const exp_u: u32 = ((bits >> 52) & 0x7ff).try_u32.or_zero
     const exp_i: i64 = exp_u
     const e = exp_i - 1023
     const sig = (bits & frac_mask) | implicit_bit
@@ -31,7 +31,7 @@ export default function payneHanek(in: Input): Output {
 
     const shift_base = e - 76
     const q_units = shift_base >= 0 ? shift_base / 24 : (shift_base - 23) / 24
-    const r_bits: u64 = (shift_base - q_units * 24).tryU16.orZero
+    const r_bits: u64 = (shift_base - q_units * 24).try_u16.or_zero
 
     // Compute 7 raw 24-bit output limbs (m = 0 is 2^0, m = 1..6 are fractional).
     const raw0 = sumAtUnit(x_chunks, q_units)
@@ -66,7 +66,7 @@ export default function payneHanek(in: Input): Output {
         w6
     }, r_bits)
 
-    const round_up = (shifted.w1 & 0x800000).isNotZero
+    const round_up = (shifted.w1 & 0x800000).is_not_zero
     const quad = (round_up ? shifted.w0 + 1 : shifted.w0) & 3
 
     const frac0: Limbs5 = {
@@ -96,11 +96,11 @@ function sumAtUnit(x: XChunks, base_k: i64): u64 {
 }
 
 function mulTable(x_chunk: u64, k: i64): u64 {
-    if (k.isNegative) {
+    if (k.is_negative) {
         return 0
     }
 
-    const k_u: u64 = k.tryU16.orZero
+    const k_u: u64 = k.try_u16.or_zero
     const table = two_over_pi
 
     if (k_u >= table.length) {
@@ -111,7 +111,7 @@ function mulTable(x_chunk: u64, k: i64): u64 {
 }
 
 function shiftLeft24(l: Limbs7, r_bits: u64): Limbs7 {
-    if (r_bits.isZero) {
+    if (r_bits.is_zero) {
         return l
     }
 
@@ -164,11 +164,11 @@ function reconstruct(f: Limbs5): { hi: f64, lo: f64 } {
     const s4 = s3 * s1
     const s5 = s4 * s1
 
-    const f0 = f.w0.toF64 * s1
-    const f1 = f.w1.toF64 * s2
-    const f2 = f.w2.toF64 * s3
-    const f3 = f.w3.toF64 * s4
-    const f4 = f.w4.toF64 * s5
+    const f0 = f.w0.to_f64 * s1
+    const f1 = f.w1.to_f64 * s2
+    const f2 = f.w2.to_f64 * s3
+    const f3 = f.w3.to_f64 * s4
+    const f4 = f.w4.to_f64 * s5
 
     const a0 = addScaledPio2(0.0, 0.0, f0)
     const a1 = addScaledPio2(a0.hi, a0.lo, f1)
@@ -179,7 +179,7 @@ function reconstruct(f: Limbs5): { hi: f64, lo: f64 } {
 }
 
 function addScaledPio2(hi0: f64, lo0: f64, fi: f64): { hi: f64, lo: f64 } {
-    if (fi.isZero) {
+    if (fi.is_zero) {
         return { hi: hi0, lo: lo0 }
     }
 

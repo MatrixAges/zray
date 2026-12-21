@@ -21,14 +21,14 @@ export type Output = Added
 export default function (in: Input): Output {
     const { state, payload, list, count, site } = in
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return {
             state,
-            id: payload.orZero
+            id: payload.or_zero
         }
     }
 
-    const extra: u64 = payload.isNull ? 1 : 0
+    const extra: u64 = payload.is_null ? 1 : 0
     const rows_count = count + extra
     const first = state.buf.core.parents.length
     const end = first + rows_count
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < rows_count,
         next: s => {
-            const kind = s.idx.isZero ? written.first_kind : written.container
+            const kind = s.idx.is_zero ? written.first_kind : written.container
 
             s.core = {
                 parents: s.core.parents.push(written.parents[s.idx]).value,

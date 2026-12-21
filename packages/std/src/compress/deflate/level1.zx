@@ -30,7 +30,7 @@ export default function compressLevel1(in: Input): Output {
     const init_seqs: u32[] = Array.withCapacity(seq_buf_cap)
     const init_scratch = initScratch({})
     const can_rebase = in.src.length >= rebase_limit
-    const win32 = window_size.tryU32.orZero
+    const win32 = window_size.try_u32.or_zero
 
     const main = loop({
         bw: in.bw,
@@ -56,7 +56,7 @@ export default function compressLevel1(in: Input): Output {
                 s.head = rb.head
             }
 
-            const rel_pos = ((s.pos - s.base_pos) & 0xffffffff).tryU32.orZero
+            const rel_pos = ((s.pos - s.base_pos) & 0xffffffff).try_u32.or_zero
             const v4 = bytes.readU32LeOrZero(in.src, s.pos)
             const h: u64 = (v4 *% hash_mult) >> hash_shift
             const cur_rel = s.head[h]
@@ -81,8 +81,8 @@ export default function compressLevel1(in: Input): Output {
                 })
 
                 const dist = s.pos - cur
-                const packed = (mlen & 0xffff).tryU32.orZero |
-                    (((dist & 0xffff).tryU32.orZero) << 16)
+                const packed = (mlen & 0xffff).try_u32.or_zero |
+                    (((dist & 0xffff).try_u32.or_zero) << 16)
 
                 s.seqs = s.seqs.appendAssumeCapacity(packed)
                 s.block_bytes += mlen
@@ -105,7 +105,9 @@ export default function compressLevel1(in: Input): Output {
 
                     const th = hash4({ src: in.src, pos: tail_pos })
 
-                    s.head[th] = ((tail_pos - s.base_pos) & 0xffffffff).tryU32.orZero
+                    s.head[th] = (
+                        (tail_pos - s.base_pos) & 0xffffffff
+                    ).try_u32.or_zero
                 }
             } else {
                 const lit: u32 = in.src[s.pos]
@@ -184,7 +186,7 @@ export default function compressLevel1(in: Input): Output {
     })
 
     const final_bw = match {
-        tail.seqs.isNotEmpty || main.block_start < in.src.length => emitBlock({
+        tail.seqs.is_not_empty || main.block_start < in.src.length => emitBlock({
             bw: main.bw,
             scratch: main.scratch,
             block_slice: in.src.slice(main.block_start, in.src.length),

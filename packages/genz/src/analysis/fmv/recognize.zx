@@ -14,23 +14,23 @@ export type Input = Body
 export type Output = Plan?
 
 export default function (in: Input): Output {
-    const ineligible_mode = in.prototype_only || in.adapter.isNotNull || in.thread
+    const ineligible_mode = in.prototype_only || in.adapter.is_not_null || in.thread
 
     if (ineligible_mode) {
         return null
     }
 
-    if (in.store_count.isNotZero || in.contracts.kinds.isNotEmpty) {
+    if (in.store_count.is_not_zero || in.contracts.kinds.is_not_empty) {
         return null
     }
 
-    if (in.transaction.source.handles.isNotEmpty || in.statements.isNull) {
+    if (in.transaction.source.handles.is_not_empty || in.statements.is_null) {
         return null
     }
 
     const count = in.transaction.count
 
-    if (count.isZero || count > 3) {
+    if (count.is_zero || count > 3) {
         return null
     }
 
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
 
     const match_id = match_expr.expr
 
-    if (match_id.isNull) {
+    if (match_id.is_null) {
         return null
     }
 
@@ -137,7 +137,7 @@ function resolveTierBinding(
         expr_id: val
     })
 
-    if (detected.isNull) {
+    if (detected.is_null) {
         return {
             has_tier: false,
             tier_sym: 0,
@@ -175,7 +175,7 @@ function resolveOutBinding(spec: {
     const next_payload: u64 = control.statement_payloads[pos + 1]
     const res = control.results[next_payload]
 
-    if (res.isNull) {
+    if (res.is_null) {
         return {
             expr: null,
             out_sym: null

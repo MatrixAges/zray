@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.source_hooks.length &&
-            current.resolution.diagnostic.message.isEmpty,
+            current.resolution.diagnostic.message.is_empty,
         next: current => {
             const declaration = current.source_hooks[current.index]
             const resolved = node({
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 index: declaration.output
             })
 
-            if (resolved.diagnostic.message.isNotEmpty) {
+            if (resolved.diagnostic.message.is_not_empty) {
                 current.resolution = resolved
             } else {
                 const tables = {

@@ -418,7 +418,7 @@ test "pipeline: error propagation and try recovery" {
         \\export default function (in: Input): Output {
         \\    const [err, val] = try lookupScaled(in.items, in.index)
         \\
-        \\    if (err.isNotNull) {
+        \\    if (err.is_not_null) {
         \\        return {
         \\            failed: true,
         \\            value: in.fallback

@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         constants: parsed.constants
     })
 
-    if (dup_const.isNotNull) {
+    if (dup_const.is_not_null) {
         return {
             definition_name: "",
             version: 1,
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         slices: empty_slices,
         diagnostic: no_diag
     }, {
-        while: cur => cur.pos < parsed.slices.length && cur.diagnostic.isNull,
+        while: cur => cur.pos < parsed.slices.length && cur.diagnostic.is_null,
         next: cur => {
             const slice: Slice = parsed.slices[cur.pos]
             const name = unquote({
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
                     end: slice.name_span.end,
                     message: "duplicate state slice name"
                 }
-            } else if (!ver.ok && ver_span.isNotNull) {
+            } else if (!ver.ok && ver_span.is_not_null) {
                 cur.diagnostic = {
                     code: "syntax",
                     start: ver_span.start,
@@ -117,13 +117,13 @@ export default function (in: Input): Output {
                     message: "createState version must be a valid u32 integer"
                 }
             } else {
-                if (ver_span.isNotNull && !cur.has_version) {
+                if (ver_span.is_not_null && !cur.has_version) {
                     cur.version = ver.value
                     cur.has_version = true
                 }
 
                 const export_name: string? = match {
-                    slice.export_name.isNull => null,
+                    slice.export_name.is_null => null,
                     _ => text({
                         source,
                         span: slice.export_name
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                 }
 
                 const initial_adapter: string? = match {
-                    slice.initial_adapter.isNull => null,
+                    slice.initial_adapter.is_null => null,
                     _ => text({
                         source,
                         span: slice.initial_adapter
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (checked.diagnostic.isNotNull) {
+    if (checked.diagnostic.is_not_null) {
         return {
             definition_name: "",
             version: 1,
@@ -171,7 +171,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const single_default = parsed.slices.isSingle && parsed.slices[0].is_default
+    const single_default = parsed.slices.is_single && parsed.slices[0].is_default
 
     const definition_name = match {
         single_default => checked.slices[0].name,
@@ -187,7 +187,7 @@ export default function (in: Input): Output {
 }
 
 function findConstant(source: u8[], constants: Constant[], ref: Span?): u64? {
-    if (ref.isNull) {
+    if (ref.is_null) {
         return null
     }
 
@@ -198,7 +198,7 @@ function findConstant(source: u8[], constants: Constant[], ref: Span?): u64? {
         pos: 0,
         found: none
     }, {
-        while: cur => cur.pos < constants.length && cur.found.isNull,
+        while: cur => cur.pos < constants.length && cur.found.is_null,
         next: cur => {
             const name = constants[cur.pos].name
 

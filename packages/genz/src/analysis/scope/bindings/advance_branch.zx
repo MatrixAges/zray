@@ -22,11 +22,11 @@ export default function (in: Input): Output {
 
     const sibling = in.branch.sibling
 
-    if (sibling.isNull) {
+    if (sibling.is_null) {
         const subject = in.branch.subject
 
         const span = match {
-            subject.isNull => in.span,
+            subject.is_null => in.span,
             _ => collectSpans([
                 cursor.source.writer,
                 [],
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             ])
         }
 
-        if (cursor.parents.isNotEmpty) {
+        if (cursor.parents.is_not_empty) {
             return {
                 ...cursor,
                 branch: cursor.parents[cursor.parents.length - 1],

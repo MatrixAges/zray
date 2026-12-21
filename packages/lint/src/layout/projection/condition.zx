@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         offset: in.start
     })
 
-    if (first.isNull || first.isZero) {
+    if (first.is_null || first.is_zero) {
         return in.tokens
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         index: first,
         running: true
     }, {
-        while: state => state.running && state.index.isPositive,
+        while: state => state.running && state.index.is_positive,
         next: state => {
             state.index -= 1
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
 
                 if (!token.comment) {
                     const top_bullet = (
-                        - state.depth.isZero
+                        - state.depth.is_zero
                         - and token.text == condition_bullet
                         - and token.newline
                     )
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                     )
 
                     if (nested_close) {
-                        if (state.depth.isZero) {
+                        if (state.depth.is_zero) {
                             state.running = false
                         } else {
                             state.depth -= 1

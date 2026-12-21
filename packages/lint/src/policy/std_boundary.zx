@@ -26,11 +26,11 @@ export default function (in: Input): Output {
             if (bytes.startsWithText(in, start, "//")) {
                 const end = bytes.indexOfScalar(in, start + 2, '\n')
 
-                state.pos = end.isNull ? in.length : end
+                state.pos = end.is_null ? in.length : end
             } else if (bytes.startsWithText(in, start, "/*")) {
                 const end = bytes.indexOfText(in, start + 2, "*/")
 
-                state.pos = end.isNull ? in.length : end + 2
+                state.pos = end.is_null ? in.length : end + 2
             } else if (quote) {
                 state.pos = skipQuote(in, start)
             } else if (initial(ch)) {

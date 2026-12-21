@@ -24,16 +24,16 @@ export default function (in: Input): Output {
         path: empty
     }
 
-    const path = parts.path.orEmpty
+    const path = parts.path.or_empty
 
-    if (parts.authority.isNotNull) {
+    if (parts.authority.is_not_null) {
         const name = parts.authority
 
         if (isWindowsDrive({input: name, normalized: false})) {
             const drive = append({scheme: "file", prefix: empty, input: name})
 
             const segments = match {
-                parts.path.isNull => drive,
+                parts.path.is_null => drive,
                 _ => append({scheme: "file", prefix: drive, input: path})
             }
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         }
 
         const host = match {
-            name.isEmpty => "",
+            name.is_empty => "",
             _ => parse({input: name, is_opaque: false})
         }
 
@@ -59,18 +59,18 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!parts.rooted && path.isEmpty) {
+    if (!parts.rooted && path.is_empty) {
         return base
     }
 
     const count = base.path.length
 
-    const drive = count.isPositive && isWindowsDrive(
+    const drive = count.is_positive && isWindowsDrive(
         {input: base.path[0], normalized: true}
     )
 
     const keep = match {
-        startsDrive(path) || count.isZero => 0,
+        startsDrive(path) || count.is_zero => 0,
         parts.rooted => drive ? 1 : 0,
         count == 1 && drive => 1,
         _ => count - 1
@@ -100,5 +100,5 @@ function startsDrive(path: string): bool {
 
     const [err, drive] = try encoding.sliceBytes(path, 0, 2)
 
-    return err.isNull && isWindowsDrive({input: drive, normalized: false})
+    return err.is_null && isWindowsDrive({input: drive, normalized: false})
 }

@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     const events0 =
         is_task_exit ? events.push(check_task_event + slot).value : events
 
-    if (!finishing && node.children.isNotZero) {
+    if (!finishing && node.children.is_not_zero) {
         return {
             next: node.children,
             finishing,
@@ -100,13 +100,13 @@ export default function (in: Input): Output {
     })
 
     const references1 =
-        reference.isNotNull ? references.push(reference).value : references
+        reference.is_not_null ? references.push(reference).value : references
 
     const graph_references1 =
-        graph_references + (reference.isNotNull && reference.graph ? 1 : 0)
+        graph_references + (reference.is_not_null && reference.graph ? 1 : 0)
 
-    const has_sib = node.previous_sibling.isNotZero
-    const no_pop = has_sib || parents.isEmpty
+    const has_sib = node.previous_sibling.is_not_zero
+    const no_pop = has_sib || parents.is_empty
 
     if (!in.scan.project_flow) {
         if (no_pop) {
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
         const popped = parents.pop()
 
         return {
-            next: popped[1].orZero,
+            next: popped[1].or_zero,
             finishing: true,
             module_steps,
             parallel_tasks,
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
     const is_task = !step.call && !is_ret && tag == Tag.Task
     const other_tag = !step.call && !is_ret && !is_task
     const is_sel = other_tag && (tag == Tag.Switch || tag == Tag.If)
-    const events1 = step.event.isNotNull ? events0.push(step.event).value : events0
+    const events1 = step.event.is_not_null ? events0.push(step.event).value : events0
 
     if (no_pop) {
         return {
@@ -204,7 +204,7 @@ export default function (in: Input): Output {
             graph_references: graph_references1,
             parents,
             missing_input:
-                step.missing_input.isNotNull ? step.missing_input : missing_input,
+                step.missing_input.is_not_null ? step.missing_input : missing_input,
             references: references1
         }
     }
@@ -212,7 +212,7 @@ export default function (in: Input): Output {
     const popped = parents.pop()
 
     return {
-        next: popped[1].orZero,
+        next: popped[1].or_zero,
         finishing: true,
         module_steps: module_steps + (step.module_step ? 1 : 0),
         parallel_tasks: parallel_tasks + (step.parallel ? 1 : 0),
@@ -231,7 +231,7 @@ export default function (in: Input): Output {
         graph_references: graph_references1,
         parents: popped[0],
         missing_input:
-            step.missing_input.isNotNull ? step.missing_input : missing_input,
+            step.missing_input.is_not_null ? step.missing_input : missing_input,
         references: references1
     }
 }

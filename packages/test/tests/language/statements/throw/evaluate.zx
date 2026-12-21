@@ -14,7 +14,7 @@ export default function (in: Input): Output {
         case 1:
             const [err, val] = try helper(in.value)
 
-            if (err.isNotNull) {
+            if (err.is_not_null) {
                 throw err
             }
 
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         case 2:
             const [err, val] = try helper(in.value)
 
-            if (err.isNotNull) {
+            if (err.is_not_null) {
                 throw error.MappedFailure
             }
 
@@ -96,7 +96,7 @@ function loopTryNarrow(limit: u64): u64 {
         next: state => {
             const [err, next_val] = try helper(state.i)
 
-            if (err.isNotNull) {
+            if (err.is_not_null) {
                 throw err
             }
 
@@ -115,7 +115,7 @@ function walkGuard(start: u64): u64 {
         local: 0
     }, {
         step: frame => {
-            if (frame.node.isZero) {
+            if (frame.node.is_zero) {
                 throw error.Empty
             }
 
@@ -131,7 +131,7 @@ function walkGuard(start: u64): u64 {
                 }
             } else {
                 return match {
-                    frame.values.isEmpty => {
+                    frame.values.is_empty => {
                         state: frame.state + 1,
                         local: 1,
                         next: Walk.Visit({
@@ -156,7 +156,7 @@ function tryLoopAndWalk(value: u64): u64 {
     const [loop_err, loop_val] = try loop(value, {
         while: current => current < 4,
         next: current => {
-            if (current.isZero) {
+            if (current.is_zero) {
                 throw error.Empty
             }
 
@@ -164,7 +164,7 @@ function tryLoopAndWalk(value: u64): u64 {
         }
     })
 
-    if (loop_err.isNotNull) {
+    if (loop_err.is_not_null) {
         return 100
     }
 
@@ -187,7 +187,7 @@ function tryLoopAndWalk(value: u64): u64 {
         }
     })
 
-    if (walk_err.isNotNull) {
+    if (walk_err.is_not_null) {
         if (walk_err == error.TooLarge) {
             return 200
         }

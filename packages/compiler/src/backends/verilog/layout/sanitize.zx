@@ -8,7 +8,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.isNull || in.isEmpty) {
+    if (in.is_null || in.is_empty) {
         return {
             core_name: "zxc_core",
             kernel_name: "zxc_kernel"
@@ -32,12 +32,12 @@ export default function (in: Input): Output {
             const is_ident = is_digit || is_alpha || ch == '_'
 
             if (is_ident) {
-                if (s.out.isEmpty && is_digit) {
+                if (s.out.is_empty && is_digit) {
                     s.out = s.out.push(95).value
                 }
 
                 s.out = s.out.push(ch).value
-            } else if (s.out.isNotEmpty && s.out[s.out.length - 1] != '_') {
+            } else if (s.out.is_not_empty && s.out[s.out.length - 1] != '_') {
                 s.out = s.out.push(95).value
             }
 
@@ -49,14 +49,14 @@ export default function (in: Input): Output {
     const trimmed = loop({
         arr: cleaned
     }, {
-        while: s => s.arr.isNotEmpty && s.arr[s.arr.length - 1] == '_',
+        while: s => s.arr.is_not_empty && s.arr[s.arr.length - 1] == '_',
         next: s => {
             s.arr = s.arr.pop().value
         },
         return: s => s.arr
     })
 
-    if (trimmed.isEmpty) {
+    if (trimmed.is_empty) {
         return {
             core_name: "zxc_core",
             kernel_name: "zxc_kernel"

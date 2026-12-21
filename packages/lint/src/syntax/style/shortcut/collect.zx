@@ -13,7 +13,7 @@ import type { Input, Output, ShortcutIssue } from "./model"
 export default function (in: Input): Output {
     const { source, body, header } = in
 
-    if (body.isNull) {
+    if (body.is_null) {
         return []
     }
 
@@ -21,8 +21,8 @@ export default function (in: Input): Output {
     const initial: Visit[] = []
 
     const start = match {
-        root.isNotNull => initial.push({
-            kind: header.isNull ? Kind.Expression : Kind.Block,
+        root.is_not_null => initial.push({
+            kind: header.is_null ? Kind.Expression : Kind.Block,
             row: root,
             nested: false,
             item: false
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     }
 
     const contracts: Contract[] = match {
-        header.isNotNull => header.contracts,
+        header.is_not_null => header.contracts,
         _ => []
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         remaining: contracts.length,
         work: start
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
 
@@ -54,12 +54,12 @@ export default function (in: Input): Output {
     })
 
     const visits = match {
-        header.isNull => with_contracts,
+        header.is_null => with_contracts,
         _ => loop({
             remaining: header.private_functions.length,
             work: with_contracts
         }, {
-            while: state => state.remaining.isNotZero,
+            while: state => state.remaining.is_not_zero,
             next: state => {
                 state.remaining -= 1
 
@@ -80,13 +80,13 @@ export default function (in: Input): Output {
         work: visits,
         issues
     }, {
-        while: state => state.work.isNotEmpty,
+        while: state => state.work.is_not_empty,
         next: state => {
             const [next_work, visit] = state.work.pop()
 
             state.work = next_work
 
-            if (visit.isNotNull) {
+            if (visit.is_not_null) {
                 const block = visit.kind == Kind.Block || visit.kind == Kind.Pattern
 
                 if (block) {
@@ -128,18 +128,18 @@ export default function (in: Input): Output {
                         row: visit.row
                     })
 
-                    if (checked.issue.isNotNull) {
+                    if (checked.issue.is_not_null) {
                         state.issues = state.issues.push(checked.issue).value
                     }
 
-                    if (header.isNotNull && !checked.skip_children) {
+                    if (header.is_not_null && !checked.skip_children) {
                         const spread_issues = nestedSpread({
                             body,
                             source,
                             row: visit.row
                         })
 
-                        if (spread_issues.isNotEmpty) {
+                        if (spread_issues.is_not_empty) {
                             state.issues = state.issues.concat(spread_issues).value
                         }
                     }

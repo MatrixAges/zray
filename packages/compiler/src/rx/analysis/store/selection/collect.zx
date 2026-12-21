@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const empty: Selected[] = []
     const empty_refs: SelectedRef[] = []
 
-    if (in.entry.isEmpty && in.members.entries.count.isZero) {
+    if (in.entry.is_empty && in.members.entries.count.is_zero) {
         const bindings = in.members.bindings
 
         const has_function = loop({
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             while: state => !state.found && state.row < bindings.count,
             next: state => {
                 state.found =
-                    memory.readColumnOptionalU8(bindings.intrinsic, state.row).isNull
+                    memory.readColumnOptionalU8(bindings.intrinsic, state.row).is_null
                 state.row += 1
             },
             return: state => state.found
@@ -95,7 +95,7 @@ function collectRefInitializers(spec: {
         path => strings.startsWith(path, "$ref.") || strings.startsWith(path, "$lref.")
     )
 
-    if (!has_ref || spec.count.isZero) {
+    if (!has_ref || spec.count.is_zero) {
         return empty_refs
     }
 
@@ -119,7 +119,7 @@ function collectRefInitializers(spec: {
 
                 const hit = ref_map.get(path)
 
-                if (hit.isNotNull) {
+                if (hit.is_not_null) {
                     st.refs = st.refs.push(hit).value
                 }
             }
@@ -145,7 +145,7 @@ function buildRefMap(ref_identities: ListColumn, count: u64):
                 if (st.ref_idx < st.ref_len) {
                     const id = memory.readListText(ref_identities, st.def_idx, st.ref_idx)
 
-                    if (st.map.get(id).isNull) {
+                    if (st.map.get(id).is_null) {
                         st.map = st.map.set(id, {
                             definition: st.def_idx,
                             ref_index: st.ref_idx

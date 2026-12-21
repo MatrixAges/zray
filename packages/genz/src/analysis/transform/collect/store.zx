@@ -10,7 +10,7 @@ export default function (in: Input): Output {
 
     const index = identifier({
         state: in.context,
-        name: source.index.orEmpty
+        name: source.index.or_empty
     })
 
     const target = subscript({
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     const tail: u64 = source.bases.statement_base
     const end = source.element_start + source.element_count
-    const reuse = source.element_count.isNotZero && end == tail
+    const reuse = source.element_count.is_not_zero && end == tail
     const loop_start = reuse ? source.element_start : source.bases.statement_base
 
     const update = assignment({

@@ -25,7 +25,7 @@ export type Output = {
 }
 
 export default function exec(in: Input): Output {
-    if (in.mode.isZero) {
+    if (in.mode.is_zero) {
         const hit = isMatch({
             dfa: in.dfa,
             pf: in.pf,
@@ -48,9 +48,9 @@ export default function exec(in: Input): Output {
         })
 
         return {
-            matched: m.isNotNull,
+            matched: m.is_not_null,
             match: m,
-            count: m.isNotNull ? 1 : 0
+            count: m.is_not_null ? 1 : 0
         }
     }
 
@@ -58,17 +58,17 @@ export default function exec(in: Input): Output {
     const pf = in.pf
     const text = in.text
 
-    const no_empty = dfa.anchored_accept.isNotEmpty && !dfa.anchored_accept[0]
+    const no_empty = dfa.anchored_accept.is_not_empty && !dfa.anchored_accept[0]
 
     const is_single_inner = pf.kind == pf_inner_literal &&
-        pf.literal.bytes.isSingle &&
+        pf.literal.bytes.is_single &&
         !pf.literal.case_insensitive
 
     if (no_empty && is_single_inner) {
         const cnt = countMatchesInner(dfa, pf, { text, start: in.start })
 
         return {
-            matched: cnt.isPositive,
+            matched: cnt.is_positive,
             match: null,
             count: cnt
         }
@@ -78,7 +78,7 @@ export default function exec(in: Input): Output {
         const cnt = countMatchesTeddy(dfa, pf, { text, start: in.start })
 
         return {
-            matched: cnt.isPositive,
+            matched: cnt.is_positive,
             match: null,
             count: cnt
         }
@@ -98,7 +98,7 @@ export default function exec(in: Input): Output {
                 start: s.pos
             })
 
-            if (m.isNull) {
+            if (m.is_null) {
                 s.done = true
             } else {
                 s.count += 1
@@ -109,7 +109,7 @@ export default function exec(in: Input): Output {
     })
 
     return {
-        matched: cnt.isPositive,
+        matched: cnt.is_positive,
         match: null,
         count: cnt
     }
@@ -148,7 +148,7 @@ function countMatchesInner(
                 needle: single_b
             })
 
-            if (lit_pos.isNull) {
+            if (lit_pos.is_null) {
                 s.done = true
             } else {
                 const back = lit_pos >= max_p ? lit_pos - max_p : 0
@@ -181,7 +181,7 @@ function countMatchesInner(
                     next: ws => {
                         const cand = match {
                             has_bc => loop(ws.pos, {
-                                while: c => c < limit && ut[bc[text[c]]].isZero,
+                                while: c => c < limit && ut[bc[text[c]]].is_zero,
                                 next: c => {
                                     c += 1
                                 }
@@ -201,7 +201,7 @@ function countMatchesInner(
                                 start: cand
                             })
 
-                            if (anch.end.isNotNull) {
+                            if (anch.end.is_not_null) {
                                 ws.matched = true
                                 ws.m_start = cand
                                 ws.m_end = anch.end
@@ -232,7 +232,7 @@ function countMatchesInner(
                         start: win.pos
                     })
 
-                    if (fb.isNull) {
+                    if (fb.is_null) {
                         s.done = true
                     } else {
                         s.count += 1
@@ -278,7 +278,7 @@ function countMatchesTeddy(
         next: s => {
             const cand = findTeddyFirst({ teddy, haystack: text, start: s.pos })
 
-            if (cand.isNull) {
+            if (cand.is_null) {
                 s.done = true
             } else {
                 const anch = anchoredFindEnd({
@@ -290,7 +290,7 @@ function countMatchesTeddy(
                     start: cand
                 })
 
-                if (anch.end.isNotNull) {
+                if (anch.end.is_not_null) {
                     s.count += 1
                     s.pos = anch.end > cand ? anch.end : anch.end + 1
                     s.failed = 0
@@ -304,7 +304,7 @@ function countMatchesTeddy(
                             start: cand + 1
                         })
 
-                        if (fb.isNotNull) {
+                        if (fb.is_not_null) {
                             s.count += 1
                             s.pos = fb.end > fb.start ? fb.end : fb.end + 1
                             s.failed = 0

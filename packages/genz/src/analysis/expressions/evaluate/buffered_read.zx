@@ -2,7 +2,7 @@ import type { Outcome as Input } from "../read"
 import type { Output } from "./buffered_model"
 
 export default function (in: Input): Output {
-    if (in.expression.isNotNull) {
+    if (in.expression.is_not_null) {
         return {
             ready: {
                 expression: in.expression,
@@ -13,7 +13,7 @@ export default function (in: Input): Output {
 
     const work = in.work
 
-    if (work.isNotNull) {
+    if (work.is_not_null) {
         return {
             work: {
                 child: work.operand.id,

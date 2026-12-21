@@ -31,7 +31,7 @@ export default function ln(in: Input): Output {
     const bits = in.bits
     const mag = bits & abs_mask
 
-    if (mag.isZero) {
+    if (mag.is_zero) {
         return floats.fromBits(neg_inf_bits)
     }
 
@@ -39,7 +39,7 @@ export default function ln(in: Input): Output {
         return in
     }
 
-    if ((bits & sign_mask).isNotZero) {
+    if ((bits & sign_mask).is_not_zero) {
         return floats.fromBits(qnan_bits)
     }
 
@@ -51,12 +51,12 @@ export default function ln(in: Input): Output {
         return 0.0
     }
 
-    const is_subnormal = (bits >> 52).isZero
+    const is_subnormal = (bits >> 52).is_zero
     const scaled = is_subnormal ? in * floats.fromBits(two54_bits) : in
     const k_bias: i64 = is_subnormal ? -54 : 0
     const ix = scaled.bits
     const adj = ix + (one_bits - sqrt2_half_bits)
-    const exp_u: u32 = (adj >> 52).tryU32.orZero
+    const exp_u: u32 = (adj >> 52).try_u32.or_zero
     const exp_i: i64 = exp_u
     const k = k_bias + (exp_i - 1023)
     const norm_bits = (adj & frac_mask) + sqrt2_half_bits
@@ -81,11 +81,11 @@ export default function ln(in: Input): Output {
     const r = t2 + t1
     const hfsq = 0.5 * f * f
 
-    if (k.isZero) {
+    if (k.is_zero) {
         return f - (hfsq - s * (hfsq + r))
     }
 
-    const dk = k.toF64
+    const dk = k.to_f64
     const ln2_hi = floats.fromBits(ln2_hi_bits)
     const ln2_lo = floats.fromBits(ln2_lo_bits)
 

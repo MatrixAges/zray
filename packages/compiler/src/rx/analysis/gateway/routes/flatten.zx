@@ -41,12 +41,12 @@ export default function (in: Input): Output {
         rows,
         stack
     }, {
-        while: state => state.stack.isNotEmpty,
+        while: state => state.stack.is_not_empty,
         next: state => {
             const last = state.stack.length - 1
             const frame = state.stack[last]
 
-            if (frame.nodes.isEmpty) {
+            if (frame.nodes.is_empty) {
                 state.stack = state.stack.pop().value
             } else {
                 const node = memory.borrowU8Range(frame.nodes, 0, width)
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     layout,
                     node,
                     key: group ? "prefix" : "path"
-                }).orEmpty
+                }).or_empty
 
                 const verb = read({
                     layout,

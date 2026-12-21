@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const places: Place[] = []
 
-    if (source.diagnostic.message.isNotEmpty) {
+    if (source.diagnostic.message.is_not_empty) {
         return {
             state: {
                 ...in.state,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         places
     }, {
         while: current =>
-            current.index.isPositive && current.state.diagnostic.message.isEmpty,
+            current.index.is_positive && current.state.diagnostic.message.is_empty,
         next: current => {
             current.index -= 1
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 span_end: expressions.spans[row * 2 + 1]
             }
             const parent = match {
-                current.places.isEmpty => frame.expression,
+                current.places.is_empty => frame.expression,
                 _ => current.places[current.places.length - 1].value
             }
             const initial: Place = {
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                 current.state.local = saved.local
                 current.state.diagnostic = saved.diagnostic
 
-                if (saved.diagnostic.message.isEmpty) {
+                if (saved.diagnostic.message.is_empty) {
                     const value = appendIndex({
                         table: saved.local.expressions,
                         metadata,
@@ -128,7 +128,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (frame.read_value && current.state.diagnostic.message.isEmpty) {
+            if (frame.read_value && current.state.diagnostic.message.is_empty) {
                 const place = current.places[position]
                 const saved = temporary({
                     scopes: current.scopes,

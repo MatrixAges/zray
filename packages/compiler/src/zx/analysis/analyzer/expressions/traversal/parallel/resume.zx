@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         span: span
     })
 
-    if (result.state.diagnostic.message.isNotEmpty) {
+    if (result.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state: result.state
@@ -51,12 +51,12 @@ export default function (in: Input): Output {
         index: frame.index + 1,
         tasks: frame.tasks.push(result.value).value,
         type_names: match {
-            type_id.isZero => frame.type_names,
+            type_id.is_zero => frame.type_names,
             _ => frame.type_names.push(
                 frame.names[frame.index]
             ).value
         },
-        types: type_id.isZero ? frame.types : frame.types.push(type_id).value
+        types: type_id.is_zero ? frame.types : frame.types.push(type_id).value
     }
 
     return next({

@@ -39,7 +39,7 @@ export default function appendEscaped(in: Input): Output {
                 s.out = s.out.appendSliceAssumeCapacity(a)
                 s.out = s.out.appendSliceAssumeCapacity(b)
 
-                if (!(ha | hb).reduceOr) {
+                if (!(ha | hb).reduce_or) {
                     s.pos += 32
                 } else {
                     const mask = simd.boolMaskBulk64(
@@ -48,7 +48,7 @@ export default function appendEscaped(in: Input): Output {
                         ha,
                         hb
                     )
-                    const idx: u64 = mask.trailingZeros
+                    const idx: u64 = mask.trailing_zeros
                     const hit_pos = s.pos + idx
 
                     s.out = s.out.assumeCapacitySlice(base_out + idx)
@@ -113,10 +113,10 @@ export default function appendEscaped(in: Input): Output {
 
                 s.out = s.out.appendSliceAssumeCapacity(chunk)
 
-                if (!hit16.reduceOr) {
+                if (!hit16.reduce_or) {
                     s.pos += 16
                 } else {
-                    const idx: u64 = simd.boolMask16(hit16).trailingZeros
+                    const idx: u64 = simd.boolMask16(hit16).trailing_zeros
                     const hit_pos = s.pos + idx
 
                     s.out = s.out.assumeCapacitySlice(base_out + idx)
@@ -220,89 +220,12 @@ function checkEscapePos(pos: u64, limit: u64, raw_len: u64): void {
 
 function unescape(byte: u8): u8 {
     const table: u8[] = [
-        34,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        47,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        92,
-        0,
-        0,
-        0,
-        0,
-        0,
-        8,
-        0,
-        0,
-        0,
-        12,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        10,
-        0,
-        0,
-        0,
-        13,
-        0,
-        9
+        34,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 47,  0,  0,
+         0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+         0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+         0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 92,  0,  0,  0,  0,  0,
+         8,  0,  0,  0, 12,  0,  0,  0,  0,  0,  0,  0, 10,  0,  0,  0,
+        13,  0,  9
     ]
 
     const idx: u64 = byte -% 34
@@ -313,7 +236,7 @@ function unescape(byte: u8): u8 {
 
     const mapped = table[idx]
 
-    if (mapped.isZero) {
+    if (mapped.is_zero) {
         throw error.InvalidJson
     }
 

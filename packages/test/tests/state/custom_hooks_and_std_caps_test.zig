@@ -552,7 +552,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    return useOptClock().isNotNull
+        \\    return useOptClock().is_not_null
         \\}
         ,
     }}, mock_fs_time_ifaces, .capability, "collections");

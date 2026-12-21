@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             const empty_imports: string[] = []
             const empty_variants: string[] = []
             const empty_inline_names: string[] = []
-            const path = (memory.readTextColumn(in.names, state.row, false).orEmpty)
+            const path = (memory.readTextColumn(in.names, state.row, false).or_empty)
             const body = memory.readTextColumn(in.bodies, state.row, false)
             const imports =
                 memory.readTextListColumn(in.imports, state.row, false) ?? empty_imports
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     initializer => `${path}${zig_suffix}`,
                     _ => path
                 },
-                source: body.orEmpty
+                source: body.or_empty
             }
 
             if (isFunction(path)) {

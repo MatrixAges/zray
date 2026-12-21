@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                     next: inner => {
                         const child: u64 = table.field_types[inner.pos]
 
-                        if (child.isNotZero && child >= state.index) {
+                        if (child.is_not_zero && child >= state.index) {
                             inner.hit = true
                         }
 
@@ -65,14 +65,14 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: state => state.valid &&
-            (state.root < total || state.stack_nodes.isNotEmpty),
+            (state.root < total || state.stack_nodes.is_not_empty),
         next: state => {
-            if (state.stack_nodes.isEmpty) {
+            if (state.stack_nodes.is_empty) {
                 const start = state.root
 
                 state.root += 1
 
-                if (state.color[start].isZero) {
+                if (state.color[start].is_zero) {
                     state.color[start] = 1
                     state.stack_nodes = state.stack_nodes.push(start).value
                     state.stack_edges = state.stack_edges.push(0).value
@@ -107,14 +107,14 @@ export default function (in: Input): Output {
                         _ => table.field_types[first + edge]
                     }
 
-                    const check = target != Kind.TaggedUnion || child.isNotZero
+                    const check = target != Kind.TaggedUnion || child.is_not_zero
 
                     if (check) {
                         const c = state.color[child]
 
                         if (c == 1) {
                             state.valid = false
-                        } else if (c.isZero) {
+                        } else if (c.is_zero) {
                             state.color[child] = 1
                             state.stack_nodes = state.stack_nodes.push(child).value
                             state.stack_edges = state.stack_edges.push(0).value

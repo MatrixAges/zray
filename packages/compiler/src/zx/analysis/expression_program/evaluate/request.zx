@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const no_sym: u32? = null
 
     const draft_symbol: u32? = match {
-        in.input.draft_state && bindings.isNotEmpty => bindings[0],
+        in.input.draft_state && bindings.is_not_empty => bindings[0],
         _ => no_sym
     }
 
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const is_value_block = !in.input.draft_state && root_kind == ExprKind.StateBlock
 
     const imports: FunctionImports = match {
-        in.input.import_columns.isNotNull => {
+        in.input.import_columns.is_not_null => {
             columns: in.input.import_columns,
             locals: [],
             local_tuples: null,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     }
 
     const functions = match {
-        in.input.complete_functions.isNotNull =>
+        in.input.complete_functions.is_not_null =>
             in.input.complete_functions.pick(
                 "input_types",
                 "output_types",

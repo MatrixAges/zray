@@ -12,7 +12,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { keys, buckets, key } = in
 
-    if (buckets.isEmpty) {
+    if (buckets.is_empty) {
         return null
     }
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets[state.slot]
 
-            if (entry.isZero) {
+            if (entry.is_zero) {
                 state.done = true
             } else if (keys[entry - 1] == key) {
                 state.found = entry - 1

@@ -18,9 +18,9 @@ export type Output = PrivateFunction[]
 export default function (in: Input): Output {
     const { source, program, eff_keep } = in
 
-    const no_work = program.private_functions.isEmpty || eff_keep.isEmpty
+    const no_work = program.private_functions.is_empty || eff_keep.is_empty
 
-    if (no_work || program.body.isNull) {
+    if (no_work || program.body.is_null) {
         return program.private_functions
     }
 

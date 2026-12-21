@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const { source, value, raw, position } = in
     const { frame, writer, iteration, projection } = source
 
-    if (position.isNotNull) {
+    if (position.is_not_null) {
         const root = emitIndex({
             frame,
             writer,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             proven: source.proven
         })
 
-        const represented = projection.isNotNull && projection.active && query({
+        const represented = projection.is_not_null && projection.active && query({
             value: projection.queries[source.type_id],
             property: Property.Represented
         })

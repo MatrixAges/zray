@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const point = first.value
     const end = first.after
 
-    if (point.isNotNull) {
+    if (point.is_not_null) {
         return encode(in.source, point, end)
     }
 
@@ -39,7 +39,7 @@ function encode(source: string, point: u64, end: u64): Output {
 
         const low = second.value
 
-        if (low.isNotNull) {
+        if (low.is_not_null) {
             return pair(point, low, second.after)
         }
 
@@ -89,7 +89,7 @@ function hex(cursor: Input): Quad {
                 _ => null
             }
 
-            if (digit.isNotNull) {
+            if (digit.is_not_null) {
                 state.value = state.value * 16 + digit
                 state.cursor += 1
             } else {

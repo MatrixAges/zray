@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
         const total = count + watched
 
-        if (total.isZero) {
+        if (total.is_zero) {
             const empty_u32: u32[] = []
 
             const agg = pushAggregate({
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
         })
 
         const first_expr = match {
-            watched.isPositive => exprs.extra[base + 1 + 2 * count],
+            watched.is_positive => exprs.extra[base + 1 + 2 * count],
             is_obj => exprs.extra[base + 1 + count],
             _ => exprs.extra[base]
         }
@@ -132,12 +132,12 @@ export default function (in: Input): Output {
             expressions: fns.expressions[trow].pick("kinds", "lhs", "extra"),
             target,
             stores: fns.stores[trow].paths.length,
-            external: fns.externals[trow].isNotNull,
-            has_contracts: fns.contracts[trow].kinds.isNotEmpty,
+            external: fns.externals[trow].is_not_null,
+            has_contracts: fns.contracts[trow].kinds.is_not_empty,
             depth: f.call_depth
         })
 
-        if (issue.isNotNull) {
+        if (issue.is_not_null) {
             return {
                 ...vm,
                 state.failed: true,

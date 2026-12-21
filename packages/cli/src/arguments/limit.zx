@@ -16,7 +16,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { text, maximum } = in
 
-    if (text.isEmpty) {
+    if (text.is_empty) {
         return null
     }
 
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                     const fits = state.value < cutoff ||
                         (state.value == cutoff && digit <= last)
 
-                    state.valid = fits && (!negative || digit.isZero)
+                    state.valid = fits && (!negative || digit.is_zero)
 
                     if (state.valid) {
                         state.value = state.value * decimal_radix + digit

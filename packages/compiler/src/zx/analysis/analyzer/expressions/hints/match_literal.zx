@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         fallback: node.second,
         type_id: missing
     }, {
-        while: current => current.remaining.isNotZero && current.type_id != scalar_f64,
+        while: current => current.remaining.is_not_zero && current.type_id != scalar_f64,
         next: current => {
             current.remaining -= 1
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
                 right: current.fallback
             })
 
-            if (hint.isNotNull) {
+            if (hint.is_not_null) {
                 current.type_id = hint
             }
         },

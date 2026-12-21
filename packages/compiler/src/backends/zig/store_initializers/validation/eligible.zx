@@ -1,14 +1,14 @@
 import type { Eligibility as Input, Result as Output } from "./model"
 
 export default function (in: Input): Output {
-    const native_allowed = !in.forbid_native || in.native_count.isZero
+    const native_allowed = !in.forbid_native || in.native_count.is_zero
 
     const condition = (
         - !in.type_only
-        - and in.function_count.isZero
+        - and in.function_count.is_zero
         - and native_allowed
-        - and in.store_count.isZero
-        - and in.contract_count.isZero
+        - and in.store_count.is_zero
+        - and in.contract_count.is_zero
     )
 
     return condition

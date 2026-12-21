@@ -34,12 +34,12 @@ export default function (in: Input): Output {
                     it.disallowed = true
                 } else {
                     const is_lambda =
-                        w.arg_node.isNotNull &&
+                        w.arg_node.is_not_null &&
                         orig_expressions.nodes[w.arg_node].kind == ExprKind.Lambda
 
                     const hook = analyzed.hooks[w.hook_idx]
-                    const has_field = hook.field_path.isNotEmpty
-                    const is_local = hook.local_state_idx.isNotNull
+                    const has_field = hook.field_path.is_not_empty
+                    const is_local = hook.local_state_idx.is_not_null
 
                     const complex_write = (
                         - has_field
@@ -77,7 +77,7 @@ function hasValueBinding(analyzed: Analyzed, u: u64): bool {
         next: h => {
             const hook = analyzed.hooks[h.pos]
 
-            if (hook.used_idx == u && hook.value_name.isNotNull) {
+            if (hook.used_idx == u && hook.value_name.is_not_null) {
                 h.found = true
             }
 

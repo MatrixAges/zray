@@ -14,14 +14,14 @@ import pathKind from "./path_kind"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.package_allowed && in.packages.length.isPositive) {
+    if (in.package_allowed && in.packages.length.is_positive) {
         const found = select({
             specifiers: in.packages,
             name: in.reference,
             check_duplicates: true
         })
 
-        if (found.first.isNotNull) {
+        if (found.first.is_not_null) {
             return {
                 kind: Kind.Package,
                 first: found.first,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     const placement = pathKind(in.target)
     const ref_bytes = in.reference.bytes
 
-    if (in.package_allowed && in.package_prefixes.length.isPositive) {
+    if (in.package_allowed && in.package_prefixes.length.is_positive) {
         const matched_prefix = hasPrefix({
             prefixes: in.package_prefixes,
             name: in.reference
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                 kind: placement.destination,
                 first: null,
                 duplicate: false,
-                path: resolved.spelling.orEmpty,
+                path: resolved.spelling.or_empty,
                 package_fallback: in.target == Target.Module
             }
         }
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         const tail_bytes = tail_text.bytes
 
         const empty_or_abs =
-            tail_bytes.isEmpty ||
+            tail_bytes.is_empty ||
             bytes.startsWithText(tail_bytes, 0, directory_separator)
 
         if (empty_or_abs) {
@@ -116,10 +116,10 @@ export default function (in: Input): Output {
             }
         }
 
-        const tail_path = resolved.spelling.orEmpty
+        const tail_path = resolved.spelling.or_empty
 
         const full_path = match {
-            in.root.isEmpty => tail_path,
+            in.root.is_empty => tail_path,
             _ => resolvePath({
                 root: in.root,
                 path: tail_path
@@ -152,6 +152,6 @@ export default function (in: Input): Output {
         kind,
         first: null,
         duplicate: false,
-        path: resolved.spelling.orEmpty
+        path: resolved.spelling.or_empty
     }
 }

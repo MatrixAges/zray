@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 }
 
 function warning(item: Finding): string {
-    if (item.kind.isZero) {
+    if (item.kind.is_zero) {
         return strings.concatAll([
             item.path,
             ":1:1: warning[unreferenced-file]: module is not reachable from any entry\n"
@@ -42,7 +42,7 @@ function summary(report: Report): string {
     const zero: u64 = 0
 
     const files = report.findings.reduce(
-        (count, item) => item.kind.isZero ? count + 1 : count,
+        (count, item) => item.kind.is_zero ? count + 1 : count,
         zero
     ).part
 
@@ -57,8 +57,8 @@ function summary(report: Report): string {
 }
 
 function textReport(report: Report): string {
-    const files = report.findings.filter(item => item.kind.isZero).value
-    const exports = report.findings.filter(item => item.kind.isNotZero).value
+    const files = report.findings.filter(item => item.kind.is_zero).value
+    const exports = report.findings.filter(item => item.kind.is_not_zero).value
 
     const file_warnings = files.map(item => warning(item)).value
     const export_warnings = exports.map(item => warning(item)).value
@@ -71,8 +71,8 @@ function textReport(report: Report): string {
 }
 
 function merged(report: Report): string {
-    const files = report.findings.filter(item => item.kind.isZero).value
-    const exports = report.findings.filter(item => item.kind.isNotZero).value
+    const files = report.findings.filter(item => item.kind.is_zero).value
+    const exports = report.findings.filter(item => item.kind.is_not_zero).value
 
     return strings.concatAll([
         "{\n  \"manifests\": ",
@@ -95,7 +95,7 @@ function merged(report: Report): string {
 }
 
 function arrayText(items: string[]): string {
-    if (items.isEmpty) {
+    if (items.is_empty) {
         return "[]"
     }
 

@@ -15,14 +15,14 @@ export default function (in: Input): Output {
     const [slots, row] = in
     const { columns, rows } = slots
 
-    if (columns.isNotNull) {
+    if (columns.is_not_null) {
         return {
             index: columns.indices[row],
             writable: columns.writable[row]
         }
     }
 
-    if (rows.isNotNull) {
+    if (rows.is_not_null) {
         return {
             index: readU64({
                 ...rows.indices,

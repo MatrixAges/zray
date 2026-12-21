@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     if (tag == ExpressionsKind.ReturnValue) {
         const val = exprs.return_value[slot]
 
-        if (val.isNull) {
+        if (val.is_null) {
             return work
         }
 
@@ -81,8 +81,8 @@ export default function (in: Input): Output {
         const start = exprs.slice_start[slot]
         const end = exprs.slice_end[slot]
 
-        if (start.isNull) {
-            if (end.isNull) {
+        if (start.is_null) {
+            if (end.is_null) {
                 return {
                     ...work,
                     exprs: work.exprs.push(target).value
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (end.isNull) {
+        if (end.is_null) {
             return {
                 ...work,
                 exprs: work.exprs.push(target).value.push(start).value
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
             next: s => {
                 const val = ast.arms.value[s.row]
 
-                if (val.isNotNull) {
+                if (val.is_not_null) {
                     s.items = s.items.push(val).value
                 }
 
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         const start = exprs.object_fields_start[slot]
         const len = exprs.object_fields_len[slot]
 
-        if (type_expr.isNull) {
+        if (type_expr.is_null) {
             return {
                 ...work,
                 exprs: pushFields({

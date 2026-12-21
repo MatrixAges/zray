@@ -12,12 +12,12 @@
                 "source",
                 "namespace_bytes"
             ),
-            $in.types.native_owner.orEmpty,
+            $in.types.native_owner.or_empty,
             true
         ]}
     />
 
-    <If on={$ctx.load.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.load.diagnostic.message.is_not_empty}>
         <Call
             fn="../diagnostic"
             in={[
@@ -71,7 +71,7 @@
         }}
     />
 
-    <If on={$ctx.load.intrinsics.isNotEmpty || $ctx.load.hooks.isNotEmpty}>
+    <If on={$ctx.load.intrinsics.is_not_empty || $ctx.load.hooks.is_not_empty}>
         <Call
             fn="../publication/intrinsics"
             in={{

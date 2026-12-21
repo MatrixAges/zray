@@ -18,13 +18,13 @@ export default function (in: Input): Output {
                 s.points = s.points.push(4352 + offset / 588).value
                 s.points = s.points.push(4449 + offset % 588 / 28).value
 
-                if ((offset % 28).isNotZero) {
+                if ((offset % 28).is_not_zero) {
                     s.points = s.points.push(4519 + offset % 28).value
                 }
             } else {
                 const slice = decompositionSlice(cp)
 
-                if (slice.count.isZero) {
+                if (slice.count.is_zero) {
                     s.points = ordered(s.points, cp)
                 } else {
                     const end = slice.offset + slice.count
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 function ordered(points: u32[], cp: u32): u32[] {
     const rank = combiningClass(cp)
 
-    const append = rank.isZero || points.isEmpty ||
+    const append = rank.is_zero || points.is_empty ||
         combiningClass(points[points.length - 1]) <= rank
 
     if (append) {
@@ -59,7 +59,7 @@ function ordered(points: u32[], cp: u32): u32[] {
     }
 
     const at = loop({ i: points.length - 1 }, {
-        while: s => s.i.isPositive && combiningClass(points[s.i - 1]) > rank,
+        while: s => s.i.is_positive && combiningClass(points[s.i - 1]) > rank,
         next: s => {
             s.i -= 1
         },

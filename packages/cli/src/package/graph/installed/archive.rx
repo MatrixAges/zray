@@ -6,7 +6,7 @@
 
     <Call fn="archive_parent" in={$in} />
 
-    <If on={$ctx.archive_parent.isNull}>
+    <If on={$ctx.archive_parent.is_null}>
         <Return
             value={{
                 status: Project.Status.InvalidPackageInstallation
@@ -24,8 +24,8 @@
         />
     </If>
 
-    <If on={$in.registration.isNotNull}>
-        <Call fn="@/store/cache/receipt_path" in={$ctx.archive_parent.orEmpty} />
+    <If on={$in.registration.is_not_null}>
+        <Call fn="@/store/cache/receipt_path" in={$ctx.archive_parent.or_empty} />
 
         <Call
             module="@/observation/add"
@@ -41,7 +41,7 @@
     <Call
         module="@/store/receipt/verify"
         in={{
-            root: $ctx.archive_parent.orEmpty,
+            root: $ctx.archive_parent.or_empty,
             expected: $in.digest,
             allow_missing: false
         }}
@@ -66,7 +66,7 @@
         }}
     />
 
-    <If on={$ctx.observed_file.bytes.isNull}>
+    <If on={$ctx.observed_file.bytes.is_null}>
         <If on={$ctx.observed_file.error_name == "FileNotFound"}>
             <Return
                 value={{
@@ -84,10 +84,10 @@
 
     <Call
         fn="../../manifest/input/ops.parseBytes"
-        in={$ctx.observed_file.bytes.orEmpty}
+        in={$ctx.observed_file.bytes.or_empty}
     />
 
-    <If on={$ctx.parseBytes.data.isNull}>
+    <If on={$ctx.parseBytes.data.is_null}>
         <Return
             value={{
                 status: Project.Status.InvalidInstalledManifest

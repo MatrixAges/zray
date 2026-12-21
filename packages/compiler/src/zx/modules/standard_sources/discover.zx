@@ -27,8 +27,8 @@ export default function (in: Input): Output {
         while: state => state.meta_idx < catalog.meta_count,
         next: state => {
             const idx = state.meta_idx
-            const spec = memory.readTextColumn(catalog.specifiers, idx, false).orEmpty
-            const mod = memory.readTextColumn(catalog.modules, idx, false).orEmpty
+            const spec = memory.readTextColumn(catalog.specifiers, idx, false).or_empty
+            const mod = memory.readTextColumn(catalog.modules, idx, false).or_empty
             const by_source = referencedInSources(sources, candidate_rows, spec)
             const needed =
                 by_source ||
@@ -55,9 +55,9 @@ function collectStdSources(sources: Sources): u64[] {
         while: state => state.row < sources.count,
         next: state => {
             const content =
-                memory.readTextColumn(sources.contents, state.row, false).orEmpty
+                memory.readTextColumn(sources.contents, state.row, false).or_empty
 
-            if (bytes.indexOfText(content.bytes, 0, "std:").isNotNull) {
+            if (bytes.indexOfText(content.bytes, 0, "std:").is_not_null) {
                 state.rows = state.rows.push(state.row).value
             }
 
@@ -80,7 +80,7 @@ function referencedInSources(
         next: state => {
             const row = candidate_rows[state.pos]
             const content =
-                memory.readTextColumn(sources.contents, row, false).orEmpty
+                memory.readTextColumn(sources.contents, row, false).or_empty
 
             if (references({
                 source: content.bytes,
@@ -103,9 +103,9 @@ function configuredPackages(packages: Packages, spec: string, mod: string): bool
         while: state => !state.found && state.row < packages.count,
         next: state => {
             const pkg_spec =
-                memory.readTextColumn(packages.specifiers, state.row, false).orEmpty
+                memory.readTextColumn(packages.specifiers, state.row, false).or_empty
             const pkg_entry =
-                memory.readTextColumn(packages.entries, state.row, false).orEmpty
+                memory.readTextColumn(packages.entries, state.row, false).or_empty
 
             const matches = pkg_spec == spec || pkg_entry == spec || pkg_entry == mod
 

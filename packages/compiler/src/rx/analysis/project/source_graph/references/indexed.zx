@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         done: false,
         deliveries
     }, {
-        while: state => state.remaining.isNotZero && !state.done,
+        while: state => state.remaining.is_not_zero && !state.done,
         next: state => {
             const row_index = state.remaining - 1
             const start = row_index * references.width
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                 attribute: has_attribute ? referenced : null,
                 target,
                 role: row[references.role],
-                package_allowed: row[references.package_allowed].isNotZero
+                package_allowed: row[references.package_allowed].is_not_zero
             })
 
             state.deliveries = state.deliveries.push(delivery).value

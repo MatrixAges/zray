@@ -10,13 +10,13 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    const has_iteration = in.frames.iterations.isNotEmpty
+    const has_iteration = in.frames.iterations.is_not_empty
     const block = in.source.tree.nodes[in.node].first
 
     const state_symbol: u32 = match {
         has_iteration =>
             in.frames.iterations[in.frames.iterations.length - 1].parameter,
-        _ => in.state.local.draft_symbol.orZero
+        _ => in.state.local.draft_symbol.or_zero
     }
 
     const base_scopes = enter({
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         const frame = in.frames.iterations[in.frames.iterations.length - 1]
         const g_sym = frame.gen_step_symbol
 
-        if (frame.gen_wrapped && g_sym.isNotNull) {
+        if (frame.gen_wrapped && g_sym.is_not_null) {
             const top = base_scopes.frames.length - 1
 
             return {

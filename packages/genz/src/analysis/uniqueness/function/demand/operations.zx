@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             const node: u64 = owner
             const kind = expressions.kinds[node]
 
-            if (kind == ExpressionKind.Call && exchange.isNotNull) {
+            if (kind == ExpressionKind.Call && exchange.is_not_null) {
                 const lhs: u64 = expressions.lhs[node]
                 const function_index = expressions.extra[lhs]
                 const count = memory.readColumnIndex(
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                 const is_list_update =
                     kind == ExpressionKind.ListUpdate &&
                     state.working.context.body
-                    .counts[expressions.types[expressions.rhs[node]]].isNotZero
+                    .counts[expressions.types[expressions.rhs[node]]].is_not_zero
 
                 const is_sys_write =
                     kind == ExpressionKind.SystemOp &&

@@ -12,7 +12,7 @@
         }}
     />
 
-    <If on={$in.source.adapter.isNotNull}>
+    <If on={$in.source.adapter.is_not_null}>
         <Call
             module="../../adapter/sections"
             in={{
@@ -74,7 +74,7 @@
         <Return value={$ctx.function_result} />
     </If>
 
-    <If on={$in.state.fmv.isNotNull}>
+    <If on={$in.state.fmv.is_not_null}>
         <Call
             module="signature"
             in={{
@@ -104,7 +104,7 @@
             }}
         />
 
-        <If on={$in.reply.references.isEmpty}>
+        <If on={$in.reply.references.is_empty}>
             <Call
                 fn="@/analysis/fmv/emit"
                 in={{

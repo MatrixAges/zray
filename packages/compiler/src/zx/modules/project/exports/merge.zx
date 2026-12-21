@@ -107,7 +107,7 @@ export default function (in: Input): Output {
 
     const empty_members: Member[] = []
 
-    if (in.members.isNull) {
+    if (in.members.is_null) {
         return {
             types: merged_types,
             constants: merged_constants,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
 
     const own_member = in.members.own
 
-    if (own_member.isNull) {
+    if (own_member.is_null) {
         return {
             types: merged_types,
             constants: merged_constants,
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
 
     const first: Member = {
         name: strings.copy(own_member.name),
-        namespace: ns.isNull ? null : strings.copy(ns),
+        namespace: ns.is_null ? null : strings.copy(ns),
         id: own_member.id,
         input_type: own_member.input_type,
         output_type: own_member.output_type,

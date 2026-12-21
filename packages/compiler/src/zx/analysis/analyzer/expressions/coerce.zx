@@ -117,7 +117,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (path.wrappers.isNotEmpty && containsCapability({
+    if (path.wrappers.is_not_empty && containsCapability({
         tables,
         id: actual
     }).has_capability) {
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
     }
 
     const base = match {
-        path.widen_op.isNotNull => appendUnary({
+        path.widen_op.is_not_null => appendUnary({
             table: in.state.local.expressions,
             metadata: {
                 type_id: path.widen_target,
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
         index: path.wrappers.length,
         span: in.span
     }, {
-        while: current => current.index.isPositive,
+        while: current => current.index.is_positive,
         next: current => {
             current.index -= 1
 

@@ -181,7 +181,7 @@ test "bit-count shift upper bound eliminates array index bounds checks" {
         \\        100000000
         \\    ]
         \\
-        \\    const cnt: u64 = in.trailingZeros >> 3
+        \\    const cnt: u64 = in.trailing_zeros >> 3
         \\
         \\    return pow10[cnt]
         \\}
@@ -214,7 +214,7 @@ test "unsigned minimum preserves the shifted bit-count bound for indexing" {
         \\    ]
         \\
         \\    const rem = in.rem
-        \\    const digits: u64 = in.value.trailingZeros >> 3
+        \\    const digits: u64 = in.value.trailing_zeros >> 3
         \\    const count = digits < rem ? digits : rem
         \\
         \\    return pow10[count]
@@ -272,9 +272,9 @@ test "multi-parameter helper preserves buffer capacity even when sharing tuple s
         \\}
         \\
         \\function appendTwo(out: u8[], a: u64, b: u64): u8[] {
-        \\    const first = out.appendAssumeCapacity((a & 255).tryU8.orZero)
+        \\    const first = out.appendAssumeCapacity((a & 255).try_u8.or_zero)
         \\
-        \\    return first.appendAssumeCapacity((b & 255).tryU8.orZero)
+        \\    return first.appendAssumeCapacity((b & 255).try_u8.or_zero)
         \\}
     );
 
@@ -361,7 +361,7 @@ test "readonly flat-slice to scalar helper uses slice ABI instead of value wrapp
         \\    const buf: u8[] = Array.withCapacity(8)
         \\    const grown = buf.push(65).value
         \\
-        \\    if (in.count.isZero) {
+        \\    if (in.count.is_zero) {
         \\        return grown.length
         \\    }
         \\

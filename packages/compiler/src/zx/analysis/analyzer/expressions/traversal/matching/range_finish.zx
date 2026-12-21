@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const work = in.work
     const frame = work.frames.selections[work.frames.selections.length - 1]
     const node = work.source.tree.nodes[frame.node]
-    const subject = frame.subject.orZero
+    const subject = frame.subject.or_zero
     const subj_idx: u64 = subject
     const subj_kind = work.state.local.expressions.kinds[subj_idx]
 
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
     const result_type: u32 = match {
         !fb_diverges => conds.state.local.expressions.types[in.fallback],
-        frame.expected.isNotNull => frame.expected,
+        frame.expected.is_not_null => frame.expected,
         _ => scalar_void
     }
 

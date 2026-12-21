@@ -19,7 +19,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    if (in.count.isZero || in.label.isEmpty) {
+    if (in.count.is_zero || in.label.is_empty) {
         return empty
     }
 
@@ -28,11 +28,11 @@ export default function (in: Input): Output {
     const start_pos: u64? = match {
         bytes.startsWithText(in.label, 0, align_label_prefix) =>
             align_label_prefix.length,
-        sep_pos.isNotNull => sep_pos + align_label_separator.length,
+        sep_pos.is_not_null => sep_pos + align_label_separator.length,
         _ => null
     }
 
-    if (start_pos.isNull || start_pos >= in.label.length) {
+    if (start_pos.is_null || start_pos >= in.label.length) {
         return empty
     }
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
                 const power_of_two = match {
                     align_val >= 1 =>
-                        integers.andBits(align_val, align_val - 1).isZero,
+                        integers.andBits(align_val, align_val - 1).is_zero,
                     _ => false
                 }
 

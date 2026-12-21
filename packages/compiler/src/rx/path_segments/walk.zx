@@ -13,15 +13,15 @@ export default function (in: Input): Output {
     const text: string[] = []
     const spelling = in.spelling
 
-    const collect_suffix = in.collect && suffix.isNotEmpty
+    const collect_suffix = in.collect && suffix.is_not_empty
 
     const initial = match {
-        collect_suffix && spelling.isNull => empty.push(suffix).value,
+        collect_suffix && spelling.is_null => empty.push(suffix).value,
         _ => empty
     }
 
     const initial_text = match {
-        collect_suffix && spelling.isNotNull => text.push(in.suffix).value,
+        collect_suffix && spelling.is_not_null => text.push(in.suffix).value,
         _ => text
     }
 
@@ -35,24 +35,24 @@ export default function (in: Input): Output {
             text_parts: initial_text
         },
         collect: in.collect,
-        spelling: spelling.isNull ? null : spelling.path
+        spelling: spelling.is_null ? null : spelling.path
     })
 
     const done = scan({
         source: in.directory,
         initial: tail,
         collect: in.collect,
-        spelling: spelling.isNull ? null : spelling.directory
+        spelling: spelling.is_null ? null : spelling.directory
     })
 
-    if (in.collect && spelling.isNotNull) {
+    if (in.collect && spelling.is_not_null) {
         const ordered_text: string[] = []
 
         const ordered = loop({
             index: done.text_parts.length,
             items: ordered_text
         }, {
-            while: state => state.index.isNotZero,
+            while: state => state.index.is_not_zero,
             next: state => {
                 state.index -= 1
                 state.items = state.items.push(done.text_parts[state.index]).value
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!in.collect || done.parts.isEmpty) {
+    if (!in.collect || done.parts.is_empty) {
         return {
             ...done,
             text: [],
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
         index: done.parts.length,
         items: forward
     }, {
-        while: state => state.index.isNotZero,
+        while: state => state.index.is_not_zero,
         next: state => {
             state.index -= 1
             state.items = state.items.push(done.parts[state.index]).value

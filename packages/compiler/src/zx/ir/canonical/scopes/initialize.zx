@@ -5,7 +5,7 @@ export type Input = Program
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (in.body.symbols.names.isEmpty) {
+    if (in.body.symbols.names.is_empty) {
         return {
             state: {
                 activity: {
@@ -39,9 +39,9 @@ export default function (in: Input): Output {
     return {
         state: {
             activity: {
-                active: in.body.symbols.names.map((value, index) => index.isZero).value,
+                active: in.body.symbols.names.map((value, index) => index.is_zero).value,
                 declared:
-                    in.body.symbols.names.map((value, index) => index.isZero).value,
+                    in.body.symbols.names.map((value, index) => index.is_zero).value,
                 owners: in.body.symbols.names.map(value => 0).value,
                 changed_symbols: [],
                 changed_values: []

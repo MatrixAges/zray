@@ -57,14 +57,14 @@ export default function (in: Input): Output {
 
     const res_width: u16 = is_bool ? 1 : l_entry.node.width
 
-    if (l_entry.wide.isNotNull && r_entry.wide.isNotNull) {
+    if (l_entry.wide.is_not_null && r_entry.wide.is_not_null) {
         const folded = fold({
             op,
             left: l_entry.wide,
             right: r_entry.wide
         })
 
-        if (folded.isNotNull) {
+        if (folded.is_not_null) {
             return constant({
                 builder,
                 width: res_width,
@@ -82,14 +82,14 @@ export default function (in: Input): Output {
         res_width
     })
 
-    if (simp.hit && simp.rewrite.isNull) {
+    if (simp.hit && simp.rewrite.is_null) {
         return simp.result
     }
 
     const cur_builder = simp.result.builder
-    const cur_op = simp.rewrite.isNotNull ? simp.rewrite.op : op
-    const cur_left = simp.rewrite.isNotNull ? simp.rewrite.left : left
-    const cur_right = simp.rewrite.isNotNull ? simp.rewrite.right : right
+    const cur_op = simp.rewrite.is_not_null ? simp.rewrite.op : op
+    const cur_left = simp.rewrite.is_not_null ? simp.rewrite.left : left
+    const cur_right = simp.rewrite.is_not_null ? simp.rewrite.right : right
 
     const code: u8 = match cur_op {
         Operator.logical_and => 0,
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
 
     const existing = cur_builder.table.get(key)
 
-    if (existing.isNotNull) {
+    if (existing.is_not_null) {
         return {
             builder: cur_builder,
             id: existing

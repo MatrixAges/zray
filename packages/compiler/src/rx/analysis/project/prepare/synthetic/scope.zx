@@ -19,8 +19,8 @@ export default function (in: Input): Output {
         while: s => s.i < definitions.length,
         next: s => {
             const def = definitions[s.i]
-            const values = def.contexts.isNotZero || def.slices.isNotZero
-            const non_empty = values || def.roots.isNotZero || def.refs.isNotZero
+            const values = def.contexts.is_not_zero || def.slices.is_not_zero
+            const non_empty = values || def.roots.is_not_zero || def.refs.is_not_zero
 
             s.rows = s.rows.push({
                 name: def.name,
@@ -39,15 +39,15 @@ export default function (in: Input): Output {
             const node = memory.borrowU8Range(children, s.offset, layout.node_width)
             const name = columns.readBorrowedRowText(node, layout.node_name, false)
 
-            if (name.isNotNull && name == "State") {
+            if (name.is_not_null && name == "State") {
                 const from = value(layout, node, "from")
 
-                if (from.isNotNull) {
+                if (from.is_not_null) {
                     const alias = value(layout, node, "as")
 
                     s.rows = s.rows.push({
                         from,
-                        as_name: alias.orEmpty
+                        as_name: alias.or_empty
                     }).value
                 }
             }
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
 function value(layout: Layout, node: u8[], key: string): string? {
     const row = attributeRow({ layout, node, key })
 
-    if (row.isNull) {
+    if (row.is_null) {
         return null
     }
 

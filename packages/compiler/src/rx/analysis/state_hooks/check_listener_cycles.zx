@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const n = in.trigger_keys.length
     const empty_order: u64[] = []
 
-    if (n.isZero) {
+    if (n.is_zero) {
         return {
             ok: true,
             cycle_listener: 0,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     }, {
         while: st => st.ok && st.seed < n,
         next: st => {
-            if (st.colors[st.seed].isZero) {
+            if (st.colors[st.seed].is_zero) {
                 const stepped = visitComponent({
                     seed: st.seed,
                     colors: st.colors,
@@ -184,7 +184,7 @@ function visitComponent(req: {
         cycle_listener: 0,
         cycle_desc: ""
     }, {
-        while: st => st.ok && st.stack.isNotEmpty,
+        while: st => st.ok && st.stack.is_not_empty,
         next: st => {
             const top_idx = st.stack.length - 1
             const top = st.stack[top_idx]
@@ -207,7 +207,7 @@ function visitComponent(req: {
                     st.ok = false
                     st.cycle_listener = v
                     st.cycle_desc = formatCycle(st.stack, req.names, v)
-                } else if (st.colors[v].isZero) {
+                } else if (st.colors[v].is_zero) {
                     st.colors = copy(st.colors).with(v, one)
                     st.stack = st.stack.push({
                         node: v,
@@ -228,7 +228,7 @@ function visitComponent(req: {
 }
 
 function formatCycle(stack: DfsFrame[], names: string[], target: u64): string {
-    const start_idx = stack.findIndex(f => f.node == target).orZero
+    const start_idx = stack.findIndex(f => f.node == target).or_zero
 
     const path = loop({
         pos: start_idx,
@@ -239,7 +239,7 @@ function formatCycle(stack: DfsFrame[], names: string[], target: u64): string {
             const nm = names[stack[st.pos].node]
 
             st.acc = match {
-                st.acc.isEmpty => nm,
+                st.acc.is_empty => nm,
                 _ => `${st.acc} -> ${nm}`
             }
             st.pos += 1

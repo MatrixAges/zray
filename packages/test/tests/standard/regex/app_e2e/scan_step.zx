@@ -68,8 +68,8 @@ function runSingle(mode: string, flags: Flags): Output {
     const single_text = "zz abc abbc abbbc zz".bytes
     const single_matches = regex.findAll({ regex: single, text: single_text })
     const single_count = regex.countMatches({ regex: single, text: single_text })
-    const first_start: u64 = single_matches.isNotEmpty ? single_matches[0].start : 0
-    const first_end: u64 = single_matches.isNotEmpty ? single_matches[0].end : 0
+    const first_start: u64 = single_matches.is_not_empty ? single_matches[0].start : 0
+    const first_end: u64 = single_matches.is_not_empty ? single_matches[0].end : 0
 
     return {
         mode,
@@ -106,7 +106,7 @@ function runSetAndStream(mode: string, flags: Flags): Output {
         single_all_len: 0,
         first_start: 0,
         first_end: 0,
-        set_is_teddy: set.kind == EngineKind.Literal && set.teddy.isNotNull,
+        set_is_teddy: set.kind == EngineKind.Literal && set.teddy.is_not_null,
         set_count: oneshot.length,
         stream_count,
         redos_matched: false,

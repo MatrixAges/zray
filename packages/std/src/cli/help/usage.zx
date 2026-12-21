@@ -13,9 +13,9 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    const id = in.command_id.orZero
+    const id = in.command_id.or_zero
 
-    if (in.spec.commands.isEmpty || id >= in.spec.commands.length) {
+    if (in.spec.commands.is_empty || id >= in.spec.commands.length) {
         return strings.concatAll(["usage: ", in.spec.name])
     }
 
@@ -27,12 +27,12 @@ export default function (in: Input): Output {
         command_id: id
     })
 
-    const subs = cmd.subcommands.orEmpty
-    const opts = cmd.options.orEmpty
+    const subs = cmd.subcommands.or_empty
+    const opts = cmd.options.or_empty
 
     const initial = empty_parts.push("usage:").value.push(base).value
 
-    const with_sub = subs.isNotEmpty ? initial.push("<command>").value : initial
+    const with_sub = subs.is_not_empty ? initial.push("<command>").value : initial
 
     const with_opts = match {
         hasNonPositionalOption(opts) => with_sub.push("[options]").value,
@@ -47,10 +47,10 @@ export default function (in: Input): Output {
         next: s => {
             const opt = opts[s.index]
 
-            if (opt.kind == OptionKind.Positional && !opt.hidden.orFalse) {
-                const vname = opt.value_name.orEmpty
-                const label = vname.isNotEmpty ? vname : opt.name
-                const has_def = opt.default_value.isNotNull
+            if (opt.kind == OptionKind.Positional && !opt.hidden.or_false) {
+                const vname = opt.value_name.or_empty
+                const label = vname.is_not_empty ? vname : opt.name
+                const has_def = opt.default_value.is_not_null
                 const wrapped = match {
                     has_def => strings.concatAll(["[", label, "]"]),
                     _ => strings.concatAll(["<", label, ">"])
@@ -76,7 +76,7 @@ function hasNonPositionalOption(opts: OptionSpec[]): bool {
         next: s => {
             if (
                 opts[s.index].kind != OptionKind.Positional &&
-                    !opts[s.index].hidden.orFalse
+                    !opts[s.index].hidden.or_false
             ) {
                 s.found = true
             }

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                 next: s => {
                     const entry = entries[s.idx]
 
-                    if (entry.path.isNotEmpty) {
+                    if (entry.path.is_not_empty) {
                         if (in.include_files) {
                             s.items = s.items.push(entry.path).value
 
@@ -46,12 +46,12 @@ export default function (in: Input): Output {
                                     entry.path.bytes,
                                     0,
                                     "/\\"
-                                ).isNotNull
+                                ).is_not_null
 
                             if (has_sep) {
                                 const parent = path.dirname(entry.path)
 
-                                if (parent.isNotEmpty) {
+                                if (parent.is_not_empty) {
                                     s.items = s.items.push(parent).value
                                 }
                             }
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                             const parent = path.dirname(entry.path)
 
                             s.items = s.items.push(
-                                parent.isNotEmpty ? parent : "."
+                                parent.is_not_empty ? parent : "."
                             ).value
                         }
                     }
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                 items: s.items
             }, {
                 while: it =>
-                    it.j.isPositive &&
+                    it.j.is_positive &&
                     bytes.lessThan(
                         key_bytes,
                         it.items[it.j - 1].bytes
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         next: s => {
             const candidate = sorted[s.idx]
             const is_dup =
-                s.items.isNotEmpty && s.items[s.items.length - 1] == candidate
+                s.items.is_not_empty && s.items[s.items.length - 1] == candidate
 
             if (!is_dup) {
                 s.items = s.items.push(candidate).value

@@ -10,8 +10,8 @@ export type Output = Entry[]
 
 export default function (in: Input): Output {
     const query = in.query.bytes
-    const separator = in.separator.isEmpty ? "&" : in.separator
-    const assignment = in.assignment.isEmpty ? "=" : in.assignment
+    const separator = in.separator.is_empty ? "&" : in.separator
+    const assignment = in.assignment.is_empty ? "=" : in.assignment
     const entries: Entry[] = []
     const zero: u32 = 0
 
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         entries
     }, {
         while: s => s.start < query.length &&
-            (in.max_keys.isZero || s.count < in.max_keys),
+            (in.max_keys.is_zero || s.count < in.max_keys),
         next: s => {
             const end = bytes.indexOfText(query, s.start, separator) ?? query.length
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                 }).value
             }
 
-            if (in.max_keys.isNotZero) {
+            if (in.max_keys.is_not_zero) {
                 s.count += 1
             }
 

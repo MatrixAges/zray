@@ -11,7 +11,7 @@ export default function (in: Input): Output {
 
     const { packages } = in
 
-    if (packages.isEmpty) {
+    if (packages.is_empty) {
         return `${prefix}[]\n}\n`
     }
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         next: state => {
             const item = packages[state.index]
 
-            if (state.index.isNotZero) {
+            if (state.index.is_not_zero) {
                 state.parts = state.parts.push(",\n").value
             }
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 next: entries => {
                     const release = item.versions[entries.row]
 
-                    if (entries.row.isNotZero) {
+                    if (entries.row.is_not_zero) {
                         entries.parts = entries.parts.push(",\n").value
                     }
 

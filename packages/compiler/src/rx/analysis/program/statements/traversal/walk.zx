@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 events: frame.state,
                 node: frame.node,
                 local: frame.local,
-                child_ret: frame.values.last.orZero,
+                child_ret: frame.values.last.or_zero,
                 cfg: in
             })
 
@@ -92,7 +92,7 @@ function stepFrame(req: {
 
     const start_cases: u32 = match {
         !req.local.started => node.cases,
-        req.child_ret.isNotZero => integers.narrow(req.child_ret - 1),
+        req.child_ret.is_not_zero => integers.narrow(req.child_ret - 1),
         _ => req.local.cases
     }
 
@@ -107,7 +107,7 @@ function stepFrame(req: {
         done_ret: zero_ret,
         done: false
     }, {
-        while: cur => !cur.done && cur.child.isNull,
+        while: cur => !cur.done && cur.child.is_null,
         next: cur => {
             const position = callEnd(node, shape.steps.kinds, cur.position)
 
@@ -164,7 +164,7 @@ function stepFrame(req: {
 
                     if (node.region != Region.Case) {
                         const sel = node.region == Region.Selection
-                        const count = event.count.orZero
+                        const count = event.count.or_zero
                         const next_cases: u64 = cur.cases + (sel ? count : 0)
                         cur.done_ret = next_cases + 1
                     }
@@ -185,7 +185,7 @@ function stepFrame(req: {
             started: true
         },
         next: match {
-            child.isNotNull => StepNext.Visit(child),
+            child.is_not_null => StepNext.Visit(child),
             _ => StepNext.Done(done_ret)
         }
     }
@@ -221,15 +221,15 @@ function enter(req: {
 
     const block = event.unit ?? parent.block
     const block_u64: u64 = block
-    const position: u64 = event.first.orZero
+    const position: u64 = event.first.or_zero
 
     return {
         region,
         block,
         position,
-        end: position + event.count.orZero,
+        end: position + event.count.or_zero,
         step: req.position,
-        target: event.target.orZero,
+        target: event.target.or_zero,
         cases: match region {
             Region.Case => req.layout[block_u64 * lane_count + cases_lane],
             _ => parent.cases

@@ -24,28 +24,28 @@ export default function (in: Input): Output {
     const f = work.frames
 
     const no_ctrl = (
-        - f.conditionals.isEmpty
-        - and f.selections.isEmpty
-        - and f.iterations.isEmpty
-        - and f.walks.isEmpty
+        - f.conditionals.is_empty
+        - and f.selections.is_empty
+        - and f.iterations.is_empty
+        - and f.walks.is_empty
     )
 
     const no_cb = (
-        - f.transforms.isEmpty
-        - and f.drafts.isEmpty
-        - and f.parallels.isEmpty
-        - and f.asynchronous.isEmpty
+        - f.transforms.is_empty
+        - and f.drafts.is_empty
+        - and f.parallels.is_empty
+        - and f.asynchronous.is_empty
     )
 
     const no_scope = (
-        - f.generators.isEmpty
-        - and f.branches.isEmpty
-        - and f.switches.isEmpty
-        - and work.scopes.frames.isEmpty
+        - f.generators.is_empty
+        - and f.branches.is_empty
+        - and f.switches.is_empty
+        - and work.scopes.frames.is_empty
     )
 
-    const floor_zero = work.state.local.scope_floor.isZero
-    const depth_zero = work.state.local.lambda_depth.isZero
+    const floor_zero = work.state.local.scope_floor.is_zero
+    const depth_zero = work.state.local.lambda_depth.is_zero
 
     const top_level = (
         - work.hook_top_level

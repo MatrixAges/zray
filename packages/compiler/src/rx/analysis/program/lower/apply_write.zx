@@ -36,11 +36,11 @@ export default function (in: Input): Output {
     })
 
     const bindings = match {
-        eff.binding.isNotNull => after_restore.push(eff.binding).value,
+        eff.binding.is_not_null => after_restore.push(eff.binding).value,
         _ => after_restore
     }
 
-    if (emit.isNull) {
+    if (emit.is_null) {
         return {
             builder: in.builder,
             bindings

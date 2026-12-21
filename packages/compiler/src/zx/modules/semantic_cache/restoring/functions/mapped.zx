@@ -7,8 +7,8 @@ export type Output = u32?[]?
 export default function (in: Input): Output {
     const { previous, current, mapping, types } = in
 
-    const index: u64 = previous.id.orZero
-    const id = current.id.orZero
+    const index: u64 = previous.id.or_zero
+    const id = current.id.or_zero
 
     if (index >= mapping.length || id >= in.current_count) {
         return null
@@ -16,19 +16,19 @@ export default function (in: Input): Output {
 
     const bound = mapping[index]
 
-    if (bound.isNotNull && bound != id) {
+    if (bound.is_not_null && bound != id) {
         return null
     }
 
-    const input: u64 = previous.input_type.orZero
-    const output: u64 = previous.output_type.orZero
+    const input: u64 = previous.input_type.or_zero
+    const output: u64 = previous.output_type.or_zero
 
     if (input >= types.length || output >= types.length) {
         return null
     }
 
-    const input_matches = types[input] == (current.input_type.orZero)
-    const output_matches = types[output] == (current.output_type.orZero)
+    const input_matches = types[input] == (current.input_type.or_zero)
+    const output_matches = types[output] == (current.output_type.or_zero)
 
     if (!input_matches || !output_matches) {
         return null

@@ -17,13 +17,13 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (binding.intrinsic.isNotNull) {
+    if (binding.intrinsic.is_not_null) {
         return true
     }
 
-    const index: u64 = binding.id.orZero
-    const input_type = binding.input_type.orZero
-    const output_type = binding.output_type.orZero
+    const index: u64 = binding.id.or_zero
+    const input_type = binding.input_type.or_zero
+    const output_type = binding.output_type.or_zero
 
     return index < input_types.length &&
         input_types[index] == input_type &&

@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         res_vals: init_vals,
         res_safes: init_safes
     }, {
-        while: s => s.st.valid && s.stack.isNotEmpty,
+        while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
             const nw = stepExpr(program, {
                 st: s.st,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!walk.st.valid || walk.res_vals.isEmpty) {
+    if (!walk.st.valid || walk.res_vals.is_empty) {
         return {
             state: walk.st,
             value: 0,
@@ -95,7 +95,7 @@ function stepExpr(program: Program, walk: ExprWalk): ExprWalk {
     const idx: u64 = f.expr_id
     const kind = program.expressions.kinds[idx]
 
-    if (f.stage.isZero) {
+    if (f.stage.is_zero) {
         if (isLeafKind(kind)) {
             return exprLeaf({
                 program,
@@ -112,7 +112,7 @@ function stepExpr(program: Program, walk: ExprWalk): ExprWalk {
     const [rest_vals, top_val] = walk.res_vals.pop()
     const [rest_safes, top_safe] = walk.res_safes.pop()
 
-    if (top_val.isNull || top_safe.isNull) {
+    if (top_val.is_null || top_safe.is_null) {
         return {
             st: walk.st,
             stack: walk.stack,

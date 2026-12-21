@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     ]
 
     const parts = match {
-        in.export_count.isNotZero => loop({
+        in.export_count.is_not_zero => loop({
             index: 0,
             parts: header
         }, {
@@ -34,12 +34,12 @@ export default function (in: Input): Output {
                     in.export_names,
                     state.index,
                     false
-                ).orEmpty
+                ).or_empty
                 const path = memory.readTextColumn(
                     in.export_paths,
                     state.index,
                     false
-                ).orEmpty
+                ).or_empty
 
                 state.parts = state.parts
                     .push(name.bytes).value

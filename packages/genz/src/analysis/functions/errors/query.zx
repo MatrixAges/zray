@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const known = in.known
     const selected = in.selected
 
-    const cached = known.isNotNull && selected.isNotNull
+    const cached = known.is_not_null && selected.is_not_null
 
     const errors = match {
         cached => known[selected],
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (errors.isNull) {
+    if (errors.is_null) {
         return null
     }
 

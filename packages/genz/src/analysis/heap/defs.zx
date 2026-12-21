@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         while: s => s.f < n,
         next: s => {
             const f = s.f
-            const external = program.functions.externals[f].isNotNull
+            const external = program.functions.externals[f].is_not_null
             const caller_ok = local[f] && values[f] && !external
 
             const body_scan = scanExprCalls({
@@ -175,7 +175,7 @@ function collectUnitDefs(arg: UnitDefsInput): Defs {
     }, {
         while: s => s.pos < arg.sym_count,
         next: s => {
-            const first = s.pos.isZero
+            const first = s.pos.is_zero
 
             s.def_kind =
                 s.def_kind.push(first ? Definition.Input : Definition.Unknown).value
@@ -229,7 +229,7 @@ function collectUnitDefs(arg: UnitDefsInput): Defs {
                     next: d => {
                         const sym_opt = arg.control.destructure_symbols[first + d.i]
 
-                        if (sym_opt.isNotNull) {
+                        if (sym_opt.is_not_null) {
                             const sym: u64 = sym_opt
 
                             if (sym < d.def_kind.length) {
@@ -255,7 +255,7 @@ function collectUnitDefs(arg: UnitDefsInput): Defs {
             } else if (sk == StatementKind.Result) {
                 const res = arg.control.results[p]
 
-                if (res.isNotNull) {
+                if (res.is_not_null) {
                     s.returns = s.returns.push(res).value
                 }
             }
@@ -290,7 +290,7 @@ function collectUnitDefs(arg: UnitDefsInput): Defs {
                         const sym_opt =
                             decodeOptional(arg.expressions.extra[first + 1 + b.i])
 
-                        if (sym_opt.isNotNull) {
+                        if (sym_opt.is_not_null) {
                             const sym: u64 = sym_opt
 
                             if (sym < b.def_kind.length) {

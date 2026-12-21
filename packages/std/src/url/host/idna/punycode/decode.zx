@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     }
 
     const start = loop({ at: bytes.length }, {
-        while: s => s.at.isPositive && bytes[s.at - 1] != '-',
+        while: s => s.at.is_positive && bytes[s.at - 1] != '-',
         next: s => {
             s.at -= 1
         },
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                     s.bias = adapt({
                         delta: read.value - s.index,
                         count,
-                        first: s.index.isZero
+                        first: s.index.is_zero
                     })
                     s.point = point
                     s.index = index + 1
@@ -140,7 +140,7 @@ function scalar(value: u64): u32 {
     const digits = "@ABCDEFGHIJKLMNO".bytes
 
     return loop({ divisor: 1048576, point }, {
-        while: s => s.divisor.isPositive,
+        while: s => s.divisor.is_positive,
         next: s => {
             const digit: u32 = digits[value / s.divisor % 16] - 64
 

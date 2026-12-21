@@ -10,7 +10,7 @@ export default function toDecimal32(in: Input): Output {
     const bits = in.bits
     const exp_bits: u64 = (bits >> 23) & 255
     const sig_bits: u32 = bits & 8388607
-    const is_zero = exp_bits.isZero && sig_bits.isZero
+    const is_zero = exp_bits.is_zero && sig_bits.is_zero
 
     if (exp_bits == 255 || is_zero) {
         return { significand: 0, exponent: 0 }
@@ -19,10 +19,10 @@ export default function toDecimal32(in: Input): Output {
     const core = dragonbox32Core({
         two_fc: sig_bits << 1,
         exp_bits,
-        even_sig: (sig_bits & 1).isZero
+        even_sig: (sig_bits & 1).is_zero
     })
 
-    const exp_i32: i32 = core.exp_biased.tryU16.orZero
+    const exp_i32: i32 = core.exp_biased.try_u16.or_zero
 
     return {
         significand: core.significand,

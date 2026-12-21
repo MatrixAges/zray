@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const path_bytes = in.path.bytes
     const root_bytes = in.root.bytes
 
-    if (root_bytes.isEmpty || path_bytes.length < root_bytes.length) {
+    if (root_bytes.is_empty || path_bytes.length < root_bytes.length) {
         return false
     }
 
@@ -47,7 +47,8 @@ export default function (in: Input): Output {
     }, {
         while: s => s.ok && s.idx < in.scope_roots.count,
         next: s => {
-            const scope_root = memory.readTextColumn(in.scope_roots, s.idx, false).orEmpty
+            const scope_root =
+                memory.readTextColumn(in.scope_roots, s.idx, false).or_empty
             const scope_bytes = scope_root.bytes
             const in_scope_len =
                 scope_bytes.length > root_bytes.length &&

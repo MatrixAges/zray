@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
     const row: u64 = in.id
 
-    if (in.ephemeral_getters.isNotEmpty && in.ephemeral_getters[row]) {
+    if (in.ephemeral_getters.is_not_empty && in.ephemeral_getters[row]) {
         return {
             apply: false,
             normalize: false
@@ -36,8 +36,8 @@ export default function (in: Input): Output {
     }
 
     const flags: u64 = row < in.flags.length ? in.flags[row] : 0
-    const normalize = integers.andBits(flags, normalize_flag).isNotZero
-    const renew = integers.andBits(flags, renew_flag).isNotZero
+    const normalize = integers.andBits(flags, normalize_flag).is_not_zero
+    const renew = integers.andBits(flags, renew_flag).is_not_zero
 
     return {
         apply: normalize || renew,

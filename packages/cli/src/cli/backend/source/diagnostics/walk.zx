@@ -43,13 +43,13 @@ export default function (in: Input): Output {
         status: Status.Valid
     }, {
         while: state => state.status == Status.Valid &&
-            (state.next_root > first || state.pending.isNotEmpty),
+            (state.next_root > first || state.pending.is_not_empty),
         next: state => {
             const [remaining, queued] = state.pending.pop()
 
             state.pending = remaining
 
-            if (queued.isNull) {
+            if (queued.is_null) {
                 state.next_root -= 1
             }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                     key: node
                 })
 
-                if (value.isNull) {
+                if (value.is_null) {
                     state.status = Status.BackendDiagnosticsTooComplex
                 } else {
                     state.metrics = insert({
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
 
                 if (value == visiting) {
                     state.status = Status.InvalidBackendProtocol
-                } else if (value.isNull) {
+                } else if (value.is_null) {
                     const input = {
                         words,
                         strings,
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                             key
                         })
 
-                        if (layout.count.isZero && layout.source.isNull) {
+                        if (layout.count.is_zero && layout.source.is_null) {
                             state.metrics = insert({
                                 index: state.metrics,
                                 key: encoded,

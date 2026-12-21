@@ -11,13 +11,13 @@ export type Output = u32?
 export default function (in: Input): Output {
     const base_hit = scanTable(in.base)
 
-    if (base_hit.isNotNull) {
+    if (base_hit.is_not_null) {
         return base_hit
     }
 
     const delta_hit = scanTable(in.delta)
 
-    if (delta_hit.isNull) {
+    if (delta_hit.is_null) {
         return null
     }
 
@@ -31,7 +31,7 @@ function scanTable(table: Table): u32? {
         pos: 0,
         found: none
     }, {
-        while: cur => cur.found.isNull && cur.pos < table.kinds.length,
+        while: cur => cur.found.is_null && cur.pos < table.kinds.length,
         next: cur => {
             if (isRow({
                 table,

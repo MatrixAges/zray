@@ -93,21 +93,21 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const revised = previous.isNotNull &&
+    const revised = previous.is_not_null &&
         (kind != previous.kind || count != previous.count)
 
     const inferred_names: string[] = match {
-        inferred.isNotNull => inferred.names,
+        inferred.is_not_null => inferred.names,
         _ => []
     }
 
     const inferred_values: u32[] = match {
-        inferred.isNotNull => inferred.values,
+        inferred.is_not_null => inferred.values,
         _ => []
     }
 
-    const capacity = inferred.isNull ? 0 : inferred.capacity
-    const published = inferred.isNull ? 0 : inferred.published
+    const capacity = inferred.is_null ? 0 : inferred.capacity
+    const published = inferred.is_null ? 0 : inferred.published
 
     return {
         kind,

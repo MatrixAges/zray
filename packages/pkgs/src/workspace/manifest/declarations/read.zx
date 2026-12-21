@@ -11,7 +11,7 @@ export default function (in: Input): Output {
 
     const rows = column.rows
 
-    if (rows.isNotNull) {
+    if (rows.is_not_null) {
         const item = rows[row][index]
 
         return column.requirement == true ? item.requirement : item.name
@@ -19,5 +19,5 @@ export default function (in: Input): Output {
 
     const native = column.native
 
-    return native.isNull ? "" : memory.readListText(native, row, index)
+    return native.is_null ? "" : memory.readListText(native, row, index)
 }

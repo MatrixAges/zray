@@ -25,7 +25,7 @@
         <Case value={Outcome.Request.WalkReceipt}>
             <Call fn="request/unwrap_walk_receipt" in={$in} />
 
-            <If on={$ctx.unwrap_walk_receipt.isNotNull}>
+            <If on={$ctx.unwrap_walk_receipt.is_not_null}>
                 <Call fn="resume_walk" in={$ctx.unwrap_walk_receipt} />
 
                 <Call module="walk" />
@@ -37,7 +37,7 @@
         <Case value={Outcome.Request.Walk}>
             <Call fn="request/unwrap_walk" in={$in} />
 
-            <If on={$ctx.unwrap_walk.isNotNull}>
+            <If on={$ctx.unwrap_walk.is_not_null}>
                 <Call
                     module="walk"
                     in={{
@@ -54,7 +54,7 @@
         <Case value={Outcome.Request.Start}>
             <Call fn="request/unwrap_start" in={$in} />
 
-            <If on={$ctx.unwrap_start.isNotNull}>
+            <If on={$ctx.unwrap_start.is_not_null}>
                 <Call fn="schedule_input" in={$ctx.unwrap_start} />
 
                 <Call module="../build" />

@@ -36,7 +36,7 @@ export default function arrayAdd(in: Input): Output {
     const mask = one << (val64 & 63)
     const old = bmp.words[w]
     const updated = bmp.words.with(w, old | mask)
-    const added: u32 = (old & mask).isZero ? 1 : 0
+    const added: u32 = (old & mask).is_zero ? 1 : 0
 
     return Container.Bitmap({ words: updated, card: bmp.card + added })
 }

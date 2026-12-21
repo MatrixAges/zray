@@ -18,7 +18,7 @@ export type Input = CompileSetInput
 export type Output = CompiledRegexSet
 
 export default function compileSet(in: Input): Output {
-    if (in.patterns.isEmpty) {
+    if (in.patterns.is_empty) {
         raise(err_empty_pattern_set)
 
         return {
@@ -55,7 +55,7 @@ export default function compileSet(in: Input): Output {
             } else {
                 const plen = hint.literal.bytes.length
 
-                if (plen.isZero || plen > 64) {
+                if (plen.is_zero || plen > 64) {
                     s.all_exact = false
                 } else {
                     s.pieces = s.pieces.push(hint.literal).value
@@ -69,7 +69,7 @@ export default function compileSet(in: Input): Output {
     if (parsed.all_exact && parsed.pieces.length <= 64) {
         const td = buildTeddy(parsed.pieces)
 
-        if (td.isNotNull) {
+        if (td.is_not_null) {
             return {
                 kind: EngineKind.Literal,
                 teddy: td,
@@ -85,7 +85,7 @@ export default function compileSet(in: Input): Output {
     if (!multi_nfa.has_anchors) {
         const l64 = compile64(multi_nfa)
 
-        if (l64.isNotNull) {
+        if (l64.is_not_null) {
             return {
                 kind: EngineKind.LimEx64,
                 teddy: null,
@@ -97,7 +97,7 @@ export default function compileSet(in: Input): Output {
 
         const l128 = compile128(multi_nfa)
 
-        if (l128.isNotNull) {
+        if (l128.is_not_null) {
             return {
                 kind: EngineKind.LimEx128,
                 teddy: null,

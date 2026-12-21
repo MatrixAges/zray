@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         target: Kind.NativeReference
     })
 
-    if (first.isNull) {
+    if (first.is_null) {
         return false
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         stack,
         found: false
     }, {
-        while: state => !state.found && state.stack.isNotEmpty,
+        while: state => !state.found && state.stack.is_not_empty,
         next: state => {
             const node = state.stack[state.stack.length - 1]
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
             }
 
             if (tag == Kind.NativeReference) {
-                if (in.table.first[node].isZero) {
+                if (in.table.first[node].is_zero) {
                     state.found = true
                 }
             } else if (single_ref) {

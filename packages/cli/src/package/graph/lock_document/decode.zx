@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         done: false,
         error_name
     }, {
-        while: state => !state.done && state.error_name.isNull,
+        while: state => !state.done && state.error_name.is_null,
         next: state => {
             const next = field({
                 source: cursor.source,
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                         state.offset = value.after
                         state.error_name = value.error_name
                         state.values.format_version = match {
-                            value.value.isNotNull => integers.narrow(value.value),
+                            value.value.is_not_null => integers.narrow(value.value),
                             _ => null
                         }
                     case 1:
@@ -113,13 +113,13 @@ export default function (in: Input): Output {
     }) < cursor.source.length
 
     const problem: string? = match {
-        parsed.error_name.isNotNull => parsed.error_name,
+        parsed.error_name.is_not_null => parsed.error_name,
         !complete => "MissingField",
         trailing => "SyntaxError",
         _ => null
     }
 
-    if (problem.isNotNull) {
+    if (problem.is_not_null) {
         return {
             after: parsed.offset,
             error_name: problem
@@ -129,8 +129,8 @@ export default function (in: Input): Output {
     return {
         after: parsed.offset,
         value: {
-            format_version: parsed.values.format_version.orZero,
-            packages: parsed.values.packages.orEmpty
+            format_version: parsed.values.format_version.or_zero,
+            packages: parsed.values.packages.or_empty
         }
     }
 }

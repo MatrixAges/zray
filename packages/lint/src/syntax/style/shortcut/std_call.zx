@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const nodes = in.body.expressions.nodes
     const node = nodes[in.row]
 
-    if (node.kind != ExprKind.Call || node.type_argument.isNotZero) {
+    if (node.kind != ExprKind.Call || node.type_argument.is_not_zero) {
         return null
     }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     if (bytes.equals(ns, "utils")) {
         const msg = utilsMessage(method, node.count, isSecondArgOne(in, node))
 
-        if (msg.isNull) {
+        if (msg.is_null) {
             return null
         }
 
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (msg.isNull) {
+    if (msg.is_null) {
         return null
     }
 
@@ -72,11 +72,11 @@ export default function (in: Input): Output {
 function utilsMessage(method: u8[], argc: u64, arg1_is_one: bool): string? {
     if (argc == 1) {
         if (bytes.equals(method, "isNil")) {
-            return "use .isNull instead of utils.isNil"
+            return "use .is_null instead of utils.isNil"
         }
 
         if (bytes.equals(method, "isNotNil")) {
-            return "use .isNotNull instead of utils.isNotNil"
+            return "use .is_not_null instead of utils.isNotNil"
         }
 
         if (bytes.equals(method, "head")) {
@@ -105,7 +105,7 @@ function utilsMessage(method: u8[], argc: u64, arg1_is_one: bool): string? {
 
 function floatsMessage(method: u8[]): string? {
     if (bytes.equals(method, "isFinite")) {
-        return "use .isFinite instead of floats.isFinite"
+        return "use .is_finite instead of floats.isFinite"
     }
 
     if (bytes.equals(method, "bits")) {
@@ -113,11 +113,11 @@ function floatsMessage(method: u8[]): string? {
     }
 
     if (bytes.equals(method, "widen")) {
-        return "use .toF64 instead of floats.widen"
+        return "use .to_f64 instead of floats.widen"
     }
 
     if (bytes.equals(method, "narrow")) {
-        return "use .toF32 instead of floats.narrow"
+        return "use .to_f32 instead of floats.narrow"
     }
 
     return null
@@ -153,11 +153,11 @@ function stringsMessage(method: u8[]): string? {
     }
 
     if (bytes.equals(method, "trimStart")) {
-        return "use .trimmedStart instead of strings.trimStart"
+        return "use .trimmed_start instead of strings.trimStart"
     }
 
     if (bytes.equals(method, "trimEnd")) {
-        return "use .trimmedEnd instead of strings.trimEnd"
+        return "use .trimmed_end instead of strings.trimEnd"
     }
 
     return null

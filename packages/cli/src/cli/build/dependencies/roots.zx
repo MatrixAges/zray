@@ -20,13 +20,13 @@ export default function (in: Input): Output {
     ])
 
     const global = match {
-        in.configured_global.isNotNull => resolve([
+        in.configured_global.is_not_null => resolve([
             in.cwd,
             in.configured_global
         ]),
         _ => resolve([
             in.cwd,
-            in.toolchain_root.orEmpty,
+            in.toolchain_root.or_empty,
             "backend"
         ])
     }

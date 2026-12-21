@@ -28,13 +28,15 @@ export default function (in: Input): Output {
                 _ => index.get(name)
             }
 
-            if (position.isNull && closed) {
+            if (position.is_null && closed) {
                 state.missing = true
             } else {
                 state.positions =
-                    state.positions.push(position.isNull ? state.length : position).value
+                    state.positions.push(
+                        position.is_null ? state.length : position
+                    ).value
 
-                if (position.isNull) {
+                if (position.is_null) {
                     state.length += 1
                 }
 

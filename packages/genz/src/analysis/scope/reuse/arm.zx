@@ -69,7 +69,7 @@ function unwrap(env: Environment, body: u32): u32 {
     const count = table.rhs[body]
     const result = table.extra[first]
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return result
     }
 
@@ -80,7 +80,7 @@ function unwrap(env: Environment, body: u32): u32 {
     const direct = table.kinds[result] == ExpressionKind.Reference &&
         table.lhs[result] == table.extra[first + 1]
 
-    if (!direct || table.extra[first + 3].isNotZero) {
+    if (!direct || table.extra[first + 3].is_not_zero) {
         return body
     }
 

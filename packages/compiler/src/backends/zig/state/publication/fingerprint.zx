@@ -84,7 +84,7 @@ export default function (in: Input): Output {
     }
 
     const with_refs = match {
-        in.key.ref_kinds.some(k => !k.isZero) =>
+        in.key.ref_kinds.some(k => !k.is_zero) =>
             appendRefsPart(with_roots, in.key),
         _ => with_roots
     }
@@ -104,7 +104,7 @@ function appendRefsPart(parts: u8[][], key: Key): u8[][] {
         while: cur => cur.pos < key.ref_kinds.length,
         next: cur => {
             const i = cur.pos
-            const sep = i.isPositive ? "," : ""
+            const sep = i.is_positive ? "," : ""
 
             const entry =
                 `${sep}${key.ref_kinds[i]}:${key.ref_sync[i]}:${key.ref_names[i]}:${key.dispose_modules[i]}:${key.ref_init_io[i]}:${key.ref_init_process[i]}`
@@ -125,7 +125,7 @@ function appendRootsPart(parts: u8[][], roots: u32[]): u8[][] {
     }, {
         while: cur => cur.pos < roots.length,
         next: cur => {
-            if (cur.pos.isPositive) {
+            if (cur.pos.is_positive) {
                 cur.out = cur.out.push(object_separator.bytes).value
             }
 

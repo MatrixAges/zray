@@ -14,10 +14,10 @@ export default function parseF32(in: Input): Output {
         return null
     }
 
-    if (d.mantissa.isZero) {
+    if (d.mantissa.is_zero) {
         const sign_bits: u32 = d.negative ? 2147483648 : 0
 
-        return sign_bits.toF32Bits
+        return sign_bits.to_f32_bits
     }
 
     if (!d.truncated) {
@@ -25,17 +25,17 @@ export default function parseF32(in: Input): Output {
         const in_fast_range = exact_sig && d.exponent >= -10 && d.exponent <= 10
 
         if (in_fast_range) {
-            const sig_f32 = d.mantissa.toF64.toF32
+            const sig_f32 = d.mantissa.to_f64.to_f32
 
             if (d.exponent >= 0) {
-                const idx: u64 = d.exponent.tryU16.orZero
-                const val = sig_f32 * decimalPower(idx).toF32
+                const idx: u64 = d.exponent.try_u16.or_zero
+                const val = sig_f32 * decimalPower(idx).to_f32
 
                 return d.negative ? -val : val
             }
 
-            const neg_idx: u64 = (-d.exponent).tryU16.orZero
-            const val = sig_f32 / decimalPower(neg_idx).toF32
+            const neg_idx: u64 = (-d.exponent).try_u16.or_zero
+            const val = sig_f32 / decimalPower(neg_idx).to_f32
 
             return d.negative ? -val : val
         }
@@ -43,11 +43,11 @@ export default function parseF32(in: Input): Output {
 
     const fallback = floats.parse32(in)
 
-    if (fallback.isNull) {
+    if (fallback.is_null) {
         return null
     }
 
-    if (!fallback.isFinite || fallback.isZero) {
+    if (!fallback.is_finite || fallback.is_zero) {
         return null
     }
 

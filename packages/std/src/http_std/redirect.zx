@@ -25,9 +25,9 @@ export type Input = {
 export type Output = SysResponse
 
 export default function executeWithRedirects(in: Input): Output {
-    const max_redirects: u32 = in.max_redirects.isNull ? 0 : in.max_redirects
+    const max_redirects: u32 = in.max_redirects.is_null ? 0 : in.max_redirects
 
-    if (max_redirects.isZero) {
+    if (max_redirects.is_zero) {
         return sysHttp.request({
             url: in.url,
             method: in.method,
@@ -51,7 +51,7 @@ export default function executeWithRedirects(in: Input): Output {
 
     const zero_u32: u32 = 0
     const zero_u64: u64 = 0
-    const has_budget = in.timeout_ms.isNotNull && in.timeout_ms.isPositive
+    const has_budget = in.timeout_ms.is_not_null && in.timeout_ms.is_positive
     const started_ns: u64 = has_budget ? sysIo.monotonicNs() : zero_u64
 
     return loop({
@@ -127,11 +127,11 @@ function computeHopTimeout(
     started_ns: u64,
     now_ns: u64
 ): u64? {
-    if (budget.isNull) {
+    if (budget.is_null) {
         return null
     }
 
-    if (budget.isZero) {
+    if (budget.is_zero) {
         return budget
     }
 

@@ -17,7 +17,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { prepare, output } = in
 
-    if (output.operands.isNotNull) {
+    if (output.operands.is_not_null) {
         const op = output.operands
 
         const cursor: LiteralCursor = {
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             operands: op
         }
 
-        if (op.prepared.isNotNull) {
+        if (op.prepared.is_not_null) {
             return {
                 work: {
                     work: {
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (op.operand.isNotNull) {
+        if (op.operand.is_not_null) {
             return {
                 work: {
                     work: {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (output.work.isNotNull) {
+    if (output.work.is_not_null) {
         return {
             work: {
                 work: {
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (output.root.isNotNull) {
+    if (output.root.is_not_null) {
         return {
             work: {
                 ready: {
@@ -85,6 +85,6 @@ export default function (in: Input): Output {
     }
 
     return {
-        publication: output.publication.isNotNull
+        publication: output.publication.is_not_null
     }
 }

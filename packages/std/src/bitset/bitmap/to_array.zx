@@ -7,7 +7,7 @@ export type Input = BitmapData
 export type Output = u16[]
 
 export default function toArray(in: Input): Output {
-    if (in.words.length < bitmap_words || in.card.isZero) {
+    if (in.words.length < bitmap_words || in.card.is_zero) {
         return []
     }
 
@@ -18,13 +18,13 @@ export default function toArray(in: Input): Output {
         next: s => {
             const word = in.words[s.wi]
 
-            if (word.isNotZero) {
-                const base: u16 = (s.wi << 6).tryU16.orZero
+            if (word.is_not_zero) {
+                const base: u16 = (s.wi << 6).try_u16.or_zero
 
                 s.out = loop({ word, out: s.out }, {
-                    while: w => w.word.isNotZero,
+                    while: w => w.word.is_not_zero,
                     next: w => {
-                        const bit: u16 = w.word.trailingZeros
+                        const bit: u16 = w.word.trailing_zeros
 
                         w.out = w.out.appendAssumeCapacity(base | bit)
                         w.word = w.word & (w.word - 1)

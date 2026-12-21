@@ -24,7 +24,7 @@ export default function (in: Input): Output {
             if (lookup({
                 ...cache,
                 key: state.id
-            }).isNotNull) {
+            }).is_not_null) {
                 state.searching = false
             } else {
                 const row: u64 = state.id
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 if (kind == ExpressionKind.List) {
                     const count: u64 = table.rhs[row]
 
-                    state.fresh = count.isNotZero && !staticList({
+                    state.fresh = count.is_not_zero && !staticList({
                         types,
                         kinds: table.kinds,
                         type_id: table.types[row],
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                     ])
 
                     const member = match {
-                        source.previous.isNotNull => source.previous,
+                        source.previous.is_not_null => source.previous,
                         _ => projected([
                             in,
                             kind,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                         ])
                     }
 
-                    if (member.isNull) {
+                    if (member.is_null) {
                         state.fresh = source.allocated
                         state.searching = false
                     } else {

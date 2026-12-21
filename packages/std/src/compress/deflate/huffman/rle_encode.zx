@@ -33,12 +33,12 @@ export default function rleEncodeCodeLens(in: Input): Output {
         next: s => {
             const val = in.combined[s.i]
 
-            if (val.isZero) {
+            if (val.is_zero) {
                 const run = loop({ r: 1 }, {
                     while: w => {
                         const in_bounds = s.i + w.r < in.total_len
 
-                        return in_bounds && w.r < 138 && in.combined[s.i + w.r].isZero
+                        return in_bounds && w.r < 138 && in.combined[s.i + w.r].is_zero
                     },
                     next: w => {
                         w.r += 1
@@ -47,14 +47,14 @@ export default function rleEncodeCodeLens(in: Input): Output {
                 })
 
                 if (run >= 11) {
-                    const extra = (run - 11).tryU16.orZero
+                    const extra = (run - 11).try_u16.or_zero
 
                     s.rle_items[s.count] = 18 | (extra << 8)
                     s.count += 1
                     s.precode_freqs[18] += 1
                     s.extra_bits += 7
                 } else if (run >= 3) {
-                    const extra = (run - 3).tryU16.orZero
+                    const extra = (run - 3).try_u16.or_zero
 
                     s.rle_items[s.count] = 17 | (extra << 8)
                     s.count += 1
@@ -109,7 +109,7 @@ export default function rleEncodeCodeLens(in: Input): Output {
                     while: w => w.rem >= 3,
                     next: w => {
                         const take = w.rem > 6 ? 6 : w.rem
-                        const extra = (take - 3).tryU16.orZero
+                        const extra = (take - 3).try_u16.or_zero
 
                         w.rle_items[w.count] = 16 | (extra << 8)
                         w.count += 1
@@ -127,7 +127,7 @@ export default function rleEncodeCodeLens(in: Input): Output {
                     rle_items: rep16.rle_items,
                     precode_freqs: rep16.precode_freqs
                 }, {
-                    while: w => w.rem.isNotZero,
+                    while: w => w.rem.is_not_zero,
                     next: w => {
                         w.rle_items[w.count] = val16
                         w.count += 1

@@ -62,7 +62,7 @@ export default function (in: Input): Output {
     const arm_node = in.source.tree.nodes[arm.condition]
 
     if (arm_node.kind == ExprKind.Range) {
-        if (subject.isNull) {
+        if (subject.is_null) {
             return {
                 ...in,
                 state.diagnostic: {
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     }
 
     const expected: u32 = match {
-        subject.isNull => 1,
+        subject.is_null => 1,
         _ => in.state.local.expressions.types[subject]
     }
 

@@ -7,7 +7,7 @@ import type { Work as Input, Work as Output } from "./model"
 export default function (in: Input): Output {
     const plan = in.source.plan
 
-    if (plan.isNull) {
+    if (plan.is_null) {
         return {
             ...in,
             context.valid: false
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         ...in,
         context: result.state,
         root: result.id,
-        uses_allocator: in.source.scratch.isNull,
+        uses_allocator: in.source.scratch.is_null,
         ...plan.pick("legacy", "legacy_deref", "result")
     }
 }

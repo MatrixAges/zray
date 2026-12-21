@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const has_operand = output.name.isNotEmpty
+    const has_operand = output.name.is_not_empty
 
     const operand_name: u8[]? = match {
         has_operand => retainText([
@@ -31,12 +31,12 @@ export default function (in: Input): Output {
     const generated = output.context.expressions
 
     const references = match {
-        function_name.isNotNull => generated.identifier.with(0, function_name),
+        function_name.is_not_null => generated.identifier.with(0, function_name),
         _ => generated.identifier
     }
 
     const identifiers = match {
-        operand_name.isNotNull => references.with(output.name_index, operand_name),
+        operand_name.is_not_null => references.with(output.name_index, operand_name),
         _ => references
     }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     ])
 
     const statements = match {
-        operand_name.isNotNull && output.body.constant_name.isNotEmpty => ({
+        operand_name.is_not_null && output.body.constant_name.is_not_empty => ({
             ...output.body,
             constant_name: [operand_name]
         }),

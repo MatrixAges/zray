@@ -15,7 +15,7 @@
                 in={{
                     tx: $ctx.open_node.tx_value,
                     action: $ctx.open_node.action_value,
-                    has_payload: $ctx.open_node.payload.isNotNull,
+                    has_payload: $ctx.open_node.payload.is_not_null,
                     names: $in.names,
                     paths: $in.paths,
                     types: $in.types,
@@ -24,7 +24,7 @@
             />
 
             <If
-                on={$ctx.dispatch.payload.isNotNull &&
+                on={$ctx.dispatch.payload.is_not_null &&
                     $ctx.open_node.payload_is_string}
             >
                 <Call
@@ -65,14 +65,14 @@
                 fn="emit"
                 in={{
                     event: $ctx.open_node.event_value,
-                    has_value: $ctx.open_node.value.isNotNull,
+                    has_value: $ctx.open_node.value.is_not_null,
                     void_id: $in.void_id,
                     listeners: $in.listeners
                 }}
             />
 
             <If
-                on={$ctx.emit.issue.isNull &&
+                on={$ctx.emit.issue.is_null &&
                     $ctx.open_node.value_is_string}
             >
                 <Call
@@ -116,7 +116,7 @@
                     contexts: $in.contexts,
                     roots: $in.roots,
                     context: $ctx.open_node.context_value,
-                    has_value: $ctx.open_node.value.isNotNull,
+                    has_value: $ctx.open_node.value.is_not_null,
                     state: $ctx.open_node.state_value,
                     capability: $ctx.open_node.capability_value,
                     with_offset: $ctx.open_node.with_loc_offset,

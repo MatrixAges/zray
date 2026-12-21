@@ -16,7 +16,7 @@ export type Output = string[]?
 export default function (in: Input): Output {
     const { registry, dependencies } = in
 
-    if (dependencies.isEmpty) {
+    if (dependencies.is_empty) {
         return dependencies
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             const value = dependencies[current.index]
             const separator =
                 bytes.indexOfScalar(value.bytes, 0, ascii_equals)
-            const first: u64 = separator.isNull ? 0 : separator + 1
+            const first: u64 = separator.is_null ? 0 : separator + 1
             const size = value.length
             const target = borrowText({
                 source: value,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 value: target
             })
 
-            if (resolved.isNull) {
+            if (resolved.is_null) {
                 current.valid = false
             } else {
                 const alias = borrowText({

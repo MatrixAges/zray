@@ -146,7 +146,7 @@ function extractCanadaFloats(raw: u8[]): {
                 const tok = raw.slice(start, end)
                 const parsed = floatCodec.parseF64(tok)
 
-                if (parsed.isNull) {
+                if (parsed.is_null) {
                     s.bad = true
                 } else {
                     s.tokens = s.tokens.push(tok).value
@@ -201,22 +201,7 @@ function makeKeywords(count: u64): { buf: u8[], lens: u8[], total_bytes: u64 } {
     ]
 
     const sample_lens: u8[] = [
-        5,
-        2,
-        6,
-        6,
-        6,
-        2,
-        4,
-        8,
-        8,
-        6,
-        7,
-        6,
-        6,
-        6,
-        5,
-        8
+        5, 2, 6, 6, 6, 2, 4, 8, 8, 6, 7, 6, 6, 6, 5, 8
     ]
 
     const sample_words = samples.map(item => packWord8(item.bytes)).value

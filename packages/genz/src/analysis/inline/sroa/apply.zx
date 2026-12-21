@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         next: state => {
             const sym = state.field_symbols[state.slots[state.pos]]
 
-            if (sym.isNotNull) {
+            if (sym.is_not_null) {
                 const id = state.matches[state.pos]
                 state.expressions = {
                     ...state.expressions,
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
         result: integers.narrow(in.returned),
         pos: arg_count
     }, {
-        while: current => current.pos.isNotZero,
+        while: current => current.pos.is_not_zero,
         next: current => {
             current.pos -= 1
 

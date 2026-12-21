@@ -3,11 +3,11 @@
 
     <Args in={Application.TransferCursor} out={Application.Dispatch} />
 
-    <Loop on={$in.running && $in.pending.isNull}>
+    <Loop on={$in.running && $in.pending.is_null}>
         <Call module="transfer_row" in={$in} />
     </Loop>
 
-    <If on={$ctx.transfer_row.pending.isNotNull}>
+    <If on={$ctx.transfer_row.pending.is_not_null}>
         <Call fn="transfer_dispatch" in={$ctx.transfer_row} />
 
         <Return value={$ctx.transfer_dispatch} />

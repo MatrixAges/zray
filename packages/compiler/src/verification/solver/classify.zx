@@ -19,8 +19,8 @@ export default function (in: Input): Output {
 
     const failed = (
         - !exited
-        - or result.code.isNotZero
-        - or result.stderr.isNotEmpty
+        - or result.code.is_not_zero
+        - or result.stderr.is_not_empty
     )
 
     if (failed) {
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     const status = statusText(result.stdout)
 
     const verdict = match {
-        status.isEmpty => Verdict.InvalidResponse,
+        status.is_empty => Verdict.InvalidResponse,
         preconditions && status == sat => Verdict.Continue,
         preconditions => Verdict.Infeasible,
         status == unsat => Verdict.Proved,

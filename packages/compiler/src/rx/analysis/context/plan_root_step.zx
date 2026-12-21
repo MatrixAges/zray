@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     const st = in.state
     const memo_hit = lookupMemo(st, fn_id, in.sig)
 
-    if (memo_hit.isNotNull) {
+    if (memo_hit.is_not_null) {
         return {
             ...st,
             map_old: st.map_old.push(fn_id).value,
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
             if (!res.ok) {
                 c.ok = false
                 c.error_message = res.error_message
-            } else if (res.new_path.isNotNull) {
+            } else if (res.new_path.is_not_null) {
                 c.needed_inits = addNeededInit({
                     items: c.needed_inits,
                     base_identity: res.base_identity,
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
             } else {
                 const mapped = lookupMap(st.map_old, st.map_new, child)
 
-                if (mapped.isNotNull && !c.remap_old.some(item => item == child)) {
+                if (mapped.is_not_null && !c.remap_old.some(item => item == child)) {
                     c.remap_old = c.remap_old.push(child).value
                     c.remap_new = c.remap_new.push(mapped).value
                 }
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (store_scan.store_old.isEmpty && remaps.remap_old.isEmpty) {
+    if (store_scan.store_old.is_empty && remaps.remap_old.is_empty) {
         return {
             ...st,
             needed_inits: store_scan.needed_inits
@@ -187,7 +187,7 @@ function lookupMap(keys: u32[], vals: u32[], needle: u32): u32? {
         pos: 0,
         found: none_u
     }, {
-        while: c => c.pos < keys.length && c.found.isNull,
+        while: c => c.pos < keys.length && c.found.is_null,
         next: c => {
             if (keys[c.pos] == needle) {
                 c.found = vals[c.pos]
@@ -206,7 +206,7 @@ function lookupMemo(st: MapState, fn_id: u32, sig: string): u32? {
         pos: 0,
         found: none_u
     }, {
-        while: c => c.pos < st.memo_fn.length && c.found.isNull,
+        while: c => c.pos < st.memo_fn.length && c.found.is_null,
         next: c => {
             if (st.memo_fn[c.pos] == fn_id && st.memo_sig[c.pos] == sig) {
                 c.found = st.memo_res[c.pos]

@@ -150,7 +150,7 @@ export default function (in: Input): Output {
             if (in.control.token.word == Keyword.UpperOutput) {
                 const output = in.control.output_seq_type
 
-                if (output.isNotNull) {
+                if (output.is_not_null) {
                     const count = cursorArgs({
                         source: in.expression.prepared.source,
                         tree: in.expression.types.tree,
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
                     return consume({
                         state: {
                             ...in,
-                            control.generator: count.isZero,
+                            control.generator: count.is_zero,
                             control.generator_return_type: in.control.output_seq_type
                         },
                         phase: HeaderPhase.Contract

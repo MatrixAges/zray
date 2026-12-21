@@ -42,12 +42,12 @@ export default function (in: Input): Output {
     }
 
     const expr_id: u32? = match {
-        call.operation.isNull && call.local.isNull => in.target_id ?? eval.id,
+        call.operation.is_null && call.local.is_null => in.target_id ?? eval.id,
         _ => null
     }
 
     const bounds = eval.projection.proven_bounds
-    const proven_bound = expr_id.isNotNull && expr_id < bounds.length && bounds[expr_id]
+    const proven_bound = expr_id.is_not_null && expr_id < bounds.length && bounds[expr_id]
 
     const pointer: bool? = match {
         in.use_override => in.override_pointer,
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     }
 
     const resume: CallResume? = match {
-        in.plan.isNotNull && in.receipt.isNotNull => {
+        in.plan.is_not_null && in.receipt.is_not_null => {
             plan: in.plan,
             receipt: in.receipt
         },
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
         caller_borrowed_symbols: eval.references.borrowed_symbols,
         borrowed: call.borrowed,
         pointer,
-        scratch: (call.operation.isNull && call.local.isNull) ? eval.scratch : null,
+        scratch: (call.operation.is_null && call.local.is_null) ? eval.scratch : null,
         resume,
         materialize: null
     }

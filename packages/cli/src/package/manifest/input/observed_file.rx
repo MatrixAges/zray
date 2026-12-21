@@ -4,7 +4,7 @@
 
     <Args in={Input.Observed} out={File.Output} />
 
-    <If on={$in.registration.isNotNull}>
+    <If on={$in.registration.is_not_null}>
         <Call
             module="@/observation/add"
             in={{
@@ -23,7 +23,7 @@
 
     <Call fn="ops.readPackageFile" />
 
-    <If on={$in.registration.isNotNull && $ctx.readPackageFile.bytes.isNotNull}>
+    <If on={$in.registration.is_not_null && $ctx.readPackageFile.bytes.is_not_null}>
         <Call
             module="@/observation/register_file"
             in={{

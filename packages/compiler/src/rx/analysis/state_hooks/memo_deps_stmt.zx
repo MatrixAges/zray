@@ -17,7 +17,7 @@ export type Input = {
 export type Output = WorkItem[]
 
 export default function (in: Input): Output {
-    if (in.blk_idx.isNotNull) {
+    if (in.blk_idx.is_not_null) {
         return pushBlk({
             work: in.work,
             program: in.program,
@@ -27,13 +27,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const s = in.program.blocks.statements[in.stmt_idx.orZero]
+    const s = in.program.blocks.statements[in.stmt_idx.or_zero]
     const k = s.kind
 
     if (k == StatementKind.Constant || k == StatementKind.Destructure) {
         const w1 = copy(in.work).push({
             kind: WorkKind.PushStmtShadows,
-            index: in.stmt_idx.orZero,
+            index: in.stmt_idx.or_zero,
             is_default_top: false,
             in_lambda: in.in_branch,
             mark: 0
@@ -67,14 +67,14 @@ export default function (in: Input): Output {
 
     if (is_ret) {
         return match {
-            s.first.isNotZero => pushExpr(in.work, s.first - 1, in.in_branch),
+            s.first.is_not_zero => pushExpr(in.work, s.first - 1, in.in_branch),
             _ => in.work
         }
     }
 
     if (k == StatementKind.Branch) {
         const w1 = match {
-            s.third.isNotZero => pushBlk({
+            s.third.is_not_zero => pushBlk({
                 work: in.work,
                 program: in.program,
                 blk_idx: s.third - 1,
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
             rem: s.count,
             items: copy(in.work)
         }, {
-            while: c => c.rem.isPositive,
+            while: c => c.rem.is_positive,
             next: c => {
                 const pos = c.rem - 1
                 const ci: u64 = in.program.blocks.extra_data[s.head + pos]
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
                     in_branch: true
                 })
 
-                if (sc.value.isNotZero) {
+                if (sc.value.is_not_zero) {
                     c.items = pushExpr(c.items, sc.value - 1, true)
                 }
 
@@ -160,7 +160,7 @@ function pushBlk(req: {
         rem: blk.count,
         items: w1
     }, {
-        while: c => c.rem.isPositive,
+        while: c => c.rem.is_positive,
         next: c => {
             const pos = c.rem - 1
             const si: u64 = req.program.blocks.extra_data[blk.head + pos]

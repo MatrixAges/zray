@@ -12,7 +12,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.fallback.isNotNull) {
+    if (in.fallback.is_not_null) {
         return true
     }
 
@@ -31,8 +31,8 @@ export default function (in: Input): Output {
             const op = port.intrinsic
 
             state.found =
-                port.id.isNotNull ||
-                (op.isNotNull && op < utility_intrinsic_count)
+                port.id.is_not_null ||
+                (op.is_not_null && op < utility_intrinsic_count)
             state.row += 1
         },
         return: state => state.found

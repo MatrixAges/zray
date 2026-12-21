@@ -14,10 +14,10 @@ export type Input = {
 export type Output = Edit[]
 
 export default function (in: Input): Output {
-    const crlf = bytes.indexOfText(in.source, 0, "\r\n").isNotNull
+    const crlf = bytes.indexOfText(in.source, 0, "\r\n").is_not_null
     const count = in.imports.length
 
-    const initially_pinned = match count.isNotZero {
+    const initially_pinned = match count.is_not_zero {
         true => in.comments.some(comment => comment.end <= in.imports[0].start),
         _ => false
     }
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
                     crlf
                 })
 
-                if (edit.isNotNull) {
+                if (edit.is_not_null) {
                     state.edits = state.edits.push(edit).value
                 }
 

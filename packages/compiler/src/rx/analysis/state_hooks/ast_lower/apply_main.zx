@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         tail_func: "__zx_apply_fn"
     })
 
-    const orig_blk = orig_program.blocks.blocks[orig_program.body.orZero]
+    const orig_blk = orig_program.blocks.blocks[orig_program.body.or_zero]
     const no_id: u64? = null
 
     const walk = loop({
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
     })
 
     const probe = match {
-        plan.captures.isNotEmpty && walk.keep_id.isNotNull => buildProbeBlk({
+        plan.captures.is_not_empty && walk.keep_id.is_not_null => buildProbeBlk({
             buf: main_blk.buf,
             stmts: walk.stmts,
             keep_id: walk.keep_id,
@@ -243,7 +243,7 @@ function stepMainTxn(
     })
 
     const s1 = match {
-        tx.txn_id.isNotNull => copy(stmts).push(tx.txn_id).value,
+        tx.txn_id.is_not_null => copy(stmts).push(tx.txn_id).value,
         _ => copy(stmts)
     }
 

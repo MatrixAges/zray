@@ -9,7 +9,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const raw = in.bytes
 
-    if (raw.isEmpty) {
+    if (raw.is_empty) {
         return ".".bytes
     }
 
@@ -17,8 +17,8 @@ export default function (in: Input): Output {
     const prefix = root(in)
     const parts = collectSegments(raw, prefix, windows)
     const sep: u8 = windows ? 92 : '/'
-    const is_unc = prefix.server.isNotEmpty
-    const needs_dot = parts.isEmpty && !prefix.absolute
+    const is_unc = prefix.server.is_not_empty
+    const needs_dot = parts.is_empty && !prefix.absolute
 
     const prefix_len = match {
         is_unc => 2 + prefix.server.length + 1 + prefix.share.length + 1,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         next: s => {
             const span = parts[s.index]
 
-            if (s.index.isPositive) {
+            if (s.index.is_positive) {
                 s.total += 1
             }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const input_ends_sep = isSeparator(raw[raw.length - 1], windows)
 
     const last_written_sep = match {
-        parts.isNotEmpty => false,
+        parts.is_not_empty => false,
         needs_dot => false,
         is_unc => true,
         _ => prefix.absolute
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         next: s => {
             const span = parts[s.index]
 
-            if (s.index.isPositive) {
+            if (s.index.is_positive) {
                 s.out = s.out.appendAssumeCapacity(sep)
             }
 
@@ -93,11 +93,11 @@ function collectSegments(raw: u8[], prefix: RootInfo, windows: bool): Span[] {
 
                 s.begin = s.index + 1
 
-                if (seg_len.isPositive && !isDot(raw, seg_start, seg_end)) {
+                if (seg_len.is_positive && !isDot(raw, seg_start, seg_end)) {
                     if (isDotDot(raw, seg_start, seg_end)) {
                         const count = s.parts.length
                         const can_pop =
-                            count.isPositive && !spanIsDotDot(raw, s.parts[count - 1])
+                            count.is_positive && !spanIsDotDot(raw, s.parts[count - 1])
 
                         if (can_pop) {
                             s.parts = s.parts.slice(0, count - 1)
@@ -129,7 +129,7 @@ function collectSegments(raw: u8[], prefix: RootInfo, windows: bool): Span[] {
 function writePrefix(buf: u8[], source: { raw: u8[], prefix: RootInfo }, sep: u8): u8[] {
     const prefix = source.prefix
 
-    if (prefix.server.isNotEmpty) {
+    if (prefix.server.is_not_empty) {
         const b1 = buf.appendAssumeCapacity(92)
         const b2 = b1.appendAssumeCapacity(92)
         const b3 = b2.appendSliceAssumeCapacity(prefix.server)

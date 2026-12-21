@@ -16,15 +16,15 @@ export default function (in: Input): Output {
     const { dense, sparse, first, prefix, count } = in
 
     const kind = match {
-        dense.isNotNull => Kind.Dense,
-        sparse.isNotNull => Kind.Sparse,
+        dense.is_not_null => Kind.Dense,
+        sparse.is_not_null => Kind.Sparse,
         _ => Kind.Range
     }
 
     return {
         kind,
-        dense: dense.orEmpty,
-        sparse: sparse.orEmpty,
+        dense: dense.or_empty,
+        sparse: sparse.or_empty,
         planned: [],
         first,
         prefix,

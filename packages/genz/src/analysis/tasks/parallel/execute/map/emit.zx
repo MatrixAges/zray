@@ -55,7 +55,7 @@ export default function (in: Input): Output {
             origin,
             state_active: eval.store.active,
             types: eval.types,
-            map_type_expr: in.map_type_expr.orZero,
+            map_type_expr: in.map_type_expr.or_zero,
             entries
         })
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
                 },
                 effects: effects([
                     out.serial,
-                    count.isPositive
+                    count.is_positive
                 ])
             }
         ])
@@ -111,9 +111,9 @@ export default function (in: Input): Output {
         store_backed: eval.update.store_backed,
         slot_first: eval.update.first,
         transfers: eval.update.transfers,
-        key_expr: count.isPositive ? lowered[1] : null,
+        key_expr: count.is_positive ? lowered[1] : null,
         key_type: match {
-            count.isPositive =>
+            count.is_positive =>
                 eval.expressions
                 .types[eval.expressions.extra[first + 2]],
             _ => null

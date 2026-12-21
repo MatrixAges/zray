@@ -18,7 +18,7 @@
                 in={$ctx.project_validation.request}
             />
 
-            <If on={$ctx.run.diagnostic.isNotNull}>
+            <If on={$ctx.run.diagnostic.is_not_null}>
                 <Call
                     fn="normalize_diagnostic"
                     in={[
@@ -39,7 +39,7 @@
                 <Return value={$ctx.rej_out} />
 
                 <Else>
-                    <If on={$ctx.run.reject.isNotNull}>
+                    <If on={$ctx.run.reject.is_not_null}>
                         <Call
                             fn="reject_node"
                             in={{

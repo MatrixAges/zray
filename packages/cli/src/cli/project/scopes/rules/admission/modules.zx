@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             const module = in[state.row]
             const { path, header, name } = module
 
-            state.status = match (path.isNull) == (header.isNull) {
+            state.status = match (path.is_null) == (header.is_null) {
                 true => Status.InvalidNativeModule,
                 _ => moduleName(name)
             }
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
                 state.index = claimed.index
 
-                if (claimed.previous.isNotNull) {
+                if (claimed.previous.is_not_null) {
                     state.status = Status.DuplicateNativeModule
                 }
             }

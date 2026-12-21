@@ -11,7 +11,7 @@ export type Input = Dataset
 export type Output = Timing[]
 
 export default function (in: Input): Output {
-    if (in.gsoc.isEmpty) {
+    if (in.gsoc.is_empty) {
         return []
     }
 
@@ -23,24 +23,7 @@ export default function (in: Input): Output {
     const bset = scan.byteSet("{}[]:,".bytes)
 
     const miss_needle: u8[] = [
-        1,
-        2,
-        122,
-        120,
-        99,
-        95,
-        110,
-        101,
-        118,
-        101,
-        114,
-        95,
-        101,
-        120,
-        105,
-        115,
-        116,
-        115
+        1, 2, 122, 120, 99, 95, 110, 101, 118, 101, 114, 95, 101, 120, 105, 115, 116, 115
     ]
 
     const tw_needle = "\"is_translator\"".bytes

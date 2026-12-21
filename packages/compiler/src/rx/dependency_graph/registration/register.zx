@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         buckets: copy(buckets),
         issue
     }, {
-        while: state => state.keys.length < count && state.issue.isNull,
+        while: state => state.keys.length < count && state.issue.is_null,
         next: state => {
             const row = state.keys.length
             const path =
@@ -30,10 +30,10 @@ export default function (in: Input): Output {
                     source,
                     row,
                     false
-                ).orEmpty.bytes
+                ).or_empty.bytes
             const key = normalize(path)
 
-            if (key.isNull) {
+            if (key.is_null) {
                 state.issue = invalid_path
             } else {
                 const slot = probe({
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                     key
                 })
 
-                if (state.buckets[slot].isNotZero) {
+                if (state.buckets[slot].is_not_zero) {
                     state.issue = duplicate_path
                 } else {
                     state.keys = state.keys.push(key).value

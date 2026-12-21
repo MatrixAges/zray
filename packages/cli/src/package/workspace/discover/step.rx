@@ -16,14 +16,14 @@
         }}
     />
 
-    <If on={$ctx.candidate.data.isNotNull}>
+    <If on={$ctx.candidate.data.is_not_null}>
         <Call fn="current" in={$state.search} />
 
         <Call
             fn="decision"
             in={{
-                has_nearest: $ctx.current.isNotNull,
-                has_workspace: $ctx.candidate.data.manifest.workspace.isNotNull
+                has_nearest: $ctx.current.is_not_null,
+                has_workspace: $ctx.candidate.data.manifest.workspace.is_not_null
             }}
         />
 
@@ -45,7 +45,7 @@
             />
         </If>
 
-        <If on={$ctx.decision == Choice.Decision.Inspect && $ctx.current.isNotNull}>
+        <If on={$ctx.decision == Choice.Decision.Inspect && $ctx.current.is_not_null}>
             <Call
                 module="ancestor"
                 in={{

@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         stack: init_stack,
         results: empty_u32
     }, {
-        while: s => s.stack.isNotEmpty,
+        while: s => s.stack.is_not_empty,
         next: s => {
             const top = s.stack.length - 1
             const f = s.stack[top]
@@ -74,9 +74,9 @@ export default function (in: Input): Output {
                 const yn = s.pool.nodes[f.yes]
                 const nn = s.pool.nodes[f.no]
 
-                if (yn.scalar.isNotNull) {
+                if (yn.scalar.is_not_null) {
                     s.stack = s.stack.pop().value
-                    const ns = nn.scalar.orEmpty
+                    const ns = nn.scalar.or_empty
 
                     if (yn.scalar == ns) {
                         s.results = s.results.push(f.yes).value
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                         s.pool = res.pool
                         s.results = s.results.push(res.id).value
                     }
-                } else if (yn.count.isZero) {
+                } else if (yn.count.is_zero) {
                     s.stack = s.stack.pop().value
                     s.results = s.results.push(f.yes).value
                 } else {

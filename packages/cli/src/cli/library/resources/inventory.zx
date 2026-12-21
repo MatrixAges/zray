@@ -14,11 +14,11 @@ export default function (in: Input): Output {
     const { native, includes, bundle, modules, dependencies, bundled_files } = in
     const { name, header } = native
 
-    if (bundle.isNull) {
+    if (bundle.is_null) {
         const dependency: Dependency = {
             name,
             header,
-            c_imports: header.isNotNull,
+            c_imports: header.is_not_null,
             dynamic_resources: false,
             include_relocations: []
         }
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const files = match {
-        header.isNotNull => bundle.files.map(file => file.path).value,
+        header.is_not_null => bundle.files.map(file => file.path).value,
         _ => native.bundle_files
     }
 

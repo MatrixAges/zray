@@ -88,7 +88,7 @@ export default function (in: Input): Output {
     const has_flags = loop({ ctx: sa_init.state, arr: empty_flags, i: 0 }, {
         while: c => c.i < state.source.objects.count,
         next: c => {
-            const is_val = !(c.i < ref_kinds.length && !ref_kinds[c.i].isZero)
+            const is_val = !(c.i < ref_kinds.length && !ref_kinds[c.i].is_zero)
             const b = boolean({ state: c.ctx, value: is_val })
             c.ctx = b.state
             c.arr = c.arr.push(b.id).value

@@ -19,7 +19,7 @@ export default function toByteSet(in: Input): Output {
             const word = s.pos < 64 ? in.w0 : in.w1
             const one: u64 = 1
 
-            if ((word & (one << (s.pos & 63))).isNotZero) {
+            if ((word & (one << (s.pos & 63))).is_not_zero) {
                 const row = s.pos >> 3
                 const bit = one_u8 << integers.narrow(s.pos & 7)
 
@@ -36,7 +36,7 @@ export default function toByteSet(in: Input): Output {
             const word = s.pos < 192 ? in.w2 : in.w3
             const one: u64 = 1
 
-            if ((word & (one << (s.pos & 63))).isNotZero) {
+            if ((word & (one << (s.pos & 63))).is_not_zero) {
                 const row = s.pos >> 3
                 const bit = one_u8 << integers.narrow(s.pos & 7)
 

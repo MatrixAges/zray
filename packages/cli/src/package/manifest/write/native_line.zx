@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     const base: string[] = [name_field]
 
     const with_path = match {
-        path.isNull => base,
+        path.is_null => base,
         _ => base.push(textField({
             key: path_key,
             value: path
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     }
 
     const with_header = match {
-        header.isNull => with_path,
+        header.is_null => with_path,
         _ => with_path.push(textField({
             key: header_key,
             value: header
@@ -56,14 +56,14 @@ export default function (in: Input): Output {
     })).value
 
     const with_includes = match {
-        includes.isNull => with_lists,
+        includes.is_null => with_lists,
         _ => with_lists.push(stringsField({
             key: include_paths_key,
             values: includes
         })).value
     }
 
-    const fields = alias.isNull ? with_includes : with_includes.push(alias).value
+    const fields = alias.is_null ? with_includes : with_includes.push(alias).value
 
     return `${list_item}${object(fields)}${line_end}`
 }

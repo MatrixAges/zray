@@ -28,7 +28,7 @@ export default function thompsonScanSet(in: Input): Output {
     const n = in.nfa.op_kind.length
 
     const next_prev: u8? = match {
-        in.chunk.isNotEmpty => in.chunk[in.chunk.length - 1],
+        in.chunk.is_not_empty => in.chunk[in.chunk.length - 1],
         _ => in.state.prev_byte
     }
 
@@ -36,7 +36,7 @@ export default function thompsonScanSet(in: Input): Output {
     const empty_deferred: u32[] = []
     const empty_matches: SetMatch[] = []
 
-    if (n.isZero) {
+    if (n.is_zero) {
         return {
             state: {
                 mask64: in.state.mask64,
@@ -54,7 +54,7 @@ export default function thompsonScanSet(in: Input): Output {
 
     const zero32: u32 = 0
     const one32: u32 = 1
-    const pat_count_u32: u32 = in.nfa.pattern_count.isPositive ? in.nfa.pattern_count : 1
+    const pat_count_u32: u32 = in.nfa.pattern_count.is_positive ? in.nfa.pattern_count : 1
     const pat_count: u64 = pat_count_u32
     const init_curr = copyU32(in.state.curr_states)
 
@@ -79,12 +79,12 @@ export default function thompsonScanSet(in: Input): Output {
 
             const global_pos = in.state.offset + w.pos
             const prev_b: u8? = match {
-                w.pos.isPositive => in.chunk[w.pos - 1],
+                w.pos.is_positive => in.chunk[w.pos - 1],
                 _ => in.state.prev_byte
             }
             const next_b: u8? = w.pos < in.chunk.length ? in.chunk[w.pos] : null
             const at_eof = w.pos == in.chunk.length && in.is_final
-            const can_look = next_b.isNotNull || at_eof
+            const can_look = next_b.is_not_null || at_eof
             const seed_dfs =
                 initDfs(w.curr, in.nfa.start, w.pos < in.chunk.length || at_eof)
 
@@ -168,7 +168,7 @@ function stepChunkPos(req: {
         emitted_pat: req.emitted_pat,
         matches: req.matches
     }, {
-        while: w => w.dfs.isNotEmpty,
+        while: w => w.dfs.is_not_empty,
         next: w => {
             const s = w.dfs[w.dfs.length - 1]
 
@@ -193,7 +193,7 @@ function stepChunkPos(req: {
                     } else {
                         const ok = evalAnchor({
                             kind: ak,
-                            at_start: req.global_pos.isZero,
+                            at_start: req.global_pos.is_zero,
                             at_eof: req.at_eof,
                             prev_b: req.prev_b,
                             next_b: req.next_b

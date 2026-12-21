@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
     const first: u64 = in.first
 
-    const named_object = kind == Kind.Object && in.label.isNotEmpty
+    const named_object = kind == Kind.Object && in.label.is_not_empty
     const root_hash = named_object ? bytes.hashSeeded(seed, in.label.bytes) : seed
 
     const result = match {
@@ -116,5 +116,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return result.isZero ? 1 : result
+    return result.is_zero ? 1 : result
 }

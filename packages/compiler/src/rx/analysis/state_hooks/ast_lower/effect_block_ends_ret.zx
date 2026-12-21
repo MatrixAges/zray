@@ -12,7 +12,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { blocks, stmts } = in
 
-    if (stmts.isEmpty) {
+    if (stmts.is_empty) {
         return false
     }
 
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (last.kind != StatementKind.Branch || last.third.isZero) {
+    if (last.kind != StatementKind.Branch || last.third.is_zero) {
         return false
     }
 
@@ -32,22 +32,22 @@ export default function (in: Input): Output {
         work: init_work,
         all_ret: true
     }, {
-        while: st => st.work.isNotEmpty && st.all_ret,
+        while: st => st.work.is_not_empty && st.all_ret,
         next: st => {
             const [rest, idx_opt] = copy(st.work).pop()
 
             st.work = rest
 
-            if (idx_opt.isNotNull) {
+            if (idx_opt.is_not_null) {
                 const blk = blocks.blocks[idx_opt]
 
-                if (blk.count.isZero) {
+                if (blk.count.is_zero) {
                     st.all_ret = false
                 } else {
                     const si: u64 = blocks.extra_data[blk.head + blk.count - 1]
                     const s = blocks.statements[si]
 
-                    if (s.kind == StatementKind.Branch && s.third.isNotZero) {
+                    if (s.kind == StatementKind.Branch && s.third.is_not_zero) {
                         st.work = st.work.push(s.second).value.push(s.third - 1).value
                     } else if (
                         s.kind != StatementKind.Result && s.kind != StatementKind.Throw

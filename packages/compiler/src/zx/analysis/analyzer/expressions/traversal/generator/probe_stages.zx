@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         while: cur =>
             cur.idx < base_frame.stages.length &&
             base_frame.stages[cur.idx].kind != StageKind.Map &&
-            cur.state.diagnostic.message.isEmpty,
+            cur.state.diagnostic.message.is_empty,
         next: cur => {
             const st = base_frame.stages[cur.idx]
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
-    if (adv.state.diagnostic.message.isNotEmpty) {
+    if (adv.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state: adv.state
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
     const st = updated_frame.stages[adv.idx]
     const arg_node = st.arg_node
 
-    if (arg_node.isNull) {
+    if (arg_node.is_null) {
         return {
             ...in,
             state: adv.state,
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         types: [adv.elem_type]
     })
 
-    if (entered_cb.state.diagnostic.message.isNotEmpty) {
+    if (entered_cb.state.diagnostic.message.is_not_empty) {
         const left = leaveConsumer({
             local: entered_cb.state.local,
             saved: entered_cons.saved,

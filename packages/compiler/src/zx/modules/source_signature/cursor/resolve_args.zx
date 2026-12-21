@@ -9,9 +9,9 @@ export type Output = ResolvedArgs
 export default function (in: Input): Output {
     const { syntax, types, output_type } = in
 
-    const ret = syntax.generator_return_type.orZero
+    const ret = syntax.generator_return_type.or_zero
     const node = syntax.types.nodes[ret]
-    const count = node.count.isZero ? 1 : node.count
+    const count = node.count.is_zero ? 1 : node.count
 
     if (count > 3) {
         return {
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
             end: 0
         }
     }, {
-        while: state => state.diagnostic.message.isEmpty && state.index < count,
+        while: state => state.diagnostic.message.is_empty && state.index < count,
         next: state => {
             const prepared = initial({
                 context: state.types.context,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
             state.types.cache = resolved.cache
             state.diagnostic = resolved.diagnostic
 
-            if (resolved.diagnostic.message.isEmpty) {
+            if (resolved.diagnostic.message.is_empty) {
                 state.args = state.args.push(resolved.result).value
             }
 

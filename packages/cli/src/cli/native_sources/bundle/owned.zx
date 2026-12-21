@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     const entry = in.entry
 
     const includes = match {
-        include.isNotNull => strings.copyList(include.paths),
+        include.is_not_null => strings.copyList(include.paths),
         _ => []
     }
 
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
             kind: file.asset ? Kind.Asset : Kind.Zig,
             sha256: strings.copy(file.sha256),
             referenced_from: match {
-                referenced.isNotNull => strings.copy(referenced),
+                referenced.is_not_null => strings.copy(referenced),
                 _ => none_text
             }
         }
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     }).value
 
     const include_relocations: Include[] = match {
-        include.isNotNull => include.relocations.map(row => ({
+        include.is_not_null => include.relocations.map(row => ({
             source: strings.copy(row.source),
             destination: includes[row.index]
         })).value,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
 
     return {
         entry: match {
-            entry.isNotNull => strings.copy(entry),
+            entry.is_not_null => strings.copy(entry),
             _ => null
         },
         includes,

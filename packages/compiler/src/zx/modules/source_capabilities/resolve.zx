@@ -47,7 +47,7 @@ export default function resolve(in: Input): Output {
         file_updates: empty_files,
         diagnostic: no_diag
     }, {
-        while: s => s.diagnostic.isNull && s.index < in.declarations.length,
+        while: s => s.diagnostic.is_null && s.index < in.declarations.length,
         next: s => {
             const decl = in.declarations[s.index]
 
@@ -66,9 +66,9 @@ export default function resolve(in: Input): Output {
             } else if (decl.hook) {
                 const h = resolveHook(in, decl)
 
-                if (h.diagnostic.isNotNull) {
+                if (h.diagnostic.is_not_null) {
                     s.diagnostic = h.diagnostic
-                } else if (h.member.isNotNull) {
+                } else if (h.member.is_not_null) {
                     s.hook_members = s.hook_members.push(h.member).value
                 }
             }
@@ -101,7 +101,7 @@ function hasAnyDecl(decls: DeclRow[]): bool {
 function resolveCapability(req: Input, decl: DeclRow, initial: CapabilityState):
     CapabilityState {
         return loop(initial, {
-            while: s => s.diagnostic.isNull && s.index < decl.count,
+            while: s => s.diagnostic.is_null && s.index < decl.count,
             next: s => {
                 const next = stepCapability({
                     request: req,
@@ -159,7 +159,7 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
     }
 
     if (
-        tid.isNull ||
+        tid.is_null ||
             !isCapability({
                 tables: {
                     base: req.type_table,
@@ -185,7 +185,7 @@ function findTypeCandidate(candidates: TypeCandidateRow[], name: string): u32? {
     const none: u32? = null
 
     return loop({ i: 0, found: none }, {
-        while: s => s.found.isNull && s.i < candidates.length,
+        while: s => s.found.is_null && s.i < candidates.length,
         next: s => {
             if (candidates[s.i].name == name) {
                 s.found = candidates[s.i].type_id

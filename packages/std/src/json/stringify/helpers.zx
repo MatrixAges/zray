@@ -21,10 +21,10 @@ export default function nextEscape(in: Input): Output {
         next: s => {
             const c = simd.loadVec16(bytes, s.i)
             const mask = simd.boolMask16(c.lt(space) | c.eq(quote) | c.eq(slash))
-            const offset: u64 = mask.trailingZeros
+            const offset: u64 = mask.trailing_zeros
 
-            s.i += mask.isZero ? 16 : offset
-            s.found = mask.isNotZero
+            s.i += mask.is_zero ? 16 : offset
+            s.found = mask.is_not_zero
         },
         return: s => s
     })

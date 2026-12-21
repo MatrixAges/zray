@@ -12,7 +12,7 @@ export default function eiselLemire(in: Input): Output {
     const q = in[1]
     const sign_bit = in[2]
 
-    if (mantissa_in.isZero || q > 650) {
+    if (mantissa_in.is_zero || q > 650) {
         return null
     }
 
@@ -20,7 +20,7 @@ export default function eiselLemire(in: Input): Output {
         return eiselLemireSlow([mantissa_in, q, sign_bit])
     }
 
-    const lz: u64 = mantissa_in.leadingZeros
+    const lz: u64 = mantissa_in.leading_zeros
     const shifted_in = mantissa_in << lz
     const p1 = integer.mulWide64(shifted_in, power_of_five_128[q * 2])
 
@@ -47,5 +47,5 @@ export default function eiselLemire(in: Input): Output {
     const final_mantissa = (carry_up ? 4503599627370496 : rounded) & 4503599627370495
     const real_exp = (carry_up ? biased + 1 : biased) - 128
 
-    return (final_mantissa | (real_exp << 52) | sign_bit).toF64Bits
+    return (final_mantissa | (real_exp << 52) | sign_bit).to_f64_bits
 }

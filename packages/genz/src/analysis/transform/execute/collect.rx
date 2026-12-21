@@ -65,8 +65,8 @@
         }}
     />
 
-    <If on={$ctx.prepare_collection.map && $in.scratch.isNull}>
-        <If on={!($in.in_place.orFalse) || $in.raw_source.isNotNull}>
+    <If on={$ctx.prepare_collection.map && $in.scratch.is_null}>
+        <If on={!($in.in_place.or_false) || $in.raw_source.is_not_null}>
             <Call
                 fn="@/ast/rows/effects"
                 in={[
@@ -92,8 +92,8 @@
             source: $in,
             map: $ctx.prepare_collection.map,
             in_place: $in.in_place,
-            needs_allocator: (!($in.in_place.orFalse) || $in.raw_source.isNotNull) &&
-                $in.scratch.isNull,
+            needs_allocator: (!($in.in_place.or_false) || $in.raw_source.is_not_null) &&
+                $in.scratch.is_null,
             name: $ctx.prepare_collection.name,
             result: $ctx.prepare.id,
             context: $ctx.context,

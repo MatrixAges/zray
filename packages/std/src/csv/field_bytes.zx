@@ -10,7 +10,7 @@ export default function fieldBytes(in: Input): Output {
     const length: u64 = in.field.len_and_flag & len_mask
     const start: u64 = in.field.start
 
-    if ((in.field.len_and_flag & unescaped_flag).isNotZero) {
+    if ((in.field.len_and_flag & unescaped_flag).is_not_zero) {
         return in.doc.unescape_buf.slice(start, start + length)
     }
 

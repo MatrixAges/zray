@@ -36,7 +36,7 @@ export default function extractInnerLiteral(in: Input): Output {
             const nid = flat[w.i]
             const ac0 = nodeAsAtomChar({ ast: in, nid })
 
-            if (ac0.isNotNull) {
+            if (ac0.is_not_null) {
                 const run_min = w.prefix_min
                 const run_max = w.prefix_max
                 const run_start = w.all_atoms.length
@@ -54,7 +54,7 @@ export default function extractInnerLiteral(in: Input): Output {
                     next: r => {
                         const ac = nodeAsAtomChar({ ast: in, nid: flat[r.idx] })
 
-                        if (ac.isNull) {
+                        if (ac.is_null) {
                             r.done = true
                         } else if (ac.is_ci_pair && r.seen_cs) {
                             r.done = true
@@ -104,7 +104,7 @@ export default function extractInnerLiteral(in: Input): Output {
                     ci
                 })
 
-                if (better && run_len.isPositive) {
+                if (better && run_len.is_positive) {
                     w.has_best = true
                     w.best_len = run_len
                     w.best_rarity = rarity
@@ -188,7 +188,7 @@ function flattenConcat(ast: ParsedAst, root_id: u32): u32[] {
     const init_stack: u32[] = [root_id]
 
     return loop({ stack: init_stack, out: empty_u32 }, {
-        while: s => s.stack.isNotEmpty,
+        while: s => s.stack.is_not_empty,
         next: s => {
             const nid = s.stack[s.stack.length - 1]
 
@@ -203,7 +203,7 @@ function flattenConcat(ast: ParsedAst, root_id: u32): u32[] {
                 const len = ast.node_b[nid]
 
                 s.stack = loop({ rem: len, st: s.stack }, {
-                    while: w => w.rem.isPositive,
+                    while: w => w.rem.is_positive,
                     next: w => {
                         w.rem -= 1
                         w.st = w.st.push(ast.children[start + w.rem]).value

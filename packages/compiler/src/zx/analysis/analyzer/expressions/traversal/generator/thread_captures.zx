@@ -37,13 +37,13 @@ export default function (in: Input): Output {
         idx: 0
     }, {
         while: cur =>
-            cur.idx < cur.sources.length && cur.state.diagnostic.message.isEmpty,
+            cur.idx < cur.sources.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const raw_src = cur.sources[cur.idx]
             const target = cur.targets[cur.idx]
 
             const threaded = match {
-                cur.loop_frames.isNotEmpty =>
+                cur.loop_frames.is_not_empty =>
                     loop({
                         state: cur.state,
                         sym: raw_src,
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                     }, {
                         while: l =>
                             l.pos < cur.loop_frames.length &&
-                            l.state.diagnostic.message.isEmpty,
+                            l.state.diagnostic.message.is_empty,
                         next: l => {
                             const ensured = ensure({
                                 state: l.state,

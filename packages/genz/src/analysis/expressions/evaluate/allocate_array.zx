@@ -85,7 +85,7 @@ export default function (in: Input): Output {
     })
 
     const initialized = match {
-        in.fill.isNotNull => fill(raw.state, raw.id, in.fill),
+        in.fill.is_not_null => fill(raw.state, raw.id, in.fill),
         _ => raw.state
     }
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     })
 
     const used = match {
-        in.fill.isNull => integer({
+        in.fill.is_null => integer({
             state: length.state,
             value: 0
         }),
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
     })
 
     const native = match {
-        !in.layout.selected && in.fill.isNull => slice({
+        !in.layout.selected && in.fill.is_null => slice({
             state: ptr.state,
             target: raw.id,
             end: used.id

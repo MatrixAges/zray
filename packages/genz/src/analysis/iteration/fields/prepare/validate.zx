@@ -19,13 +19,14 @@ export default function (in: Input): Output {
                 index < in.source.flags.length => in.source.flags[index],
                 _ => 0
             }
-            const updated = integers.andBits(flag, normalize_flag + renew_flag).isNotZero
+            const updated =
+                integers.andBits(flag, normalize_flag + renew_flag).is_not_zero
 
             if (in.plan.states[index]) {
                 const cached = lookup({
                     ...in.source.cached.omit("values"),
                     key: integers.narrow(index)
-                }).isNotNull
+                }).is_not_null
 
                 if (cached || updated) {
                     current.valid = false

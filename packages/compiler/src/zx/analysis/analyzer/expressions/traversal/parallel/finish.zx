@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         state: Prepared,
         id: u32
     } = match {
-        frame.types.isEmpty => {
+        frame.types.is_empty => {
             state: in.state,
             id: 0
         },
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (type_id.state.diagnostic.message.isNotEmpty) {
+    if (type_id.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state: type_id.state

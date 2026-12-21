@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     const exported = readByte({
         column: imports.exported,
         row
-    }).isNotZero
+    }).is_not_zero
 
     const members = exported ? checks.members : checks.imports
     const source = providers.members
@@ -43,13 +43,13 @@ export default function (in: Input): Output {
     return {
         dependency: {
             kind,
-            names: (memory.readTextListColumn(imports.names, row, false).orEmpty),
+            names: (memory.readTextListColumn(imports.names, row, false).or_empty),
             source_names:
-                (memory.readTextListColumn(imports.source_names, row, false).orEmpty),
+                (memory.readTextListColumn(imports.source_names, row, false).or_empty),
             wildcard: readByte({
                 column: imports.wildcard,
                 row
-            }).isNotZero
+            }).is_not_zero
         },
         consumer: {
             members,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             functions: checks.functions
         },
         provider: {
-            executable: providers.functions[target].isNotNull,
+            executable: providers.functions[target].is_not_null,
             members: {
                 names: selectColumn({
                     source: source.names,

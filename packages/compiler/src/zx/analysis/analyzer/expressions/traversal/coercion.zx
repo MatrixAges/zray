@@ -15,12 +15,12 @@ export default function (in: Input): Output {
     const frame = in.frames.coercions[in.frames.coercions.length - 1]
 
     const is_list_argument = (
-        in.frames.actions.isNotEmpty &&
+        in.frames.actions.is_not_empty &&
             in.frames.actions[in.frames.actions.length - 1] == Action.ListArgument
     )
 
     const is_append_slice = (
-        in.frames.lists.isNotEmpty &&
+        in.frames.lists.is_not_empty &&
             in.frames.lists[in.frames.lists.length - 1].kind ==
             CollectionKind.AppendSliceAssumeCapacity
     )
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     }
 
     const is_same_storage = (
-        in.frames.lists.isNotEmpty &&
+        in.frames.lists.is_not_empty &&
             in.frames.lists[in.frames.lists.length - 1].same_storage
     )
 

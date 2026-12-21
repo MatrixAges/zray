@@ -15,7 +15,7 @@ export default function nodeAsAtomChar(in: Input): Output {
     const kind = in.ast.node_kind[in.nid]
 
     if (kind == ast_byte) {
-        const b = in.ast.node_a[in.nid].tryU8.orZero
+        const b = in.ast.node_a[in.nid].try_u8.or_zero
 
         return { byte: b, is_alpha: isAsciiAlpha(b), is_ci_pair: false }
     }
@@ -23,13 +23,13 @@ export default function nodeAsAtomChar(in: Input): Output {
     if (kind == ast_class) {
         const info = inspect(in.ast.classes[in.ast.node_a[in.nid]])
 
-        if (info.single_byte.isNotNull) {
+        if (info.single_byte.is_not_null) {
             const b = info.single_byte
 
             return { byte: b, is_alpha: isAsciiAlpha(b), is_ci_pair: false }
         }
 
-        if (info.case_fold_pair.isNotNull) {
+        if (info.case_fold_pair.is_not_null) {
             return { byte: info.case_fold_pair, is_alpha: true, is_ci_pair: true }
         }
 

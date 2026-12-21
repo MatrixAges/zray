@@ -12,16 +12,16 @@ export default function runUnion(in: Input): Output {
     const a = in.a
     const b = in.b
 
-    if (a.isEmpty) {
+    if (a.is_empty) {
         return normalizeRun(b)
     }
 
-    if (b.isEmpty) {
+    if (b.is_empty) {
         return normalizeRun(a)
     }
 
     if (isFullRun(a) || isFullRun(b)) {
-        return Container.Run([{ start: 0, length: max_u16.tryU16.orZero }])
+        return Container.Run([{ start: 0, length: max_u16.try_u16.or_zero }])
     }
 
     const init_out: Run[] = Array.withCapacity(a.length + b.length)
@@ -61,7 +61,7 @@ export default function runUnion(in: Input): Output {
 }
 
 function isFullRun(runs: Run[]): bool {
-    return runs.isSingle && runs[0].start.isZero && runs[0].length == max_u16
+    return runs.is_single && runs[0].start.is_zero && runs[0].length == max_u16
 }
 
 function end32Of(r: Run): u32 {
@@ -73,7 +73,7 @@ function end32Of(r: Run): u32 {
 function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
     const s32: u32 = start
 
-    if (out.isNotEmpty) {
+    if (out.is_not_empty) {
         const last_idx = out.length - 1
         const last = out[last_idx]
         const last_s32: u32 = last.start
@@ -83,7 +83,7 @@ function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
             if (end32 > last_e32) {
                 return out.with(last_idx, {
                     start: last.start,
-                    length: (end32 - last_s32).tryU16.orZero
+                    length: (end32 - last_s32).try_u16.or_zero
                 })
             }
 
@@ -93,6 +93,6 @@ function appendOrMerge(out: Run[], start: u16, end32: u32): Run[] {
 
     return out.appendAssumeCapacity({
         start,
-        length: (end32 - s32).tryU16.orZero
+        length: (end32 - s32).try_u16.or_zero
     })
 }

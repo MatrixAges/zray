@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (in.store_count.isZero) {
+    if (in.store_count.is_zero) {
         const outside_scope = !in.thread && repetition == max_u32
 
         const skip_site =
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
         },
         ExpressionKind.List => match {
             !in_scope => false,
-            expressions.rhs[row].isZero => false,
+            expressions.rhs[row].is_zero => false,
             _ => !staticCandidate({
                 type_id,
                 types,

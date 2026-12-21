@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     scope_start: in.scope_start
                 })
                 b.work_exprs = b.work_exprs.push(stmt.first).value
-            } else if (has_tail && stmt.first.isNotZero) {
+            } else if (has_tail && stmt.first.is_not_zero) {
                 b.work_exprs = b.work_exprs.push(stmt.first - 1).value
             } else if (stmt.kind == StatementKind.Evaluate) {
                 b.work_exprs = b.work_exprs.push(stmt.first).value
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 b.work_exprs = b.work_exprs.push(stmt.first).value
                 b.work_blocks = b.work_blocks.push(stmt.second).value
 
-                if (stmt.third.isNotZero) {
+                if (stmt.third.is_not_zero) {
                     b.work_blocks = b.work_blocks.push(stmt.third - 1).value
                 }
             } else if (stmt.kind == StatementKind.Switch) {

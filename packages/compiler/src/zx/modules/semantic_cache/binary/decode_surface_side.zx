@@ -134,14 +134,14 @@ export default function (in: Input): Output {
         next: state => {
             const k = decodeExprKind(c_kinds.values[state.index])
             const item_count: u64 = c_item_counts.values[state.index]
-            const valid_scalar = k.isNotNull && isScalarKind(k)
-            const valid_list = k.isNotNull && k == ExpressionKind.List
+            const valid_scalar = k.is_not_null && isScalarKind(k)
+            const valid_list = k.is_not_null && k == ExpressionKind.List
 
-            if (k.isNull) {
+            if (k.is_null) {
                 state.ok = false
             } else if (!valid_scalar && !valid_list) {
                 state.ok = false
-            } else if (valid_scalar && item_count.isNotZero) {
+            } else if (valid_scalar && item_count.is_not_zero) {
                 state.ok = false
             } else if (valid_list && item_count > ci_len - state.item_pos) {
                 state.ok = false
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
                         const pos = state.item_pos + s.idx
                         const ik = decodeExprKind(ci_kinds.values[pos])
 
-                        if (ik.isNull || !isScalarKind(ik)) {
+                        if (ik.is_null || !isScalarKind(ik)) {
                             s.ok = false
                         } else {
                             s.list = s.list.push({

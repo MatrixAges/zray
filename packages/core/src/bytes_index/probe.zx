@@ -9,7 +9,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const capacity = in.buckets.length
 
-    if (capacity.isZero) {
+    if (capacity.is_zero) {
         return 0
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                 } else {
                     state.remaining -= 1
 
-                    if (state.remaining.isZero) {
+                    if (state.remaining.is_zero) {
                         state.done = true
                     } else {
                         state.slot = (state.slot + 1) % capacity

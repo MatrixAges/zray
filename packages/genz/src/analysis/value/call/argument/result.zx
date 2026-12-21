@@ -6,7 +6,7 @@ import type { Reference as Input, Output } from "./model"
 export default function (in: Input): Output {
     const { bound, identifiers, cast_arguments, object } = in
 
-    const tuple = cast_arguments.isNotEmpty
+    const tuple = cast_arguments.is_not_empty
 
     const tags = match {
         tuple => [
@@ -14,7 +14,7 @@ export default function (in: Input): Output {
             ExpressionsKind.Builtin,
             ExpressionsKind.Identifier
         ],
-        object.isNotNull => [
+        object.is_not_null => [
             ExpressionsKind.Object,
             ExpressionsKind.Identifier
         ],
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             0,
             0
         ],
-        object.isNotNull => [
+        object.is_not_null => [
             0,
             0
         ],
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     }
 
     const fields = match {
-        object.isNotNull => object.expression.omit("tags", "offsets"),
+        object.is_not_null => object.expression.omit("tags", "offsets"),
         _ => {
             object_type_expr: [],
             object_fields_start: [],

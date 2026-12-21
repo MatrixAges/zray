@@ -30,7 +30,7 @@ export default function hkdfSha256(in: Input): Output {
 
     const total_len: u64 = in.length
 
-    if (total_len.isZero) {
+    if (total_len.is_zero) {
         return []
     }
 
@@ -60,7 +60,7 @@ export default function hkdfSha256(in: Input): Output {
     }, {
         while: s => s.out.length < total_len,
         next: s => {
-            const c_u8 = s.counter.tryU8.orZero
+            const c_u8 = s.counter.try_u8.or_zero
             const base_ctx = startBlockCtx(exp_key.ipad, s.prev, s.counter > 1)
             const with_info = sha256Update({ ctx: base_ctx, data: in.info })
             const with_c = appendByte256({ ctx: with_info, byte: c_u8 })

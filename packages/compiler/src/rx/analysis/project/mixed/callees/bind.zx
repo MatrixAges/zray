@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         in.functions
     ])
 
-    if (resumed.message.isNotNull) {
+    if (resumed.message.is_not_null) {
         return {
             ...initial,
             effect: {
@@ -87,18 +87,18 @@ export default function (in: Input): Output {
     const base_ids = copy(cursor.ids)
 
     const ids = match {
-        function_id.isNotNull => base_ids.push(function_id).value,
+        function_id.is_not_null => base_ids.push(function_id).value,
         _ => base_ids
     }
 
-    const function_id_u64: u64 = function_id.orZero
+    const function_id_u64: u64 = function_id.or_zero
 
     const resumed_count: u64 = match {
-        function_id.isNotNull => function_id_u64 + 1,
+        function_id.is_not_null => function_id_u64 + 1,
         _ => 0
     }
 
-    const first = reply.isNull ? cursor.position : cursor.position + 1
+    const first = reply.is_null ? cursor.position : cursor.position + 1
 
     const bound = loop({
         cursor: first,
@@ -150,7 +150,7 @@ export default function (in: Input): Output {
                     position,
                     target
                 }
-            } else if (id.isNotNull) {
+            } else if (id.is_not_null) {
                 state.output.cursor.ids = state.output.cursor.ids.push(id).value
 
                 const id_u64: u64 = id
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (bound.effect.kind == EffectKind.Done && in.post.isNotNull) {
+    if (bound.effect.kind == EffectKind.Done && in.post.is_not_null) {
         return {
             ...final,
             post: postAnalyze({

@@ -11,7 +11,7 @@ export default function scalePow2(in: Input): Output {
     const x = in[0]
     const k = in[1]
 
-    if (k.isZero || x.isZero) {
+    if (k.is_zero || x.is_zero) {
         return x
     }
 
@@ -40,7 +40,7 @@ export default function scalePow2(in: Input): Output {
         return: s => s
     })
 
-    const biased: u64 = (stepped.rem + 1023).tryU16.orZero
+    const biased: u64 = (stepped.rem + 1023).try_u16.or_zero
 
     return stepped.val * floats.fromBits(biased << 52)
 }

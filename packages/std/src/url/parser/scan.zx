@@ -32,11 +32,11 @@ export default function (in: Input): Output {
     const colon = address_scheme.colon
     const explicit = colon < question
 
-    if (!explicit && in.parent.isNull) {
+    if (!explicit && in.parent.is_null) {
         throw error.InvalidUrl
     }
 
-    const scheme = explicit ? address_scheme.scheme : in.parent.orEmpty
+    const scheme = explicit ? address_scheme.scheme : in.parent.or_empty
     const start = skip({raw: main, at: explicit ? colon + 1 : 0})
     const second = skip({raw: main, at: start + 1})
     const special = isSpecial(scheme)
@@ -46,11 +46,11 @@ export default function (in: Input): Output {
     const forward = pair && raw[start] == '/' && raw[second] == '/'
 
     const network = special && !file
-    const same_scheme = network && in.parent.orEmpty == scheme && !forward
+    const same_scheme = network && in.parent.or_empty == scheme && !forward
     const relative = !explicit || same_scheme
     const opaque = relative ? in.opaque : !special && !rooted
 
-    const invalid = relative && opaque && hash.isNotZero
+    const invalid = relative && opaque && hash.is_not_zero
 
     if (invalid) {
         throw error.InvalidUrl
@@ -131,7 +131,7 @@ function clean(text: string, validate: bool): string {
 
     const [err, result] = try encoding.decodeUtf8(cleaned)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         throw error.InvalidUrl
     }
 
@@ -141,7 +141,7 @@ function clean(text: string, validate: bool): string {
 function span(text: string, start: u64, end: u64): string {
     const [failure, value] = try encoding.sliceBytes(text, start, end)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         throw error.InvalidUrl
     }
 
@@ -151,7 +151,7 @@ function span(text: string, start: u64, end: u64): string {
 function before(raw: u8[], byte: u8): u64 {
     const at = raw.indexOf(byte)
 
-    return at.isNull ? raw.length : at
+    return at.is_null ? raw.length : at
 }
 
 function slash(b: u8, special: bool): bool {

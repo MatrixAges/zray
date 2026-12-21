@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         candidate: in.candidate
     })
 
-    if (issue.message.isNotEmpty) {
+    if (issue.message.is_not_empty) {
         return fail({
             state: in.state,
             code: issue.code,
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         return: s => s.first
     })
 
-    const updated_labels = match in.candidate.label.isNotEmpty {
+    const updated_labels = match in.candidate.label.is_not_empty {
         true => in.state.delta.labels.with(local, in.candidate.label),
         _ => in.state.delta.labels
     }

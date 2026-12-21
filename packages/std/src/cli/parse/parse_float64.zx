@@ -9,7 +9,7 @@ export type Output = f64?
 export default function (in: Input): Output {
     const raw = in.bytes
 
-    if (raw.isEmpty) {
+    if (raw.is_empty) {
         return null
     }
 
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (!frac_scan.valid || frac_scan.digits.isZero) {
+    if (!frac_scan.valid || frac_scan.digits.is_zero) {
         return null
     }
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         const exp_str = encoding.sliceBytes(in, frac_scan.index + 1, raw.length)
         const exp_val = parseInt64(exp_str)
 
-        if (exp_val.isNull) {
+        if (exp_val.is_null) {
             return null
         }
 
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
             return null
         }
 
-        const abs_exp = exp_val.isNegative ? -exp_val : exp_val
+        const abs_exp = exp_val.is_negative ? -exp_val : exp_val
         const zero_step: i64 = 0
 
         const scaled = loop({
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
         }, {
             while: s => s.step < abs_exp,
             next: s => {
-                s.value = exp_val.isNegative ? s.value / 10.0 : s.value * 10.0
+                s.value = exp_val.is_negative ? s.value / 10.0 : s.value * 10.0
                 s.step += 1
             },
             return: s => s.value

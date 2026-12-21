@@ -7,7 +7,7 @@ export type Output = u32
 
 export default function containerCardinality(in: Input): Output {
     return match in {
-        Container.Array(items) => items.length.tryU32.orZero,
+        Container.Array(items) => items.length.try_u32.or_zero,
         Container.Bitmap(bmp) => bmp.card,
         Container.Run(runs) => runCardinality(runs)
     }

@@ -23,10 +23,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const end = selected.isNull ? modules : selected.owner
+    const end = selected.is_null ? modules : selected.owner
 
     const declared: DeclaredPort? = match {
-        selected.isNull => null,
+        selected.is_null => null,
         _ => {
             row: selected.owner,
             offset: origin({
@@ -50,8 +50,8 @@ export default function (in: Input): Output {
         },
         cursor: {
             request,
-            row: selected.isNull ? modules : selected.owner + 1,
-            start: selected.isNull ? start : selected.next
+            row: selected.is_null ? modules : selected.owner + 1,
+            start: selected.is_null ? start : selected.next
         }
     }
 }

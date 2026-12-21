@@ -15,14 +15,14 @@ import lookup from "./lookup"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.package_allowed && in.packages.length.isPositive) {
+    if (in.package_allowed && in.packages.length.is_positive) {
         const found = select({
             specifiers: in.packages,
             name: in.reference,
             check_duplicates: false
         })
 
-        if (found.first.isNotNull) {
+        if (found.first.is_not_null) {
             return {
                 included: false,
                 target: 0,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.package_allowed && in.package_prefixes.length.isPositive) {
+    if (in.package_allowed && in.package_prefixes.length.is_positive) {
         const matched_prefix = hasPrefix({
             prefixes: in.package_prefixes,
             name: in.reference
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         const tail_bytes = tail.bytes
 
         const empty_or_abs =
-            tail_bytes.isEmpty ||
+            tail_bytes.is_empty ||
             bytes.startsWithText(tail_bytes, 0, directory_separator)
 
         if (empty_or_abs) {
@@ -88,10 +88,10 @@ export default function (in: Input): Output {
             }
         }
 
-        const tail_text = normalized.spelling.orEmpty
+        const tail_text = normalized.spelling.or_empty
 
         const target_text = match {
-            in.alias_root.isEmpty => tail_text,
+            in.alias_root.is_empty => tail_text,
             _ => strings.join(directory_separator, [
                 in.alias_root,
                 tail_text

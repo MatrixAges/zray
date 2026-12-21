@@ -14,7 +14,7 @@ export type Output = Edit[]
 export default function (in: Input): Output {
     const edits: Edit[] = []
 
-    if (in.nodes.isEmpty) {
+    if (in.nodes.is_empty) {
         return edits
     }
 
@@ -41,14 +41,14 @@ export default function (in: Input): Output {
         last_start: 0,
         last_end: 0
     }, {
-        while: state => state.stack.isNotEmpty,
+        while: state => state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
             const top = popped[1]
 
             state.stack = popped[0]
 
-            if (top.isNotNull) {
+            if (top.is_not_null) {
                 const node = in.nodes[top.node]
 
                 if (!top.started) {

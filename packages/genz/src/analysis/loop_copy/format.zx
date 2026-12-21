@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     const label = `${op_name} on`
 
     const witness_line = match {
-        in.warning.alias_span_start.isNotNull => loop({
+        in.warning.alias_span_start.is_not_null => loop({
             pos: 0,
             line: 1,
             limit: match {
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
         _ => loc.line
     }
 
-    const has_source = raw.isNotEmpty
+    const has_source = raw.is_not_empty
     const witness_offset = in.warning.alias_span_start ?? in.warning.span_start
 
     const loc_prefix = match {
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
         return `${loc_prefix}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' references read-only constant or literal storage\n`
     }
 
-    if (in.warning.alias_name.isNotNull && in.warning.alias_span_start.isNotNull) {
+    if (in.warning.alias_name.is_not_null && in.warning.alias_span_start.is_not_null) {
         return `${loc_prefix}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because '${in.warning.alias_name}' at ${witness_loc} borrows or aliases it across ${op_loc}\n`
     }
 

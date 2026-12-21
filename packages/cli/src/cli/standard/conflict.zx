@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const { configured, generated, plan } = in
     const { additions } = plan
 
-    if (configured.isEmpty && additions.isEmpty) {
+    if (configured.is_empty && additions.is_empty) {
         return plan
     }
 
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         while: state => state.index < generated.count && state.status == Status.Selected,
         next: state => {
             const name =
-                (memory.readTextColumn(generated.names, state.index, false).orEmpty)
+                (memory.readTextColumn(generated.names, state.index, false).or_empty)
 
             if (existing({
                 configured,

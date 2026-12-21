@@ -9,7 +9,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const raw = in.bytes
 
-    if (raw.isEmpty) {
+    if (raw.is_empty) {
         return ".".bytes
     }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     })
 
     if (end <= prefix.end) {
-        return prefix.end.isPositive ? raw.slice(0, prefix.end) : ".".bytes
+        return prefix.end.is_positive ? raw.slice(0, prefix.end) : ".".bytes
     }
 
     const posix_double = !windows && end == 2

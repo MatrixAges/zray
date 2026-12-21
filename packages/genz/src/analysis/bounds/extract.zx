@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         stack: [in.cond],
         facts: empty
     }, {
-        while: s => s.stack.isNotEmpty,
+        while: s => s.stack.is_not_empty,
         next: s => {
             const cur: u64 = s.stack[s.stack.length - 1]
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                         negated: s.negated
                     })
 
-                    if (fact.isNotNull) {
+                    if (fact.is_not_null) {
                         s.facts = s.facts.push(fact).value
                     }
                 }
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                         const sym = decodeOptional(expressions.extra[first + 1 + pos])
                         const val = expressions.extra[first + 1 + count + pos]
 
-                        if (sym.isNotNull) {
+                        if (sym.is_not_null) {
                             scope.aliases = scope.aliases.push({
                                 symbol: sym,
                                 value: val
@@ -166,7 +166,7 @@ function comparison(
     })
 
     const idx = match {
-        add.isNotNull => resolveKey({
+        add.is_not_null => resolveKey({
             expressions,
             aliases,
             id: add.base
@@ -174,7 +174,7 @@ function comparison(
         _ => lower.key
     }
 
-    const amount: u64 = add.isNotNull ? add.amount : 0
+    const amount: u64 = add.is_not_null ? add.amount : 0
 
     if (strict && amount == max_u64) {
         return null
@@ -194,7 +194,7 @@ function comparison(
             strict
         })
 
-        if (subtracted.isNotNull) {
+        if (subtracted.is_not_null) {
             return subtracted
         }
 
@@ -212,7 +212,7 @@ function comparison(
 
     const limit = literal({ expressions, id: end })
 
-    if (limit.isNotNull) {
+    if (limit.is_not_null) {
         const overflow = !strict && limit == max_u64
 
         if (overflow || amount > limit) {
@@ -236,7 +236,7 @@ function comparison(
     })
 
     const bound = match {
-        sub.isNotNull => source({
+        sub.is_not_null => source({
             expressions,
             aliases,
             id: sub.base
@@ -244,7 +244,7 @@ function comparison(
         _ => upper
     }
 
-    const margin: u64 = sub.isNotNull ? sub.amount : 0
+    const margin: u64 = sub.is_not_null ? sub.amount : 0
 
     if (margin > max_u64 - gap) {
         return null
@@ -261,7 +261,7 @@ function comparison(
             return null
         }
 
-        if (margin.isPositive) {
+        if (margin.is_positive) {
             const request: Minimum = {
                 facts: condition.outer,
                 key: arr,
@@ -278,14 +278,14 @@ function comparison(
         }
 
         return {
-            kind: (gap + margin).isPositive ? FactKind.UpperBound : FactKind.LessEqLen,
+            kind: (gap + margin).is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
             idx,
             arr,
             len: gap + margin
         }
     }
 
-    if (!bound.key.valid || margin.isPositive) {
+    if (!bound.key.valid || margin.is_positive) {
         return null
     }
 
@@ -304,11 +304,11 @@ function lowerBound(
 ): Fact? {
     const constant = literal({ expressions, id: pair.value })
 
-    if (constant.isNull || !isUnsigned(expressions.types[pair.length])) {
+    if (constant.is_null || !isUnsigned(expressions.types[pair.length])) {
         return null
     }
 
-    if (pair.unequal && constant.isNotZero) {
+    if (pair.unequal && constant.is_not_zero) {
         return null
     }
 
@@ -331,7 +331,7 @@ function lowerBound(
 
     const amount: u64 = pair.strict ? constant + 1 : constant
 
-    if (!key.valid || amount.isZero) {
+    if (!key.valid || amount.is_zero) {
         return null
     }
 

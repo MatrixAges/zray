@@ -11,7 +11,7 @@
         }}
     />
 
-    <If on={$ctx.assemble.owners.isEmpty}>
+    <If on={$ctx.assemble.owners.is_empty}>
         <Call fn="resolve_empty" in={true} />
 
         <Return value={$ctx.resolve_empty} />
@@ -23,7 +23,7 @@
         module="@/zx/frontend/parser/program.rx"
     />
 
-    <If on={$ctx.program.diagnostic.isNotNull}>
+    <If on={$ctx.program.diagnostic.is_not_null}>
         <Call
             fn="resolve_diag"
             in={{
@@ -51,7 +51,7 @@
 
     <Call module="validate" />
 
-    <If on={!$ctx.validate.valid || $ctx.validate.mismatch.isNotNull}>
+    <If on={!$ctx.validate.valid || $ctx.validate.mismatch.is_not_null}>
         <Call
             fn="resolve_diag"
             in={{
@@ -82,7 +82,7 @@
         module="@/zx/analysis/semantic/resolving/batch/resolve.rx"
     />
 
-    <If on={$ctx.resolve.diagnostic.isNotNull}>
+    <If on={$ctx.resolve.diagnostic.is_not_null}>
         <Call
             fn="resolve_diag"
             in={{

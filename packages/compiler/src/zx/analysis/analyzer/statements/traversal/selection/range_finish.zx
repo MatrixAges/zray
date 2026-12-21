@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.index < s.values.length,
         next: s => {
-            if (s.values[s.index].isNull) {
+            if (s.values[s.index].is_null) {
                 s.fallback_body = s.bodies[s.index]
             } else {
                 s.non_default = s.non_default.push(s.index).value
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
         bodies: frame.bodies,
         span
     }, {
-        while: s => s.pos.isPositive,
+        while: s => s.pos.is_positive,
         next: s => {
             const case_idx = s.non_default[s.pos]
 
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                 subject: subj_ref.value,
                 lo: s.range_lo[case_idx],
                 hi: s.range_hi[case_idx],
-                cond: s.values[case_idx].orZero,
+                cond: s.values[case_idx].or_zero,
                 span: s.span
             })
 
@@ -172,7 +172,7 @@ export default function (in: Input): Output {
         subject: first_ref.value,
         lo: frame.range_lo[first_idx],
         hi: frame.range_hi[first_idx],
-        cond: frame.values[first_idx].orZero,
+        cond: frame.values[first_idx].or_zero,
         span
     })
 

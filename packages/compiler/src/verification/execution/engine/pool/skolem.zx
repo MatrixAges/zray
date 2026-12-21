@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         ],
         results: empty_u32
     }, {
-        while: s => !s.st.failed && s.stack.isNotEmpty,
+        while: s => !s.st.failed && s.stack.is_not_empty,
         next: s => {
             const top = s.stack.length - 1
             const f = s.stack[top]
@@ -61,10 +61,10 @@ export default function (in: Input): Output {
                 const k = types.kinds[row]
                 const is_agg = k == 1 || k == 4 || k == 9
 
-                if (k.isZero) {
+                if (k.is_zero) {
                     s.stack = s.stack.pop().value
 
-                    if (types.first[row].isZero) {
+                    if (types.first[row].is_zero) {
                         const res = pushUnit(s.st.pool)
 
                         s.st = {
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                     } else {
                         const w = scalarWidth(types.first[row])
 
-                        if (w.isNull) {
+                        if (w.is_null) {
                             s.st = {
                                 ...s.st,
                                 failed: true,
@@ -150,7 +150,7 @@ export default function (in: Input): Output {
                         _ => empty_u32
                     }
 
-                    if (n.isZero) {
+                    if (n.is_zero) {
                         s.stack = s.stack.pop().value
                         const res = pushAggregate({
                             pool: s.st.pool,
@@ -226,7 +226,7 @@ export default function (in: Input): Output {
         },
         return: s => ({
             state: s.st,
-            id: s.results.isNotEmpty ? s.results[0] : 0
+            id: s.results.is_not_empty ? s.results[0] : 0
         })
     })
 }

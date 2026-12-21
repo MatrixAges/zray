@@ -28,11 +28,11 @@ export default function (in: Input): Output {
         width
     })
 
-    if (graph_only && attributes.isEmpty) {
+    if (graph_only && attributes.is_empty) {
         return null
     }
 
-    const name = (columns.readBorrowedRowText(node, layout.node_name, false).orEmpty)
+    const name = (columns.readBorrowedRowText(node, layout.node_name, false).or_empty)
     const tag = classify(name)
 
     const rule = target({
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         graph_only
     })
 
-    if (rule.primary.isEmpty) {
+    if (rule.primary.is_empty) {
         return null
     }
 
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         primary: absent,
         fallback: absent
     }, {
-        while: state => state.offset < attributes.length && state.primary.isNull,
+        while: state => state.offset < attributes.length && state.primary.is_null,
         next: state => {
             const row = memory.borrowU8Range(attributes, state.offset, width)
             const name =
@@ -60,9 +60,9 @@ export default function (in: Input): Output {
                         row,
                         layout.attribute_name,
                         false
-                    ).orEmpty
+                    ).or_empty
                 )
-            const fallback = rule.fallback.isNotEmpty && state.fallback.isNull
+            const fallback = rule.fallback.is_not_empty && state.fallback.is_null
 
             if (name == rule.primary) {
                 state.primary = row
@@ -74,10 +74,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const primary = found.primary.isNotNull
+    const primary = found.primary.is_not_null
     const attribute = primary ? found.primary : found.fallback
 
-    if (attribute.isNull && !rule.required) {
+    if (attribute.is_null && !rule.required) {
         return null
     }
 

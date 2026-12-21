@@ -56,11 +56,11 @@ export default function (in: Input): Output {
     if (table.kinds[row] == ExpressionKind.Call) {
         const callee: u64 = table.extra[lhs]
 
-        const external_or_impure = source.externals[callee].isNotNull ||
+        const external_or_impure = source.externals[callee].is_not_null ||
             (!source.pure[callee] && !source.local[callee])
 
         if (external_or_impure) {
-            const has_stores = table.rhs[row].isNotZero
+            const has_stores = table.rhs[row].is_not_zero
             const input_type: u64 = source.functions.input_types[callee]
 
             const opaque_input =

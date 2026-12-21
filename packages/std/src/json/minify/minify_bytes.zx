@@ -28,27 +28,12 @@ export type Blocks = {
 export default function minifyBytes(in: Input): Output {
     const raw = in
 
-    if (raw.length.isZero) {
+    if (raw.length.is_zero) {
         throw error.UnexpectedEndOfInput
     }
 
     const table: Block = [
-        32,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        9,
-        10,
-        0,
-        0,
-        13,
-        0,
-        0
+        32, 0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 13, 0, 0
     ]
 
     const low: Block = Vec.splat(15)
@@ -86,7 +71,7 @@ export default function minifyBytes(in: Input): Output {
                 const c = simd.loadVec16(raw, s.pos + 32)
                 const d = simd.loadVec16(raw, s.pos + 48)
 
-                if (((a | b) | (c | d)).reduceMax >= 128 || s.utf8_pending) {
+                if (((a | b) | (c | d)).reduce_max >= 128 || s.utf8_pending) {
                     s.checker = checkUtf8({
                         state: s.checker,
                         a,
@@ -94,7 +79,7 @@ export default function minifyBytes(in: Input): Output {
                         c,
                         d
                     })
-                    s.utf8_pending = s.checker.incomplete.reduceMax.isNotZero
+                    s.utf8_pending = s.checker.incomplete.reduce_max.is_not_zero
                 }
 
                 const quotes = simd.boolMaskBulk64(
@@ -110,7 +95,7 @@ export default function minifyBytes(in: Input): Output {
                     simd.tableLookup16(table, d & low).eq(d)
                 )
 
-                const needs_quotes = quotes.isNotZero || s.outside.isZero
+                const needs_quotes = quotes.is_not_zero || s.outside.is_zero
 
                 if (needs_quotes) {
                     const slash = simd.boolMaskBulk64(
@@ -134,7 +119,7 @@ export default function minifyBytes(in: Input): Output {
 
                 const drop = whitespace & s.outside
 
-                if (drop.isZero) {
+                if (drop.is_zero) {
                     const s0 = s.out.appendSliceAssumeCapacity(a)
                     const s1 = s0.appendSliceAssumeCapacity(b)
                     const s2 = s1.appendSliceAssumeCapacity(c)
@@ -174,14 +159,14 @@ function finish(raw: u8[], blocks: Blocks): Output {
         })
     }
 
-    if ((final.errors | final.incomplete).reduceOr.isNotZero) {
+    if ((final.errors | final.incomplete).reduce_or.is_not_zero) {
         throw error.InvalidJson
     }
 
     const result = loop({
         pos: end,
-        inside: blocks.outside.isZero,
-        escaped: blocks.escaped.isNotZero,
+        inside: blocks.outside.is_zero,
+        escaped: blocks.escaped.is_not_zero,
         out: blocks.out
     }, {
         while: s => s.pos < raw.length,

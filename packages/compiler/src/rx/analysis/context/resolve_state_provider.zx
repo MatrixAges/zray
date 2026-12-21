@@ -46,10 +46,10 @@ export default function (in: Input): Output {
         defs: in.defs
     })
 
-    if (def_idx.isNotNull) {
+    if (def_idx.is_not_null) {
         const hit = findRootInDef(in.roots, def_idx, parts.member)
 
-        if (hit.isNull) {
+        if (hit.is_null) {
             return fail(`unknown configureState root export '${trimmed}'`)
         }
 
@@ -61,10 +61,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (parts.member.isNull) {
+    if (parts.member.is_null) {
         const unique = findUniqueRootByExport(in.roots, trimmed)
 
-        if (unique.isNotNull) {
+        if (unique.is_not_null) {
             return {
                 ok: true,
                 error_code: "",
@@ -97,14 +97,14 @@ function findRootInDef(
         pos: 0,
         found: empty_root
     }, {
-        while: c => c.pos < roots.length && c.found.isNull,
+        while: c => c.pos < roots.length && c.found.is_null,
         next: c => {
             const rt = roots[c.pos]
 
             if (rt.def_idx == def_idx) {
                 const matched = match {
-                    member.isNotNull =>
-                        rt.export_name.isNotNull && rt.export_name == member,
+                    member.is_not_null =>
+                        rt.export_name.is_not_null && rt.export_name == member,
                     _ => rt.is_default
                 }
 
@@ -131,8 +131,8 @@ function findUniqueRootByExport(roots: RootInfo[], name: string): RootInfo? {
         next: c => {
             const rt = roots[c.pos]
 
-            if (rt.export_name.isNotNull && rt.export_name == name) {
-                if (c.found.isNotNull) {
+            if (rt.export_name.is_not_null && rt.export_name == name) {
+                if (c.found.is_not_null) {
                     c.ambiguous = true
                     c.found = null
                 } else {

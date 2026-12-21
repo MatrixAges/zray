@@ -71,7 +71,7 @@ function arrayRunAndCard(arr: u16[], runs: Run[]): u32 {
 }
 
 function bitmapRunAndCard(bmp: BitmapData, runs: Run[]): u32 {
-    if (bmp.words.length < bitmap_words || runs.isEmpty) {
+    if (bmp.words.length < bitmap_words || runs.is_empty) {
         return 0
     }
 
@@ -87,7 +87,7 @@ function bitmapRunAndCard(bmp: BitmapData, runs: Run[]): u32 {
             s.count += countRunWords(bmp.words, s32, e32)
             s.ri += 1
         },
-        return: s => s.count.tryU32.orZero
+        return: s => s.count.try_u32.or_zero
     })
 }
 
@@ -100,21 +100,21 @@ function countRunWords(words: u64[], s32: u32, e32: u32): u64 {
     const last_mask: u64 = all_ones >> (63 - (e32 & 63))
 
     if (w0 == w1) {
-        return (words[w0] & (first_mask & last_mask)).onesCount
+        return (words[w0] & (first_mask & last_mask)).ones_count
     }
 
-    const head: u64 = (words[w0] & first_mask).onesCount
+    const head: u64 = (words[w0] & first_mask).ones_count
 
     const mid = loop({ wi: w0 + 1, total: head }, {
         while: s => s.wi < w1,
         next: s => {
-            s.total += words[s.wi].onesCount
+            s.total += words[s.wi].ones_count
             s.wi += 1
         },
         return: s => s.total
     })
 
-    const tail: u64 = (words[w1] & last_mask).onesCount
+    const tail: u64 = (words[w1] & last_mask).ones_count
 
     return mid + tail
 }

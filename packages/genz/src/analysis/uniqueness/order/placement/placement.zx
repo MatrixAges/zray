@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const empty_threads: bool[] = []
 
     const thread_reps = match {
-        in.order.graph.repeated.owner.isEmpty => empty_threads,
+        in.order.graph.repeated.owner.is_empty => empty_threads,
         _ => threadLoops(in)
     }
 
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
 
     const store_backed = backing(in)
 
-    if (in.store_count.isZero) {
+    if (in.store_count.is_zero) {
         return {
             sites: selected.sites,
             iterations: all_iterations,

@@ -20,7 +20,7 @@ export default function clearRange(in: Input): Output {
     const start64: u64 = in.start
     const end64: u64 = in.end
 
-    if (start64.isZero && end64 == max_u16) {
+    if (start64.is_zero && end64 == max_u16) {
         return { words: Array.filled(bitmap_words, zero64), card: 0 }
     }
 
@@ -47,10 +47,10 @@ export default function clearRange(in: Input): Output {
             }
 
             s.out = s.out.appendAssumeCapacity(val)
-            s.total += val.onesCount
+            s.total += val.ones_count
             s.wi += 1
         }
     })
 
-    return { words: result.out, card: result.total.tryU32.orZero }
+    return { words: result.out, card: result.total.try_u32.or_zero }
 }

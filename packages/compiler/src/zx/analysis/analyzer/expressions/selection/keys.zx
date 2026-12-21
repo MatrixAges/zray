@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.values.length && current.diagnostic.message.isEmpty,
+            current.index < current.values.length && current.diagnostic.message.is_empty,
         next: current => {
             const id = current.values[current.index]
             const value = current.source.tree.nodes[id]
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                     template: false
                 })
 
-                if (name.isNull) {
+                if (name.is_null) {
                     current.diagnostic = {
                         code: "lexical",
                         message: "string literal must be valid UTF-8",

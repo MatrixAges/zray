@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const pending_called = demanded ? in.pending_inputs : in.pending_outputs
 
     const eff_queued = match {
-        in.dirty.isEmpty => in.queued,
+        in.dirty.is_empty => in.queued,
         _ => loop({
             idx: 0,
             arr: in.queued.map(v => v).value,
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         _ => in.layers.bottom_up_ends.length
     }
 
-    if (total_layers.isZero) {
+    if (total_layers.is_zero) {
         return {
             bodies: empty,
             dequeued: empty,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
             }
 
             if (st.layer >= ends.length) {
-                if (st.bodies.isNotEmpty) {
+                if (st.bodies.is_not_empty) {
                     st.done = true
                 } else if (st.flipped) {
                     st.done = true
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                         st.dequeued = st.dequeued.push(b).value
                         st.pos += 1
                     } else if (limited && st.bodies.length >= scope.budget) {
-                        if (st.bodies.isEmpty) {
+                        if (st.bodies.is_empty) {
                             st.exhausted = true
                         } else {
                             st.done = true
@@ -173,6 +173,6 @@ export default function (in: Input): Output {
         top_down: scan.top_down,
         budget: next_budget,
         exhausted: false,
-        done: scan.bodies.isEmpty
+        done: scan.bodies.is_empty
     }
 }

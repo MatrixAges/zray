@@ -5,7 +5,7 @@
 
     <Call module="../../analysis/analyzer/declarations" in={$in.declarations} />
 
-    <If on={$ctx.declarations.diagnostic.message.isEmpty}>
+    <If on={$ctx.declarations.diagnostic.message.is_empty}>
         <Call
             module="../../analysis/analyzer/signature"
             in={{
@@ -16,7 +16,7 @@
             }}
         />
 
-        <If on={$ctx.signature.diagnostic.message.isEmpty}>
+        <If on={$ctx.signature.diagnostic.message.is_empty}>
             <Call
                 fn="../../analysis/analyzer/exports"
                 in={{
@@ -27,7 +27,7 @@
                 }}
             />
 
-            <If on={$ctx.exports.state.diagnostic.message.isEmpty}>
+            <If on={$ctx.exports.state.diagnostic.message.is_empty}>
                 <Call
                     fn="../../analysis/constants/borrowed_values"
                     in={$in.constant_rows}
@@ -42,10 +42,10 @@
                     }}
                 />
 
-                <If on={$ctx.analyze.diagnostic.message.isEmpty}>
+                <If on={$ctx.analyze.diagnostic.message.is_empty}>
                     <If
-                        on={$in.declarations.syntax.generator_return_type.isNotNull &&
-                            $in.declarations.syntax.body.isNotNull &&
+                        on={$in.declarations.syntax.generator_return_type.is_not_null &&
+                            $in.declarations.syntax.body.is_not_null &&
                             !$in.declarations.syntax.generator}
                     >
                         <Call
@@ -93,7 +93,7 @@
                             constant_first: $ctx.analyze.first
                         },
                         type_only:
-                            $in.declarations.syntax.body.isNull ||
+                            $in.declarations.syntax.body.is_null ||
                             $in.declarations.syntax.generator,
                         has_store: $in.declarations.syntax.has_store,
                         diagnostic: $ctx.analyze.diagnostic
@@ -115,7 +115,7 @@
                         constant_first: 0
                     },
                     type_only:
-                        $in.declarations.syntax.body.isNull ||
+                        $in.declarations.syntax.body.is_null ||
                         $in.declarations.syntax.generator,
                     has_store: $in.declarations.syntax.has_store,
                     diagnostic: $ctx.exports.state.diagnostic
@@ -137,7 +137,7 @@
                             constant_first: 0
                         },
                         type_only:
-                            $in.declarations.syntax.body.isNull ||
+                            $in.declarations.syntax.body.is_null ||
                             $in.declarations.syntax.generator,
                         has_store: $in.declarations.syntax.has_store,
                         diagnostic: $ctx.signature.diagnostic

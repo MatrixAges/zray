@@ -61,13 +61,13 @@ export default function (in: Input): Output {
         clones,
         scoped
     }, {
-        while: st => st.stack.isNotEmpty,
+        while: st => st.stack.is_not_empty,
         next: st => {
             const [rest, top] = st.stack.pop()
 
             st.stack = rest
 
-            if (top.isNotNull) {
+            if (top.is_not_null) {
                 const id = top.fn_id
 
                 if (top.cursor < in.fn_callee_counts[id]) {
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                         store_new: stores.paths
                     }).value
 
-                    if (st.stack.isNotEmpty) {
+                    if (st.stack.is_not_empty) {
                         const index = st.stack.length - 1
                         const parent = st.stack[index]
 
@@ -147,7 +147,7 @@ function enter(src: Input, stack: Frame[], id: u32): Frame[] {
         return: c => c.items
     })
 
-    if (paths.isEmpty) {
+    if (paths.is_empty) {
         return stack
     }
 

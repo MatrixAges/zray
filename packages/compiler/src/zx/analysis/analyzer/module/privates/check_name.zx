@@ -12,7 +12,7 @@ export type Output = string
 
 export default function (in: Input): Output {
     const fn_bytes = encoding.encodeUtf8(in.fn_text)
-    const dollar_name = fn_bytes.isNotEmpty && fn_bytes[0] == '$'
+    const dollar_name = fn_bytes.is_not_empty && fn_bytes[0] == '$'
 
     const reserved = (
         - dollar_name
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         return `private function name '${in.fn_text}' is reserved; choose another name`
     }
 
-    if (in.default_name.isNotNull && in.fn_text == in.default_name) {
+    if (in.default_name.is_not_null && in.fn_text == in.default_name) {
         return "private function name cannot match default export function"
     }
 

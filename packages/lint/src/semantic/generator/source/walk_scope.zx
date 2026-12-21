@@ -23,14 +23,14 @@ export default function (in: Input): Output {
         stmts: empty_u64,
         exprs: empty_u64
     }, {
-        while: st => st.block_work.isNotEmpty || st.expr_work.isNotEmpty,
+        while: st => st.block_work.is_not_empty || st.expr_work.is_not_empty,
         next: st => {
-            if (st.expr_work.isNotEmpty) {
+            if (st.expr_work.is_not_empty) {
                 const [rest_e, e_row] = st.expr_work.pop()
 
                 st.expr_work = rest_e
 
-                if (e_row.isNotNull && e_row < exprs.nodes.length) {
+                if (e_row.is_not_null && e_row < exprs.nodes.length) {
                     st.exprs = st.exprs.push(e_row).value
 
                     const node = exprs.nodes[e_row]
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
                 st.block_work = rest_b
 
-                if (b_row.isNotNull && b_row < blocks.blocks.length) {
+                if (b_row.is_not_null && b_row < blocks.blocks.length) {
                     const blk = blocks.blocks[b_row]
 
                     if (blk.head + blk.count <= blocks.extra_data.length) {
@@ -118,14 +118,14 @@ function pushBlockStmts(arg: {
                 }
 
                 if (is_tail) {
-                    if (stmt.first.isPositive) {
+                    if (stmt.first.is_positive) {
                         cur.expr_work = cur.expr_work.push(stmt.first - 1).value
                     }
                 } else if (kind == StatementKind.Branch) {
                     cur.expr_work = cur.expr_work.push(stmt.first).value
                     cur.block_work = cur.block_work.push(stmt.second).value
 
-                    if (stmt.third.isPositive) {
+                    if (stmt.third.is_positive) {
                         cur.block_work = cur.block_work.push(stmt.third - 1).value
                     }
                 } else if (kind == StatementKind.Switch) {
@@ -189,7 +189,7 @@ function pushSwitchCases(arg: {
 
                 st.block_work = st.block_work.push(c.body).value
 
-                if (c.value.isPositive) {
+                if (c.value.is_positive) {
                     st.expr_work = st.expr_work.push(c.value - 1).value
                 }
             }

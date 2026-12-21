@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: empty_diag
     }, {
-        while: c => !c.done && c.diagnostic.message.isEmpty,
+        while: c => !c.done && c.diagnostic.message.is_empty,
         next: c => {
             const tok = tokenAt(tokens, c.pos)
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
 
                             c.types = parsed.types
 
-                            if (parsed.diagnostic.message.isNotEmpty) {
+                            if (parsed.diagnostic.message.is_not_empty) {
                                 c.diagnostic = parsed.diagnostic
                             } else {
                                 c.has_init = true
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
     const open_tok = tokenAt(tokens, in.index)
 
     const missing_diag = match {
-        res.diagnostic.message.isNotEmpty => res.diagnostic,
+        res.diagnostic.message.is_not_empty => res.diagnostic,
         !res.has_init =>
             diagAt("contract", open_tok.span, "createRef options require init"),
         !res.has_dispose =>
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
 
     return {
         types: res.types,
-        index: missing_diag.message.isNotEmpty ? res.pos : res.pos + 1,
+        index: missing_diag.message.is_not_empty ? res.pos : res.pos + 1,
         init_param: res.init_param,
         init_param_type: res.init_param_type,
         init_body_span: res.init_body_span,

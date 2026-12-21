@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const { change, cursor } = in
 
     const branch: Branch = match {
-        cursor.branch.isNotNull => cursor.branch,
+        cursor.branch.is_not_null => cursor.branch,
         _ => {
             id: cursor.selection.values[cursor.remaining - 1],
             index: change.branches.length - 1,
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const id = branch.id
 
     const subject: u32? = match {
-        table.kinds[id] == ExpressionKind.Match && branch.subject.isNull =>
+        table.kinds[id] == ExpressionKind.Match && branch.subject.is_null =>
             decodeOptional(table.extra[table.lhs[id]]),
         _ => null
     }
@@ -56,6 +56,6 @@ export default function (in: Input): Output {
             value: arm.value ?? change.value
         },
         condition: arm.condition,
-        write: arm.value.isNotNull
+        write: arm.value.is_not_null
     }
 }

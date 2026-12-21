@@ -41,11 +41,11 @@ export default function (in: Input): Output {
         const available = limit - start
         const cursor: Cursor = { pos: next, depth: in.cursor.depth - 1 }
 
-        const single_word = d0 < 8 || available <= 8 || first.isZero
+        const single_word = d0 < 8 || available <= 8 || first.is_zero
 
         if (single_word) {
             const used = d0 < available ? d0 : available
-            const valid_digits = first.isNotZero || used == 1
+            const valid_digits = first.is_not_zero || used == 1
             const end = start + used
             const complete = end >= limit || isSpace(raw, end)
 
@@ -64,14 +64,7 @@ export default function (in: Input): Output {
 
             if (two_words || can_three) {
                 const pow10: u64[] = [
-                    1,
-                    10,
-                    100,
-                    1000,
-                    10000,
-                    100000,
-                    1000000,
-                    10000000
+                    1, 10, 100, 1000, 10000, 100000, 1000000, 10000000
                 ]
 
                 const base = two_words ? v0 : v0 *% 100000000 +% eightDigits(w1)
@@ -86,7 +79,7 @@ export default function (in: Input): Output {
 
                 if (complete) {
                     const value = match {
-                        u.isZero => base,
+                        u.is_zero => base,
                         u == 8 => base *% 100000000 +% eightDigits(tail_w),
                         _ => base *% pow10[u] +% eightDigits(tail_w << (64 -% (u << 3)))
                     }
@@ -105,13 +98,13 @@ function digitCount(word: u64): u64 {
     const low = word -% 3472328296227680304
     const non_digits = (high | low) & 9259542123273814144
 
-    return non_digits.trailingZeros >> 3
+    return non_digits.trailing_zeros >> 3
 }
 
 function isSpace(raw: u8[], pos: u64): bool {
     const spaces: u64 = 4294977024
 
-    return pos < raw.length && raw[pos] <= 32 && ((spaces >> raw[pos]) & 1).isNotZero
+    return pos < raw.length && raw[pos] <= 32 && ((spaces >> raw[pos]) & 1).is_not_zero
 }
 
 function eightDigits(word: u64): u64 {

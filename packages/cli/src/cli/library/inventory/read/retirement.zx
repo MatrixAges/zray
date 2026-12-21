@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const inventory = decoded.inventory
 
-    if (inventory.isNull) {
+    if (inventory.is_null) {
         return {
             format_version: 0,
             previous: [],
@@ -31,12 +31,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const bundled: Entry[] = inventory.bundled_files.orEmpty
+    const bundled: Entry[] = inventory.bundled_files.or_empty
 
     return {
-        format_version: inventory.format_version.orZero,
+        format_version: inventory.format_version.or_zero,
         previous: inventory.managed_files ?? bundled,
-        native_only: inventory.managed_files.isNull,
+        native_only: inventory.managed_files.is_null,
         status: status(null)
     }
 }

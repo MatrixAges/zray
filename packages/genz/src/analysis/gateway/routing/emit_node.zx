@@ -25,7 +25,7 @@ export default function emitNode(in: Input): Output {
     const zero_id: u32 = 0
 
     const cond = match {
-        prefix.isNotEmpty => prefixCondition({
+        prefix.is_not_empty => prefixCondition({
             state: in.state,
             offset: in.offset,
             prefix
@@ -37,7 +37,7 @@ export default function emitNode(in: Input): Output {
     }
 
     const outer = match {
-        prefix.isNotEmpty => open(cond.state.statements),
+        prefix.is_not_empty => open(cond.state.statements),
         _ => ({
             state: cond.state.statements,
             parent_tags: [],
@@ -51,7 +51,7 @@ export default function emitNode(in: Input): Output {
     }
 
     const after_term = match {
-        terminal.isNotNull => emitTerminal({
+        terminal.is_not_null => emitTerminal({
             state: body_start,
             route_index: terminal,
             next_off
@@ -64,7 +64,7 @@ export default function emitNode(in: Input): Output {
         done: false
     }, {
         while: current =>
-            !current.done && !current.state.invalid_route && children.isNotEmpty,
+            !current.done && !current.state.invalid_route && children.is_not_empty,
         next: current => {
             const child_scope = open(current.state.statements)
 
@@ -123,7 +123,7 @@ export default function emitNode(in: Input): Output {
         return: current => current.state
     })
 
-    if (prefix.isEmpty) {
+    if (prefix.is_empty) {
         return after_body
     }
 

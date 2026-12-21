@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             pos: count,
             frames: empty
         }, {
-            while: s => s.pos.isPositive,
+            while: s => s.pos.is_positive,
             next: s => {
                 s.pos -= 1
                 s.frames = s.frames.push({
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         const y_end = y_first + control.block_count[yes]
         const n_first: u64 = control.block_first[no]
         const n_end = n_first + control.block_count[no]
-        const early_exit = control.block_count[no].isZero && returns[yes]
+        const early_exit = control.block_count[no].is_zero && returns[yes]
 
         const cp: Frame = {
             kind: FrameKind.RestoreCheckpoint,
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
             pos: count,
             frames: empty
         }, {
-            while: s => s.pos.isPositive,
+            while: s => s.pos.is_positive,
             next: s => {
                 s.pos -= 1
                 const item = s.start + s.pos
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
                     }).value
                 }
 
-                if (val.isNotNull) {
+                if (val.is_not_null) {
                     s.frames = s.frames.push({
                         kind: FrameKind.Expr,
                         a: val,

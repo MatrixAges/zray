@@ -40,14 +40,14 @@ export default function (in: Input): Output {
             const externals = functions.externals
             const boundary = (
                 - !current.local[index]
-                - or externals[index].isNotNull
+                - or externals[index].is_not_null
             )
 
             if (boundary) {
                 current.roots = current.roots.push(functions.input_types[index]).value
             }
 
-            if (externals[index].isNotNull) {
+            if (externals[index].is_not_null) {
                 current.roots = current.roots.push(functions.output_types[index]).value
             }
 

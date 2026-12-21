@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const mask = integers.bitMask(bit % word_bits)
     const word = in.words[index]
 
-    if (integers.andBits(word, mask).isNotZero) {
+    if (integers.andBits(word, mask).is_not_zero) {
         return State.Checked
     }
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         _ => in.words[0]
     }
 
-    const verified = integers.andBits(first, prefix_bit).isNotZero
+    const verified = integers.andBits(first, prefix_bit).is_not_zero
 
     return verified ? State.VerifyExtension : State.VerifyAll
 }

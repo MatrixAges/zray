@@ -3,7 +3,7 @@
 
     <Args in={Manifest.Input} out={Manifest.Result} />
 
-    <If on={$in.document.isEmpty}>
+    <If on={$in.document.is_empty}>
         <Return
             value={{
                 diagnostic: {
@@ -23,7 +23,7 @@
         }}
     />
 
-    <If on={$ctx.mapping.problem.isNotNull}>
+    <If on={$ctx.mapping.problem.is_not_null}>
         <Call fn="own_issue" in={$ctx.mapping.problem} />
 
         <Return
@@ -42,7 +42,7 @@
         }}
     />
 
-    <If on={$ctx.fields.problem.isNotNull}>
+    <If on={$ctx.fields.problem.is_not_null}>
         <Call fn="own_issue" in={$ctx.fields.problem} />
 
         <Return
@@ -55,16 +55,16 @@
     <Call
         module="../schema/root/check"
         in={{
-            entry: $ctx.fields.values.entry.isNotNull,
-            library: $ctx.fields.values.library.isNotNull,
+            entry: $ctx.fields.values.entry.is_not_null,
+            library: $ctx.fields.values.library.is_not_null,
             exports: $ctx.fields.values.exports.length,
             compiled_exports: $ctx.fields.values.compiled_exports,
-            name: $ctx.fields.values.name.isNotEmpty,
-            version: $ctx.fields.values.version.isNotEmpty
+            name: $ctx.fields.values.name.is_not_empty,
+            version: $ctx.fields.values.version.is_not_empty
         }}
     />
 
-    <If on={$ctx.check.isNotNull}>
+    <If on={$ctx.check.is_not_null}>
         <Call
             fn="issue"
             in={[

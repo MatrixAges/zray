@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         variants: ids,
         results: ids
     }, {
-        while: s => s.i < count && s.state.diagnostic.message.isEmpty,
+        while: s => s.i < count && s.state.diagnostic.message.is_empty,
         next: s => {
             const index = layout.has_reply ? layout.run_arms[s.i] : s.i
             const arm = layout.arms[index]
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
             result: {state: arms.state, value: in.current},
             capture: null
         },
-        layout.step.isNotNull => complete({
+        layout.step.is_not_null => complete({
             state: arms.state,
             layout,
             span,
@@ -129,7 +129,7 @@ function collectDeclared(layout: Layout, count: u64): u32[] {
             const symbols = arm.bindings.symbols
             const capture = arm.result_symbol
 
-            if (capture.isNotNull) {
+            if (capture.is_not_null) {
                 s.ids = s.ids.push(capture).value
             }
 
@@ -139,7 +139,7 @@ function collectDeclared(layout: Layout, count: u64): u32[] {
                     const sym = symbols[b.j]
 
                     if (
-                        sym.isNotNull && !b.ids.some(existing => existing == sym)
+                        sym.is_not_null && !b.ids.some(existing => existing == sym)
                     ) {
                         b.ids = b.ids.push(sym).value
                     }
@@ -210,7 +210,7 @@ function delegated(arg: Input, arm: Arm): Result {
     const result = arm.result_symbol
 
     const outputs = match {
-        result.isNull => arm.outputs,
+        result.is_null => arm.outputs,
         _ => copy(arm.outputs).with(arm.inputs.length - 2, result)
     }
 
@@ -241,7 +241,7 @@ function transition(arg: Input, arm: Arm, target: u64): Result {
 
     const yielding = arm.op == Op.Yield
 
-    const finishing = !yielding && target.isZero && layout.step.isNotNull
+    const finishing = !yielding && target.is_zero && layout.step.is_not_null
 
     if (finishing) {
         return complete({
@@ -259,10 +259,10 @@ function transition(arg: Input, arm: Arm, target: u64): Result {
         span,
         outputs: arm.outputs,
         constructor: false,
-        index: target.isZero ? layout.arms.length : target - 1
+        index: target.is_zero ? layout.arms.length : target - 1
     })
 
-    if (yielding && layout.step.isNotNull) {
+    if (yielding && layout.step.is_not_null) {
         return emit({
             state: packed.state,
             layout,
@@ -281,7 +281,7 @@ function transition(arg: Input, arm: Arm, target: u64): Result {
         optional: layout.optional,
         span,
         yielded: yielding ? arm.value : null,
-        ready: yielding || target.isZero
+        ready: yielding || target.is_zero
     })
 }
 

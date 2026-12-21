@@ -18,12 +18,12 @@ export default function convertHex(in: Input): Output {
     const one: u64 = 1
     const sign_shift = mantissa_bits + exp_bits
 
-    if (n.mantissa.isZero) {
+    if (n.mantissa.is_zero) {
         return n.negative ? (one << sign_shift) : 0
     }
 
     const exp_bias = in.min_exp - 1
-    const mb_i: i64 = mantissa_bits.tryU32.orZero
+    const mb_i: i64 = mantissa_bits.try_u32.or_zero
     const low_shift = mantissa_bits + 2
     const high_shift = mantissa_bits + 3
 
@@ -31,7 +31,7 @@ export default function convertHex(in: Input): Output {
         mantissa: n.mantissa,
         exp: n.exponent + mb_i
     }, {
-        while: s => s.mantissa.isNotZero && (s.mantissa >> low_shift).isZero,
+        while: s => s.mantissa.is_not_zero && (s.mantissa >> low_shift).is_zero,
         next: s => {
             s.mantissa = s.mantissa << 1
             s.exp -= 1
@@ -45,7 +45,7 @@ export default function convertHex(in: Input): Output {
         mantissa: sticky_init,
         exp: raised.exp
     }, {
-        while: s => (s.mantissa >> high_shift).isNotZero,
+        while: s => (s.mantissa >> high_shift).is_not_zero,
         next: s => {
             s.mantissa = (s.mantissa >> 1) | (s.mantissa & 1)
             s.exp += 1
@@ -71,7 +71,7 @@ export default function convertHex(in: Input): Output {
     const overflow_hidden = rounded_up == carry_limit
     const final_mant = overflow_hidden ? (rounded_up >> 1) : rounded_up
     const raw_exp = overflow_hidden ? exp_after_shift + 1 : exp_after_shift
-    const exp_zero_check = (final_mant >> mantissa_bits).isZero ? exp_bias : raw_exp
+    const exp_zero_check = (final_mant >> mantissa_bits).is_zero ? exp_bias : raw_exp
     const exp_mask = (one << exp_bits) - 1
     const sign_mask = n.negative ? (one << sign_shift) : 0
 
@@ -80,7 +80,7 @@ export default function convertHex(in: Input): Output {
     }
 
     const mant_mask = (one << mantissa_bits) - 1
-    const biased_u: u64 = (exp_zero_check - exp_bias).tryU32.orZero
+    const biased_u: u64 = (exp_zero_check - exp_bias).try_u32.or_zero
     const biased_exp: u64 = biased_u & exp_mask
 
     return sign_mask | (biased_exp << mantissa_bits) | (final_mant & mant_mask)

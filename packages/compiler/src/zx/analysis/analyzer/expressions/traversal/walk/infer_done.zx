@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         name: "value"
     })
 
-    if (direct.isNotNull) {
+    if (direct.is_not_null) {
         return {
             state: in.state,
             value_type: direct
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
                 })
 
                 const tid: u32? = match {
-                    hinted.isNotNull => hinted,
+                    hinted.is_not_null => hinted,
                     _ => literal({
                         source: in.source,
                         left: arg,
@@ -143,12 +143,12 @@ export default function (in: Input): Output {
                     }),
                 }
 
-                if (tid.isNull && node.kind == ExprKind.Number) {
+                if (tid.is_null && node.kind == ExprKind.Number) {
                     c.saw_int = true
-                } else if (tid.isNotNull) {
+                } else if (tid.is_not_null) {
                     const cur = c.candidate
 
-                    if (cur.isNull || widens({
+                    if (cur.is_null || widens({
                         from: cur,
                         to: tid
                     })) {
@@ -171,13 +171,13 @@ export default function (in: Input): Output {
     })
 
     const resolved_base: u32? = match {
-        combined.candidate.isNotNull => combined.candidate,
+        combined.candidate.is_not_null => combined.candidate,
         combined.saw_int => scalar_u64,
         _ => null
     }
 
     const is_already_optional =
-        resolved_base.isNotNull &&
+        resolved_base.is_not_null &&
         row({
             tables,
             id: resolved_base
@@ -189,14 +189,14 @@ export default function (in: Input): Output {
         keep_symbols: saved_sym_len
     })
 
-    if (restored_state.diagnostic.message.isNotEmpty) {
+    if (restored_state.diagnostic.message.is_not_empty) {
         return {
             state: restored_state,
             value_type: 0
         }
     }
 
-    if (resolved_base.isNull) {
+    if (resolved_base.is_null) {
         return {
             state: {
                 ...restored_state,

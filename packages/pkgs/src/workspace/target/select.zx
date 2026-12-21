@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         kind: checked_path ? Key.RelativePath : in.kind
     })
 
-    if (position.isNull) {
+    if (position.is_null) {
         return {
             status: Status.Missing,
             row: 0
@@ -44,10 +44,10 @@ export default function (in: Input): Output {
     }
 
     const row = position
-    const absolute = row + (in.base.orZero)
+    const absolute = row + (in.base.or_zero)
     const range = in.range
 
-    if (range.isNull) {
+    if (range.is_null) {
         return {
             status: Status.Found,
             row: absolute

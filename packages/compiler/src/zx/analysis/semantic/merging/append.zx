@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                 _ => false
             }
 
-            if (is_nominal && request.origin_indices[index].isZero) {
+            if (is_nominal && request.origin_indices[index].is_zero) {
                 current.state = {
                     ...current.state,
                     references: remapped,
@@ -121,12 +121,12 @@ export default function (in: Input): Output {
                 const delta_index = current.delta_index
                 const nominal_index = current.nominal_index
                 const key = match {
-                    !is_nominal && (base_index.isNotNull || delta_index.isNotNull) =>
+                    !is_nominal && (base_index.is_not_null || delta_index.is_not_null) =>
                         hash(entry(value)),
                     _ => 0
                 }
                 const identity_hash = match {
-                    is_nominal && nominal_index.isNotNull => nominalHash([
+                    is_nominal && nominal_index.is_not_null => nominalHash([
                         identity,
                         value.label
                     ]),
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
                 } else {
                     const id =
                         match {
-                            result.isZero => integers.narrow(
+                            result.is_zero => integers.narrow(
                                 request.base.kinds.length +
                                     current.state.delta.kinds.length
                             ),
@@ -171,29 +171,29 @@ export default function (in: Input): Output {
                             )
                         }
                     const added = match {
-                        result.isZero => delta({
+                        result.is_zero => delta({
                             delta: current.state.delta,
                             candidate: value
                         }),
                         _ => current.state.delta
                     }
                     const bound = match {
-                        result.isZero && is_nominal => origin({
+                        result.is_zero && is_nominal => origin({
                             bindings: current.state.origins,
                             origin: identity,
                             id
                         }),
                         _ => current.state.origins
                     }
-                    if (result.isZero) {
-                        if (delta_index.isNotNull) {
+                    if (result.is_zero) {
+                        if (delta_index.is_not_null) {
                             current.delta_index = insert([
                                 delta_index,
                                 key
                             ])
                         }
 
-                        if (is_nominal && nominal_index.isNotNull) {
+                        if (is_nominal && nominal_index.is_not_null) {
                             current.nominal_index = insert([
                                 nominal_index,
                                 identity_hash

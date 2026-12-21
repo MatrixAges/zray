@@ -43,7 +43,7 @@ export default function buildHuffmanCode(in: Input): Output {
         next: s => {
             const f: u64 = in.freqs[s.sym]
 
-            if (f.isNotZero) {
+            if (f.is_not_zero) {
                 s.packed_syms[s.n] = (f << 16) | s.sym
                 s.n += 1
             }
@@ -54,7 +54,7 @@ export default function buildHuffmanCode(in: Input): Output {
 
     const n = collected.n
 
-    if (n.isZero) {
+    if (n.is_zero) {
         const zero_cw = loop({ idx: 0, cw: in.cw }, {
             while: s => s.idx < in.cw.length,
             next: s => {
@@ -76,7 +76,7 @@ export default function buildHuffmanCode(in: Input): Output {
 
     if (n == 1) {
         const sym0 = collected.packed_syms[0] & 0xffff
-        const sym1: u64 = sym0.isZero ? 1 : 0
+        const sym1: u64 = sym0.is_zero ? 1 : 0
         const one_lens = clean_lens.with(sym0, 1).with(sym1, 1)
 
         const filled = fillCanonicalCodewords({
@@ -141,7 +141,7 @@ export default function buildHuffmanCode(in: Input): Output {
             const leaf2 = right_leaf ? leaf1 + 1 : leaf1
             const int2 = right_leaf ? int1 : int1 + 1
 
-            const parent16 = s.int_write.tryU16.orZero
+            const parent16 = s.int_write.try_u16.or_zero
 
             s.nodes[left] = {
                 freq: s.nodes[left].freq,
@@ -173,7 +173,7 @@ export default function buildHuffmanCode(in: Input): Output {
     })
 
     const depth_nodes = loop({ i: total_nodes - 1, nodes: root_nodes }, {
-        while: s => s.i.isPositive,
+        while: s => s.i.is_positive,
         next: s => {
             const idx = s.i - 1
             const p: u64 = s.nodes[idx].parent
@@ -234,11 +234,11 @@ export default function buildHuffmanCode(in: Input): Output {
                 sym_idx: s.sym_idx,
                 lens: s.lens
             }, {
-                while: w => w.cnt.isNotZero,
+                while: w => w.cnt.is_not_zero,
                 next: w => {
                     const sym = sorted_syms[w.sym_idx] & 0xffff
 
-                    w.lens[sym] = s.bits.tryU8.orZero
+                    w.lens[sym] = s.bits.try_u8.or_zero
                     w.sym_idx += 1
                     w.cnt -= 1
                 }
@@ -289,7 +289,7 @@ function redistributeLengths(bl_count: u16[], max_bits: u64): u16[] {
         while: s => s.kraft > target,
         next: s => {
             const bits = loop({ b: max_bits - 1 }, {
-                while: w => s.bl_count[w.b].isZero,
+                while: w => s.bl_count[w.b].is_zero,
                 next: w => {
                     w.b -= 1
                 },

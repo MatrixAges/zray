@@ -41,7 +41,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const info = refsInfo(in.source.objects)
 
-    if (info.owned_count.isZero) {
+    if (info.owned_count.is_zero) {
         return in
     }
 
@@ -258,7 +258,7 @@ function emitDisposeCase(req: {
 
     const has_disp =
         req.index < objects.dispose_modules.length &&
-        objects.dispose_modules[req.index].isNotEmpty
+        objects.dispose_modules[req.index].is_not_empty
 
     const after_disp = emitMaybeDispose({
         state: {

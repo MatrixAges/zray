@@ -72,7 +72,7 @@ export default function (in: Input): Output {
 
     const parent = findUniqueParent(table, id)
 
-    if (parent.isNull) {
+    if (parent.is_null) {
         return false
     }
 
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
 
     const target = findLoopTarget(table, id, parent)
 
-    if (target.isNull) {
+    if (target.is_null) {
         return false
     }
 
@@ -105,7 +105,7 @@ function classifyElementType(types: Table, root: u32): {
         plain: true,
         map_set: false
     }, {
-        while: s => s.work.isNotEmpty && !s.map_set,
+        while: s => s.work.is_not_empty && !s.map_set,
         next: s => {
             const top: u64 = s.work[s.work.length - 1]
 
@@ -181,7 +181,7 @@ function findUniqueParent(table: FullExpressions, target: u32): u32? {
                         index: c.idx
                     })
 
-                    if (item.isNull) {
+                    if (item.is_null) {
                         c.done = true
                     } else if (item == target) {
                         c.matched = true
@@ -194,7 +194,7 @@ function findUniqueParent(table: FullExpressions, target: u32): u32? {
             })
 
             if (hit) {
-                if (s.found.isNotNull) {
+                if (s.found.is_not_null) {
                     s.dup = true
                 } else {
                     s.found = integers.narrow(s.row)
@@ -273,7 +273,7 @@ function findObjectField(table: FullExpressions, obj_row: u32, target: u32): u32
         while: s => !s.dup && s.k < count,
         next: s => {
             if (table.extra[first + 1 + count + s.k] == target) {
-                if (s.field.isNotNull) {
+                if (s.field.is_not_null) {
                     s.dup = true
                 } else {
                     s.field = table.extra[first + 1 + s.k]
@@ -311,13 +311,13 @@ function findLoopTarget(table: FullExpressions, copy_row: u32, p0: u32): LoopTar
 
     const field0 = findObjectField(table, p0, copy_row)
 
-    if (field0.isNull) {
+    if (field0.is_null) {
         return null
     }
 
     const p1 = findUniqueParent(table, p0)
 
-    if (p1.isNull) {
+    if (p1.is_null) {
         return null
     }
 
@@ -333,13 +333,13 @@ function findLoopTarget(table: FullExpressions, copy_row: u32, p0: u32): LoopTar
 
     const outer = findObjectField(table, p1, p0)
 
-    if (outer.isNull) {
+    if (outer.is_null) {
         return null
     }
 
     const p2 = findUniqueParent(table, p1)
 
-    if (p2.isNull || !isIterInitial(table, p2, p1)) {
+    if (p2.is_null || !isIterInitial(table, p2, p1)) {
         return null
     }
 

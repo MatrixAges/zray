@@ -23,7 +23,7 @@ export type Output = {
 }
 
 export default function matchBucket(in: Input): Output {
-    const stop_first = in.mode.isZero
+    const stop_first = in.mode.is_zero
     const collect = in.mode == 1
 
     return loop({
@@ -32,9 +32,9 @@ export default function matchBucket(in: Input): Output {
         count: 0,
         matches: in.matches
     }, {
-        while: s => s.bm.isNotZero && (!stop_first || !s.matched),
+        while: s => s.bm.is_not_zero && (!stop_first || !s.matched),
         next: s => {
-            const b = s.bm.trailingZeros
+            const b = s.bm.trailing_zeros
             const start_idx = in.bucket_starts[b]
             const end_idx = in.bucket_starts[b + 1]
 

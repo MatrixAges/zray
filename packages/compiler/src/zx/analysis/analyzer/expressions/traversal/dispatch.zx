@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     if (node.kind == ExprKind.Yield || node.kind == ExprKind.YieldAll) {
         const index = in.yield_nodes.findIndex(id => id == node_id)
 
-        if (index.isNotNull) {
+        if (index.is_not_null) {
             const result = reference({
                 state: in.state,
                 symbol: in.yield_symbols[index],
@@ -57,8 +57,8 @@ export default function (in: Input): Output {
 
     if (node.kind == ExprKind.Throw) {
         if (
-            in.frames.drafts.isNotEmpty ||
-                in.state.local.draft_symbol.isNotNull
+            in.frames.drafts.is_not_empty ||
+                in.state.local.draft_symbol.is_not_null
         ) {
             return {
                 ...in,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 index: node.first
             })
 
-            if (lit.state.diagnostic.message.isNotEmpty) {
+            if (lit.state.diagnostic.message.is_not_empty) {
                 return {
                     ...in,
                     state: lit.state
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
                 source: in.source,
                 imports: in.imports,
                 pipeline:
-                    pipelines.isEmpty ? null : pipelines[pipelines.length - 1]
+                    pipelines.is_empty ? null : pipelines[pipelines.length - 1]
             },
             node: node_id,
             expected

@@ -41,15 +41,15 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    if (in.diagnostic.isNotNull) {
+    if (in.diagnostic.is_not_null) {
         return emptyErrorOutput(in.diagnostic)
     }
 
     const missing_main =
-        in.hooks.isNull || in.main_prog.isNull || in.main_pool.isNull
+        in.hooks.is_null || in.main_prog.is_null || in.main_pool.is_null
 
     const missing_eff =
-        in.eff_buf.isNull || in.orig_program.isNull || in.analyzed.isNull
+        in.eff_buf.is_null || in.orig_program.is_null || in.analyzed.is_null
 
     if (missing_main || missing_eff) {
         const no_diag: DiagnosticOut? = null
@@ -61,16 +61,16 @@ export default function (in: Input): Output {
         hooks: in.hooks,
         main_prog: in.main_prog,
         main_pool: in.main_pool,
-        used_for_main: in.used_for_main.orEmpty,
+        used_for_main: in.used_for_main.or_empty,
         local_probe_body: in.local_probe_body,
         keep_id: in.keep_id,
         apply_program: in.apply_program,
-        apply_atoms: in.apply_atoms.orEmpty,
+        apply_atoms: in.apply_atoms.or_empty,
         apply_probe_body: in.apply_probe_body,
-        apply_helper_aliases: in.apply_helper_aliases.orEmpty,
-        apply_written_slices: in.apply_written_slices.orEmpty,
-        apply_conflicts: in.apply_conflicts.orEmpty,
-        apply_has_txn: in.apply_has_txn.orFalse,
+        apply_helper_aliases: in.apply_helper_aliases.or_empty,
+        apply_written_slices: in.apply_written_slices.or_empty,
+        apply_conflicts: in.apply_conflicts.or_empty,
+        apply_has_txn: in.apply_has_txn.or_false,
         eff_buf: in.eff_buf,
         orig_program: in.orig_program,
         analyzed: in.analyzed
@@ -146,7 +146,7 @@ function finishLowerOutput(req: {
     const empty_u64: u64[] = []
     const empty_s: string[] = []
 
-    if (analyzed.effect_hooks.isEmpty) {
+    if (analyzed.effect_hooks.is_empty) {
         const lowered_atoms = strings.concatAll(req.main_pool.atoms)
 
         const base = {
@@ -284,7 +284,7 @@ function optionalProbe(
     program?: Program,
     atoms: string
 } {
-    if (body.isNull) {
+    if (body.is_null) {
         const no_prog: Program? = null
 
         return { program: no_prog, atoms: "" }

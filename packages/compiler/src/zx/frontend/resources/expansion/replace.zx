@@ -18,14 +18,14 @@ export default function (in: Input): Output {
     const { state, span, path, template } = in
     const { content, diagnostic } = template
 
-    if (diagnostic.isNotNull) {
+    if (diagnostic.is_not_null) {
         const start = diagnostic.start
 
         const message = match {
             template.located => templateMessage({
                 path,
                 content,
-                offset: start.isZero ? 0 : start - 1,
+                offset: start.is_zero ? 0 : start - 1,
                 message: diagnostic.message
             }),
             _ => diagnostic.message

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const library = input.library
 
     const columns: Columns = match {
-        binding.isNull => {
+        binding.is_null => {
             modules: [],
             writable: [],
             independent: false
@@ -27,14 +27,14 @@ export default function (in: Input): Output {
         _ => {
             modules: binding.modules,
             writable: binding.writable,
-            independent: library.isNotNull && library.independent
+            independent: library.is_not_null && library.independent
         }
     }
 
     const prefix: string[] = [storage_binding]
 
     const application_imports = match {
-        library.isNull => [state_module],
+        library.is_null => [state_module],
         _ => prefixImports({
             prefix: state_module,
             modules: library.members.file_names,

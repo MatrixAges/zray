@@ -14,7 +14,7 @@ export type Output = Dispatch
 export default function (in: Input): Output {
     const { outcome } = in
 
-    if (outcome.work.isNotNull) {
+    if (outcome.work.is_not_null) {
         return {
             pending: PendingState.Collection(outcome.work),
             work: {
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     const comparison: u32? = match {
-        outcome.comparison.isNull => null,
+        outcome.comparison.is_null => null,
         _ => nextComparison({
             registered: in.comparisons,
             child: outcome.comparison

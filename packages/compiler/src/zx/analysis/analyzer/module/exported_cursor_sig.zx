@@ -35,10 +35,10 @@ export default function (in: Input): Output {
     const {syntax} = module
 
     const tree = syntax.types
-    const id = syntax.generator_return_type.orZero
+    const id = syntax.generator_return_type.or_zero
     const count = cursorArgs({source: module.bytes, tree, id})
     const node = tree.nodes[id]
-    const body = syntax.body.orZero
+    const body = syntax.body.or_zero
     const span = syntax.blocks.blocks[body].span
     const name_span = syntax.function_name ?? span
     const input_type = analysis.state.input_type
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     }
 
     const reply = match {
-        count == 3 && returned.state.diagnostic.message.isEmpty => annotation({
+        count == 3 && returned.state.diagnostic.message.is_empty => annotation({
             state: returned.state,
             reference: {enumeration: false, index: tree.extra_data[node.head + 2]}
         }),
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
     })
 
     const diagnostic = match {
-        reply.state.diagnostic.message.isEmpty && forbidden => {
+        reply.state.diagnostic.message.is_empty && forbidden => {
             code: "capability",
             message: "Cursor functions cannot accept or return capabilities",
             start: name_span.start,
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
     }
 
     const privates: Complete? = match {
-        analysis.privates.isNotNull => copy(analysis.privates),
+        analysis.privates.is_not_null => copy(analysis.privates),
         _ => null
     }
 

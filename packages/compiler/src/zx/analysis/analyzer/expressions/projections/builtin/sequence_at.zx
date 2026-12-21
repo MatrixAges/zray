@@ -29,7 +29,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const raw_values: u32[] = match {
-        in.dynamic_n.isNull => [in.target],
+        in.dynamic_n.is_null => [in.target],
         _ => [
             in.target,
             in.dynamic_n
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
     })
 
     const offset = match {
-        in.from_end && in.dynamic_n.isNotNull => {
+        in.from_end && in.dynamic_n.is_not_null => {
             state: length.state,
             value: bound.values[1]
         },
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             right: offset.value,
             span: in.span
         }),
-        in.dynamic_n.isNull => binary({
+        in.dynamic_n.is_null => binary({
             state: zero.state,
             operator: BinaryOperator.Greater,
             left: length.value,
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (wrapped.state.diagnostic.message.isNotEmpty) {
+    if (wrapped.state.diagnostic.message.is_not_empty) {
         return {
             state: wrapped.state,
             value: 0

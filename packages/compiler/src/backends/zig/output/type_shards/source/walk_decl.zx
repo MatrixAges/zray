@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         const type_expr = decls.constant_type_expr[slot]
         const value_expr = decls.constant_value[slot]
 
-        if (type_expr.isNull) {
+        if (type_expr.is_null) {
             return {
                 ...work,
                 exprs: work.exprs.push(value_expr).value
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         const type_expr = decls.variable_type_expr[slot]
         const value_expr = decls.variable_value[slot]
 
-        if (type_expr.isNull) {
+        if (type_expr.is_null) {
             return {
                 ...work,
                 exprs: work.exprs.push(value_expr).value
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         const cc = decls.function_calling_convention[slot]
         const ret_type = decls.function_return_type[slot]
 
-        if (cc.isNull) {
+        if (cc.is_null) {
             return {
                 ...work,
                 exprs: with_params.push(ret_type).value,

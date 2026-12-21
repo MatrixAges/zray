@@ -9,17 +9,17 @@ export type Output = Scan
 export default function (in: Input): Output {
     const [scan, reply] = in
 
-    if (reply.isNull) {
+    if (reply.is_null) {
         return scan
     }
 
     const constants = reply.getter_constants
 
-    if (constants.isNull) {
+    if (constants.is_null) {
         return scan
     }
 
-    const unit = scan.selected.orZero
+    const unit = scan.selected.or_zero
 
     const updated = applyConstants({
         table: scan.table,

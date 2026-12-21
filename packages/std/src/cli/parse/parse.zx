@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
     const schema_err = validate(spec)
 
-    if (schema_err.isNotNull) {
+    if (schema_err.is_not_null) {
         return ParseResult.Error(schema_err)
     }
 
@@ -60,14 +60,14 @@ export default function (in: Input): Output {
     if (routed.action == RouteAction.Error) {
         const route_err = routed.issue
 
-        if (route_err.isNotNull) {
+        if (route_err.is_not_null) {
             return ParseResult.Error(route_err)
         }
     }
 
     const cmd_id = routed.command_id
     const cmd = spec.commands[cmd_id]
-    const opts = cmd.options.orEmpty
+    const opts = cmd.options.or_empty
     const initial = initSlots(opts)
 
     const token_out = parseTokens({
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
 
     const token_err = token_out.issue
 
-    if (token_err.isNotNull) {
+    if (token_err.is_not_null) {
         return ParseResult.Error(token_err)
     }
 
@@ -93,14 +93,14 @@ export default function (in: Input): Output {
 
     const pos_err = pos_out.issue
 
-    if (pos_err.isNotNull) {
+    if (pos_err.is_not_null) {
         return ParseResult.Error(pos_err)
     }
 
     const def_out = applyDefaults(cmd_id, opts, pos_out.slots)
     const def_err = def_out.issue
 
-    if (def_err.isNotNull) {
+    if (def_err.is_not_null) {
         return ParseResult.Error(def_err)
     }
 
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         slots: def_out.slots
     })
 
-    if (rule_err.isNotNull) {
+    if (rule_err.is_not_null) {
         return ParseResult.Error(rule_err)
     }
 
@@ -199,7 +199,7 @@ function bindPositionals(req: {
         cur_slots: slots,
         issue: none_err
     }, {
-        while: s => s.issue.isNull && s.index < positionals.length,
+        while: s => s.issue.is_null && s.index < positionals.length,
         next: s => {
             const opt_idx = pos_indices[s.index]
             const opt = opts[opt_idx]
@@ -211,7 +211,7 @@ function bindPositionals(req: {
                 argument: raw
             })
 
-            if (parsed.issue.isNotNull) {
+            if (parsed.issue.is_not_null) {
                 s.issue = parsed.issue
             } else {
                 s.cur_slots = setSlotValue({
@@ -242,13 +242,13 @@ function applyDefaults(cmd_id: u64, opts: OptionSpec[], slots: OptionSlot[]):
             cur_slots: slots,
             issue: none_err
         }, {
-            while: s => s.issue.isNull && s.index < opts.length,
+            while: s => s.issue.is_null && s.index < opts.length,
             next: s => {
                 const opt = opts[s.index]
                 if (!s.cur_slots[s.index].present) {
                     const def_val = opt.default_value
 
-                    if (def_val.isNotNull) {
+                    if (def_val.is_not_null) {
                         const parsed = parseTypedValue({
                             cmd_id,
                             opt,
@@ -256,7 +256,7 @@ function applyDefaults(cmd_id: u64, opts: OptionSpec[], slots: OptionSlot[]):
                             argument: def_val
                         })
 
-                        if (parsed.issue.isNotNull) {
+                        if (parsed.issue.is_not_null) {
                             s.issue = parsed.issue
                         } else {
                             s.cur_slots = setSlotValue({

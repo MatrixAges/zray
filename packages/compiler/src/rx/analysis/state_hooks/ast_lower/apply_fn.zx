@@ -34,7 +34,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { hooks, orig_program, analyzed, plan } = in
 
-    const body_span = orig_program.blocks.blocks[orig_program.body.orZero].span
+    const body_span = orig_program.blocks.blocks[orig_program.body.or_zero].span
     const empty_c: Contract[] = []
     const no_ret: u64? = null
     const no_span: Span? = null
@@ -132,7 +132,7 @@ function applySubsts(buf: AstBuf, substs: ExprSubst[]): AstBuf {
         while: st => st.pos < substs.length,
         next: st => {
             const sub = substs[st.pos]
-            const need = sub.param_name.isNotEmpty || sub.field_name.isNotEmpty
+            const need = sub.param_name.is_not_empty || sub.field_name.is_not_empty
 
             const step = match {
                 need => buildSubstStep(st.buf, sub),
@@ -160,7 +160,7 @@ function buildSubstStep(
     const empty_s: string[] = []
     const node = buf.expressions.nodes[sub.expr_idx]
 
-    if (sub.param_name.isNotEmpty) {
+    if (sub.param_name.is_not_empty) {
         const rp = intern({ pool: buf.pool, text: sub.param_name })
 
         return {

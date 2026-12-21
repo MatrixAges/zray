@@ -169,7 +169,7 @@ test "DX-9: empty source fallback, source_roots #helper resolution, ReadonlyCons
 
     try compiler.loop_copy.formatConflict(&buf.writer, "pkg/mod.zx", "", .{ .kind = .list_push, .reason = .subsequent_ref, .in_loop = false, .target_name = "xs", .span_start = 42, .span_end = 50, .alias_name = "xs", .alias_span_start = 64 });
     try testing.expect(std.mem.indexOf(u8, buf.written(), "pkg/mod.zx:byte 42:") != null and std.mem.indexOf(u8, buf.written(), "byte offset 64") != null and std.mem.indexOf(u8, buf.written(), ":1:1:") == null and std.mem.indexOf(u8, buf.written(), "line 1") == null);
-    const mod_src = "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    return helper(in)\n}\n\nfunction helper(xs: u8[]): u8[] {\n    if (xs.isEmpty) {\n        return []\n    }\n\n    return header_text.bytes.concat(xs).value\n}\n";
+    const mod_src = "export const header_text: string = \"abc\"\n\nexport type Input = u8[]\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output {\n    return helper(in)\n}\n\nfunction helper(xs: u8[]): u8[] {\n    if (xs.is_empty) {\n        return []\n    }\n\n    return header_text.bytes.concat(xs).value\n}\n";
     var tmp = testing.tmpDir(.{});
     var analyzed = try compiler.project.analyze(testing.allocator, &.{.{ .path = "pkg/mod.zx", .source = mod_src }}, .{ .entry = "pkg/mod.zx" });
     var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analyzed }});

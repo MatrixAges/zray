@@ -7,7 +7,7 @@ export type Input = [Output, u8[][]?]
 export default function (in: Input): Output {
     const [state, rendered] = in
 
-    if (rendered.isNull) {
+    if (rendered.is_null) {
         return {
             ...state,
             valid: false
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     }
 
     const chunks = match {
-        rendered.isSingle => state.chunks.push(rendered[0]).value,
+        rendered.is_single => state.chunks.push(rendered[0]).value,
         _ => state.chunks.concat(rendered).value
     }
 

@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         selectors: empty_sels,
         diagnostic: no_diag
     }, {
-        while: cur => cur.pos < parsed.selectors.length && cur.diagnostic.isNull,
+        while: cur => cur.pos < parsed.selectors.length && cur.diagnostic.is_null,
         next: cur => {
             const s = parsed.selectors[cur.pos]
             const sel_name = text({
@@ -48,16 +48,16 @@ export default function (in: Input): Output {
                 span: s.export_name
             }).text
 
-            const fallback = slices.isSingle ? 0 : slices.length
+            const fallback = slices.is_single ? 0 : slices.length
 
             const match_idx = match {
-                s.slice_ref.isNull => fallback,
+                s.slice_ref.is_null => fallback,
                 _ => findSliceIndex(source, slices, s.slice_ref)
             }
 
             if (match_idx >= slices.length) {
                 const msg = match {
-                    s.slice_ref.isNull =>
+                    s.slice_ref.is_null =>
                         "createSelector without a slice argument requires a single createState export",
                     _ => "unknown state slice referenced by createSelector"
                 }
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (sel_run.diagnostic.isNotNull) {
+    if (sel_run.diagnostic.is_not_null) {
         return {
             selectors: empty_sels,
             actions: empty_acts,
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
         actions: empty_acts,
         diagnostic: no_diag
     }, {
-        while: cur => cur.pos < parsed.actions.length && cur.diagnostic.isNull,
+        while: cur => cur.pos < parsed.actions.length && cur.diagnostic.is_null,
         next: cur => {
             const a = parsed.actions[cur.pos]
             const act_type = unquote({
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                 span: a.action_type
             })
 
-            if (act_type.isEmpty) {
+            if (act_type.is_empty) {
                 cur.diagnostic = {
                     code: "contract",
                     start: a.action_type.start,
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (act_run.diagnostic.isNotNull) {
+    if (act_run.diagnostic.is_not_null) {
         return {
             selectors: sel_run.selectors,
             actions: empty_acts,

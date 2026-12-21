@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         id: entity_type
     })
 
-    if (obj_fields.isNull) {
+    if (obj_fields.is_null) {
         return err(state, {
             code: "contract",
             start: decl.span.start,
@@ -80,13 +80,13 @@ export default function (in: Input): Output {
     }
 
     const id_field = match {
-        decl.id_field.isNull => "id",
+        decl.id_field.is_null => "id",
         _ => text({ source, span: decl.id_field }).text
     }
 
     const f_idx = obj_fields.names.findIndex(n => n == id_field)
 
-    if (f_idx.isNull) {
+    if (f_idx.is_null) {
         const span = decl.id_field ?? decl.span
 
         return err(state, {

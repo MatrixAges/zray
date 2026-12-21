@@ -19,7 +19,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { members, graph, index } = in
 
-    if (graph.isNull) {
+    if (graph.is_null) {
         return {
             path: members.paths[index],
             manifest: members.manifests[index]
@@ -28,13 +28,13 @@ export default function (in: Input): Output {
 
     const { installed, origins, workspace } = graph.result
 
-    if (installed.isNotNull && origins.isNotNull) {
+    if (installed.is_not_null && origins.is_not_null) {
         const row = installed[index]
 
         const manifest =
-            row.member.isNull ? row.manifest : members.manifests[row.member]
+            row.member.is_null ? row.manifest : members.manifests[row.member]
 
-        const targets = origins.locked.edges.targets.values.orEmpty
+        const targets = origins.locked.edges.targets.values.or_empty
         const locked = targets[index]
 
         return {
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (workspace.isNull) {
+    if (workspace.is_null) {
         return {
             path: members.paths[index],
             manifest: members.manifests[index],

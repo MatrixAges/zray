@@ -18,8 +18,8 @@ export default function (in: Input): Output {
     const span = baseSpan({ windows, bytes: raw })
     const base_bytes = has_base_input ? raw.slice(span.start, span.end) : empty
     const ext_bytes = extension(base_bytes)
-    const base_start = base_bytes.isEmpty ? prefix.end : span.start
-    const prev_start = base_start.isPositive ? base_start - 1 : 0
+    const base_start = base_bytes.is_empty ? prefix.end : span.start
+    const prev_start = base_start.is_positive ? base_start - 1 : 0
     const dir_end = prefix.end > prev_start ? prefix.end : prev_start
     const name_end = base_bytes.length - ext_bytes.length
 

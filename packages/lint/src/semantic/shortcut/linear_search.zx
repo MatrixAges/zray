@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             const candidate = inspectIteration(in, state.index)
 
             if (
-                candidate.isNotNull &&
+                candidate.is_not_null &&
                     !state.issues.some(
                         item =>
                             item.span.start == candidate.start &&
@@ -43,13 +43,16 @@ export default function (in: Input): Output {
 }
 
 function inspectIteration(req: Input, row: u64): Span? {
-    if (req.expr_kinds[row] != ExpressionKind.Iteration || req.expr_rhs[row].isNotZero) {
+    if (
+        req.expr_kinds[row] != ExpressionKind.Iteration ||
+            req.expr_rhs[row].is_not_zero
+    ) {
         return null
     }
 
     const span = validSpan(req, row)
 
-    if (span.isNull) {
+    if (span.is_null) {
         return null
     }
 
@@ -62,7 +65,7 @@ function inspectIteration(req: Input, row: u64): Span? {
 
     const next_b = req.source[span.start + 4]
 
-    if (next_b != '(' && !next_b.isWhitespace) {
+    if (next_b != '(' && !next_b.is_whitespace) {
         return null
     }
 
@@ -74,7 +77,7 @@ function inspectIteration(req: Input, row: u64): Span? {
 
     const spec = matchSearchCond({ req, iter_first })
 
-    if (spec.isNull) {
+    if (spec.is_null) {
         return null
     }
 
@@ -88,7 +91,7 @@ function inspectIteration(req: Input, row: u64): Span? {
         req.expr_lhs[raw_body] < req.expr_extra.length
 
     const same_span =
-        body_span_outer.isNotNull &&
+        body_span_outer.is_not_null &&
         body_span_outer.start == span.start &&
         body_span_outer.end == span.end
 
@@ -149,7 +152,7 @@ function callUsesIdx(req: Input, call_row: u64, suffix: u8[]): bool {
     const start = bounds.value
     const count = bounds.part
 
-    if (count.isZero || start + count > req.expr_extra.length) {
+    if (count.is_zero || start + count > req.expr_extra.length) {
         return false
     }
 
@@ -161,7 +164,7 @@ function callUsesIdx(req: Input, call_row: u64, suffix: u8[]): bool {
 function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
     const body_span = validSpan(req, body_row)
 
-    if (body_span.isNull) {
+    if (body_span.is_null) {
         return false
     }
 
@@ -175,7 +178,7 @@ function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
             const kind = req.expr_kinds[state.row]
             const espan = validSpan(req, state.row)
 
-            if (espan.isNotNull) {
+            if (espan.is_not_null) {
                 const inside =
                     espan.start >= body_span.start && espan.end <= body_span.end
 
@@ -218,7 +221,7 @@ function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
                                 const is_one =
                                     req.expr_kinds[rhs] == ExpressionKind.Integer &&
                                     req.expr_lhs[rhs] == 1 &&
-                                    req.expr_rhs[rhs].isZero
+                                    req.expr_rhs[rhs].is_zero
 
                                 if (!is_one) {
                                     state.failed = true
@@ -250,7 +253,7 @@ function isIdxAccess(req: Input, row: u64, suffix: u8[]): bool {
 function normalizedText(req: Input, row: u64): u8[] {
     const span = validSpan(req, row)
 
-    if (span.isNull) {
+    if (span.is_null) {
         return []
     }
 

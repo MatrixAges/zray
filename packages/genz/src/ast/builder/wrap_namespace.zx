@@ -96,10 +96,10 @@ function analyzeSpans(spans: Span[], end: u64): {
             const span = spans[s.index]
             const len: u64 = span.len
 
-            if (len.isNotZero) {
+            if (len.is_not_zero) {
                 const span_start: u64 = span.start
 
-                if (s.count.isZero) {
+                if (s.count.is_zero) {
                     s.start = span_start
                 } else if (span_start != s.start + s.count) {
                     s.contiguous = false
@@ -117,7 +117,7 @@ function analyzeSpans(spans: Span[], end: u64): {
         })
     })
 
-    if (info.count.isZero) {
+    if (info.count.is_zero) {
         return {
             start: end,
             count: 0,
@@ -140,7 +140,7 @@ function appendCopied(spec: {
     count: u64,
     enabled: bool
 }): MergedDeclarations {
-    if (!spec.enabled || spec.count.isZero) {
+    if (!spec.enabled || spec.count.is_zero) {
         return spec.decls
     }
 

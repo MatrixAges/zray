@@ -21,22 +21,22 @@ export default function (in: Input): Output {
         skip: in.skip,
         found: false
     }, {
-        while: s => !s.found && s.start.isNotZero,
+        while: s => !s.found && s.start.is_not_zero,
         next: s => {
             const end = loop(s.start, {
-                while: i => i.isPositive && text[i - 1] == ascii_slash,
+                while: i => i.is_positive && text[i - 1] == ascii_slash,
                 next: i => {
                     i -= 1
                 }
             })
             const start = loop(end, {
-                while: i => i.isPositive && text[i - 1] != ascii_slash,
+                while: i => i.is_positive && text[i - 1] != ascii_slash,
                 next: i => {
                     i -= 1
                 }
             })
             const width = end - start
-            const dotted = width.isNotZero && text[start] == ascii_dot
+            const dotted = width.is_not_zero && text[start] == ascii_dot
             const parent = width == 2 && dotted && text[start + 1] == ascii_dot
             const current = width == 1 && dotted
 
@@ -45,8 +45,8 @@ export default function (in: Input): Output {
 
             if (parent) {
                 s.skip += 1
-            } else if (width.isNotZero && !current) {
-                if (s.skip.isPositive) {
+            } else if (width.is_not_zero && !current) {
+                if (s.skip.is_positive) {
                     s.skip -= 1
                 } else {
                     s.found = true

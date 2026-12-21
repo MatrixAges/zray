@@ -3,7 +3,7 @@ import { borrow as packed, layout as sequence } from "./sequence"
 import type { LayoutRequest as Input, Layout as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.last.isNotZero) {
+    if (in.last.is_not_zero) {
         return sequence(in.pick(
             "parts",
             "last",
@@ -12,7 +12,7 @@ export default function (in: Input): Output {
         ))
     }
 
-    if (in.parts.isNotEmpty) {
+    if (in.parts.is_not_empty) {
         return packed(in.pick("parts", "end", "at_tail"))
     }
 
@@ -26,10 +26,10 @@ export default function (in: Input): Output {
         next: state => {
             const length: u64 = in.counts[state.index]
 
-            if (length.isNotZero) {
+            if (length.is_not_zero) {
                 const start: u64 = in.starts[state.index]
 
-                if (state.count.isZero) {
+                if (state.count.is_zero) {
                     state.start = start
                 } else if (start != state.start + state.count) {
                     state.contiguous = false
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         return: state => state.pick("start", "count", "contiguous")
     })
 
-    if (ranges.count.isZero) {
+    if (ranges.count.is_zero) {
         return {
             start: in.at_tail ? in.end : 0,
             count: 0,

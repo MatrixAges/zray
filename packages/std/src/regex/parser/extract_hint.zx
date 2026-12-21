@@ -33,7 +33,7 @@ export default function extractHint(in: Input): Output {
 
     const exact = extractLiteral({ ast: in, node_id: in.root, mode: mode_exact })
 
-    if (exact.isNotNull) {
+    if (exact.is_not_null) {
         return {
             kind: hint_exact_literal,
             literal: exact,
@@ -50,16 +50,16 @@ export default function extractHint(in: Input): Output {
     if (root_kind == ast_alt) {
         const mp = tryExtractMultiPrefix(in, in.root, true)
 
-        if (mp.isNotNull) {
+        if (mp.is_not_null) {
             return mp
         }
     } else if (root_kind == ast_concat) {
         const first = firstNonEmptyChild(in, in.root)
 
-        if (first.isNotNull && in.node_kind[first.node_id] == ast_alt) {
+        if (first.is_not_null && in.node_kind[first.node_id] == ast_alt) {
             const mp = tryExtractMultiPrefix(in, first.node_id, !first.has_trailing)
 
-            if (mp.isNotNull) {
+            if (mp.is_not_null) {
                 return mp
             }
         }
@@ -67,7 +67,7 @@ export default function extractHint(in: Input): Output {
 
     const prefix = extractLiteral({ ast: in, node_id: in.root, mode: mode_prefix })
 
-    if (prefix.isNotNull) {
+    if (prefix.is_not_null) {
         return {
             kind: hint_prefix_literal,
             literal: prefix,
@@ -81,7 +81,7 @@ export default function extractHint(in: Input): Output {
 
     const inner = extractInnerLiteral(in)
 
-    if (inner.isNotNull) {
+    if (inner.is_not_null) {
         return inner
     }
 
@@ -121,7 +121,7 @@ function tryExtractMultiPrefix(ast: ParsedAst, alt_id: u32, allow_all_exact: boo
         const start = ast.node_a[alt_id]
         const len = ast.node_b[alt_id]
 
-        if (len.isZero) {
+        if (len.is_zero) {
             return null
         }
 
@@ -142,7 +142,7 @@ function tryExtractMultiPrefix(ast: ParsedAst, alt_id: u32, allow_all_exact: boo
                         { ast, node_id: bid, mode: mode_exact }
                     )
 
-                    if (exact_p.isNotNull) {
+                    if (exact_p.is_not_null) {
                         w.items = w.items.push(exact_p).value
                         w.idx += 1
                     } else {
@@ -151,7 +151,7 @@ function tryExtractMultiPrefix(ast: ParsedAst, alt_id: u32, allow_all_exact: boo
                             { ast, node_id: bid, mode: mode_prefix }
                         )
 
-                        if (pref_p.isNull) {
+                        if (pref_p.is_null) {
                             w.failed = true
                         } else {
                             w.items = w.items.push(pref_p).value
@@ -163,7 +163,7 @@ function tryExtractMultiPrefix(ast: ParsedAst, alt_id: u32, allow_all_exact: boo
                         { ast, node_id: bid, mode: mode_prefix }
                     )
 
-                    if (pref_p.isNull) {
+                    if (pref_p.is_null) {
                         w.failed = true
                     } else {
                         w.items = w.items.push(pref_p).value

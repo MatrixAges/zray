@@ -31,8 +31,8 @@ export default function findAtInner(in: Input): Output {
     const lit = pf.literal
     const min_p = pf.min_prefix
     const max_p = pf.max_prefix
-    const is_single_byte = lit.bytes.isSingle && !lit.case_insensitive
-    const single_b: u8 = lit.bytes.isNotEmpty ? lit.bytes[0] : 0
+    const is_single_byte = lit.bytes.is_single && !lit.case_insensitive
+    const single_b: u8 = lit.bytes.is_not_empty ? lit.bytes[0] : 0
 
     const out = loop({
         pos: start,
@@ -58,7 +58,7 @@ export default function findAtInner(in: Input): Output {
                 })
             }
 
-            if (lit_pos.isNull) {
+            if (lit_pos.is_null) {
                 s.done = true
             } else {
                 const back = lit_pos >= max_p ? lit_pos - max_p : 0
@@ -90,7 +90,7 @@ export default function findAtInner(in: Input): Output {
                     next: ws => {
                         const cand = match {
                             has_bc => loop(ws.pos, {
-                                while: c => c < limit && ut[bc[text[c]]].isZero,
+                                while: c => c < limit && ut[bc[text[c]]].is_zero,
                                 next: c => {
                                     c += 1
                                 }
@@ -110,7 +110,7 @@ export default function findAtInner(in: Input): Output {
                                 start: cand
                             })
 
-                            if (anch.end.isNotNull) {
+                            if (anch.end.is_not_null) {
                                 ws.has_match = true
                                 ws.m_start = cand
                                 ws.m_end = anch.end

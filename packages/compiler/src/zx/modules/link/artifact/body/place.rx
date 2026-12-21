@@ -3,7 +3,7 @@
 
     <Args in={Body.Input} out={Body.Placement} />
 
-    <If on={$in.body.isNotNull}>
+    <If on={$in.body.is_not_null}>
         <Call fn="fits" in={$in.first} />
 
         <If on={!$ctx.fits}>
@@ -20,14 +20,14 @@
             <Return value={Body.Placement.Retain} />
         </If>
 
-        <If on={$in.stores.isZero}>
+        <If on={$in.stores.is_zero}>
             <Return value={Body.Placement.Append} />
         </If>
 
         <Return value={Body.Placement.RejectStoreDependency} />
     </If>
 
-    <If on={!$in.entry && $in.stores.isNotZero}>
+    <If on={!$in.entry && $in.stores.is_not_zero}>
         <Return value={Body.Placement.RejectStoreDependency} />
     </If>
 

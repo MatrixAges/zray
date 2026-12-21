@@ -3,7 +3,7 @@ export type Input = u8[][]
 export type Output = void
 
 export default function validateArgv(in: Input): Output {
-    if (in.length.isZero) {
+    if (in.length.is_zero) {
         throw error.EmptyCommand
     }
 
@@ -25,7 +25,7 @@ function containsNul(arg: u8[]): bool {
     return loop({ pos: 0, found: false }, {
         while: s => !s.found && s.pos < arg.length,
         next: s => {
-            s.found = arg[s.pos].isZero
+            s.found = arg[s.pos].is_zero
             s.pos += 1
         },
         return: s => s.found

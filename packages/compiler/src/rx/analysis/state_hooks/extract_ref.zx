@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const no_hook: RefHook? = null
     const no_local: LocalRefHook? = null
 
-    if (in.init_node.type_argument.isNotZero) {
+    if (in.init_node.type_argument.is_not_zero) {
         return extractLocalRef(in)
     }
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         _ => in.ref_imports.findIndex(imp => imp.local_name == ref_name)
     }
 
-    if (ref_idx.isNull) {
+    if (ref_idx.is_null) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
     const no_str: string? = null
 
     if (in.is_destructure) {
-        if (in.stmt.annotation.isNotZero) {
+        if (in.stmt.annotation.is_not_zero) {
             return {
                 hook: no_hook,
                 local_hook: no_local,
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (in.stmt.second.isZero && in.stmt.count.isZero) {
+        if (in.stmt.second.is_zero && in.stmt.count.is_zero) {
             return {
                 hook: no_hook,
                 local_hook: no_local,
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         }
 
         const is_object_pat =
-            in.stmt.second.isNotZero &&
+            in.stmt.second.is_not_zero &&
             in.program.blocks.names[in.stmt.second - 1].kind == PatternKind.Object
 
         if (!is_object_pat) {
@@ -178,7 +178,7 @@ function ensureUsedRef(
 } {
     const found = used_refs.findIndex(idx => idx == ref_idx)
 
-    if (found.isNotNull) {
+    if (found.is_not_null) {
         return {
             used_refs: copy(used_refs),
             slot: found
@@ -212,7 +212,7 @@ function extractLocalRef(req: Input): Output {
         }
     }
 
-    if (req.stmt.annotation.isNotZero) {
+    if (req.stmt.annotation.is_not_zero) {
         return {
             hook: no_hook,
             local_hook: no_local,

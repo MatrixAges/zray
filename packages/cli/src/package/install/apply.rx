@@ -14,7 +14,7 @@
         }}
     />
 
-    <If on={$ctx.read.unreadable == true || $ctx.read.error_name.isNotNull}>
+    <If on={$ctx.read.unreadable == true || $ctx.read.error_name.is_not_null}>
         <Return
             value={{
                 status: Installation.Status.LockFileUnreadable,
@@ -23,7 +23,7 @@
         />
     </If>
 
-    <If on={$ctx.read.reuse.isNotNull}>
+    <If on={$ctx.read.reuse.is_not_null}>
         <Call
             fn="locked/begin"
             in={{
@@ -59,7 +59,7 @@
         />
     </If>
 
-    <If on={$in.index.isNotNull}>
+    <If on={$in.index.is_not_null}>
         <Call fn="fresh/index_request" in={$in.index} />
 
         <Call fn="@/standard/fs/ops.read_file" />

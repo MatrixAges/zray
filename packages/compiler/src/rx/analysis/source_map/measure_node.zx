@@ -43,14 +43,14 @@ export default function (in: Input): Output {
         end: 0,
         overflow: false
     }, {
-        while: walk => !walk.overflow && walk.stack.isNotEmpty,
+        while: walk => !walk.overflow && walk.stack.is_not_empty,
         next: walk => {
             const last = walk.stack.length - 1
             const node = walk.stack[last]
 
             walk.stack = walk.stack.pop().value
 
-            const name = columns.readBorrowedRowText(node, node_name, false).orEmpty
+            const name = columns.readBorrowedRowText(node, node_name, false).or_empty
             const loc = readU64({
                 source: node,
                 offset: node_location,
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                                 attr,
                                 attribute_name,
                                 false
-                            ).orEmpty
+                            ).or_empty
                         const aloc = readU64({
                             source: attr,
                             offset: attribute_location,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                                 attr,
                                 attribute_value,
                                 false
-                            ).orEmpty
+                            ).or_empty
                         const val = raw ?? fallback
                         const vloc = readU64({
                             source: attr,
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
                                     txt,
                                     text_value,
                                     false
-                                ).orEmpty
+                                ).or_empty
                             const tloc = readU64({
                                 source: txt,
                                 offset: text_location,

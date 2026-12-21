@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         index: source.length,
         start: 0
     }, {
-        while: state => state.index.isNotZero && state.start.isZero,
+        while: state => state.index.is_not_zero && state.start.is_zero,
         next: state => {
             const byte = source[state.index - 1]
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const end = source.length
     const dot = bytes.lastIndexOfScalar(source, ascii_dot)
 
-    if (dot.isNotNull && dot >= start) {
+    if (dot.is_not_null && dot >= start) {
         const length = end - dot
 
         const recognized = match length {

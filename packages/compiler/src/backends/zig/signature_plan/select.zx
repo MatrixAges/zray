@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < in.files.names.count,
         next: s => {
-            const name = memory.readTextColumn(in.files.names, s.row, false).orEmpty
+            const name = memory.readTextColumn(in.files.names, s.row, false).or_empty
             const variants =
                 memory.readTextListColumn(in.files.variants, s.row, false) ?? empty_list
 
@@ -41,12 +41,12 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < in.files.names.count,
         next: s => {
-            const name = memory.readTextColumn(in.files.names, s.row, false).orEmpty
+            const name = memory.readTextColumn(in.files.names, s.row, false).or_empty
             const inline_names =
                 memory.readTextListColumn(in.files.inline_names, s.row, false) ??
                 empty_list
 
-            if (inline_names.isNotEmpty) {
+            if (inline_names.is_not_empty) {
                 s.copied_by_name = s.copied_by_name.set(name, s.row).value
             } else {
                 const imports =
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                     next: it => {
                         const count = variants_by_name.get(imports[it.idx])
 
-                        if (count.isNotNull) {
+                        if (count.is_not_null) {
                             it.variants += count
                         }
 
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
         next: s => {
             const file_row = classified.copied_by_name.get(s.queue[s.cursor])
 
-            if (file_row.isNotNull) {
+            if (file_row.is_not_null) {
                 const imports =
                     memory.readTextListColumn(in.files.imports, file_row, false) ??
                     empty_list

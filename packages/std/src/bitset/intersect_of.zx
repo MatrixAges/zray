@@ -10,7 +10,7 @@ export default function intersectOf(in: Input): Output {
     const a = in.a.entries
     const b = in.b.entries
 
-    if (a.isEmpty || b.isEmpty) {
+    if (a.is_empty || b.is_empty) {
         return { entries: [] }
     }
 
@@ -41,7 +41,7 @@ export default function intersectOf(in: Input): Output {
                     b: b[s.j].container
                 })
 
-                if (ic.isNotNull) {
+                if (ic.is_not_null) {
                     s.out = s.out.appendAssumeCapacity({ key: ka, container: ic })
                 }
 
@@ -70,7 +70,7 @@ function gallopIntersect(short: Entry[], long: Entry[]): Entry[] {
                     b: long[pos].container
                 })
 
-                if (ic.isNotNull) {
+                if (ic.is_not_null) {
                     s.out = s.out.appendAssumeCapacity({ key, container: ic })
                 }
 

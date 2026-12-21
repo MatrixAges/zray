@@ -11,7 +11,7 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    if (in.index.capacity.isZero) {
+    if (in.index.capacity.is_zero) {
         return null
     }
 
@@ -20,5 +20,5 @@ export default function (in: Input): Output {
         key: in.path.bytes
     })
 
-    return found.entry.isZero ? null : found.entry - 1
+    return found.entry.is_zero ? null : found.entry - 1
 }

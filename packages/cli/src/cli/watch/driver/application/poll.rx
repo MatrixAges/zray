@@ -16,7 +16,9 @@
         />
     </If>
 
-    <If on={$in.phase == Driver.Phase.PollReportExit && $in.response.message.isNotNull}>
+    <If
+        on={$in.phase == Driver.Phase.PollReportExit && $in.response.message.is_not_null}
+    >
         <Return
             value={{
                 ...$in,
@@ -37,7 +39,7 @@
             phase: Driver.Phase.PollReadSnapshot,
             request: {
                 operation: Driver.Operation.ReadSnapshot,
-                snapshot: $in.poll.isNull ? null : $in.poll.snapshot
+                snapshot: $in.poll.is_null ? null : $in.poll.snapshot
             }
         }}
     />

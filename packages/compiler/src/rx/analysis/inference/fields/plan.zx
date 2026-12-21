@@ -1,7 +1,6 @@
 import { scalar_u64 } from "core/type_table/const"
 
 import {
-    normalizeName,
     optional_only_message
 } from "@/zx/analysis/analyzer/expressions/projections/builtin"
 
@@ -34,11 +33,9 @@ export default function (in: Input): Output {
             declared: route == Route.Declared
         })
 
-        const norm_name = normalizeName(receiver.name)
-
         const missing_null_check =
             field.route == Route.MissingMember &&
-            (norm_name == "is_null" || norm_name == "is_not_null")
+            (receiver.name == "is_null" || receiver.name == "is_not_null")
 
         if (missing_null_check) {
             return {
@@ -56,7 +53,7 @@ export default function (in: Input): Output {
 
     const fallback = builtin(receiver)
 
-    if (fallback.isNotNull) {
+    if (fallback.is_not_null) {
         return fallback
     }
 

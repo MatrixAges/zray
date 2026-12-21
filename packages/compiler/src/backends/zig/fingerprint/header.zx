@@ -25,19 +25,19 @@ export default function (in: Input): Output {
     ]
 
     const with_entry = match {
-        in.unit == Unit.Entry && entry_flags.isNotNull => base.push(entry_flags).value,
+        in.unit == Unit.Entry && entry_flags.is_not_null => base.push(entry_flags).value,
         _ => base
     }
 
     const with_value = match {
-        value_function.isNull => with_entry,
+        value_function.is_null => with_entry,
         _ => with_entry.push([
             value_function ? 1 : 0
         ]).value
     }
 
     const with_thread = match {
-        thread_needed.isNull => with_value,
+        thread_needed.is_null => with_value,
         _ => with_value.push([
             thread_needed ? 1 : 0
         ]).value

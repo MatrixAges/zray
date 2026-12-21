@@ -12,7 +12,7 @@
         ]}
     />
 
-    <If on={$ctx.locate.isNull}>
+    <If on={$ctx.locate.is_null}>
         <Return
             value={{
                 status: Link.Status.Invalid,
@@ -39,7 +39,7 @@
         />
     </If>
 
-    <If on={$in.functions[$ctx.locate.orZero].isNull}>
+    <If on={$in.functions[$ctx.locate.or_zero].is_null}>
         <Return
             value={{
                 status: Link.Status.Invalid,
@@ -53,14 +53,17 @@
         in={{
             ports: $in.ports,
             linked: $in.linked,
-            id: $in.functions[$ctx.locate.orZero].orZero
+            id: $in.functions[$ctx.locate.or_zero].or_zero
         }}
     />
 
     <Return
         value={{
-            status: $ctx.compatible.isNotNull ? Link.Status.Reuse : Link.Status.Conflict,
-            row: $ctx.compatible.orZero
+            status: match {
+                $ctx.compatible.is_not_null => Link.Status.Reuse,
+                _ => Link.Status.Conflict
+            },
+            row: $ctx.compatible.or_zero
         }}
     />
 </Module>

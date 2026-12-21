@@ -11,31 +11,31 @@ export default function (in: Input): Output {
     const { plan } = cursor
 
     const results = match {
-        result.isNull => plan.results,
+        result.is_null => plan.results,
         _ => copy(plan.results).push(
             result.attribute
         ).value
     }
 
     const tasks = match {
-        task.isNull => plan.tasks,
+        task.is_null => plan.tasks,
         _ => copy(plan.tasks).push(task).value
     }
 
     const groups = match {
-        group.isNull => plan.groups,
+        group.is_null => plan.groups,
         _ => copy(plan.groups).push(group).value
     }
 
     const cases = match {
-        selection.isNull => plan.cases,
+        selection.is_null => plan.cases,
         _ => copy(plan.cases).concat(
             selection.cases
         ).value
     }
 
     const selections = match {
-        selection.isNull => plan.selections,
+        selection.is_null => plan.selections,
         _ => copy(plan.selections).push({
             subject: selection.subject,
             case_start: plan.cases.length,

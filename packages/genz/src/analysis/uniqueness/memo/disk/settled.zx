@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         width: wide_width
     })
 
-    if (passed.end.isZero) {
+    if (passed.end.is_zero) {
         return null
     }
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         offset: passed.start,
         remaining: passed.count
     }, {
-        while: state => state.offset.isNotZero && state.remaining.isNotZero,
+        while: state => state.offset.is_not_zero && state.remaining.is_not_zero,
         next: state => {
             state.offset = checked({
                 source,
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         start: output.end
     })
 
-    if (end.isZero) {
+    if (end.is_zero) {
         return null
     }
 

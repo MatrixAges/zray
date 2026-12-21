@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     const root_val = unit.body.root
 
     const root_meta: u8[] = match {
-        root_val.isNull => [zero],
+        root_val.is_null => [zero],
         _ => bytes.concatAll([
             [one],
             bytes.encodeU32Le(root_val)
@@ -138,7 +138,7 @@ export default function (in: Input): Output {
     const const_src = program.constant_exports
 
     const exp_consts = match {
-        const_src.isNull => empty_consts,
+        const_src.is_null => empty_consts,
         _ => ownedConstants({
             source: const_src,
             types: identity,

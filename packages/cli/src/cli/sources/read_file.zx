@@ -10,7 +10,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [path, limit] = in
 
-    if (limit.isZero) {
+    if (limit.is_zero) {
         return {
             error_name: "StreamTooLong"
         }
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         max_bytes: limit - 1
     })
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         const name = match failure {
             error.AccessDenied => "AccessDenied",
             error.AntivirusInterference => "AntivirusInterference",

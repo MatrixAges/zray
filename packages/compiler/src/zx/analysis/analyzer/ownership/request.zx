@@ -19,8 +19,8 @@ export default function (in: Input): Output {
     const extra = in.extra_functions
 
     const suffix: FunctionColumns? = match {
-        extra.isNotNull && extra.ownership.isNotEmpty => match {
-            in.state.local.self_function.isNotNull => {
+        extra.is_not_null && extra.ownership.is_not_empty => match {
+            in.state.local.self_function.is_not_null => {
                 ownership: copy(extra.ownership).push(Ownership.Borrowed).value,
                 stores: copy(extra.stores).push(in.state.local.stores).value
             },
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                 stores: extra.stores
             }
         },
-        in.state.local.self_function.isNotNull => {
+        in.state.local.self_function.is_not_null => {
             ownership: [Ownership.Borrowed],
             stores: [in.state.local.stores]
         },

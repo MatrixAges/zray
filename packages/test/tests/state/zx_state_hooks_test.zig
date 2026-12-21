@@ -269,7 +269,7 @@ test "ZX useState supports lens updates, expression lambda, sequential/condition
         \\
         \\    set_cart(prev => ({ ...prev, revision: prev.revision + 1 }))
         \\
-        \\    if (in.coupon.isNotNull) {
+        \\    if (in.coupon.is_not_null) {
         \\        set_coupon(in.coupon)
         \\    }
         \\
@@ -1148,7 +1148,7 @@ test "S1e parameterized useSelector rejects missing or extra arguments" {
         \\export default function (in: Input): Output {
         \\    const u = useSelector(select_user_by_id)
         \\
-        \\    return u.isNull ? 0 : u.score
+        \\    return u.is_null ? 0 : u.score
         \\}
     ;
 
@@ -1303,7 +1303,7 @@ test "S1e runtime adapter CRUD, selectors, rodata initialState, and leak-free cl
         \\    }
         \\
         \\    const found_score: u64? = match {
-        \\        found.isNotNull => found.score,
+        \\        found.is_not_null => found.score,
         \\        _ => null
         \\    }
         \\

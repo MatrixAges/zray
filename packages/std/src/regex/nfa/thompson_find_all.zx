@@ -11,7 +11,7 @@ export type Input = {
 export type Output = Match[]
 
 export default function thompsonFindAll(in: Input): Output {
-    if (in.max_out.isZero) {
+    if (in.max_out.is_zero) {
         return []
     }
 
@@ -26,7 +26,7 @@ export default function thompsonFindAll(in: Input): Output {
         next: w => {
             const m = findAt({ nfa: in.nfa, text: in.text, start: w.pos })
 
-            if (m.isNull) {
+            if (m.is_null) {
                 w.done = true
             } else {
                 w.out = w.out.push(m).value

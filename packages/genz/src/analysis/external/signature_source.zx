@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const ext_slot = signatures.externals[index]
 
-    if (ext_slot.isNull) {
+    if (ext_slot.is_null) {
         return {
             input: signatures.input_types[index],
             output: signatures.output_types[index],
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         process_argument: signatures.external.process[ext],
         fallible: signatures.external.fallible[ext],
         errors: match {
-            errors.isNull => null,
+            errors.is_null => null,
             _ => errors.map(error => error.bytes).value
         }
     }

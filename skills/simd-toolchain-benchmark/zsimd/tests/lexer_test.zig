@@ -327,7 +327,7 @@ test "numbers including underscores, exponents, hex, dot method access, and rang
     }
 
     {
-        const dot_src = "0xff.isZero";
+        const dot_src = "0xff.is_zero";
         var res = try lexChecked(allocator, dot_src);
 
         defer res.deinit(allocator);
@@ -339,7 +339,7 @@ test "numbers including underscores, exponents, hex, dot method access, and rang
         try std.testing.expectEqual(lexer.Kind.Punctuation, res.tokens[1].kind);
         try std.testing.expectEqual(lexer.Symbol.Dot, res.tokens[1].symbol);
         try std.testing.expectEqual(lexer.Kind.Identifier, res.tokens[2].kind);
-        try std.testing.expectEqualStrings("isZero", dot_src[res.tokens[2].span.start..res.tokens[2].span.end]);
+        try std.testing.expectEqualStrings("is_zero", dot_src[res.tokens[2].span.start..res.tokens[2].span.end]);
     }
 
     {

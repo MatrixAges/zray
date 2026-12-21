@@ -63,13 +63,13 @@ export default function (in: Input): Output {
     }
 
     return loop(init_state, {
-        while: st => st.frames.isNotEmpty,
+        while: st => st.frames.is_not_empty,
         next: st => {
             const [rest_frames, top] = st.frames.pop()
 
             st.frames = rest_frames
 
-            if (top.isNotNull) {
+            if (top.is_not_null) {
                 if (top.next_idx >= top.end_idx) {
                     st.provided = truncateProvided(
                         st.provided,
@@ -153,7 +153,7 @@ function stepItem(src: Input, st: ScanState, target: StepTarget): ScanState {
 function stepCall(src: Input, st: ScanState, item: u32): ScanState {
     const prov = src.call_providers[item]
 
-    if (!prov.isEmpty) {
+    if (!prov.is_empty) {
         return {
             ...st,
             provided: st.provided.push(prov).value,
@@ -164,7 +164,7 @@ function stepCall(src: Input, st: ScanState, item: u32): ScanState {
     const start = src.call_req_starts[item]
     const count = src.call_req_counts[item]
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return st
     }
 
@@ -182,7 +182,7 @@ function stepCall(src: Input, st: ScanState, item: u32): ScanState {
             const already = c.unsat_ids.some(u => u == req_id)
 
             if (!is_provided && !already) {
-                if (c.unsat.isEmpty) {
+                if (c.unsat.is_empty) {
                     c.first_call_idx = item
                 }
 
@@ -231,7 +231,7 @@ function pushSelectionCases(args: PushCasesArgs): Frame[] {
         frames: args.frames,
         rem: args.count
     }, {
-        while: c => c.rem.isPositive,
+        while: c => c.rem.is_positive,
         next: c => {
             const idx = args.start + c.rem - 1
 
@@ -251,7 +251,7 @@ function planWrap(src: Input, st: ScanState): WrapPlan {
     const no_u32: u32? = null
     const no_msg: string? = null
 
-    if (st.unsatisfied.isEmpty) {
+    if (st.unsatisfied.is_empty) {
         return {
             missing_default_message: no_msg,
             direct_wrapped_type: no_u32,
@@ -264,7 +264,7 @@ function planWrap(src: Input, st: ScanState): WrapPlan {
         const missing = st.unsatisfied.find(req_idx => !src.req_has_default[req_idx])
 
         const msg: string? = match {
-            missing.isNotNull =>
+            missing.is_not_null =>
                 `Context '${src.req_identities[missing]}' requires an enclosing <Provider context="..." value={...} /> or a default value`,
             _ => no_msg
         }
@@ -277,7 +277,7 @@ function planWrap(src: Input, st: ScanState): WrapPlan {
         }
     }
 
-    if (src.orig_input_void && st.unsatisfied.isSingle) {
+    if (src.orig_input_void && st.unsatisfied.is_single) {
         const req_idx = st.unsatisfied[0]
 
         return {

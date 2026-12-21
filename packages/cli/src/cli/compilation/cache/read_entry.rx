@@ -18,7 +18,7 @@
             }}
         />
 
-        <If on={$ctx.source_target.file_path.isNull}>
+        <If on={$ctx.source_target.file_path.is_null}>
             <Return
                 value={{
                     ...$in,
@@ -34,12 +34,12 @@
         <Call
             fn="../../sources/read_file"
             in={[
-                $ctx.source_target.file_path.orEmpty,
+                $ctx.source_target.file_path.or_empty,
                 $in.maximum_file_size
             ]}
         />
 
-        <If on={$ctx.read_file.bytes.isNotNull}>
+        <If on={$ctx.read_file.bytes.is_not_null}>
             <Return
                 value={{
                     ...$in,
@@ -103,11 +103,11 @@
         />
     </If>
 
-    <Loop on={$in.key_index < $in.keys.length && $in.pending.isNull}>
+    <Loop on={$in.key_index < $in.keys.length && $in.pending.is_null}>
         <Call module="read_native" in={$in} />
     </Loop>
 
-    <If on={$ctx.read_native.pending.isNotNull}>
+    <If on={$ctx.read_native.pending.is_not_null}>
         <Return value={$ctx.read_native} />
     </If>
 

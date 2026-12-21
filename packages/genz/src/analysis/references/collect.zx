@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         while: state => state.table <= contracts.length + 1,
         next: state => {
             const ids = match {
-                state.table.isZero => calls(expressions.pick("kinds", "lhs", "extra")),
+                state.table.is_zero => calls(expressions.pick("kinds", "lhs", "extra")),
                 state.table <= contracts.length =>
                     calls(contracts[state.table - 1].pick("kinds", "lhs", "extra")),
                 _ => members

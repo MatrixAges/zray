@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.value]
 
     if (frame.stage == WalkStage.State) {
-        if (type_id.isZero) {
+        if (type_id.is_zero) {
             const span = in.source.tree.nodes[frame.state_node].span
 
             return {
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.stage == WalkStage.Node) {
-        if (type_id.isZero) {
+        if (type_id.is_zero) {
             const span = in.source.tree.nodes[frame.node_node].span
 
             return {
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.stage == WalkStage.Context) {
-        if (type_id.isZero) {
+        if (type_id.is_zero) {
             const span = in.source.tree.nodes[frame.context_node].span
 
             return {
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.stage == WalkStage.Local) {
-        if (type_id.isZero) {
+        if (type_id.is_zero) {
             const span = in.source.tree.nodes[frame.local_node].span
 
             return {
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (frame.limit_node.isNotNull) {
+        if (frame.limit_node.is_not_null) {
             return {
                 ...updated,
                 node: frame.limit_node,
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
 
     if (type_id != scalar_u64) {
         const span = match {
-            frame.limit_node.isNotNull => in.source.tree.nodes[frame.limit_node].span,
+            frame.limit_node.is_not_null => in.source.tree.nodes[frame.limit_node].span,
             _ => frame.span
         }
 

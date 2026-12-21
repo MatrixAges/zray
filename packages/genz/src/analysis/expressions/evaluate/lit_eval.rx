@@ -20,11 +20,11 @@
         }}
     />
 
-    <If on={$ctx.lit_out.work.isNotNull}>
+    <If on={$ctx.lit_out.work.is_not_null}>
         <Return value={$ctx.lit_out.work} />
     </If>
 
-    <If on={$ctx.lit_out.publication && $in.output.publication.isNotNull}>
+    <If on={$ctx.lit_out.publication && $in.output.publication.is_not_null}>
         <Call
             module="../../iteration/literals/build"
             in={{
@@ -37,7 +37,7 @@
         <Return
             value={{
                 ready: {
-                    expression: $ctx.build.root.orZero,
+                    expression: $ctx.build.root.or_zero,
                     reused: false
                 }
             }}
@@ -47,7 +47,7 @@
     <Return
         value={{
             ready: {
-                expression: $in.output.root.orZero,
+                expression: $in.output.root.or_zero,
                 reused: false
             }
         }}

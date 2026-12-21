@@ -14,15 +14,15 @@ export default function (in: Input): Output {
 function parseSpec(spec: string): ReportSpec {
     const eq = strings.indexOf(spec, "=")
 
-    if (eq.isNotNull) {
+    if (eq.is_not_null) {
         const scope = encoding.sliceBytes(spec, 0, eq)
 
         const valid =
-            strings.indexOf(scope, "/").isNull &&
-            strings.indexOf(scope, "\\").isNull &&
-            strings.indexOf(scope, ".").isNull
+            strings.indexOf(scope, "/").is_null &&
+            strings.indexOf(scope, "\\").is_null &&
+            strings.indexOf(scope, ".").is_null
 
-        if (scope.isNotEmpty && valid) {
+        if (scope.is_not_empty && valid) {
             return {
                 scope,
                 path: encoding.sliceBytes(spec, eq + 1, spec.length)

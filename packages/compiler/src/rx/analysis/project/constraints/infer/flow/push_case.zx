@@ -39,16 +39,16 @@ export default function (in: Input): Output {
     }
 
     const next_truths = match {
-        coverage.isNotNull => flow.case_truths.with(global_row, coverage.truth),
+        coverage.is_not_null => flow.case_truths.with(global_row, coverage.truth),
         _ => flow.case_truths
     }
 
     const active_truth = next_truths[global_row]
 
-    if (active_truth.isNull) {
+    if (active_truth.is_null) {
         const label_idx = c.attr
 
-        if (label_idx.isNull) {
+        if (label_idx.is_null) {
             return {
                 ...flow,
                 case_truths: next_truths,
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         const label_tree = label_attr.tree
         const subject_tree = subject_attr.tree
 
-        if (label_tree.isNull || subject_tree.isNull) {
+        if (label_tree.is_null || subject_tree.is_null) {
             return {
                 ...flow,
                 case_truths: next_truths,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
     const attr = mod.attrs[sel.subject_attr]
     const tree = attr.tree
 
-    if (tree.isNull || !attr.is_expression) {
+    if (tree.is_null || !attr.is_expression) {
         return {
             ...flow,
             case_truths: next_truths,

@@ -16,11 +16,11 @@ export default function (in: Input): Output {
     const name = in
     const parent = path.dirname(name)
     const basename = path.basename(name)
-    const directory = parent.isEmpty ? "." : parent
+    const directory = parent.is_empty ? "." : parent
 
     const [failure, entries] = try fs.readdirMetadata(directory)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         return null
     }
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         entry => entry.kind == Kind.File && entry.name == basename
     )
 
-    if (matched.isNull) {
+    if (matched.is_null) {
         return null
     }
 

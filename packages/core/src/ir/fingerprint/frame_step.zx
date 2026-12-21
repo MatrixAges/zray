@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             const count: u64 = control.block_count[index]
 
             const child: Frame? = match {
-                count.isZero => null,
+                count.is_zero => null,
                 _ => {
                     kind: FrameKind.Statements,
                     index: first,
@@ -52,8 +52,8 @@ export default function (in: Input): Output {
                     const value = control.case_values[index]
 
                     return {
-                        marker: value.isNull ? 0 : 1,
-                        word: value.isNull ? null : value,
+                        marker: value.is_null ? 0 : 1,
+                        word: value.is_null ? null : value,
                         resume,
                         child: {
                             kind: FrameKind.Block,
@@ -66,17 +66,17 @@ export default function (in: Input): Output {
                     const value: u64 = control.parallel_values[index]
 
                     return {
-                        marker: symbol.isNull ? 0 : 1,
-                        word: symbol.isNull ? value : symbol,
-                        following: symbol.isNull ? null : value,
+                        marker: symbol.is_null ? 0 : 1,
+                        word: symbol.is_null ? value : symbol,
+                        following: symbol.is_null ? null : value,
                         resume
                     }
                 case FrameKind.Destructure:
                     const symbol = control.destructure_symbols[index]
 
                     return {
-                        marker: symbol.isNull ? 0 : 1,
-                        word: symbol.isNull ? null : symbol,
+                        marker: symbol.is_null ? 0 : 1,
+                        word: symbol.is_null ? null : symbol,
                         resume
                     }
                 default:

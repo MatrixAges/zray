@@ -29,16 +29,16 @@ export default function (in: Input): Output {
     })
 
     const count: u64 = match {
-        in.frame.id.isZero => 0,
+        in.frame.id.is_zero => 0,
         _ => control.block_count[in.frame.id - 1]
     }
 
     const type_index = in.frame.c
 
     const empty =
-        deeper.types.kinds[type_index].isZero && deeper.types.first[type_index].isZero
+        deeper.types.kinds[type_index].is_zero && deeper.types.first[type_index].is_zero
 
-    if (in.frame.b.isZero && empty) {
+    if (in.frame.b.is_zero && empty) {
         const made = unit({
             state: deeper,
             type_id: integers.narrow(in.frame.c),

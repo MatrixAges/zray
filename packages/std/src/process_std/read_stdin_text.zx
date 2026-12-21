@@ -8,7 +8,7 @@ export type Output = string
 export default function readStdinText(in: Input): Output {
     const [err, data] = try sysIo.readStdin(in)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         if (err == error.OutOfMemory) {
             throw error.OutOfMemory
         }
@@ -24,5 +24,5 @@ export default function readStdinText(in: Input): Output {
         throw error.InvalidUtf8
     }
 
-    return data.unsafeUtf8String
+    return data.unsafe_utf8_string
 }

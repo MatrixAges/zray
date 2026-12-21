@@ -9,8 +9,8 @@ export type Output = BitWriter
 export default function flushToByte(in: Input): Output {
     const flushed = flushBits(in)
 
-    if (flushed.bitcount.isNotZero) {
-        const last = (flushed.bitbuf & 255).tryU8.orZero
+    if (flushed.bitcount.is_not_zero) {
+        const last = (flushed.bitbuf & 255).try_u8.or_zero
 
         return {
             out: flushed.out.appendAssumeCapacity(last),

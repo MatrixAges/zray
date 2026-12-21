@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 state.valid = state.depth < in.maximum
                 state.depth += 1
             } else if (byte == ascii_close_brace || byte == ascii_close_bracket) {
-                if (state.depth.isZero) {
+                if (state.depth.is_zero) {
                     state.valid = false
                 } else {
                     state.depth -= 1
@@ -53,5 +53,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return result.valid && result.depth.isZero && !result.quoted
+    return result.valid && result.depth.is_zero && !result.quoted
 }

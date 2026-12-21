@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const depth = in.walk_context.depth + 1
     const flags = in.walk_context.flags
 
-    if (in.local.step.isZero) {
+    if (in.local.step.is_zero) {
         const local = {
             step: 1,
             activity_mark: in.state.activity.changed_symbols.length,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         const arm_idx = in.local.step - 1
 
         const base_state = match {
-            arm_idx.isZero => in.state,
+            arm_idx.is_zero => in.state,
             _ => restoreState({ state: in.state, local: in.local })
         }
 
@@ -80,11 +80,11 @@ export default function (in: Input): Output {
 
     if (in.local.step == count + 1) {
         const base_state = match {
-            count.isZero => in.state,
+            count.is_zero => in.state,
             _ => restoreState({ state: in.state, local: in.local })
         }
 
-        if (fallback.isNull) {
+        if (fallback.is_null) {
             return {
                 state: base_state,
                 local: in.local,
@@ -123,7 +123,7 @@ function declareArm(
     const expressions = program.body.expressions
     const arm_symbol = decodeOptional(expressions.extra[req.pos + req.count])
 
-    if (arm_symbol.isNull) {
+    if (arm_symbol.is_null) {
         return { state: base_state, valid: true }
     }
 

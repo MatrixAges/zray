@@ -9,7 +9,7 @@ export default function lastIndexOfSlice(in: Input): Output {
     const haystack = in[0]
     const needle = in[1]
 
-    if (needle.isEmpty) {
+    if (needle.is_empty) {
         return haystack.length
     }
 
@@ -17,7 +17,7 @@ export default function lastIndexOfSlice(in: Input): Output {
         return null
     }
 
-    if (needle.isSingle) {
+    if (needle.is_single) {
         return lastIndexOfScalar([haystack, needle[0]])
     }
 
@@ -28,7 +28,7 @@ export default function lastIndexOfSlice(in: Input): Output {
     const found: u64? = null
 
     return loop({ remaining: haystack.length - needle_len + 1, found }, {
-        while: s => s.remaining.isNotZero && s.found.isNull,
+        while: s => s.remaining.is_not_zero && s.found.is_null,
         next: s => {
             const pos = s.remaining - 1
             const first_ok = haystack[pos] == first

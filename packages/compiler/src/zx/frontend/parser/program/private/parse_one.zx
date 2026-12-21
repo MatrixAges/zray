@@ -87,7 +87,7 @@ export default function (in: Input): Output {
         index: name_index + 1
     })
 
-    if (params.diagnostic.message.isNotEmpty) {
+    if (params.diagnostic.message.is_not_empty) {
         return {
             ...state,
             types: params.types,
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
         start: params.index + 1
     })
 
-    if (ret.diagnostic.message.isNotEmpty) {
+    if (ret.diagnostic.message.is_not_empty) {
         return {
             ...state,
             types: ret.types,
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
     if (in.c_extern && generator) {
         const end_tok = tokenAt({
             prepared,
-            index: ret.index.isNotZero ? ret.index - 1 : 0
+            index: ret.index.is_not_zero ? ret.index - 1 : 0
         })
 
         return {
@@ -197,7 +197,7 @@ export default function (in: Input): Output {
         start: ret.index
     })
 
-    if (body.diagnostic.message.isNotEmpty) {
+    if (body.diagnostic.message.is_not_empty) {
         return {
             ...state,
             types: body.types,

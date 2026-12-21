@@ -3,7 +3,7 @@ export type Input = u32[]
 export type Output = u8[][]
 
 export default function (in: Input): Output {
-    if (in.isEmpty) {
+    if (in.is_empty) {
         return ["[]"]
     }
 
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.length,
         next: state => {
-            const prefix = state.row.isZero ? "\n      " : ",\n      "
+            const prefix = state.row.is_zero ? "\n      " : ",\n      "
             const value = in[state.row]
             const part = `${prefix}${value}`
 

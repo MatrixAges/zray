@@ -12,17 +12,17 @@ export type Output = u8[]?
 export default function (in: Input): Output {
     const failure = in.failure
 
-    if (failure.isNull) {
+    if (failure.is_null) {
         return null
     }
 
     const name = failure.spawn_error
 
-    if (name.isNotNull) {
+    if (name.is_not_null) {
         return name.bytes
     }
 
-    const termination = failure.termination.orEmpty
+    const termination = failure.termination.or_empty
     const prefix = `partition ${in.partition}: Zig terminated with ${termination}\n`
 
     return bytes.join("", [

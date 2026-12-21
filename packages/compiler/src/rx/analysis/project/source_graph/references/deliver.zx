@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
     const registration = scan.registration
 
-    if (reference.isNull) {
+    if (reference.is_null) {
         return send({
             kind: DeliveryKind.Diagnostic,
             site,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 const intrinsic = scan.intrinsic
 
                 const import_route = match {
-                    intrinsic.isNotNull && reference == intrinsic =>
+                    intrinsic.is_not_null && reference == intrinsic =>
                         ImportRoute.Intrinsic,
                     _ => ImportRoute.Package
                 }
@@ -85,15 +85,15 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (registration.isNotNull) {
+            if (registration.is_not_null) {
                 const primary = register({
                     registration,
                     site,
                     path: route.path,
-                    member_width: export_name.isNull ? null : export_name.length
+                    member_width: export_name.is_null ? null : export_name.length
                 })
 
-                const fallback = route.package_fallback.orFalse
+                const fallback = route.package_fallback.or_false
 
                 if (!fallback || primary.kind != DeliveryKind.Diagnostic) {
                     return primary
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                         reference,
                         module_extension
                     ]),
-                    member_width: export_name.isNull ? null : export_name.length
+                    member_width: export_name.is_null ? null : export_name.length
                 })
             }
 
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
                 member: export_name
             })
         case Kind.Store:
-            if (registration.isNotNull) {
+            if (registration.is_not_null) {
                 return register({
                     registration,
                     site,

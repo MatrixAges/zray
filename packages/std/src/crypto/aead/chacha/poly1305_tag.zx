@@ -122,7 +122,7 @@ function readPartialWordsLe(src: u8[], off: u64): {
                 const shifted: u64 = byte << shift
                 const word_idx = s.j >> 2
 
-                if (word_idx.isZero) {
+                if (word_idx.is_zero) {
                     s.w0 |= shifted
                 } else if (word_idx == 1) {
                     s.w1 |= shifted
@@ -253,9 +253,9 @@ function finalize(pk: Poly1305Key, acc: Poly1305Acc): Block128 {
     const t3 = (((f_h3 >> 18) | (f_h4 << 8)) & mask32) +% pk.pad3 +% (t2 >> 32)
 
     return {
-        c0: (t0 & mask32).tryU32.orZero,
-        c1: (t1 & mask32).tryU32.orZero,
-        c2: (t2 & mask32).tryU32.orZero,
-        c3: (t3 & mask32).tryU32.orZero
+        c0: (t0 & mask32).try_u32.or_zero,
+        c1: (t1 & mask32).try_u32.or_zero,
+        c2: (t2 & mask32).try_u32.or_zero,
+        c3: (t3 & mask32).try_u32.or_zero
     }
 }

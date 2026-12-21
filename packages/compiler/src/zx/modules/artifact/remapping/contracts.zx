@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             const symbol = source.symbols[index]
 
             const symbol_types = match {
-                types.isNotNull => ids({
+                types.is_not_null => ids({
                     values: symbol.types,
                     mapping: types
                 }),
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             }
 
             const expression_types = match {
-                types.isNotNull => ids({
+                types.is_not_null => ids({
                     values: expression.types,
                     mapping: types
                 }),
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             }
 
             const extra: u32[]? = match {
-                functions.isNotNull => remapExtra({
+                functions.is_not_null => remapExtra({
                     expressions: expression.pick("kinds", "lhs", "extra"),
                     mapping: functions
                 }),

@@ -17,7 +17,7 @@ export type Explicit = {
 export default function (in: Input): Output {
     const [paths, registration] = in
 
-    if (registration.issue.isNotNull) {
+    if (registration.issue.is_not_null) {
         return {
             path_issue: registration.issue
         }
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         missing: missing_entry
     })
 
-    if (entry.issue.isNotNull) {
+    if (entry.issue.is_not_null) {
         return {
             root_issue: entry.issue
         }
@@ -69,17 +69,17 @@ export default function (in: Input): Output {
     }
 
     const with_explicit = loop(explicit, {
-        while: state => state.issue.isNull && state.row < paths.explicit_count,
+        while: state => state.issue.is_null && state.row < paths.explicit_count,
         next: state => {
             const path =
-                (memory.readTextColumn(paths.explicit, state.row, false).orEmpty)
+                (memory.readTextColumn(paths.explicit, state.row, false).or_empty)
             const root = locate({
                 ...lookup,
                 path,
                 missing: missing_root
             })
 
-            if (root.issue.isNotNull) {
+            if (root.issue.is_not_null) {
                 state.issue = root.issue
             } else {
                 state.roots = state.roots.push(root.row).value
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (with_explicit.issue.isNotNull) {
+    if (with_explicit.issue.is_not_null) {
         return {
             root_issue: with_explicit.issue
         }

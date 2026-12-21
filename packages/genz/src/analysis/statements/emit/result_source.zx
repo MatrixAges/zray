@@ -24,13 +24,13 @@ export default function (in: Input): Output {
     const payload: u64 = control.statement_payloads[statement]
     const source = control.results[payload]
 
-    const is_error = source.isNotNull &&
+    const is_error = source.is_not_null &&
         context.types.kinds[context.expressions.types[source]] == kind_error_set
 
     const bits: u64 = route
-    const fuse = !is_error && integers.andBits(bits, fuse_route).isNotZero
+    const fuse = !is_error && integers.andBits(bits, fuse_route).is_not_zero
 
-    if (source.isNull || !fuse) {
+    if (source.is_null || !fuse) {
         return {
             source,
             is_error,

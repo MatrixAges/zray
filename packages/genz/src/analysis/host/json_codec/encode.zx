@@ -128,7 +128,7 @@ export default function encode(in: Input): Output {
         const count: u64 = types.second[row]
         const is_tuple = category == Kind.Tuple
 
-        if (count.isZero) {
+        if (count.is_zero) {
             const discarded = {
                 ...in.state,
                 statements: evaluate({
@@ -173,7 +173,7 @@ export default function encode(in: Input): Output {
                 const position = first + current.index
 
                 const prefixed = match {
-                    is_tuple && current.index.isPositive => writeByte({
+                    is_tuple && current.index.is_positive => writeByte({
                         state: current.state,
                         byte: comma_byte
                     }),
@@ -181,7 +181,7 @@ export default function encode(in: Input): Output {
                         state: current.state,
                         data: writeKey({
                             name: types.field_names[position],
-                            first: current.index.isZero
+                            first: current.index.is_zero
                         })
                     }),
                     _ => current.state

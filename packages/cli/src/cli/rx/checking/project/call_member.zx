@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const raw = in.bytes
 
     if (
-        raw.isEmpty || bytes.startsWithText(raw, raw.length - 1, trailing_slash)
+        raw.is_empty || bytes.startsWithText(raw, raw.length - 1, trailing_slash)
     ) {
         return null
     }
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const name = base.bytes
     const dot = bytes.lastIndexOfScalar(name, '.') ?? name.length
 
-    if (dot.isZero || dot >= name.length) {
+    if (dot.is_zero || dot >= name.length) {
         return null
     }
 

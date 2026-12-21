@@ -25,14 +25,14 @@ export default function (in: Input): Output {
         const target = mapping.sparse[index]
 
         return integers.narrow(
-            target.isNull ? first_invalid_id : target
+            target.is_null ? first_invalid_id : target
         )
     }
 
     if (mapping.kind == Kind.Planned) {
         const target = mapping.planned[index]
 
-        return integers.narrow(target.isZero ? first_invalid_id : target - 1)
+        return integers.narrow(target.is_zero ? first_invalid_id : target - 1)
     }
 
     return integers.narrow(

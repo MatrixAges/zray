@@ -44,16 +44,16 @@ export default function (in: Input): Output {
             const bullet = token.boundary && token.text == condition_bullet
             const parent = graph.owners[current.index]
             const partner = graph.partners[current.index]
-            const closing = partner.isNotNull && partner < current.index
+            const closing = partner.is_not_null && partner < current.index
             const layout = !graph.input.indent_only
-            const width = graph.input.width.isZero ? print_width : graph.input.width
+            const width = graph.input.width.is_zero ? print_width : graph.input.width
 
             const limit = width > graph.input.suffix ? width - graph.input.suffix : 0
 
             const open_idx = current.table_open
 
-            if (open_idx.isNotNull) {
-                const is_partner = partner.isNotNull && partner == open_idx
+            if (open_idx.is_not_null) {
+                const is_partner = partner.is_not_null && partner == open_idx
                 const table_close = closing && is_partner
 
                 if (table_close) {
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
 
                     const next_break = step.break_item
 
-                    if (next_break.isNotNull) {
+                    if (next_break.is_not_null) {
                         current.breaks = current.breaks.push(next_break).value
                     }
 
@@ -110,12 +110,12 @@ export default function (in: Input): Output {
                 const after_open =
                     (
                         - layout
-                        - and parent.isNotNull
+                        - and parent.is_not_null
                         - and parent + 1 == current.index
                         - and current.plan.wraps[parent]
                     )
                 const previous_separator =
-                    current.index.isNotZero &&
+                    current.index.is_not_zero &&
                     (
                         graph.input.tokens[current.index - 1].text == comma ||
                             graph.input.tokens[current.index - 1].separator
@@ -124,13 +124,13 @@ export default function (in: Input): Output {
                     (
                         - layout
                         - and previous_separator
-                        - and parent.isNotNull
+                        - and parent.is_not_null
                         - and current.plan.wraps[parent]
                     )
                 const before_close =
                     layout && closing && current.plan.wraps[partner]
                 const joined_assign =
-                    token.text == assign && graph.gaps[current.index].isZero
+                    token.text == assign && graph.gaps[current.index].is_zero
                 const previous_operator =
                     current.previous_priority != no_operator && !token.boundary &&
                     !joined_assign
@@ -169,7 +169,7 @@ export default function (in: Input): Output {
                     )
                 const index_end = bracket ? graph.partners[following] : null
                 const indexed =
-                    layout && index_end.isNotNull &&
+                    layout && index_end.is_not_null &&
                     graph.input.tokens[following].block
 
                 const index_width = match {
@@ -200,16 +200,16 @@ export default function (in: Input): Output {
                 const inline_comment = token.comment && !token.newline && !after_open
                 const line = token.newline || (needed && !inline_comment)
                 const selection =
-                    parent.isNotNull &&
+                    parent.is_not_null &&
                     (token.text == keyword_case || token.text == keyword_default)
 
-                if (current.index.isZero || line) {
+                if (current.index.is_zero || line) {
                     const parent_level = match {
-                        parent.isNotNull => current.levels[parent] + 1,
+                        parent.is_not_null => current.levels[parent] + 1,
                         _ => graph.input.level
                     }
                     const selected =
-                        parent.isNotNull && graph.selections[parent] && !selection
+                        parent.is_not_null && graph.selections[parent] && !selection
 
                     const selected_base = parent_level + (selected ? 1 : 0)
 
@@ -261,7 +261,7 @@ export default function (in: Input): Output {
                     current.plan.wraps[current.index] = true
                 }
 
-                const valid_index = current.index.isZero && graph.input.prefix.isZero
+                const valid_index = current.index.is_zero && graph.input.prefix.is_zero
 
                 const condition_4 = (
                     - line
@@ -284,7 +284,7 @@ export default function (in: Input): Output {
                 const angle =
                     token.text == less || token.text == greater ||
                     token.text == shift_right
-                const paired_angle = partner.isNotNull && angle
+                const paired_angle = partner.is_not_null && angle
                 const reset_priority = bullet || paired_angle
 
                 if (!token.comment) {

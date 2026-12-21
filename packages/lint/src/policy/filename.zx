@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const slash: u8 = '/'
     const path = in.map(ch => ch == '\\' ? slash : ch).value
     const last = bytes.lastIndexOfScalar(path, slash)
-    const base = last.isNull ? path : path.slice(last + 1, path.length)
+    const base = last.is_null ? path : path.slice(last + 1, path.length)
 
     const rx = ends(base, ".rx")
     const zx = ends(base, ".zx")
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const regular = zx && !special
 
     const labels = bytes.startsWithText(path, 0, "labels/") ||
-        bytes.indexOfText(path, 0, "/labels/").isNotNull
+        bytes.indexOfText(path, 0, "/labels/").is_not_null
 
     const suffix = match {
         declaration => 5,
@@ -64,8 +64,8 @@ export default function (in: Input): Output {
         base,
         rx,
         std_source: (bytes.startsWithText(path, 0, "std/src/") ||
-            bytes.indexOfText(path, 0, "/std/src/").isNotNull) &&
-            bytes.indexOfText(path, 0, "/../").isNull,
+            bytes.indexOfText(path, 0, "/std/src/").is_not_null) &&
+            bytes.indexOfText(path, 0, "/../").is_null,
         declaration,
         regular,
         is_index: bytes.equals(base, "index.zx"),

@@ -30,7 +30,7 @@ export default function inflateRawBounded(in: Input): Output {
     const init_cap = scaled < max_out ? scaled : max_out
 
     const init_out: u8[] = match {
-        init_cap.isZero => [],
+        init_cap.is_zero => [],
         _ => Array.withCapacity(init_cap)
     }
 
@@ -64,14 +64,14 @@ export default function inflateRawBounded(in: Input): Output {
             if (s.bitsleft < 3) {
                 s.err = err_end_of_stream
             } else {
-                const bfinal = (s.bitbuf & 1).isNotZero
+                const bfinal = (s.bitbuf & 1).is_not_zero
                 const btype = (s.bitbuf >> 1) & 3
 
                 s.bitbuf = s.bitbuf >> 3
                 s.bitsleft -= 3
                 s.bfinal = bfinal
 
-                if (btype.isZero) {
+                if (btype.is_zero) {
                     const aligned = s.in_pos - (s.bitsleft >> 3)
 
                     s.bitbuf = 0
@@ -109,7 +109,7 @@ export default function inflateRawBounded(in: Input): Output {
 
                             const end_pos = payload_pos + len
 
-                            if (len.isNotZero) {
+                            if (len.is_not_zero) {
                                 s.out = s.out.appendSliceAssumeCapacity(
                                     src.slice(
                                         payload_pos,

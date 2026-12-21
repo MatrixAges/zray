@@ -33,14 +33,14 @@ export default function (in: Input): Output {
     const field_base: u64 = in.types.first[st_idx]
     const body_idx: u64 = body
 
-    if (field_count.isZero || in.expressions.kinds[body_idx] != ExpressionKind.Scope) {
+    if (field_count.is_zero || in.expressions.kinds[body_idx] != ExpressionKind.Scope) {
         return null
     }
 
     const scope_first: u64 = in.expressions.lhs[body_idx]
     const binding_count: u64 = in.expressions.rhs[body_idx]
 
-    if (binding_count.isZero) {
+    if (binding_count.is_zero) {
         return null
     }
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
             const val: u64 =
                 in.expressions.extra[scope_first + 1 + binding_count + s.b_idx]
             const obj_match =
-                sym.isNotNull &&
+                sym.is_not_null &&
                 in.expressions.types[val] == state_type &&
                 in.expressions.kinds[val] == ExpressionKind.Object
 
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
     })
 
     const no_candidates =
-        scan.invalid_field || scan.chain_syms.length <= 1 || scan.raw_matches.isEmpty
+        scan.invalid_field || scan.chain_syms.length <= 1 || scan.raw_matches.is_empty
 
     if (no_candidates) {
         return null
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
             if (keep) {
                 const existing = s.field_to_slot[f_idx]
 
-                if (existing.isNull) {
+                if (existing.is_null) {
 
                     const [slots, next_slot] = s.slots.append(entry.field_index)
 
@@ -204,5 +204,5 @@ export default function (in: Input): Output {
         })
     })
 
-    return out.matches.isEmpty ? null : out
+    return out.matches.is_empty ? null : out
 }

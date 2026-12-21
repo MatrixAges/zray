@@ -116,8 +116,8 @@ export default function compressLevelChain(in: Input): Output {
                 const emit_dist = emit_lazy ? s.prev_dist : best.dist
                 const match_start = emit_lazy ? s.pos - 1 : s.pos
                 const match_end = match_start + emit_len
-                const packed = (emit_len & 0xffff).tryU32.orZero |
-                    (((emit_dist & 0xffff).tryU32.orZero) << 16)
+                const packed = (emit_len & 0xffff).try_u32.or_zero |
+                    (((emit_dist & 0xffff).try_u32.or_zero) << 16)
 
                 s.seqs = s.seqs.appendAssumeCapacity(packed)
                 s.block_bytes += emit_len
@@ -191,15 +191,15 @@ export default function compressLevelChain(in: Input): Output {
 
             const soft_limit = s.seqs.length >= seq_flush_thresh ||
                 s.block_bytes >= block_flush_bytes
-            const soft_flush = s.prev_len.isZero && soft_limit
+            const soft_flush = s.prev_len.is_zero && soft_limit
             const hard_flush = s.seqs.length >= seq_hard_thresh ||
                 s.block_bytes >= block_hard_bytes
 
             if (soft_flush || hard_flush) {
                 if (s.prev_len >= min_match_len) {
                     const match_end = s.pos - 1 + s.prev_len
-                    const packed = (s.prev_len & 0xffff).tryU32.orZero |
-                        (((s.prev_dist & 0xffff).tryU32.orZero) << 16)
+                    const packed = (s.prev_len & 0xffff).try_u32.or_zero |
+                        (((s.prev_dist & 0xffff).try_u32.or_zero) << 16)
 
                     s.seqs = s.seqs.appendAssumeCapacity(packed)
                     s.block_bytes += s.prev_len
@@ -276,14 +276,14 @@ export default function compressLevelChain(in: Input): Output {
 
     const tail_seqs = match {
         has_tail_match => main.seqs.appendAssumeCapacity(
-            (main.prev_len & 0xffff).tryU32.orZero |
-                (((main.prev_dist & 0xffff).tryU32.orZero) << 16)
+            (main.prev_len & 0xffff).try_u32.or_zero |
+                (((main.prev_dist & 0xffff).try_u32.or_zero) << 16)
         ),
         _ => main.seqs
     }
 
     const final_bw = match {
-        tail_seqs.isNotEmpty || main.block_start < in.src.length => emitBlock({
+        tail_seqs.is_not_empty || main.block_start < in.src.length => emitBlock({
             bw: main.bw,
             scratch: main.scratch,
             block_slice: in.src.slice(main.block_start, in.src.length),

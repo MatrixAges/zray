@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                 value: state.value
             })
 
-            if (edit.isNull) {
+            if (edit.is_null) {
                 state.running = false
             } else {
                 state.changes = state.changes.push({
@@ -59,16 +59,16 @@ export default function (in: Input): Output {
         field: in.field
     })
 
-    if (source.isNull || inputPath({
+    if (source.is_null || inputPath({
         table,
         value: source
-    }).isNull) {
+    }).is_null) {
         return null
     }
 
     const list: u64 = table.types[chain.value]
 
-    if (types.kinds[list] != kind_list || chain.changes.isEmpty) {
+    if (types.kinds[list] != kind_list || chain.changes.is_empty) {
         return null
     }
 

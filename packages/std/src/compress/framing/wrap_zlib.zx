@@ -18,12 +18,12 @@ export default function wrapZlib(in: Input): Output {
     const flg_base: u16 = flevel << 6
     const cmf16: u16 = cmf
     const fcheck: u16 = (31 - ((cmf16 * 256 + flg_base) % 31)) % 31
-    const flg = (flg_base | fcheck).tryU8.orZero
+    const flg = (flg_base | fcheck).try_u8.or_zero
 
-    const a0 = ((in.adler >> 24) & 255).tryU8.orZero
-    const a1 = ((in.adler >> 16) & 255).tryU8.orZero
-    const a2 = ((in.adler >> 8) & 255).tryU8.orZero
-    const a3 = (in.adler & 255).tryU8.orZero
+    const a0 = ((in.adler >> 24) & 255).try_u8.or_zero
+    const a1 = ((in.adler >> 16) & 255).try_u8.or_zero
+    const a2 = ((in.adler >> 8) & 255).try_u8.or_zero
+    const a3 = (in.adler & 255).try_u8.or_zero
 
     const out: u8[] = Array.withCapacity(in.raw.length + 6)
 

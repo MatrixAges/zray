@@ -11,7 +11,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.stack.isEmpty) {
+    if (in.stack.is_empty) {
         return in
     }
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     if (expanded) {
         const [rm_err, _] = try fs.rmdir(dir)
 
-        const ok = rm_err.isNull
+        const ok = rm_err.is_null
 
         if (ok || !ok) {
             return {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     const [rd_err, entries] = try fs.readdirMetadata(dir)
 
-    if (rd_err.isNotNull) {
+    if (rd_err.is_not_null) {
         return {
             stack: rest_stack,
             visited: rest_visited
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                 s.dirs = s.dirs.push(child).value
             } else {
                 const [ul_err, _] = try fs.unlinkIfExists(child)
-                const ignored = ul_err.isNull
+                const ignored = ul_err.is_null
 
                 if (ignored) {
                     s.dirs = s.dirs
@@ -70,10 +70,10 @@ export default function (in: Input): Output {
         return: s => s.dirs
     })
 
-    if (scanned.isEmpty) {
+    if (scanned.is_empty) {
         const [rm_err, _] = try fs.rmdir(dir)
 
-        const ok = rm_err.isNull
+        const ok = rm_err.is_null
 
         if (ok || !ok) {
             return {

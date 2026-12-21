@@ -29,11 +29,11 @@ export default function (in: Input): Output {
     const capacity = in.buckets.length
 
     const slot = match {
-        capacity.isZero => 0,
+        capacity.is_zero => 0,
         _ => probe(in.omit("count"))
     }
 
-    if (capacity.isPositive) {
+    if (capacity.is_positive) {
         const previous = in.buckets[slot]
 
         if (previous != max_u32) {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         needs_growth => grow({
             count: in.count,
             keys: in.keys,
-            capacity: capacity.isZero ? initial_capacity : capacity * capacity_growth
+            capacity: capacity.is_zero ? initial_capacity : capacity * capacity_growth
         }),
         _ => in.buckets
     }

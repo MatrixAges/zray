@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         iter: 0,
         st: init_scan
     }, {
-        while: c => c.st.ok && c.st.work.isNotEmpty,
+        while: c => c.st.ok && c.st.work.is_not_empty,
         next: c => {
             c.st = stepWork({
                 source: in.source,
@@ -111,7 +111,7 @@ function stepWork(req: {
     const { source, program, locals, skip_name, rewrite_param } = req
     const [rest, item] = copy(req.st.work).pop()
 
-    if (item.isNull) {
+    if (item.is_null) {
         return {
             ...req.st,
             work: rest
@@ -164,7 +164,7 @@ function stepWork(req: {
     const k = node.kind
 
     const deny_rw =
-        skip_name.isNotNull && (k == ExprKind.StateBlock || k == ExprKind.Match)
+        skip_name.is_not_null && (k == ExprKind.StateBlock || k == ExprKind.Match)
 
     if (deny_rw) {
         return {

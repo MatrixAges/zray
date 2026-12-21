@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const empty = nodes.isEmpty
+    const empty = nodes.is_empty
 
     const after_one = skipWs({
         src,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
             condition_list: false
         }
 
-        if (empty && inner.nodes.isSingle) {
+        if (empty && inner.nodes.is_single) {
             return {
                 ok: true,
                 root: 1,
@@ -178,7 +178,7 @@ export default function (in: Input): Output {
         root: inner.root,
         nodes: inner.nodes
     }, {
-        while: state => state.remaining.isPositive,
+        while: state => state.remaining.is_positive,
         next: state => {
             state.remaining -= 1
 

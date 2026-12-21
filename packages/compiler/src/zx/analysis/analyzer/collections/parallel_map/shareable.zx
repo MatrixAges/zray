@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         steps: 0,
         ok: true
     }, {
-        while: state => state.ok && state.stack.isNotEmpty && state.steps < 8192,
+        while: state => state.ok && state.stack.is_not_empty && state.steps < 8192,
         next: state => {
             const popped = state.stack.pop()
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             state.steps += 1
             const item = popped[1]
 
-            if (item.isNotNull && !state.seen.includes(item)) {
+            if (item.is_not_null && !state.seen.includes(item)) {
                 state.seen = state.seen.push(item).value
                 const idx: u64 = item
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => state.ok && state.stack.isEmpty
+        return: state => state.ok && state.stack.is_empty
     })
 }
 

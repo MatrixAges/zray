@@ -44,14 +44,14 @@ export default function (in: Input): Output {
     }
 
     if (type_kind == Kind.Atomic) {
-        return first >= scalar_bool && first <= scalar_i64 && second.isZero
+        return first >= scalar_bool && first <= scalar_i64 && second.is_zero
     }
 
     if (type_kind == Kind.AlignedSlice) {
         const valid_align = second >= 1 && second <= 536870912 &&
-            (second & (second - 1)).isZero
+            (second & (second - 1)).is_zero
 
-        const valid_elem = first.isNotZero && first < in.index &&
+        const valid_elem = first.is_not_zero && first < in.index &&
             kind(in.table.kinds[first]) != Kind.Task
 
         return valid_elem && valid_align
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         const elem_kind = kind(in.table.kinds[first])
 
         const valid_elem = (
-            - first.isNotZero
+            - first.is_not_zero
             - and first < in.index
             - and elem_kind != Kind.Task
             - and elem_kind != Kind.PageRegion
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     }
 
     if (type_kind == Kind.PageRegion) {
-        return first.isZero && second.isZero
+        return first.is_zero && second.is_zero
     }
 
     if (type_kind == Kind.NativeReference) {
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
             return value_kind != Kind.Task && second_kind == Kind.ErrorSet
         }
 
-        const non_void_key = first.isNotZero
+        const non_void_key = first.is_not_zero
         const non_task_key = value_kind != Kind.Task
 
         return non_void_key && non_task_key && second_kind != Kind.Task
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
     }
 
     if (single_ref) {
-        const non_void = type_kind == Kind.Optional || first.isNotZero
+        const non_void = type_kind == Kind.Optional || first.is_not_zero
         const valid_child = first < in.index && non_void
 
         if (!valid_child) {
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
     if (has_fields) {
         const invalid_union =
             type_kind == Kind.TaggedUnion &&
-            (in.table.labels[in.index].isEmpty || second.isZero)
+            (in.table.labels[in.index].is_empty || second.is_zero)
 
         if (invalid_union) {
             return false
@@ -149,8 +149,8 @@ export default function (in: Input): Output {
 
     const condition = match {
         type_kind != Kind.Enumeration => false,
-        in.table.labels[in.index].isEmpty => true,
-        _ => second.isZero
+        in.table.labels[in.index].is_empty => true,
+        _ => second.is_zero
     }
 
     if (condition) {

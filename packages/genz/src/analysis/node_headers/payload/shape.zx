@@ -13,12 +13,12 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const count: u64 = counts[index]
-            const supplied = count.isZero || complete[index]
+            const supplied = count.is_zero || complete[index]
 
             const group = lengths[index]
 
             state.valid =
-                supplied && group.every(length => length.isNull || length == count)
+                supplied && group.every(length => length.is_null || length == count)
             state.index += 1
         },
         return: state => state.valid

@@ -26,23 +26,23 @@ export default function (in: Input): Output {
         actions: empty_actions
     }, {
         while: cur =>
-            cur.pos < raw_actions.length && cur.state.diagnostic.message.isEmpty,
+            cur.pos < raw_actions.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const a = raw_actions[cur.pos]
             const no_id: u32? = null
 
             const resolved = match {
-                a.payload_type.isNotNull => resolveNode(cur.state, a.payload_type),
+                a.payload_type.is_not_null => resolveNode(cur.state, a.payload_type),
                 _ => cur.state
             }
 
             cur.state = resolved
 
-            if (resolved.diagnostic.message.isEmpty) {
+            if (resolved.diagnostic.message.is_empty) {
                 const payload_type: u32? =
-                    a.payload_type.isNotNull ? resolved.result : no_id
+                    a.payload_type.is_not_null ? resolved.result : no_id
 
-                if (payload_type.isNotNull && containsCapability({
+                if (payload_type.is_not_null && containsCapability({
                     tables: {
                         base: resolved.context.base,
                         delta: resolved.delta

@@ -67,13 +67,13 @@ export default function (in: Input): Output {
 
     const f0_zero =
         req.expr_kinds[f0_val] == ExpressionKind.Integer &&
-        req.expr_lhs[f0_val].isZero &&
-        req.expr_rhs[f0_val].isZero
+        req.expr_lhs[f0_val].is_zero &&
+        req.expr_rhs[f0_val].is_zero
 
     const f1_zero =
         req.expr_kinds[f1_val] == ExpressionKind.Integer &&
-        req.expr_lhs[f1_val].isZero &&
-        req.expr_rhs[f1_val].isZero
+        req.expr_lhs[f1_val].is_zero &&
+        req.expr_rhs[f1_val].is_zero
 
     if (f0_zero == f1_zero) {
         return null
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     const res_type: u64 = req.expr_types[res_val]
 
     const is_false =
-        res_kind == ExpressionKind.Boolean && req.expr_lhs[res_val].isZero
+        res_kind == ExpressionKind.Boolean && req.expr_lhs[res_val].is_zero
 
     const opt_kind =
         res_type < req.type_kinds.length &&
@@ -124,11 +124,11 @@ export default function (in: Input): Output {
     const seq_rl = matchRange(req, cr, [cond_sym, idx_field])
 
     const use_lr =
-        seq_lr.isNotEmpty && matchStop(req, cr, [cond_sym, res_field, is_false])
+        seq_lr.is_not_empty && matchStop(req, cr, [cond_sym, res_field, is_false])
 
     const use_rl =
         !use_lr &&
-        seq_rl.isNotEmpty &&
+        seq_rl.is_not_empty &&
         matchStop(req, cl, [cond_sym, res_field, is_false])
 
     if (!use_lr && !use_rl) {
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
     const idx_text = exprText({ req, row: idx_row }).text
     const dot_pos = idx_text.indexOf('.')
 
-    if (dot_pos.isNull) {
+    if (dot_pos.is_null) {
         return null
     }
 
@@ -305,7 +305,7 @@ function resolveInitObject(req: LintInput, raw_init: u64): u64 {
                             const dec =
                                 decodeOptional(req.expr_extra[sf + 1 + p.j])
 
-                            if (dec.isNotNull && dec == sym) {
+                            if (dec.is_not_null && dec == sym) {
                                 p.val = req.expr_extra[sf + 1 + count + p.j]
                             }
 

@@ -25,13 +25,13 @@ export default function (in: Input): Output {
             const byte = in[state.row]
 
             if (byte == ascii_dot) {
-                state.valid = state.digits.isNotZero && state.octets < ipv4_octets
+                state.valid = state.digits.is_not_zero && state.octets < ipv4_octets
                 state.octets += 1
                 state.digits = 0
                 state.octet = 0
             } else {
                 const decimal = byte >= ascii_digit_first && byte <= ascii_digit_last
-                const leading_zero = state.digits.isNotZero && state.octet.isZero
+                const leading_zero = state.digits.is_not_zero && state.octet.is_zero
 
                 if (decimal && !leading_zero) {
                     const digit: u64 = byte - ascii_digit_first
@@ -46,6 +46,6 @@ export default function (in: Input): Output {
             state.row += 1
         },
         return: state =>
-            state.valid && state.digits.isNotZero && state.octets == ipv4_octets
+            state.valid && state.digits.is_not_zero && state.octets == ipv4_octets
     })
 }

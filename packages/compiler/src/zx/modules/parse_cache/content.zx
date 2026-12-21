@@ -8,10 +8,10 @@ export type Output = u8[]?
 export default function (in: Input): Output {
     const { source, cached } = in
 
-    if (cached.isNotNull) {
+    if (cached.is_not_null) {
         const text = cached.text
 
-        if (text.isNotNull) {
+        if (text.is_not_null) {
             if (matches({
                 bytes: source,
                 cached: text
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
     const digest = hash(source)
 
-    if (cached.isNotNull) {
+    if (cached.is_not_null) {
         if (matches({
             bytes: digest,
             cached: cached.digest

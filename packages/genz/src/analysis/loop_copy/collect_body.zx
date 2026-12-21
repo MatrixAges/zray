@@ -37,7 +37,7 @@ export type Output = Warning[]
 export default function (in: Input): Output {
     const count = in.expressions.kinds.length
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return in.warnings
     }
 
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
 
                 if (
                     callee < in.fn_return_aliases.length &&
-                        in.fn_return_aliases[callee].isNotEmpty
+                        in.fn_return_aliases[callee].is_not_empty
                 ) {
                     st.ret_alias = true
                     st.need_ret = false
@@ -117,21 +117,21 @@ export default function (in: Input): Output {
         visited,
         warnings: in.warnings
     }, {
-        while: state => state.stack.isNotEmpty,
+        while: state => state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
             const frame = popped[1]
 
             state.stack = popped[0]
 
-            if (frame.isNotNull) {
+            if (frame.is_not_null) {
                 const idx: u64 = frame.expr
 
                 if (idx < count && !state.visited[idx]) {
                     state.visited[idx] = true
                     const kind = in.expressions.kinds[idx]
 
-                    if (frame.loop_body.isNotNull || in.include_non_loop) {
+                    if (frame.loop_body.is_not_null || in.include_non_loop) {
                         const warn = inspectExpr({
                             types: in.types,
                             slot_counts: in.slot_counts,
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
                             include_non_loop: in.include_non_loop
                         })
 
-                        if (warn.isNotNull) {
+                        if (warn.is_not_null) {
                             state.warnings = state.warnings.push(warn).value
                         }
                     }

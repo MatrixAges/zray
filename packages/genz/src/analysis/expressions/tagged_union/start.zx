@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         const variant_name = types.field_names[name_index].bytes
 
         const payload_type: u32? = match {
-            payload_ir.isNull => null,
+            payload_ir.is_null => null,
             _ => expressions.types[payload_ir]
         }
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
             layout
         }
 
-        if (payload_ir.isNull) {
+        if (payload_ir.is_null) {
             return {
                 expression: emitValue({
                     cursor,

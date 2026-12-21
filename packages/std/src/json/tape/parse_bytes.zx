@@ -30,7 +30,7 @@ export default function parseTapeBytes(in: Input): Output {
     const scanned = scanTape(raw)
     const count = scanned.count
 
-    if (count + 2 >= scanned.indexes.length || count.isZero) {
+    if (count + 2 >= scanned.indexes.length || count.is_zero) {
         throw error.InvalidJson
     }
 
@@ -59,7 +59,7 @@ export default function parseTapeBytes(in: Input): Output {
         next: s => {
             if (!s.closing) {
                 const kp = s.pos
-                const top_object = (s.top_frame & object_bit).isNotZero
+                const top_object = (s.top_frame & object_bit).is_not_zero
 
                 if (top_object) {
                     if (kp + 2 >= indexes.length) {
@@ -140,7 +140,7 @@ export default function parseTapeBytes(in: Input): Output {
                                 s.tape = s.tape.appendAssumeCapacity(end)
                                 s.pos = vp + 2
 
-                                if (s.stack.length.isNotZero) {
+                                if (s.stack.length.is_not_zero) {
                                     const sep = readSeparator(indexes, s.pos, raw)
                                     const parent_close: u8 = top_object ? '}' : ']'
 
@@ -234,7 +234,7 @@ export default function parseTapeBytes(in: Input): Output {
                                 s.tape = s.tape.appendAssumeCapacity(tag)
                             }
 
-                            if (s.stack.length.isNotZero) {
+                            if (s.stack.length.is_not_zero) {
                                 if (vp + 1 >= count) {
                                     fail(Failure.UnexpectedEnd)
                                 } else if (limit >= raw.length) {
@@ -258,13 +258,13 @@ export default function parseTapeBytes(in: Input): Output {
             }
 
             if (s.closing) {
-                if (s.stack.length.isZero) {
+                if (s.stack.length.is_zero) {
                     fail(Failure.DepthExceeded)
                 } else {
                     const next_depth = s.stack.length - 1
                     const top_idx = s.top_frame & index_mask
                     const count_bits = s.top_frame & count_mask
-                    const close: u64 = (s.top_frame & object_bit).isNotZero ? '}' : ']'
+                    const close: u64 = (s.top_frame & object_bit).is_not_zero ? '}' : ']'
                     const end = (close << tag_shift) | top_idx
 
                     s.tape = s.tape.appendAssumeCapacity(end)
@@ -275,9 +275,9 @@ export default function parseTapeBytes(in: Input): Output {
                     s.pos += 1
                     s.closing = false
 
-                    if (next_depth.isNotZero) {
+                    if (next_depth.is_not_zero) {
                         const sep = readSeparator(indexes, s.pos, raw)
-                        const parent_object = (s.top_frame & object_bit).isNotZero
+                        const parent_object = (s.top_frame & object_bit).is_not_zero
                         const parent_close: u8 = parent_object ? '}' : ']'
 
                         if (sep == ',') {
@@ -291,7 +291,7 @@ export default function parseTapeBytes(in: Input): Output {
                 }
             }
 
-            if (s.stack.length.isZero) {
+            if (s.stack.length.is_zero) {
                 if (s.pos != count) {
                     fail(Failure.UnexpectedToken)
                 }
@@ -313,7 +313,7 @@ export default function parseTapeBytes(in: Input): Output {
 function isWsByte(byte: u8): bool {
     const ws: u64 = 4294977024
 
-    return byte <= 32 && ((ws >> byte) & 1).isNotZero
+    return byte <= 32 && ((ws >> byte) & 1).is_not_zero
 }
 
 function trimQuoteEnd(raw: u8[], first: u64, end: u64): u64 {

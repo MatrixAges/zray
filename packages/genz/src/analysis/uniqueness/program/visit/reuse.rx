@@ -3,7 +3,7 @@
 
     <Args in={Visit.Reuse} out={Visit.Reused?} />
 
-    <If on={$in.settlement.isNotNull}>
+    <If on={$in.settlement.is_not_null}>
         <Call module="settlement" in={$in.settlement} />
 
         <Return
@@ -12,7 +12,7 @@
                 changed_inputs: $ctx.settlement.changed,
                 changed_outputs: [],
                 plan: null,
-                retain_settlement: $in.settlement.save.isNotNull,
+                retain_settlement: $in.settlement.save.is_not_null,
                 retain_marks: false,
                 copy_norm: false,
                 copy_ren: false,
@@ -21,7 +21,7 @@
         />
     </If>
 
-    <If on={$in.demand.isNotNull}>
+    <If on={$in.demand.is_not_null}>
         <Call module="demand" in={$in.demand} />
 
         <Return
@@ -32,7 +32,7 @@
         />
     </If>
 
-    <If on={$in.plan.isNotNull}>
+    <If on={$in.plan.is_not_null}>
         <Call module="adopt_plan" in={$in.plan} />
 
         <Return

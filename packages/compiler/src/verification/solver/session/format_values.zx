@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const is_error = strings.startsWith(trimmed, "(error")
 
     const invalid_envelope = (
-        - decls.isEmpty
+        - decls.is_empty
         - or raw.length < 4
         - or raw[0] != '('
         - or raw[raw.length - 1] != ')'
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                         } else if (ch == ')') {
                             p.depth -= 1
 
-                            if (p.depth.isZero) {
+                            if (p.depth.is_zero) {
                                 p.found = p.cursor + 1
                                 p.done = true
                             }
@@ -76,22 +76,22 @@ export default function (in: Input): Output {
                     return: p => p.done ? p.found : 0
                 })
 
-                if (pair_end.isZero) {
+                if (pair_end.is_zero) {
                     s.failed = true
                 } else {
                     const pair =
                         encoding.sliceBytes(trimmed, pos + 1, pair_end - 1).trimmed
                     const sp = bytes.indexOfAny(pair.bytes, 0, separators)
 
-                    if (sp.isNull) {
+                    if (sp.is_null) {
                         s.failed = true
                     } else {
                         const pair_name = encoding.sliceBytes(pair, 0, sp)
                         const val =
-                            encoding.sliceBytes(pair, sp, pair.length).trimmedStart
+                            encoding.sliceBytes(pair, sp, pair.length).trimmed_start
                         const decl = decls[s.count]
 
-                        if (pair_name != decl.name || val.isEmpty) {
+                        if (pair_name != decl.name || val.is_empty) {
                             s.failed = true
                         } else {
                             s.parts = s.parts.push(

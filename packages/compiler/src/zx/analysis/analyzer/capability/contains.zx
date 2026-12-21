@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         while: st => {
             const need_more = !st.has_capability || !st.invalid_container
 
-            return need_more && st.stack.isNotEmpty && st.steps < 8192
+            return need_more && st.stack.is_not_empty && st.steps < 8192
         },
         next: st => {
             const popped = st.stack.pop()
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
             st.steps += 1
             const item = popped[1]
 
-            if (item.isNotNull) {
+            if (item.is_not_null) {
                 const idx: u64 = item.id
 
                 if (idx < total) {

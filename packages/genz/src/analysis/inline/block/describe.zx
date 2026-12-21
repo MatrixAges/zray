@@ -45,7 +45,7 @@ export default function (in: Input): Output {
             const values = current.position + 3
             const source = current.source
 
-            if (code.isZero) {
+            if (code.is_zero) {
                 current.table = evaluate({
                     table: current.table,
                     value: integers.narrow(list[values])
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
                     while: items => items.position < items.end,
                     next: items => {
                         if (
-                            items.source.case_values[items.position].isNotNull
+                            items.source.case_values[items.position].is_not_null
                         ) {
                             const value: u32? =
                                 integers.narrow(
@@ -167,7 +167,7 @@ export default function (in: Input): Output {
                 })
             } else {
                 const value: u32? = match {
-                    count.isZero => null,
+                    count.is_zero => null,
                     _ => integers.narrow(
                         list[values]
                     )

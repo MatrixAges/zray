@@ -238,7 +238,7 @@ test "S5c positive: useRequest, useSignal, useDeadline direct and in custom use*
         \\        path: req.path(),
         \\        query: req.query(),
         \\        header_count: all.length,
-        \\        has_x_req_id: hdr.isNotNull,
+        \\        has_x_req_id: hdr.is_not_null,
         \\        aborted: signal.isAborted(),
         \\        remaining_ms: deadline.remainingMs(),
         \\        expired: deadline.isExpired(),

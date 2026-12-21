@@ -4,7 +4,7 @@
 
     <Args in={Scope.Request} out={Step.Preparation} />
 
-    <If on={$in.iteration_locals.isNotNull && $in.selection.symbols.isNotEmpty}>
+    <If on={$in.iteration_locals.is_not_null && $in.selection.symbols.is_not_empty}>
         <Call
             fn="../../iteration/scope/locals"
             in={{
@@ -26,7 +26,7 @@
             value={{
                 bindings: $ctx.prepare_bindings,
                 locals: $ctx.locals,
-                in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
+                in_place_loop_state: $ctx.prepare_bindings.in_place_state.is_not_null
             }}
         />
     </If>
@@ -51,8 +51,8 @@
         }}
     />
 
-    <If on={$ctx.alias_borrowed.updates.isNotEmpty}>
-        <If on={$ctx.prepare_aliases.isNotNull}>
+    <If on={$ctx.alias_borrowed.updates.is_not_empty}>
+        <If on={$ctx.prepare_aliases.is_not_null}>
             <Return
                 value={{
                     bindings: $ctx.prepare_bindings,
@@ -62,7 +62,7 @@
                         "alias_sources"
                     ),
                     borrow_aliases: $ctx.alias_borrowed.pick("updates", "restore"),
-                    in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
+                    in_place_loop_state: $ctx.prepare_bindings.in_place_state.is_not_null
                 }}
             />
         </If>
@@ -72,18 +72,18 @@
                 bindings: $ctx.prepare_bindings,
                 names: null,
                 borrow_aliases: $ctx.alias_borrowed.pick("updates", "restore"),
-                in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
+                in_place_loop_state: $ctx.prepare_bindings.in_place_state.is_not_null
             }}
         />
     </If>
 
-    <If on={$ctx.prepare_aliases.isNotNull}>
+    <If on={$ctx.prepare_aliases.is_not_null}>
         <Return
             value={{
                 bindings: $ctx.prepare_bindings,
                 names: $ctx.prepare_aliases.pick("updates", "restore", "alias_sources"),
                 borrow_aliases: null,
-                in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
+                in_place_loop_state: $ctx.prepare_bindings.in_place_state.is_not_null
             }}
         />
     </If>
@@ -93,7 +93,7 @@
             bindings: $ctx.prepare_bindings,
             names: null,
             borrow_aliases: null,
-            in_place_loop_state: $ctx.prepare_bindings.in_place_state.isNotNull
+            in_place_loop_state: $ctx.prepare_bindings.in_place_state.is_not_null
         }}
     />
 </Module>

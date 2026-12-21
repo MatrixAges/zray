@@ -31,7 +31,7 @@ export default function scanDigitsSlow(in: Input): Output {
             const word = s.pos + 8 <= limit ? bytes.readU64LeOrZero(raw, s.pos) : 0
             const invalid = nonDigits(word)
 
-            if (invalid.isZero) {
+            if (invalid.is_zero) {
                 s.value = s.value *% 100000000 +% eightDigits(word)
                 s.pos += 8
             } else {
@@ -41,7 +41,7 @@ export default function scanDigitsSlow(in: Input): Output {
                 if (digit <= 9) {
                     s.value = s.value *% 10 +% digit
                     s.pos += 1
-                } else if (byte == 46 && s.fraction.isZero) {
+                } else if (byte == 46 && s.fraction.is_zero) {
                     s.pos += 1
                     s.fraction = s.pos
                 } else {

@@ -42,13 +42,13 @@ function resolveType(req: ResolveTypeRequest): u32? {
         _ => null
     }
 
-    if (scalar.isNotNull) {
+    if (scalar.is_not_null) {
         return scalar
     }
 
     const index = req.alias_names.findIndex(name => name == req.name)
 
-    if (index.isNotNull) {
+    if (index.is_not_null) {
         return req.alias_ids[index]
     }
 
@@ -61,7 +61,7 @@ function checkInit(req: CheckInitRequest): bool {
     }
 
     if (req.check_ref_kind) {
-        const scalar = req.output_type.isPositive && req.output_type != 10
+        const scalar = req.output_type.is_positive && req.output_type != 10
 
         const valid = match req.output_kind {
             0 => scalar,
@@ -109,7 +109,7 @@ function checkMemo(req: CheckMemoRequest): bool {
                 _ => null
             }
 
-            if (value.isNotNull) {
+            if (value.is_not_null) {
                 const idx: u64 = value
                 const size = req.expr_kinds.length
                 const end = idx < size ? idx + 1 : size
@@ -168,14 +168,14 @@ function impure(calls: Calls, range: Range, memo: CheckMemoRequest?): bool {
         next: st => {
             const kind = calls.expr_kinds[st.pos]
 
-            if (memo.isNotNull && kind == memo.store_get_tag) {
+            if (memo.is_not_null && kind == memo.store_get_tag) {
                 st.dirty = true
             } else if (kind == calls.call_tag) {
                 const fid = calls.expr_extra[calls.expr_lhs[st.pos]]
                 const index: u64 = fid
 
                 if (index < calls.fn_externals.length) {
-                    if (memo.isNotNull && memo.fn_has_stores_or_contracts[index]) {
+                    if (memo.is_not_null && memo.fn_has_stores_or_contracts[index]) {
                         st.dirty = true
                     } else {
                         st.ids = st.ids.push(fid).value
@@ -188,7 +188,7 @@ function impure(calls: Calls, range: Range, memo: CheckMemoRequest?): bool {
         return: st => st
     })
 
-    if (roots.dirty || roots.ids.isEmpty) {
+    if (roots.dirty || roots.ids.is_empty) {
         return roots.dirty
     }
 
@@ -213,7 +213,7 @@ function hasIoOrProc(calls: Calls, roots: u32[]): bool {
 
                 const ext = calls.fn_externals[fid]
 
-                if (ext.isNotNull) {
+                if (ext.is_not_null) {
                     const index: u64 = ext
 
                     st.dirty = calls.ext_io[index] || calls.ext_proc[index]

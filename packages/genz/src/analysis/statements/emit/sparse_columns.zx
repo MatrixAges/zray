@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             })
 
             const changed: Column? = match {
-                unchanged.isNotNull => null,
+                unchanged.is_not_null => null,
                 _ => column({
                     table,
                     types,
@@ -58,11 +58,11 @@ export default function (in: Input): Output {
             }
 
             const base = match {
-                changed.isNull => unchanged,
+                changed.is_null => unchanged,
                 _ => changed.source
             }
 
-            if (base.isNull) {
+            if (base.is_null) {
                 state.valid = false
             } else {
                 const path = inputPath({
@@ -70,13 +70,13 @@ export default function (in: Input): Output {
                     value: base
                 })
 
-                if (path.isNull) {
+                if (path.is_null) {
                     state.valid = false
                 } else {
                     const previous = state.path
 
                     state.valid = match {
-                        previous.isNull => true,
+                        previous.is_null => true,
                         _ => samePath([
                             previous,
                             path
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
                     }
                     state.path = path
 
-                    if (changed.isNotNull) {
+                    if (changed.is_not_null) {
                         state.columns = state.columns.push(changed).value
                     }
                 }
@@ -95,9 +95,9 @@ export default function (in: Input): Output {
     })
 
     const path = found.path
-    const complete = found.valid && found.columns.isNotEmpty
+    const complete = found.valid && found.columns.is_not_empty
 
-    if (!complete || path.isNull) {
+    if (!complete || path.is_null) {
         return null
     }
 
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
             const value = table.extra[state.row]
             const changed = found.columns.filter(item => item.value == value).value
 
-            if (changed.isSingle) {
+            if (changed.is_single) {
                 state.valid = !state.columns.some(item => item.value == value)
                 state.columns = state.columns.push(changed[0]).value
             } else {
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
                 })
 
                 state.valid = match {
-                    inherited.isNull => false,
+                    inherited.is_null => false,
                     _ => samePath([
                         path,
                         inherited

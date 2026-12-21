@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                     } else {
                         const u1 = parseHex4(source, s.pos + 2)
 
-                        if (u1.isNull) {
+                        if (u1.is_null) {
                             s.status = Status.SyntaxError
                         } else if (u1 >= 56320 && u1 <= 57343) {
                             s.status = Status.SyntaxError
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
                             } else {
                                 const u2 = parseHex4(source, s.pos + 8)
 
-                                const bad_low = u2.isNull || u2 < 56320 || u2 > 57343
+                                const bad_low = u2.is_null || u2 < 56320 || u2 > 57343
 
                                 if (bad_low) {
                                     s.status = Status.SyntaxError
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                 } else {
                     const plain = simpleEscape(esc)
 
-                    if (plain.isNull) {
+                    if (plain.is_null) {
                         s.status = Status.SyntaxError
                     } else {
                         s.out = s.out.appendAssumeCapacity(plain)
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
 
     const [failure, text] = try encoding.decodeUtf8(final_bytes)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         return {
             status: Status.SyntaxError,
             pos: raw_end,
@@ -245,10 +245,10 @@ function parseHex4(source: string, start: u64): u64? {
     const d3 = hexDigit(source[start + 3])
 
     const invalid = (
-        - d0.isNull
-        - or d1.isNull
-        - or d2.isNull
-        - or d3.isNull
+        - d0.is_null
+        - or d1.is_null
+        - or d2.is_null
+        - or d3.is_null
     )
 
     if (invalid) {

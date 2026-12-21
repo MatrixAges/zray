@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     })
 
     const parallel_rank = in.parallel_tasks + (parallel ? 1 : 0)
-    const has_output = tag == Tag.Task && in.facts[slot].isNotZero
+    const has_output = tag == Tag.Task && in.facts[slot].is_not_zero
     const implicit = parallel && has_output
 
     const projected = project({
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         declaration
     )
 
-    const module_step = parents.isSingle && skipped.isZero
+    const module_step = parents.is_single && skipped.is_zero
 
     const root_steps = match parents.length {
         0 => in.module_steps + (module_step ? 1 : 0),
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
     const has_call = tag == Tag.Call || tag == Tag.Loop
 
     const parent = match {
-        has_call && parents.isNotEmpty => parents[parents.length - 1],
+        has_call && parents.is_not_empty => parents[parents.length - 1],
         _ => 0
     }
 
@@ -107,12 +107,12 @@ export default function (in: Input): Output {
     const selection = tag == Tag.If || tag == Tag.Switch
 
     const last_child = match {
-        selection && node.children.isNotZero => view.slots[node.children - 1],
+        selection && node.children.is_not_zero => view.slots[node.children - 1],
         _ => 0
     }
 
     const event = match {
-        parents.isNotEmpty && !loop_body => bodyEvent({
+        parents.is_not_empty && !loop_body => bodyEvent({
             tag,
             slot,
             last_child,
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const missing = call_row.isNotZero && missingInput({
+    const missing = call_row.is_not_zero && missingInput({
         source,
         nodes: in.nodes,
         attributes: in.attributes,
@@ -147,7 +147,7 @@ export default function (in: Input): Output {
         facts: projected.facts,
         step_rows: placed.step_rows,
         event,
-        call: call_row.isNotZero,
+        call: call_row.is_not_zero,
         missing_input: missing ? call_row - 1 : null
     }
 }

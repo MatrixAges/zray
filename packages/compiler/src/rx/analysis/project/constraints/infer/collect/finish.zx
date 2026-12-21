@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
     const empty_sites: SpanSite[] = []
 
-    if (collect.isNotNull) {
+    if (collect.is_not_null) {
         const ports = collect.ports
 
         return {
@@ -47,9 +47,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const has_meta = tail_meta.isNotNull && finish_ports.isNotNull
+    const has_meta = tail_meta.is_not_null && finish_ports.is_not_null
 
-    if (tail.isNull && !has_meta) {
+    if (tail.is_null && !has_meta) {
         return {
             binding_ends: [],
             task_ends: [],
@@ -58,10 +58,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (tail.isNotNull) {
+    if (tail.is_not_null) {
         const { ports, case_truths, spans, sites } = tail
 
-        if (solve.isNotNull && solve.outcome.action == Action.Reject) {
+        if (solve.is_not_null && solve.outcome.action == Action.Reject) {
             const rej = solve.outcome.reject
 
             return {
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
                 binding_names: ports.binding_names,
                 case_truths,
                 reject: match {
-                    rej.isNotNull => resolveSpan([
+                    rej.is_not_null => resolveSpan([
                         spans,
                         sites,
                         rej
@@ -85,11 +85,11 @@ export default function (in: Input): Output {
             task_ends: ports.task_ends,
             binding_names: ports.binding_names,
             case_truths,
-            base_index: solve.isNotNull ? solve.outcome.base_index : null
+            base_index: solve.is_not_null ? solve.outcome.base_index : null
         }
     }
 
-    if (tail_meta.isNull || finish_ports.isNull) {
+    if (tail_meta.is_null || finish_ports.is_null) {
         return {
             binding_ends: [],
             task_ends: [],
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
     const { case_truths, spans, sites } = tail_meta
 
     const solve_sites = match {
-        solve.isNotNull && solve.node_sites.isNotNull => solve.node_sites,
+        solve.is_not_null && solve.node_sites.is_not_null => solve.node_sites,
         _ => empty_sites
     }
 
@@ -114,9 +114,9 @@ export default function (in: Input): Output {
         node_sites
     ])
 
-    const sig_reject = signatures.isNotNull ? signatures.reject : null
+    const sig_reject = signatures.is_not_null ? signatures.reject : null
 
-    if (sig_reject.isNotNull) {
+    if (sig_reject.is_not_null) {
         const sp = node_spans[sig_reject.node]
 
         return {
@@ -134,13 +134,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const publication = signatures.isNotNull ? signatures.publication : null
-    const sig_index = signatures.isNotNull ? signatures.base_index : null
-    const solve_index = solve.isNotNull ? solve.outcome.base_index : null
-    const base_index = sig_index.isNotNull ? sig_index : solve_index
+    const publication = signatures.is_not_null ? signatures.publication : null
+    const sig_index = signatures.is_not_null ? signatures.base_index : null
+    const solve_index = solve.is_not_null ? solve.outcome.base_index : null
+    const base_index = sig_index.is_not_null ? sig_index : solve_index
 
     return {
-        signatures: signatures.isNotNull ? signatures.table : null,
+        signatures: signatures.is_not_null ? signatures.table : null,
         binding_ends: ports.binding_ends,
         task_ends: ports.task_ends,
         binding_names: ports.binding_names,

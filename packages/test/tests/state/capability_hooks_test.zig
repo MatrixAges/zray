@@ -521,7 +521,7 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\export default function (in: Input): Output {
         \\    const c: Clock? = useClock()
         \\
-        \\    return c.isNull ? 0 : 1
+        \\    return c.is_null ? 0 : 1
         \\}
         ,
     }}, mock_clock_ifaces, .capability, "collections");

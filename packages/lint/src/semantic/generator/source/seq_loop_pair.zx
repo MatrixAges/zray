@@ -33,14 +33,14 @@ export default function (in: Input): Output {
             const row = walked_exprs[cur.i]
             const parts = unwrapLoop({ source, exprs, row })
 
-            if (parts.isNotNull) {
+            if (parts.is_not_null) {
                 const loop_span = exprs.nodes[row].span
 
                 if (spanContains(loop_span, s0) && spanContains(loop_span, s1)) {
                     const target = whileTarget(
                         { source, exprs, while_row: parts.while_row }
                     )
-                    const name_ok = target.isNotNull && sameText(
+                    const name_ok = target.is_not_null && sameText(
                         { source, a: target, b: name_span }
                     )
 
@@ -106,7 +106,7 @@ function isSimpleIndexedRef(arg: {
 
     const p = parents[id_row]
 
-    if (p.isNull || p >= exprs.nodes.length) {
+    if (p.is_null || p >= exprs.nodes.length) {
         return false
     }
 

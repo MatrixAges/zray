@@ -22,7 +22,7 @@ export default function arrayToBitmap(in: Input): Output {
             const mask = one64 << (val64 & 63)
             const old = s.words[w]
 
-            if ((old & mask).isZero) {
+            if ((old & mask).is_zero) {
                 s.words = s.words.with(w, old | mask)
                 s.card += 1
             }
@@ -31,5 +31,5 @@ export default function arrayToBitmap(in: Input): Output {
         }
     })
 
-    return { words: res.words, card: res.card.tryU32.orZero }
+    return { words: res.words, card: res.card.try_u32.or_zero }
 }

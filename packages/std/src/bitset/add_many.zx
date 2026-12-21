@@ -11,7 +11,7 @@ export type Input = ValuesInput
 export type Output = RoaringBitmap
 
 export default function addMany(in: Input): Output {
-    if (in.values.isEmpty) {
+    if (in.values.is_empty) {
         return in.bitmap
     }
 
@@ -22,7 +22,7 @@ export default function addMany(in: Input): Output {
     const sorted = isSortedU32(in.values) ? in.values : mergeSortU32(in.values)
     const batch = buildFromSorted(sorted)
 
-    if (in.bitmap.entries.isEmpty) {
+    if (in.bitmap.entries.is_empty) {
         return batch
     }
 
@@ -139,11 +139,11 @@ function buildFromSorted(sorted: u32[]): RoaringBitmap {
     const entries = loop({ i: 0, out: init_entries }, {
         while: s => s.i < sorted.length,
         next: s => {
-            const key: u16 = (sorted[s.i] >> 16).tryU16.orZero
+            const key: u16 = (sorted[s.i] >> 16).try_u16.or_zero
 
             const end_idx = loop({ idx: s.i + 1 }, {
                 while: k =>
-                    k.idx < sorted.length && (sorted[k.idx] >> 16).tryU16.orZero == key,
+                    k.idx < sorted.length && (sorted[k.idx] >> 16).try_u16.or_zero == key,
                 next: k => {
                     k.idx += 1
                 },
@@ -163,13 +163,13 @@ function buildFromSorted(sorted: u32[]): RoaringBitmap {
 
 function buildChunkContainer(sorted: u32[], start: u64, end_idx: u64): Container {
     const init_items: u16[] = Array.withCapacity(end_idx - start)
-    const first_lo: u16 = (sorted[start] & max_u16).tryU16.orZero
+    const first_lo: u16 = (sorted[start] & max_u16).try_u16.or_zero
     const seed = init_items.appendAssumeCapacity(first_lo)
 
     const items = loop({ idx: start + 1, prev: first_lo, out: seed }, {
         while: s => s.idx < end_idx,
         next: s => {
-            const lo: u16 = (sorted[s.idx] & max_u16).tryU16.orZero
+            const lo: u16 = (sorted[s.idx] & max_u16).try_u16.or_zero
 
             if (lo != s.prev) {
                 s.out = s.out.appendAssumeCapacity(lo)

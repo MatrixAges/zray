@@ -39,13 +39,13 @@ export default function (in: Input): Output {
         refs: empty_refs
     }, {
         while: cur =>
-            cur.pos < parsed.refs.length && cur.state.diagnostic.message.isEmpty,
+            cur.pos < parsed.refs.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const r = parsed.refs[cur.pos]
             const no_name: string? = null
 
             const export_name: string? = match {
-                r.export_name.isNull => no_name,
+                r.export_name.is_null => no_name,
                 _ => text({ source, span: r.export_name }).text
             }
 
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
 
                 cur.state = resolved.state
 
-                if (resolved.item.isNotNull) {
+                if (resolved.item.is_not_null) {
                     cur.refs = cur.refs.push(resolved.item).value
                 }
             }
@@ -130,7 +130,7 @@ function hasCollision(req: {
         return true
     }
 
-    if (slices.some(sl => sl.name == name || sl.export_name.orEmpty == name)) {
+    if (slices.some(sl => sl.name == name || sl.export_name.or_empty == name)) {
         return true
     }
 
@@ -147,7 +147,7 @@ function hasCollision(req: {
     }
 
     const root_hit = parsed.roots.some(rt =>
-        rt.export_name.isNotNull &&
+        rt.export_name.is_not_null &&
         text({ source, span: rt.export_name }).text == name
     )
 

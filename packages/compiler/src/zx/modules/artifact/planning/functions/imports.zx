@@ -24,11 +24,11 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const function_id = match {
-                override.isNotNull => override[row].id,
+                override.is_not_null => override[row].id,
                 _ => memory.readColumnOptionalU32(imports.id, row)
             }
 
-            if (function_id.isNotNull) {
+            if (function_id.is_not_null) {
                 const index: u64 = function_id
                 const valid = matches({
                     bindings: imports,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
                 if (!valid) {
                     state.plan.state.status = Status.Invalid
-                } else if (state.plan.functions.mapping[index].isZero) {
+                } else if (state.plan.functions.mapping[index].is_zero) {
                     state.plan = dependencies({
                         request,
                         modules,

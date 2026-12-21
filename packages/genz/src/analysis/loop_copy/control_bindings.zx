@@ -54,14 +54,14 @@ export default function (in: Input): Output {
         part_rhs: init.part_rhs,
         part_index: init.part_index
     }, {
-        while: b => b.blocks.isNotEmpty,
+        while: b => b.blocks.is_not_empty,
         next: b => {
             const popped = b.blocks.pop()
             const blk_opt = popped[1]
 
             b.blocks = popped[0]
 
-            if (blk_opt.isNotNull) {
+            if (blk_opt.is_not_null) {
                 const blk: u64 = blk_opt
                 const first: u64 = in.control.block_first[blk]
                 const end = first + in.control.block_count[blk]
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
                                     const ds = in.control.destructure_symbols[d.p]
 
                                     if (
-                                        ds.isNotNull &&
+                                        ds.is_not_null &&
                                             ds < in.symbol_count
                                     ) {
                                         const dsi: u64 = ds
@@ -147,7 +147,7 @@ export default function (in: Input): Output {
                                     const ps = in.control.parallel_symbols[d.p]
 
                                     if (
-                                        ps.isNotNull &&
+                                        ps.is_not_null &&
                                             ps < in.symbol_count
                                     ) {
                                         const psi: u64 = ps

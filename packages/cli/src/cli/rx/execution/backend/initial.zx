@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     const platform = in.target
 
     const target: BackendTarget? = match {
-        platform.isNotNull => {
+        platform.is_not_null => {
             ...platform,
             node_library: cli_options.node_library
         },
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     }
 
     const command_target: string? = match {
-        cli_options.target.isNotNull => cli_options.target,
+        cli_options.target.is_not_null => cli_options.target,
         _ => in.command.target
     }
 
@@ -105,10 +105,10 @@ export default function (in: Input): Output {
             },
             environment,
             protocol,
-            observed: in.registration.isNotNull
+            observed: in.registration.is_not_null
         },
         phase: Phase.Start,
-        has_signature: in.signature.isNotNull,
+        has_signature: in.signature.is_not_null,
         node: cli_options.host == Host.node,
         assembly: cli_options.assembly,
         observed_published: false

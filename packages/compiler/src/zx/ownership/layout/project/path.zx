@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                     current.phase = Phase.Expression
                 }
             } else if (current.phase == Phase.Root) {
-                if (current.record.isZero) {
+                if (current.record.is_zero) {
                     current.phase = Phase.Ancestor
                 } else {
                     current.parent = current.cached.positions[current.record - 1]
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                     current.phase = Phase.Path
                 }
             } else if (current.phase == Phase.Path) {
-                if (current.path_index.isZero) {
+                if (current.path_index.is_zero) {
                     current.record = current.next[current.record - 1]
                     current.phase = Phase.Root
                 } else {

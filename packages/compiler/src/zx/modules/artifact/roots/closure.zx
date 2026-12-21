@@ -12,7 +12,7 @@ export type Output = bool[]?
 export default function (in: Input): Output {
     const { needed } = in
 
-    if (needed.isNull) {
+    if (needed.is_null) {
         return null
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         stack: initial_stack,
         valid: true
     }, {
-        while: current => current.valid && current.stack.isNotEmpty,
+        while: current => current.valid && current.stack.is_not_empty,
         next: current => {
             const index = current.stack[current.stack.length - 1]
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                         edge: step.edge
                     })
 
-                    if (child.isNull) {
+                    if (child.is_null) {
                         step.done = true
                     } else {
                         const child_index: u64 = child

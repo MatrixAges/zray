@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         span
     }, {
         while: current =>
-            current.state.diagnostic.message.isEmpty &&
+            current.state.diagnostic.message.is_empty &&
             current.frame.index < current.frame.parts.length &&
             !current.source.tree.parts[current.frame.parts[current.frame.index]]
             .expression,
@@ -43,14 +43,14 @@ export default function (in: Input): Output {
 
             current.state = value.state
 
-            if (current.state.diagnostic.message.isEmpty) {
+            if (current.state.diagnostic.message.is_empty) {
                 current.frame.values = current.frame.values.push(value.value).value
                 current.frame.index += 1
             }
         }
     })
 
-    if (text.state.diagnostic.message.isNotEmpty) {
+    if (text.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state: text.state,

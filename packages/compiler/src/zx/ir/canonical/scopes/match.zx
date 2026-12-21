@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const flags = in.walk_context.flags
     const subject = decodeOptional(expressions.extra[lhs])
 
-    if (in.local.step.isZero && subject.isNotNull) {
+    if (in.local.step.is_zero && subject.is_not_null) {
         return visit({
             state: in.state,
             local: in.local,
@@ -30,14 +30,14 @@ export default function (in: Input): Output {
         })
     }
 
-    const prefix: u64 = subject.isNotNull ? 1 : 0
+    const prefix: u64 = subject.is_not_null ? 1 : 0
     const rel = in.local.step - prefix
     const arm_steps = count * 2
 
     if (rel < arm_steps) {
         const arm = rel / 2
         const sub = rel % 2
-        const slot = sub.isZero ? arm : count + arm
+        const slot = sub.is_zero ? arm : count + arm
 
         return visit({
             state: in.state,

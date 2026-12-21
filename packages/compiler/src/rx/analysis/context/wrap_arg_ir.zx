@@ -54,11 +54,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.existing.isNotNull) {
+    if (in.existing.is_not_null) {
         return buildFromExisting(in, in.existing)
     }
 
-    if (in.fresh.isNotNull) {
+    if (in.fresh.is_not_null) {
         return buildFresh(in, in.fresh)
     }
 
@@ -239,7 +239,7 @@ function buildWrapperExpr(
 
     if (spec.input.wrap_kind == WrapKind.TupleWrap) {
         const vals = match {
-            spec.orig_expr.isNotNull => [spec.orig_expr].concat(spec.ctx_refs).value,
+            spec.orig_expr.is_not_null => [spec.orig_expr].concat(spec.ctx_refs).value,
             _ => spec.ctx_refs
         }
 
@@ -262,7 +262,7 @@ function buildWrapperExpr(
         next: c => {
             const fname = spec.input.expected_field_names[c.pos]
             const val = match {
-                fname == "__zx_in" && spec.orig_expr.isNotNull => spec.orig_expr,
+                fname == "__zx_in" && spec.orig_expr.is_not_null => spec.orig_expr,
                 _ => matchCtxRef(fname, spec.ctx_refs)
             }
 

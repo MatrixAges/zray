@@ -11,7 +11,7 @@ export default function select(in: Input): Output {
     const empty: u32? = null
 
     return loop({ i: 0, rem: in.index, found: empty }, {
-        while: s => s.found.isNull && s.i < entries.length,
+        while: s => s.found.is_null && s.i < entries.length,
         next: s => {
             const e = entries[s.i]
             const card: u64 = containerCardinality(e.container)
@@ -19,7 +19,7 @@ export default function select(in: Input): Output {
             if (s.rem < card) {
                 const lo = containerSelect({
                     container: e.container,
-                    idx: s.rem.tryU32.orZero
+                    idx: s.rem.try_u32.or_zero
                 })
 
                 const key32: u32 = e.key

@@ -5,7 +5,7 @@
 
     <Call fn="@/rx/analysis/call/compiled_admission" in={$in.compiled.admission} />
 
-    <If on={$ctx.compiled_admission.message.isNotNull}>
+    <If on={$ctx.compiled_admission.message.is_not_null}>
         <Return
             value={{
                 library_issue: {
@@ -31,7 +31,7 @@
 
     <Call fn="@/rx/analysis/call/issue" />
 
-    <If on={$ctx.issue.isNotNull}>
+    <If on={$ctx.issue.is_not_null}>
         <Call
             fn="call_diagnostic"
             in={{

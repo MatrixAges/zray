@@ -42,13 +42,13 @@ export default function (in: Input): Output {
         shadows: empty_str,
         taints: empty_u64
     }, {
-        while: st => st.work.isNotEmpty,
+        while: st => st.work.is_not_empty,
         next: st => {
             const [rest, item] = st.work.pop()
 
             st.work = rest
 
-            if (item.isNotNull) {
+            if (item.is_not_null) {
                 if (item.kind == WorkKind.PopShadows) {
                     st.shadows = copy(st.shadows).slice(0, item.mark)
                 } else if (item.kind == WorkKind.PushStmtShadows) {
@@ -131,7 +131,7 @@ function addLocalTaints(
         rem: locals.length,
         idx: empty_idx
     }, {
-        while: c => c.rem.isPositive && c.idx.isNull,
+        while: c => c.rem.is_positive && c.idx.is_null,
         next: c => {
             const p = c.rem - 1
 
@@ -144,7 +144,7 @@ function addLocalTaints(
         return: c => c.idx
     })
 
-    if (found.isNull) {
+    if (found.is_null) {
         return taints
     }
 

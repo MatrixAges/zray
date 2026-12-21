@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         start: cur.index + 4
     })
 
-    if (rhs.diagnostic.message.isNotEmpty) {
+    if (rhs.diagnostic.message.is_not_empty) {
         return {
             ...cur,
             diagnostic: rhs.diagnostic
@@ -92,14 +92,14 @@ function parseDestructured(cur: Cursor, tokens: Token[], source: u8[]): Output {
         start: cur.index + 3
     })
 
-    if (items_res.diagnostic.message.isNotEmpty) {
+    if (items_res.diagnostic.message.is_not_empty) {
         return {
             ...cur,
             diagnostic: items_res.diagnostic
         }
     }
 
-    if (items_res.exports.isEmpty) {
+    if (items_res.exports.is_empty) {
         return failCur(
             cur,
             makeDiag(
@@ -121,7 +121,7 @@ function parseDestructured(cur: Cursor, tokens: Token[], source: u8[]): Output {
         start: items_res.index + 1
     })
 
-    if (rhs.diagnostic.message.isNotEmpty) {
+    if (rhs.diagnostic.message.is_not_empty) {
         return {
             ...cur,
             diagnostic: rhs.diagnostic

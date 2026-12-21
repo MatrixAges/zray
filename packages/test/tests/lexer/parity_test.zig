@@ -395,9 +395,9 @@ test "numbers, hex, float, exponents, ranges, and dot method access" {
         try std.testing.expectEqual(lexer.Kind.Number, res.tokens[0].kind);
     }
 
-    try expectParity(allocator, "0xff.isZero");
-    try expectParity(allocator, "0b1010.isZero");
-    try expectParity(allocator, "0o755.isZero");
+    try expectParity(allocator, "0xff.is_zero");
+    try expectParity(allocator, "0b1010.is_zero");
+    try expectParity(allocator, "0o755.is_zero");
     try expectParity(allocator, "1..5");
 }
 

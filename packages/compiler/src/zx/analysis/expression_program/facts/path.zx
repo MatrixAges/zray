@@ -73,7 +73,7 @@ export default function (in: Input): Output {
 
     const symbol = binding.symbol
 
-    if (symbol.isNull) {
+    if (symbol.is_null) {
         return {
             ...in.state,
             diagnostic: {
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hash_at.isNull && binding.length == path_len) {
+    if (hash_at.is_null && binding.length == path_len) {
         const facts = add({
             facts: in.state.facts,
             symbol
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
             span: in.span
         }, {
             while: current =>
-                current.diagnostic.message.isEmpty && current.end <= current.path_len,
+                current.diagnostic.message.is_empty && current.end <= current.path_len,
             next: current => {
                 if (
                     current.end == current.path_len ||
@@ -173,7 +173,7 @@ export default function (in: Input): Output {
         diagnostic: resolved.diagnostic
     }
 
-    if (state.diagnostic.message.isNotEmpty) {
+    if (state.diagnostic.message.is_not_empty) {
         return {
             ...state,
             diagnostic: {
@@ -185,7 +185,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hash_at.isNull) {
+    if (hash_at.is_null) {
         const facts = addValue({
             facts: state.facts,
             expressions: state.expressions,
@@ -219,7 +219,7 @@ export default function (in: Input): Output {
         name: variant_name
     })
 
-    if (found.isNull) {
+    if (found.is_null) {
         return state
     }
 

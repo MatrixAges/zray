@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 const call_input = in.name == "Call" && name == "in"
                 const remove = match {
                     !call_input => false,
-                    previous.isNull => false,
+                    previous.is_null => false,
                     _ => defaultInput({
                         raw,
                         previous
@@ -56,7 +56,8 @@ export default function (in: Input): Output {
                         index: attr.location.offset
                     }, {
                         while: state =>
-                            state.index.isPositive && whitespace(source[state.index - 1]),
+                            state.index.is_positive &&
+                            whitespace(source[state.index - 1]),
                         next: state => {
                             state.index -= 1
                         },
@@ -69,7 +70,7 @@ export default function (in: Input): Output {
                     (in.name == "Field" && name == "type")
                 const list =
                     bytes.indexOfScalar(raw.bytes, 0, ascii_open_bracket)
-                const parse_list = !type_attribute && list.isNotNull
+                const parse_list = !type_attribute && list.is_not_null
 
                 state.edits = state.edits.push({
                     span: {

@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         arguments: [value.id]
     })
 
-    const local_scratch = !request.thread && uses_scratch.isOdd
+    const local_scratch = !request.thread && uses_scratch.is_odd
     const scratch_active = local_scratch || uses_scratch >= 2 || loop_scratch
 
     return {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
             task_type,
             uses_allocator: uses_allocator || scratch_active,
             uses_context:
-                uses_context || (request.store_count.isPositive && scratch_active)
+                uses_context || (request.store_count.is_positive && scratch_active)
         },
         context: expression({
             state: call.state,

@@ -7,7 +7,7 @@
 
     <Args in={Construction.AppInput} out={Construction.AppOutcome} />
 
-    <If on={$in.state.replay_register.isNotNull}>
+    <If on={$in.state.replay_register.is_not_null}>
         <Return
             value={{
                 done: false,
@@ -34,7 +34,7 @@
     <Call
         fn="source"
         in={[
-            $in.reply.isNotNull ? $in.reply.id : null,
+            $in.reply.is_not_null ? $in.reply.id : null,
             $in.state.replay_source,
             $in.state.target
         ]}

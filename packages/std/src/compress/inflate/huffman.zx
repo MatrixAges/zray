@@ -29,7 +29,7 @@ export type Output = u32[]
 export default function buildHuffmanTable(in: Input): Output {
     const { kind, lens } = in
 
-    const missing_eob = lens.length <= 256 || lens[256].isZero
+    const missing_eob = lens.length <= 256 || lens[256].is_zero
 
     if (kind == TreeKind.Litlen && missing_eob) {
         throw error.MissingEndOfBlockCode
@@ -63,7 +63,7 @@ export default function buildHuffmanTable(in: Input): Output {
         next: s => {
             const len: u64 = lens[s.idx]
 
-            if (len.isNotZero) {
+            if (len.is_not_zero) {
                 if (len > max_code_bits) {
                     s.err = err_invalid_dynamic_block_header
                 } else {
@@ -88,7 +88,7 @@ export default function buildHuffmanTable(in: Input): Output {
         _ => Array.filled(table_size, zero32)
     }
 
-    if (counted.max_len.isZero) {
+    if (counted.max_len.is_zero) {
         if (kind != TreeKind.Dist) {
             throw error.IncompleteHuffmanTree
         }
@@ -128,7 +128,7 @@ export default function buildHuffmanTable(in: Input): Output {
         raise(kraft.err)
     }
 
-    if (kraft.left.isNotZero) {
+    if (kraft.left.is_not_zero) {
         if (kind == TreeKind.Precode || counted.max_len != 1) {
             throw error.IncompleteHuffmanTree
         }
@@ -185,7 +185,7 @@ export default function buildHuffmanTable(in: Input): Output {
         next: s => {
             const len: u64 = lens[s.sym]
 
-            if (len.isNotZero) {
+            if (len.is_not_zero) {
                 const pos = s.offsets[len]
 
                 s.syms[pos] = s.sym
@@ -227,7 +227,7 @@ function singleEntry(req: { kind: TreeKind, sym: u64 }): u32 {
 
     if (req.kind == TreeKind.Litlen) {
         if (sym < 256) {
-            return huffdec_literal | (sym.tryU32.orZero << 16) | 1
+            return huffdec_literal | (sym.try_u32.or_zero << 16) | 1
         }
 
         if (sym == 256) {

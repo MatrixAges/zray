@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     }
 
     const entries = match {
-        stored.isPositive => loop({
+        stored.is_positive => loop({
             idx: 0,
             entries: seeded
         }, {
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 const slice = bytes.slice(data, start, start + digest_hex_len)
                 const [err, entry] = try encoding.decodeUtf8(slice)
 
-                if (err.isNull && isHexDigest(entry)) {
+                if (err.is_null && isHexDigest(entry)) {
                     if (!s.entries.includes(entry)) {
                         s.entries = s.entries.push(entry).value
                     }

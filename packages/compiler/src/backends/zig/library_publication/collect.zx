@@ -25,17 +25,17 @@ export default function (in: Input): Output {
             const module = current.module
             const entry = memory.readColumnOptionalU32(source.defaults, module)
 
-            if (entry.isNotNull) {
+            if (entry.is_not_null) {
                 current.roots = current.roots.push(entry).value
             }
 
             const count = memory.listLength(source.member_ids, module)
             const constant_only = match {
                 !type_only => false,
-                entry.isNotNull => false,
-                count.isNotZero => false,
-                memory.listLength(constants, module).isZero => false,
-                _ => memory.listLength(types, module).isZero
+                entry.is_not_null => false,
+                count.is_not_zero => false,
+                memory.listLength(constants, module).is_zero => false,
+                _ => memory.listLength(types, module).is_zero
             }
 
             const selected = loop({
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                         member.row
                     )
 
-                    if (id.isNotNull) {
+                    if (id.is_not_null) {
                         const name = memory.readListText(
                             source.member_names,
                             module,

@@ -13,10 +13,10 @@ export default function bitmapPopCount(in: Input): Output {
         return loop({ i: 0, total: zero64 }, {
             while: s => s.i < in.length,
             next: s => {
-                s.total += in[s.i].onesCount
+                s.total += in[s.i].ones_count
                 s.i += 1
             },
-            return: s => s.total.tryU32.orZero
+            return: s => s.total.try_u32.or_zero
         })
     }
 
@@ -51,7 +51,7 @@ export default function bitmapPopCount(in: Input): Output {
         return: s => s.sum
     })
 
-    const total: u64 = sum.reduceAdd
+    const total: u64 = sum.reduce_add
 
-    return total.tryU32.orZero
+    return total.try_u32.or_zero
 }

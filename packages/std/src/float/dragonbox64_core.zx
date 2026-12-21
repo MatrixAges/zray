@@ -9,10 +9,10 @@ export type Input = Core64Input
 export type Output = CoreDecimal
 
 export default function dragonbox64Core(in: Input): Output {
-    const exp_nz = in.exp_bits.isNotZero
+    const exp_nz = in.exp_bits.is_not_zero
     const bin_exp_b: u64 = exp_nz ? in.exp_bits + 973 : 974
 
-    if (exp_nz && in.two_fc.isZero) {
+    if (exp_nz && in.two_fc.is_zero) {
         return shorterInterval(bin_exp_b)
     }
 
@@ -25,7 +25,7 @@ export default function dragonbox64Core(in: Input): Output {
     const z_res = umul192Upper128((two_fc | 1) << beta, cache)
     const sig0 = z_res.hi / 1000
     const r0 = z_res.hi - 1000 * sig0
-    const z_is_int = z_res.lo.isZero
+    const z_is_int = z_res.lo.is_zero
 
     const step = resolveFirst64({
         sig0,
@@ -44,18 +44,18 @@ export default function dragonbox64Core(in: Input): Output {
 
     const sig_ten = step.sig * 10
     const dist0 = step.r + 50 - (deltai / 2)
-    const approx_y_parity = ((dist0 ^ 50) & 1).isNotZero
+    const approx_y_parity = ((dist0 ^ 50) & 1).is_not_zero
     const prod = dist0 * 656
     const divisible = (prod & 65535) < 656
     const sig_next = sig_ten + (prod >> 16)
 
     if (divisible) {
         const y_res = umul192Lower128(two_fc, cache)
-        const y_parity = ((y_res.hi >> (64 - beta)) & 1).isNotZero
-        const y_is_int = ((y_res.hi << beta) | (y_res.lo >> (64 - beta))).isZero
+        const y_parity = ((y_res.hi >> (64 - beta)) & 1).is_not_zero
+        const y_is_int = ((y_res.hi << beta) | (y_res.lo >> (64 - beta))).is_zero
 
         const round_down =
-            y_parity != approx_y_parity || ((sig_next & 1).isNotZero && y_is_int)
+            y_parity != approx_y_parity || ((sig_next & 1).is_not_zero && y_is_int)
 
         if (round_down) {
             return { significand: sig_next - 1, exp_biased: minus_k_b + 2 }
@@ -86,7 +86,7 @@ function shorterInterval(bin_exp_b: u64): CoreDecimal {
     const sig1 = ((cache.hi >> (10 - beta)) + 1) / 2
     const tie_band = bin_exp_b >= 1971 && bin_exp_b <= 1994
 
-    if ((sig1 & 1).isNotZero && tie_band) {
+    if ((sig1 & 1).is_not_zero && tie_band) {
         return { significand: sig1 - 1, exp_biased: minus_k_b }
     }
 
@@ -108,7 +108,7 @@ function resolveFirst64(args: {
     cache: Wide128
 }): Fallthrough64 {
     if (args.r0 < args.deltai) {
-        const exact_zero = args.r0.isZero && args.z_is_int && !args.even_sig
+        const exact_zero = args.r0.is_zero && args.z_is_int && !args.even_sig
 
         if (exact_zero) {
             return { done: false, sig: args.sig0 - 1, r: 1000 }
@@ -122,8 +122,8 @@ function resolveFirst64(args: {
     }
 
     const x_res = umul192Lower128(args.two_fc - 1, args.cache)
-    const x_parity = ((x_res.hi >> (64 - args.beta)) & 1).isNotZero
-    const x_is_int = ((x_res.hi << args.beta) | (x_res.lo >> (64 - args.beta))).isZero
+    const x_parity = ((x_res.hi >> (64 - args.beta)) & 1).is_not_zero
+    const x_is_int = ((x_res.hi << args.beta) | (x_res.lo >> (64 - args.beta))).is_zero
     const keep_first = x_parity || (x_is_int && args.even_sig)
 
     if (keep_first) {

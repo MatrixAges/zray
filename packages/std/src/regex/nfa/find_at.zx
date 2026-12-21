@@ -23,7 +23,7 @@ export type Output = Match?
 export default function findAt(in: Input): Output {
     const n = in.nfa.op_kind.length
 
-    if (in.start > in.text.length || n.isZero) {
+    if (in.start > in.text.length || n.is_zero) {
         return null
     }
 
@@ -42,7 +42,7 @@ export default function findAt(in: Input): Output {
     }, {
         while: w => !w.done && w.pos <= in.text.length,
         next: w => {
-            if (w.best.isNotNull && w.curr.isEmpty) {
+            if (w.best.is_not_null && w.curr.is_empty) {
                 w.done = true
             } else {
                 if (w.gen == no_state) {
@@ -71,7 +71,7 @@ export default function findAt(in: Input): Output {
                     visited: w.visited,
                     gen: w.gen,
                     expanded: exp_curr.expanded,
-                    has_best: w.best.isNotNull
+                    has_best: w.best.is_not_null
                 })
 
                 w.visited = expanded.visited
@@ -144,7 +144,7 @@ function expandExisting(req: {
         next: w => {
             const t = req.curr[w.idx]
 
-            if (req.best.isNotNull && t.start > req.best.start) {
+            if (req.best.is_not_null && t.start > req.best.start) {
                 w.stop = true
             } else {
                 const res = expandOne({
@@ -180,9 +180,9 @@ function expandOne(req: {
     expanded: Thread[]
 }): { expanded: Thread[], visited: u32[] } {
     const n = req.nfa.op_kind.length
-    const prev_b: u8? = req.pos.isPositive ? req.text[req.pos - 1] : null
+    const prev_b: u8? = req.pos.is_positive ? req.text[req.pos - 1] : null
     const next_b: u8? = req.pos < req.text.length ? req.text[req.pos] : null
-    const at_start = req.pos.isZero
+    const at_start = req.pos.is_zero
     const at_eof = req.pos == req.text.length
 
     return loop({
@@ -190,7 +190,7 @@ function expandOne(req: {
         visited: req.visited,
         expanded: req.expanded
     }, {
-        while: w => w.dfs.isNotEmpty,
+        while: w => w.dfs.is_not_empty,
         next: w => {
             const s = w.dfs[w.dfs.length - 1]
 
@@ -253,7 +253,7 @@ function stepExpanded(req: {
         next: w => {
             const t = req.expanded[w.idx]
 
-            if (w.best.isNotNull && t.start > w.best.start) {
+            if (w.best.is_not_null && t.start > w.best.start) {
                 w.stop = true
             } else {
                 const kind = req.nfa.op_kind[t.state]

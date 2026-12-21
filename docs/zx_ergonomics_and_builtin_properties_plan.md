@@ -1,5 +1,7 @@
 # ZX / RX 表达力优化与零成本内建快捷属性设计方案
 
+> **历史说明**：全部 67 项驼峰命名内建/扩展属性后续已按 [zx_builtin_properties_snake_case_plan.md](zx_builtin_properties_snake_case_plan.md) 统一迁移为 `snake_case`；本文保留原设计正文作为历史记录。
+
 > **定位**：面向 `zxc` 编译器与格式化/检查工具链的表达力与排版增强方案，覆盖六项任务：
 >
 > 1. 二元组 `[res, part]` 协议快捷属性 `.value` / `.part`；

@@ -12,7 +12,7 @@ export default function runRemoveRange(in: Input): Output {
     const s32: u32 = in.start
     const e32: u32 = in.end
 
-    if (s32 > e32 || in.runs.isEmpty) {
+    if (s32 > e32 || in.runs.is_empty) {
         return in.runs
     }
 
@@ -26,7 +26,7 @@ export default function runRemoveRange(in: Input): Output {
     const base: Run[] = Array.withCapacity(in.runs.length + 1)
 
     const head = match {
-        lo.isNotZero => base.appendSliceAssumeCapacity(in.runs.slice(0, lo)),
+        lo.is_not_zero => base.appendSliceAssumeCapacity(in.runs.slice(0, lo)),
         _ => base
     }
 
@@ -56,11 +56,11 @@ function appendSplit(
 ): Run[] {
     const fs32: u32 = r.start
     const fe32 = fs32 + r.length
-    const left: Run = { start: r.start, length: (span.s32 - fs32 - 1).tryU16.orZero }
+    const left: Run = { start: r.start, length: (span.s32 - fs32 - 1).try_u16.or_zero }
 
     const right: Run = {
-        start: (span.e32 + 1).tryU16.orZero,
-        length: (fe32 - span.e32 - 1).tryU16.orZero
+        start: (span.e32 + 1).try_u16.or_zero,
+        length: (fe32 - span.e32 - 1).try_u16.or_zero
     }
 
     return out.appendAssumeCapacity(left).appendAssumeCapacity(right)
@@ -75,15 +75,15 @@ function appendTrimmed(
     const with_left = match {
         fs32 < span.s32 => acc.out.appendAssumeCapacity({
             start: acc.first_r.start,
-            length: (span.s32 - fs32 - 1).tryU16.orZero
+            length: (span.s32 - fs32 - 1).try_u16.or_zero
         }),
         _ => acc.out
     }
 
     if (acc.last_e32 > span.e32) {
         return with_left.appendAssumeCapacity({
-            start: (span.e32 + 1).tryU16.orZero,
-            length: (acc.last_e32 - span.e32 - 1).tryU16.orZero
+            start: (span.e32 + 1).try_u16.or_zero,
+            length: (acc.last_e32 - span.e32 - 1).try_u16.or_zero
         })
     }
 

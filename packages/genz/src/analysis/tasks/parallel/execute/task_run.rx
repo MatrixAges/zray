@@ -3,8 +3,8 @@
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
-    <If on={$in.task_start.isNotNull}>
-        <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
+    <If on={$in.task_start.is_not_null}>
+        <If on={$in.resume.is_not_null && $in.resume.state.pending.is_not_null}>
             <Switch on={$in.resume.state.pending}>
                 <Case value={Parallel.PendingState.Task}>
                     <Call

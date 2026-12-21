@@ -6,8 +6,11 @@
 
     <Call fn="branch_step" in={$in} />
 
-    <If on={$ctx.branch_step.subject.isNotNull}>
-        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+    <If on={$ctx.branch_step.subject.is_not_null}>
+        <If
+            on={$in.cursor.receipt.is_not_null &&
+                $in.cursor.receipt.expression.is_not_null}
+        >
             <Call
                 fn="../../aggregate/execute/publish_operand"
                 in={{
@@ -44,8 +47,11 @@
         />
     </If>
 
-    <If on={$ctx.branch_step.branch.yes.isNotNull}>
-        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+    <If on={$ctx.branch_step.branch.yes.is_not_null}>
+        <If
+            on={$in.cursor.receipt.is_not_null &&
+                $in.cursor.receipt.expression.is_not_null}
+        >
             <Call
                 module="branch_condition"
                 in={{
@@ -85,7 +91,7 @@
         </If>
     </If>
 
-    <If on={$in.cursor.nested_span.isNotNull}>
+    <If on={$in.cursor.nested_span.is_not_null}>
         <Call
             fn="arm_span"
             in={{
@@ -101,7 +107,7 @@
         <Return value={$ctx.arm_span} />
     </If>
 
-    <If on={$ctx.branch_step.nested.isNotNull}>
+    <If on={$ctx.branch_step.nested.is_not_null}>
         <Call
             fn="enter_branch"
             in={{
@@ -114,8 +120,11 @@
         <Return value={$ctx.enter_branch} />
     </If>
 
-    <If on={$ctx.branch_step.scope.isNotNull}>
-        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+    <If on={$ctx.branch_step.scope.is_not_null}>
+        <If
+            on={$in.cursor.receipt.is_not_null &&
+                $in.cursor.receipt.expression.is_not_null}
+        >
             <Call
                 fn="discard_scope"
                 in={{
@@ -151,7 +160,10 @@
     </If>
 
     <If on={$ctx.branch_step.write}>
-        <If on={$in.cursor.receipt.isNotNull && $in.cursor.receipt.expression.isNotNull}>
+        <If
+            on={$in.cursor.receipt.is_not_null &&
+                $in.cursor.receipt.expression.is_not_null}
+        >
             <Call
                 module="reuse"
                 in={{

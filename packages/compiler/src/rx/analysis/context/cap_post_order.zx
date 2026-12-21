@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         return []
     }
 
-    if (in.fn_externals[root_idx].isNotNull || in.stop_ids.includes(in.root_fn_id)) {
+    if (in.fn_externals[root_idx].is_not_null || in.stop_ids.includes(in.root_fn_id)) {
         return []
     }
 
@@ -40,13 +40,13 @@ export default function (in: Input): Output {
         seen: init_seen,
         post: empty_post
     }, {
-        while: st => st.stack.isNotEmpty,
+        while: st => st.stack.is_not_empty,
         next: st => {
             const [rest, top] = st.stack.pop()
 
             st.stack = rest
 
-            if (top.isNotNull) {
+            if (top.is_not_null) {
                 const fn_idx: u64 = top.fn_id
                 const count = in.fn_callee_counts[fn_idx]
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
                     const should_descend =
                         can_visit &&
-                        in.fn_externals[child_idx].isNull &&
+                        in.fn_externals[child_idx].is_null &&
                         !in.stop_ids.includes(child)
 
                     if (should_descend) {

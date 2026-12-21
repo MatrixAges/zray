@@ -16,8 +16,8 @@
                 imports: $in.public_imports,
                 count: $in.public.member.count
             },
-            signatures: $in.signatures.orEmpty,
-            partitioned: $in.partitions.isNotZero
+            signatures: $in.signatures.or_empty,
+            partitioned: $in.partitions.is_not_zero
         }}
     />
 
@@ -45,12 +45,12 @@
 
         <Call module="render_original" />
 
-        <If on={$ctx.render_original.isNotNull}>
+        <If on={$ctx.render_original.is_not_null}>
             <Call
                 module="../../../../genz/analysis/partition/root/build"
                 in={{
                     modules: $ctx.prepare.modules,
-                    panic_handler: $in.partitions.isNotZero
+                    panic_handler: $in.partitions.is_not_zero
                 }}
             />
 
@@ -58,7 +58,7 @@
 
             <Call module="../../../../genz/printer/render_checked" />
 
-            <If on={$ctx.render_checked.isNotNull}>
+            <If on={$ctx.render_checked.is_not_null}>
                 <Call
                     fn="record_file"
                     in={[
@@ -79,9 +79,9 @@
 
                 <Call module="publish" />
 
-                <If on={$ctx.publish.isNotNull}>
+                <If on={$ctx.publish.is_not_null}>
                     <If
-                        on={$in.type_declarations.isNotNull &&
+                        on={$in.type_declarations.is_not_null &&
                             $ctx.publish.status == Emission.Status.Valid}
                     >
                         <Call
@@ -95,7 +95,7 @@
                             }}
                         />
 
-                        <If on={$ctx.run.isNotNull}>
+                        <If on={$ctx.run.is_not_null}>
                             <Return
                                 value={{
                                     head: $ctx.run,

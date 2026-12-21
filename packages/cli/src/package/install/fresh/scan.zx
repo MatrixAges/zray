@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const pending: Pending? = null
 
     const production = match {
-        archive.isNull => count([
+        archive.is_null => count([
             workspace.production_names,
             owner
         ]),
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     }
 
     const total = match {
-        archive.isNotNull => archive.length,
+        archive.is_not_null => archive.length,
         _ => production + count([
             workspace.development_names,
             owner
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     }, {
         while: state => {
             return state.cursor < total && state.status == Status.Installed &&
-                state.pending.isNull
+                state.pending.is_null
         },
         next: state => {
             if (state.cursor == in.remaining) {
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                         members: in.members,
                         owner,
                         spec,
-                        installed_archive: archive.isNotNull,
+                        installed_archive: archive.is_not_null,
                         limit: in.limit
                     })
 

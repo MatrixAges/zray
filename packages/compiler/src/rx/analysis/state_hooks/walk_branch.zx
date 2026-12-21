@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     if (stmt.kind == StatementKind.Branch) {
         const w1 = match {
-            stmt.third.isNotZero => pushBlock({
+            stmt.third.is_not_zero => pushBlock({
                 work: state.work,
                 blocks: program.blocks,
                 blk_idx: stmt.third - 1,
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         rem: stmt.count,
         work: copy(state.work)
     }, {
-        while: cur => cur.rem.isPositive,
+        while: cur => cur.rem.is_positive,
         next: cur => {
             const pos = cur.rem - 1
             const case_idx: u64 = program.blocks.extra_data[stmt.head + pos]
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                 mark: state.shadows.length
             })
 
-            if (c.value.isNotZero) {
+            if (c.value.is_not_zero) {
                 cur.work = pushExpr(cur.work, c.value - 1, in_lambda)
             }
 

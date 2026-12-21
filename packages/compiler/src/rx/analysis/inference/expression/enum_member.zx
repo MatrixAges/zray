@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const owner = match {
-        in.qualifier.isEmpty => in.prefix,
+        in.qualifier.is_empty => in.prefix,
         _ => `${in.prefix}.${in.qualifier}`
     }
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         name: owner
     })
 
-    if (alias.isNull) {
+    if (alias.is_null) {
         return empty
     }
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
 
         return {
             type_id,
-            member: selected.isNotNull,
+            member: selected.is_not_null,
             tagged_union: false,
             payload_type: null
         }
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
         name: in.name
     })
 
-    if (selected.isNull) {
+    if (selected.is_null) {
         return {
             type_id,
             member: false,

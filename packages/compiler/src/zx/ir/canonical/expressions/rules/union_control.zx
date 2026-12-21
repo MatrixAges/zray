@@ -34,10 +34,10 @@ export default function (in: Input): Output {
         const payload_expr = decodeOptional(expressions.rhs[in.payload])
 
         if (payload_type == type_id_void) {
-            return payload_expr.isNull
+            return payload_expr.is_null
         }
 
-        if (payload_expr.isNull) {
+        if (payload_expr.is_null) {
             return false
         }
 
@@ -65,14 +65,14 @@ export default function (in: Input): Output {
     const variant_first: u64 = table.first[subject_type]
     const variant_count: u64 = table.second[subject_type]
 
-    if (variant_count.isZero) {
+    if (variant_count.is_zero) {
         return false
     }
 
     const fallback = decodeOptional(expressions.extra[lhs + 1])
 
     if (
-        fallback.isNotNull &&
+        fallback.is_not_null &&
             !typed({
                 expressions,
                 index: context.index,
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     const first = lhs + 2
     const count: u64 = expressions.rhs[in.payload]
 
-    if (count.isZero && fallback.isNull) {
+    if (count.is_zero && fallback.is_null) {
         return false
     }
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         seen: empty,
         remaining: variant_count
     }, {
-        while: current => current.remaining.isNotZero,
+        while: current => current.remaining.is_not_zero,
         next: current => {
             current.seen = current.seen.push(false).value
             current.remaining -= 1
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
                 const sym = decodeOptional(exps.extra[pos + current.count])
 
                 const valid_symbol = match {
-                    sym.isNull => true,
+                    sym.is_null => true,
                     payload_type == type_id_void => false,
                     _ => ctx.symbols.types[sym] == payload_type
                 }
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (fallback.isNotNull) {
+    if (fallback.is_not_null) {
         return true
     }
 

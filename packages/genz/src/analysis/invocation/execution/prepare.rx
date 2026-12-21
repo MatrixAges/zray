@@ -4,7 +4,7 @@
 
     <Args in={Call.Prepare} out={Call.Execution} />
 
-    <If on={$in.receipt.isNotNull}>
+    <If on={$in.receipt.is_not_null}>
         <Call
             module="prepared_call"
             in={[
@@ -56,9 +56,9 @@
                     id: $in.plan.operand,
                     layout: false,
                     object:
-                        $in.plan.tuple.isNull &&
+                        $in.plan.tuple.is_null &&
                         $in.plan.argument == Call.CallArgument.Stack,
-                    tuple: $in.plan.tuple.isNotNull,
+                    tuple: $in.plan.tuple.is_not_null,
                     allow_pointer: $in.plan.already_pointer
                 }
             }

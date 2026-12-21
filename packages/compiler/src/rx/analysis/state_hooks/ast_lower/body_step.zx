@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     const [rest, top_opt] = copy(in.stack).pop()
 
-    if (top_opt.isNull) {
+    if (top_opt.is_null) {
         return {
             buf: in.buf,
             ver: in.ver,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             span: orig_blk.span
         })
 
-        if (rest.isEmpty) {
+        if (rest.is_empty) {
             return {
                 buf: finished.buf,
                 ver: in.ver,
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
     const stmt_idx: u64 = in.orig_program.blocks.extra_data[orig_blk.head + top.pos]
     const upd = stepSingleFrame(in, top, stmt_idx)
 
-    if (upd.isNull) {
+    if (upd.is_null) {
         return openCondStmt(in.buf, rest, {
             ver: in.ver,
             root_blk: in.root_blk,
@@ -150,7 +150,7 @@ function stepSingleFrame(
 
     const stmt_calls = collectStmtCalls(req.analyzed.write_calls, stmt_idx)
 
-    if (stmt_calls.isNotEmpty) {
+    if (stmt_calls.is_not_empty) {
         const w = write({
             buf: req.buf,
             source: req.hooks.source,
@@ -176,8 +176,8 @@ function stepSingleFrame(
 
     const emit_call = req.analyzed.emit_calls.find(ec => ec.stmt_idx == stmt_idx)
 
-    if (emit_call.isNotNull) {
-        if (emit_call.listener_alias.isEmpty) {
+    if (emit_call.is_not_null) {
+        if (emit_call.listener_alias.is_empty) {
             return {
                 buf: req.buf,
                 ver: req.ver,
@@ -190,7 +190,7 @@ function stepSingleFrame(
         const empty_u: u64[] = []
 
         const args: u64[] = match {
-            emit_call.takes_payload && emit_call.arg_node.isNotNull =>
+            emit_call.takes_payload && emit_call.arg_node.is_not_null =>
                 [emit_call.arg_node],
             _ => empty_u
         }
@@ -258,7 +258,7 @@ function openCondStmt(
         ver: req.ver
     })
 
-    if (plan.diagnostic.isNotNull) {
+    if (plan.diagnostic.is_not_null) {
         return {
             buf: plan.buf,
             ver: plan.ver,

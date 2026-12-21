@@ -13,7 +13,7 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const { source } = in
 
-    if (source.isNull) {
+    if (source.is_null) {
         return {
             ok: true,
             compiled: in.compiled,
@@ -34,8 +34,8 @@ export default function (in: Input): Output {
 
     const store_start = source.store_start
 
-    if (store_start.isNotNull) {
-        if (row.isNull || row < store_start) {
+    if (store_start.is_not_null) {
+        if (row.is_null || row < store_start) {
             return {
                 ok: false,
                 compiled: false,
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
 
     const scope = source.scope
 
-    if (scope.isNotNull) {
+    if (scope.is_not_null) {
         const boundary = check({
             ...scope,
             path: selected.path
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (row.isNull) {
+    if (row.is_null) {
         return {
             ok: false,
             compiled: false,

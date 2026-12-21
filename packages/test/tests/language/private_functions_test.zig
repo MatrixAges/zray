@@ -1077,7 +1077,7 @@ test "file-private helpers: zero-parameter pure functions execution, throwing, a
         \\        tag: pair.tag,
         \\        ok: pair.ok,
         \\        bytes_len: bytes.length,
-        \\        caught: err.isNotNull
+        \\        caught: err.is_not_null
         \\    }
         \\}
         \\

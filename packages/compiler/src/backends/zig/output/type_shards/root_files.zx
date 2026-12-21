@@ -17,7 +17,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.partitions.isZero) {
+    if (in.partitions.is_zero) {
         return {
             root_files: null,
             part_files: null
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         next: state => {
             const file = in.head[state.index]
             const path = file.path.bytes
-            const top = bytes.indexOfScalar(path, 0, ascii_slash).isNull
+            const top = bytes.indexOfScalar(path, 0, ascii_slash).is_null
             const is_types = bytes.equals(path, types_name)
 
             if (!is_types) {
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
             const file = in.functions[state.index]
             const path = file.path.bytes
 
-            if (bytes.indexOfScalar(path, 0, ascii_slash).isNull) {
+            if (bytes.indexOfScalar(path, 0, ascii_slash).is_null) {
                 state.roots = state.roots.push(file.source).value
             } else {
                 state.parts = state.parts.push(file.source).value

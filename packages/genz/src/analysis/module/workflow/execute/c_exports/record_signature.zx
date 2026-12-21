@@ -13,8 +13,8 @@ export default function (in: Input): Output {
     const exports = in.c_exports
 
     const sig: BodySignature? = match {
-        in.body_signature.isNotNull => in.body_signature,
-        in.body.isNotNull => in.body.pick(
+        in.body_signature.is_not_null => in.body_signature,
+        in.body.is_not_null => in.body.pick(
             "uses_allocator",
             "takes_ptr",
             "returns_error",
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const skip = exports.isNull || in.aggregate || sig.isNull
+    const skip = exports.is_null || in.aggregate || sig.is_null
 
     if (skip) {
         return in.sigs

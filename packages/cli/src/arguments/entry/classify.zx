@@ -22,13 +22,13 @@ export type Input = string[]
 export type Output = Request
 
 export default function (in: Input): Output {
-    if (in.isEmpty) {
+    if (in.is_empty) {
         return {
             action: Action.Compilation
         }
     }
 
-    if (in.isSingle && in[0] == "--commands-json") {
+    if (in.is_single && in[0] == "--commands-json") {
         return {
             action: Action.Help,
             diagnostic: strings.concatAll([commandsInfoJson(0), "\n"])

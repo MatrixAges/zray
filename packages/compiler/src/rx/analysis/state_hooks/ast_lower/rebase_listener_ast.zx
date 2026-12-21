@@ -25,7 +25,7 @@ export default function (in: Input): Output {
 }
 
 function shiftSpan(sp: Span, delta: u64): Span {
-    if (delta.isZero || sp.end <= sp.start) {
+    if (delta.is_zero || sp.end <= sp.start) {
         return sp
     }
 
@@ -36,7 +36,7 @@ function shiftSpan(sp: Span, delta: u64): Span {
 }
 
 function rebaseExprs(tree: ExprTree, delta: u64): ExprTree {
-    if (delta.isZero) {
+    if (delta.is_zero) {
         return tree
     }
 
@@ -70,7 +70,7 @@ function rebaseExprs(tree: ExprTree, delta: u64): ExprTree {
 }
 
 function rebaseBlocks(tree: BlockTree, delta: u64): BlockTree {
-    if (delta.isZero) {
+    if (delta.is_zero) {
         return tree
     }
 
@@ -106,7 +106,7 @@ function rebaseBlocks(tree: BlockTree, delta: u64): BlockTree {
 }
 
 function rebaseTypes(tree: TypeTree, delta: u64): TypeTree {
-    if (delta.isZero) {
+    if (delta.is_zero) {
         return tree
     }
 
@@ -130,5 +130,5 @@ function rebaseTypes(tree: TypeTree, delta: u64): TypeTree {
 }
 
 function shiftOptionalSpan(span: Span, delta: u64): Span {
-    return span.end.isZero ? span : shiftSpan(span, delta)
+    return span.end.is_zero ? span : shiftSpan(span, delta)
 }

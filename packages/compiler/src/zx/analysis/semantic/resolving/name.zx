@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     const name = head.name.text
     const scalar = builtin(name)
 
-    if (scalar.isNotZero) {
+    if (scalar.is_not_zero) {
         return {
             ...in,
             result: integers.narrow(scalar - 1),
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         name
     ])
 
-    if (resolved.isNotNull) {
+    if (resolved.is_not_null) {
         return {
             ...in,
             result: resolved,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         end: aliases.row_count + aliases.names.length
     })
 
-    if (alias.isNotNull) {
+    if (alias.is_not_null) {
         return {
             ...in,
             result: alias,
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         name
     })
 
-    if (active_shell.isNotNull) {
+    if (active_shell.is_not_null) {
         return {
             ...in,
             result: active_shell,
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
                 delta: in.delta
             })
 
-            if (existing.isNotNull) {
+            if (existing.is_not_null) {
                 return {
                     ...in,
                     declaration_index,

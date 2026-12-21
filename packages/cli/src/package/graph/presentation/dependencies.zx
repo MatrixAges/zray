@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.end,
         next: state => {
             const edge: Edge = match {
-                in.locked.isNotEmpty =>
+                in.locked.is_not_empty =>
                     in.locked[state.index].omit("requirement"),
                 _ => in.workspace[state.index]
             }

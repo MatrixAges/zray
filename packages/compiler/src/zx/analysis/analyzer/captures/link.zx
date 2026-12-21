@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     return {
         ...in.captures,
         frames.first: match {
-            previous.isNull => in.captures.frames.first.with(frame, link),
+            previous.is_null => in.captures.frames.first.with(frame, link),
             _ => in.captures.frames.first
         },
         frames.last: in.captures.frames.last.with(frame, link),
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             values: in.captures.bindings.values.push(in.value).value,
             next:
                 match {
-                    previous.isNotNull => next.with(previous, link),
+                    previous.is_not_null => next.with(previous, link),
                     _ => next
                 }
         }

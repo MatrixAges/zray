@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         next: state => {
             state.index = in.nodes[state.index].first
 
-            if (state.fields.isZero) {
+            if (state.fields.is_zero) {
                 state.candidate = in.nodes[state.candidate].first
             } else {
                 state.fields -= 1
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     })
 
     return match {
-        root.fields.isNotZero => null,
+        root.fields.is_not_zero => null,
         in.nodes[root.index].kind != ExprKind.Identifier => null,
         _ => root.candidate
     }

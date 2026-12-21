@@ -17,7 +17,7 @@ export type Input = ParsedAst[]
 export type Output = Nfa
 
 export default function compileMulti(in: Input): Output {
-    if (in.isEmpty) {
+    if (in.is_empty) {
         raise(err_empty_pattern_set)
     }
 
@@ -50,12 +50,12 @@ export default function compileMulti(in: Input): Output {
             if (w.op_kind.length >= max_nfa_states) {
                 w.err = err_pattern_too_large
             } else {
-                const class_offset = w.classes.length.tryU32.orZero
+                const class_offset = w.classes.length.try_u32.or_zero
 
                 w.classes = appendClasses(w.classes, ast.classes)
 
-                const match_id = w.op_kind.length.tryU32.orZero
-                const pat_id = w.idx.tryU32.orZero
+                const match_id = w.op_kind.length.try_u32.or_zero
+                const pat_id = w.idx.try_u32.or_zero
 
                 w.op_kind = w.op_kind.push(nfa_match).value
                 w.op_a = w.op_a.push(pat_id).value
@@ -99,14 +99,14 @@ export default function compileMulti(in: Input): Output {
         next: built.next,
         err: err_none
     }, {
-        while: w => w.err == err_none && w.rem.isPositive,
+        while: w => w.err == err_none && w.rem.is_positive,
         next: w => {
             w.rem -= 1
 
             if (w.op_kind.length >= max_nfa_states) {
                 w.err = err_pattern_too_large
             } else {
-                const sid = w.op_kind.length.tryU32.orZero
+                const sid = w.op_kind.length.try_u32.or_zero
 
                 w.op_kind = w.op_kind.push(nfa_split).value
                 w.op_a = w.op_a.push(built.entries[w.rem]).value
@@ -129,7 +129,7 @@ export default function compileMulti(in: Input): Output {
         classes: built.classes,
         start: linked.start,
         has_anchors: built.has_anchors,
-        pattern_count: in.length.tryU32.orZero
+        pattern_count: in.length.try_u32.or_zero
     }
 }
 

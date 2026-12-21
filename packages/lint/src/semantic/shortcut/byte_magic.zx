@@ -24,7 +24,7 @@ export default function (in: Input): Output {
             if (kind == ExpressionKind.Binary) {
                 const candidate = inspectBinary(in, state.index)
 
-                if (candidate.isNotNull && !hasSpan(state.issues, candidate)) {
+                if (candidate.is_not_null && !hasSpan(state.issues, candidate)) {
                     state.issues = state.issues.push({
                         span: candidate,
                         message:
@@ -48,11 +48,11 @@ export default function (in: Input): Output {
         next: state => {
             const val_id = in.control_case_values[state.index]
 
-            if (val_id.isNotNull) {
+            if (val_id.is_not_null) {
                 const expr_row: u64 = val_id
                 const candidate = inspectU8DecimalSpan(in, expr_row)
 
-                if (candidate.isNotNull && !hasSpan(state.issues, candidate)) {
+                if (candidate.is_not_null && !hasSpan(state.issues, candidate)) {
                     state.issues = state.issues.push({
                         span: candidate,
                         message:
@@ -104,14 +104,14 @@ function inspectU8DecimalSpan(req: Input, index: u64): Span? {
 
     const span = validSpan(req, index)
 
-    if (span.isNull) {
+    if (span.is_null) {
         return null
     }
 
     const text = borrowU8Range(req.source, span.start, span.end - span.start)
     const parsed = parseDecimalValue(text)
 
-    if (parsed.isNull) {
+    if (parsed.is_null) {
         return null
     }
 
@@ -123,7 +123,7 @@ function inspectU8DecimalSpan(req: Input, index: u64): Span? {
 }
 
 function parseDecimalValue(text: u8[]): u64? {
-    if (text.isEmpty || text.length > 3) {
+    if (text.is_empty || text.length > 3) {
         return null
     }
 
@@ -211,13 +211,13 @@ function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): Shortcut
     const start: u64 = req.expr_lhs[index]
     const count: u64 = req.expr_rhs[index]
 
-    if (count.isZero || start + 1 + count >= req.expr_extra.length) {
+    if (count.is_zero || start + 1 + count >= req.expr_extra.length) {
         return issues
     }
 
     const subject = decodeOptional(req.expr_extra[start])
 
-    if (subject.isNull) {
+    if (subject.is_null) {
         return issues
     }
 
@@ -245,7 +245,7 @@ function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): Shortcut
                 if (is_lit && is_byte) {
                     const span = validSpan(req, cond_id)
 
-                    if (span.isNotNull) {
+                    if (span.is_not_null) {
                         const val = parseDecimalValue(
                             borrowU8Range(
                                 req.source,
@@ -254,7 +254,7 @@ function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): Shortcut
                             )
                         )
 
-                        if (val.isNotNull) {
+                        if (val.is_not_null) {
                             const is_ctrl = val >= 1 && val <= 31
                             const non_ws = val != 9 && val != 10 && val != 13
 
@@ -284,7 +284,7 @@ function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): Shortcut
             const cond_id: u64 = req.expr_extra[start + 2 + state.idx]
             const candidate = inspectU8DecimalSpan(req, cond_id)
 
-            if (candidate.isNotNull && !hasSpan(state.items, candidate)) {
+            if (candidate.is_not_null && !hasSpan(state.items, candidate)) {
                 state.items = state.items.push({
                     span: candidate,
                     message: "use character literal instead of ASCII byte magic number"

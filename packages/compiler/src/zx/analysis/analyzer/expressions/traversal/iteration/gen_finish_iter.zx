@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         in.body_value
     )
 
-    const s_gen = match (base_frame.gen_wrapped && !work.scopes.frames.isEmpty) {
+    const s_gen = match (base_frame.gen_wrapped && !work.scopes.frames.is_empty) {
         true => work.scopes.frames[work.scopes.frames.length - 1].gen_symbol,
         _ => null,
     }
@@ -130,7 +130,7 @@ function wrapStepAndProj(arg: {
     body: u32,
     projection?: { parameter: u32, body: u32 }
 } {
-    if (arg.gen_sym.isNull) {
+    if (arg.gen_sym.is_null) {
         return {
             state: arg.state,
             frame: arg.frame,
@@ -154,7 +154,7 @@ function buildProj(
     res_param: u32?,
     body: u32
 ): { parameter: u32, body: u32 }? {
-    if (!is_return || res_param.isNull) {
+    if (!is_return || res_param.is_null) {
         return null
     }
 

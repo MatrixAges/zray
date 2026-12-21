@@ -113,7 +113,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.owner < owners,
         next: state => {
-            const is_entry = state.owner.isZero
+            const is_entry = state.owner.is_zero
             const fn_index = is_entry ? 0 : state.owner - 1
 
             const contract_tables = match {
@@ -124,8 +124,8 @@ export default function (in: Input): Output {
 
             if (state.table < table_count) {
                 const expressions = match {
-                    state.table.isZero && is_entry => state.program.expressions,
-                    state.table.isZero => state.program.functions.expressions[fn_index],
+                    state.table.is_zero && is_entry => state.program.expressions,
+                    state.table.is_zero => state.program.functions.expressions[fn_index],
                     _ => contract_tables[state.table - 1]
                 }
 
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
                         const previous = state.counts[type_id]
 
                         state.counts[type_id] =
-                            previous.isZero ? 1 : many_constructions
+                            previous.is_zero ? 1 : many_constructions
 
                         state.constructed = state.constructed.push(
                             expressions.types[state.index]
@@ -189,7 +189,7 @@ export default function (in: Input): Output {
                     state.index += 1
                 }
             } else {
-                if (state.repeated && state.constructed.isNotEmpty) {
+                if (state.repeated && state.constructed.is_not_empty) {
                     state.counts = loop({
                         counts: state.counts,
                         constructed: state.constructed,

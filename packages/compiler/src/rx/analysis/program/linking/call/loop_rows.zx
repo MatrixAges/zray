@@ -28,19 +28,24 @@ export default function (in: Input): Output {
 
     if (call.looped) {
         const field = call.loop_field
-        const cond_param = field.isNotNull ? base_sym : (call.loop_cond_param.orZero)
-        const step_sym = field.isNotNull ? base_sym + 1 : base_sym
+        const cond_param = field.is_not_null ? base_sym : (call.loop_cond_param.or_zero)
+        const step_sym = field.is_not_null ? base_sym + 1 : base_sym
         const next_sym = step_sym + 1
-        const step_ref = field.isNotNull ? base_expr + 1 : base_expr
-        const cond_expr = field.isNotNull ? base_expr + 2 : (call.loop_condition.orZero)
-        const call_expr = field.isNotNull ? base_expr + 3 : base_expr + 1
+        const step_ref = field.is_not_null ? base_expr + 1 : base_expr
+
+        const cond_expr = match {
+            field.is_not_null => base_expr + 2,
+            _ => call.loop_condition.or_zero
+        }
+
+        const call_expr = field.is_not_null ? base_expr + 3 : base_expr + 1
         const next_ref = call_expr + 1
         const scope_expr = call_expr + 2
         const scope_extra: u32 = integers.narrow(call.extra + 2 + call.store_count)
         const iter_extra = scope_extra + 4
 
         const pre_syms: SymbolRow[] = match {
-            field.isNotNull => [{
+            field.is_not_null => [{
                 name: "$loop_condition",
                 type_id: call.type_id,
                 start: call.start,
@@ -67,7 +72,7 @@ export default function (in: Input): Output {
             }).value
 
         const pre_rows: Row[] = match {
-            field.isNotNull => [
+            field.is_not_null => [
                 {
                     kind: ExpressionKind.Reference,
                     lhs: cond_param,
@@ -146,7 +151,7 @@ export default function (in: Input): Output {
         const out_name = call.out_name
 
         const symbols = match {
-            out_name.isNotNull => loop_syms.push({
+            out_name.is_not_null => loop_syms.push({
                 name: out_name,
                 type_id: parallel ? call.type_id : call.output_type,
                 start: call.start,
@@ -165,14 +170,14 @@ export default function (in: Input): Output {
             tail_extra,
             symbols,
             value: call_expr + 3,
-            symbol: out_name.isNotNull ? next_sym + 1 : null
+            symbol: out_name.is_not_null ? next_sym + 1 : null
         }
     }
 
     const out_name = call.out_name
 
     const symbols: SymbolRow[] = match {
-        out_name.isNotNull => [{
+        out_name.is_not_null => [{
             name: out_name,
             type_id: parallel ? call.type_id : call.output_type,
             start: call.start,
@@ -191,6 +196,6 @@ export default function (in: Input): Output {
         tail_extra: [],
         symbols,
         value: base_expr,
-        symbol: out_name.isNotNull ? base_sym : null
+        symbol: out_name.is_not_null ? base_sym : null
     }
 }

@@ -41,13 +41,13 @@ export default function (in: Input): Output {
         id: begin.value
     })
 
-    if (value.isNotNull) {
+    if (value.is_not_null) {
         const limit = literal({
             expressions,
             id: end
         })
 
-        return value.isZero || (limit.isNotNull && value <= limit)
+        return value.is_zero || (limit.is_not_null && value <= limit)
     }
 
     const add = offset({
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     })
 
     const key = match {
-        add.isNotNull => resolveKey({
+        add.is_not_null => resolveKey({
             expressions,
             aliases,
             id: add.base
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         _ => begin.key
     }
 
-    const amount: u64 = add.isNotNull ? add.amount : 0
+    const amount: u64 = add.is_not_null ? add.amount : 0
 
     if (amount <= in.amount && sameKey({
         a: key,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         pos: facts.length,
         found: false
     }, {
-        while: s => !s.found && s.pos.isPositive,
+        while: s => !s.found && s.pos.is_positive,
         next: s => {
             s.pos -= 1
             const fact = facts[s.pos]

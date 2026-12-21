@@ -3,13 +3,13 @@
 
     <Args in={Cursor.Request} out={Cursor.Request} />
 
-    <If on={$in.work.state.diagnostic.message.isNotEmpty || $in.node.isNull}>
+    <If on={$in.work.state.diagnostic.message.is_not_empty || $in.node.is_null}>
         <Return value={{...$in, running: false}} />
     </If>
 
     <Call
         fn="../restart"
-        in={{work: $in.work, node: $in.node.orZero, expected: $in.work.expected}}
+        in={{work: $in.work, node: $in.node.or_zero, expected: $in.work.expected}}
     />
 
     <Call module="../advance" />

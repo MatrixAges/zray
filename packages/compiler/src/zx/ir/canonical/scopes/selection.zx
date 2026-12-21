@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const first: u64 = control.selection_first[payload]
     const count: u64 = control.selection_count[payload]
 
-    if (in.local.step.isZero) {
+    if (in.local.step.is_zero) {
         return visit({
             state: in.state,
             local: in.local,
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (count.isZero) {
+        if (count.is_zero) {
             return {
                 state: in.state,
                 local: in.local,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     const idx = offset / 2
     const sub = offset % 2
 
-    if (sub.isZero) {
+    if (sub.is_zero) {
         return visitCaseBlock(in, payload, { first, idx })
     }
 
@@ -120,7 +120,7 @@ function enterCase(
         captures_mark: meta.captures_mark
     }
 
-    if (value.isNotNull) {
+    if (value.is_not_null) {
         return visit({
             state: in_step.state,
             local,
@@ -149,7 +149,7 @@ function visitCaseBlock(
     const truth = switchTruth({ program, payload, position })
 
     const next_refinement = match {
-        truth.isNotNull => assume({
+        truth.is_not_null => assume({
             state: in_step.state.refinement,
             expressions: program.body.expressions,
             condition: control.selection_subjects[payload],

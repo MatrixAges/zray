@@ -27,14 +27,14 @@ export default function (in: Input): Output {
         },
         next: current => {
             if (current.phase == Phase.Next) {
-                if (current.work.isEmpty) {
+                if (current.work.is_empty) {
                     current.active = false
                 } else {
                     const last = current.work.length - 1
 
                     current.expression = current.work[last]
 
-                    if (current.cursors[last].isZero) {
+                    if (current.cursors[last].is_zero) {
                         current.cursors[last] = 1
                         current.query = current.expression
                         current.trail = current.trail.splice(0, 0, []).part
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 const cached = current.memo[current.query]
                 const kind = current.expressions.kinds[current.query]
 
-                if (cached.isNotZero) {
+                if (cached.is_not_zero) {
                     current.position = cached - 1
                     current.phase = Phase.Descend
                 } else if (kind == ExpressionKind.Reference) {
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                     current.phase = Phase.Expand
                 }
             } else if (current.phase == Phase.Descend) {
-                if (current.trail.isEmpty) {
+                if (current.trail.is_empty) {
                     current.root = current.position
                     current.phase = Phase.Enter
                 } else {

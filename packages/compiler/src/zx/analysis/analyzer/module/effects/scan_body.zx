@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         id: in.input_type
     })
 
-    const with_store = match in.stores.paths.isNotEmpty {
+    const with_store = match in.stores.paths.is_not_empty {
         true => merge({
             left: initial,
             right: ["state"]
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                     } else {
                         const suffix = in.suffix
 
-                        if (suffix.isNotNull) {
+                        if (suffix.is_not_null) {
                             const rel = target - in.prefix.length
 
                             if (rel < suffix.length) {

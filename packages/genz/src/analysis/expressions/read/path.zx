@@ -39,11 +39,11 @@ export default function (in: Input): Output {
     const { source, cursor, value } = in
     const { anchor, frame, writer, fields, keys, starts, ends } = source
 
-    if (anchor.isNull) {
+    if (anchor.is_null) {
         return {}
     }
 
-    if (value.isNull) {
+    if (value.is_null) {
         const request: Operand = match {
             source.managed => {
                 id: anchor,
@@ -68,27 +68,27 @@ export default function (in: Input): Output {
     }
 
     const pending: u32? = match {
-        cursor.isNotNull => cursor.target,
+        cursor.is_not_null => cursor.target,
         _ => null
     }
 
     const step_index: u32? = match {
-        pending.isNull => null,
-        cursor.isNotNull && cursor.remaining < source.index_rows.length =>
+        pending.is_null => null,
+        cursor.is_not_null && cursor.remaining < source.index_rows.length =>
             source.index_rows[cursor.remaining],
         _ => source.first_index
     }
 
     const step_row: u64 = match {
-        step_index.isNotNull => step_index,
+        step_index.is_not_null => step_index,
         _ => source.proven_bounds.length
     }
 
-    const in_bounds = step_index.isNotNull && step_row < source.proven_bounds.length
+    const in_bounds = step_index.is_not_null && step_row < source.proven_bounds.length
     const proven = in_bounds && source.proven_bounds[step_row]
 
     const root = match {
-        pending.isNotNull => emitIndex({
+        pending.is_not_null => emitIndex({
             frame,
             writer,
             values: pending,
@@ -103,9 +103,9 @@ export default function (in: Input): Output {
         _ => value
     }
 
-    const remaining = cursor.isNull ? keys.length : cursor.remaining
+    const remaining = cursor.is_null ? keys.length : cursor.remaining
 
-    if (pending.isNull && source.first_key.isNotNull) {
+    if (pending.is_null && source.first_key.is_not_null) {
         return {
             cursor: {
                 source,
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (remaining.isNotZero) {
+    if (remaining.is_not_zero) {
         const position = remaining - 1
 
         return {

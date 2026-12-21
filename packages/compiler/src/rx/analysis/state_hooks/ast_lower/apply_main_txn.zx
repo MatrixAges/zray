@@ -29,7 +29,7 @@ export type Output = {
 export default function (in: Input): Output {
     const no_id: u64? = null
 
-    if (in.plan.captures.isEmpty) {
+    if (in.plan.captures.is_empty) {
         const keep = buildKeepStmt(in.buf, in.plan, in.span)
 
         return {
@@ -151,7 +151,7 @@ function buildKeepStmt(
     })
 
     const with_txn = match {
-        plan.captures.isNotEmpty => appendTxnField(base.buf, base.fields, span),
+        plan.captures.is_not_empty => appendTxnField(base.buf, base.fields, span),
         _ => {
             buf: base.buf,
             fields: base.fields

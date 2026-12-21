@@ -13,7 +13,7 @@
             }}
         />
 
-        <If on={$ctx.collect_shortcut.reject.isNotNull}>
+        <If on={$ctx.collect_shortcut.reject.is_not_null}>
             <Return
                 value={{
                     collect: $ctx.collect_shortcut,
@@ -73,7 +73,7 @@
                 }}
             />
 
-            <If on={$ctx.mod_run.collect.reject.isNotNull}>
+            <If on={$ctx.mod_run.collect.reject.is_not_null}>
                 <Return
                     value={{
                         collect: $ctx.mod_run.collect,
@@ -106,8 +106,8 @@
                     />
 
                     <If
-                        on={$ctx.run.port.isNotNull &&
-                            $ctx.run.port.default_type.isNotNull}
+                        on={$ctx.run.port.is_not_null &&
+                            $ctx.run.port.default_type.is_not_null}
                     >
                         <Call
                             module="@/rx/analysis/inference/graph/known"
@@ -142,7 +142,7 @@
                             }}
                         />
 
-                        <If on={$ctx.resolve_graph_reject.reject.isNotNull}>
+                        <If on={$ctx.resolve_graph_reject.reject.is_not_null}>
                             <Return
                                 value={{
                                     collect: {

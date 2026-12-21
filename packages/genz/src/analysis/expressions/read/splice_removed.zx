@@ -35,18 +35,18 @@ export default function (in: Input): Output {
         key: operand
     })
 
-    if (regular.isNotNull) {
+    if (regular.is_not_null) {
         return false
     }
 
     const iteration = splice.iteration
 
-    if (iteration.isNull) {
+    if (iteration.is_null) {
         return true
     }
 
     return lookup({
         ...iteration.omit("values"),
         key: operand
-    }).isNull
+    }).is_null
 }

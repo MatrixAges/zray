@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         id: in.state.local.expressions.types[in.value]
     })
 
-    if (statement.second.isNotZero) {
+    if (statement.second.is_not_zero) {
         const simple = flat({
             source: in.source,
             root: statement.second - 1
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         in.state.local.expressions.kinds[in.value] ==
         ExpressionKind.Capture
 
-    const strict = captured || statement.second.isZero
+    const strict = captured || statement.second.is_zero
     const wrong_count = strict && target.second != statement.count
 
     if (target.kind != Kind.Tuple || wrong_count) {
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.order.length &&
-            current.state.diagnostic.message.isEmpty,
+            current.state.diagnostic.message.is_empty,
         next: current => {
             const name = readName({
                 source: current.source,
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
             } else {
                 current.state.diagnostic = bindingName(name)
 
-                if (current.state.diagnostic.message.isEmpty && type_id.isZero) {
+                if (current.state.diagnostic.message.is_empty && type_id.is_zero) {
                     current.state.diagnostic = {
                         code: "type_mismatch",
                         message: "void tuple results must be discarded with _",
@@ -155,7 +155,7 @@ export default function (in: Input): Output {
                     }
                 }
 
-                if (current.state.diagnostic.message.isEmpty) {
+                if (current.state.diagnostic.message.is_empty) {
                     const bound = bind({
                         local: current.state.local,
                         name,
@@ -173,7 +173,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (result.state.diagnostic.message.isNotEmpty) {
+    if (result.state.diagnostic.message.is_not_empty) {
         return {
             state: result.state,
             blocks: in.blocks

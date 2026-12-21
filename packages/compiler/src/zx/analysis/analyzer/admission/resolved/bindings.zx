@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             const { name, namespace, id, input_type, output_type, intrinsic } = binding
 
             const internal_cursor =
-                namespace.isNull &&
+                namespace.is_null &&
                 (strings.startsWith(name, cursor_start_prefix) ||
                     strings.startsWith(name, cursor_next_prefix))
 
@@ -59,14 +59,14 @@ export default function (in: Input): Output {
                     aliases,
                     name: local,
                     end: alias_count
-                }).isNull
+                }).is_null
             }
 
-            if (current.valid && constants.isNotNull) {
+            if (current.valid && constants.is_not_null) {
                 current.valid = position({
                     names: constants.names,
                     name: local
-                }).isNull
+                }).is_null
             }
 
             if (current.valid) {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                     bindings,
                     limit: index,
                     name,
-                    namespace: namespace.orEmpty,
+                    namespace: namespace.or_empty,
                     index: 0,
                     valid: true
                 }, {
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
                         previous.valid =
                             earlier.name != previous.name ||
-                            (earlier.namespace.orEmpty) != previous.namespace
+                            (earlier.namespace.or_empty) != previous.namespace
                         previous.index += 1
                     },
                     return: state => state.valid
@@ -96,14 +96,14 @@ export default function (in: Input): Output {
             }
 
             if (current.valid) {
-                if (intrinsic.isNotNull) {
+                if (intrinsic.is_not_null) {
                     const kind_count = current.input.table.kinds.length
                     const cap_ports =
-                        id.isNull && input_type.isNull && output_type.isNotNull
+                        id.is_null && input_type.is_null && output_type.is_not_null
 
                     const valid_cap = cap_ports && output_type < kind_count
                     const valid_plain =
-                        id.isNull && input_type.isNull && output_type.isNull
+                        id.is_null && input_type.is_null && output_type.is_null
 
                     current.valid = match {
                         intrinsic == capability_hook_intrinsic => valid_cap,
@@ -111,9 +111,9 @@ export default function (in: Input): Output {
                     }
                 } else {
                     const condition = (
-                        - id.isNotNull
-                        - and input_type.isNotNull
-                        - and output_type.isNotNull
+                        - id.is_not_null
+                        - and input_type.is_not_null
+                        - and output_type.is_not_null
                     )
 
                     if (condition) {

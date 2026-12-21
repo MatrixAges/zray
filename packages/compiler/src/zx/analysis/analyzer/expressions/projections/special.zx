@@ -45,7 +45,7 @@ export default function (in: Input): Output {
 
     if (owner.kind != ExprKind.Identifier) {
         const aliases = in.state.types.context.aliases
-        const same_names = (aliases.row_count + aliases.names.length).isZero
+        const same_names = (aliases.row_count + aliases.names.length).is_zero
 
         const condition = match {
             owner.kind != ExprKind.Field => true,
@@ -114,9 +114,9 @@ export default function (in: Input): Output {
     })
 
     const condition_2 = (
-        - root.text.isNotEmpty
+        - root.text.is_not_empty
         - and root.text[0] == '$'
-        - and binding.symbol.isNull
+        - and binding.symbol.is_null
         - and !binding.unit
     )
 
@@ -138,18 +138,18 @@ export default function (in: Input): Output {
             names: in.state.local.symbols.names,
             scope_floor: in.state.local.scope_floor,
             name: root.text
-        }).isNull
+        }).is_null
     }
 
     const condition_3 = match {
         !builtin_error => false,
-        in.source.constant_values.isNull => true,
+        in.source.constant_values.is_null => true,
         _ => constant({
             active: in.state.local.active,
             names: in.state.local.symbols.names,
             constants: in.source.constant_values,
             name: root.text
-        }).isNull
+        }).is_null
     }
 
     if (condition_3) {
@@ -234,7 +234,7 @@ export default function (in: Input): Output {
         delta: in.state.types.delta
     })
 
-    if (existing.isNotNull) {
+    if (existing.is_not_null) {
         return enumMember(in.state, {
             type_id: existing,
             name,
@@ -275,8 +275,8 @@ function isUnshadowedMemoryOrder(req: Request): bool {
     })
 
     const has_injected =
-        req.state.local.expression_bindings.isNotEmpty ||
-        req.state.local.expression_units.isNotEmpty
+        req.state.local.expression_bindings.is_not_empty ||
+        req.state.local.expression_units.is_not_empty
 
     if (has_injected) {
         const binding = injected({
@@ -285,7 +285,7 @@ function isUnshadowedMemoryOrder(req: Request): bool {
             node: req.node
         })
 
-        if (binding.symbol.isNotNull || binding.unit) {
+        if (binding.symbol.is_not_null || binding.unit) {
             return false
         }
     }
@@ -295,18 +295,18 @@ function isUnshadowedMemoryOrder(req: Request): bool {
         names: req.state.local.symbols.names,
         scope_floor: 0,
         name: root.text
-    }).isNotNull
+    }).is_not_null
 
     if (shadowed) {
         return false
     }
 
-    const const_shadowed = req.source.constant_values.isNotNull && constant({
+    const const_shadowed = req.source.constant_values.is_not_null && constant({
         active: req.state.local.active,
         names: req.state.local.symbols.names,
         constants: req.source.constant_values,
         name: root.text
-    }).isNotNull
+    }).is_not_null
 
     if (const_shadowed) {
         return false

@@ -26,19 +26,19 @@ export default function (in: Input): Output {
             const row = installed ? state.row : state.row - existing.count
 
             state.files = state.files.push({
-                name: (memory.readTextColumn(columns.names, row, false).orEmpty),
+                name: (memory.readTextColumn(columns.names, row, false).or_empty),
                 source: memory.readTextColumn(
                     columns.sources,
                     row,
                     false
-                ).orEmpty.bytes,
+                ).or_empty.bytes,
                 imports:
                     (
                         memory.readTextListColumn(
                             columns.imports,
                             row,
                             false
-                        ).orEmpty
+                        ).or_empty
                     )
             }).value
             state.row += 1

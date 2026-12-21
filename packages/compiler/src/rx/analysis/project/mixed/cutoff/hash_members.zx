@@ -29,18 +29,18 @@ export default function (in: Input): Output {
                 members.namespace,
                 row,
                 true
-            ).orEmpty.bytes
+            ).or_empty.bytes
             const name = memory.readTextColumn(
                 members.name,
                 row,
                 false
-            ).orEmpty.bytes
+            ).or_empty.bytes
             const intrinsic = memory.readColumnOptionalU8(
                 members.intrinsic,
                 row
             )
             const op: u64 = match {
-                intrinsic.isNotNull => intrinsic,
+                intrinsic.is_not_null => intrinsic,
                 _ => no_intrinsic
             }
             const in_t = memory.readColumnOptionalU32(members.input_type, row)
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             state.parts = state.parts.push(name).value
             state.parts = state.parts.push(bytes.encodeU64Le(op)).value
 
-            if (in_t.isNotNull) {
+            if (in_t.is_not_null) {
                 state.parts = state.parts.push(
                     hashType({
                         types,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                 ).value
             }
 
-            if (out_t.isNotNull) {
+            if (out_t.is_not_null) {
                 state.parts = state.parts.push(
                     hashType({
                         types,

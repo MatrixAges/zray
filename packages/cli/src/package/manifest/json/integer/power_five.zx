@@ -13,7 +13,7 @@ export default function (in: Input): Output {
         remaining: in,
         limbs: initial
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             const full = state.remaining >= max_factors_per_limb_mul
             const count: u64 = full ? max_factors_per_limb_mul : state.remaining
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
                     remaining: count,
                     value: 1
                 }, {
-                    while: step => step.remaining.isNotZero,
+                    while: step => step.remaining.is_not_zero,
                     next: step => {
                         step.remaining -= 1
                         step.value *= 5
@@ -51,7 +51,8 @@ export default function (in: Input): Output {
                 converted.carry >= limb_base =>
                     converted.limbs.push(converted.carry % limb_base).value
                     .push(converted.carry / limb_base).value,
-                converted.carry.isNotZero => converted.limbs.push(converted.carry).value,
+                converted.carry.is_not_zero =>
+                    converted.limbs.push(converted.carry).value,
                 _ => converted.limbs
             }
             state.remaining -= count

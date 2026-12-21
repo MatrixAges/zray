@@ -20,7 +20,7 @@ export type Input = {
 export type Output = Plan?
 
 export default function (in: Input): Output {
-    if (in.match_id.isNotNull) {
+    if (in.match_id.is_not_null) {
         return recognizeMatch({
             body: in.body,
             match_id: in.match_id,
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.switch_payload.isNotNull) {
+    if (in.switch_payload.is_not_null) {
         return recognizeSwitch({
             body: in.body,
             switch_payload: in.switch_payload,
@@ -55,13 +55,13 @@ function recognizeMatch(spec: {
     const offset: u64 = expressions.lhs[row]
     const arm_count: u64 = expressions.rhs[row]
 
-    if (arm_count.isZero) {
+    if (arm_count.is_zero) {
         return null
     }
 
     const subject = decodeOptional(expressions.extra[offset])
 
-    if (subject.isNull) {
+    if (subject.is_null) {
         return null
     }
 
@@ -72,13 +72,13 @@ function recognizeMatch(spec: {
         tier_type
     })
 
-    if (resolved_type.isNull) {
+    if (resolved_type.is_null) {
         return null
     }
 
     const fallback = expressions.extra[offset + 1]
 
-    if (tier_sym.isNotNull &&
+    if (tier_sym.is_not_null &&
         usesSymbol({
             expressions,
             control,
@@ -119,7 +119,7 @@ function recognizeMatch(spec: {
 
                     if (variant >= simd_tier_count || s.seen[variant]) {
                         s.valid = false
-                    } else if (tier_sym.isNotNull &&
+                    } else if (tier_sym.is_not_null &&
                         usesSymbol({
                             expressions,
                             control,
@@ -179,7 +179,7 @@ function recognizeSwitch(spec: {
         tier_type
     })
 
-    if (resolved_type.isNull) {
+    if (resolved_type.is_null) {
         return null
     }
 
@@ -187,7 +187,7 @@ function recognizeSwitch(spec: {
     const case_count: u64 = control.selection_count[switch_payload]
     const exhaustive = control.selection_exhaustive[switch_payload]
 
-    if (case_count.isZero) {
+    if (case_count.is_zero) {
         return null
     }
 
@@ -218,7 +218,7 @@ function recognizeSwitch(spec: {
 
             if (!block_returns[blk]) {
                 s.valid = false
-            } else if (tier_sym.isNotNull &&
+            } else if (tier_sym.is_not_null &&
                 usesSymbol({
                     expressions,
                     control,
@@ -227,7 +227,7 @@ function recognizeSwitch(spec: {
                     root_block: blk
                 })) {
                     s.valid = false
-                } else if (val.isNull) {
+                } else if (val.is_null) {
                     if (s.has_fallback) {
                         s.valid = false
                     } else {
@@ -266,7 +266,7 @@ function recognizeSwitch(spec: {
         return: s => s
     })
 
-    if (!scanned.valid || scanned.literal_count.isZero) {
+    if (!scanned.valid || scanned.literal_count.is_zero) {
         return null
     }
 

@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const first: u64 = exprs.lhs[row]
     const count: u64 = exprs.rhs[row]
 
-    if (f.stage.isZero) {
+    if (f.stage.is_zero) {
         return {
             ...vm,
             stack: vm.stack
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
     }
 
     if (f.stage == 2) {
-        if (count.isZero) {
+        if (count.is_zero) {
             return {
                 ...vm1,
                 stack: vm1.stack.pop().value,
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
         state.pool: merged.pool
     }
 
-    if (f.index.isZero) {
+    if (f.index.is_zero) {
         const final_safe = match f.flag {
             true => conjoin({
                 left: arm_safe,

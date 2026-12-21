@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const element = name(visit)
 
     const native: u8[] = match {
-        layout.isNotNull => rowList({
+        layout.is_not_null => rowList({
             row: node.rows,
             offset: layout.node_attributes,
             width: layout.attribute_width
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }
 
     const count = match {
-        layout.isNotNull => native.length / layout.attribute_width,
+        layout.is_not_null => native.length / layout.attribute_width,
         _ => tree.nodes[node.head - 1].attribute_count
     }
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.index
             const data: u8[] = match {
-                layout.isNotNull => memory.borrowU8Range(
+                layout.is_not_null => memory.borrowU8Range(
                     native,
                     row * layout.attribute_width,
                     layout.attribute_width
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                 _ => []
             }
             const expression = match {
-                layout.isNotNull => data[layout.attribute_kind].isNotZero,
+                layout.is_not_null => data[layout.attribute_kind].is_not_zero,
                 _ =>
                     tree.attributes[tree.nodes[node.head - 1].attribute_start +
                         row].expression

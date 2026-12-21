@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     } = in
 
     const namespace_callable = match {
-        members.isNull => false,
+        members.is_null => false,
         _ => namespaceCallable({
             source: {
                 ...members.named,
@@ -48,16 +48,16 @@ export default function (in: Input): Output {
         },
         members: {
             rows: member_names,
-            length: member_names.count + (default_name.isNull ? 0 : 1),
+            length: member_names.count + (default_name.is_null ? 0 : 1),
             default_name
         },
         signatures: match {
-            signature_names.isNull => null,
+            signature_names.is_null => null,
             _ => {
                 rows: signature_names,
                 length: signature_names.count
             }
         },
-        member_intrinsics: members.isNull ? null : members.named.intrinsic
+        member_intrinsics: members.is_null ? null : members.named.intrinsic
     }
 }

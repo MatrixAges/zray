@@ -12,9 +12,9 @@ export type Output = string
 export default function (in: Input): Output {
     const raw = in.input.bytes
 
-    if (raw.isNotEmpty && raw[0] == '[') {
+    if (raw.is_not_empty && raw[0] == '[') {
         const end = loop({i: raw.length}, {
-            while: s => s.i.isPositive && "\t\n\r".bytes.includes(raw[s.i - 1]),
+            while: s => s.i.is_positive && "\t\n\r".bytes.includes(raw[s.i - 1]),
             next: s => {s.i -= 1},
             return: s => s.i
         })
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     if (in.is_opaque) {
         const [err, _] = try encoding.decodeUtf8(raw)
 
-        if (err.isNotNull || raw.some(b => b.isZero || forbidden.includes(b))) {
+        if (err.is_not_null || raw.some(b => b.is_zero || forbidden.includes(b))) {
             throw error.InvalidHost
         }
 
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 
         const [err, input] = try encoding.decodeUtf8(cleaned)
 
-        if (err.isNotNull) {
+        if (err.is_not_null) {
             throw error.InvalidDomain
         }
 
@@ -62,14 +62,14 @@ export default function (in: Input): Output {
         return parse(in)
     }
 
-    if (raw.isEmpty || raw.some(b => b < 32 || b == 127 || forbidden.includes(b))) {
+    if (raw.is_empty || raw.some(b => b < 32 || b == 127 || forbidden.includes(b))) {
         throw error.InvalidHost
     }
 
     if (endsInNumber(in.input)) {
         const [failure, _] = try parseV4(in.input)
 
-        if (failure.isNotNull) {
+        if (failure.is_not_null) {
             throw error.InvalidIpv4
         }
     }

@@ -57,14 +57,14 @@ export default function (in: Input): Output {
         steps: 0,
         effects: empty_effects
     }, {
-        while: st => st.stack.isNotEmpty && st.steps < 8192,
+        while: st => st.stack.is_not_empty && st.steps < 8192,
         next: st => {
             const popped = st.stack.pop()
             st.stack = popped[0]
             st.steps += 1
             const item = popped[1]
 
-            if (item.isNotNull) {
+            if (item.is_not_null) {
                 const idx: u64 = item
 
                 if (idx < total) {

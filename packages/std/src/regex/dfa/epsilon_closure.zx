@@ -25,7 +25,7 @@ export default function epsilonClosure(in: Input): Output {
         sp: in.sp,
         is_accept: false
     }, {
-        while: s => s.sp.isNotZero,
+        while: s => s.sp.is_not_zero,
         next: s => {
             s.sp -= 1
 
@@ -40,7 +40,7 @@ export default function epsilonClosure(in: Input): Output {
                     const wa = a >> 6
                     const ma = one << (a & 63)
 
-                    if ((s.bits[wa] & ma).isZero) {
+                    if ((s.bits[wa] & ma).is_zero) {
                         s.bits[wa] = s.bits[wa] | ma
                         s.stack[s.sp] = a
                         s.sp += 1
@@ -51,7 +51,7 @@ export default function epsilonClosure(in: Input): Output {
                     const wb = b >> 6
                     const mb = one << (b & 63)
 
-                    if ((s.bits[wb] & mb).isZero) {
+                    if ((s.bits[wb] & mb).is_zero) {
                         s.bits[wb] = s.bits[wb] | mb
                         s.stack[s.sp] = b
                         s.sp += 1

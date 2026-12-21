@@ -29,7 +29,7 @@ export default function allEqual(in: Input): Output {
             const d2 = simd.loadVec16(source, s.pos + 32).ne(target)
             const d3 = simd.loadVec16(source, s.pos + 48).ne(target)
 
-            if ((d0 | d1 | d2 | d3).reduceOr) {
+            if ((d0 | d1 | d2 | d3).reduce_or) {
                 s.same = false
             }
 
@@ -40,7 +40,7 @@ export default function allEqual(in: Input): Output {
     const tail = loop(blocks, {
         while: s => end - s.pos >= 16 && s.same,
         next: s => {
-            if (simd.loadVec16(source, s.pos).ne(target).reduceOr) {
+            if (simd.loadVec16(source, s.pos).ne(target).reduce_or) {
                 s.same = false
             }
 

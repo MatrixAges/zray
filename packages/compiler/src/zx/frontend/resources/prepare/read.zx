@@ -9,13 +9,13 @@ export default function (in: Input): Output {
     return {
         ...input.pick("roots", "root", "windows"),
         references: input.references,
-        path: memory.readTextColumn(sources.paths, index, false).orEmpty,
+        path: memory.readTextColumn(sources.paths, index, false).or_empty,
         source:
             memory.readTextColumn(
                 sources.contents,
                 index,
                 false
-            ).orEmpty.bytes,
+            ).or_empty.bytes,
         templates: {
             ...templates,
             source: index

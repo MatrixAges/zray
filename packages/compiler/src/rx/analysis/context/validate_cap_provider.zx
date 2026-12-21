@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         ext_exports: in.ext_exports
     })
 
-    if (matched.isEmpty) {
+    if (matched.is_empty) {
         const extra = in.extra_known_capabilities
 
         const known_base = isKnownCapability(
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             norm_cap
         )
 
-        const known_extra = extra.isNotNull && isKnownCapability(
+        const known_extra = extra.is_not_null && isKnownCapability(
             extra,
             in.decl.capability,
             norm_cap
@@ -111,7 +111,7 @@ function findMember(
         pos: 0,
         found: none_mem
     }, {
-        while: c => c.pos < members.length && c.found.isNull,
+        while: c => c.pos < members.length && c.found.is_null,
         next: c => {
             if (members[c.pos].name == method) {
                 c.found = members[c.pos]
@@ -144,7 +144,7 @@ function buildPairs(
             const member = findMember(decl.members, spec.method)
 
             const fail_pair: { code: string, msg: string }? = match {
-                member.isNull || member.fn_id.isNull => match {
+                member.is_null || member.fn_id.is_null => match {
                     req.fn_callee_ids.includes(spec.fn_id) ||
                         req.call_fn_ids.includes(spec.fn_id) =>
                         {
@@ -169,11 +169,11 @@ function buildPairs(
                 _ => null
             }
 
-            if (fail_pair.isNotNull) {
+            if (fail_pair.is_not_null) {
                 c.ok = false
                 c.error_code = fail_pair.code
                 c.error_message = fail_pair.msg
-            } else if (member.isNotNull && member.fn_id.isNotNull) {
+            } else if (member.is_not_null && member.fn_id.is_not_null) {
                 c.pairs = c.pairs.push({
                     old_fn_id: spec.fn_id,
                     new_fn_id: member.fn_id

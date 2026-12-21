@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const base_indent = in.indent ?? lineIndent(source, outer.start)
     const column = lineColumn(source, outer.start)
 
-    if (inner.isNull) {
+    if (inner.is_null) {
         const text = sliceText(source, outer.start, outer.end)
         const prefix = in.first_prefix ?? column
 
@@ -105,7 +105,7 @@ function singleLine(source: u8[], start: u64, end: u64): bool {
 
 function lineStart(source: u8[], offset: u64): u64 {
     return loop(offset, {
-        while: pos => pos.isNotZero && source[pos - 1] != ascii_line_feed,
+        while: pos => pos.is_not_zero && source[pos - 1] != ascii_line_feed,
         next: pos => {
             pos -= 1
         },
@@ -142,5 +142,5 @@ function sliceText(source: u8[], start: u64, end: u64): string {
 
     const [failure, text] = try decodeUtf8(borrowU8Range(source, start, end - start))
 
-    return failure.isNotNull ? "" : text
+    return failure.is_not_null ? "" : text
 }

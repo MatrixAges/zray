@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     ]
 
     const ctx: Node = match {
-        in.source.context_name.isNotNull => field({
+        in.source.context_name.is_not_null => field({
             state: input_arg.state,
             target: self_id,
             name: context_name.bytes
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
     }
 
     const after_ctx_args = match {
-        in.source.context_name.isNotNull => base_args.push(ctx.id).value,
+        in.source.context_name.is_not_null => base_args.push(ctx.id).value,
         _ => base_args
     }
 

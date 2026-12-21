@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }
 
     const is_internal_gen =
-        frame.gen_symbol.isNotNull && frame.gen_symbol == frame.state_symbol
+        frame.gen_symbol.is_not_null && frame.gen_symbol == frame.state_symbol
 
     const result = match {
         is_internal_gen =>
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (result.diagnostic.message.isNotEmpty) {
+    if (result.diagnostic.message.is_not_empty) {
         return {
             scopes: result.scopes,
             local: result.local,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     }
 
     const next_gen: u32? = match {
-        frame.gen_symbol.isNotNull && frame.gen_symbol == frame.state_symbol =>
+        frame.gen_symbol.is_not_null && frame.gen_symbol == frame.state_symbol =>
             result.symbol,
         _ => frame.gen_symbol
     }

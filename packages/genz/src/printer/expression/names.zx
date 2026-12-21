@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         number: 0
     }
 
-    if (kind == ExpressionsKind.ErrorUnion && tree.error_union_errors[row].isNull) {
+    if (kind == ExpressionsKind.ErrorUnion && tree.error_union_errors[row].is_null) {
         const prefix: Frame[] = match {
             tree.error_union_inferred[row] => [],
             _ => [{
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     const names = match kind {
         ExpressionsKind.EnumType => tree.enum_type_members[row],
         ExpressionsKind.ErrorSet => tree.error_set[row],
-        _ => tree.error_union_errors[row].orEmpty,
+        _ => tree.error_union_errors[row].or_empty,
     }
 
     const bytes =
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     }
 
     const opening: Frame[] = match {
-        base.isNotNull => [
+        base.is_not_null => [
             {
                 ...frame,
                 token: Token.EnumBaseOpen

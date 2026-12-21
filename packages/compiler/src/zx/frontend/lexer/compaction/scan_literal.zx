@@ -117,7 +117,7 @@ function scanNumber(source: u8[], start: u64): Output {
         return: s => numberResult(s.num)
     })
 
-    if (res.diagnostic.isEmpty) {
+    if (res.diagnostic.is_empty) {
         return okResult(start + res.end, false)
     }
 
@@ -168,10 +168,10 @@ function scanChar(source: u8[], start: u64): Output {
                     const bad = b1 ? ep + 1 : b2_at
                     const ok_end = h2 >= len ? len : h2 + 1
 
-                    s.non_ascii = s.non_ascii || (bad.isPositive && source[bad] >= 128)
-                    s.done = bad.isPositive || h2 >= len
-                    s.pos = bad.isPositive ? bad : ok_end
-                    s.diag_message = bad.isPositive ? unsupported_string_escape : ""
+                    s.non_ascii = s.non_ascii || (bad.is_positive && source[bad] >= 128)
+                    s.done = bad.is_positive || h2 >= len
+                    s.pos = bad.is_positive ? bad : ok_end
+                    s.diag_message = bad.is_positive ? unsupported_string_escape : ""
                 } else if (isCharEscape(esc)) {
                     s.pos = ep + 1
                 } else {
@@ -189,7 +189,7 @@ function scanChar(source: u8[], start: u64): Output {
         return okResult(st.pos, st.non_ascii)
     }
 
-    if (st.diag_message.isEmpty) {
+    if (st.diag_message.is_empty) {
         return fail(start, len, { m: unterminated_char, na: st.non_ascii })
     }
 

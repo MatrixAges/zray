@@ -4,7 +4,7 @@
     <Args in={Check.Exchange} out={Check.Step} />
 
     <If on={$in.phase == Check.Phase.FunctionSources}>
-        <If on={$in.function_error.isNotNull && $in.path.isNotNull}>
+        <If on={$in.function_error.is_not_null && $in.path.is_not_null}>
             <Return
                 value={{
                     phase: Check.Phase.Done,
@@ -17,7 +17,7 @@
             />
         </If>
 
-        <If on={$in.has_rx.isNull}>
+        <If on={$in.has_rx.is_null}>
             <Return
                 value={{
                     phase: Check.Phase.Done,
@@ -28,7 +28,7 @@
             />
         </If>
 
-        <If on={$in.buckets[$in.index].calls.isEmpty || $in.has_rx == true}>
+        <If on={$in.buckets[$in.index].calls.is_empty || $in.has_rx == true}>
             <Return
                 value={{
                     phase: Check.Phase.FunctionSignatures
@@ -43,8 +43,8 @@
         />
     </If>
 
-    <If on={$in.signatures.isNotNull}>
-        <If on={$in.signatures.rejected.isNotNull}>
+    <If on={$in.signatures.is_not_null}>
+        <If on={$in.signatures.rejected.is_not_null}>
             <Call
                 fn="rejected_member"
                 in={$in.buckets[$in.index].calls[$in.signatures.rejected]}
@@ -73,8 +73,10 @@
             <Return value={$ctx.check_types} />
         </If>
 
-        <If on={$in.signatures.delegate.isNotNull}>
-            <If on={$in.root.isNotNull && $in.path.isNotNull && $in.check.isNotNull}>
+        <If on={$in.signatures.delegate.is_not_null}>
+            <If
+                on={$in.root.is_not_null && $in.path.is_not_null && $in.check.is_not_null}
+            >
                 <Call
                     fn="has_delegate"
                     in={{

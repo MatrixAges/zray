@@ -35,13 +35,13 @@ export default function (in: Input): Output {
         contexts: empty_contexts
     }, {
         while: cur =>
-            cur.pos < parsed.contexts.length && cur.state.diagnostic.message.isEmpty,
+            cur.pos < parsed.contexts.length && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const c = parsed.contexts[cur.pos]
             const no_name: string? = null
 
             const export_name: string? = match {
-                c.export_name.isNull => no_name,
+                c.export_name.is_null => no_name,
                 _ => text({
                     source,
                     span: c.export_name
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
                 cur.state = resolved
 
-                if (resolved.diagnostic.message.isEmpty) {
+                if (resolved.diagnostic.message.is_empty) {
                     if (containsCapability({
                         tables: {
                             base: resolved.context.base,
@@ -147,7 +147,7 @@ function hasCollision(req: {
         return true
     }
 
-    if (slices.some(sl => sl.name == name || sl.export_name.orEmpty == name)) {
+    if (slices.some(sl => sl.name == name || sl.export_name.or_empty == name)) {
         return true
     }
 

@@ -3,7 +3,7 @@
 
     <Args in={Delivery.Continuation} out={u32} />
 
-    <If on={$in.expression.element.isNotNull}>
+    <If on={$in.expression.element.is_not_null}>
         <Call
             fn="project"
             in={[
@@ -52,7 +52,7 @@
         <Return value={$ctx.result} />
     </If>
 
-    <If on={$in.expression.renewal.isNotNull}>
+    <If on={$in.expression.renewal.is_not_null}>
         <Call fn="reference" in={$in.writer} />
 
         <Call

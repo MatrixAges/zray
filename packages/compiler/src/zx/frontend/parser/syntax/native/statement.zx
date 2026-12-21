@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     const empty_cases: CaseRow[] = []
 
     const annotation: u64? =
-        node.annotation.isZero ? null : node.annotation - 1
+        node.annotation.is_zero ? null : node.annotation - 1
 
     const value: Value = match node.kind {
         StatementKind.Constant => {
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
                         const entry = blocks.names[name_id]
 
                         const hole_span: Span? = match {
-                            second.isZero => null,
+                            second.is_zero => null,
                             _ => blocks.names[second - 1].span
                         }
 
@@ -140,13 +140,13 @@ export default function (in: Input): Output {
                     },
                     return: state => state.rows
                 }),
-                pattern: second.isZero ? null : second - 1,
+                pattern: second.is_zero ? null : second - 1,
                 value: first
             }
         },
         StatementKind.Result => {
             kind: Kind.result,
-            result: first.isZero ? null : first - 1
+            result: first.is_zero ? null : first - 1
         },
         StatementKind.Throw => {
             kind: Kind.throw_value,
@@ -165,7 +165,7 @@ export default function (in: Input): Output {
             branch: {
                 condition: first,
                 yes: second,
-                no: third.isZero ? null : third - 1
+                no: third.is_zero ? null : third - 1
             }
         },
         StatementKind.Switch => {
@@ -183,7 +183,7 @@ export default function (in: Input): Output {
                         const edge = blocks.cases[case_id]
 
                         const case_val: u64? =
-                            edge.value.isZero ? null : edge.value - 1
+                            edge.value.is_zero ? null : edge.value - 1
 
                         state.rows = state.rows.push({
                             value: case_val,

@@ -31,7 +31,7 @@ export default function evalAnchor(in: Input): Output {
             return true
         }
 
-        return in.prev_b.isNotNull && in.prev_b == '\n'
+        return in.prev_b.is_not_null && in.prev_b == '\n'
     }
 
     if (in.kind == anchor_end_line) {
@@ -39,11 +39,11 @@ export default function evalAnchor(in: Input): Output {
             return true
         }
 
-        return in.next_b.isNotNull && in.next_b == '\n'
+        return in.next_b.is_not_null && in.next_b == '\n'
     }
 
-    const prev_w = in.prev_b.isNotNull && isWordByte(in.prev_b)
-    const next_w = in.next_b.isNotNull && isWordByte(in.next_b)
+    const prev_w = in.prev_b.is_not_null && isWordByte(in.prev_b)
+    const next_w = in.next_b.is_not_null && isWordByte(in.next_b)
 
     if (in.kind == anchor_word_boundary) {
         return prev_w != next_w

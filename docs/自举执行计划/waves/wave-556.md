@@ -1,0 +1,9 @@
+# Wave 556: `BP-2`–`BP-5` 全仓 67 项内建/扩展属性 `snake_case` 迁移、撤旧锁死与终局 `stage0` 晋升
+
+**结论**：完成全仓 5,480+ 源码/测试/文档/基准文件的 67 项内建/扩展属性 `snake_case` 迁移（非归档旧驼峰残留 `== 0`），彻底物理删除 `normalize_name.zx` 及全部 10 处旧驼峰兼容调用点并补齐 23 条旧驼峰必报错测试，完成终局三阶段自编译逐字节不动点（`w556-stage2 == w556-stage3`）并晋升终局 `stage0`，`BP-1..5` 全部清零。
+
+- **指标**：`stage0` 晋升 `w556-stage3`（SHA-256 `5e340799014fa72720e6d686a1b1a81ae55d35a497086642ae94cb56abf9a132`、`14,266,608 B` / `13.61 MB`、`+0 B`，`stage2 == stage3` 逐字节一致）；空闲隔离连续 3 次 `smoke_stage1.py` **`11.03s / 11.02s / 11.02s`**（均值 **`11.02s`**，峰值 RSS **`427–428 MB`**）；`AUDIT=PASS POW=PASS (diagnosis)`、`REPO_RULES=PASS`、`unref_repo=0f/0e`、`op_switch=+0`、`ptrCast=+0`、`entries=+0`。
+- **全仓源码迁移（`BP-2`）**：经 `packages/core`（78f）防误伤试点与 3 轨并发，迁移 `core/lint/pkgs/std`（753f）、`genz/cli`（2,070f / 4,798 处）与 `compiler`（2,572f / 7,405 处），同步将 `state_hooks/ast_lower/*.zx` 5 处合成节点切为 `"is_null"`/`"is_not_null"`，收口全部 90 列换行与 `zxc format --write` 幂等，保持全部方法调用与 `genz` Zig 原生标识符零误伤。
+- **Lint/测试/文档同步（`BP-3`）**：将 `lint/syntax/style/shortcut/{const,std_call}.zx` 与 `projections/builtin/const.zx` 诊断文案统一至 `snake_case`，迁移 `packages/test`（80f，含 `builtin_properties_test`/`shortcut_lint_test`）、`skills/simd-{json,toolchain}-benchmark`、`scripts/test_repo_rules.py`、活跃规范与 `packages/skills`（`doc_examples_drift_test` 28/28、`test_repo_rules.py` 33/33 全绿）；修复 `shortcut_lint_test.zig` 漏按所属文件过滤导入 `std:integer` 函数导致的字节偏移误报。
+- **撤旧锁死与回归（`BP-4`/`BP-5`）**：物理删除 `projections/builtin/normalize_name.zx` 及 ZX/RX 10 处调用点，补清最后 2 处测试/生成器残留（`lexical_test.zig`、`generate_keywords.py`），在 `builtin_properties_test.zig` 新增 9 大类 23 条旧驼峰必报错测试；16 组 `packages/test`（516/516）、`compiler` 单元测试、`pkgs` 构建、`cli` 单元测试、`store_paths_test`（16/16）、`watch_test`（1/1）与 `format.mjs --check` 全绿。
+- **Diff 摘要**：`PROD_ZIG +0/-0 (NET +0)`；生产 `.rx`/`.zx` 净改名 `-287` 行（删除 `normalize_name.zx` 1 文件），新增 `wave-556.md` 与 `plan-556.md` 全勾选，同步勾选 `todos_self_hosted.md` `BP-1..5` 与 `zx_builtin_properties_snake_case_plan.md` §7 `[x]`。

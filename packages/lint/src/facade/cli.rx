@@ -5,7 +5,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Op.LintSemanticShortcuts}>
-            <If on={$in.lint_semantic_shortcuts.isNotNull}>
+            <If on={$in.lint_semantic_shortcuts.is_not_null}>
                 <Call
                     fn="../semantic/shortcut/collect"
                     in={$in.lint_semantic_shortcuts}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Op.LintPipeline}>
-            <If on={$in.lint_pipeline.isNotNull}>
+            <If on={$in.lint_pipeline.is_not_null}>
                 <Call fn="../semantic/pipeline/collect" in={$in.lint_pipeline} />
 
                 <Return
@@ -36,7 +36,7 @@
         </Case>
 
         <Case value={Facade.Op.LintGenerators}>
-            <If on={$in.lint_generators.isNotNull}>
+            <If on={$in.lint_generators.is_not_null}>
                 <Call
                     fn="../semantic/generator/collect"
                     in={$in.lint_generators}
@@ -53,7 +53,7 @@
         </Case>
 
         <Case value={Facade.Op.LintGeneratorSource}>
-            <If on={$in.lint_generator_source.isNotNull}>
+            <If on={$in.lint_generator_source.is_not_null}>
                 <Call
                     module="../semantic/generator/source/entry"
                     in={$in.lint_generator_source}
@@ -70,7 +70,7 @@
         </Case>
 
         <Case value={Facade.Op.LintRedundantWiden}>
-            <If on={$in.lint_redundant_widen.isNotNull}>
+            <If on={$in.lint_redundant_widen.is_not_null}>
                 <Call
                     fn="../semantic/widen/collect"
                     in={$in.lint_redundant_widen}
@@ -87,7 +87,7 @@
         </Case>
 
         <Case value={Facade.Op.LintBarrel}>
-            <If on={$in.lint_barrel.isNotNull}>
+            <If on={$in.lint_barrel.is_not_null}>
                 <Call
                     module="../imports/barrel/entry"
                     in={$in.lint_barrel}
@@ -104,7 +104,7 @@
         </Case>
 
         <Case value={Facade.Op.LintPolicy}>
-            <If on={$in.lint_policy.isNotNull}>
+            <If on={$in.lint_policy.is_not_null}>
                 <Call module="../policy/entry" in={$in.lint_policy} />
 
                 <Return
@@ -116,7 +116,7 @@
         </Case>
 
         <Case value={Facade.Op.FormatConfigJson}>
-            <If on={$in.format_config_json.isNotNull}>
+            <If on={$in.format_config_json.is_not_null}>
                 <Call
                     module="../configuration/json/execute"
                     in={$in.format_config_json}

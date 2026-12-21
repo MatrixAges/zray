@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     }
 
     const context_type: Node = match {
-        in.store_count.isPositive => primitive({
+        in.store_count.is_positive => primitive({
             state: input.context,
             value: ExpressionsPrimitive.Anytype
         }),
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const context: State = match {
-        in.store_count.isPositive => ({
+        in.store_count.is_positive => ({
             context: context_type.state,
             fields: append({
                 table: input.fields,
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     }
 
     const with_scratch = match {
-        in.thread.orFalse => parameter({
+        in.thread.or_false => parameter({
             state: parameters,
             name: resultOwner(false).bytes,
             path: [

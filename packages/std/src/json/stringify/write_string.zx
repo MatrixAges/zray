@@ -25,12 +25,12 @@ export default function writeString(in: Input): Output {
         _ => nextEscape({ bytes, start: 0 })
     }
 
-    const need = bytes.length + (in.prefix.isZero ? 2 : 3) + in.closing
+    const need = bytes.length + (in.prefix.is_zero ? 2 : 3) + in.closing
     const reserve = need + (bytes.length - hit.end) * 5
     const room = growIfNeeded({ out: in.out, cap: in.cap, need: reserve })
 
     const start = match {
-        in.prefix.isZero => room.out,
+        in.prefix.is_zero => room.out,
         _ => room.out.appendAssumeCapacity(in.prefix)
     }
 
@@ -69,7 +69,7 @@ function isPlainString(bytes: u8[]): bool {
             const offset = s.pos + 16 <= bytes.length ? s.pos : bytes.length - 16
             const c = simd.loadVec16(bytes, offset)
 
-            s.plain = !(c.lt(space) | c.eq(quote) | c.eq(slash)).reduceOr
+            s.plain = !(c.lt(space) | c.eq(quote) | c.eq(slash)).reduce_or
             s.pos += 16
         },
         return: s => s.plain
@@ -89,7 +89,7 @@ function writeEscapedString(opened: u8[], bytes: u8[], hit: Escape): u8[] {
             w.buf = w.buf.appendSliceAssumeCapacity(span)
             w.buf = w.buf.appendAssumeCapacity(92)
 
-            if (w.escape.code.isZero) {
+            if (w.escape.code.is_zero) {
                 w.buf = w.buf.appendSliceAssumeCapacity("u00")
                 w.buf = w.buf.appendAssumeCapacity(hex[byte / 16])
                 w.buf = w.buf.appendAssumeCapacity(hex[byte % 16])

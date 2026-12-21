@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     )
 
     const guard = match {
-        alloc_len.isNotZero => branch({
+        alloc_len.is_not_zero => branch({
             table: in.main,
             base: integers.narrow(prefix),
             condition: in.values.alloc_cond,
@@ -43,16 +43,16 @@ export default function (in: Input): Output {
         }
     }
 
-    const allocates = !(in.source.in_place.orFalse) ||
-        (in.source.selected_in_place.orFalse)
+    const allocates = !(in.source.in_place.or_false) ||
+        (in.source.selected_in_place.or_false)
 
-    const uses_allocator = in.source.reduce.isNull &&
+    const uses_allocator = in.source.reduce.is_null &&
         allocates &&
-        in.source.scratch.isNull
+        in.source.scratch.is_null
 
     const total = guard.table.tags.length
 
-    if (alloc_len.isNotZero && in.alloc_pos + 1 < total) {
+    if (alloc_len.is_not_zero && in.alloc_pos + 1 < total) {
         const empty_tags: StatementsKind[] = []
         const empty_offsets: u32[] = []
 
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
             root: result.id,
             serial: result.serial,
             uses_allocator,
-            variables: in.variables.variable_name.isNotEmpty ? in.variables : null
+            variables: in.variables.variable_name.is_not_empty ? in.variables : null
         }
     }
 
@@ -139,6 +139,6 @@ export default function (in: Input): Output {
         root: result.id,
         serial: result.serial,
         uses_allocator,
-        variables: in.variables.variable_name.isNotEmpty ? in.variables : null
+        variables: in.variables.variable_name.is_not_empty ? in.variables : null
     }
 }

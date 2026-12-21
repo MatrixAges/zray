@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
     const scalar = in.result >= scalar_bool && in.result <= scalar_f64
 
-    if (head.vector_lanes.isNotZero && !scalar) {
+    if (head.vector_lanes.is_not_zero && !scalar) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (head.aligned_slice_align.isNotZero && in.result == scalar_void) {
+    if (head.aligned_slice_align.is_not_zero && in.result == scalar_void) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (head.fixed_array_len.isNotZero) {
+    if (head.fixed_array_len.is_not_zero) {
         if (in.result == scalar_void) {
             return fail({
                 state: in,
@@ -97,19 +97,19 @@ export default function (in: Input): Output {
     }
 
     const wrapped_kind = match {
-        head.vector_lanes.isNotZero => Kind.Vector,
+        head.vector_lanes.is_not_zero => Kind.Vector,
         head.atomic => Kind.Atomic,
-        head.aligned_slice_align.isNotZero => Kind.AlignedSlice,
-        head.fixed_array_len.isNotZero => Kind.FixedArray,
+        head.aligned_slice_align.is_not_zero => Kind.AlignedSlice,
+        head.fixed_array_len.is_not_zero => Kind.FixedArray,
         head.set => Kind.Set,
         head.list => Kind.List,
         _ => Kind.Optional
     }
 
     const wrapped_second = match {
-        head.vector_lanes.isNotZero => head.vector_lanes,
-        head.aligned_slice_align.isNotZero => head.aligned_slice_align,
-        head.fixed_array_len.isNotZero => head.fixed_array_len,
+        head.vector_lanes.is_not_zero => head.vector_lanes,
+        head.aligned_slice_align.is_not_zero => head.aligned_slice_align,
+        head.fixed_array_len.is_not_zero => head.fixed_array_len,
         _ => 0
     }
 

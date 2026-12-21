@@ -14,7 +14,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, span, fallback } = in
 
-    if (span.isNull) {
+    if (span.is_null) {
         return {
             ok: true,
             value: fallback
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
     const digits = source.slice(span.start, span.end)
 
-    if (digits.isEmpty) {
+    if (digits.is_empty) {
         return {
             ok: false,
             value: fallback

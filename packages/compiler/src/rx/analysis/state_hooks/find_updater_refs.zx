@@ -24,12 +24,12 @@ export default function (in: Input): Output {
     const hook = analyzed.hooks[write_call.hook_idx]
 
     const skip_reducer =
-        hook.local_state_idx.isNotNull &&
+        hook.local_state_idx.is_not_null &&
         analyzed.local_state_hooks[hook.local_state_idx].is_reducer
 
     const skip_call = write_call.is_dispatch || has_prior_write || skip_reducer
 
-    if (skip_call || write_call.arg_node.isNull) {
+    if (skip_call || write_call.arg_node.is_null) {
         return null
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     const arg_node = expressions.nodes[arg_idx]
     const target_name = hook.value_name
 
-    if (arg_node.kind == ExprKind.Lambda || target_name.isNull) {
+    if (arg_node.kind == ExprKind.Lambda || target_name.is_null) {
         return null
     }
 
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         iter: 0,
         st: init_scan
     }, {
-        while: c => !c.st.aborted && c.st.work.isNotEmpty,
+        while: c => !c.st.aborted && c.st.work.is_not_empty,
         next: c => {
             c.st = stepUpdaterWork(c.st, {
                 source,
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
         return: c => c.st
     })
 
-    if (scan.aborted || scan.refs.isEmpty) {
+    if (scan.aborted || scan.refs.is_empty) {
         return null
     }
 
@@ -110,7 +110,7 @@ function stepUpdaterWork(
 } {
     const [rest, item] = copy(st_in.work).pop()
 
-    if (item.isNull) {
+    if (item.is_null) {
         return {
             ...st_in,
             work: rest
@@ -200,7 +200,7 @@ function collectForbidden(analyzed: Analyzed, active_hook: u64): string[] {
             const h = analyzed.hooks[c.pos]
 
             const next_out = match {
-                c.pos != active_hook && h.value_name.isNotNull =>
+                c.pos != active_hook && h.value_name.is_not_null =>
                     c.out.push(h.value_name).value,
                 _ => c.out
             }

@@ -202,8 +202,8 @@ ZX 共提供 11 个基础标量类型：
 `string` 保持 UTF-8 不可变字节序列，`void` 表示无业务输出。`Array<T>` 等价于 `T[]`，对象与元组保持静态布局。除 11 个标量外，语言已内置以下容器、SIMD 与系统原语类型：
 
 - **键值集合**：`Map<K, V>`（字面量 `#{ k: v }`）与 `Set<T>`；
-- **SIMD 向量**：`Vec<T, N>`（如 `const v: Vec<u8, 16> = Vec.splat(0)`，调用省略 `<T, N>` 由目标类型推导；不提供 `Vec.from`；支持 `cond.select(a, b)` 及零参数规约属性 `.reduceOr` / `.reduceMax` / `.reduceMin` / `.reduceAdd` / `.reduceAnd`）；
-- **系统与 C-ABI 原语**：`u32.toF32Bits` / `u64.toF64Bits`、`.sameStorage`、`std/src/` 限定的 `.unsafeUtf8String`、`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, Align>`、`PageRegion`、`spinLoopHint` 以及 `export extern "c"`。
+- **SIMD 向量**：`Vec<T, N>`（如 `const v: Vec<u8, 16> = Vec.splat(0)`，调用省略 `<T, N>` 由目标类型推导；不提供 `Vec.from`；支持 `cond.select(a, b)` 及零参数规约属性 `.reduce_or` / `.reduce_max` / `.reduce_min` / `.reduce_add` / `.reduce_and`）；
+- **系统与 C-ABI 原语**：`u32.to_f32_bits` / `u64.to_f64_bits`、`.sameStorage`、`std/src/` 限定的 `.unsafe_utf8_string`、`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, Align>`、`PageRegion`、`spinLoopHint` 以及 `export extern "c"`。
 
 不提供 `bigint`、`symbol`、`any`、`unknown`、动态 `object`、独立 `undefined` / `null` 类型或 `never`。`null` 继续作为 `T?` 的空值；不能将任意精度 `bigint` 偷换为定宽 `i64`。
 

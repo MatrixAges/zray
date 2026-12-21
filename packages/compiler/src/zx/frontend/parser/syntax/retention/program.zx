@@ -21,7 +21,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { syntax, layout, keep_lexical } = in
 
-    if (layout.isNotNull) {
+    if (layout.is_not_null) {
         const columns = layout.tables
 
         const base = tableSize({
@@ -110,12 +110,12 @@ export default function (in: Input): Output {
     const local = syntax.local_span
 
     const function_name: Span? = match {
-        name.isNotNull => copySpan(name),
+        name.is_not_null => copySpan(name),
         _ => null
     }
 
     const local_span: Span? = match {
-        local.isNotNull => copySpan(local),
+        local.is_not_null => copySpan(local),
         _ => null
     }
 

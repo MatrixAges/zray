@@ -21,13 +21,13 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < constants.count,
         next: state => {
             const { row } = state
-            const name = (memory.readTextColumn(constants.names, row, false).orEmpty)
+            const name = (memory.readTextColumn(constants.names, row, false).or_empty)
             const type_id = readU32({
                 ...constants.types,
                 row
             })
 
-            if (name.isEmpty || type_id >= count) {
+            if (name.is_empty || type_id >= count) {
                 state.valid = false
             } else {
                 const unique = loop({
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                                 constants.names,
                                 previous.row,
                                 false
-                            ).orEmpty
+                            ).or_empty
                         ) != name
                         previous.row += 1
                     },

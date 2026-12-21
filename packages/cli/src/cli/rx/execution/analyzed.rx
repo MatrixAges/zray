@@ -4,7 +4,7 @@
 
     <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <If on={$in.stores.isNull}>
+    <If on={$in.stores.is_null}>
         <Return
             value={{
                 phase: Execution.Phase.Done,
@@ -31,7 +31,7 @@
         />
     </If>
 
-    <If on={$in.settings.native && $in.loaded.isNotNull}>
+    <If on={$in.settings.native && $in.loaded.is_not_null}>
         <Call
             fn="../../compilation/cache/generation_path"
             in={{

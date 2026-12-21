@@ -59,19 +59,19 @@ export default function (in: Input): Output {
     const costs: u64[] = []
     const root = bodyRoot(address)
 
-    const root_id: u64 = root.isNull ? 0 : root
+    const root_id: u64 = root.is_null ? 0 : root
 
     const tail = frame({
         op: InlineOp.BlockStart,
         mapping: 0,
-        id: root.isNull ? 0 : root_id + 1
+        id: root.is_null ? 0 : root_id + 1
     })
 
     const scheduled = loop({
         frames: frames.push(tail).value,
         remaining: expressions.kinds.length
     }, {
-        while: current => current.remaining.isNotZero,
+        while: current => current.remaining.is_not_zero,
         next: current => {
             current.remaining -= 1
             current.frames = current.frames

@@ -26,11 +26,11 @@ export default function (in: Input): Output {
             const row = state.row
             const id = in.types[row]
             const base = match {
-                row.isZero && mode != Mode.Leaves => in.root,
+                row.is_zero && mode != Mode.Leaves => in.root,
                 mode == Mode.Input => iterationType([
                     frame,
                     id,
-                    active_children.isNotNull
+                    active_children.is_not_null
                 ]),
                 mode == Mode.Leaves => lowerType([
                     frame,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                 const value = match mode {
                     Mode.Input => match in.operations[row] {
                         Operation.Buffer => match {
-                            active_children.isNotNull => host.materializeType(
+                            active_children.is_not_null => host.materializeType(
                                 frame,
                                 active_children[id],
                                 StoredType.ActiveIterationType

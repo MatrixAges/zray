@@ -44,7 +44,8 @@ export default function (in: Input): Output {
         scalar_only: expressions.kinds.map(kind => false).value,
         diagnostic: empty
     }, {
-        while: current => current.index.isNotZero && current.diagnostic.message.isEmpty,
+        while: current =>
+            current.index.is_not_zero && current.diagnostic.message.is_empty,
         next: current => {
             current.index -= 1
             const index = current.index
@@ -153,7 +154,7 @@ export default function (in: Input): Output {
                         )
                     const scalar = current.scalar_only[index]
 
-                    if (subject.isNotNull) {
+                    if (subject.is_not_null) {
                         current.required[subject] = true
                         current.scalar_only[subject] = true
                     }

@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const pairs = node.pairs
 
-    if (pairs.isNull) {
+    if (pairs.is_null) {
         return {
             pairs: [],
             problem: issue([
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (pairs.isEmpty) {
+    if (pairs.is_empty) {
         return {
             pairs
         }
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         problem: no_issue,
         slots
     }, {
-        while: state => state.problem.isNull && state.index < pairs.length,
+        while: state => state.problem.is_null && state.index < pairs.length,
         next: state => {
             const key = nodeAt({
                 document,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                 node: key
             })
 
-            if (problem.isNotNull) {
+            if (problem.is_not_null) {
                 state.problem = problem
             } else {
                 const slot = locate({
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                     key: value
                 })
 
-                if (state.slots[slot].isZero) {
+                if (state.slots[slot].is_zero) {
                     state.slots[slot] = state.index + 1
                 } else {
                     state.problem = issue([

@@ -52,13 +52,13 @@ export default function (in: Input): Output {
         message: ""
     }
 
-    const lexical_failed = lexical.message.isNotEmpty
-    const imports_failed = imports.message.isNotEmpty
-    const declarations_failed = declarations.message.isNotEmpty
+    const lexical_failed = lexical.message.is_not_empty
+    const imports_failed = imports.message.is_not_empty
+    const declarations_failed = declarations.message.is_not_empty
 
     const prior_failed = lexical_failed || imports_failed || declarations_failed
 
-    if (prior_failed || in.privates.diagnostic.message.isNotEmpty) {
+    if (prior_failed || in.privates.diagnostic.message.is_not_empty) {
         return {
             index,
             start: token.span.start,
@@ -71,11 +71,11 @@ export default function (in: Input): Output {
 
     if (token.kind == Kind.Eof) {
         const has_c_extern = in.privates.private_functions.some(item => item.c_extern)
-        const has_privates = in.privates.private_functions.isNotEmpty && !has_c_extern
+        const has_privates = in.privates.private_functions.is_not_empty && !has_c_extern
 
         const no_type_exports =
-            declarations_stage.declarations.declarations.isEmpty &&
-            declarations_stage.constants.isEmpty &&
+            declarations_stage.declarations.declarations.is_empty &&
+            declarations_stage.constants.is_empty &&
             !declarations_stage.prefix.imports.imports.some(item => item.exported)
 
         const empty_types = !has_c_extern && no_type_exports

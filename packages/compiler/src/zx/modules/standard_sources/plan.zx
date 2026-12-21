@@ -28,7 +28,8 @@ export default function (in: Input): Output {
         while: state => state.row < all_std_indices.length,
         next: state => {
             const cat_idx = all_std_indices[state.row]
-            const spec = memory.readTextColumn(catalog.specifiers, cat_idx, false).orEmpty
+            const spec =
+                memory.readTextColumn(catalog.specifiers, cat_idx, false).or_empty
 
             if (!hasText({
                 column: packages.specifiers,
@@ -44,7 +45,7 @@ export default function (in: Input): Output {
     })
 
     const scope_plan = match {
-        scopes.count.isZero => {
+        scopes.count.is_zero => {
             counts: empty_u64,
             indices: empty_u64,
             roots: empty_str
@@ -102,7 +103,7 @@ function planScopes(req: {
                         catalog.specifiers,
                         cat_idx,
                         false
-                    ).orEmpty
+                    ).or_empty
 
                     if (!hasScopePackage({
                         scopes,

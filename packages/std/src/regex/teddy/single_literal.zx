@@ -22,7 +22,7 @@ export default function singleLiteral(in: Input): Output {
         return null
     }
 
-    if (needle.length.isZero) {
+    if (needle.length.is_zero) {
         return start
     }
 
@@ -31,14 +31,14 @@ export default function singleLiteral(in: Input): Output {
     }
 
     if (!in.piece.case_insensitive) {
-        if (needle.isSingle) {
+        if (needle.is_single) {
             return indexOfScalar({ haystack, start, needle: needle[0] })
         }
 
         return indexOf({ haystack, start, needle })
     }
 
-    if (needle.isSingle) {
+    if (needle.is_single) {
         return findScalarIgnoreCase(haystack, start, needle[0])
     }
 
@@ -60,14 +60,14 @@ function findScalarIgnoreCase(haystack: u8[], start: u64, b0: u8): u64? {
     const found: u64? = null
 
     const blocks = loop({ pos: start, found }, {
-        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 64 && s.found.is_null,
         next: s => {
             const m0 = (simd.loadVec16(haystack, s.pos) | bit5).eq(targ)
             const m1 = (simd.loadVec16(haystack, s.pos + 16) | bit5).eq(targ)
             const m2 = (simd.loadVec16(haystack, s.pos + 32) | bit5).eq(targ)
             const m3 = (simd.loadVec16(haystack, s.pos + 48) | bit5).eq(targ)
 
-            if (((m0 | m1) | (m2 | m3)).reduceOr) {
+            if (((m0 | m1) | (m2 | m3)).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     m0,
                     m1,
@@ -75,7 +75,7 @@ function findScalarIgnoreCase(haystack: u8[], start: u64, b0: u8): u64? {
                     m3
                 )
 
-                s.found = s.pos + bits.trailingZeros
+                s.found = s.pos + bits.trailing_zeros
             }
 
             s.pos += 64
@@ -83,12 +83,12 @@ function findScalarIgnoreCase(haystack: u8[], start: u64, b0: u8): u64? {
     })
 
     const tail = loop(blocks, {
-        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 16 && s.found.is_null,
         next: s => {
             const hits = (simd.loadVec16(haystack, s.pos) | bit5).eq(targ)
 
-            if (hits.reduceOr) {
-                s.found = s.pos + simd.boolMask16(hits).trailingZeros
+            if (hits.reduce_or) {
+                s.found = s.pos + simd.boolMask16(hits).trailing_zeros
             }
 
             s.pos += 16
@@ -96,7 +96,7 @@ function findScalarIgnoreCase(haystack: u8[], start: u64, b0: u8): u64? {
     })
 
     return loop(tail, {
-        while: s => s.pos < haystack.length && s.found.isNull,
+        while: s => s.pos < haystack.length && s.found.is_null,
         next: s => {
             if ((haystack[s.pos] | 32) == lc) {
                 s.found = s.pos
@@ -141,7 +141,7 @@ function findMultiIgnoreCase(haystack: u8[], start: u64, needle: u8[]): u64? {
                 (simd.loadVec16(haystack, s.pos + off1 + 48) | mask1).eq(n1)) &
                 (simd.loadVec16(haystack, s.pos + off2 + 48) | mask2).eq(n2)
 
-            if (((c0 | c1) | (c2 | c3)).reduceOr) {
+            if (((c0 | c1) | (c2 | c3)).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     c0,
                     c1,
@@ -173,7 +173,7 @@ function findMultiIgnoreCase(haystack: u8[], start: u64, needle: u8[]): u64? {
                 (simd.loadVec16(haystack, s.pos + off1) | mask1).eq(n1)) &
                 (simd.loadVec16(haystack, s.pos + off2) | mask2).eq(n2)
 
-            if (hits.reduceOr) {
+            if (hits.reduce_or) {
                 const bits: u64 = simd.boolMask16(hits)
 
                 s.found = verifyBits({
@@ -196,7 +196,7 @@ function findMultiIgnoreCase(haystack: u8[], start: u64, needle: u8[]): u64? {
     const found: u64? = null
 
     return loop({ pos: tail.pos, found }, {
-        while: s => s.pos < limit && s.found.isNull,
+        while: s => s.pos < limit && s.found.is_null,
         next: s => {
             if (eqlIgnoreAsciiCase({ haystack, start: s.pos, needle })) {
                 s.found = s.pos
@@ -224,9 +224,9 @@ function verifyBits(args: {
     limit: u64
 }): u64 {
     return loop({ b: args.bits, at: args.limit }, {
-        while: w => w.b.isNotZero && w.at == args.limit,
+        while: w => w.b.is_not_zero && w.at == args.limit,
         next: w => {
-            const cand = args.base + w.b.trailingZeros
+            const cand = args.base + w.b.trailing_zeros
 
             if (
                 eqlIgnoreAsciiCase(

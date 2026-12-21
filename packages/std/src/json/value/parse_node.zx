@@ -84,7 +84,7 @@ export default function parseNode(in: Input): Output {
         value: JsonValue.Null,
         state: State.Value
     }, {
-        while: s => s.state == State.Value || s.depth.isNotZero,
+        while: s => s.state == State.Value || s.depth.is_not_zero,
         next: s => {
             if (s.pos >= count) {
                 fail(Failure.UnexpectedEnd)
@@ -107,7 +107,7 @@ export default function parseNode(in: Input): Output {
                     if (closing) {
                         const prior = s.member_len - s.top_start
 
-                        if (prior.isZero) {
+                        if (prior.is_zero) {
                             s.value = JsonValue.Object([member])
                         } else {
                             const base: JsonMember[] = Array.withCapacity(prior + 1)
@@ -141,7 +141,7 @@ export default function parseNode(in: Input): Output {
                 } else if (closing) {
                     const prior = s.item_len - s.top_start
 
-                    if (prior.isZero) {
+                    if (prior.is_zero) {
                         s.value = JsonValue.Array([s.value])
                     } else if (prior == 1) {
                         s.value = JsonValue.Array([
@@ -180,7 +180,7 @@ export default function parseNode(in: Input): Output {
                 if (closing) {
                     s.depth -= 1
 
-                    if (s.depth.isNotZero) {
+                    if (s.depth.is_not_zero) {
                         const parent = s.frames[s.depth - 1]
 
                         s.top_object = parent.object
@@ -211,7 +211,7 @@ export default function parseNode(in: Input): Output {
                     s.pos = next + 1
                     s.state = State.Finish
                 } else {
-                    if (s.depth.isNotZero) {
+                    if (s.depth.is_not_zero) {
                         s.frames[s.depth - 1] = {
                             object: s.top_object,
                             key: s.top_key,

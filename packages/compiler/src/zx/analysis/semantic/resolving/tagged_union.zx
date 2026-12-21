@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const previous = current(in.frames)
 
     if (previous.waiting) {
-        if (in.result.isZero) {
+        if (in.result.is_zero) {
             return fail({
                 state: in,
                 code: "type_mismatch",
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
     const head = current(initial_state.frames)
 
-    if (head.count.isZero) {
+    if (head.count.is_zero) {
         return fail({
             state: initial_state,
             code: "type_mismatch",
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                     index: top.index
                 })
 
-                if (selected.isNull) {
+                if (selected.is_null) {
                     item.done = true
                 } else if (contains({
                     names: item.state.scratch.names,
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
                         name: selected.name
                     })
                     item.done = true
-                } else if (selected.value.isNull) {
+                } else if (selected.value.is_null) {
                     item.state = replace({
                         state: {
                             ...item.state,
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
         return: item => item
     })
 
-    if (stepped.state.diagnostic.message.isNotEmpty || stepped.pushed_child) {
+    if (stepped.state.diagnostic.message.is_not_empty || stepped.pushed_child) {
         return stepped.state
     }
 
@@ -185,7 +185,7 @@ export default function (in: Input): Output {
     }
 
     const constructed = match {
-        done_head.shell_id.isNotNull => shellCommit({
+        done_head.shell_id.is_not_null => shellCommit({
             state: resolved_state,
             shell_id: done_head.shell_id,
             candidate,

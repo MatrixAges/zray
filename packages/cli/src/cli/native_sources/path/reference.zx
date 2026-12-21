@@ -11,9 +11,9 @@ export type Output = bool
 export default function (in: Input): Output {
     const { path, absolute } = in
 
-    if (absolute || path.isEmpty) {
+    if (absolute || path.is_empty) {
         return false
     }
 
-    return bytes.indexOfScalar(path.bytes, 0, ascii_null).isNull
+    return bytes.indexOfScalar(path.bytes, 0, ascii_null).is_null
 }

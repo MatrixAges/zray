@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         initial_clipped
     } = in
 
-    const mask = origin.isNull
+    const mask = origin.is_null
     const node = origin ?? body
     const first: u64 = facts.types.first[type_id]
 
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
     })
 
     const reads = match {
-        mask && selected.fields.isEmpty => 0,
+        mask && selected.fields.is_empty => 0,
         _ => borrowed.length
     }
 

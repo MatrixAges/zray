@@ -19,13 +19,13 @@ export default function (in: Input): Output {
     const not_length = in.count != in.required.paths.length
 
     const allow_internal =
-        in.required.handles.isNotEmpty && (
+        in.required.handles.is_not_empty && (
             strings.startsWith(in.required.handles[0], "__zx_eff_defer") ||
                 strings.startsWith(in.required.handles[0], "__zx_listener_")
         )
 
     const valid_count =
-        in.count.isNotZero && !in.orchestration && !allow_internal
+        in.count.is_not_zero && !in.orchestration && !allow_internal
 
     const condition = match {
         !validate(in.available) => true,

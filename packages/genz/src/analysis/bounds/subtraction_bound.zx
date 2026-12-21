@@ -35,13 +35,13 @@ export default function (in: Input): Output {
 
     const first = subtractionStart(expressions, in.diff)
 
-    if (first.isNull) {
+    if (first.is_null) {
         return null
     }
 
     const constant = literal({ expressions, id: in.value })
 
-    if (constant.isNull) {
+    if (constant.is_null) {
         return null
     }
 
@@ -54,11 +54,11 @@ export default function (in: Input): Output {
     const add = offset({ expressions, subtract: false, id: subtrahend.value })
 
     const idx = match {
-        add.isNotNull => resolveKey({ expressions, aliases, id: add.base }),
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
         _ => subtrahend.key
     }
 
-    const extra: u64 = add.isNotNull ? add.amount : 0
+    const extra: u64 = add.is_not_null ? add.amount : 0
 
     if (!idx.valid || extra > max_u64 - gap) {
         return null
@@ -69,7 +69,9 @@ export default function (in: Input): Output {
     const base = subtractionStart(expressions, minuend.value)
 
     const limit = match {
-        base.isNotNull => source({ expressions, aliases, id: expressions.extra[base] }),
+        base.is_not_null => source(
+            { expressions, aliases, id: expressions.extra[base] }
+        ),
         _ => minuend
     }
 
@@ -82,14 +84,14 @@ export default function (in: Input): Output {
             return null
         }
 
-        if (base.isNotNull) {
+        if (base.is_not_null) {
             const margin = source(
                 { expressions, aliases, id: expressions.extra[base + 1] }
             )
 
             const amount = literal({ expressions, id: margin.value })
 
-            if (amount.isNull || amount.isZero) {
+            if (amount.is_null || amount.is_zero) {
                 return lengthBound(idx, arr, total_gap)
             }
 
@@ -112,18 +114,18 @@ export default function (in: Input): Output {
 
     const increase = offset({ expressions, subtract: false, id: minuend.value })
 
-    if (increase.isNotNull) {
+    if (increase.is_not_null) {
         const key = resolveKey({ expressions, aliases, id: increase.base })
 
         if (key.valid) {
             const local = findBoundedArray(in.local, key, increase.amount)
 
             const bound = match {
-                local.isNotNull => local,
+                local.is_not_null => local,
                 _ => findBoundedArray(in.outer, key, increase.amount)
             }
 
-            if (bound.isNotNull) {
+            if (bound.is_not_null) {
                 const slack: u64 = bound.len - increase.amount
 
                 const len: u64 = match {
@@ -170,7 +172,7 @@ function subtractionStart(expressions: Expressions, id: u32): u64? {
 
 function lengthBound(idx: PathKey, arr: PathKey, len: u64): Fact {
     return {
-        kind: len.isPositive ? FactKind.UpperBound : FactKind.LessEqLen,
+        kind: len.is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
         idx,
         arr,
         len
@@ -184,7 +186,7 @@ function findBoundedArray(facts: Fact[], key: PathKey, needed: u64): Fact? {
         pos: facts.length,
         found: empty
     }, {
-        while: s => s.found.isNull && s.pos.isPositive,
+        while: s => s.found.is_null && s.pos.is_positive,
         next: s => {
             s.pos -= 1
             const fact = facts[s.pos]

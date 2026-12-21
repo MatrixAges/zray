@@ -28,13 +28,13 @@ export default function (in: Input): Output {
     const tree = tables.expressions
 
     return loop(in.pick("work", "items"), {
-        while: state => state.work.isNotEmpty,
+        while: state => state.work.is_not_empty,
         next: state => {
             const [work, visit] = state.work.pop()
 
             state.work = work
 
-            if (visit.isNotNull) {
+            if (visit.is_not_null) {
                 if (visit.kind == Kind.Expression) {
                     const node = tree.nodes[visit.row]
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                             node
                         })
 
-                        if (issue.isNotNull) {
+                        if (issue.is_not_null) {
                             state.items = state.items.push(issue).value
                         }
                     }

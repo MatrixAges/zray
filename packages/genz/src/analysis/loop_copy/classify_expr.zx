@@ -70,24 +70,24 @@ export default function (in: Input): Output {
 
         const in_place = match op {
             CollectionKind.AssumeCapacitySlice =>
-                integers.andBits(in.raw_flags, in_place_flag).isNotZero,
+                integers.andBits(in.raw_flags, in_place_flag).is_not_zero,
             CollectionKind.AppendSliceAssumeCapacity =>
-                integers.andBits(in.raw_flags, frontier_flag).isNotZero,
+                integers.andBits(in.raw_flags, frontier_flag).is_not_zero,
             CollectionKind.AppendAssumeCapacity =>
-                integers.andBits(in.raw_flags, frontier_flag).isNotZero,
+                integers.andBits(in.raw_flags, frontier_flag).is_not_zero,
             CollectionKind.Push =>
-                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
+                integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
+                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
             CollectionKind.Append =>
-                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
+                integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
+                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
             CollectionKind.Concat =>
-                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
+                integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
+                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
             CollectionKind.Pop =>
-                integers.andBits(in.raw_flags, retract_flag).isNotZero ||
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
-            _ => integers.andBits(in.raw_flags, in_place_flag).isNotZero
+                integers.andBits(in.raw_flags, retract_flag).is_not_zero ||
+                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
+            _ => integers.andBits(in.raw_flags, in_place_flag).is_not_zero
         }
 
         const warn_kind = match op {
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        if (warn_kind.isNull) {
+        if (warn_kind.is_null) {
             return empty
         }
 
@@ -155,7 +155,7 @@ export default function (in: Input): Output {
             warn_kind,
             target: in.expressions.extra[first + 2],
             in_place:
-                integers.andBits(in.raw_flags, in_place_flag).isNotZero
+                integers.andBits(in.raw_flags, in_place_flag).is_not_zero
         }
     }
 
@@ -172,9 +172,9 @@ export default function (in: Input): Output {
         const is_aligned = target_kind == Kind.AlignedSlice
 
         const in_place =
-            integers.andBits(in.raw_flags, in_place_flag).isNotZero ||
+            integers.andBits(in.raw_flags, in_place_flag).is_not_zero ||
             (!is_aligned &&
-                integers.andBits(in.raw_flags, buffered_flag).isNotZero)
+                integers.andBits(in.raw_flags, buffered_flag).is_not_zero)
 
         return {
             ...empty,
@@ -203,7 +203,7 @@ export default function (in: Input): Output {
                 matched: true,
                 warn_kind: is_filter ? WarningKind.ListFilter : WarningKind.ListMap,
                 target,
-                in_place: integers.andBits(in.raw_flags, in_place_flag).isNotZero
+                in_place: integers.andBits(in.raw_flags, in_place_flag).is_not_zero
             }
         }
     }

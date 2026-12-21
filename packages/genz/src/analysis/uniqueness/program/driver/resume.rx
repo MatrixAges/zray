@@ -6,7 +6,7 @@
 
     <If
         on={$in.progress.pending.request.step == Effect.Step.OpenRounds &&
-            $in.progress.pending.round.isNotNull}
+            $in.progress.pending.round.is_not_null}
     >
         <Call
             module="round"
@@ -25,8 +25,8 @@
 
     <If
         on={$in.progress.pending.request.step == Effect.Step.BeginRound &&
-            $in.progress.pending.round.isNotNull &&
-            $in.progress.pending.first.isNotNull}
+            $in.progress.pending.round.is_not_null &&
+            $in.progress.pending.first.is_not_null}
     >
         <Call
             module="begin_visits"
@@ -46,7 +46,7 @@
 
     <If
         on={$in.progress.pending.request.step == Effect.Step.VisitBatch &&
-            $in.progress.pending.visit.isNotNull}
+            $in.progress.pending.visit.is_not_null}
     >
         <Call
             module="continue_visit"
@@ -65,7 +65,7 @@
 
     <If
         on={$in.progress.pending.request.step == Effect.Step.FinishRound &&
-            $in.progress.pending.visit.isNotNull}
+            $in.progress.pending.visit.is_not_null}
     >
         <If on={$in.progress.pending.visit.kind == Effect.Kind.Plan}>
             <Return
@@ -92,8 +92,8 @@
 
     <If
         on={$in.progress.pending.request.step == Effect.Step.RecoverVisit &&
-            $in.progress.pending.replay.isNotNull &&
-            $in.source.shortcut.isNotNull}
+            $in.progress.pending.replay.is_not_null &&
+            $in.source.shortcut.is_not_null}
     >
         <Call
             module="../../replay/shortcut/scan/run"

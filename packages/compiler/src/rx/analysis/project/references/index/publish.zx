@@ -22,14 +22,14 @@ export default function (in: Input): Output {
             const row = state.row
             const owner = modules.sources[row * modules.word_stride]
 
-            if (state.indices[owner].isZero) {
+            if (state.indices[owner].is_zero) {
                 const offset = row * modules.byte_stride
-                const has_store = modules.store[offset].isNotZero
+                const has_store = modules.store[offset].is_not_zero
 
                 state.indices[owner] = has_store ? max_u64 - row : row + 1
 
-                if (modules.deferred[offset].isNotZero) {
-                    if (state.forwards.isEmpty) {
+                if (modules.deferred[offset].is_not_zero) {
+                    if (state.forwards.is_empty) {
                         state.forwards = zeroes(modules.count)
                     }
 
@@ -40,11 +40,11 @@ export default function (in: Input): Output {
                                 modules.paths,
                                 row,
                                 false
-                            ).orEmpty
+                            ).or_empty
                         )
                     })
 
-                    state.forwards[row] = target.isNull ? max_u64 : target + 1
+                    state.forwards[row] = target.is_null ? max_u64 : target + 1
                 }
             }
 

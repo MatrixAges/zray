@@ -30,7 +30,7 @@ export type Output = {
 export default function (in: Input): Output {
     const no_u: u64? = null
 
-    if (in.analyzed.local_state_hooks.isEmpty || in.orig_program.body.isNull) {
+    if (in.analyzed.local_state_hooks.is_empty || in.orig_program.body.is_null) {
         return {
             buf: in.buf,
             probe_body: no_u
@@ -93,7 +93,7 @@ function emitGlobalSnaps(buf: AstBuf, init_stmts: u64[], req: Input): {
     stmts: u64[]
 } {
     const body_span =
-        req.orig_program.blocks.blocks[req.orig_program.body.orZero].span
+        req.orig_program.blocks.blocks[req.orig_program.body.or_zero].span
 
     const empty_s: string[] = []
     const empty_u: u64[] = []
@@ -177,7 +177,7 @@ function stepProbeStmt(
 } {
     const ls = req.analyzed.local_state_hooks.find(h => h.stmt_idx == req.stmt_idx)
 
-    if (ls.isNotNull) {
+    if (ls.is_not_null) {
         return emitLocalProbeStmts(
             buf,
             ls,
@@ -230,7 +230,7 @@ function emitKeyProbe(buf: AstBuf, ls: LocalStateHook, span: Span): {
             buf,
             kind: EmitStmt.Const,
             name: `__ls_key_${ls.slot}`,
-            target: ls.key_expr.orZero,
+            target: ls.key_expr.or_zero,
             values: empty_u,
             span
         })
@@ -238,7 +238,7 @@ function emitKeyProbe(buf: AstBuf, ls: LocalStateHook, span: Span): {
         return { buf: ks.buf, stmts: [ks.id] }
     }
 
-    if (!ls.is_memo || ls.dep_exprs.isEmpty) {
+    if (!ls.is_memo || ls.dep_exprs.is_empty) {
         return { buf, stmts: empty_u }
     }
 
@@ -290,7 +290,7 @@ function emitLocalProbeStmts(
 
     const stmts1 = k_res.stmts.push(vs.id).value
 
-    if (ls.value_name.isNull) {
+    if (ls.value_name.is_null) {
         return {
             buf: vs.buf,
             stmts: stmts1

@@ -19,13 +19,13 @@ export default function (in: Input): Output {
         next: state => {
             const found = bytes.indexOfText(source, state.pos, specifier)
 
-            if (found.isNull) {
+            if (found.is_null) {
                 state.pos = source.length
             } else {
                 const start = found
                 const next_pos = start + specifier.length
 
-                if (start.isPositive && next_pos < source.length) {
+                if (start.is_positive && next_pos < source.length) {
                     const quote = source[start - 1]
                     const is_quote =
                         quote == ascii_double_quote || quote == ascii_single_quote

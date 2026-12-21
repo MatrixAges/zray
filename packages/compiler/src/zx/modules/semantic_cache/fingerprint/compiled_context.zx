@@ -21,14 +21,14 @@ export type Entry = {
 }
 
 export default function (in: Input): Output {
-    if (in.base.isNotNull && in.libraries_digest.isNotNull) {
+    if (in.base.is_not_null && in.libraries_digest.is_not_null) {
         return crypto.sha256Parts([
             in.base,
             in.libraries_digest
         ])
     }
 
-    const libraries: LibraryInput[] = in.libraries.orEmpty
+    const libraries: LibraryInput[] = in.libraries.or_empty
     const empty_entries: Entry[] = []
 
     const sorted = loop({

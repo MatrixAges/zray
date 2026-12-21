@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const root_type = in.state.local.expressions.types[root_expr]
 
     const start_hint: u32? = match {
-        in.hint.isNotNull => findField({
+        in.hint.is_not_null => findField({
             types: in.state.types,
             type_id: in.hint,
             name: segments[0]
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
             const prev_hint = cur.hint_cur
 
-            if (prev_hint.isNotNull) {
+            if (prev_hint.is_not_null) {
                 const unwrapped = loop({
                     tables: cur.tables,
                     id: prev_hint
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
     const leaf_expected = walked.hint_cur
 
     const coerced = match {
-        leaf_expected.isNotNull => coerce({
+        leaf_expected.is_not_null => coerce({
             state: base_state,
             value: in.value,
             expected: leaf_expected,
@@ -165,7 +165,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (coerced.state.diagnostic.message.isNotEmpty) {
+    if (coerced.state.diagnostic.message.is_not_empty) {
         return {
             state: coerced.state,
             entries: in.entries
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
         depth: walked.level_types.length,
         span: in.span
     }, {
-        while: cur => cur.depth.isPositive && cur.state.diagnostic.message.isEmpty,
+        while: cur => cur.depth.is_positive && cur.state.diagnostic.message.is_empty,
         next: cur => {
             const d = cur.depth - 1
             const res = rebuildLevel({

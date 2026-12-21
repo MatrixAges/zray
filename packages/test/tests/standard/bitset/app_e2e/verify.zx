@@ -60,15 +60,15 @@ export default function (in: Input): Output {
             return false
         }
 
-        if (bitset.select({ bitmap: in.live_in, index: 0 }).orZero != 5) {
+        if (bitset.select({ bitmap: in.live_in, index: 0 }).or_zero != 5) {
             return false
         }
 
-        if (bitset.select({ bitmap: in.live_in, index: 24 }).orZero != 70000) {
+        if (bitset.select({ bitmap: in.live_in, index: 24 }).or_zero != 70000) {
             return false
         }
 
-        if (bitset.select({ bitmap: in.live_in, index: 6023 }).orZero != 75999) {
+        if (bitset.select({ bitmap: in.live_in, index: 6023 }).or_zero != 75999) {
             return false
         }
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 bitset.containerKindForKey({ bitmap: in.live_in, key: 1 }),
                 ContainerKind.Bitmap
             ) &&
-            bitset.containerKindForKey({ bitmap: in.live_in, key: 2 }).isNull
+            bitset.containerKindForKey({ bitmap: in.live_in, key: 2 }).is_null
 
         if (!kind_ok) {
             return false
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        if (st_uncomp.run_containers.isPositive) {
+        if (st_uncomp.run_containers.is_positive) {
             return false
         }
 
@@ -164,7 +164,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        if (bitset.select({ bitmap: in.live_in, index: 9000 }).orZero != 12000) {
+        if (bitset.select({ bitmap: in.live_in, index: 9000 }).or_zero != 12000) {
             return false
         }
 
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
 }
 
 function isKind(k: ContainerKind?, expected: ContainerKind): bool {
-    if (k.isNull) {
+    if (k.is_null) {
         return false
     }
 

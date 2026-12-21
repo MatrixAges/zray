@@ -18,12 +18,12 @@ export default function (in: Input): Output {
         next: current => {
             const byte = current.text[current.index]
 
-            if (current.remaining.isNotZero) {
+            if (current.remaining.is_not_zero) {
                 current.valid = byte >= current.low && byte <= current.high
                 current.remaining -= 1
                 current.low = 128
                 current.high = 191
-            } else if (byte.isZero) {
+            } else if (byte.is_zero) {
                 current.valid = false
             } else if (byte < 128) {
                 current.remaining = 0
@@ -45,5 +45,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return in.isNotEmpty && result.valid && result.remaining.isZero
+    return in.is_not_empty && result.valid && result.remaining.is_zero
 }

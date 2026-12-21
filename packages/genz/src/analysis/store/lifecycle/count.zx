@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const count = in.source.objects.count
 
     const prepared = match {
-        count.isZero => evaluate({
+        count.is_zero => evaluate({
             state: in.statements,
             value: changes,
             discard: true
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         name: count_name.bytes,
         type_expr: count_type.id,
         value: zero.id,
-        mutable: count.isNotZero
+        mutable: count.is_not_zero
     })
 
     const work: Work = {

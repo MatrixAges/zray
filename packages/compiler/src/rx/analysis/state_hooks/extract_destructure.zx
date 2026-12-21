@@ -109,7 +109,7 @@ export default function (in: Input): Output {
             is_destructure: true
         })
 
-        if (ctx_res.hook.isNull) {
+        if (ctx_res.hook.is_null) {
             return {
                 ...cur,
                 used_contexts: ctx_res.used_contexts,
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
             is_destructure: true
         })
 
-        if (ref_res.hook.isNull) {
+        if (ref_res.hook.is_null) {
             return {
                 ...cur,
                 used_refs: ref_res.used_refs,
@@ -239,7 +239,7 @@ function recordStateHookResult(
         diagnostic?: DiagnosticOut
     }
 ): ExtractCursor {
-    if (res.hook.isNull) {
+    if (res.hook.is_null) {
         return {
             ...cur,
             used: res.used,
@@ -250,17 +250,17 @@ function recordStateHookResult(
     const hook = res.hook
 
     const sh1 = match {
-        hook.value_name.isNotNull => copy(cur.shadows).push(hook.value_name).value,
+        hook.value_name.is_not_null => copy(cur.shadows).push(hook.value_name).value,
         _ => copy(cur.shadows)
     }
 
     const sh2 = match {
-        hook.setter_name.isNotNull => sh1.push(hook.setter_name).value,
+        hook.setter_name.is_not_null => sh1.push(hook.setter_name).value,
         _ => sh1
     }
 
     const next_locals = match {
-        res.local_hook.isNotNull =>
+        res.local_hook.is_not_null =>
             copy(cur.local_state_hooks).push(res.local_hook).value,
         _ => cur.local_state_hooks
     }

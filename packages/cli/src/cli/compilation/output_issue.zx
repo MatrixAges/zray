@@ -13,7 +13,7 @@ export type Input = OutputIssue?
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (in.isNull) {
+    if (in.is_null) {
         return null
     }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const header = `${path}:${scan.line}:${scan.column}: ${code}: ${message}\n`
     const snippet = sourceSnippet(source, scan.line_start, end)
 
-    if (snippet.isNull) {
+    if (snippet.is_null) {
         return header
     }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
 function sourceSnippet(source: u8[], line_start: u64, end: u64): string? {
     const max_source_line_bytes: u64 = 240
 
-    if (source.isEmpty) {
+    if (source.is_empty) {
         return null
     }
 
@@ -80,14 +80,14 @@ function sourceSnippet(source: u8[], line_start: u64, end: u64): string? {
     const [line_err, line_text] =
         try encoding.decodeUtf8(source.slice(line_start, line_end))
 
-    if (line_err.isNotNull) {
+    if (line_err.is_not_null) {
         return null
     }
 
     const caret_end = end < line_end ? end : line_end
     const caret_pad = buildCaretPad(source, line_start, caret_end)
 
-    if (caret_pad.isNull) {
+    if (caret_pad.is_null) {
         return null
     }
 
@@ -120,7 +120,7 @@ function buildCaretPad(source: u8[], line_start: u64, caret_end: u64): string? {
 
     const [pad_err, pad_text] = try encoding.decodeUtf8(pad_bytes)
 
-    if (pad_err.isNotNull) {
+    if (pad_err.is_not_null) {
         return null
     }
 

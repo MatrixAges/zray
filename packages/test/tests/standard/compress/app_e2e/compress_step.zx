@@ -51,7 +51,7 @@ function buildPayload(total: u64): u8[] {
         while: s => s.idx < total,
         next: s => {
             const p = s.idx % phrase_bytes.length
-            const mix = ((s.idx / 64) & 7).tryU8.orZero
+            const mix = ((s.idx / 64) & 7).try_u8.or_zero
             const ch = phrase_bytes[p] ^ mix
 
             s.out = s.out.appendAssumeCapacity(ch)

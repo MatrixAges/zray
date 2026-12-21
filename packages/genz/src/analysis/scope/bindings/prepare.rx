@@ -3,7 +3,7 @@
 
     <Args in={Step.Prepare} out={Step.PreparedValue} />
 
-    <If on={$in.source.in_place_state.isNotNull}>
+    <If on={$in.source.in_place_state.is_not_null}>
         <Call fn="unit_result" in={$in.source} />
 
         <Return value={$ctx.unit_result} />
@@ -18,8 +18,8 @@
         }}
     />
 
-    <If on={$in.receipt.isNotNull}>
-        <If on={$in.receipt.consumer.isNotNull}>
+    <If on={$in.receipt.is_not_null}>
+        <If on={$in.receipt.consumer.is_not_null}>
             <Call
                 fn="prepared_value"
                 in={{
@@ -37,7 +37,7 @@
             />
         </If>
 
-        <If on={$in.receipt.expression.isNotNull}>
+        <If on={$in.receipt.expression.is_not_null}>
             <Call
                 fn="prepared_value"
                 in={{
@@ -56,7 +56,9 @@
         </If>
 
         <Else>
-            <If on={!$in.source.selection.iteration && $ctx.result.candidate.isNotNull}>
+            <If
+                on={!$in.source.selection.iteration && $ctx.result.candidate.is_not_null}
+            >
                 <Return
                     value={{
                         work: {

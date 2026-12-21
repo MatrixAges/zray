@@ -6017,7 +6017,7 @@ test "pure concurrent external functions returning Vec preserve return_only read
         \\
         \\export default function (in: Input): Output {
         \\    const v = host.loadVec(in, 0)
-        \\    const sum: u8 = v.reduceAdd
+        \\    const sum: u8 = v.reduce_add
         \\
         \\    return sum
         \\}

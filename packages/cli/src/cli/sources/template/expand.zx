@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 roots: request.roots
             })
 
-            if (target.isNull) {
+            if (target.is_null) {
                 state.valid = false
             } else {
                 const index = loop(0, {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
                 const existing: TemplateFile? = index < files.length ? files[index] : null
 
-                if (existing.isNull || !validBoundary(existing.source)) {
+                if (existing.is_null || !validBoundary(existing.source)) {
                     state.valid = false
                 } else {
                     const prefix = borrowU8Range(

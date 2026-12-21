@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         while: cur => cur.pos < raw_keys.length,
         next: cur => {
             const key = raw_keys[cur.pos]
-            const idx = findKey(sorted, key).orZero
+            const idx = findKey(sorted, key).or_zero
 
             cur.arr = cur.arr.push(integers.narrow(idx)).value
             cur.pos += 1
@@ -65,7 +65,7 @@ function extractKey(path: string): string {
 
     const marker = bytes.indexOfText(path.bytes, 13, ")/")
 
-    if (marker.isNull) {
+    if (marker.is_null) {
         return ""
     }
 
@@ -158,7 +158,7 @@ function findKey(sorted: string[], key: string): u64? {
         pos: 0,
         found: none
     }, {
-        while: cur => cur.pos < sorted.length && cur.found.isNull,
+        while: cur => cur.pos < sorted.length && cur.found.is_null,
         next: cur => {
             if (sorted[cur.pos] == key) {
                 cur.found = cur.pos

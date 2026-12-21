@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         return stepParallel(in, payload)
     }
 
-    if (in.local.step.isZero) {
+    if (in.local.step.is_zero) {
         return startSimple(in, kind, payload)
     }
 
@@ -52,8 +52,8 @@ function startSimple(
     if (kind == StatementKind.Result) {
         const value = control.results[payload]
 
-        if (value.isNull) {
-            return doneStep(in_step, program.output_type.isZero)
+        if (value.is_null) {
+            return doneStep(in_step, program.output_type.is_zero)
         }
 
         const id: u64 = value
@@ -144,8 +144,8 @@ function stepParallel(in_step: StepInput, payload: u64): StepOutput {
     const count: u64 = control.parallel_count[payload]
     const first: u64 = control.parallel_first[payload]
 
-    if (in_step.local.step.isZero) {
-        if (count.isZero || !allPureCalls(context, first, count)) {
+    if (in_step.local.step.is_zero) {
+        if (count.is_zero || !allPureCalls(context, first, count)) {
             return doneStep(in_step, false)
         }
 
@@ -166,7 +166,7 @@ function stepParallel(in_step: StepInput, payload: u64): StepOutput {
             const pos = first + cur.idx
             const symbol = control.parallel_symbols[pos]
 
-            if (symbol.isNotNull) {
+            if (symbol.is_not_null) {
                 const declared = declareValue({
                     program,
                     state: cur.state,

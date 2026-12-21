@@ -13,7 +13,7 @@ export type Output = Coverage
 export default function record(in: Input): Output {
     const label = in.label
 
-    if (label.isNull) {
+    if (label.is_null) {
         return {
             stopped: true,
             remaining: null
@@ -22,7 +22,7 @@ export default function record(in: Input): Output {
 
     const remaining = !label
 
-    if (in.remaining.isNotNull && in.remaining != remaining) {
+    if (in.remaining.is_not_null && in.remaining != remaining) {
         return {
             stopped: true,
             remaining: null

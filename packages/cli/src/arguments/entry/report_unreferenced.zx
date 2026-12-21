@@ -74,7 +74,7 @@ function matchedReports(spec: CliSpec, rest: string[], ok: ParseSuccess): Output
         repeatable_flags: ["--reports"]
     })
 
-    if (dup.isNotNull) {
+    if (dup.is_not_null) {
         return {
             action: Action.UsageError,
             diagnostic: strings.concatAll([
@@ -104,7 +104,7 @@ function matchedReports(spec: CliSpec, rest: string[], ok: ParseSuccess): Output
             out_json: getString({
                 success: ok,
                 name: "out-json"
-            }).orEmpty,
+            }).or_empty,
             fail_on_findings: getBool({
                 success: ok,
                 name: "fail-on-findings"

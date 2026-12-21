@@ -15,7 +15,7 @@
         out={Workflow.Outcome}
     />
 
-    <If on={$in[0].returns.isNotNull}>
+    <If on={$in[0].returns.is_not_null}>
         <Call
             fn="move"
             in={[
@@ -37,7 +37,7 @@
 
     <Call fn="cases/read_selection" in={$in[4]} />
 
-    <If on={$ctx.read_selection.isNotNull}>
+    <If on={$ctx.read_selection.is_not_null}>
         <Call fn="@/rx/analysis/selection/domain" in={$ctx.read_selection.subject} />
 
         <If on={!$ctx.domain.valid}>
@@ -83,7 +83,7 @@
             }}
         />
 
-        <If on={$ctx.diagnostic.isNotNull}>
+        <If on={$ctx.diagnostic.is_not_null}>
             <Call fn="base" in={$in[1]} />
 
             <Return

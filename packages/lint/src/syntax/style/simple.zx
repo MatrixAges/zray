@@ -30,14 +30,14 @@ export default function (in: Input): Output {
         work,
         valid: true
     }, {
-        while: state => state.valid && state.work.isNotEmpty,
+        while: state => state.valid && state.work.is_not_empty,
         next: state => {
             const popped = state.work.pop()
             const job = popped[1]
 
             state.work = popped[0]
 
-            if (job.isNotNull) {
+            if (job.is_not_null) {
                 const node = nodes[job.row]
                 const kind = node.kind
                 const call = kind == ExprKind.Call
@@ -55,9 +55,9 @@ export default function (in: Input): Output {
 
                 const allowed_call = !call || job.call
 
-                state.valid = allowed_call && (children.isNotZero || atom(kind))
+                state.valid = allowed_call && (children.is_not_zero || atom(kind))
 
-                if (state.valid && children.isNotZero) {
+                if (state.valid && children.is_not_zero) {
                     state.work = state.work.push({
                         row: node.first,
                         call: job.call && !call
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
                     }
                 }
 
-                const args_valid = state.valid && call && node.count.isNotZero
+                const args_valid = state.valid && call && node.count.is_not_zero
 
                 if (args_valid) {
                     const first = node.head

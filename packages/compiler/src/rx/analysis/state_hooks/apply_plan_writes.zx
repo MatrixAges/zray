@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         while: c => c.pos < stmt_calls.length,
         next: c => {
             if (
-                stmt_calls[c.pos].is_dispatch && stmt_calls[c.pos].arg_node.isNotNull
+                stmt_calls[c.pos].is_dispatch && stmt_calls[c.pos].arg_node.is_not_null
             ) {
                 c.count += 1
             }
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             const wc = stmt_calls[st.pos]
             const cap_start = st.captures.length
 
-            if (wc.is_dispatch && wc.arg_node.isNull) {
+            if (wc.is_dispatch && wc.arg_node.is_null) {
                 st.write_plans = st.write_plans.push({
                     write_call: wc,
                     is_lambda: false,
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
                     cap_end: cap_start,
                     shared_payload_var: ""
                 }).value
-            } else if (wc.is_dispatch && st.shared_var.isNotEmpty) {
+            } else if (wc.is_dispatch && st.shared_var.is_not_empty) {
                 st.write_plans = st.write_plans.push({
                     write_call: wc,
                     is_lambda: false,
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                     st.conflicts[wc.used_idx] = true
                 }
 
-                if (spec.shared_var.isNotEmpty) {
+                if (spec.shared_var.is_not_empty) {
                     st.shared_var = spec.shared_var
                 }
 
@@ -176,7 +176,7 @@ function selectCaptureSpec(req: {
         }
 
         return {
-            expr_idx: req.wc.arg_node.orZero,
+            expr_idx: req.wc.arg_node.or_zero,
             skip_name: no_str,
             rewrite_param: "",
             is_lambda: false,
@@ -186,7 +186,7 @@ function selectCaptureSpec(req: {
         }
     }
 
-    const arg_idx = req.wc.arg_node.orZero
+    const arg_idx = req.wc.arg_node.or_zero
     const arg_node = req.program.expressions.nodes[arg_idx]
 
     if (arg_node.kind == ExprKind.Lambda) {
@@ -209,7 +209,7 @@ function selectCaptureSpec(req: {
         has_prior_write: req.has_prior
     })
 
-    if (rw.isNotNull) {
+    if (rw.is_not_null) {
         return {
             expr_idx: arg_idx,
             skip_name: req.analyzed.hooks[req.wc.hook_idx].value_name,

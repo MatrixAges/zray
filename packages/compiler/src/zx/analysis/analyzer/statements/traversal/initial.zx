@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         functions: in.functions
     })
 
-    const merged_gens = match in.imported_generators.isEmpty {
+    const merged_gens = match in.imported_generators.is_empty {
         true => in.generators,
         _ => copy(in.generators).concat(in.imported_generators).value
     }

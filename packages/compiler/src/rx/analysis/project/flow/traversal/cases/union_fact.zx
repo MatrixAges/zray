@@ -8,7 +8,7 @@ export type Input = CaseRefineInput?
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (in.isNull) {
+    if (in.is_null) {
         return null
     }
 
@@ -16,13 +16,13 @@ export default function (in: Input): Output {
 
     const root = label.root
 
-    if (root.isNull) {
+    if (root.is_null) {
         return null
     }
 
     const count: u64 = label.control.block_count[root]
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return null
     }
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
     const r_idx = label.control.results[label.control.statement_payloads[last]]
 
-    if (r_idx.isNull) {
+    if (r_idx.is_null) {
         return null
     }
 

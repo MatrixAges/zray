@@ -18,7 +18,7 @@ export type Output = Status
 export default function (in: Input): Output {
     const { kind, length, payload, source } = in
 
-    const directory_status = length.isZero ? Status.Next : Status.InvalidPackageDirectory
+    const directory_status = length.is_zero ? Status.Next : Status.InvalidPackageDirectory
 
     if (kind != long_name_entry) {
         return match kind {
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const bad_length = length.isZero || length > in.maximum_name
+    const bad_length = length.is_zero || length > in.maximum_name
 
     if (in.long_name || bad_length) {
         return Status.InvalidPackageLongName

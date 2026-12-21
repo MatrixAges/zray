@@ -17,14 +17,14 @@ export default function (in: Input): Output {
     const marker = `#${capability_method_prefix}`
     const start = bytes.indexOfText(in.bytes, 0, marker)
 
-    if (start.isNull) {
+    if (start.is_null) {
         return null
     }
 
     const cap_start = start + marker.length
     const sep = bytes.indexOfText(in.bytes, cap_start, "__")
 
-    if (sep.isNull || sep <= cap_start) {
+    if (sep.is_null || sep <= cap_start) {
         return null
     }
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     const at = bytes.indexOfScalar(in.bytes, method_start, '@')
 
-    if (at.isNotNull) {
+    if (at.is_not_null) {
         if (at <= method_start) {
             return null
         }

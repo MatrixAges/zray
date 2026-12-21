@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 row: state.cur
             }).step
 
-            if (info.isNull) {
+            if (info.is_null) {
                 state.stop = true
             } else {
                 state.steps = state.steps.push(info).value
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         row: root_row
     })
 
-    if (root_span.isNull || collected.last_span.isNull) {
+    if (root_span.is_null || collected.last_span.is_null) {
         return null
     }
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         _ => collected.last_span
     }
 
-    if (seed_span.isNull) {
+    if (seed_span.is_null) {
         return null
     }
 
@@ -194,14 +194,14 @@ function orderedStages(arg: {
     seed_stage?: StepInfo,
     steps: StepInfo[]
 }): Seq<StepInfo> {
-    if (arg.seed_stage.isNotNull) {
+    if (arg.seed_stage.is_not_null) {
         yield arg.seed_stage
     }
 
     loop({
         idx: arg.steps.length
     }, {
-        while: state => state.idx.isNotZero,
+        while: state => state.idx.is_not_zero,
         next: state => {
             state.idx -= 1
             yield arg.steps[state.idx]

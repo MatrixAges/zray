@@ -30,9 +30,9 @@ export default function (in: Input): Output {
         depth: zero,
         next: zero
     }, {
-        while: current => current.next < count || current.stack.isNotEmpty,
+        while: current => current.next < count || current.stack.is_not_empty,
         next: current => {
-            const root = current.stack.isEmpty
+            const root = current.stack.is_empty
             const frame: Frame = match {
                 root => {
                     ...base,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             }
 
             if (root) {
-                if (current.next.isNotZero) {
+                if (current.next.is_not_zero) {
                     current.output = current.output.push(ascii_line_feed).value
                 }
 
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                 } else if (frame.action == Action.Leave) {
                     current.depth -= 1
                 } else if (frame.action == Action.Indent) {
-                    if (current.depth.isNotZero) {
+                    if (current.depth.is_not_zero) {
                         current.output = indent({
                             output: current.output,
                             depth: current.depth
@@ -208,7 +208,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (count.isNotZero) {
+    if (count.is_not_zero) {
         return result.output.push(ascii_line_feed).value
     }
 

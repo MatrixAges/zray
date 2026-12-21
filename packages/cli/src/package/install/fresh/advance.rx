@@ -11,7 +11,7 @@
         in={$in.omit("catalog", "maximum_packages")}
     />
 
-    <If on={$ctx.scan.pending.isNotNull}>
+    <If on={$ctx.scan.pending.is_not_null}>
         <Call
             module="../../../package_rules/registry/select_rows"
             in={{
@@ -29,7 +29,7 @@
             }}
         />
 
-        <If on={$ctx.selected_release.release.isNotNull}>
+        <If on={$ctx.selected_release.release.is_not_null}>
             <Call
                 fn="check_track"
                 in={{

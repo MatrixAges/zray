@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const finish = in.pending.push(key + finish_key).value
     const source = children.source
-    const pending = source.isNull ? finish : finish.push(source).value
+    const pending = source.is_null ? finish : finish.push(source).value
 
     return loop({
         pending,
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                 index: state.index
             })
 
-            if (next.isNotNull) {
+            if (next.is_not_null) {
                 state.pending = state.pending.push(next).value
             }
 

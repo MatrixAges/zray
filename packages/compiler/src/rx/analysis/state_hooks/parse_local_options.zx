@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         _ => no_u64
     }
 
-    if (parsed_cap.isNull) {
+    if (parsed_cap.is_null) {
         return failOpts(
             cap_node.span.start,
             "Local state capacity must be a positive integer literal"
@@ -118,7 +118,7 @@ function failOpts(offset: u64, message: string): Output {
 }
 
 function parseCapacityLiteral(text: string): u64? {
-    if (text.isEmpty) {
+    if (text.is_empty) {
         return null
     }
 
@@ -149,7 +149,7 @@ function parseCapacityLiteral(text: string): u64? {
         }
     })
 
-    if (!parsed.ok || parsed.acc.isZero) {
+    if (!parsed.ok || parsed.acc.is_zero) {
         return null
     }
 

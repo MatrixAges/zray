@@ -321,7 +321,7 @@ test "RX Loop callThread recycles scratch arena in O(1) across 1000 iterations w
         \\    const rem = in % 3
         \\
         \\    const tag = match {
-        \\        rem.isZero => `a-${in}`,
+        \\        rem.is_zero => `a-${in}`,
         \\        rem == 1 => `b-${in}`,
         \\        _ => `c-${in}`
         \\    }
@@ -372,7 +372,7 @@ test "RX Loop callThread recycles scratch arena in O(1) across 1000 iterations w
         \\    const { state, delta } = in
         \\
         \\    const rem = state.i % 100
-        \\    const next_kept = rem.isZero ? state.kept.push(state.i).value : state.kept
+        \\    const next_kept = rem.is_zero ? state.kept.push(state.i).value : state.kept
         \\
         \\    return {
         \\        i: state.i + 1,

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         second,
         remaining: count
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
             const index = state.remaining
@@ -28,12 +28,12 @@ export default function (in: Input): Output {
 
             const operation = match {
                 literal => Operation.Literal,
-                source.subject.isNotNull => Operation.Equality,
+                source.subject.is_not_null => Operation.Equality,
                 _ => Operation.Expression
             }
 
             const left = match operation {
-                Operation.Equality => source.subject.orZero,
+                Operation.Equality => source.subject.or_zero,
                 _ => source.conditions[index]
             }
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         in.selected => {
             ...requests,
             operations: requests.operations.push(Operation.Expression).value,
-            first: requests.first.push(source.subject.orZero).value,
+            first: requests.first.push(source.subject.or_zero).value,
             second: requests.second.push(0).value
         },
         _ => requests

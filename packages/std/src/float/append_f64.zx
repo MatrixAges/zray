@@ -14,10 +14,10 @@ export default function appendF64(in: Input): Output {
     const bits = in.value.bits
     const exp_bits = (bits >> 52) & 2047
     const sig_bits = bits & 4503599627370495
-    const is_neg = (bits >> 63).isNotZero
+    const is_neg = (bits >> 63).is_not_zero
 
     if (exp_bits == 2047) {
-        if (sig_bits.isZero) {
+        if (sig_bits.is_zero) {
             const prefix = is_neg ? in.out.appendAssumeCapacity('-') : in.out
 
             return prefix.appendSliceAssumeCapacity("Infinity")
@@ -28,14 +28,14 @@ export default function appendF64(in: Input): Output {
 
     const out_signed = is_neg ? in.out.appendAssumeCapacity('-') : in.out
 
-    if (exp_bits.isZero && sig_bits.isZero) {
+    if (exp_bits.is_zero && sig_bits.is_zero) {
         return out_signed.appendSliceAssumeCapacity("0E0")
     }
 
     const dec = dragonbox64Core({
         two_fc: sig_bits << 1,
         exp_bits,
-        even_sig: (sig_bits & 1).isZero
+        even_sig: (sig_bits & 1).is_zero
     })
 
     const has_two_blocks = dec.significand >= 100000000
@@ -54,7 +54,7 @@ export default function appendF64(in: Input): Output {
     const second_block = dec.significand - first_block * 100000000
     const exp_biased = dec.exp_biased + 8
 
-    if (second_block.isZero) {
+    if (second_block.is_zero) {
         const printed = writeDigits({
             out: out_signed,
             s32: first_block,

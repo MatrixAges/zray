@@ -125,7 +125,7 @@ function evalOp(data: Input): u64 {
             haystack: data.raw,
             start: 0,
             needle: data.needle
-        }).orZero,
+        }).or_zero,
         Op.FindSubstrAll => countSubstrings(data),
         Op.FindBytesetAll => countByteset(data),
         Op.ToLowerAscii => scan.toLowerAscii(data.raw).length,
@@ -200,7 +200,7 @@ function parseCanadaFloats(tokens: u8[][]): u64 {
     return loop({ idx: 0, acc: 0 }, {
         while: s => s.idx < tokens.length,
         next: s => {
-            const parsed = floatCodec.parseF64(tokens[s.idx]).orZero
+            const parsed = floatCodec.parseF64(tokens[s.idx]).or_zero
 
             s.acc = s.acc ^ parsed.bits
             s.idx += 1
@@ -235,7 +235,7 @@ function evalKeywords(buf: u8[], lens: u8[]): u64 {
                 len: lens[s.idx]
             })
 
-            if (hit.isPositive) {
+            if (hit.is_positive) {
                 s.acc +%= hit - 1
             }
 

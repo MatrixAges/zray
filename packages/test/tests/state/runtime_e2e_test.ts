@@ -1022,7 +1022,7 @@ export default function (in: Input): Output {
         return guard[1]
     }
 
-    return prev.isNotNull ? prev.score : 0
+    return prev.is_not_null ? prev.score : 0
 }
 `,
             'read_user.zx': `import { useSelector, useState } from "std:state"
@@ -1046,7 +1046,7 @@ export default function (in: Input): Output {
     const found = useSelector(select_user_by_id, in)
 
     const found_score: u64? = match {
-        found.isNotNull => found.score,
+        found.is_not_null => found.score,
         _ => null
     }
 
@@ -6056,7 +6056,7 @@ export default function (in: Input): Output {
     const signal = useSignal()
 
     const hdr = req.header("x-req-id")
-    const req_id = hdr.isNotNull ? encoding.decodeUtf8(hdr) : ""
+    const req_id = hdr.is_not_null ? encoding.decodeUtf8(hdr) : ""
 
     return {
         method: req.method(),
@@ -6087,9 +6087,9 @@ export default function (in: Input): Output {
 
     return {
         expired: deadline.isExpired(),
-        has_remaining: rem.isNotNull,
-        remaining_ms: rem.orZero,
-        has_deadline: dl.isNotNull
+        has_remaining: rem.is_not_null,
+        remaining_ms: rem.or_zero,
+        has_deadline: dl.is_not_null
     }
 }
 `,

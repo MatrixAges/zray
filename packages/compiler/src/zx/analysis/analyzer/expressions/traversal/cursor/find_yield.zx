@@ -39,8 +39,8 @@ export default function (in: Input): Output {
     }
 
     return loop({stack, result}, {
-        while: s => s.stack.isNotEmpty && !s.result.found &&
-            s.result.diagnostic.message.isEmpty,
+        while: s => s.stack.is_not_empty && !s.result.found &&
+            s.result.diagnostic.message.is_empty,
         next: s => {
             const visit = s.stack[s.stack.length - 1]
             s.stack = s.stack.pop().value
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
                 const count = kind == ExprKind.Map ? node.count * 2 : node.count
 
                 s.stack = loop({left: count, pending: s.stack}, {
-                    while: a => a.left.isNotZero,
+                    while: a => a.left.is_not_zero,
                     next: a => {
                         a.left -= 1
                         const id: u64 = tree.extra_data[node.head + a.left]
@@ -226,7 +226,7 @@ export default function (in: Input): Output {
 
                 if (kind == ExprKind.Call) {
                     s.stack = s.stack.push(first).value
-                } else if (kind == ExprKind.Match && node.first.isNotZero) {
+                } else if (kind == ExprKind.Match && node.first.is_not_zero) {
                     s.stack = s.stack.push(
                         {...visit, id: node.first - 1}
                     ).value

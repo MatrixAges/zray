@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const { source, index_target } = cursor
     const { action, writer, members, target_type } = source
 
-    if (value.isNull) {
+    if (value.is_null) {
         return {
             work: {
                 cursor,
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (action == ReadAction.Index && index_target.isNull) {
+    if (action == ReadAction.Index && index_target.is_null) {
         return {
             work: {
                 cursor: { ...cursor, index_target: value },
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
 
     const current = readAstOrigin(writer)
 
-    if (index_target.isNotNull && source.proven) {
+    if (index_target.is_not_null && source.proven) {
         const index = builtin({
             state: initialize(current),
             name: ExpressionsBuiltinName.IntCast,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (index_target.isNotNull) {
+    if (index_target.is_not_null) {
         const bound = bind({
             values: index_target,
             position: value,

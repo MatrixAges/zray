@@ -5,13 +5,13 @@
 
     <Call fn="provider" in={$in} />
 
-    <If on={$ctx.provider.isNotNull}>
+    <If on={$ctx.provider.is_not_null}>
         <Return value={$ctx.provider} />
     </If>
 
     <Call fn="scope" in={$in.pick("definitions", "layout", "children")} />
 
-    <If on={$in.state.isNotNull}>
+    <If on={$in.state.is_not_null}>
         <Call
             fn="@/rx/analysis/context/resolve_state_provider"
             in={{
@@ -42,7 +42,7 @@
         in={{
             ...$ctx.scope,
             owner: $in.owner,
-            context_ref: $in.context.orEmpty,
+            context_ref: $in.context.or_empty,
             contexts: $in.contexts
         }}
     />

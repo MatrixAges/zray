@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         path_bytes,
         absolute_path
     ])) {
-        const no_root = root.isEmpty || root == current_directory
+        const no_root = root.is_empty || root == current_directory
 
         if (absolute_path || no_root) {
             return path
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     const absolute = absolute_path || absolute_root
     const parents = absolute ? 0 : result.parents
 
-    if (result.parts.isEmpty && parents.isZero) {
+    if (result.parts.is_empty && parents.is_zero) {
         return absolute ? "/" : current_directory
     }
 
@@ -91,9 +91,9 @@ export default function (in: Input): Output {
         parents,
         index: result.parts.length
     }, {
-        while: state => state.parents.isNotZero || state.index.isNotZero,
+        while: state => state.parents.is_not_zero || state.index.is_not_zero,
         next: state => {
-            if (state.parents.isNotZero) {
+            if (state.parents.is_not_zero) {
                 state.output = state.output.push(parent_directory).value
                 state.parents -= 1
             } else {

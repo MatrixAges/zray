@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         idx: 0,
         matched: no_match
     }, {
-        while: s => s.matched.isNull && s.idx < candidates.length,
+        while: s => s.matched.is_null && s.idx < candidates.length,
         next: s => {
             const rel = candidates[s.idx]
             const candidate = resolve([
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             ])
             const [failure, _] = try fs.stat(path)
 
-            if (failure.isNull) {
+            if (failure.is_null) {
                 s.matched = candidate
             }
 

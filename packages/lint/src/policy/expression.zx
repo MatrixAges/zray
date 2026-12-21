@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         })
 
         return match {
-            node.first.isZero => arms,
+            node.first.is_zero => arms,
             _ => arms.push(expr(node.first - 1)).value
         }
     }
@@ -97,7 +97,7 @@ function edges(req: Input): Visit[] {
         work: req.work,
         remaining: kind == ExprKind.Map ? count * 2 : count
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
 
@@ -119,7 +119,7 @@ function edges(req: Input): Visit[] {
                     _ => null
                 }
 
-                if (row.isNotNull) {
+                if (row.is_not_null) {
                     state.work = state.work.push(expr(row)).value
                 }
             }

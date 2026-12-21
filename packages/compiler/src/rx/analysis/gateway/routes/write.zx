@@ -35,7 +35,7 @@ export default function (in: Input): Output {
                         const current = cursor.current
                         const parent = in.parents[current]
                         const prefix = match {
-                            parent.isNotNull => in.lengths[parent],
+                            parent.is_not_null => in.lengths[parent],
                             _ => 0
                         }
                         const count = in.lengths[current] - prefix
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
                         cursor.parts = cursor.parts.push(part).value
 
-                        if (parent.isNull) {
+                        if (parent.is_null) {
                             cursor.active = false
                         } else {
                             cursor.current = parent
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     index: reversed.length,
                     parts: initial
                 }, {
-                    while: cursor => cursor.index.isNotZero,
+                    while: cursor => cursor.index.is_not_zero,
                     next: cursor => {
                         cursor.index -= 1
                         cursor.parts =

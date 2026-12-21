@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         references,
         diagnostic
     }, {
-        while: current => current.diagnostic.message.isEmpty &&
+        while: current => current.diagnostic.message.is_empty &&
             current.index < tokens.length,
         next: current => {
             const index = current.index
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             current.index += 1
 
             const width = span.end - span.start
-            const member = index.isPositive && tokens[index - 1].symbol == Symbol.Dot
+            const member = index.is_positive && tokens[index - 1].symbol == Symbol.Dot
             const open = index + 1 < tokens.length &&
                 tokens[index + 1].symbol == Symbol.OpenParen
             const matches = width == name.length &&
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                     const literal = memory.borrowU8Range(source, start, length)
                     const path = decodePath(literal)
 
-                    if (path.isNull) {
+                    if (path.is_null) {
                         current.diagnostic = {
                             code: "lexical",
                             start: value.start,
@@ -95,10 +95,10 @@ function decodePath(literal: u8[]): u8[]? {
         template: false
     })
 
-    if (decoded.isNull) {
+    if (decoded.is_null) {
         const [err, text] = try encoding.decodeUtf8(literal)
 
-        if (err.isNotNull) {
+        if (err.is_not_null) {
             return null
         }
 
@@ -107,7 +107,7 @@ function decodePath(literal: u8[]): u8[]? {
 
     const [err, text] = try encoding.decodeUtf8(decoded)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         return null
     }
 

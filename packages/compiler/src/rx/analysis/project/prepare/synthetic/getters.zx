@@ -13,11 +13,11 @@ export type Output = GettersOutput
 export default function (in: Input): Output {
     const empty: Binding[] = []
 
-    if (!in.is_expression || in.store_names.isEmpty) {
+    if (!in.is_expression || in.store_names.is_empty) {
         return empty
     }
 
-    if (bytes.indexOfScalar(in.value.bytes, 0, ascii_dollar).isNull) {
+    if (bytes.indexOfScalar(in.value.bytes, 0, ascii_dollar).is_null) {
         return empty
     }
 

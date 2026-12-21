@@ -16,13 +16,13 @@ export type Output = bool
 export default function (in: Input): Output {
     const index: u64 = in.index
 
-    if (in.functions.externals[index].isNotNull) {
+    if (in.functions.externals[index].is_not_null) {
         return false
     }
 
     const file = in.functions.files[index]
     const cap_tag = bytes.indexOfText(file.bytes, 0, `#${capability_method_prefix}`)
-    const base_file = cap_tag.isNull ? file : encoding.sliceBytes(file, 0, cap_tag)
+    const base_file = cap_tag.is_null ? file : encoding.sliceBytes(file, 0, cap_tag)
 
     return in.path == base_file
 }

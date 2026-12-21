@@ -23,7 +23,7 @@ export type Output = AstBuf
 export default function (in: Input): Output {
     const { buf, calls } = in
 
-    if (calls.isEmpty) {
+    if (calls.is_empty) {
         return buf
     }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             const site = calls[st.pos]
             const step = stepCtxSite(st.buf, site)
 
-            if (site.lref_slot.isNotNull) {
+            if (site.lref_slot.is_not_null) {
                 st.lref_exprs = st.lref_exprs.push(site.expr_idx).value
                 st.lref_slots = st.lref_slots.push(site.lref_slot).value
             }
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (built.lref_exprs.isEmpty) {
+    if (built.lref_exprs.is_empty) {
         return built.buf
     }
 
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
                     stmt.first
                 )
 
-                if (lref_slot.isNotNull) {
+                if (lref_slot.is_not_null) {
                     if (stmt.operator == Operator.None) {
                         st.stmts[st.pos] = {
                             ...stmt,
@@ -107,7 +107,7 @@ function findLrefSlot(exprs: u64[], slots: u64[], target: u64): u64? {
         pos: 0,
         found: no_slot
     }, {
-        while: st => st.pos < exprs.length && st.found.isNull,
+        while: st => st.pos < exprs.length && st.found.is_null,
         next: st => {
             if (exprs[st.pos] == target) {
                 st.found = slots[st.pos]
@@ -183,7 +183,7 @@ function stepCtxSite(
     const empty_s: string[] = []
     const node = buf.expressions.nodes[site.expr_idx]
 
-    if (site.lref_slot.isNotNull) {
+    if (site.lref_slot.is_not_null) {
         const ref_ident = exprRef({
             buf,
             base: `$__lref_${site.lref_slot}`,

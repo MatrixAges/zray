@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         function_files: in.src.function_files
     })
 
-    if (cid.isNull) {
+    if (cid.is_null) {
         return {
             mode: in.mode,
             tx_op: in.tx_op,
@@ -77,14 +77,14 @@ export default function (in: Input): Output {
     })
 
     const txn_sym = findTxnSymbol(in.src.symbol_names)
-    const txn_name = txn_sym.isNotNull ? "__zx_txn".bytes : empty_bytes
+    const txn_name = txn_sym.is_not_null ? "__zx_txn".bytes : empty_bytes
 
     const commit_apply: CommitApply = {
         module: null,
         fn_name: empty_bytes,
         fn_is_value: false,
         write_slots: scanned.writes,
-        has_txn: txn_sym.isNotNull,
+        has_txn: txn_sym.is_not_null,
         txn_name,
         conflicts: scanned.conflicts
     }
@@ -135,7 +135,7 @@ function findApplyCall(req: {
 
             s.idx += 1
         },
-        return: s => s.found.isNotNull ? s.found : s.last
+        return: s => s.found.is_not_null ? s.found : s.last
     })
 }
 
@@ -146,7 +146,7 @@ function findTxnSymbol(names: u8[][]): u64? {
         idx: 0,
         found: empty
     }, {
-        while: s => s.found.isNull && s.idx < names.length,
+        while: s => s.found.is_null && s.idx < names.length,
         next: s => {
             if (bytes.equals(names[s.idx], "__zx_txn".bytes)) {
                 s.found = s.idx

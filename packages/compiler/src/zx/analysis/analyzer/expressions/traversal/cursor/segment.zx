@@ -19,7 +19,7 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { sig, work, inputs, op, arms, points } = in
 
-    if (work.state.diagnostic.message.isNotEmpty) {
+    if (work.state.diagnostic.message.is_not_empty) {
         return {
             sig,
             work,
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         { expressions: work.state.local.expressions, first: in.first }
     )
 
-    if (bad_throw.isNotNull) {
+    if (bad_throw.is_not_null) {
         return {
             sig,
             points,
@@ -53,12 +53,12 @@ export default function (in: Input): Output {
     const active = work.state.local.active
 
     const state_symbol = match {
-        work.scopes.frames.isNotEmpty => work.scopes.frames[0].state_symbol,
+        work.scopes.frames.is_not_empty => work.scopes.frames[0].state_symbol,
         _ => 0
     }
 
     const outputs = match {
-        slot.isNotNull && work.scopes.frames.isNotEmpty => match {
+        slot.is_not_null && work.scopes.frames.is_not_empty => match {
             state_symbol != inputs[slot] => copy(inputs).with(slot, state_symbol),
             _ => active
         },
@@ -85,13 +85,13 @@ export default function (in: Input): Output {
         work
     }
 
-    if (op == Op.Delegate || p.delegate.isNotNull) {
+    if (op == Op.Delegate || p.delegate.is_not_null) {
         return delegate({request: in, arm: base})
     }
 
     if (p.mode == Mode.Check) {
         const restored = match {
-            slot.isNotNull => {
+            slot.is_not_null => {
                 ...work,
                 state.local.symbols.names:
                     work.state.local.symbols.names.with(inputs[slot], in.alias)
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
 
         const children = points.push(child).value
 
-        if (item.value.isZero) {
+        if (item.value.is_zero) {
             return finish({...pending, points: children, arm.yes: target})
         }
 
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const finish_root = op == Op.Finish && sig.cursor_arity >= 2 && slot.isNull
+    const finish_root = op == Op.Finish && sig.cursor_arity >= 2 && slot.is_null
 
     if (op == Op.Return || finish_root) {
         return finish({...pending, points, arm.yes: 0})
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
     if (p.mode == Mode.Resume) {
         const node = p.resume_node
 
-        if (node.isNull && p.pos == block.count) {
+        if (node.is_null && p.pos == block.count) {
             return finish({...pending, points})
         }
 
@@ -194,7 +194,7 @@ export default function (in: Input): Output {
         const resume: Point = {
             ...p,
             mode: Mode.Resume,
-            pos: in.resume_node.isNull ? p.pos + 1 : p.pos,
+            pos: in.resume_node.is_null ? p.pos + 1 : p.pos,
             resume_node: in.resume_node,
             env: outputs
         }
@@ -227,7 +227,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    if (binds && type_id.isZero) {
+    if (binds && type_id.is_zero) {
         return {
             sig,
             points,
@@ -271,9 +271,9 @@ export default function (in: Input): Output {
         return finish({
             ...pending,
             arm.yes: head,
-            arm.no: stmt.third.isZero ? next : head + 1,
+            arm.no: stmt.third.is_zero ? next : head + 1,
             points: match {
-                stmt.third.isZero => branches,
+                stmt.third.is_zero => branches,
                 _ => branches.push({...yes, block: stmt.third - 1}).value
             }
         })
@@ -309,7 +309,7 @@ export default function (in: Input): Output {
 
     if (op == Op.Select) {
         const cases = loop({points: queued, left: stmt.count, target: next}, {
-            while: c => c.left.isNotZero,
+            while: c => c.left.is_not_zero,
             next: c => {
                 c.left -= 1
                 const test: u64 = blocks.extra_data[stmt.head + c.left]

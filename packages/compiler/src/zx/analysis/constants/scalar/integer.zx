@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         negative:
             match {
                 in.operator == BinaryOperator.Subtract &&
-                    in.right.magnitude.isNotZero => !in.right.negative,
+                    in.right.magnitude.is_not_zero => !in.right.negative,
                 _ => in.right.negative
             }
     }
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             return {
                 value: {
                     magnitude,
-                    negative: magnitude.isNotZero && negative
+                    negative: magnitude.is_not_zero && negative
                 },
                 message: ""
             }
@@ -96,11 +96,11 @@ export default function (in: Input): Output {
         return {
             value: {
                 magnitude,
-                negative: magnitude.isNotZero && sign
+                negative: magnitude.is_not_zero && sign
             },
             message:
                 match {
-                    magnitude.isNotZero && sign &&
+                    magnitude.is_not_zero && sign &&
                         !in.target.signed => message_arithmetic_overflow,
                     _ => ""
                 }
@@ -110,13 +110,13 @@ export default function (in: Input): Output {
     if (in.operator == BinaryOperator.Multiply) {
         const invalid_product_sign = (
             - invalid_sign
-            - and left.magnitude.isNotZero
-            - and right.magnitude.isNotZero
+            - and left.magnitude.is_not_zero
+            - and right.magnitude.is_not_zero
         )
 
         const condition_2 = match {
             invalid_product_sign => true,
-            right.magnitude.isZero => false,
+            right.magnitude.is_zero => false,
             _ => left.magnitude > limit / right.magnitude
         }
 
@@ -132,13 +132,13 @@ export default function (in: Input): Output {
         return {
             value: {
                 magnitude,
-                negative: magnitude.isNotZero && negative
+                negative: magnitude.is_not_zero && negative
             },
             message: ""
         }
     }
 
-    if (right.magnitude.isZero) {
+    if (right.magnitude.is_zero) {
         return {
             value: empty,
             message: message_division_zero
@@ -155,7 +155,7 @@ export default function (in: Input): Output {
     return {
         value: {
             magnitude,
-            negative: magnitude.isNotZero && (remainder ? left.negative : negative)
+            negative: magnitude.is_not_zero && (remainder ? left.negative : negative)
         },
         message:
             match {

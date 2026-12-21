@@ -32,10 +32,10 @@ export default function (in: Input): Output {
                 row: index
             })
 
-            if (port.intrinsic.isNotNull) {
-                const name = memory.readTextColumn(imports.name, index, false).orEmpty
+            if (port.intrinsic.is_not_null) {
+                const name = memory.readTextColumn(imports.name, index, false).or_empty
                 const output_type: u32? = match {
-                    port.output_type.isNull => null,
+                    port.output_type.is_null => null,
                     _ => mapping[port.output_type]
                 }
 

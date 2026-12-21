@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const module_name = initial.module_name
     const row = initial.row
 
-    if (module_name.isNull || row.isNull) {
+    if (module_name.is_null || row.is_null) {
         return {
             ...in.state,
             result.status: match initial.status {
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const app_suffix = in.state.source.application.isNotNull
+    const app_suffix = in.state.source.application.is_not_null
 
     const path = match {
         app_suffix => `${module_name}${zig_suffix}`,
@@ -40,13 +40,13 @@ export default function (in: Input): Output {
 
     const ref_kind = readByte({ column: initializers.ref_kinds, row })
     const ref_sync = readBool({ column: initializers.ref_sync, row })
-    const ref_name = memory.readTextColumn(initializers.ref_names, row, false).orEmpty
+    const ref_name = memory.readTextColumn(initializers.ref_names, row, false).or_empty
 
     const raw_disp =
-        memory.readTextColumn(initializers.dispose_modules, row, false).orEmpty
+        memory.readTextColumn(initializers.dispose_modules, row, false).or_empty
 
     const dispose_module = match {
-        raw_disp.isEmpty => "",
+        raw_disp.is_empty => "",
         app_suffix => `${raw_disp}${zig_suffix}`,
         _ => raw_disp
     }

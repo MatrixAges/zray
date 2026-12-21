@@ -26,7 +26,7 @@
 
     <Call fn="remember" in={$in.nearest} />
 
-    <If on={$ctx.run.diagnostic.isNotNull}>
+    <If on={$ctx.run.diagnostic.is_not_null}>
         <Return
             value={{
                 diagnostic: $ctx.run.diagnostic
@@ -34,10 +34,10 @@
         />
     </If>
 
-    <If on={$ctx.run.snapshot.isNotNull}>
+    <If on={$ctx.run.snapshot.is_not_null}>
         <Call fn="../paths/parent" in={$in.nearest.path} />
 
-        <If on={$ctx.parent.isNotNull}>
+        <If on={$ctx.parent.is_not_null}>
             <Call
                 fn="@/standard/path/relative_from"
                 in={[

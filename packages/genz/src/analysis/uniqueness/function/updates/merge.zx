@@ -15,14 +15,14 @@ export type Input = {
 export default function (in: Input): Output {
     const { rows, levels, output } = in
 
-    const tracked = in.pending.isNotNull
+    const tracked = in.pending.is_not_null
 
     const pending: Output = in.pending ?? {
         updates: [],
         buckets: []
     }
 
-    if (levels.isEmpty) {
+    if (levels.is_empty) {
         return pending
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         next: state => {
             const slot = state.index
             const previous = match {
-                tracked && state.pending.updates.isNotEmpty => lookup({
+                tracked && state.pending.updates.is_not_empty => lookup({
                     pending: state.pending,
                     rows,
                     row,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                     joining: false
                 })
 
-                if (next.isNotNull) {
+                if (next.is_not_null) {
 
                     const [updates, upd_id] = state.pending.updates.append({
                         row,
@@ -83,9 +83,9 @@ export default function (in: Input): Output {
                     if (tracked) {
                         const grown = grow(state.pending)
 
-                        if (grown.isNotNull) {
+                        if (grown.is_not_null) {
                             state.pending.buckets = grown
-                        } else if (state.pending.buckets.isNotEmpty) {
+                        } else if (state.pending.buckets.is_not_empty) {
                             state.pending.buckets[previous.bucket] = upd_id + 1
                         }
                     }

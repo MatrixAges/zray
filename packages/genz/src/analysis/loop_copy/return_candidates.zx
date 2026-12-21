@@ -20,14 +20,14 @@ export default function (in: Input): Output {
         stack: in.results,
         leaves: empty
     }, {
-        while: c => c.stack.isNotEmpty && c.leaves.length < 32,
+        while: c => c.stack.is_not_empty && c.leaves.length < 32,
         next: c => {
             const popped = c.stack.pop()
             const cur = popped[1]
 
             c.stack = popped[0]
 
-            if (cur.isNotNull) {
+            if (cur.is_not_null) {
                 const ci: u64 = cur
 
                 if (ci < expressions.kinds.length) {
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                         }
                         const fb = decodeOptional(expressions.extra[off + 1])
 
-                        if (fb.isNotNull) {
+                        if (fb.is_not_null) {
                             c.stack = c.stack.push(fb).value
                         }
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                             ExpressionKind.Tuple => true,
                             ExpressionKind.Reference => true,
                             ExpressionKind.Object => match {
-                                decodeOptional(expressions.extra[off]).isNull =>
+                                decodeOptional(expressions.extra[off]).is_null =>
                                     true,
                                 _ => objectHasMultiSlotField({
                                     expressions,
@@ -118,7 +118,7 @@ function objectHasMultiSlotField(req: {
             if (val < expressions.types.length) {
                 const vt: u64 = expressions.types[val]
 
-                if (vt < slot_counts.length && slot_counts[vt].isNotZero) {
+                if (vt < slot_counts.length && slot_counts[vt].is_not_zero) {
                     f.any = true
                 }
             }

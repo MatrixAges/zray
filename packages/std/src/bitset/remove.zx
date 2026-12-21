@@ -13,12 +13,12 @@ export type Output = RoaringBitmap
 export default function remove(in: Input): Output {
     const entries = in.bitmap.entries
 
-    if (entries.isEmpty) {
+    if (entries.is_empty) {
         return in.bitmap
     }
 
-    const key: u16 = (in.value >> 16).tryU16.orZero
-    const lo: u16 = (in.value & max_u16).tryU16.orZero
+    const key: u16 = (in.value >> 16).try_u16.or_zero
+    const lo: u16 = (in.value & max_u16).try_u16.or_zero
     const idx = lowerBoundKey(entries, key)
 
     if (idx >= entries.length || entries[idx].key != key) {
@@ -33,7 +33,7 @@ export default function remove(in: Input): Output {
 
     const next_c = removeFromContainer(target, lo)
 
-    if (next_c.isNull) {
+    if (next_c.is_null) {
         return removeEntryAt(entries, idx)
     }
 
@@ -54,7 +54,7 @@ function removeFromContainer(container: Container, lo: u16): Container? {
 function removeFromArray(items: u16[], lo: u16): Container? {
     const next_items = arrayRemove({ items, value: lo })
 
-    return next_items.isEmpty ? null : Container.Array(next_items)
+    return next_items.is_empty ? null : Container.Array(next_items)
 }
 
 function removeFromBitmap(bmp: BitmapData, lo: u16): Container? {
@@ -64,7 +64,7 @@ function removeFromBitmap(bmp: BitmapData, lo: u16): Container? {
 
     const next_card = bmp.card - 1
 
-    if (next_card.isZero) {
+    if (next_card.is_zero) {
         return null
     }
 
@@ -82,14 +82,14 @@ function removeFromBitmap(bmp: BitmapData, lo: u16): Container? {
 }
 
 function removeEntryAt(entries: Entry[], idx: u64): RoaringBitmap {
-    if (entries.isSingle) {
+    if (entries.is_single) {
         return { entries: [] }
     }
 
     const base: Entry[] = Array.withCapacity(entries.length - 1)
 
     const with_head = match {
-        idx.isNotZero => base.appendSliceAssumeCapacity(entries.slice(0, idx)),
+        idx.is_not_zero => base.appendSliceAssumeCapacity(entries.slice(0, idx)),
         _ => base
     }
 

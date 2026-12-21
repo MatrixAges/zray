@@ -21,12 +21,12 @@ export default function (in: Input): Output {
         frame: in.captures.current,
         path
     }, {
-        while: state => state.frame.isNotNull &&
-            (in.owner.isNull || state.frame != in.owner),
+        while: state => state.frame.is_not_null &&
+            (in.owner.is_null || state.frame != in.owner),
         next: state => {
             const frame = state.frame
 
-            if (frame.isNotNull) {
+            if (frame.is_not_null) {
                 state.path = state.path.push(frame).value
                 state.frame =
                     in.captures.frames.parents[frame]
@@ -51,11 +51,11 @@ export default function (in: Input): Output {
     }
 
     return loop(loop_initial, {
-        while: state => state.symbol.isNotNull && state.remaining.isPositive,
+        while: state => state.symbol.is_not_null && state.remaining.is_positive,
         next: state => {
             const symbol = state.symbol
 
-            if (symbol.isNotNull) {
+            if (symbol.is_not_null) {
                 state.remaining -= 1
                 state.symbol = lookup({
                     captures: loop_scope.captures,

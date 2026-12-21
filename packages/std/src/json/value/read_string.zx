@@ -30,7 +30,7 @@ export default function readString(in: Input): Output {
     const bs: Vec<u8, 16> = Vec.splat(92)
 
     const scan = loop({ pos: first, pair: 0 }, {
-        while: s => s.pair.isZero && s.pos + 32 <= raw.length,
+        while: s => s.pair.is_zero && s.pos + 32 <= raw.length,
         next: s => {
             const a = simd.loadVec16(raw, s.pos)
             const b = simd.loadVec16(raw, s.pos + 16)
@@ -42,16 +42,16 @@ export default function readString(in: Input): Output {
             )
 
             s.pair = pair
-            s.pos += pair.isZero ? 32 : 0
+            s.pos += pair.is_zero ? 32 : 0
         }
     })
 
-    if (scan.pair.isNotZero) {
+    if (scan.pair.is_not_zero) {
         const bs_bits = scan.pair & 4294967295
         const qt_bits = scan.pair >> 32
 
-        if (((bs_bits -% 1) & qt_bits).isNotZero) {
-            const end = scan.pos + qt_bits.trailingZeros
+        if (((bs_bits -% 1) & qt_bits).is_not_zero) {
+            const end = scan.pos + qt_bits.trailing_zeros
 
             return encoding.trustValidatedUtf8Slice(raw.slice(first, end))
         }
@@ -63,7 +63,7 @@ export default function readString(in: Input): Output {
     const full = pos + 16 <= raw.length
     const tail = full ? simd.loadVec16(raw, pos) : qt
     const mask = simd.boolMask16(tail.eq(bs) | tail.eq(qt))
-    const begin = pos + (mask.isZero ? 16 : mask.trailingZeros)
+    const begin = pos + (mask.is_zero ? 16 : mask.trailing_zeros)
 
     const hit = loop(begin, {
         while: i => i < limit && raw[i] != 34 && raw[i] != 92,
@@ -90,14 +90,14 @@ function hasBackslashFast(raw: u8[], first: u64, end: u64): bool {
     if (length <= 16 && first + 16 <= raw.length) {
         const a = simd.loadVec16(raw, first)
 
-        return a.eq(slash).reduceOr && (length == 16 || tailHasSlash(raw, first, end))
+        return a.eq(slash).reduce_or && (length == 16 || tailHasSlash(raw, first, end))
     }
 
     if (length <= 32 && first + 32 <= raw.length) {
         const a = simd.loadVec16(raw, first)
         const b = simd.loadVec16(raw, end - 16)
 
-        return (a.eq(slash) | b.eq(slash)).reduceOr
+        return (a.eq(slash) | b.eq(slash)).reduce_or
     }
 
     const blocks = loop({ pos: first, found: false }, {
@@ -108,7 +108,7 @@ function hasBackslashFast(raw: u8[], first: u64, end: u64): bool {
             const c = simd.loadVec16(raw, s.pos + 32)
             const d = simd.loadVec16(raw, s.pos + 48)
 
-            s.found = (a.eq(slash) | b.eq(slash) | c.eq(slash) | d.eq(slash)).reduceOr
+            s.found = (a.eq(slash) | b.eq(slash) | c.eq(slash) | d.eq(slash)).reduce_or
             s.pos += 64
         }
     })
@@ -122,7 +122,7 @@ function hasBackslashFast(raw: u8[], first: u64, end: u64): bool {
         next: s => {
             const a = simd.loadVec16(raw, s.pos)
 
-            s.found = a.eq(slash).reduceOr
+            s.found = a.eq(slash).reduce_or
             s.pos += 16
         }
     })

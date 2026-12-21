@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         ...emptyExpressions({}),
         ...output.nodes.omit("string"),
         identifier: match {
-            function_name.isNotNull =>
+            function_name.is_not_null =>
                 output.nodes.identifier.with(count - 1, function_name),
             _ => output.nodes.identifier
         }

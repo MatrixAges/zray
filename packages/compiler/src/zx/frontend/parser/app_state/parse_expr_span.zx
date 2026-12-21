@@ -41,9 +41,9 @@ export default function (in: Input): Output {
     const lexical = control.lexical_diagnostic
 
     const diagnostic = match {
-        parsed.control.diagnostic.message.isNotEmpty => parsed.control.diagnostic,
+        parsed.control.diagnostic.message.is_not_empty => parsed.control.diagnostic,
         lexical == 1 => in.prepared.lexical.lexed.diagnostic,
-        lexical.isNotZero =>
+        lexical.is_not_zero =>
             in.prepared.lexical.interpolations[lexical - 2].lexed.diagnostic,
         control.type_diagnostic => parsed.expression.types.control.diagnostic,
         _ => control.diagnostic

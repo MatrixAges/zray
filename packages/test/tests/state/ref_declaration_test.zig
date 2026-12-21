@@ -411,7 +411,7 @@ test "S3a ref handles cannot be stored in State slices or adapters" {
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    const present = useSelector(state => state.holder.win.isNotNull)
+        \\    const present = useSelector(state => state.holder.win.is_not_null)
         \\
         \\    return present
         \\}

@@ -5,7 +5,7 @@
 
     <Call module="@/zx/frontend/parser/app_state/parse" in={$in.source} />
 
-    <If on={$ctx.parse.diagnostic.isNotNull}>
+    <If on={$ctx.parse.diagnostic.is_not_null}>
         <Return
             value={{
                 definition_name: "",
@@ -32,7 +32,7 @@
         }}
     />
 
-    <If on={$ctx.validate_imports.diagnostic.isNotNull}>
+    <If on={$ctx.validate_imports.diagnostic.is_not_null}>
         <Return
             value={{
                 definition_name: "",
@@ -60,7 +60,7 @@
         }}
     />
 
-    <If on={$ctx.validate_slices.diagnostic.isNotNull}>
+    <If on={$ctx.validate_slices.diagnostic.is_not_null}>
         <Return
             value={{
                 definition_name: "",
@@ -88,7 +88,7 @@
         }}
     />
 
-    <If on={$ctx.validate_extras.diagnostic.isNotNull}>
+    <If on={$ctx.validate_extras.diagnostic.is_not_null}>
         <Return
             value={{
                 definition_name: "",
@@ -134,7 +134,7 @@
         }}
     />
 
-    <If on={$ctx.prepare.resolution.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.prepare.resolution.diagnostic.message.is_not_empty}>
         <Return
             value={{
                 definition_name: "",
@@ -167,7 +167,7 @@
         }}
     />
 
-    <If on={$ctx.exports.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.exports.diagnostic.message.is_not_empty}>
         <Return
             value={{
                 definition_name: "",
@@ -200,7 +200,7 @@
         }}
     />
 
-    <If on={$ctx.resolve_types.diagnostic.isNotNull}>
+    <If on={$ctx.resolve_types.diagnostic.is_not_null}>
         <Return
             value={{
                 definition_name: "",
@@ -228,7 +228,7 @@
         }}
     />
 
-    <If on={$ctx.resolve_types.delta.kinds.isEmpty}>
+    <If on={$ctx.resolve_types.delta.kinds.is_empty}>
         <Return
             value={{
                 definition_name: $ctx.validate_slices.definition_name,

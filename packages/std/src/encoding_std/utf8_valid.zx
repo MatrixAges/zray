@@ -10,7 +10,7 @@ export default function isValidUtf8(in: Input): Output {
     return loop({ pos: 0, ok: true }, {
         while: s => s.ok && s.pos < len,
         next: s => {
-            if (s.pos + 16 <= len && simd.loadVec16(in, s.pos).reduceMax < 128) {
+            if (s.pos + 16 <= len && simd.loadVec16(in, s.pos).reduce_max < 128) {
                 s.pos += 16
             } else {
                 const b0 = in[s.pos]
@@ -20,7 +20,7 @@ export default function isValidUtf8(in: Input): Output {
                 } else {
                     const step = sequenceLength(in, s.pos, b0)
 
-                    if (step.isZero) {
+                    if (step.is_zero) {
                         s.ok = false
                     } else {
                         s.pos += step

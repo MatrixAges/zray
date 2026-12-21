@@ -6,15 +6,15 @@ export type Output = u64?
 
 export default function (in: Input): Output {
     const node = in.walk.tree.nodes[in.node]
-    const has_subject = node.first.isNotZero
+    const has_subject = node.first.is_not_zero
 
-    if (has_subject && in.index.isZero) {
+    if (has_subject && in.index.is_zero) {
         return node.first - 1
     }
 
     const position = has_subject ? in.index - 1 : in.index
     const arm = position / 2
-    const condition = position.isEven
+    const condition = position.is_even
 
     if (arm < node.count) {
         const pair =

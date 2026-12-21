@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const key = in.key
 
     const prepared = match {
-        in.index.buckets.isEmpty => grow({
+        in.index.buckets.is_empty => grow({
             index: in.index,
             capacity: initial_capacity
         }),
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
     const previous = prepared.buckets[slot]
 
-    if (previous.isNotNull) {
+    if (previous.is_not_null) {
         return {
             index: prepared,
             previous: prepared.values[previous]

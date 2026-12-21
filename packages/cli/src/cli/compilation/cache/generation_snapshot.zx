@@ -18,7 +18,7 @@ export type Output = GenerationStats?
 export default function (in: Input): Output {
     const { active, show_stats } = in
 
-    if (active.isNull) {
+    if (active.is_null) {
         return match {
             show_stats => {
                 enabled: false,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!show_stats && in.error_name.isNull) {
+    if (!show_stats && in.error_name.is_null) {
         return null
     }
 

@@ -22,17 +22,17 @@ export default function (in: Input): Output {
                     first,
                     state.position,
                     false
-                ).orEmpty.bytes
+                ).or_empty.bytes
 
             state.parts = state.parts.push(bytes.encodeU64Le(first_bytes.length)).value
             state.parts = state.parts.push(first_bytes).value
 
-            if (second.isNotNull) {
+            if (second.is_not_null) {
                 const second_bytes = memory.readTextColumn(
                     second,
                     state.position,
                     false
-                ).orEmpty.bytes
+                ).or_empty.bytes
 
                 state.parts =
                     state.parts.push(bytes.encodeU64Le(second_bytes.length)).value

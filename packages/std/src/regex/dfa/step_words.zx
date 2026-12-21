@@ -37,9 +37,9 @@ export default function stepActiveWords(in: Input): Output {
                 stack: s.stack,
                 sp: s.sp
             }, {
-                while: ws => ws.w.isNotZero,
+                while: ws => ws.w.is_not_zero,
                 next: ws => {
-                    const bit = ws.w.trailingZeros
+                    const bit = ws.w.trailing_zeros
 
                     ws.w = ws.w & (ws.w - 1)
 
@@ -66,7 +66,7 @@ export default function stepActiveWords(in: Input): Output {
                             const nw = nxt >> 6
                             const nm = in.one << (nxt & 63)
 
-                            if ((ws.bits[nw] & nm).isZero) {
+                            if ((ws.bits[nw] & nm).is_zero) {
                                 ws.bits[nw] = ws.bits[nw] | nm
                                 ws.stack[ws.sp] = nxt
                                 ws.sp += 1

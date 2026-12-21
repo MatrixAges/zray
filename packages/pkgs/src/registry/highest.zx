@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                         first: value.pre_start,
                         count: value.pre_end - value.pre_start
                     })
-                const prerelease = pre.isNotEmpty
+                const prerelease = pre.is_not_empty
                 const accepted = matches({
                     ...core,
                     text: range,
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                     limit
                 })
 
-                if (accepted.isNull) {
+                if (accepted.is_null) {
                     s.status = Status.InvalidRange
                 } else if (accepted) {
                     const rank = match {

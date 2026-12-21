@@ -17,7 +17,7 @@ export default function (in: Input): Output {
             index: in.ready_index,
             ready: none
         }, {
-            while: state => state.ready.isNull && state.index < in.ready_queue.length,
+            while: state => state.ready.is_null && state.index < in.ready_queue.length,
             next: state => {
                 const item = in.ready_queue[state.index]
                 const skip = item.lane == WatchLane.Index && in
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             return: state => state
         })
 
-        if (popped.ready.isNotNull) {
+        if (popped.ready.is_not_null) {
             return {
                 ready: popped.ready,
                 ready_queue: in.ready_queue,
@@ -72,7 +72,8 @@ export default function (in: Input): Output {
         next: state => {
             const node = in.watch.events[state.pos]
             const slot: u64 = node
-            const has_head = slot < in.watch.head.length && in.watch.head[slot].isNotZero
+            const has_head =
+                slot < in.watch.head.length && in.watch.head[slot].is_not_zero
 
             const seen = has_head && state.cleared.includes(node)
 
@@ -84,7 +85,7 @@ export default function (in: Input): Output {
                     relinks: state.relinks,
                     ready: state.ready
                 }, {
-                    while: walk => walk.cur.isNotZero,
+                    while: walk => walk.cur.is_not_zero,
                     next: walk => {
                         const idx = walk.cur - 1
                         const pos_idx: u64 = idx
@@ -162,9 +163,9 @@ export default function (in: Input): Output {
     })
 
     const grown = in.parents.length > in.watch.head.length
-    const mutated = woken.cleared.isNotEmpty || woken.relinks.isNotEmpty
-    const has_update = mutated || combined.appended.isNotEmpty || grown
-    const has_ready = combined.ready.isNotEmpty
+    const mutated = woken.cleared.is_not_empty || woken.relinks.is_not_empty
+    const has_update = mutated || combined.appended.is_not_empty || grown
+    const has_ready = combined.ready.is_not_empty
 
     const update: WatchUpdate? = match {
         has_update => {

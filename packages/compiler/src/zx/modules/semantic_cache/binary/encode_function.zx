@@ -40,11 +40,11 @@ export default function (in: Input): Output {
     const header = [
         bytes.encodeU32Le(f.ports.input),
         bytes.encodeU32Le(f.ports.output),
-        [f.ports.native_module.isNull ? zero : one]
+        [f.ports.native_module.is_null ? zero : one]
     ]
 
     const header2 = match {
-        f.ports.native_module.isNull => header,
+        f.ports.native_module.is_null => header,
         _ => header.push(bytes.encodeU32Le(f.ports.native_module)).value
     }
 
@@ -61,17 +61,17 @@ export default function (in: Input): Output {
         .push([f.expand_tuple ? one : zero]).value
         .push([f.fallible ? one : zero]).value
         .push([f.concurrent ? one : zero]).value
-        .push([f.root.isNull ? zero : one]).value
+        .push([f.root.is_null ? zero : one]).value
 
     const header4 = match {
-        f.root.isNull => header3,
+        f.root.is_null => header3,
         _ => header3.push(bytes.encodeU32Le(f.root)).value
     }
 
     const header5 = header4
-        .push([f.external.isNull ? zero : one]).value
-        .push([f.control.isNull ? zero : one]).value
-        .push([f.store_table.isNull ? zero : one]).value
+        .push([f.external.is_null ? zero : one]).value
+        .push([f.control.is_null ? zero : one]).value
+        .push([f.store_table.is_null ? zero : one]).value
 
     const strings0 = in.into.strings.push(f.file).value
 
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
     })
 
     const c4 = match {
-        f.control.isNull => c3,
+        f.control.is_null => c3,
         _ => encodeControl({
             into: c3,
             control: f.control
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
     }
 
     const c5 = match {
-        f.store_table.isNull => c4,
+        f.store_table.is_null => c4,
         _ => encodeStores({
             into: c4,
             stores: f.store_table
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
 
     const ext = f.external
 
-    if (ext.isNull) {
+    if (ext.is_null) {
         return c5
     }
 
@@ -135,9 +135,9 @@ export default function (in: Input): Output {
         values: ext.members
     })
 
-    const has_errors: u8 = ext.errors.isNull ? zero : one
-    const has_export_name: u8 = ext.export_name.isNull ? zero : one
-    const has_params: u8 = ext.parameters.isNull ? zero : one
+    const has_errors: u8 = ext.errors.is_null ? zero : one
+    const has_export_name: u8 = ext.export_name.is_null ? zero : one
+    const has_params: u8 = ext.parameters.is_null ? zero : one
 
     const c7_meta = c6.meta
         .push([has_errors]).value
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
         ).value
 
     const c7_strings = match {
-        ext.export_name.isNull => c6.strings,
+        ext.export_name.is_null => c6.strings,
         _ => c6.strings.push(ext.export_name).value
     }
 
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
     }
 
     const c8 = match {
-        ext.errors.isNull => c7,
+        ext.errors.is_null => c7,
         _ => writeStrings({
             into: c7,
             values: ext.errors
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        ext.parameters.isNull => c8,
+        ext.parameters.is_null => c8,
         _ => writeOptStrings({
             into: c8,
             values: ext.parameters

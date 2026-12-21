@@ -13,9 +13,9 @@ export type Output = Candidates
 export default function (in: Input): Output {
     const names: string[] = []
     const identities: string[] = []
-    const interfaces = in.scope.isNull ? in.fallback.interfaces : in.scopes.interfaces
-    const externals = in.scope.isNull ? in.fallback.externals : in.scopes.externals
-    const scope = in.scope.orZero
+    const interfaces = in.scope.is_null ? in.fallback.interfaces : in.scopes.interfaces
+    const externals = in.scope.is_null ? in.fallback.externals : in.scopes.externals
+    const scope = in.scope.or_zero
 
     const defaults = loop({
         modules: in.modules,
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.modules.specifiers.length,
         next: current => {
-            if (current.modules.identities[current.index].isNull) {
+            if (current.modules.identities[current.index].is_null) {
                 const name = current.modules.specifiers[current.index]
 
                 current.names = current.names.push(name).value

@@ -25,11 +25,11 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 name: memory.readListText(source.names, row, index),
                 id: match {
-                    id.isNull => null,
+                    id.is_null => null,
                     _ => integers.narrow(id + first)
                 },
-                input_type: input.isNull ? null : mapping[input],
-                output_type: output.isNull ? null : mapping[output],
+                input_type: input.is_null ? null : mapping[input],
+                output_type: output.is_null ? null : mapping[output],
                 intrinsic: memory.readColumnOptionalU8(in.intrinsics, index)
             }).value
             state.index += 1

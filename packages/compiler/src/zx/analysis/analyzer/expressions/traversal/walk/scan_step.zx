@@ -33,15 +33,15 @@ export default function (in: Input): Output {
         done_args: empty_u64
     }, {
         while: cur =>
-            cur.work_exprs.isNotEmpty || cur.work_blocks.isNotEmpty,
+            cur.work_exprs.is_not_empty || cur.work_blocks.is_not_empty,
         next: cur => {
-            if (cur.work_blocks.isNotEmpty) {
+            if (cur.work_blocks.is_not_empty) {
                 const popped = cur.work_blocks.pop()
                 const bid = popped[1]
 
                 cur.work_blocks = popped[0]
 
-                if (bid.isNotNull) {
+                if (bid.is_not_null) {
                     const scanned = scanStmt({
                         probe: cur.probe,
                         source: in.source,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
                 cur.work_exprs = popped[0]
 
-                if (eid.isNotNull) {
+                if (eid.is_not_null) {
                     const node = exprs.nodes[eid]
                     const kind = node.kind
 
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
                             return: o => o.we
                         })
                     } else if (kind == ExprKind.Match) {
-                        if (node.first.isNotZero) {
+                        if (node.first.is_not_zero) {
                             cur.work_exprs =
                                 cur.work_exprs.push(node.first - 1).value
                         }

@@ -18,7 +18,7 @@ export default function (in: Input): Output {
             const item = in.imports[s.i]
             const path = target(item, in)
 
-            if (path.isNotNull) {
+            if (path.is_not_null) {
                 if (item.wildcard) {
                     s.wildcards = s.wildcards.push(path).value
                 } else if (named(item, in.source)) {
@@ -58,13 +58,13 @@ function appendNames(
 }
 
 function target(item: ImportRow, header: Input): string? {
-    if (item.resolved_path.isNotNull) {
+    if (item.resolved_path.is_not_null) {
         return item.resolved_path
     }
 
     const edge = header.edges.find(row => row.offset == item.start)
 
-    if (edge.isNull || edge.target >= header.paths.length) {
+    if (edge.is_null || edge.target >= header.paths.length) {
         return null
     }
 
@@ -76,7 +76,7 @@ function named(item: ImportRow, source: u8[]?): bool {
         return true
     }
 
-    if (source.isNull) {
+    if (source.is_null) {
         return item.binding_count > 1
     }
 
@@ -84,5 +84,5 @@ function named(item: ImportRow, source: u8[]?): bool {
         return false
     }
 
-    return bytes.count(bytes.slice(source, item.start, item.end), '{').isNotZero
+    return bytes.count(bytes.slice(source, item.start, item.end), '{').is_not_zero
 }

@@ -50,10 +50,10 @@ export default function (in: Input): Output {
         while: state => state.row < source.count,
         next: state => {
             const row = state.row
-            const name = (memory.readTextColumn(source.names, row, false).orEmpty)
+            const name = (memory.readTextColumn(source.names, row, false).or_empty)
             const type_id = remap({
                 id: match {
-                    override.isNotNull => override[row],
+                    override.is_not_null => override[row],
                     _ => readU32({
                         ...source.types,
                         row
@@ -169,7 +169,7 @@ function decodeScalar(
                     ),
                     0,
                     false
-                ).orEmpty
+                ).or_empty
             ),
         _ => ""
     }
@@ -186,7 +186,7 @@ function decodeScalar(
             own_text && kind == scalar_string => strings.copy(text),
             _ => text
         },
-        boolean: logical && word.isNotZero,
+        boolean: logical && word.is_not_zero,
         enumeration: match {
             enumerated => integers.narrow(word),
             _ => 0

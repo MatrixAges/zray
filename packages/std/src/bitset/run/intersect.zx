@@ -11,7 +11,7 @@ export default function runIntersect(in: Input): Output {
     const a = in.a
     const b = in.b
 
-    if (a.isEmpty || b.isEmpty) {
+    if (a.is_empty || b.is_empty) {
         return Container.Run([])
     }
 
@@ -31,8 +31,8 @@ export default function runIntersect(in: Input): Output {
 
             if (lo <= hi) {
                 s.out = s.out.appendAssumeCapacity({
-                    start: lo.tryU16.orZero,
-                    length: (hi - lo).tryU16.orZero
+                    start: lo.try_u16.or_zero,
+                    length: (hi - lo).try_u16.or_zero
                 })
             }
 

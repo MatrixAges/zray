@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         next: state => {
             const issue = inspectScope(in, state.index)
 
-            if (issue.isNotNull) {
+            if (issue.is_not_null) {
                 state.issues = state.issues.push(issue).value
             }
 
@@ -68,7 +68,7 @@ function inspectScope(req: Input, row: u64): ShortcutIssue? {
 
     const span = validSpan({ req, row: result_expr })
 
-    if (span.isNull || !isIdentityPlaceholder(req.source, span)) {
+    if (span.is_null || !isIdentityPlaceholder(req.source, span)) {
         return null
     }
 

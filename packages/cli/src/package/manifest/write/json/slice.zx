@@ -17,13 +17,13 @@ export default function (in: Input): Output {
 
     const [failure, _] = try encoding.decodeUtf8(raw)
 
-    if (failure.isNull) {
+    if (failure.is_null) {
         return quote(value)
     }
 
     const values = raw.map(byte => `${byte}`).value
 
-    if (indent.isNotNull) {
+    if (indent.is_not_null) {
         const child = `\n${indent}  `
         const separator = `,${child}`
         const body = strings.join(separator, values)

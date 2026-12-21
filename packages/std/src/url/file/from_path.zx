@@ -17,7 +17,7 @@ export type Output = string
 export default function (in: Input): Output {
     const [failure, original] = try encoding.decodeUtf8(in.path.bytes)
 
-    if (failure.isNotNull) {
+    if (failure.is_not_null) {
         throw error.InvalidFilePath
     }
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
         const [prefix_error, prefix] = try encoding.sliceBytes(resolved, 0, 8)
 
-        const extended = prefix_error.isNull && prefix == "\\\\?\\UNC\\"
+        const extended = prefix_error.is_null && prefix == "\\\\?\\UNC\\"
 
         const start: u64 = extended ? 8 : 2
 
@@ -52,9 +52,9 @@ export default function (in: Input): Output {
         const [_, name] = try encoding.sliceBytes(resolved, start, boundary)
         const [_, rest] = try encoding.sliceBytes(resolved, boundary, raw.length)
 
-        const host = parseHost({input: name.orEmpty, is_opaque: false})
+        const host = parseHost({input: name.or_empty, is_opaque: false})
 
-        return fileUrl(host, rest.orEmpty, true)
+        return fileUrl(host, rest.or_empty, true)
     }
 
     const trailing = separated(original, windows) && !separated(resolved, windows)
@@ -78,7 +78,7 @@ function stripDevice(path: string): string {
     const [err, drive] = try encoding.sliceBytes(path, 4, 6)
 
     const absolute = raw[6] == '/' || raw[6] == 92
-    const valid = err.isNull && isWindowsDrive({input: drive, normalized: true})
+    const valid = err.is_null && isWindowsDrive({input: drive, normalized: true})
 
     if (!valid || !absolute) {
         return path
@@ -86,7 +86,7 @@ function stripDevice(path: string): string {
 
     const [_, rest] = try encoding.sliceBytes(path, 4, raw.length)
 
-    return rest.orEmpty
+    return rest.or_empty
 }
 
 function unc(path: string): bool {
@@ -98,7 +98,7 @@ function unc(path: string): bool {
 function separated(path: string, windows: bool): bool {
     const raw = path.bytes
 
-    if (raw.isEmpty) {
+    if (raw.is_empty) {
         return false
     }
 
@@ -133,12 +133,12 @@ function fileUrl(host: string, path: string, windows: bool): string {
 
     const [err, input] = try encoding.decodeUtf8(literal)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         throw error.InvalidFilePath
     }
 
     const encoded = encode({input, set: Set.Path})
-    const prefix = windows && host.isEmpty ? "file:///" : "file://"
+    const prefix = windows && host.is_empty ? "file:///" : "file://"
     const url = parse({input: `${prefix}${host}${encoded}`, base: null})
 
     return format({url, exclude_fragment: false})

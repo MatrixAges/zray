@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const requested = in.assembly
 
     const assembly: string? = match {
-        requested.isNotNull => resolvePathParts([requested]),
+        requested.is_not_null => resolvePathParts([requested]),
         _ => null
     }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         next: state => {
             const path = state.paths[state.index]
 
-            if (assembly.isNotNull && resolvePathParts([path]) == assembly) {
+            if (assembly.is_not_null && resolvePathParts([path]) == assembly) {
                 state.status = Status.ConflictingPaths
             } else {
                 const prefix = fs.readFilePrefix({
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                     max_bytes: marker.length
                 })
 
-                if (prefix.isNotNull && !bytes.equals(prefix, marker)) {
+                if (prefix.is_not_null && !bytes.equals(prefix, marker)) {
                     state.status = Status.ForeignFile
                 }
             }

@@ -5,7 +5,7 @@ export type Output = u64
 export default function parseHex(in: Input): Output {
     const raw = in.bytes
 
-    if (raw.isEmpty) {
+    if (raw.is_empty) {
         throw error.InvalidCharacter
     }
 
@@ -31,23 +31,23 @@ export default function parseHex(in: Input): Output {
         acc: zero,
         status: status_ok
     }, {
-        while: s => s.status.isZero && s.pos < raw.length,
+        while: s => s.status.is_zero && s.pos < raw.length,
         next: s => {
             const ch = raw[s.pos]
 
             if (ch != '_') {
                 const digit = hexDigitOpt(ch)
 
-                if (digit.isNull) {
+                if (digit.is_null) {
                     s.status = status_invalid
-                } else if (s.acc.isNotZero) {
+                } else if (s.acc.is_not_zero) {
                     if (s.acc > max_before_shift) {
                         s.status = status_overflow
                     } else {
                         s.acc = (s.acc << 4) | digit
                     }
                 } else if (neg) {
-                    if (digit.isNotZero) {
+                    if (digit.is_not_zero) {
                         s.status = status_overflow
                     }
                 } else {

@@ -5,7 +5,7 @@
     <Args in={Execution.ScheduleWalk} out={Execution.ScheduleWalk} />
 
     <If on={$in.plan.actions[$in.index] == Schedule.Action.Execute}>
-        <If on={$in.pause.isNotNull}>
+        <If on={$in.pause.is_not_null}>
             <Switch on={$in.pause}>
                 <Case value={Execution.SchedulePause.Rows}>
                     <Call
@@ -84,7 +84,7 @@
 
     <Call module="step" />
 
-    <If on={$ctx.step.work.isNotNull}>
+    <If on={$ctx.step.work.is_not_null}>
         <Return
             value={{
                 ...$in.omit("state"),
@@ -134,7 +134,7 @@
         ]}
     />
 
-    <If on={$ctx.step.binding.isNotNull}>
+    <If on={$ctx.step.binding.is_not_null}>
         <Return
             value={{
                 ...$ctx.advance,

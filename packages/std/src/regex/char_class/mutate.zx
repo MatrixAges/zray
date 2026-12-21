@@ -20,24 +20,24 @@ export default function mutate(in: Input): Output {
     const start = applyPreset(in.base, in.preset)
 
     const with_byte = match {
-        in.extra_byte.isNotNull => setByteRange(start, in.extra_byte, in.extra_byte),
+        in.extra_byte.is_not_null => setByteRange(start, in.extra_byte, in.extra_byte),
         _ => start
     }
 
     const with_fold_byte = match {
-        in.case_insensitive && in.extra_byte.isNotNull =>
+        in.case_insensitive && in.extra_byte.is_not_null =>
             foldSingleByte(with_byte, in.extra_byte),
         _ => with_byte
     }
 
     const with_range = match {
-        in.range_lo.isNotNull && in.range_hi.isNotNull =>
+        in.range_lo.is_not_null && in.range_hi.is_not_null =>
             setByteRange(with_fold_byte, in.range_lo, in.range_hi),
         _ => with_fold_byte
     }
 
     const with_merge = match {
-        in.merge.isNotNull => {
+        in.merge.is_not_null => {
             w0: with_range.w0 | in.merge.w0,
             w1: with_range.w1 | in.merge.w1,
             w2: with_range.w2 | in.merge.w2,
@@ -133,7 +133,7 @@ function setByteRange(cc: CharClass, lo: u8, hi: u8): CharClass {
             const bit = one << (s.b & 63)
             const word = s.b >> 6
 
-            if (word.isZero) {
+            if (word.is_zero) {
                 s.res.w0 = s.res.w0 | bit
             } else if (word == 1) {
                 s.res.w1 = s.res.w1 | bit
@@ -173,7 +173,7 @@ function foldAsciiClass(cc: CharClass): CharClass {
             const one: u64 = 1
             const l_bit = one << (s.b & 63)
             const u_bit = one << (upper & 63)
-            const has_either = (s.res.w1 & (l_bit | u_bit)).isNotZero
+            const has_either = (s.res.w1 & (l_bit | u_bit)).is_not_zero
 
             if (has_either) {
                 s.res.w1 = s.res.w1 | l_bit | u_bit

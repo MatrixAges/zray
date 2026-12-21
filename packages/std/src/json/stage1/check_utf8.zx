@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const c = in.c
     const d = in.d
 
-    if (((a | b) | (c | d)).reduceMax < 128) {
+    if (((a | b) | (c | d)).reduce_max < 128) {
         return {
             previous: d,
             incomplete: Vec.splat(0),
@@ -45,22 +45,7 @@ export default function (in: Input): Output {
 
 function incomplete(v: Block): Block {
     const maximum: Block = [
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        255,
-        239,
-        223,
-        191
+        255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 239, 223, 191
     ]
 
     const full: Block = Vec.splat(255)
@@ -71,60 +56,15 @@ function incomplete(v: Block): Block {
 
 function checkBytes(current: Block, previous: Block): Block {
     const lead_high: Block = [
-        2,
-        2,
-        2,
-        2,
-        2,
-        2,
-        2,
-        2,
-        128,
-        128,
-        128,
-        128,
-        33,
-        1,
-        21,
-        73
+        2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 1, 21, 73
     ]
 
     const lead_low: Block = [
-        231,
-        163,
-        131,
-        131,
-        139,
-        203,
-        203,
-        203,
-        203,
-        203,
-        203,
-        203,
-        203,
-        219,
-        203,
-        203
+        231, 163, 131, 131, 139, 203, 203, 203, 203, 203, 203, 203, 203, 219, 203, 203
     ]
 
     const next_high: Block = [
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        230,
-        174,
-        186,
-        186,
-        1,
-        1,
-        1,
-        1
+        1, 1, 1, 1, 1, 1, 1, 1, 230, 174, 186, 186, 1, 1, 1, 1
     ]
 
     const low: Block = Vec.splat(15)

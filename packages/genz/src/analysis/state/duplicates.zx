@@ -81,10 +81,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: state => {
-            const has_pending = state.pending_rem.isNotZero
+            const has_pending = state.pending_rem.is_not_zero
             const has_reached = state.reached_step < state.reached.length
             const has_queue = state.queue_pos < state.queue.length
-            const has_stack = state.stack.isNotEmpty
+            const has_stack = state.stack.is_not_empty
             const has_more = state.index < total
 
             return (
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
             )
         },
         next: state => {
-            if (state.pending_rem.isNotZero) {
+            if (state.pending_rem.is_not_zero) {
                 state.pending_rem -= 1
                 state.stack =
                     state.stack.push(state.pending[state.pending_rem]).value
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
                     deep: true
                 })
                 state.reached_step = 0
-            } else if (state.stack.isNotEmpty) {
+            } else if (state.stack.is_not_empty) {
                 const id = state.stack[state.stack.length - 1]
                 const idx: u64 = id
                 const node_kind = kind(types.kinds[idx])
@@ -169,14 +169,14 @@ export default function (in: Input): Output {
                     }
                 }
             } else {
-                const is_root = state.index.isZero
+                const is_root = state.index.is_zero
                 const id_u32 = match {
                     is_root => in.program.output_type,
                     _ => outputs[state.index - 1]
                 }
                 const root: u64 = id_u32
                 const generation = state.index + 1
-                const already = !is_root && state.seen[root].isNotZero
+                const already = !is_root && state.seen[root].is_not_zero
                 const target = kind(types.kinds[root])
                 const non_container = match target {
                     Kind.Object => false,

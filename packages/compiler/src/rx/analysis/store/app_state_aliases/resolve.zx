@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             const imp = in.scanned.imports[c.pos]
             const types = importedTypes(in.request, imp)
 
-            if (types.isNotNull) {
+            if (types.is_not_null) {
                 c.aliases = loop({
                     slot: imp.first,
                     aliases: c.aliases
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                         const name = text(source, in.scanned.sources[it.slot])
                         const type_id = lookup(types, name)
 
-                        if (type_id.isNotNull) {
+                        if (type_id.is_not_null) {
                             it.aliases = it.aliases.push({
                                 name: text(source, in.scanned.names[it.slot]),
                                 type_id
@@ -68,16 +68,16 @@ function importedTypes(req: Request, imp: Import): ModuleTypes? {
 
     const edge = req.edges.find(item => item.offset == imp.span.start)
 
-    if (edge.isNull) {
+    if (edge.is_null) {
         return null
     }
 
     const specifier = edge.native_specifier
 
-    if (specifier.isNotNull) {
+    if (specifier.is_not_null) {
         const native = req.native_modules.find(item => item.specifier == specifier)
 
-        if (native.isNull) {
+        if (native.is_null) {
             return null
         }
 
@@ -86,13 +86,13 @@ function importedTypes(req: Request, imp: Import): ModuleTypes? {
 
     const row = edge.source_row
 
-    if (row.isNull) {
+    if (row.is_null) {
         return null
     }
 
     const signature = req.signature_modules.find(item => item.source_row == row)
 
-    if (signature.isNull) {
+    if (signature.is_null) {
         return null
     }
 
@@ -109,7 +109,7 @@ function lookup(types: ModuleTypes, name: string): u32? {
 function nativeType(native: NativeModule, name: string): u32? {
     const index = native.type_names.indexOf(name)
 
-    if (index.isNull) {
+    if (index.is_null) {
         return null
     }
 
@@ -123,7 +123,7 @@ function signatureType(rows: NamedRows, name: string): u32? {
         index: 0,
         id: none
     }, {
-        while: c => c.index < rows.count && c.id.isNull,
+        while: c => c.index < rows.count && c.id.is_null,
         next: c => {
             const selection = {
                 rows,

@@ -16,8 +16,8 @@ export default function runAddRange(in: Input): Output {
         return in.runs
     }
 
-    if (in.runs.isEmpty) {
-        return [{ start: in.start, length: (e32 - s32).tryU16.orZero }]
+    if (in.runs.is_empty) {
+        return [{ start: in.start, length: (e32 - s32).try_u16.or_zero }]
     }
 
     const lo = findLo(in.runs, s32)
@@ -33,14 +33,14 @@ export default function runAddRange(in: Input): Output {
 
     const merged: Run = {
         start: merged_start,
-        length: (merged_e32 - ms32).tryU16.orZero
+        length: (merged_e32 - ms32).try_u16.or_zero
     }
 
     const out_len = in.runs.length - (hi - lo) + 1
     const base: Run[] = Array.withCapacity(out_len)
 
     const with_head = match {
-        lo.isNotZero => base.appendSliceAssumeCapacity(in.runs.slice(0, lo)),
+        lo.is_not_zero => base.appendSliceAssumeCapacity(in.runs.slice(0, lo)),
         _ => base
     }
 

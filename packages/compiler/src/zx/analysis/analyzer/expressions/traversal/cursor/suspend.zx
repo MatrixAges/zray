@@ -19,11 +19,11 @@ export default function (in: Input): Output {
     const {source} = work
     const {blocks} = source
 
-    if (work.state.diagnostic.message.isNotEmpty || point.mode != Mode.Block) {
+    if (work.state.diagnostic.message.is_not_empty || point.mode != Mode.Block) {
         return in
     }
 
-    if (node.isNull || node >= source.tree.nodes.length) {
+    if (node.is_null || node >= source.tree.nodes.length) {
         return in
     }
 
@@ -34,13 +34,13 @@ export default function (in: Input): Output {
 
     const found = match {
         stmt.kind == StatementKind.StateUpdate && !first.found &&
-            first.diagnostic.message.isEmpty => findYield(
+            first.diagnostic.message.is_empty => findYield(
                 {source, root: stmt.second, resolved}
             ),
         _ => first
     }
 
-    if (found.diagnostic.message.isNotEmpty) {
+    if (found.diagnostic.message.is_not_empty) {
         return {...in, work.state.diagnostic: found.diagnostic}
     }
 

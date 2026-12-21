@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         _ => "operator is not supported for this vector type"
     }
 
-    if (message.isNotEmpty) {
+    if (message.is_not_empty) {
         return {
             state: {
                 ...in.state,
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (operand.state.diagnostic.message.isNotEmpty) {
+    if (operand.state.diagnostic.message.is_not_empty) {
         return operand
     }
 
@@ -130,7 +130,7 @@ function broadcast(arg: {
         span
     })
 
-    if (splat.state.diagnostic.message.isNotEmpty) {
+    if (splat.state.diagnostic.message.is_not_empty) {
         return {state: splat.state, value: 0}
     }
 

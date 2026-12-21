@@ -19,7 +19,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [reply, functions] = in
 
-    if (reply.isNull) {
+    if (reply.is_null) {
         return {}
     }
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     if (reply.library) {
         const member: Member? = match {
-            id.isNotNull => {
+            id.is_not_null => {
                 input_type: functions.inputs[id],
                 output_type: functions.outputs[id],
                 store_count: functions.stores[id].paths.length,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (id.isNull) {
+    if (id.is_null) {
         return {
             message: not_executable_zx
         }

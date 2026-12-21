@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const outer = validSpan({ req, row })
     const args = callArgs(req, row)
 
-    if (outer.isNull || args.isEmpty) {
+    if (outer.is_null || args.is_empty) {
         return {
             step: null,
             args,
@@ -61,11 +61,11 @@ export default function (in: Input): Output {
     })
 
     const leaf_seed =
-        args.isSingle && !scan.failed && scan.call_count.isZero
+        args.is_single && !scan.failed && scan.call_count.is_zero
 
     const has_single_inner = !scan.failed && scan.call_count == 1
 
-    if (!has_single_inner || callArgs(req, scan.inner_call).isEmpty) {
+    if (!has_single_inner || callArgs(req, scan.inner_call).is_empty) {
         return {
             step: null,
             args,
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         row: scan.inner_call
     })
 
-    const inside_start = inner_span.isNotNull && outer.start < inner_span.start
+    const inside_start = inner_span.is_not_null && outer.start < inner_span.start
     const valid_inner = inside_start && inner_span.end < outer.end
 
     if (!valid_inner) {
@@ -152,7 +152,7 @@ function callArgs(req: Source, row: u64): u64[] {
     const op_span = validSpan({ req, row: operand })
     const op_lhs: u64 = req.expr_lhs[operand]
     const op_rhs: u64 = req.expr_rhs[operand]
-    const op_brackets = op_span.isNull || req.source[op_span.start] != '['
+    const op_brackets = op_span.is_null || req.source[op_span.start] != '['
 
     const synthetic_tuple =
         req.expr_kinds[operand] == ExpressionKind.Tuple &&
@@ -186,7 +186,7 @@ function isSimplePureArg(req: Source, raw_row: u64): bool {
         row: start_row
     })
 
-    if (span.isNull) {
+    if (span.is_null) {
         return false
     }
 

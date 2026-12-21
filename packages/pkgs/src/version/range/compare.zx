@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (bound.parts.isZero) {
+    if (bound.parts.is_zero) {
         return operator != Operator.Less && operator != Operator.Greater
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (direct.isNotNull) {
+    if (direct.is_not_null) {
         return direct
     }
 
@@ -58,8 +58,8 @@ export default function (in: Input): Output {
 
     const limit = match operator {
         Operator.Caret => match {
-            bound.major.isNotZero || bound.parts == major_part => major_part,
-            bound.minor.isNotZero || bound.parts == minor_part => minor_part,
+            bound.major.is_not_zero || bound.parts == major_part => major_part,
+            bound.minor.is_not_zero || bound.parts == minor_part => minor_part,
             _ => patch_part
         },
         Operator.Tilde => bound.parts == major_part ? major_part : minor_part,

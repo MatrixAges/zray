@@ -14,7 +14,7 @@ export type Output = Match?
 export default function unanchoredFallbackFind(in: Input): Output {
     const first_end = unanchoredFindFirstEnd(in.dfa, in.text, in.start)
 
-    if (first_end.isNull) {
+    if (first_end.is_null) {
         return null
     }
 
@@ -26,7 +26,7 @@ export default function unanchoredFallbackFind(in: Input): Output {
             end: first_end
         })
 
-        if (s_rev.isNotNull) {
+        if (s_rev.is_not_null) {
             const anch = anchoredFindEnd({
                 num_classes: in.dfa.num_classes,
                 trans: in.dfa.anchored_trans,
@@ -39,7 +39,7 @@ export default function unanchoredFallbackFind(in: Input): Output {
             const anch_end = anch.end
 
             const real_end: u64 = match {
-                anch_end.isNotNull => anch_end,
+                anch_end.is_not_null => anch_end,
                 _ => first_end
             }
 
@@ -74,7 +74,7 @@ function unanchoredFindFirstEnd(dfa: DenseDfa, text: u8[], start: u64): u64? {
         i: start,
         found: none
     }, {
-        while: s => s.i + 4 <= text.length && s.found.isNull,
+        while: s => s.i + 4 <= text.length && s.found.is_null,
         next: s => {
             const st0: u64 = s.st
             const c0: u64 = bc[text[s.i]]
@@ -113,7 +113,7 @@ function unanchoredFindFirstEnd(dfa: DenseDfa, text: u8[], start: u64): u64? {
         }
     })
 
-    if (fast.found.isNotNull) {
+    if (fast.found.is_not_null) {
         return fast.found
     }
 
@@ -122,7 +122,7 @@ function unanchoredFindFirstEnd(dfa: DenseDfa, text: u8[], start: u64): u64? {
         i: fast.i,
         found: none
     }, {
-        while: s => s.i < text.length && s.found.isNull,
+        while: s => s.i < text.length && s.found.is_null,
         next: s => {
             const st0: u64 = s.st
             const c0: u64 = bc[text[s.i]]

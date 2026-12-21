@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         FieldChunk.Plain(v) => v
     }
 
-    if (src.name.isEmpty) {
+    if (src.name.is_empty) {
         return in.target
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     const empty_id: u32? = null
 
     const default_value = match {
-        src.default_value.isEmpty => in.target.default_value.concat(
+        src.default_value.is_empty => in.target.default_value.concat(
             Array.filled(
                 src.name.length,
                 empty_id
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const comptime_parameter = match {
-        src.comptime_parameter.isEmpty => in.target.comptime_parameter.concat(
+        src.comptime_parameter.is_empty => in.target.comptime_parameter.concat(
             Array.filled(
                 src.name.length,
                 false
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
 
     const alignment = match in.chunk {
         FieldChunk.Aligned(v) => match {
-            v.alignment.isEmpty => in.target.alignment.concat(
+            v.alignment.is_empty => in.target.alignment.concat(
                 Array.filled(v.name.length, zero)
             ).value,
             _ => in.target.alignment.concat(v.alignment).value

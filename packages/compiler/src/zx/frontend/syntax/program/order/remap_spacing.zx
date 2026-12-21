@@ -17,7 +17,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.edits.isEmpty) {
+    if (in.edits.is_empty) {
         return {
             header: {
                 ...in.header,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
     const old_end = in.header.default_end
 
     const default_end: u64? = match {
-        old_end.isNotNull => remapOffset({
+        old_end.is_not_null => remapOffset({
             edits,
             added,
             removed,

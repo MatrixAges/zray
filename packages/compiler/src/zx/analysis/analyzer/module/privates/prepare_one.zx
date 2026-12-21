@@ -42,8 +42,8 @@ export default function (in: Input): Output {
         allow_store: false
     })
 
-    const no_params = sig.params.isEmpty
-    const single = sig.params.isSingle
+    const no_params = sig.params.is_empty
+    const single = sig.params.is_single
     const direct_in = single || no_params
 
     const bound_name = single ? sig.params[0].name : "in"
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
 
     const base_imports = in.module.context.function_imports
 
-    const tuples: bool[]? = in.tuples.isEmpty ? null : in.tuples
+    const tuples: bool[]? = in.tuples.is_empty ? null : in.tuples
 
     const imports: FunctionImports = {
         columns: base_imports.columns,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         block: sig.body
     })
 
-    if (direct_in || prepared_state.diagnostic.message.isNotEmpty) {
+    if (direct_in || prepared_state.diagnostic.message.is_not_empty) {
         return {
             loop_state: in,
             body: initial_body
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
         blocks: initial_body.blocks
     }, {
         while: cur =>
-            cur.state.diagnostic.message.isEmpty &&
+            cur.state.diagnostic.message.is_empty &&
             cur.pos < sig.params.length,
         next: cur => {
             const param = sig.params[cur.pos]

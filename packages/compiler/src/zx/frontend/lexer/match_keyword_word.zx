@@ -9,7 +9,7 @@ export type Input = {
 export type Output = Keyword
 
 export default function (in: Input): Output {
-    if (in.len.isZero || in.len > 11) {
+    if (in.len.is_zero || in.len > 11) {
         return Keyword.Dead
     }
 
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 }
 
 function matchShort(word: u64, len: u64): Keyword {
-    if (len.isZero || (word >> ((len - 1) << 3)).isZero) {
+    if (len.is_zero || (word >> ((len - 1) << 3)).is_zero) {
         return Keyword.Dead
     }
 

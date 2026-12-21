@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             const slice = in.slices[pos]
             const identity = slice.identity
 
-            if (st.index.get(identity).isNull) {
+            if (st.index.get(identity).is_null) {
                 st.index = st.index.set(identity, pos).value
             }
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
             const rows: ReducerMeta[] = slice.reducers.map(row => ({
                 ...row,
-                has_payload: row.payload_type.isNotNull
+                has_payload: row.payload_type.is_not_null
             })).value
 
             st.reducers = st.reducers.concat(rows).value
@@ -73,27 +73,27 @@ export default function (in: Input): Output {
         all_reducers: flat.reducers,
         state_imports: in.states.map(row => ({
             local_name: row.local_name,
-            slice_index: flat.index.get(row.identity).orZero
+            slice_index: flat.index.get(row.identity).or_zero
         })).value,
         selector_imports: in.selectors.map((row, pos) => ({
             local_name: row.local_name,
-            slice_index: flat.index.get(row.identity).orZero,
+            slice_index: flat.index.get(row.identity).or_zero,
             selector_index: pos,
             has_arg: row.has_arg
         })).value,
-        missing_slice: in.states.some(row => flat.index.get(row.identity).isNull) ||
-            in.selectors.some(row => flat.index.get(row.identity).isNull),
+        missing_slice: in.states.some(row => flat.index.get(row.identity).is_null) ||
+            in.selectors.some(row => flat.index.get(row.identity).is_null),
         state_source_edges: in.starts.map((start, pos) => {
             const slot: u64? = match {
-                start.isNotZero => in.edges.findIndex(edge => edge.offset == start),
+                start.is_not_zero => in.edges.findIndex(edge => edge.offset == start),
                 _ => pos
             }
-            const idx = slot.orZero
-            const in_range = slot.isNotNull && idx < in.edges.length
+            const idx = slot.or_zero
+            const in_range = slot.is_not_null && idx < in.edges.length
             const source: u64? = in_range ? in.edges[idx].source : null
 
             return match {
-                source.isNotNull => source >= in.rx_end,
+                source.is_not_null => source >= in.rx_end,
                 _ => false
             }
         }).value,

@@ -11,11 +11,11 @@ export default function (in: Input): Output {
     const { source, call_start } = in
 
     const before_call = loop(call_start, {
-        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        while: pos => pos.is_positive && source[pos - 1].is_whitespace,
         next: pos => { pos -= 1 }
     })
 
-    if (before_call.isZero || source[before_call - 1] != '=') {
+    if (before_call.is_zero || source[before_call - 1] != '=') {
         return null
     }
 
@@ -30,11 +30,11 @@ export default function (in: Input): Output {
     }
 
     const before_eq = loop(before_call - 1, {
-        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        while: pos => pos.is_positive && source[pos - 1].is_whitespace,
         next: pos => { pos -= 1 }
     })
 
-    if (before_eq.isZero) {
+    if (before_eq.is_zero) {
         return null
     }
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         pos: before_eq,
         stop: false
     }, {
-        while: s => !s.stop && s.pos.isPositive,
+        while: s => !s.stop && s.pos.is_positive,
         next: s => {
             const ch = source[s.pos - 1]
             const delim_a = ch == ':' || ch == '\n' || ch == ';'
@@ -59,11 +59,11 @@ export default function (in: Input): Output {
         return: s => s.pos
     })
 
-    const has_colon = colon.isPositive && source[colon - 1] == ':'
+    const has_colon = colon.is_positive && source[colon - 1] == ':'
 
     const ident_end = match has_colon {
         true => loop(colon - 1, {
-            while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+            while: pos => pos.is_positive && source[pos - 1].is_whitespace,
             next: pos => { pos -= 1 }
         }),
         _ => before_eq
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
         pos: ident_end,
         stop: false
     }, {
-        while: s => !s.stop && s.pos.isPositive,
+        while: s => !s.stop && s.pos.is_positive,
         next: s => {
             const b = source[s.pos - 1]
             const low = b >= 'a' && b <= 'z'
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     }
 
     const kw_end = loop(ident_start, {
-        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        while: pos => pos.is_positive && source[pos - 1].is_whitespace,
         next: pos => { pos -= 1 }
     })
 
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (kw.isPositive) {
+    if (kw.is_positive) {
         const b = source[kw - 1]
         const low = b >= 'a' && b <= 'z'
         const up = b >= 'A' && b <= 'Z'

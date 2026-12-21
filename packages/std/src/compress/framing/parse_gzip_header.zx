@@ -28,7 +28,7 @@ export default function parseGzipHeader(in: Input): Output {
 
     const flags = data[off + 3]
 
-    if ((flags & 224).isNotZero) {
+    if ((flags & 224).is_not_zero) {
         throw error.InvalidHeader
     }
 
@@ -48,7 +48,7 @@ export default function parseGzipHeader(in: Input): Output {
         mask: 16
     })
 
-    if ((flags & 2).isZero) {
+    if ((flags & 2).is_zero) {
         return { payload_offset: after_comment }
     }
 
@@ -69,7 +69,7 @@ export default function parseGzipHeader(in: Input): Output {
 }
 
 function skipExtra(data: u8[], pos: u64, flags: u8): u64 {
-    if ((flags & 4).isZero) {
+    if ((flags & 4).is_zero) {
         return pos
     }
 
@@ -95,13 +95,13 @@ function skipZString(arg: {
     flags: u8,
     mask: u8
 }): u64 {
-    if ((arg.flags & arg.mask).isZero) {
+    if ((arg.flags & arg.mask).is_zero) {
         return arg.pos
     }
 
     const nul_idx = bytes.indexOfScalar(arg.data, arg.pos, 0)
 
-    if (nul_idx.isNull) {
+    if (nul_idx.is_null) {
         throw error.TruncatedInput
     }
 

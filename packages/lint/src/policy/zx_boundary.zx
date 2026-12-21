@@ -31,12 +31,12 @@ export default function (in: Input): Output {
     }
 
     const wrapper_target: u8[]? = match {
-        wrapper.isNotNull => wrapper.target,
+        wrapper.is_not_null => wrapper.target,
         _ => null
     }
 
     const wrapper_candidate: Finding? = match {
-        wrapper.isNotNull => wrapper.candidate,
+        wrapper.is_not_null => wrapper.candidate,
         _ => null
     }
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    if (!state.matched_wrapper && wrapper_target.isNotNull) {
+                    if (!state.matched_wrapper && wrapper_target.is_not_null) {
                         const target = wrapper_target
                         const prefix_rel = bytes.startsWithText(raw, 0, "./") ||
                             bytes.startsWithText(raw, 0, "../")
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
     const targets = imports.pick("memory", "bytes")
 
     const with_wrapper = match {
-        imports.matched_wrapper && wrapper_candidate.isNotNull =>
+        imports.matched_wrapper && wrapper_candidate.is_not_null =>
             [wrapper_candidate].concat(imports.items).value,
         _ => imports.items
     }
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
     const body = header.body
 
     const initial: Visit[] = match {
-        body.isNotNull => [{
+        body.is_not_null => [{
             kind: Kind.Block,
             row: body
         }],
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
         remaining: header.private_functions.length,
         work: initial
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
 

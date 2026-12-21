@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.index < in.length,
         next: s => {
-            if (in[s.index].isZero) {
+            if (in[s.index].is_zero) {
                 s.run += 1
 
                 if (s.run >= 2 && s.run > s.size) {
@@ -34,11 +34,11 @@ export default function (in: Input): Output {
     const raw = loop({ index: 0, out }, {
         while: s => s.index < in.length,
         next: s => {
-            if (best.size.isPositive && s.index == best.start) {
+            if (best.size.is_positive && s.index == best.start) {
                 s.out = s.out.push(':').value.push(':').value
                 s.index += best.size
             } else {
-                if (s.index.isPositive && s.index != best.start + best.size) {
+                if (s.index.is_positive && s.index != best.start + best.size) {
                     s.out = s.out.push(':').value
                 }
 
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 
     const [err, text] = try encoding.decodeUtf8(raw)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         return ""
     }
 
@@ -62,7 +62,7 @@ function appendHex(out: u8[], value: u64): u8[] {
     const hex = "0123456789abcdef".bytes
 
     return loop({ divisor: 4096, out }, {
-        while: s => s.divisor.isPositive,
+        while: s => s.divisor.is_positive,
         next: s => {
             if (s.divisor == 1 || value >= s.divisor) {
                 s.out = s.out.push(hex[value / s.divisor % 16]).value

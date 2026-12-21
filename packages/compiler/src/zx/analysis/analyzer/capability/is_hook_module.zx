@@ -14,7 +14,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const fn_span = in.function_name
 
-    if (fn_span.isNotNull) {
+    if (fn_span.is_not_null) {
         const start: u64 = fn_span.start
         const end: u64 = fn_span.end
 
@@ -28,8 +28,8 @@ export default function (in: Input): Output {
     const path_bytes = in.file_name.bytes
     const slash = bytes.lastIndexOfScalar(path_bytes, ascii_slash)
     const backslash = bytes.lastIndexOfScalar(path_bytes, ascii_backslash)
-    const from_slash: u64 = slash.isNull ? 0 : slash + 1
-    const from_backslash: u64 = backslash.isNull ? 0 : backslash + 1
+    const from_slash: u64 = slash.is_null ? 0 : slash + 1
+    const from_backslash: u64 = backslash.is_null ? 0 : backslash + 1
     const start = from_slash > from_backslash ? from_slash : from_backslash
 
     return isHookBytes(path_bytes.slice(start, path_bytes.length))

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const alloc_types = collectAllocTypes({ program })
 
-    if (alloc_types.isEmpty) {
+    if (alloc_types.is_empty) {
         return { heap_first: [], heap_flags: [] }
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
 
     const initial = buildSlots(in, program_defs, alloc_types)
 
-    if (initial.heap_flags.isEmpty) {
+    if (initial.heap_flags.is_empty) {
         return initial
     }
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                     flags: s.flags
                 })
 
-                if (root_cleared.isNotEmpty) {
+                if (root_cleared.is_not_empty) {
                     const applied_root = loop({
                         flags: s.flags,
                         changed: false,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                 while: fs => fs.f < n,
                 next: fs => {
                     const f = fs.f
-                    const external = program.functions.externals[f].isNotNull
+                    const external = program.functions.externals[f].is_not_null
                     const enabled = local[f] && values[f] && !external
 
                     if (enabled) {
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
                             flags: fs.flags
                         })
 
-                        if (unit_cleared.isNotEmpty) {
+                        if (unit_cleared.is_not_empty) {
                             const applied = loop({
                                 flags: fs.flags,
                                 changed: fs.changed,
@@ -163,11 +163,11 @@ function buildSlots(
                 next: s => {
                     const f = s.f
                     const fn_id = integers.narrow(f)
-                    const external = program.functions.externals[f].isNotNull
+                    const external = program.functions.externals[f].is_not_null
                     const fn_ok = !external && local[f] && values[f]
                     const extra_ok = match {
                         !fn_ok => false,
-                        is_output => defs.fn_defs[f].returns.isNotEmpty,
+                        is_output => defs.fn_defs[f].returns.is_not_empty,
                         _ => !boundaries.exported.some(id => id == fn_id) &&
                             defs.called[f] &&
                             !defs.poisoned[f]
@@ -190,7 +190,7 @@ function buildSlots(
                             depth: 0
                         })
 
-                        if (row_flags.isNotEmpty) {
+                        if (row_flags.is_not_empty) {
                             s.flags = s.flags.concat(row_flags).value
                         }
                     }
@@ -278,7 +278,7 @@ function checkUnit(arg: CheckUnitInput): u32[] {
         return: s => s.cleared
     })
 
-    if (arg.out_slot_fn.isNull) {
+    if (arg.out_slot_fn.is_null) {
         return call_cleared
     }
 

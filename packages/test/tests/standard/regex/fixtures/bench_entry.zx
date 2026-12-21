@@ -90,7 +90,7 @@ export default function (in: Input): Output {
 }
 
 function runStreamScan(req: StreamScanReq): Output {
-    const step_size: u64 = req.chunk_size.isPositive ? req.chunk_size : 4096
+    const step_size: u64 = req.chunk_size.is_positive ? req.chunk_size : 4096
     const init_state = regex.initStream(req.compiled)
 
     const streamed = loop({

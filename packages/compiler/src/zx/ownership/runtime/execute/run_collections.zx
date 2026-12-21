@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.isNotEmpty
+                - and actions.is_not_empty
             )
 
             return match {
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                     op == CollectionKind.MapSet && target_row.kind == Kind.Map =>
                         referenceType({
                             types: current.program.types,
-                            id: frame.index.isZero ? target_row.first : target_row.second
+                            id: frame.index.is_zero ? target_row.first : target_row.second
                         }),
                     op == CollectionKind.SetAdd && target_row.kind == Kind.Set =>
                         referenceType({

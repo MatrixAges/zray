@@ -65,13 +65,13 @@ export default function compile64(in: Input): Output {
             s.visited = eps.visited
             s.gen = eps.gen
 
-            if (eps.reaches_match && eps.pats.isNotEmpty) {
+            if (eps.reaches_match && eps.pats.is_not_empty) {
                 s.accept_mask = s.accept_mask | p_bit
                 s.accept_patterns[s.p] = eps.pats[0]
             }
 
             const raw_mask = eps.lo
-            const has_self = (raw_mask & p_bit).isNotZero
+            const has_self = (raw_mask & p_bit).is_not_zero
 
             if (has_self) {
                 s.self_loop_mask = s.self_loop_mask | p_bit
@@ -81,7 +81,7 @@ export default function compile64(in: Input): Output {
 
             const has_next = s.p + 1 < mapped.num_pos
             const shift_bit = has_next ? one << (s.p + 1) : zero64
-            const has_shift = has_next && (no_self & shift_bit).isNotZero
+            const has_shift = has_next && (no_self & shift_bit).is_not_zero
 
             if (has_shift) {
                 s.shift_mask = s.shift_mask | p_bit
@@ -89,7 +89,7 @@ export default function compile64(in: Input): Output {
 
             const reach_mask = has_shift ? no_self & ~shift_bit : no_self
 
-            if (reach_mask.isNotZero) {
+            if (reach_mask.is_not_zero) {
                 s.extra_src_mask = s.extra_src_mask | p_bit
                 s.extra_src_bit = s.extra_src_bit.push(integer.narrowByte(s.p)).value
                 s.extra_dst = s.extra_dst.push(reach_mask).value
@@ -110,7 +110,7 @@ export default function compile64(in: Input): Output {
         extra_src_mask: trans.extra_src_mask,
         extra_src_bit: trans.extra_src_bit,
         extra_dst: trans.extra_dst,
-        is_pure_shift: trans.extra_src_bit.isEmpty,
+        is_pure_shift: trans.extra_src_bit.is_empty,
         accept_patterns: trans.accept_patterns,
         num_states: integer.narrowByte(mapped.num_pos),
         nullable: init_res.reaches_match,

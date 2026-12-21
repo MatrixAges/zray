@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         _ => hooks.state_imports.find(imp => imp.local_name == slice_name)
     }
 
-    if (slice_imp.isNull) {
+    if (slice_imp.is_null) {
         return fail(in, base.span.start, "unknown state slice in dispatch call")
     }
 
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
     const red_idx = findReducer(hooks, slice, red_name)
 
-    if (red_idx.isNull) {
+    if (red_idx.is_null) {
         return fail(in, act_callee.name.start, "unknown reducer on state slice")
     }
 
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
     const prev_u = ensured.used[ensured.used_idx]
 
     const write_off: u64? = match {
-        prev_u.first_write_offset.isNull => in.outer_span_start,
+        prev_u.first_write_offset.is_null => in.outer_span_start,
         _ => prev_u.first_write_offset
     }
 
@@ -172,7 +172,7 @@ function findReducer(hooks: HooksInput, slice: SliceMeta, name: string): u64? {
         pos: 0,
         found: empty_idx
     }, {
-        while: cur => cur.pos < slice.reducer_count && cur.found.isNull,
+        while: cur => cur.pos < slice.reducer_count && cur.found.is_null,
         next: cur => {
             const idx = slice.first_reducer + cur.pos
             const r = hooks.all_reducers[idx]

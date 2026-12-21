@@ -269,7 +269,7 @@ const legacy_record_snapshot_zx =
     \\export default function (in: Input, {
     \\    $store
     \\}): Output {
-    \\    if (in.observed.isNull) {
+    \\    if (in.observed.is_null) {
     \\        $store.watch_state.snapshots = {
     \\            ...in.snapshots,
     \\            has_failure: true
@@ -303,7 +303,7 @@ const new_record_snapshot_zx =
     \\export default function (in: Input): Output {
     \\    const [_, set_snapshots] = useState(snapshots)
     \\
-    \\    if (in.observed.isNull) {
+    \\    if (in.observed.is_null) {
     \\        set_snapshots({
     \\            ...in.snapshots,
     \\            has_failure: true

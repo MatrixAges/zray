@@ -46,7 +46,7 @@
         }}
     />
 
-    <If on={$ctx.run.dereference.isNotNull && $ctx.run.dereference}>
+    <If on={$ctx.run.dereference.is_not_null && $ctx.run.dereference}>
         <Call fn="step_action" in={{}} />
 
         <Return
@@ -59,7 +59,7 @@
         />
     </If>
 
-    <If on={$ctx.run.next.isNotNull}>
+    <If on={$ctx.run.next.is_not_null}>
         <Call
             fn="next_step"
             in={{
@@ -86,7 +86,7 @@
         />
     </If>
 
-    <If on={$ctx.run.expression.isNotNull}>
+    <If on={$ctx.run.expression.is_not_null}>
         <If on={$ctx.resume.pending.string_append_used}>
             <Call
                 fn="wrap_sa"

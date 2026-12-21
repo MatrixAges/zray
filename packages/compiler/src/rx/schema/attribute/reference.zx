@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     if (in.policy == Policy.Call) {
         const target = call({
             has_function: in.has_function,
-            has_module: reference.isNotNull,
+            has_module: reference.is_not_null,
             has_setter: in.has_setter
         })
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (reference.isNotNull) {
+    if (reference.is_not_null) {
         if (in.policy == Policy.Module && in.has_children) {
             return Issue.ModuleChildren
         }
@@ -86,7 +86,7 @@ function isStandardSpecifier(raw: u8[]): bool {
             const byte = raw[s.index]
 
             const invalid = (
-                - byte.isZero
+                - byte.is_zero
                 - or byte == ' '
                 - or byte == '\\'
                 - or byte == ':'

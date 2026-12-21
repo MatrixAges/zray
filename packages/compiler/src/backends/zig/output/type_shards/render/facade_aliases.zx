@@ -21,10 +21,10 @@ export default function (in: Input): Output {
         while: state => state.row < names.length,
         next: state => {
             const row = state.row
-            const selected = selection.isNull || selection.whole || selection
+            const selected = selection.is_null || selection.whole || selection
                 .used[row]
 
-            const shared = selection.isNull && catalog.buckets.shared_private[row]
+            const shared = selection.is_null && catalog.buckets.shared_private[row]
             const visible = exported[row] || shared
 
             const included =

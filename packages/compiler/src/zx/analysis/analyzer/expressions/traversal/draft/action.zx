@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const call_span = in.source.tree.nodes[frame.node].span
     const is_block = in.source.tree.nodes[frame.body_node].kind == ExprKind.StateBlock
 
-    if (action_type.isZero || frame.action_name.isNull) {
+    if (action_type.is_zero || frame.action_name.is_null) {
         return {
             ...in,
             frames.drafts: copy(in.frames.drafts).pop().value,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         prev_draft
     })
 
-    if (bound_state.state.diagnostic.message.isNotEmpty) {
+    if (bound_state.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             frames.drafts: copy(in.frames.drafts).pop().value,
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         prev_draft: bound_state.state.local.draft_symbol
     })
 
-    if (bound_action.state.diagnostic.message.isNotEmpty) {
+    if (bound_action.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             frames.drafts: copy(in.frames.drafts).pop().value,

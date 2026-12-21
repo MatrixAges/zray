@@ -111,11 +111,11 @@ export default function (in: Input): Output {
             tag: "Version",
             cmd_id: 0,
             error_kind: "",
-            text: spec.version.orEmpty
+            text: spec.version.or_empty
         }),
         ParseResult.Error(err) => emptyOut({
             tag: "Error",
-            cmd_id: err.command_id.orZero,
+            cmd_id: err.command_id.or_zero,
             error_kind: errorTag(err.kind),
             text: formatError({
                 error: err,
@@ -182,19 +182,19 @@ function matchedOut(ok: ParseSuccess): Output {
         jobs: getInt({
             success: ok,
             name: "jobs"
-        }).orZero,
+        }).or_zero,
         scale: getFloat({
             success: ok,
             name: "scale"
-        }).orZero,
+        }).or_zero,
         target: getString({
             success: ok,
             name: "target"
-        }).orEmpty,
+        }).or_empty,
         out: getString({
             success: ok,
             name: "out"
-        }).orEmpty,
+        }).or_empty,
         defines: getStringList({
             success: ok,
             name: "define"

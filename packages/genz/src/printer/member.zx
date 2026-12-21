@@ -26,7 +26,7 @@ export default function (in: Input): Output {
 
         const opening: Frame[] = [
             match {
-                value.isNull => {
+                value.is_null => {
                     ...frame,
                     token: Token.Else
                 },
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         ]
 
         const captured = match {
-            arms.capture[row].isNull => opening,
+            arms.capture[row].is_null => opening,
             _ => opening.concat([
                 {
                     ...frame,
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
     const field_align: u32 = row < fields.alignment.length ? fields.alignment[row] : 0
 
     const aligned = match {
-        field_align.isZero => typed,
+        field_align.is_zero => typed,
         _ => typed.concat([
             {
                 ...frame,
@@ -158,7 +158,7 @@ export default function (in: Input): Output {
     const initial = fields.default_value[row]
 
     const initialized = match {
-        initial.isNull => aligned,
+        initial.is_null => aligned,
         _ => aligned.concat([
             {
                 ...frame,

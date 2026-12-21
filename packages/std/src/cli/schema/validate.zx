@@ -11,7 +11,7 @@ export type Input = CliSpec
 export type Output = ParseError?
 
 export default function (in: Input): Output {
-    if (in.commands.isEmpty) {
+    if (in.commands.is_empty) {
         return {
             kind: ParseErrorKind.InvalidSchema,
             command_id: null,
@@ -27,11 +27,11 @@ export default function (in: Input): Output {
         index: 0,
         issue: none_err
     }, {
-        while: s => s.issue.isNull && s.index < in.commands.length,
+        while: s => s.issue.is_null && s.index < in.commands.length,
         next: s => {
             const cmd = in.commands[s.index]
 
-            if (cmd.name.isEmpty) {
+            if (cmd.name.is_empty) {
                 s.issue = makeSchemaError({
                     command_id: s.index,
                     option: null,
@@ -40,15 +40,15 @@ export default function (in: Input): Output {
             } else {
                 s.issue = validateSubcommandGraph(in, s.index)
 
-                if (s.issue.isNull) {
+                if (s.issue.is_null) {
                     s.issue = validateCommandOptions(
                         s.index,
                         cmd,
-                        in.root_executable.orFalse
+                        in.root_executable.or_false
                     )
                 }
 
-                if (s.issue.isNull) {
+                if (s.issue.is_null) {
                     s.issue = validateCommandRules({
                         cmd_id: s.index,
                         cmd
@@ -79,10 +79,10 @@ function validateCommandOptions(
     cmd: CommandSpec,
     root_executable: bool
 ): ParseError? {
-    const opts = cmd.options.orEmpty
-    const subs = cmd.subcommands.orEmpty
-    const allow_root_pos = cmd_id.isZero && root_executable
-    const forbid_positional = subs.isNotEmpty && !allow_root_pos
+    const opts = cmd.options.or_empty
+    const subs = cmd.subcommands.or_empty
+    const allow_root_pos = cmd_id.is_zero && root_executable
+    const forbid_positional = subs.is_not_empty && !allow_root_pos
     const empty_names: string[] = []
     const empty_shorts: u8[] = []
     const none_err: ParseError? = null
@@ -93,11 +93,11 @@ function validateCommandOptions(
         shorts: empty_shorts,
         issue: none_err
     }, {
-        while: s => s.issue.isNull && s.index < opts.length,
+        while: s => s.issue.is_null && s.index < opts.length,
         next: s => {
             const opt = opts[s.index]
 
-            if (opt.name.isEmpty) {
+            if (opt.name.is_empty) {
                 s.issue = makeSchemaError({
                     command_id: cmd_id,
                     option: null,
@@ -130,7 +130,7 @@ function validateCommandOptions(
                         ]
                     )
                 })
-            } else if (opt.kind == OptionKind.Enum && opt.choices.orEmpty.isEmpty) {
+            } else if (opt.kind == OptionKind.Enum && opt.choices.or_empty.is_empty) {
                 s.issue = makeSchemaError({
                     command_id: cmd_id,
                     option: opt.name,
@@ -147,7 +147,7 @@ function validateCommandOptions(
 
                 const short = opt.short
 
-                if (short.isNotNull) {
+                if (short.is_not_null) {
                     const dup_short = loop({
                         j: 0,
                         found: false
@@ -189,13 +189,13 @@ function validateCommandOptions(
 
 function validateSubcommandGraph(spec: CliSpec, cmd_id: u64): ParseError? {
     const cmd = spec.commands[cmd_id]
-    const subs = cmd.subcommands.orEmpty
+    const subs = cmd.subcommands.or_empty
     const empty_names: string[] = []
     const none_err: ParseError? = null
 
     const parent = cmd.parent
 
-    if (parent.isNotNull) {
+    if (parent.is_not_null) {
         if (parent >= spec.commands.length || parent == cmd_id) {
             return makeSchemaError({
                 command_id: cmd_id,
@@ -216,7 +216,7 @@ function validateSubcommandGraph(spec: CliSpec, cmd_id: u64): ParseError? {
         names: empty_names,
         issue: none_err
     }, {
-        while: s => s.issue.isNull && s.index < subs.length,
+        while: s => s.issue.is_null && s.index < subs.length,
         next: s => {
             const sub_id = subs[s.index]
 
@@ -255,14 +255,14 @@ function validateSubcommandGraph(spec: CliSpec, cmd_id: u64): ParseError? {
                 } else {
                     s.names = s.names.push(sub.name).value
 
-                    const aliases = sub.aliases.orEmpty
+                    const aliases = sub.aliases.or_empty
 
                     const alias_check = loop({
                         a: 0,
                         names: s.names,
                         err: none_err
                     }, {
-                        while: t => t.err.isNull && t.a < aliases.length,
+                        while: t => t.err.is_null && t.a < aliases.length,
                         next: t => {
                             const alias = aliases[t.a]
 

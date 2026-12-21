@@ -30,11 +30,11 @@ export default function (in: Input): Output {
             const index = state.index
             const value = bindings.values[index]
 
-            if (value.isNotNull) {
+            if (value.is_not_null) {
                 const type_expr = bindings.types[index]
                 const tag = match {
-                    type_expr.isNotNull => StatementsKind.Constant,
-                    decodeOptional(bindings.symbols[index]).isNotNull =>
+                    type_expr.is_not_null => StatementsKind.Constant,
+                    decodeOptional(bindings.symbols[index]).is_not_null =>
                         StatementsKind.Discard,
                     _ => StatementsKind.Expression
                 }

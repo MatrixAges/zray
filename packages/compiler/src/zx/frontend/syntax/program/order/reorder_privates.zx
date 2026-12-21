@@ -20,7 +20,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const default_raw = in.default_end
 
-    if (default_raw.isNull) {
+    if (default_raw.is_null) {
         return in.source
     }
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    const has_edits = in.edits.isNotEmpty
+    const has_edits = in.edits.is_not_empty
 
     const spans: Span[] = match {
         has_edits => remapSpans({
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
     }
 
     const nl_idx = bytes.indexOfScalar(in.source, 0, 10)
-    const crlf = nl_idx.isNotNull && nl_idx.isPositive && in.source[nl_idx - 1] == 13
+    const crlf = nl_idx.is_not_null && nl_idx.is_positive && in.source[nl_idx - 1] == 13
     const sep = crlf ? "\r\n\r\n" : "\n\n"
     const empty_u8: u8[] = []
     const empty_chunks: u8[][] = []
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
 
                 const back = loop({
                     pos: span.start,
-                    active: span.start.isNotZero
+                    active: span.start.is_not_zero
                 }, {
                     while: cur => cur.active,
                     next: cur => {
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
 
                         if (space) {
                             cur.pos -= 1
-                            cur.active = cur.pos.isNotZero
+                            cur.active = cur.pos.is_not_zero
                         } else {
                             cur.active = false
                         }

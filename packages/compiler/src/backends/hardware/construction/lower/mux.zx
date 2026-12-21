@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         stack: init_stack,
         results: init_res
     }, {
-        while: s => s.st.valid && s.stack.isNotEmpty,
+        while: s => s.st.valid && s.stack.is_not_empty,
         next: s => {
             const top = s.stack.length - 1
             const frame = s.stack[top]
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                     }
                 }
             } else {
-                const has_child = frame.next.isPositive
+                const has_child = frame.next.is_positive
                 const cv = has_child ? s.results[s.results.length - 1] : 0
 
                 if (has_child) {
@@ -185,7 +185,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!walk.st.valid || walk.results.isEmpty) {
+    if (!walk.st.valid || walk.results.is_empty) {
         return {
             state: walk.st,
             value: 0

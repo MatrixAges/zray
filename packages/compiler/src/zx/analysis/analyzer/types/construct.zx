@@ -44,7 +44,7 @@ export default function (in: Input): Output {
     }
 
     const delta_index: TypeHashIndex? = match {
-        in.state.types.delta_index.isNotNull ||
+        in.state.types.delta_index.is_not_null ||
             in.state.types.delta.kinds.length >= 64 => prepare([
                 in.state.types.delta,
                 in.state.types.delta_index ?? empty({})
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     })
 
     const diagnostic = match {
-        result.diagnostic.message.isEmpty => in.state.diagnostic,
+        result.diagnostic.message.is_empty => in.state.diagnostic,
         _ => {
             code: result.diagnostic.code,
             message: result.diagnostic.message,

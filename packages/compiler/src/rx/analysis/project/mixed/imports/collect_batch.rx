@@ -17,7 +17,7 @@
 
     <Call fn="validate_special" in={$in} />
 
-    <If on={$ctx.validate_special.message.isNotNull}>
+    <If on={$ctx.validate_special.message.is_not_null}>
         <Return
             value={{
                 functions: [],
@@ -32,7 +32,7 @@
 
     <Call fn="open_batch" in={$in} />
 
-    <Loop on={$in.position < $in.entries.length && $in.message.isNull}>
+    <Loop on={$in.position < $in.entries.length && $in.message.is_null}>
         <Call module="step" />
     </Loop>
 

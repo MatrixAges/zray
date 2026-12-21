@@ -3,7 +3,7 @@
 
     <Args in={Phase.Lower} out={Phase.Outcome} />
 
-    <If on={$in.source.adapter.isNotNull}>
+    <If on={$in.source.adapter.is_not_null}>
         <Return
             value={{
                 state: {
@@ -33,7 +33,7 @@
         />
     </If>
 
-    <If on={$in.tx_plan.isNotNull}>
+    <If on={$in.tx_plan.is_not_null}>
         <Call
             module="lower_with_plan"
             in={{
@@ -49,8 +49,8 @@
 
     <If
         on={!$in.source.prototype_only &&
-            $ctx.transaction_plan.dispatch_cid.isNotNull &&
-            $in.source.transaction.source.function_modules.isNull}
+            $ctx.transaction_plan.dispatch_cid.is_not_null &&
+            $in.source.transaction.source.function_modules.is_null}
     >
         <Call
             fn="@/ast/rows/publish"

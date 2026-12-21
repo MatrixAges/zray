@@ -109,7 +109,7 @@ export default function (in: Input): Output {
                     })
 
                     const slot = match {
-                        current.source.names.isNull => 0,
+                        current.source.names.is_null => 0,
                         _ => position({
                             names: current.names,
                             name: current.source.names[index]
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
                     }
 
                     if (
-                        current.source.names.isNull || !current.claimed[slot]
+                        current.source.names.is_null || !current.claimed[slot]
                     ) {
                         const declaration = appendDeclaration({
                             table: current.declarations,
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                         current.declarations = declaration.table
                         current.valid = current.valid && declaration.valid
 
-                        if (current.source.names.isNotNull) {
+                        if (current.source.names.is_not_null) {
                             current.claimed[slot] = true
                         }
                     }
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
                         identifier
                     }
 
-                    if (target == Kind.NativeReference && first.isNotZero) {
+                    if (target == Kind.NativeReference && first.is_not_zero) {
 
                         const [pointer, ptr_off] = current.pointer.append(start + 1)
 

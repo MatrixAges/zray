@@ -49,7 +49,7 @@ export default function stringifyTape(in: Input): Output {
 
             s.idx += 1
 
-            if (s.depth.isNotZero && !closing) {
+            if (s.depth.is_not_zero && !closing) {
                 const top = s.depth - 1
                 const frame = s.frames[top]
 
@@ -94,7 +94,7 @@ export default function stringifyTape(in: Input): Output {
                         if (escape.end < bytes.length) {
                             w.buf = w.buf.appendAssumeCapacity(92)
 
-                            if (escape.code.isZero) {
+                            if (escape.code.is_zero) {
                                 const b = bytes[escape.end]
                                 const hi = hex[b / 16]
                                 const lo = hex[b % 16]
@@ -154,7 +154,7 @@ export default function stringifyTape(in: Input): Output {
 }
 
 function decimal(value: f64): string {
-    if (value.isZero) {
+    if (value.is_zero) {
         return "0"
     }
 

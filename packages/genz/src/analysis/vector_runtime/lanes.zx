@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
     const store = assignment({
         state: native,
-        target: initial.isNotNull ? out : slot.id,
+        target: initial.is_not_null ? out : slot.id,
         value: in.scalar
     })
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         name: "out",
         type_expr: in.return_type,
         value: match {
-            initial.isNotNull => initial,
+            initial.is_not_null => initial,
             _ => empty.id
         }
     })

@@ -21,7 +21,7 @@ export type Output = Knowledge
 
 export default function (in: Input): Output {
     const normalized = match {
-        in.slot.isZero => want({
+        in.slot.is_zero => want({
             values: in.context.normalized,
             kind: GrowthKind.Normalized,
             owner: in.node,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     }
 
     const wanted = match {
-        normalized.isNotNull => normalized,
+        normalized.is_not_null => normalized,
         _ => want({
             values: in.context.renewed,
             kind: GrowthKind.Value,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (wanted.isNull) {
+    if (wanted.is_null) {
         return in.value
     }
 

@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const mask = integers.bitMask(bit % bits_per_word)
     const previous = in.queue.visited[word]
 
-    if (integers.andBits(previous, mask).isNotZero) {
+    if (integers.andBits(previous, mask).is_not_zero) {
         return in.queue
     }
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     }
 
     const visited_log = match {
-        previous.isNotZero => in.queue.visited_log,
+        previous.is_not_zero => in.queue.visited_log,
         in.queue.visited_count < in.queue.visited_log.length => in.queue.visited_log.with(
             in.queue.visited_count,
             integers.narrow(word)
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }
 
     const visited_count = match {
-        previous.isZero => in.queue.visited_count + 1,
+        previous.is_zero => in.queue.visited_count + 1,
         _ => in.queue.visited_count
     }
 

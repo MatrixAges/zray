@@ -10,12 +10,12 @@ export type Output = bool
 export default function (in: Input): Output {
     const [sources, row, opening] = in
 
-    if (opening.isNull) {
+    if (opening.is_null) {
         return false
     }
 
-    const before = (memory.readTextColumn(sources.earlier.texts, row, false).orEmpty)
-    const after = (memory.readTextColumn(sources.current.texts, row, false).orEmpty)
+    const before = (memory.readTextColumn(sources.earlier.texts, row, false).or_empty)
+    const after = (memory.readTextColumn(sources.current.texts, row, false).or_empty)
     const earlier = before.bytes
     const current = after.bytes
 

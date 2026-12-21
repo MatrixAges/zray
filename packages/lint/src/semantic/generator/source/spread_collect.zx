@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                     stmt_span: stmt.span
                 })
 
-                if (loop_span.isNotNull) {
+                if (loop_span.is_not_null) {
                     st.issues = st.issues.push({
                         span: loop_span,
                         message:
@@ -72,7 +72,7 @@ function isZeroArgCollect(arg: {
 
     const mc = methodCall({ source, exprs, row })
 
-    return mc.isNotNull && mc.is_collect && mc.arg_count.isZero
+    return mc.is_not_null && mc.is_collect && mc.arg_count.is_zero
 }
 
 function findYieldLoopSpan(arg: {
@@ -91,7 +91,7 @@ function findYieldLoopSpan(arg: {
         i: 0,
         found: init_found
     }, {
-        while: st => st.found.isNull && st.i < walked_exprs.length,
+        while: st => st.found.is_null && st.i < walked_exprs.length,
         next: st => {
             const e = walked_exprs[st.i]
             const parts = unwrapLoop({ source, exprs, row: e })
@@ -101,11 +101,11 @@ function findYieldLoopSpan(arg: {
                         exprs.nodes[e].span.end <= stmt_span.end
                 )
 
-            if (parts.isNotNull && not_inside) {
+            if (parts.is_not_null && not_inside) {
                 const target = whileTarget({ source, exprs, while_row: parts.while_row })
 
                 const ok =
-                    target.isNotNull &&
+                    target.is_not_null &&
                     sameText({ source, a: target, b: tmp_span }) &&
                     yieldIndexLoop({
                         source,

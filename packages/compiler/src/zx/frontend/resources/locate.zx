@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     })
 
     const mapped = match {
-        located.row.isNull => offset - located.expanded_end + located.reference_end,
+        located.row.is_null => offset - located.expanded_end + located.reference_end,
         offset > located.expanded_end => offset - located.expanded_end,
         _ => 0
     }
@@ -84,9 +84,9 @@ export default function (in: Input): Output {
     const origin = located.row
     const report = in.report
 
-    if (origin.isNull) {
+    if (origin.is_null) {
         const diagnostic: Diagnostic? = match {
-            report.isNull => null,
+            report.is_null => null,
             _ => {
                 start: mapped,
                 end: mapped + report.end - offset
@@ -101,8 +101,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const path = memory.readTextColumn(in.paths, origin, false).orEmpty
-    const source = memory.readTextColumn(in.contents, origin, false).orEmpty
+    const path = memory.readTextColumn(in.paths, origin, false).or_empty
+    const source = memory.readTextColumn(in.contents, origin, false).or_empty
     const start = memory.readColumnIndex(in.reference_starts, origin)
     const end = memory.readColumnIndex(reference_ends, origin)
 
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
         offset: mapped
     }
 
-    if (report.isNull) {
+    if (report.is_null) {
         return {
             ...location
         }

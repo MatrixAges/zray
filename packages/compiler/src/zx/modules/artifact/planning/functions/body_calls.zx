@@ -23,7 +23,7 @@ export type Input = {
 export type Output = Plan
 
 export default function (in: Input): Output {
-    if (in.plan.state.status != Status.Ready || in.expressions.isNull) {
+    if (in.plan.state.status != Status.Ready || in.expressions.is_null) {
         return in.plan
     }
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         plan: in.plan
     })
 
-    if (after_body.state.status != Status.Ready || in.contracts.isNull) {
+    if (after_body.state.status != Status.Ready || in.contracts.is_null) {
         return after_body
     }
 
@@ -115,7 +115,7 @@ function includeFunction(req: {
 }): Plan {
     const { fn_id, own_function } = req
 
-    if (own_function.isNotNull && fn_id == own_function) {
+    if (own_function.is_not_null && fn_id == own_function) {
         return req.plan
     }
 
@@ -128,7 +128,7 @@ function includeFunction(req: {
         }
     }
 
-    if (req.plan.functions.mapping[index].isNotZero) {
+    if (req.plan.functions.mapping[index].is_not_zero) {
         return req.plan
     }
 

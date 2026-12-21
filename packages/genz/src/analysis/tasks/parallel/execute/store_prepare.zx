@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const base = effectiveMode(in.pick("raw_mode", "paths", "writable"))
 
     const apply_mode = base == StoreMode.transaction &&
-        in.handles.isNotEmpty &&
+        in.handles.is_not_empty &&
         bytes.startsWithText(in.handles[0], 0, "__zx_apply:")
 
     const mode = apply_mode ? StoreMode.orchestration : base

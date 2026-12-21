@@ -97,7 +97,7 @@ export default function (in: Input): Output {
             name: callee_name
         })
 
-        if (ec.type_id.isNull) {
+        if (ec.type_id.is_null) {
             return {
                 handled: true,
                 input_used: false,
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
 
         const payload_type = ec.payload_type
 
-        if (payload_type.isNull) {
+        if (payload_type.is_null) {
             return {
                 handled: true,
                 input_used: false,
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (node.type_argument.isNotZero || node.count != 1) {
+        if (node.type_argument.is_not_zero || node.count != 1) {
             return {
                 handled: true,
                 input_used: false,
@@ -197,7 +197,7 @@ export default function (in: Input): Output {
         extra_data: tree.extra_data
     })
 
-    if (sel.message.isNotEmpty) {
+    if (sel.message.is_not_empty) {
         const err_span = sourceSpan([
             env.attr,
             env.span_offset,

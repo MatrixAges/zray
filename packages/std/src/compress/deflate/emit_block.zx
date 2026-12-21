@@ -69,7 +69,7 @@ export default function emitBlock(in: Input): Output {
             const seq = in.seqs[s.i]
             const dist = seq >> 16
 
-            if (dist.isZero) {
+            if (dist.is_zero) {
                 s.litlen_freqs[seq & 255] += 1
             } else {
                 const raw_len = seq & 0xffff
@@ -157,7 +157,7 @@ export default function emitBlock(in: Input): Output {
     })
 
     const hlit_count = loop({ c: 286 }, {
-        while: s => s.c > 257 && hlit.lens[s.c - 1].isZero,
+        while: s => s.c > 257 && hlit.lens[s.c - 1].is_zero,
         next: s => {
             s.c -= 1
         },
@@ -165,7 +165,7 @@ export default function emitBlock(in: Input): Output {
     })
 
     const hdist_count = loop({ c: 30 }, {
-        while: s => s.c > 1 && hdist.lens[s.c - 1].isZero,
+        while: s => s.c > 1 && hdist.lens[s.c - 1].is_zero,
         next: s => {
             s.c -= 1
         },
@@ -210,7 +210,7 @@ export default function emitBlock(in: Input): Output {
     })
 
     const hclen_count = loop({ c: 19 }, {
-        while: s => s.c > 4 && hpre.lens[precode_order[s.c - 1]].isZero,
+        while: s => s.c > 4 && hpre.lens[precode_order[s.c - 1]].is_zero,
         next: s => {
             s.c -= 1
         },
@@ -322,7 +322,7 @@ function sumCost(freqs: u32[], lens: u8[], count: u64): u64 {
         next: s => {
             const f: u64 = freqs[s.idx]
 
-            if (f.isNotZero) {
+            if (f.is_not_zero) {
                 const l: u64 = lens[s.idx]
 
                 s.total += f * l

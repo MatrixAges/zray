@@ -15,7 +15,7 @@ export type Output = string
 export default function (in: Input): Output {
     const lexed = in.lexed
 
-    if (lexed.diagnostic.message.isNotEmpty || lexed.tokens.length < 2) {
+    if (lexed.diagnostic.message.is_not_empty || lexed.tokens.length < 2) {
         return in.source
     }
 
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index + 1 < current.tokens.length,
         next: current => {
             const token = current.tokens[current.index]
-            const identifier = current.index.isEven
+            const identifier = current.index.is_even
 
             current.valid = match {
                 identifier => token.kind == Kind.Identifier,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     const condition = match {
         !result.valid => true,
-        result.index.isEven => true,
+        result.index.is_even => true,
         _ => lexed.tokens[lexed.tokens.length - 1].kind != Kind.Eof
     }
 

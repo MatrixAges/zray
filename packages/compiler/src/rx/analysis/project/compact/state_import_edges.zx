@@ -15,7 +15,7 @@ export type Input = StateImportEdgesInput
 export type Output = PlanStateImportsOutput
 
 export default function (in: Input): Output {
-    if (in.scanned.diagnostic.isNotNull) {
+    if (in.scanned.diagnostic.is_not_null) {
         return {
             diagnostic: in.scanned.diagnostic,
             deps: [],
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                     imp.span.start
                 )
 
-                if (edge_row.isNotNull) {
+                if (edge_row.is_not_null) {
                     const slot_first = s.src_names.length
 
                     const packed = loop({
@@ -113,7 +113,7 @@ function findEdge(
     const found: u64? = null
 
     return loop({ row: 0, found }, {
-        while: s => s.row < edge_count && s.found.isNull,
+        while: s => s.row < edge_count && s.found.is_null,
         next: s => {
             const off = readU64({ ...edge_offsets, row: s.row })
 

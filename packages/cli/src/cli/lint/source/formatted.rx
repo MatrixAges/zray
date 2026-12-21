@@ -3,7 +3,7 @@
 
     <Args in={Lint.SourceInput} out={Lint.SourceStep} />
 
-    <If on={$in.formatted.isNotNull}>
+    <If on={$in.formatted.is_not_null}>
         <Call
             fn="comment_diagnostic"
             in={{
@@ -14,7 +14,7 @@
             }}
         />
 
-        <If on={$ctx.comment_diagnostic.isNotNull}>
+        <If on={$ctx.comment_diagnostic.is_not_null}>
             <Return
                 value={{
                     stage: Lint.SourceStage.Done,
@@ -102,7 +102,7 @@
             }}
         />
 
-        <If on={$ctx.length_diagnostic.isNotNull}>
+        <If on={$ctx.length_diagnostic.is_not_null}>
             <Return
                 value={{
                     stage: Lint.SourceStage.Done,

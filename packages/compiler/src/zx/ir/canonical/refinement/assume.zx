@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         state: initial,
         expressions: in.expressions
     }, {
-        while: current => current.state.conditions.isNotEmpty,
+        while: current => current.state.conditions.is_not_empty,
         next: current => {
             const position = current.state.conditions.length - 1
             const condition = current.state.conditions[position]
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                 if (symbol < current.state.facts.predicates.length) {
                     const predicate = current.state.facts.predicates[symbol]
 
-                    if (predicate.isNotNull) {
+                    if (predicate.is_not_null) {
                         const slot = symbol * 2 + (truth ? 1 : 0)
 
                         if (current.state.visits.length <= slot) {
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                                 bytes.repeat(missing, 0).map(byte => zero).value
 
                             current.state.visits = match {
-                                current.state.visits.isEmpty => zeros,
+                                current.state.visits.is_empty => zeros,
                                 _ => current.state.visits.concat(zeros).value
                             }
                         }

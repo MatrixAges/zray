@@ -67,7 +67,7 @@ function validWord(raw: u8[]): bool {
         return: s => s
     })
 
-    return word.ok && word.count.isPositive && word.count <= 4
+    return word.ok && word.count.is_positive && word.count <= 4
 }
 
 function hex(b: u8): bool {
@@ -96,7 +96,7 @@ function validTail(raw: u8[]): bool {
             } else {
                 const b = raw[s.i]
                 const decimal = b >= '0' && b <= '9'
-                const leading = s.i > s.start && s.value.isZero
+                const leading = s.i > s.start && s.value.is_zero
                 if (!decimal || leading) {
                     s.ok = false
                 } else {

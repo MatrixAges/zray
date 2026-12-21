@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const { instance, external } = in
 
     const file = match {
-        instance.isNull => strings.copy(in.file),
+        instance.is_null => strings.copy(in.file),
         _ => scope({
             instance,
             value: in.file
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     return {
         file,
         external: match {
-            external.isNull => null,
+            external.is_null => null,
             _ => copyExternal(external)
         }
     }

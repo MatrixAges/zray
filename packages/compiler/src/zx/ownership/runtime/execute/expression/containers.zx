@@ -214,7 +214,7 @@ export default function (in: Input): Output {
             rem: count,
             stack: with_finish
         }, {
-            while: cur => cur.rem.isPositive,
+            while: cur => cur.rem.is_positive,
             next: cur => {
                 cur.rem -= 1
                 cur.stack = push({
@@ -222,7 +222,7 @@ export default function (in: Input): Output {
                     frame: {
                         action: WorkAction.Value,
                         subject: expressions.extra[lhs + 2 + cur.rem],
-                        moving: is_release && cur.rem.isZero,
+                        moving: is_release && cur.rem.is_zero,
                         index: 0
                     }
                 })

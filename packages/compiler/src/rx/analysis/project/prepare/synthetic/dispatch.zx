@@ -13,10 +13,10 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { tx, action, slices, names, paths, types } = in
 
-    if (tx.isNotNull) {
+    if (tx.is_not_null) {
         const begin = tx == "begin"
 
-        if (paths.isNotEmpty) {
+        if (paths.is_not_empty) {
             return {
                 target: {
                     begin,
@@ -29,13 +29,13 @@ export default function (in: Input): Output {
         return {
             target: {
                 begin,
-                identity: slices.isEmpty ? "" : slices[0].identity,
-                state_type: slices.isEmpty ? 0 : slices[0].state_type
+                identity: slices.is_empty ? "" : slices[0].identity,
+                state_type: slices.is_empty ? 0 : slices[0].state_type
             }
         }
     }
 
-    if (action.isNull) {
+    if (action.is_null) {
         return failure(
             "",
             "missing_attribute",
@@ -44,9 +44,9 @@ export default function (in: Input): Output {
     }
 
     const raw = action.bytes
-    const dot = bytes.lastIndexOfScalar(raw, ascii_dot).orZero
+    const dot = bytes.lastIndexOfScalar(raw, ascii_dot).or_zero
 
-    if (dot.isZero || dot + 1 == raw.length) {
+    if (dot.is_zero || dot + 1 == raw.length) {
         return failure(
             "action",
             "contract",
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     const prefix = encoding.sliceBytes(action, 0, dot)
     const slot = binding(names, `$state.${prefix}`)
 
-    if (slot.isNull) {
+    if (slot.is_null) {
         return failure(
             "action",
             "capability",
@@ -69,14 +69,14 @@ export default function (in: Input): Output {
     const name = encoding.sliceBytes(action, dot + 1, raw.length)
     const hit = resolve(slices, identity, name)
 
-    if (hit.isNull) {
+    if (hit.is_null) {
         return failure("action", "name", "unknown state reducer action")
     }
 
     const slice = slices[hit.row]
     const payload = slice.reducers[hit.reducer].payload
 
-    if (payload.isNotNull && !in.has_payload) {
+    if (payload.is_not_null && !in.has_payload) {
         return failure(
             "",
             "missing_attribute",
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
         )
     }
 
-    if (payload.isNull && in.has_payload) {
+    if (payload.is_null && in.has_payload) {
         return failure(
             "payload",
             "contract",
@@ -115,7 +115,7 @@ function binding(names: string[], key: string): u64? {
     const found: u64? = null
 
     return loop({ i: 0, found }, {
-        while: s => s.i < names.length && s.found.isNull,
+        while: s => s.i < names.length && s.found.is_null,
         next: s => {
             if (names[s.i] == key) {
                 s.found = s.i
@@ -131,14 +131,14 @@ function resolve(slices: Slice[], identity: string, name: string): Hit? {
     const found: Hit? = null
 
     return loop({ i: 0, found }, {
-        while: s => s.i < slices.length && s.found.isNull,
+        while: s => s.i < slices.length && s.found.is_null,
         next: s => {
             const slice = slices[s.i]
 
             if (slice.identity == identity) {
                 const reducer = findReducer(slice.reducers, name)
 
-                if (reducer.isNotNull) {
+                if (reducer.is_not_null) {
                     s.found = { row: s.i, reducer }
                 }
             }
@@ -153,7 +153,7 @@ function findReducer(reducers: Reducer[], name: string): u64? {
     const found: u64? = null
 
     return loop({ i: 0, found }, {
-        while: s => s.i < reducers.length && s.found.isNull,
+        while: s => s.i < reducers.length && s.found.is_null,
         next: s => {
             const reducer = reducers[s.i]
 

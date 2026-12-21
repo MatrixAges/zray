@@ -3,10 +3,10 @@
 
     <Args in={Program.Prepare.Pick("identity", "trace_exports")} out={Program.Keys} />
 
-    <If on={$in.identity.isNotNull}>
+    <If on={$in.identity.is_not_null}>
         <Call module="../identity/program/build" in={$in.identity} />
 
-        <If on={$in.trace_exports.isNotNull}>
+        <If on={$in.trace_exports.is_not_null}>
             <Call
                 fn="../identity/combine"
                 in={[

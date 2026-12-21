@@ -22,14 +22,14 @@ export default function (in: Input): Output {
     const exprs = f.active.expressions
     const row: u64 = f.expr_id
     const first: u64 = exprs.lhs[row]
-    const do_while = exprs.rhs[row].isNotZero
+    const do_while = exprs.rhs[row].is_not_zero
     const init_expr = exprs.extra[first]
     const cond_sym = exprs.extra[first + 1]
     const body_sym = exprs.extra[first + 2]
     const cond_expr = exprs.extra[first + 4]
     const body_expr = exprs.extra[first + 5]
 
-    if (f.stage.isZero) {
+    if (f.stage.is_zero) {
         return {
             ...vm,
             stack: vm.stack

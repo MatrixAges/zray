@@ -19,7 +19,7 @@ export type Output = string[][]
 
 export default function (in: Input): Output {
     const empty_prefix: string[][] = []
-    const prefix = in.prefix.isNull ? empty_prefix : in.prefix
+    const prefix = in.prefix.is_null ? empty_prefix : in.prefix
     const prefix_len = prefix.length
     const count = in.functions.externals.length
     const empty_rows: string[][] = []
@@ -31,10 +31,10 @@ export default function (in: Input): Output {
         while: st => st.pos < count,
         next: st => {
             const ext = in.functions.externals[st.pos]
-            const cap_tag = ext.isNull ? parseCapTag(in.functions.files[st.pos]) : null
+            const cap_tag = ext.is_null ? parseCapTag(in.functions.files[st.pos]) : null
 
             const eff = match {
-                ext.isNotNull => merge({
+                ext.is_not_null => merge({
                     left: externalEffects({
                         external: in.functions.external,
                         ext
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                         id: in.functions.input_types[st.pos]
                     })
                 }),
-                cap_tag.isNotNull => merge({
+                cap_tag.is_not_null => merge({
                     left: [pascalToSnake(cap_tag.cap)],
                     right: inputEffects({
                         tables: in.tables,

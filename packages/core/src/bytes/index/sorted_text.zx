@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         while: state => state.first < state.end,
         next: state => {
             const center = state.first + (state.end - state.first) / 2
-            const candidate = (memory.readTextColumn(in.paths, center, false).orEmpty)
+            const candidate = (memory.readTextColumn(in.paths, center, false).or_empty)
 
             if (bytes.lessThan(candidate.bytes, path)) {
                 state.first = center + 1
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     if (
         row == in.count ||
-            in.path != (memory.readTextColumn(in.paths, row, false).orEmpty)
+            in.path != (memory.readTextColumn(in.paths, row, false).or_empty)
     ) {
         return null
     }

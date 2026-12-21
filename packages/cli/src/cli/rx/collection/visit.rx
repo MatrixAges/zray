@@ -4,15 +4,16 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <If on={$in.file.isNotNull && $in.selected.isNotNull && $in.kind.isNotNull}>
-        <If on={$in.file.problem.isNotEmpty}>
+    <If on={$in.file.is_not_null && $in.selected.is_not_null && $in.kind.is_not_null}>
+        <If on={$in.file.problem.is_not_empty}>
             <Call
                 fn="files/unavailable"
                 in={{
                     path: $in.selected.relative,
                     kind: $in.kind,
-                    first: $in.index.isZero,
-                    required: $in.reference.isNotNull && $in.reference.owner.isNotNull,
+                    first: $in.index.is_zero,
+                    required:
+                        $in.reference.is_not_null && $in.reference.owner.is_not_null,
                     problem: $in.file.problem
                 }}
             />

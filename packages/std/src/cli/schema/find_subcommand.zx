@@ -15,20 +15,20 @@ export default function (in: Input): Output {
         return null
     }
 
-    const subs = in.spec.commands[in.command_id].subcommands.orEmpty
+    const subs = in.spec.commands[in.command_id].subcommands.or_empty
     const none_id: u64? = null
 
     return loop({
         index: 0,
         matched: none_id
     }, {
-        while: s => s.matched.isNull && s.index < subs.length,
+        while: s => s.matched.is_null && s.index < subs.length,
         next: s => {
             const sub_id = subs[s.index]
 
             if (sub_id < in.spec.commands.length) {
                 const sub = in.spec.commands[sub_id]
-                const aliases = sub.aliases.orEmpty
+                const aliases = sub.aliases.or_empty
 
                 if (
                     sub.name == in.token ||

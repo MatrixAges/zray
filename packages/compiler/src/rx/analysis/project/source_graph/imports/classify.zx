@@ -27,15 +27,15 @@ export default function (in: Input): Output {
 
     const route = classify({
         path: reference,
-        intrinsic: scan.intrinsic.orEmpty
+        intrinsic: scan.intrinsic.or_empty
     })
 
     const { owner, registration } = scan
 
     const local_file = (
         - route == Route.File
-        - and owner.isNotNull
-        - and registration.isNotNull
+        - and owner.is_not_null
+        - and registration.is_not_null
     )
 
     if (local_file) {
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
     }
 
     const effective_route = match {
-        route == Route.Interface && selected.first.isNotNull => Route.Package,
+        route == Route.Interface && selected.first.is_not_null => Route.Package,
         _ => route
     }
 

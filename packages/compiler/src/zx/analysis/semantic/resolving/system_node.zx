@@ -89,7 +89,7 @@ export default function (in: Input): Output {
 
         const parsed_len = parseBoundedUint(len_node.name.text, 1048576)
 
-        if (len_node.kind != NodeKind.Named || parsed_len.isZero) {
+        if (len_node.kind != NodeKind.Named || parsed_len.is_zero) {
             return fail({
                 state,
                 code: "type_mismatch",
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
 
     const parsed_align = parseAlignment(align_node.name.text)
 
-    if (align_node.kind != NodeKind.Named || parsed_align.isZero) {
+    if (align_node.kind != NodeKind.Named || parsed_align.is_zero) {
         return fail({
             state,
             code: "type_mismatch",
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
 }
 
 function parseBoundedUint(text: string, limit: u64): u32 {
-    if (text.isEmpty || text.length > 9) {
+    if (text.is_empty || text.length > 9) {
         return 0
     }
 
@@ -206,7 +206,7 @@ function parseBoundedUint(text: string, limit: u64): u32 {
         }
     })
 
-    if (!parsed.ok || parsed.value.isZero) {
+    if (!parsed.ok || parsed.value.is_zero) {
         return 0
     }
 
@@ -216,11 +216,11 @@ function parseBoundedUint(text: string, limit: u64): u32 {
 function parseAlignment(text: string): u32 {
     const val = parseBoundedUint(text, 536870912)
 
-    if (val.isZero) {
+    if (val.is_zero) {
         return 0
     }
 
-    const pow2 = (val & (val - 1)).isZero
+    const pow2 = (val & (val - 1)).is_zero
 
     return pow2 ? val : 0
 }

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                         offset: state.offset + 1
                     })
 
-                    if (decoded.value.isNull) {
+                    if (decoded.value.is_null) {
                         state.offset = decoded.after
                         state.valid = false
                     } else if (in.first_part) {
@@ -87,15 +87,15 @@ export default function (in: Input): Output {
     const tail = encoding.sliceBytes(source, scanned.start, scanned.offset)
 
     const raw = match {
-        scanned.parts.isEmpty => tail.bytes,
+        scanned.parts.is_empty => tail.bytes,
         _ => bytes.join([], scanned.parts.push(tail.bytes).value)
     }
 
     const [failure, decoded] = try encoding.decodeUtf8(raw)
 
     return {
-        kind: failure.isNull ? Kind.Text : Kind.Invalid,
-        text: decoded.orEmpty,
+        kind: failure.is_null ? Kind.Text : Kind.Invalid,
+        text: decoded.or_empty,
         after: scanned.offset + 1
     }
 }

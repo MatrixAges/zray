@@ -36,16 +36,16 @@ export default function (in: Input): Output {
                 const path = in.paths[state.row]
                 const method = in.methods[state.row]
                 const mask: u64 = match {
-                    method.isNull => max_u16,
+                    method.is_null => max_u16,
                     _ => integers.bitMask(method)
                 }
                 const previous = state.names.get(path)
 
-                if (previous.isNotNull) {
+                if (previous.is_not_null) {
                     const index: u64 = previous
                     const existing = state.masks[index]
 
-                    if (integers.andBits(existing, mask).isNotZero) {
+                    if (integers.andBits(existing, mask).is_not_zero) {
                         state.issue = Issue.Overlap
                     } else {
                         state.masks[index] = integers.orBits(existing, mask)
@@ -61,12 +61,12 @@ export default function (in: Input): Output {
                 if (state.issue == Issue.None) {
                     const service = in.services[state.row]
 
-                    if (service.isNull) {
+                    if (service.is_null) {
                         state.issue = Issue.Service
                     } else {
                         const found = state.catalog.get(service)
 
-                        if (found.isNull) {
+                        if (found.is_null) {
 
                             const [next_service_routes, proposed] =
                                 state.service_routes.append(0)

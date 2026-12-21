@@ -12,7 +12,7 @@
 
     <Call fn="ops.readPackageFile" />
 
-    <If on={$ctx.readPackageFile.bytes.isNull}>
+    <If on={$ctx.readPackageFile.bytes.is_null}>
         <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
             <Return value={{}} />
         </If>
@@ -32,20 +32,20 @@
         />
     </If>
 
-    <If on={$in.registration.isNotNull}>
+    <If on={$in.registration.is_not_null}>
         <Call
             module="@/observation/register_file"
             in={{
                 registration: $in.registration,
                 path: $in.logical,
-                bytes: $ctx.readPackageFile.bytes.orEmpty
+                bytes: $ctx.readPackageFile.bytes.or_empty
             }}
         />
     </If>
 
-    <Call fn="ops.parseBytes" in={$ctx.readPackageFile.bytes.orEmpty} />
+    <Call fn="ops.parseBytes" in={$ctx.readPackageFile.bytes.or_empty} />
 
-    <If on={$ctx.parseBytes.diagnostic.isNotNull}>
+    <If on={$ctx.parseBytes.diagnostic.is_not_null}>
         <Call
             fn="diagnostic"
             in={{

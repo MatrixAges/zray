@@ -114,7 +114,7 @@ function allCallsConsumedStreaming(arg: {
 
     const all_refs = collectIds({ source, header, name: name_span })
 
-    if (all_refs.isEmpty) {
+    if (all_refs.is_empty) {
         return false
     }
 
@@ -152,31 +152,31 @@ function isStreamingCallUse(arg: {
 
     const call_row = parents[id_row]
 
-    if (call_row.isNull || call_row >= parents.length) {
+    if (call_row.is_null || call_row >= parents.length) {
         return false
     }
 
     const cn = directCall({ exprs, row: call_row })
 
-    if (cn.isNull || !sameText({ source, a: cn, b: name_span })) {
+    if (cn.is_null || !sameText({ source, a: cn, b: name_span })) {
         return false
     }
 
     const p1 = parents[call_row]
 
-    if (p1.isNull || p1 >= parents.length) {
+    if (p1.is_null || p1 >= parents.length) {
         return false
     }
 
     const p2 = parents[p1]
 
-    if (p2.isNull) {
+    if (p2.is_null) {
         return false
     }
 
     const mc = methodCall({ source, exprs, row: p2 })
 
-    if (mc.isNull || mc.receiver != call_row) {
+    if (mc.is_null || mc.receiver != call_row) {
         return false
     }
 

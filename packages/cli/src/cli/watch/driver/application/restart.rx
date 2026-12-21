@@ -3,7 +3,7 @@
 
     <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <If on={$in.response.message.isNotNull}>
+    <If on={$in.response.message.is_not_null}>
         <Call
             fn="../notice"
             in={{
@@ -38,7 +38,7 @@
         </Case>
 
         <Case value={Driver.Phase.PlanApplication}>
-            <If on={$in.response.nonce.isNotNull}>
+            <If on={$in.response.nonce.is_not_null}>
                 <Call
                     fn="launch"
                     in={{

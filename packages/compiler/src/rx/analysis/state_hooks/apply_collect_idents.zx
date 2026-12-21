@@ -26,13 +26,13 @@ export default function (in: Input): Output {
         work: copy(in.work),
         idents: empty_s
     }, {
-        while: st => st.work.isNotEmpty,
+        while: st => st.work.is_not_empty,
         next: st => {
             const [rest, item] = st.work.pop()
 
             st.work = rest
 
-            if (item.isNotNull) {
+            if (item.is_not_null) {
                 if (item.kind == WorkKind.BlockStmt) {
                     st.work = stepBlock(st.work, in.program, item.index)
                 } else if (item.kind == WorkKind.Expr) {
@@ -104,7 +104,7 @@ function stepBlock(work: WorkItem[], program: Program, stmt_idx: u64): WorkItem[
     )
 
     if (is_ret_or_yield) {
-        if (s.first.isNotZero) {
+        if (s.first.is_not_zero) {
             return pushExpr(work, s.first - 1)
         }
 

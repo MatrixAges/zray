@@ -27,7 +27,7 @@ export type Output = RemPio2Result
 export default function remPio2(in: Input): Output {
     const bits = in.bits
     const mag = bits & abs_mask
-    const neg = (bits & sign_mask).isNotZero
+    const neg = (bits & sign_mask).is_not_zero
 
     if (mag <= pio4_bits) {
         return { quadrant: 0, hi: in, lo: 0.0 }
@@ -48,7 +48,7 @@ export default function remPio2(in: Input): Output {
 function codyWaite(ax: f64): RemPio2Result {
     const fn_val = round(ax * floats.fromBits(invpio2_bits))
     const n_i64 = f64ToI64(fn_val)
-    const quad: u64 = (n_i64 & 3).tryU16.orZero
+    const quad: u64 = (n_i64 & 3).try_u16.or_zero
     const pio2_1 = floats.fromBits(pio2_1_bits)
     const pio2_1t = floats.fromBits(pio2_1t_bits)
     const pio2_2 = floats.fromBits(pio2_2_bits)

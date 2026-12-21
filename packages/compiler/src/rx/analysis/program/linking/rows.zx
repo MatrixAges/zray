@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const [expressions, shape, base] = in
     const { rows, returned } = shape
 
-    if (returned.isNull) {
+    if (returned.is_null) {
         return {
             items: rows,
             next_id: base
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                     _ => true
                 }
                 const environment = match kind {
-                    ExpressionKind.Reference => state.expressions.lhs[index].isZero,
+                    ExpressionKind.Reference => state.expressions.lhs[index].is_zero,
                     _ => false
                 }
 

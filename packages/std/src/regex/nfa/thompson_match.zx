@@ -20,9 +20,9 @@ export default function thompsonMatch(in: Input): Output {
         const m = findAt({ nfa: in.nfa, text: in.text, start: in.start })
 
         return {
-            matched: m.isNotNull,
+            matched: m.is_not_null,
             first: m,
-            count: m.isNotNull ? 1 : 0
+            count: m.is_not_null ? 1 : 0
         }
     }
 
@@ -38,10 +38,10 @@ export default function thompsonMatch(in: Input): Output {
         next: w => {
             const m = findAt({ nfa: in.nfa, text: in.text, start: w.pos })
 
-            if (m.isNull) {
+            if (m.is_null) {
                 w.done = true
             } else {
-                if (w.first.isNull) {
+                if (w.first.is_null) {
                     w.first = m
                 }
 
@@ -51,7 +51,7 @@ export default function thompsonMatch(in: Input): Output {
         },
         return: w => {
             return {
-                matched: w.count.isPositive,
+                matched: w.count.is_positive,
                 first: w.first,
                 count: w.count
             }

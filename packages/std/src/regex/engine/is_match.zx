@@ -19,10 +19,10 @@ export default function isMatch(in: Input): Output {
             pf: r.prefilter,
             haystack: in.text,
             start: 0
-        }).isNotNull
+        }).is_not_null
     }
 
-    if (r.kind == EngineKind.DenseDfa && r.dfa.isNotNull) {
+    if (r.kind == EngineKind.DenseDfa && r.dfa.is_not_null) {
         return dfaIsMatch({
             dfa: r.dfa,
             pf: r.prefilter,
@@ -34,7 +34,7 @@ export default function isMatch(in: Input): Output {
         return isMatchLimEx(r, in.text)
     }
 
-    if (r.fwd_nfa.isNotNull) {
+    if (r.fwd_nfa.is_not_null) {
         return thompsonMatch({
             nfa: r.fwd_nfa,
             text: in.text,
@@ -48,8 +48,8 @@ export default function isMatch(in: Input): Output {
 
 function isMatchLimEx(r: CompiledRegex, text: u8[]): bool {
     const is_nullable = match r.kind {
-        EngineKind.LimEx64 => r.limex64.isNotNull && r.limex64.nullable,
-        EngineKind.LimEx128 => r.limex128.isNotNull && r.limex128.nullable,
+        EngineKind.LimEx64 => r.limex64.is_not_null && r.limex64.nullable,
+        EngineKind.LimEx128 => r.limex128.is_not_null && r.limex128.nullable,
         _ => false
     }
 
@@ -88,7 +88,7 @@ function isMatchLimExStartOnly(r: CompiledRegex, text: u8[]): bool {
                 start: s.pos
             })
 
-            if (cand.isNull) {
+            if (cand.is_null) {
                 s.done = true
             } else {
                 const res = runLimEx({
@@ -125,7 +125,7 @@ function isMatchLimExStartOnly(r: CompiledRegex, text: u8[]): bool {
 function isMatchLimExInner(r: CompiledRegex, text: u8[]): bool {
     const pf = r.prefilter
 
-    if (findNextInner({ pf, haystack: text, start: pf.min_prefix }).isNull) {
+    if (findNextInner({ pf, haystack: text, start: pf.min_prefix }).is_null) {
         return false
     }
 
@@ -152,7 +152,7 @@ function isMatchLimExInner(r: CompiledRegex, text: u8[]): bool {
                 start: s.pos + pf.min_prefix
             })
 
-            if (lit_pos.isNull) {
+            if (lit_pos.is_null) {
                 s.done = true
             } else {
                 const back = lit_pos >= pf.max_prefix ? lit_pos - pf.max_prefix : 0

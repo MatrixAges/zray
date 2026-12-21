@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const { st, stack, results } = in.walk
     const [rest_stack, f] = stack.pop()
 
-    if (f.isNull) {
+    if (f.is_null) {
         return {
             st,
             stack: rest_stack,
@@ -185,7 +185,7 @@ export default function (in: Input): Output {
             next: p => {
                 const sym = ctrl.destructure_symbols[d_first + p.i]
 
-                if (sym.isNotNull) {
+                if (sym.is_not_null) {
                     p.env[sym] = res.state.children[agg.first + p.i]
                 }
 
@@ -220,7 +220,7 @@ export default function (in: Input): Output {
     if (kind == StatementKind.Result) {
         const opt_expr = ctrl.results[payload]
 
-        if (opt_expr.isNull) {
+        if (opt_expr.is_null) {
             const [values, vid] = st.values.append({
                 kind: ValueKind.Unit,
                 node: 0,

@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const index = in.source_index
 
-    if (index.isNotNull) {
+    if (index.is_not_null) {
         return match {
             index < in.imports.length => location(in.imports[index]),
             _ => entry
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     const fn_index = in.function_index
 
-    if (fn_index.isNull || fn_index >= in.files.length) {
+    if (fn_index.is_null || fn_index >= in.files.length) {
         return entry
     }
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     const hash = strings.indexOf(file, "#")
 
     const path = match {
-        hash.isNotNull => encoding.sliceBytes(file, 0, hash),
+        hash.is_not_null => encoding.sliceBytes(file, 0, hash),
         _ => file
     }
 

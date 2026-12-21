@@ -25,7 +25,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.isNotEmpty
+                - and actions.is_not_empty
             )
 
             return match {
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                 if (frame.index >= count) {
                     const fallback = optionalId(decodeOptional(extra[first + 1]))
 
-                    if (fallback.isNotNull) {
+                    if (fallback.is_not_null) {
                         current.work = push({
                             work: current.work,
                             frame: {
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                     const arm_symbol =
                         optionalId(decodeOptional(extra[pos + count]))
 
-                    if (arm_symbol.isNotNull) {
+                    if (arm_symbol.is_not_null) {
                         const subject_fact =
                             current.values[current.values.length - 2]
                         const variant: u64 = extra[pos]
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
                     memory: current.memory,
                     stack: current.snapshots,
                     frame: current.snapshots.state_first.length - 1,
-                    merge: frame.index.isNotZero
+                    merge: frame.index.is_not_zero
                 })
 
                 current.memory = updated.memory

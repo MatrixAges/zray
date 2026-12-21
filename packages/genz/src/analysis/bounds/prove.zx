@@ -28,7 +28,7 @@ export type Input = {
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    if (in.root.isNull) {
+    if (in.root.is_null) {
         return []
     }
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         delta,
         delta_pos: 0
     }, {
-        while: s => s.delta_pos < s.delta.length || s.frames.isNotEmpty,
+        while: s => s.delta_pos < s.delta.length || s.frames.is_not_empty,
         next: s => {
             if (s.delta_pos < s.delta.length) {
                 s.frames = s.frames.push(s.delta[s.delta_pos]).value
@@ -179,7 +179,7 @@ export default function (in: Input): Output {
                             id: top.a
                         })
 
-                        if (branched.isNotNull) {
+                        if (branched.is_not_null) {
                             s.delta = branched
                             s.delta_pos = 0
                         }
@@ -202,7 +202,7 @@ export default function (in: Input): Output {
                         index: top.b
                     })
 
-                    if (next_child.isNotNull) {
+                    if (next_child.is_not_null) {
                         const cid: u64 = next_child
 
                         s.frames = s.frames.push({

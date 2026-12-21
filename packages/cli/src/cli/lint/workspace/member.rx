@@ -5,7 +5,7 @@
 
     <Call fn="member_plan" in={$in} />
 
-    <If on={$ctx.member_plan.options.isNotNull}>
+    <If on={$ctx.member_plan.options.is_not_null}>
         <Return
             value={{
                 stage: Workspace.Stage.CheckMember,
@@ -14,10 +14,10 @@
         />
     </If>
 
-    <If on={$ctx.member_plan.configuration.isNotNull}>
+    <If on={$ctx.member_plan.configuration.is_not_null}>
         <Call module="../../configuration/report" in={$ctx.member_plan.configuration} />
 
-        <If on={$ctx.report.diagnostic.isNotNull || $ctx.report.output.isNotNull}>
+        <If on={$ctx.report.diagnostic.is_not_null || $ctx.report.output.is_not_null}>
             <Return
                 value={{
                     stage: Workspace.Stage.ReportMember,

@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const special = in.special
 
-    if (special.isNull || special.entries.isEmpty) {
+    if (special.is_null || special.entries.is_empty) {
         return {
             state_matches: empty_matches,
             gen_imports: empty_gens,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         failed_row: no_row,
         message: no_msg
     }, {
-        while: st => st.message.isNull && st.pos < special.entries.length,
+        while: st => st.message.is_null && st.pos < special.entries.length,
         next: st => {
             const entry = special.entries[st.pos]
             const decl = in.declarations.imports[entry.row]
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                 _ => handleGenerator(entry, decl, in.declarations)
             }
 
-            if (step.message.isNotNull) {
+            if (step.message.is_not_null) {
                 st.failed_row = entry.row
                 st.message = step.message
             } else {

@@ -34,12 +34,12 @@ export type Output = {
 
 export default function (in: Input): Output {
     const target = in.target
-    const target_os: string? = target.isNotNull ? (target.os ?? target.host_os) : null
+    const target_os: string? = target.is_not_null ? (target.os ?? target.host_os) : null
     const binary_path = `${in.directory}${in.separator}${cached_binary_name}`
     const stamp_path = `${in.directory}${in.separator}${cached_signature_name}`
     const supported_flags = !in.has_assembly && !in.has_bindings && !in.node
-    const cacheable = in.cache && in.native_count.isZero && in.library_count.isZero
-    const supported_target = target_os.isNotNull && target_os != windows
+    const cacheable = in.cache && in.native_count.is_zero && in.library_count.is_zero
+    const supported_target = target_os.is_not_null && target_os != windows
     const eligible = cacheable && supported_flags && supported_target
 
     if (!eligible) {

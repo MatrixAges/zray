@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const pending = in.context.pending_input
 
     const stored = match {
-        in.table != Table.Input || pending.updates.isEmpty =>
+        in.table != Table.Input || pending.updates.is_empty =>
             memory.loadAtomicCell(rows, row, slot),
         _ => lookup({
             pending,

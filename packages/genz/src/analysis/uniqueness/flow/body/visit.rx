@@ -3,7 +3,7 @@
 
     <Args in={Flow.Visit} out={Flow.Visited} />
 
-    <If on={$in.cached.isNotNull}>
+    <If on={$in.cached.is_not_null}>
         <Call
             module="../memo/adopt"
             in={{
@@ -23,7 +23,7 @@
         </If>
     </If>
 
-    <If on={$in.layered && $in.current.held.isEmpty}>
+    <If on={$in.layered && $in.current.held.is_empty}>
         <Return
             value={{
                 ...$in.current,

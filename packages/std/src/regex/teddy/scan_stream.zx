@@ -33,7 +33,7 @@ export default function scanStreamBoundary(in: Input): Output {
     }
 
     const tail = { packed: is_packed, word: tail_word, raw: raw_tail }
-    const has_boundary = tail_len.isNotZero && chunk.isNotEmpty
+    const has_boundary = tail_len.is_not_zero && chunk.is_not_empty
 
     const boundary: SetMatch[] = match has_boundary {
         true => collectBoundary(teddy, tail, {
@@ -48,7 +48,7 @@ export default function scanStreamBoundary(in: Input): Output {
     const avail = tail_len + chunk.length
     const keep = keep_cap < avail ? keep_cap : avail
 
-    if (keep.isZero) {
+    if (keep.is_zero) {
         return {
             matches: boundary,
             next_tail: empty_u32,
@@ -96,7 +96,7 @@ function buildPackedTail(
         }
     }
 
-    if (chunk.isEmpty) {
+    if (chunk.is_empty) {
         return {
             matches: boundary,
             next_tail: empty_u32,
@@ -217,13 +217,13 @@ function collectBoundary(
             const b0 = tailByteAt(tail, s.t)
             const bmask = lo0[b0 & 15] & hi0[b0 >> 4]
 
-            if (bmask.isNotZero) {
+            if (bmask.is_not_zero) {
                 s.out = loop({ pid: 0, out: s.out }, {
                     while: w => w.pid < patterns.length,
                     next: w => {
                         const bucket_bit = one8 << integer.narrowByte(w.pid & 7)
 
-                        if ((bmask & bucket_bit).isNotZero) {
+                        if ((bmask & bucket_bit).is_not_zero) {
                             const piece = patterns[w.pid]
                             const plen = piece.bytes.length
 

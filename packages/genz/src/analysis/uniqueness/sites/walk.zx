@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                         source.expressions.types[node]
                     const size = source.counts[type_id]
 
-                    if (size.isNotZero) {
+                    if (size.is_not_zero) {
                         const traced = trace({
                             walk: current.walk,
                             node,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
                         kind == ExpressionKind.TupleField ||
                         kind == ExpressionKind.OptionalValue
 
-                    const trackable = size.isNotZero && reached && !projected
+                    const trackable = size.is_not_zero && reached && !projected
 
                     if (trackable && kind != ExpressionKind.Reference) {
                         const traced = trace({

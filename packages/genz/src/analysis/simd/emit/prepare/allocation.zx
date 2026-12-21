@@ -18,11 +18,11 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.source.reduce.isNotNull) {
+    if (in.source.reduce.is_not_null) {
         return in
     }
 
-    if (in.source.in_place.orFalse) {
+    if (in.source.in_place.or_false) {
         const reused = builtin({
             table: in.expressions,
             base: in.source.expression_base,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             arguments: [in.values.source]
         })
 
-        if (!(in.source.selected_in_place.orFalse)) {
+        if (!(in.source.selected_in_place.or_false)) {
             const bound = bind({
                 expressions: reused.table,
                 statements: in.main,

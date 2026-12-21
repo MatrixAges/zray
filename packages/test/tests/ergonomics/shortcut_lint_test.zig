@@ -27,6 +27,11 @@ fn collectZxSemantic(allocator: std.mem.Allocator, source: []const u8) ![]lint.s
     }
 
     for (program.functions.expressions, 0..) |exprs, idx| {
+        const file = program.functions.files[idx];
+        const base = if (std.mem.indexOfScalar(u8, file, '#')) |hash| file[0..hash] else file;
+
+        if (!std.mem.eql(u8, base, "main.zx")) continue;
+
         for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, program.functions.control[idx], program.functions, program.native_modules, program.types)) |item| {
             try out.append(allocator, item);
         }
@@ -144,28 +149,28 @@ test "E6 Layer 1: ZX syntax shortcut rules cover all patterns and private functi
 
     try expectHasMessage(warnings, "use .value instead of [0]");
     try expectHasMessage(warnings, "use .part instead of [1]");
-    try expectHasMessage(warnings, "use .isNull instead of == null");
-    try expectHasMessage(warnings, "use .isNotNull instead of != null");
-    try expectHasMessage(warnings, "use .orZero");
-    try expectHasMessage(warnings, "use .orEmpty");
-    try expectHasMessage(warnings, "use .orFalse");
-    try expectHasMessage(warnings, "use .orTrue");
-    try expectHasMessage(warnings, "use .isEmpty");
-    try expectHasMessage(warnings, "use .isNotEmpty");
-    try expectHasMessage(warnings, "use .isSingle");
+    try expectHasMessage(warnings, "use .is_null instead of == null");
+    try expectHasMessage(warnings, "use .is_not_null instead of != null");
+    try expectHasMessage(warnings, "use .or_zero");
+    try expectHasMessage(warnings, "use .or_empty");
+    try expectHasMessage(warnings, "use .or_false");
+    try expectHasMessage(warnings, "use .or_true");
+    try expectHasMessage(warnings, "use .is_empty");
+    try expectHasMessage(warnings, "use .is_not_empty");
+    try expectHasMessage(warnings, "use .is_single");
     try expectHasMessage(warnings, "use .first");
     try expectHasMessage(warnings, "use .third");
     try expectHasMessage(warnings, "use .last ");
     try expectHasMessage(warnings, "use .last(n)");
-    try expectHasMessage(warnings, "use .lastIndex");
+    try expectHasMessage(warnings, "use .last_index");
     try expectHasMessage(warnings, "use .tail");
     try expectHasMessage(warnings, "use .init");
-    try expectHasMessage(warnings, "use .isEven");
-    try expectHasMessage(warnings, "use .isOdd");
-    try expectHasMessage(warnings, "use .isZero");
-    try expectHasMessage(warnings, "use .isNotZero");
-    try expectHasMessage(warnings, "use .isPositive");
-    try expectHasMessage(warnings, "use .isNegative");
+    try expectHasMessage(warnings, "use .is_even");
+    try expectHasMessage(warnings, "use .is_odd");
+    try expectHasMessage(warnings, "use .is_zero");
+    try expectHasMessage(warnings, "use .is_not_zero");
+    try expectHasMessage(warnings, "use .is_positive");
+    try expectHasMessage(warnings, "use .is_negative");
     try expectHasMessage(warnings, "utils.isNil");
     try expectHasMessage(warnings, "utils.head");
     try expectHasMessage(warnings, "utils.drop");
@@ -204,10 +209,10 @@ test "E6 Layer 1: RX attribute expressions cover fast_path and compound patterns
 
     const warnings = try rx_analysis.expression.collectShortcuts(alloc, parsed.value.node, "main.rx");
 
-    try expectHasMessage(warnings, "use .isNotNull instead of != null");
-    try expectHasMessage(warnings, "use .isEmpty");
-    try expectHasMessage(warnings, "use .orZero");
-    try expectHasMessage(warnings, "use .isZero");
+    try expectHasMessage(warnings, "use .is_not_null instead of != null");
+    try expectHasMessage(warnings, "use .is_empty");
+    try expectHasMessage(warnings, "use .or_zero");
+    try expectHasMessage(warnings, "use .is_zero");
 }
 
 test "E6 Layer 2: semantic shortcut rules catch arbitrary tuple indexing" {
@@ -268,27 +273,27 @@ test "E6 zero-false-positive and deduplication boundaries" {
         \\export default function (in: Input): Output {
         \\    const [p0, p1] = in.pair
         \\
-        \\    const head = in.xs.isNotEmpty ? in.xs[0] : 0
+        \\    const head = in.xs.is_not_empty ? in.xs[0] : 0
         \\    const sliced = in.xs.slice(1, 2)
         \\
         \\    const [next, _] = in.xs.push(1)
         \\
         \\    const t0 = in.tup.first
         \\    const t2 = in.tup.last
-        \\    const ok = !in.flag && in.opt.isNotNull
+        \\    const ok = !in.flag && in.opt.is_not_null
         \\    const txt = in.s.trimmed.bytes
-        \\    const chk0 = in.n.isZero || in.n.isEven || in.opt2.isNull
-        \\    const chk1 = in.xs.isSingle || in.xs.isEmpty
+        \\    const chk0 = in.n.is_zero || in.n.is_even || in.opt2.is_null
+        \\    const chk1 = in.xs.is_single || in.xs.is_empty
         \\    const chk = chk0 || chk1
         \\    const ready = ok && chk
         \\    const t2_val = t2 ? 1 : 0
         \\    const extra = head + sliced.length + next.length + txt.length
         \\
-        \\    if (in.xs.isNotEmpty && ready) {
+        \\    if (in.xs.is_not_empty && ready) {
         \\        return in.xs[0] + in.pair.value + in.pair.part + p0 + p1 + t0 + t2_val + extra
         \\    }
         \\
-        \\    return in.opt.orZero
+        \\    return in.opt.or_zero
         \\}
     ;
 
@@ -309,7 +314,7 @@ test "E6 zero-false-positive and deduplication boundaries" {
 
     try std.testing.expectEqual(@as(usize, 0), clean_semantic.len);
 
-    // Deduplication: x.length == 0 -> only isEmpty (1); n % 2 == 0 -> only isEven (1); bounds-checked last -> only .last (1)
+    // Deduplication: x.length == 0 -> only is_empty (1); n % 2 == 0 -> only is_even (1); bounds-checked last -> only .last (1)
     const dup1 = try collectZxSyntax(alloc,
         \\export type Input = u64[]
         \\export type Output = bool
@@ -317,7 +322,7 @@ test "E6 zero-false-positive and deduplication boundaries" {
     );
 
     try std.testing.expectEqual(@as(usize, 1), dup1.len);
-    try expectHasMessage(dup1, "use .isEmpty");
+    try expectHasMessage(dup1, "use .is_empty");
 
     const dup2 = try collectZxSyntax(alloc,
         \\export type Input = u64
@@ -326,7 +331,7 @@ test "E6 zero-false-positive and deduplication boundaries" {
     );
 
     try std.testing.expectEqual(@as(usize, 1), dup2.len);
-    try expectHasMessage(dup2, "use .isEven");
+    try expectHasMessage(dup2, "use .is_even");
 
     const dup3 = try collectZxSyntax(alloc,
         \\export type Input = u64[]
@@ -449,7 +454,7 @@ test "C2 shortcut lint catches bytes.fromText while allowing string->u8[] and .b
         \\    const b = bytes.fromText("world")
         \\    const c = bytes.fromText(in)
         \\
-        \\    return bytes.equals(b, c) && c.isNotEmpty
+        \\    return bytes.equals(b, c) && c.is_not_empty
         \\}
     );
 
@@ -684,7 +689,7 @@ test "C3 semantic lint flags pure linear-search loops while allowing multi-state
         \\        index: 0,
         \\        found: none
         \\    }, {
-        \\        while: s => s.found.isNull && s.index < in.items.length,
+        \\        while: s => s.found.is_null && s.index < in.items.length,
         \\        next: s => {
         \\            if (in.items[s.index].name == in.target) {
         \\                s.found = in.items[s.index].tag
@@ -796,7 +801,7 @@ test "C3 semantic lint flags pure linear-search loops while allowing multi-state
         \\}
         \\
         \\function spanOk(xs: u64[], row: u64): bool {
-        \\    return row < xs.length && xs[row].isPositive
+        \\    return row < xs.length && xs[row].is_positive
         \\}
     );
 

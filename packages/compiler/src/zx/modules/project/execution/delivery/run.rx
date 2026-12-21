@@ -4,7 +4,7 @@
 
     <Args in={Delivery.Input} out={Delivery.Outcome} />
 
-    <If on={$in.completed.isNotNull}>
+    <If on={$in.completed.is_not_null}>
         <Call
             fn="binding_publication"
             in={{
@@ -24,7 +24,7 @@
         />
     </If>
 
-    <If on={$in.selected_package.isNotNull && $in.file.isNotNull}>
+    <If on={$in.selected_package.is_not_null && $in.file.is_not_null}>
         <Call
             module="package"
             in={{
@@ -46,7 +46,7 @@
         <Return value={$ctx.package} />
     </If>
 
-    <If on={$in.route.isNotNull}>
+    <If on={$in.route.is_not_null}>
         <Call module="../../load/route" in={$in.route} />
 
         <Switch on={$ctx.route.delivery}>
@@ -89,8 +89,8 @@
 
             <Case value={Delivery.ProjectImportRoute.Legacy}>
                 <If
-                    on={$in.legacy.isNotNull && $ctx.route.interface.isNotNull &&
-                        $ctx.route.interface.external.isNotNull}
+                    on={$in.legacy.is_not_null && $ctx.route.interface.is_not_null &&
+                        $ctx.route.interface.external.is_not_null}
                 >
                     <Call
                         fn="legacy_binding"

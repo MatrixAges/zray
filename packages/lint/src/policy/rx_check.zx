@@ -26,7 +26,7 @@ export default function (in: Input): Output {
 
     const { control, tree } = parsed
 
-    if (control.message.isNotEmpty || tree.nodes.isEmpty) {
+    if (control.message.is_not_empty || tree.nodes.is_empty) {
         return []
     }
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         remaining: control.result + 1,
         items: empty
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
             state.remaining -= 1
 
@@ -114,7 +114,7 @@ function inspect(req: {
 
     if (req.target && !req.std_source) {
         const dot = bytes.lastIndexOfScalar(val, '.')
-        const member = dot.isNull ? val : val.slice(dot + 1, val.length)
+        const member = dot.is_null ? val : val.slice(dot + 1, val.length)
 
         if (bytes.equals(member, trusted_utf8)) {
             return items.push({
@@ -149,7 +149,7 @@ function inspect(req: {
 
     const suffix = val.length >= 6 && bytes.startsWithText(val, val.length - 6, "/index")
 
-    if (suffix || bytes.indexOfText(val, 0, "/index.").isNotNull) {
+    if (suffix || bytes.indexOfText(val, 0, "/index.").is_not_null) {
         return first.push({
             ...base,
             kind: 4

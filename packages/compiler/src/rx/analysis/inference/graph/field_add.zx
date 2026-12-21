@@ -41,13 +41,13 @@ export default function (in: Input): Output {
     }
 
     const prev_names: string[] = match {
-        prev_kind == Kind.Object && old_storage.isNotNull =>
+        prev_kind == Kind.Object && old_storage.is_not_null =>
             old_storage.names.slice(0, prev_members.length),
         _ => empty_strings
     }
 
     const next_members = prev_members.push(added.id).value
-    const next_names = prev_names.push(outcome.name.orEmpty).value
+    const next_names = prev_names.push(outcome.name.or_empty).value
 
     const next_storage: Storage? = {
         names: next_names,
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     }
 
     const obj_rev: u64 = match {
-        meta.readiness_keys[root_idx].isNotNull && prev_kind == Kind.Known => 1,
+        meta.readiness_keys[root_idx].is_not_null && prev_kind == Kind.Known => 1,
         _ => 0
     }
 

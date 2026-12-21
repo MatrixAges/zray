@@ -24,7 +24,11 @@ export default function (in: Input): Output {
             const row = state.row
 
             if (
-                (memory.readTextColumn(records.paths, row, false).orEmpty) ==
+                (memory.readTextColumn(
+                    records.paths,
+                    row,
+                    false
+                ).or_empty) ==
                     records.entry_path
             ) {
                 const result = publish({
@@ -38,7 +42,7 @@ export default function (in: Input): Output {
                     }
                 })
 
-                if (result.isNull) {
+                if (result.is_null) {
                     state.valid = false
                     state.rows = []
                 } else {

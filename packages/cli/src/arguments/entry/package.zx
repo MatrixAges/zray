@@ -32,7 +32,7 @@ export type Output = Request
 export default function (in: Input): Output {
     const spec = buildCliSpec(0)
 
-    if (in.isSingle) {
+    if (in.is_single) {
         return {
             action: Action.UsageError,
             diagnostic: strings.concatAll([
@@ -93,7 +93,7 @@ function matchedPkg(spec: CliSpec, raw: string[], ok: ParseSuccess): Output {
         repeatable_flags: []
     })
 
-    if (dup.isNotNull) {
+    if (dup.is_not_null) {
         return {
             action: Action.UsageError,
             diagnostic: strings.concatAll([
@@ -201,9 +201,9 @@ function validInstallArgs(ok: ParseSuccess): bool {
 }
 
 function validOptionalText(value: string?): bool {
-    if (value.isNull) {
+    if (value.is_null) {
         return true
     }
 
-    return value.isNotEmpty && !strings.startsWith(value, "--")
+    return value.is_not_empty && !strings.startsWith(value, "--")
 }

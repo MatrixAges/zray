@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const abi_source = abiTypeSource(in, op, in_place)
 
     const type_expr: u32? = match {
-        abi_source.isNotNull =>
+        abi_source.is_not_null =>
             host.materializeType(frame, abi_source, StoredType.AbiType),
         _ => null
     }
@@ -111,7 +111,7 @@ function abiTypeSource(
         _ => false
     }
 
-    if (from_arg0 && source.cursor.arg_count.isPositive) {
+    if (from_arg0 && source.cursor.arg_count.is_positive) {
         const arg0 = source.expressions.extra[source.cursor.arg_start]
         const target_type = source.expressions.types[arg0]
 

@@ -73,7 +73,7 @@ export default function (in: Input): Output {
         ))
     }
 
-    if (!in.include_non_loop && in.loop_body.isNull) {
+    if (!in.include_non_loop && in.loop_body.is_null) {
         return null
     }
 
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
     })
 
     const aw = match {
-        !in.include_non_loop && root.has_root && in.loop_body.isNotNull =>
+        !in.include_non_loop && root.has_root && in.loop_body.is_not_null =>
             aliasWitness({
                 symbols: in.symbols,
                 expressions: in.expressions,
@@ -235,7 +235,7 @@ export default function (in: Input): Output {
     return {
         kind: classified.warn_kind,
         reason,
-        in_loop: in.loop_body.isNotNull,
+        in_loop: in.loop_body.is_not_null,
         target_name: resolveName({
             types: in.types,
             symbols: in.symbols,

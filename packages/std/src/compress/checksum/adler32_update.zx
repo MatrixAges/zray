@@ -45,7 +45,7 @@ export default function adler32Update(in: Input): Output {
         next: c => {
             const avail_blocks = (data.length - c.pos) / 32
             const blocks = avail_blocks <= blocks_max ? avail_blocks : blocks_max
-            const blocks32 = blocks.tryU32.orZero
+            const blocks32 = blocks.try_u32.or_zero
             const s2_base = c.s2 +% (blocks32 *% 32 *% c.s1)
 
             const inner = loop({
@@ -55,7 +55,7 @@ export default function adler32Update(in: Input): Output {
                 vb: zero16,
                 vp: zero32
             }, {
-                while: b => b.rem.isNotZero,
+                while: b => b.rem.is_not_zero,
                 next: b => {
                     b.vp +%= simd.widenU16ToU32Vec16(b.va +% b.vb)
 
@@ -72,9 +72,9 @@ export default function adler32Update(in: Input): Output {
 
             const va32 = simd.widenU16ToU32Vec16(inner.va)
             const vb32 = simd.widenU16ToU32Vec16(inner.vb)
-            const sum_s1 = (va32 +% vb32).reduceAdd
-            const sum_p = inner.vp.reduceAdd
-            const sum_w = ((va32 *% w_hi) +% (vb32 *% w_lo)).reduceAdd
+            const sum_s1 = (va32 +% vb32).reduce_add
+            const sum_p = inner.vp.reduce_add
+            const sum_w = ((va32 *% w_hi) +% (vb32 *% w_lo)).reduce_add
 
             c.s1 = (c.s1 +% sum_s1) % adler_base
             c.s2 = (s2_base +% (sum_p *% 32) +% sum_w) % adler_base

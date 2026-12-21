@@ -96,19 +96,12 @@ export default function scanDigits(in: Input): Output {
 
 function fractionBlock(word: u64, remaining: u64, initial: Output): Output {
     const pow10_table: u64[] = [
-        1,
-        10,
-        100,
-        1000,
-        10000,
-        100000,
-        1000000,
-        10000000
+        1, 10, 100, 1000, 10000, 100000, 1000000, 10000000
     ]
 
     const mask = nonDigits(word)
 
-    if (mask.isZero && remaining >= 8) {
+    if (mask.is_zero && remaining >= 8) {
         return {
             pos: initial.pos + 8,
             value: initial.value *% 100000000 +% eightDigits(word),
@@ -116,10 +109,10 @@ function fractionBlock(word: u64, remaining: u64, initial: Output): Output {
         }
     }
 
-    const digits: u64 = mask.trailingZeros >> 3
+    const digits: u64 = mask.trailing_zeros >> 3
     const count = digits < remaining ? digits : remaining
 
-    if (count.isPositive && count < pow10_table.length) {
+    if (count.is_positive && count < pow10_table.length) {
         const suffix = eightDigits(word << (64 -% (count << 3)))
         const value = initial.value *% pow10_table[count] +% suffix
 

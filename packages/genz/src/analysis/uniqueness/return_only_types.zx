@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             } else if (target == Kind.FixedArray) {
                 state.pure_value[index] = state.pure_value[first]
                 state.nested_collection[index] =
-                    state.counts[first].isNotZero || state.nested_collection[first]
+                    state.counts[first].is_not_zero || state.nested_collection[first]
             } else if (target == Kind.Atomic || target == Kind.PageRegion) {
                 state.pure_value[index] = false
                 state.nested_collection[index] = false
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
             } else if (target == Kind.List) {
                 state.pure_value[index] = state.pure_value[first]
                 state.nested_collection[index] =
-                    state.counts[first].isNotZero || state.nested_collection[first]
+                    state.counts[first].is_not_zero || state.nested_collection[first]
             } else if (target == Kind.Object || target == Kind.Tuple) {
                 const children = returnOnlyChildren({
                     pure_value: state.pure_value,

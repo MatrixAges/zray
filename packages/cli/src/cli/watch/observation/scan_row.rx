@@ -9,7 +9,7 @@
     />
 
     <If on={$in.reuse_versions}>
-        <If on={$ctx.scan_input.verified.isNotNull}>
+        <If on={$ctx.scan_input.verified.is_not_null}>
             <Call
                 module="classify_reuse"
                 in={{
@@ -21,7 +21,7 @@
                 }}
             />
 
-            <If on={$ctx.classify_reuse.failure.isNotNull}>
+            <If on={$ctx.classify_reuse.failure.is_not_null}>
                 <Return
                     value={{
                         ...$in,

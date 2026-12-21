@@ -16,7 +16,7 @@ export default function compressZlib(in: Input): Output {
         throw error.InvalidCompressionLevel
     }
 
-    const level: u64 = in.level == -1 ? 6 : in.level.tryU32.orZero
+    const level: u64 = in.level == -1 ? 6 : in.level.try_u32.or_zero
     const bound = compressBound({ container: Container.Zlib, length: in.data.length })
     const out: u8[] = Array.withCapacity(bound)
 
@@ -32,11 +32,11 @@ export default function compressZlib(in: Input): Output {
     const flg_base: u16 = flevel << 6
     const cmf16: u16 = cmf
     const fcheck: u16 = (31 - ((cmf16 * 256 + flg_base) % 31)) % 31
-    const flg = (flg_base | fcheck).tryU8.orZero
+    const flg = (flg_base | fcheck).try_u8.or_zero
 
     const with_hdr = out.appendAssumeCapacity(cmf).appendAssumeCapacity(flg)
     const compressed = compressPayload({ data: in.data, out: with_hdr, level })
     const adler = adler32(in.data)
 
-    return compressed.appendSliceAssumeCapacity(simd.u32ToBytesLe(adler.byteSwap))
+    return compressed.appendSliceAssumeCapacity(simd.u32ToBytesLe(adler.byte_swap))
 }

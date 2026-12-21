@@ -22,14 +22,14 @@ export default function verifyHmacSha512(in: Input): Output {
     const tag = in.tag
 
     const diff =
-        (d.h0 ^ bytes.readU64LeOrZero(tag, 0).byteSwap) |
-        (d.h1 ^ bytes.readU64LeOrZero(tag, 8).byteSwap) |
-        (d.h2 ^ bytes.readU64LeOrZero(tag, 16).byteSwap) |
-        (d.h3 ^ bytes.readU64LeOrZero(tag, 24).byteSwap) |
-        (d.h4 ^ bytes.readU64LeOrZero(tag, 32).byteSwap) |
-        (d.h5 ^ bytes.readU64LeOrZero(tag, 40).byteSwap) |
-        (d.h6 ^ bytes.readU64LeOrZero(tag, 48).byteSwap) |
-        (d.h7 ^ bytes.readU64LeOrZero(tag, 56).byteSwap)
+        (d.h0 ^ bytes.readU64LeOrZero(tag, 0).byte_swap) |
+        (d.h1 ^ bytes.readU64LeOrZero(tag, 8).byte_swap) |
+        (d.h2 ^ bytes.readU64LeOrZero(tag, 16).byte_swap) |
+        (d.h3 ^ bytes.readU64LeOrZero(tag, 24).byte_swap) |
+        (d.h4 ^ bytes.readU64LeOrZero(tag, 32).byte_swap) |
+        (d.h5 ^ bytes.readU64LeOrZero(tag, 40).byte_swap) |
+        (d.h6 ^ bytes.readU64LeOrZero(tag, 48).byte_swap) |
+        (d.h7 ^ bytes.readU64LeOrZero(tag, 56).byte_swap)
 
-    return diff.isZero
+    return diff.is_zero
 }

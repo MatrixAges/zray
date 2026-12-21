@@ -69,11 +69,11 @@ export default function (in: Input): Output {
                 base: work.state.types.context.base,
                 delta: work.state.types.delta
             },
-            id: hint.orZero
+            id: hint.or_zero
         })
 
         const expected_elem: u32? = match {
-            hint.isNotNull && target.kind == Kind.Atomic => target.first,
+            hint.is_not_null && target.kind == Kind.Atomic => target.first,
             _ => null
         }
 
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                 node: work.node,
                 kind: SystemOpKind.AtomicInit,
                 target: null,
-                result_type: expected_elem.isNotNull ? hint.orZero : max_u32,
+                result_type: expected_elem.is_not_null ? hint.or_zero : max_u32,
                 elem_type: expected_arg,
                 flags: 0,
                 expected_args: [expected_arg],
@@ -134,10 +134,10 @@ export default function (in: Input): Output {
                 base: work.state.types.context.base,
                 delta: work.state.types.delta
             },
-            id: hint.orZero
+            id: hint.or_zero
         })
 
-        if (hint.isNull || target.kind != Kind.AlignedSlice) {
+        if (hint.is_null || target.kind != Kind.AlignedSlice) {
             return fail({
                 work,
                 code: "type_mismatch",
@@ -204,10 +204,10 @@ export default function (in: Input): Output {
 
         const target = row({
             tables,
-            id: hint.orZero
+            id: hint.or_zero
         })
 
-        if (hint.isNull || target.kind != Kind.FixedArray) {
+        if (hint.is_null || target.kind != Kind.FixedArray) {
             return fail({
                 work,
                 code: "type_mismatch",
@@ -286,7 +286,7 @@ export default function (in: Input): Output {
         span: node.span
     })
 
-    if (region.state.diagnostic.message.isNotEmpty) {
+    if (region.state.diagnostic.message.is_not_empty) {
         return {
             ...work,
             state: region.state

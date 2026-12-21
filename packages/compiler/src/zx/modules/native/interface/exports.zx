@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.count && current.diagnostic.message.isEmpty,
+            current.index < current.count && current.diagnostic.message.is_empty,
         next: current => {
             const name = declaration({
                 source: current.input.source,
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                 name: name.text
             }).position
 
-            if (selected.isNull) {
+            if (selected.is_null) {
                 current.diagnostic = {
                     code: "contract",
                     message:

@@ -10,11 +10,11 @@ export type Output = Plan
 
 export default function (in: Input): Output {
     const result = loop(in, {
-        while: current => current.root < 2 || current.nodes.isNotEmpty,
+        while: current => current.root < 2 || current.nodes.is_not_empty,
         next: current => {
-            if (current.nodes.isEmpty) {
+            if (current.nodes.is_empty) {
                 const root = match {
-                    current.root.isZero => current.request.input,
+                    current.root.is_zero => current.request.input,
                     _ => current.request.output
                 }
 

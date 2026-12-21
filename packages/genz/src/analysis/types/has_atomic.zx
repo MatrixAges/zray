@@ -22,11 +22,11 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (root_comp.isNull) {
+    if (root_comp.is_null) {
         return false
     }
 
-    if (bytes.indexOfScalar(types.kinds, 0, kind_atomic).isNull) {
+    if (bytes.indexOfScalar(types.kinds, 0, kind_atomic).is_null) {
         return false
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         stack,
         found: false
     }, {
-        while: state => !state.found && state.stack.isNotEmpty,
+        while: state => !state.found && state.stack.is_not_empty,
         next: state => {
             const top = state.stack.length - 1
             const next_id = state.stack[top]
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
             if (peeled_found) {
                 state.found = true
             } else if (
-                peeled_comp.isNotNull &&
+                peeled_comp.is_not_null &&
                     !state.seen.some(item => item == peeled_comp)
             ) {
                 const comp_id = peeled_comp
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                     state.stack = state.stack.push(
                         state.types.second[index]
                     ).value
-                } else if (state.types.second[index].isNotZero) {
+                } else if (state.types.second[index].is_not_zero) {
                     const range = children({
                         types: state.types,
                         row: index,

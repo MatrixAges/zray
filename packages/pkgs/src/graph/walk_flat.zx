@@ -30,12 +30,12 @@ export default function (in: Input): Output {
         owner: 0
     }, {
         while: s => {
-            const more = s.root < in.count || s.nodes.isNotEmpty
+            const more = s.root < in.count || s.nodes.is_not_empty
 
             return more && s.status == Status.Valid
         },
         next: s => {
-            if (s.nodes.isEmpty) {
+            if (s.nodes.is_empty) {
                 const row = s.root
                 const mark = s.marks[row]
                 s.root += 1

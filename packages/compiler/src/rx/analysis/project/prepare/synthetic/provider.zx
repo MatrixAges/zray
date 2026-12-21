@@ -5,10 +5,10 @@ export type Input = Provider
 export type Output = Plan?
 
 export default function (in: Input): Output {
-    const context = in.context.isNotNull || in.has_value
-    const capability = in.capability.isNotNull || in.with_offset.isNotNull
+    const context = in.context.is_not_null || in.has_value
+    const capability = in.capability.is_not_null || in.with_offset.is_not_null
 
-    if (in.state.isNotNull) {
+    if (in.state.is_not_null) {
         if (context || capability) {
             return mixed(
                 "Provider cannot mix context/value, capability/with, and state attributes"
@@ -25,18 +25,18 @@ export default function (in: Input): Output {
             )
         }
 
-        if (in.capability.isNull) {
+        if (in.capability.is_null) {
             return missing("Provider requires a capability attribute")
         }
 
-        if (in.with_offset.isNull) {
+        if (in.with_offset.is_null) {
             return missing("Provider requires a with attribute")
         }
 
         return dependency(in)
     }
 
-    if (in.context.isNull) {
+    if (in.context.is_null) {
         return missing("Provider requires a context or capability attribute")
     }
 
@@ -53,16 +53,16 @@ function dependency(input: Provider): Plan {
     const found: u64? = null
 
     const row = loop({ i: 0, found }, {
-        while: s => s.i < edges.length && s.found.isNull,
+        while: s => s.i < edges.length && s.found.is_null,
         next: s => {
             const edge = edges[s.i]
             const offset = edge.offset
             const match_with = match {
-                with_offset.isNotNull => offset == with_offset,
+                with_offset.is_not_null => offset == with_offset,
                 _ => false
             }
             const match_val = match {
-                value_offset.isNotNull => offset == value_offset,
+                value_offset.is_not_null => offset == value_offset,
                 _ => false
             }
             const matches = match_with || match_val || offset == node_offset
@@ -76,13 +76,13 @@ function dependency(input: Provider): Plan {
         return: s => s.found
     })
 
-    if (row.isNull) {
+    if (row.is_null) {
         return invalid("Provider 'with' module reference was not resolved")
     }
 
     const source = edges[row].source
 
-    if (source.isNull || source >= input.zx_count) {
+    if (source.is_null || source >= input.zx_count) {
         return invalid("Provider 'with' must resolve to a ZX module")
     }
 

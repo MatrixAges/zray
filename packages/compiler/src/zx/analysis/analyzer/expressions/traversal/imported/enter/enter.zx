@@ -36,14 +36,14 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    if (imported.intrinsic.isNotNull) {
+    if (imported.intrinsic.is_not_null) {
         return intrinsic(in)
     }
 
     const id = imported.id
     const input = imported.input_type
 
-    if (id.isNull || input.isNull) {
+    if (id.is_null || input.is_null) {
         return invalid({
             work,
             node: work.node
@@ -58,13 +58,13 @@ export default function (in: Input): Output {
 
     const stores = match {
         self_call => work.state.local.stores,
-        in_extra && extra.isNotNull => extra.stores[fn_row - base_len],
+        in_extra && extra.is_not_null => extra.stores[fn_row - base_len],
         _ => work.functions.stores[fn_row]
     }
 
-    if (stores.types.isNotEmpty) {
+    if (stores.types.is_not_empty) {
         const allow_internal =
-            stores.handles.isNotEmpty && (
+            stores.handles.is_not_empty && (
                 strings.startsWith(stores.handles[0], "__zx_eff_defer") ||
                     strings.startsWith(stores.handles[0], "__zx_listener_")
             )
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
     }
 
     const restricted = match {
-        external_slot.isNotNull => restrictedEncoding(work, external_slot),
+        external_slot.is_not_null => restrictedEncoding(work, external_slot),
         _ => restrictedSourceEncoding(work, imported.name)
     }
 
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
     }
 
     const native_tuple =
-        external_slot.isNotNull &&
+        external_slot.is_not_null &&
         work.functions.external.tuples[external_slot]
 
     const target = row({
@@ -116,17 +116,17 @@ export default function (in: Input): Output {
     })
 
     const is_local =
-        work.imports.columns.isNull || in.index < work.imports.locals.length
+        work.imports.columns.is_null || in.index < work.imports.locals.length
 
     const local_tuples = work.imports.local_tuples
 
     const is_local_private =
         is_local &&
-        local_tuples.isNotNull &&
+        local_tuples.is_not_null &&
         in.index < local_tuples.length
 
     const returns_capability =
-        imported.output_type.isNotNull &&
+        imported.output_type.is_not_null &&
         containsCapability({
             tables: {
                 base: work.state.types.context.base,
@@ -152,18 +152,18 @@ export default function (in: Input): Output {
             span: node.span
         })
 
-        if (hook_diag.message.isNotEmpty) {
+        if (hook_diag.message.is_not_empty) {
             return fail(work, hook_diag)
         }
     }
 
     const in_draft =
-        work.frames.drafts.isNotEmpty || work.state.local.draft_symbol.isNotNull
+        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
 
     if (in_draft && !is_hook_call) {
         const raw_self = work.state.local.self_function
         const self_none: u64? = null
-        const self_u64: u64? = raw_self.isNull ? self_none : raw_self
+        const self_u64: u64? = raw_self.is_null ? self_none : raw_self
 
         const has_eff =
             !self_call &&
@@ -199,13 +199,13 @@ export default function (in: Input): Output {
         _ => native_tuple || (target.kind == Kind.Tuple && node.count > 1)
     }
 
-    const zero_local_private = is_local_private && input.isZero
+    const zero_local_private = is_local_private && input.is_zero
 
     const valid = match {
         tuple => node.count == target.second,
-        zero_local_private => node.count.isZero,
+        zero_local_private => node.count.is_zero,
         _ => node.count == 1 || (
-            input.isZero && node.count.isZero
+            input.is_zero && node.count.is_zero
         )
     }
 
@@ -283,7 +283,7 @@ function restrictedEncoding(work: Work, slot: u64): bool {
         return false
     }
 
-    return isRestrictedStdSrcPath(work.source.file_name.orEmpty)
+    return isRestrictedStdSrcPath(work.source.file_name.or_empty)
 }
 
 function restrictedSourceEncoding(work: Work, name: string): bool {
@@ -291,14 +291,14 @@ function restrictedSourceEncoding(work: Work, name: string): bool {
         return false
     }
 
-    if (!isRestrictedStdSrcPath(work.source.file_name.orEmpty)) {
+    if (!isRestrictedStdSrcPath(work.source.file_name.or_empty)) {
         return false
     }
 
     const source = work.source.bytes
 
-    return bytes.indexOfText(source, 0, "\"std:encoding\"").isNotNull ||
-        bytes.indexOfText(source, 0, "'std:encoding'").isNotNull
+    return bytes.indexOfText(source, 0, "\"std:encoding\"").is_not_null ||
+        bytes.indexOfText(source, 0, "'std:encoding'").is_not_null
 }
 
 function isRestrictedStdSrcPath(name: string): bool {
@@ -306,7 +306,7 @@ function isRestrictedStdSrcPath(name: string): bool {
     const path = name.bytes.map(ch => ch == '\\' ? slash : ch).value
 
     const standard = bytes.startsWithText(path, 0, "std/src/") ||
-        bytes.indexOfText(path, 0, "/std/src/").isNotNull
+        bytes.indexOfText(path, 0, "/std/src/").is_not_null
 
-    return !standard || bytes.indexOfText(path, 0, "/../").isNotNull
+    return !standard || bytes.indexOfText(path, 0, "/../").is_not_null
 }

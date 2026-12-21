@@ -36,7 +36,7 @@ function sameCallEntry(req: Input, entry: CallEntry): bool {
         stack: init,
         ok: true
     }, {
-        while: q => q.ok && q.stack.isNotEmpty,
+        while: q => q.ok && q.stack.is_not_empty,
         next: q => {
             const p = q.stack[q.stack.length - 1]
 
@@ -48,7 +48,7 @@ function sameCallEntry(req: Input, entry: CallEntry): bool {
 
                 if (na.scalar != nb.scalar || na.count != nb.count) {
                     q.ok = false
-                } else if (na.count.isPositive) {
+                } else if (na.count.is_positive) {
                     const cnt: u64 = na.count
                     const af: u64 = na.first
                     const bf: u64 = nb.first

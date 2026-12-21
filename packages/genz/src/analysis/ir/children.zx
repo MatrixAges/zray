@@ -146,7 +146,7 @@ export default function (in: Input): Output {
                 table.extra[offset + 2]
             ]
 
-        return initial.isNull ? pair : pair.push(initial).value
+        return initial.is_null ? pair : pair.push(initial).value
     }
 
     if (kind == ExpressionKind.Scope) {
@@ -164,7 +164,7 @@ export default function (in: Input): Output {
         const subject =
             decodeOptional(table.extra[offset])
 
-        const prefix = subject.isNull ? empty : empty.push(subject).value
+        const prefix = subject.is_null ? empty : empty.push(subject).value
 
         const fields = loop({
             table,
@@ -210,7 +210,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         const value = decodeOptional(table.rhs[in.id])
 
-        if (value.isNull) {
+        if (value.is_null) {
             return empty
         }
 
@@ -230,7 +230,7 @@ export default function (in: Input): Output {
         const fallback =
             decodeOptional(table.extra[offset + 1])
 
-        if (fallback.isNull) {
+        if (fallback.is_null) {
             return results
         }
 

@@ -20,7 +20,7 @@ export default function block(in: Input): Output {
     }
 
     const stack: Frame[] = match {
-        count.isZero => [header],
+        count.is_zero => [header],
         _ => [
             {
                 kind: FrameKind.Statements,
@@ -39,7 +39,7 @@ export default function block(in: Input): Output {
         buf,
         digest
     }, {
-        while: state => state.stack.isNotEmpty,
+        while: state => state.stack.is_not_empty,
         next: state => {
             const frame = state.stack[state.stack.length - 1]
             const step = frameStep({
@@ -50,15 +50,15 @@ export default function block(in: Input): Output {
 
             state.stack = state.stack.pop().value
 
-            if (step.resume.isNotNull) {
+            if (step.resume.is_not_null) {
                 state.stack = state.stack.push(step.resume).value
             }
 
-            if (step.deferred.isNotNull) {
+            if (step.deferred.is_not_null) {
                 state.stack = state.stack.push(step.deferred).value
             }
 
-            if (step.child.isNotNull) {
+            if (step.child.is_not_null) {
                 state.stack = state.stack.push(step.child).value
             }
 
@@ -69,7 +69,7 @@ export default function block(in: Input): Output {
 
             if (state.buf.length >= chunk_limit) {
                 state.digest = match {
-                    state.digest.isEmpty => crypto.sha256(state.buf),
+                    state.digest.is_empty => crypto.sha256(state.buf),
                     _ => crypto.sha256Parts([
                         state.digest,
                         state.buf
@@ -81,11 +81,11 @@ export default function block(in: Input): Output {
         return: state => state.pick("buf", "digest")
     })
 
-    if (finished.digest.isEmpty) {
+    if (finished.digest.is_empty) {
         return finished.buf
     }
 
-    if (finished.buf.isEmpty) {
+    if (finished.buf.is_empty) {
         return finished.digest
     }
 

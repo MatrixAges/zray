@@ -9,7 +9,7 @@ export type Input = ParseStageInput
 export type Output = CsvDocument
 
 export default function parseUnquoted(in: Input): Output {
-    if (in.source.isEmpty) {
+    if (in.source.is_empty) {
         return { fields: [], row_starts: [], unescape_buf: [] }
     }
 
@@ -35,7 +35,7 @@ export default function parseUnquoted(in: Input): Output {
         while: s => s.i < indices.length,
         next: s => {
             const entry = indices[s.i]
-            const is_row_end = (entry & row_end_flag).isNotZero
+            const is_row_end = (entry & row_end_flag).is_not_zero
             const pos = entry & offset_mask
             const has_cr =
                 is_row_end && pos > s.field_start && pos < in.source.length
@@ -82,12 +82,12 @@ export default function parseUnquoted(in: Input): Output {
 }
 
 function endedWithRowEnd(indices: u32[], source_len: u64): bool {
-    if (indices.isEmpty) {
+    if (indices.is_empty) {
         return false
     }
 
     const last_entry = indices[indices.length - 1]
-    const is_row_end = (last_entry & row_end_flag).isNotZero
+    const is_row_end = (last_entry & row_end_flag).is_not_zero
     const end_pos: u64 = last_entry & offset_mask
 
     return is_row_end && end_pos + 1 == source_len

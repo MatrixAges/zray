@@ -3,8 +3,8 @@
 
     <Args in={Phase.Resume} out={Phase.Outcome} />
 
-    <If on={$in.source.statements.isNotNull && $in.reply.stmt_sync.isNotNull}>
-        <If on={$in.state.fmv.isNotNull}>
+    <If on={$in.source.statements.is_not_null && $in.reply.stmt_sync.is_not_null}>
+        <If on={$in.state.fmv.is_not_null}>
             <Call module="@/analysis/fmv/lower" in={$in} />
 
             <Return value={$ctx.lower} />
@@ -29,7 +29,7 @@
 
         <Call fn="outcome" />
 
-        <If on={$ctx.outcome.done.isNotNull}>
+        <If on={$ctx.outcome.done.is_not_null}>
             <Call
                 module="../contracts"
                 in={{

@@ -32,7 +32,7 @@
         in={{
             bytes: $in.bytes,
             physical_path: $ctx.observe.physical_path,
-            failure: $ctx.observe.failure.orZero,
+            failure: $ctx.observe.failure.or_zero,
             backend_preloaded: $ctx.locate.slot.backend_preloaded,
             prior: $ctx.locate.slot.consumed ? $ctx.locate.slot.prior : null
         }}
@@ -47,7 +47,7 @@
         }}
     />
 
-    <If on={$ctx.publish.isNotNull}>
+    <If on={$ctx.publish.is_not_null}>
         <Call
             fn="ops.reportFailure"
             in={{

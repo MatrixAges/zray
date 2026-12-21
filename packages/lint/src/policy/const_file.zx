@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const fallback: Span = { start: header.function_start, end: header.function_start }
 
-    const has_default = header.body.isNotNull || header.has_store || header.generator
+    const has_default = header.body.is_not_null || header.has_store || header.generator
 
     const initial = match {
         has_default => empty.push(finding({
@@ -42,8 +42,8 @@ export default function (in: Input): Output {
     })).value
 
     return match {
-        initial.isEmpty => private_items,
-        private_items.isEmpty => initial,
+        initial.is_empty => private_items,
+        private_items.is_empty => initial,
         _ => initial.concat(private_items).value
     }
 }

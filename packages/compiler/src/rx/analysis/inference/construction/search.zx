@@ -23,19 +23,19 @@ export default function (in: Input): Output {
         kind: Kind.Absent,
         done: false
     }, {
-        while: state => !state.done && state.cursor.isNotZero,
+        while: state => !state.done && state.cursor.is_not_zero,
         next: state => {
             const part = state.cursor - 1
             const explicit = in.parts.explicit[part]
             const spread: Spread? = match {
-                explicit.isNull => in.parts.spreads[state.remaining_spreads - 1],
+                explicit.is_null => in.parts.spreads[state.remaining_spreads - 1],
                 _ => null
             }
 
-            const aliases = spread.isNotNull && spread.aliases
+            const aliases = spread.is_not_null && spread.aliases
 
             const names: string[] = match {
-                spread.isNotNull => spread.names,
+                spread.is_not_null => spread.names,
                 _ => []
             }
 
@@ -60,12 +60,12 @@ export default function (in: Input): Output {
                 state.part = part
                 state.kind = clear ? Kind.Named : Kind.AmbiguousNamed
 
-                if (explicit.isNotNull) {
+                if (explicit.is_not_null) {
                     state.receiver = Receiver.Node
                     state.value = in.parts.explicit_values[part]
                 } else if (aliases) {
                     state.receiver = Receiver.Target
-                } else if (spread.isNotNull) {
+                } else if (spread.is_not_null) {
                     const shape = in.parts.shapes[spread.root]
 
                     state.receiver = shape == Shape.Known ? Receiver.Type : Receiver.Node
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                 }
 
                 state.done = true
-            } else if (spread.isNotNull && spread.open) {
+            } else if (spread.is_not_null && spread.open) {
                 const previous = state.kind != Kind.Absent
                 const repeated = previous && spread.root == state.root
 
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (spread.isNotNull) {
+            if (spread.is_not_null) {
                 state.remaining_spreads -= 1
             }
 

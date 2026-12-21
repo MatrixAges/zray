@@ -18,7 +18,7 @@ export type Output = Session
 export default function (in: Input): Output {
     const parent = in.parent
 
-    if (parent.isNull || !parent.present) {
+    if (parent.is_null || !parent.present) {
         return session({
             start: 0,
             end: in.length,
@@ -40,10 +40,10 @@ export default function (in: Input): Output {
         line_break: parent.line_break,
         symbol: parent.symbol,
         dollar: parent.dollar,
-        diagnostic: diagnostic.isNotNull ? in.diagnostics[diagnostic] : base.diagnostic
+        diagnostic: diagnostic.is_not_null ? in.diagnostics[diagnostic] : base.diagnostic
     }
 
-    if (lexer.diagnostic.message.isNotEmpty) {
+    if (lexer.diagnostic.message.is_not_empty) {
         return {
             present: true,
             start: parent.session_start,

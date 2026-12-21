@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     const loop_row = findCapturedLoop({ req, ref_row })
 
-    if (loop_row.isNull) {
+    if (loop_row.is_null) {
         return false
     }
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     const body_span = validExprSpan(req, req.expr_extra[lhs + 5])
 
     const has_spans =
-        loop_span.isNotNull && cond_span.isNotNull && body_span.isNotNull
+        loop_span.is_not_null && cond_span.is_not_null && body_span.is_not_null
 
     if (!has_spans) {
         return false
@@ -107,7 +107,7 @@ function collectInnerRefs(args: {
             if (is_ref) {
                 const sp = validExprSpan(req, state.row)
 
-                if (sp.isNotNull && spanContains(loop_span, sp)) {
+                if (sp.is_not_null && spanContains(loop_span, sp)) {
                     const name = req.source.slice(sp.start, sp.end)
 
                     if (
@@ -172,7 +172,7 @@ function hasSeqAccess(args: {
             if (is_len) {
                 const sp = validExprSpan(req, state.row)
 
-                if (sp.isNotNull && spanContains(cond_span, sp)) {
+                if (sp.is_not_null && spanContains(cond_span, sp)) {
                     state.ok = true
                 }
             }
@@ -199,7 +199,7 @@ function hasSeqAccess(args: {
             if (is_idx) {
                 const rhs: u64 = req.expr_rhs[state.row]
                 const sp = validExprSpan(req, state.row)
-                const inside = sp.isNotNull && spanContains(body_span, sp)
+                const inside = sp.is_not_null && spanContains(body_span, sp)
 
                 if (rhs < req.expr_kinds.length && inside) {
                     const rk = req.expr_kinds[rhs]

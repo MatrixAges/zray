@@ -19,13 +19,13 @@ export default function sqrt(in: Input): Output {
     const bits = in.bits
     const mag = bits & abs_mask
 
-    const trivial = mag.isZero || bits == pos_inf_bits || mag > exp_mask
+    const trivial = mag.is_zero || bits == pos_inf_bits || mag > exp_mask
 
     if (trivial) {
         return in
     }
 
-    if ((bits & sign_mask).isNotZero) {
+    if ((bits & sign_mask).is_not_zero) {
         return floats.fromBits(qnan_bits)
     }
 
@@ -39,7 +39,7 @@ export default function sqrt(in: Input): Output {
         q: 0,
         bit: one_u64 << 52
     }, {
-        while: s => s.bit.isNotZero,
+        while: s => s.bit.is_not_zero,
         next: s => {
             const t = s.q + s.bit
 
@@ -63,20 +63,20 @@ export default function sqrt(in: Input): Output {
 }
 
 function normalize(exp_bits: u64, frac: u64): { sig: u64, out_exp: u64 } {
-    if (exp_bits.isNotZero) {
+    if (exp_bits.is_not_zero) {
         const sig0 = frac | implicit_bit
 
-        if (exp_bits.isEven) {
+        if (exp_bits.is_even) {
             return { sig: sig0 << 1, out_exp: (exp_bits + 1022) >> 1 }
         }
 
         return { sig: sig0, out_exp: (exp_bits + 1023) >> 1 }
     }
 
-    const shift: u64 = frac.leadingZeros - 11
+    const shift: u64 = frac.leading_zeros - 11
     const sig0 = frac << shift
 
-    if (shift.isOdd) {
+    if (shift.is_odd) {
         return { sig: sig0 << 1, out_exp: (1023 - shift) >> 1 }
     }
 

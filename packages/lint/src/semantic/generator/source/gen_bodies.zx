@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const { source, header } = in
 
     const root_issues = match {
-        header.generator && header.body.isNotNull => checkGenBody({
+        header.generator && header.body.is_not_null => checkGenBody({
             source,
             blocks: header.blocks,
             exprs: header.expressions,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                     body_block: priv.body
                 })
 
-                if (sub.isNotEmpty) {
+                if (sub.is_not_empty) {
                     cur.issues = cur.issues.concat(sub).value
                 }
             }
@@ -65,7 +65,7 @@ function checkGenBody(arg: {
     const trivial = checkTrivialPassthrough(arg)
     const spread = spreadCollect(arg)
 
-    if (trivial.isNotNull) {
+    if (trivial.is_not_null) {
         return spread.push(trivial).value
     }
 
@@ -104,13 +104,13 @@ function checkTrivialPassthrough(arg: {
 
     const parts = unwrapLoop({ source, exprs, row: stmt.first })
 
-    if (parts.isNull || parts.return_row.isNotNull) {
+    if (parts.is_null || parts.return_row.is_not_null) {
         return null
     }
 
     const target = whileTarget({ source, exprs, while_row: parts.while_row })
 
-    if (target.isNull) {
+    if (target.is_null) {
         return null
     }
 

@@ -3,8 +3,8 @@
 
     <Args in={Lower.Arms} out={Lower.Output} />
 
-    <If on={$in.source.source.conditions.isEmpty}>
-        <If on={$in.source.source.subject.isNull}>
+    <If on={$in.source.source.conditions.is_empty}>
+        <If on={$in.source.source.subject.is_null}>
             <Return
                 value={{
                     expression: $in.fallback
@@ -31,7 +31,7 @@
 
     <Call module="arm_progress" in={$in} />
 
-    <If on={$ctx.arm_progress.children.isNotNull}>
+    <If on={$ctx.arm_progress.children.is_not_null}>
         <Return
             value={{
                 work: {
@@ -65,7 +65,7 @@
         ]}
     />
 
-    <If on={$in.source.source.subject.isNull}>
+    <If on={$in.source.source.subject.is_null}>
         <Return
             value={{
                 expression: $ctx.publish

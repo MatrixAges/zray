@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         Kind.Sparse => values.map(
             id => {
                 const target = mapping.sparse[id]
-                const value: u64 = target.isNull ? first_invalid_id : target
+                const value: u64 = target.is_null ? first_invalid_id : target
 
                 return integers.narrow(value)
             }
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         Kind.Planned => values.map(
             id => {
                 const target = mapping.planned[id]
-                const value = target.isZero ? first_invalid_id : target - 1
+                const value = target.is_zero ? first_invalid_id : target - 1
 
                 return integers.narrow(value)
             }

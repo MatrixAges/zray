@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
     const callee = in.source.tree.nodes[node.first]
 
-    if (node.type_argument.isNotZero) {
+    if (node.type_argument.is_not_zero) {
         return {
             state: {
                 ...in.state,
@@ -100,14 +100,14 @@ export default function (in: Input): Output {
     })
 
     const condition = match {
-        binding.isNotNull => true,
-        in.source.constant_values.isNull => false,
+        binding.is_not_null => true,
+        in.source.constant_values.is_null => false,
         _ => constant({
             active: in.state.local.active,
             names: in.state.local.symbols.names,
             constants: in.source.constant_values,
             name: namespace.text
-        }).isNotNull
+        }).is_not_null
     }
 
     if (condition) {
@@ -123,10 +123,15 @@ export default function (in: Input): Output {
         name: namespace
     })
 
-    if (capture.state.diagnostic.message.isNotEmpty || capture.found) {
+    if (capture.state.diagnostic.message.is_not_empty || capture.found) {
+        const route = match {
+            capture.state.diagnostic.message.is_empty => Route.Method,
+            _ => Route.Failed
+        }
+
         return {
             state: capture.state,
-            route: capture.state.diagnostic.message.isEmpty ? Route.Method : Route.Failed,
+            route,
             index: 0
         }
     }

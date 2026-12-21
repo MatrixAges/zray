@@ -54,13 +54,13 @@ export default function (in: Input): Output {
     }, {
         while: cur =>
             cur.pos < parsed.listeners.length &&
-            cur.state.diagnostic.message.isEmpty,
+            cur.state.diagnostic.message.is_empty,
         next: cur => {
             const decl = parsed.listeners[cur.pos]
             const no_str: string? = null
 
             const export_name: string? = match {
-                decl.export_name.isNull => no_str,
+                decl.export_name.is_null => no_str,
                 _ => text({ source, span: decl.export_name }).text
             }
 
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
 
                 if (
                     decl.target_kind == ListenerTargetKind.EventName &&
-                        target_root.isEmpty
+                        target_root.is_empty
                 ) {
                     cur.state = failState(cur.state, {
                         start: decl.target_root.start,
@@ -105,7 +105,8 @@ export default function (in: Input): Output {
                     })
                 } else {
                     const is_ev = decl.target_kind == ListenerTargetKind.EventName
-                    const missing_t = decl.param_name.isNotNull && decl.type_node.isNull
+                    const missing_t =
+                        decl.param_name.is_not_null && decl.type_node.is_null
 
                     if (is_ev && missing_t) {
                         cur.state = failState(cur.state, {
@@ -117,18 +118,18 @@ export default function (in: Input): Output {
                         })
                     } else {
                         const resolved = match {
-                            decl.type_node.isNotNull =>
+                            decl.type_node.is_not_null =>
                                 resolveNode(cur.state, decl.type_node),
                             _ => cur.state
                         }
 
                         cur.state = resolved
 
-                        if (resolved.diagnostic.message.isEmpty) {
+                        if (resolved.diagnostic.message.is_empty) {
                             const no_u32: u32? = null
 
                             const payload_type: u32? = match {
-                                decl.type_node.isNotNull => resolved.result,
+                                decl.type_node.is_not_null => resolved.result,
                                 _ => no_u32
                             }
 
@@ -142,13 +143,13 @@ export default function (in: Input): Output {
                             }
 
                             const target_member: string? = match {
-                                decl.target_member.isNotNull =>
+                                decl.target_member.is_not_null =>
                                     text({ source, span: decl.target_member }).text,
                                 _ => no_str
                             }
 
                             const param_name: string? = match {
-                                decl.param_name.isNotNull =>
+                                decl.param_name.is_not_null =>
                                     text({ source, span: decl.param_name }).text,
                                 _ => no_str
                             }
@@ -209,7 +210,7 @@ function findImportOrigin(
         next: c => {
             const imp = parsed.imports[c.pos]
 
-            if (imp.kind == ImportKind.Function && imp.count.isPositive) {
+            if (imp.kind == ImportKind.Function && imp.count.is_positive) {
                 const imp_local = text({
                     source,
                     span: parsed.import_names[imp.first]
@@ -290,7 +291,7 @@ function hasCollision(req: {
     } = req
 
     if (is_default) {
-        const has_slice = slices.some(s => s.export_name.isNull)
+        const has_slice = slices.some(s => s.export_name.is_null)
         const has_ctx = contexts.some(c => c.is_default)
         const has_ref = refs.some(r => r.is_default)
         const has_lst = listeners.some(l => l.is_default)
@@ -304,21 +305,21 @@ function hasCollision(req: {
     }
 
     const dup_base =
-        slices.some(s => s.export_name.isNotNull && s.export_name == name) ||
+        slices.some(s => s.export_name.is_not_null && s.export_name == name) ||
         raw_selectors.some(s => s.name == name) ||
         raw_actions.some(a => a.name == name)
 
     const dup_meta =
-        contexts.some(c => c.export_name.isNotNull && c.export_name == name) ||
-        refs.some(r => r.export_name.isNotNull && r.export_name == name) ||
-        listeners.some(l => l.export_name.isNotNull && l.export_name == name)
+        contexts.some(c => c.export_name.is_not_null && c.export_name == name) ||
+        refs.some(r => r.export_name.is_not_null && r.export_name == name) ||
+        listeners.some(l => l.export_name.is_not_null && l.export_name == name)
 
     if (dup_base || dup_meta) {
         return true
     }
 
     return parsed.roots.some(
-        r => r.export_name.isNotNull &&
+        r => r.export_name.is_not_null &&
             text({ source, span: r.export_name }).text == name
     )
 }

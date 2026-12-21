@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const empty_bytes: u8[] = []
 
     const atomic_slots = match {
-        !in.prototype_only && in.adapter.isNull => atomicMask(src.paths),
+        !in.prototype_only && in.adapter.is_null => atomicMask(src.paths),
         _ => empty_bools
     }
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     if (tx_op == 3) {
         const cid = findFirstCall(in.placement.expressions)
 
-        const has_payload = cid.isNotNull && hasReference(in.placement.expressions)
+        const has_payload = cid.is_not_null && hasReference(in.placement.expressions)
 
         return resolveDispatch({
             plan: {
@@ -98,8 +98,8 @@ export default function (in: Input): Output {
             dispatch_fn: empty_bytes,
             dispatch_has_payload: false,
             eff_has_stores: false,
-            eff_uses_io: eff_cid.isNotNull && in.io,
-            eff_uses_process: eff_cid.isNotNull && in.process,
+            eff_uses_io: eff_cid.is_not_null && in.io,
+            eff_uses_process: eff_cid.is_not_null && in.process,
             commit_apply: null,
             txn_sym: null,
             atomic_slots
@@ -116,7 +116,7 @@ function resolveDispatch(req: {
 }): TransactionPlan {
     const { plan, src } = req
 
-    if (plan.dispatch_cid.isNull) {
+    if (plan.dispatch_cid.is_null) {
         return plan
     }
 
@@ -128,14 +128,14 @@ function resolveDispatch(req: {
         src.value_functions[idx]
 
     const mod: u8[]? = match {
-        src.function_modules.isNotNull => src.function_modules[idx].bytes,
+        src.function_modules.is_not_null => src.function_modules[idx].bytes,
         _ => null
     }
 
     const variant = is_val ? Variant.Value : Variant.Regular
 
     const fn_name = match {
-        src.function_modules.isNotNull => is_val ? "callValue".bytes : "call".bytes,
+        src.function_modules.is_not_null => is_val ? "callValue".bytes : "call".bytes,
         _ => fnName({
             id: cid,
             variant
@@ -143,12 +143,12 @@ function resolveDispatch(req: {
     }
 
     const has_stores = idx < src.function_stores.length &&
-        src.function_stores[idx].paths.isNotEmpty
+        src.function_stores[idx].paths.is_not_empty
 
     const eff_has_stores = plan.tx_op == 5 ? has_stores : plan.eff_has_stores
 
     const commit_apply: CommitApply? = match {
-        plan.commit_apply.isNotNull => {
+        plan.commit_apply.is_not_null => {
             ...plan.commit_apply,
             module: mod,
             fn_name,
@@ -175,7 +175,7 @@ function classifyTxOp(src: TransactionSource): u8 {
             idx: 0,
             op: init_op
         }, {
-            while: s => s.op.isZero && s.idx < src.handles.length,
+            while: s => s.op.is_zero && s.idx < src.handles.length,
             next: s => {
                 const handle = src.handles[s.idx]
 
@@ -193,7 +193,7 @@ function classifyTxOp(src: TransactionSource): u8 {
         })
     }
 
-    if (src.raw_mode == StoreMode.orchestration && src.handles.isNotEmpty) {
+    if (src.raw_mode == StoreMode.orchestration && src.handles.is_not_empty) {
         if (bytes.startsWithText(src.handles[0], 0, "__zx_eff_defer")) {
             return 5
         }
@@ -209,7 +209,7 @@ function findFirstCall(expressions: Expressions): u32? {
         idx: 0,
         found: empty
     }, {
-        while: s => s.found.isNull && s.idx < expressions.kinds.length,
+        while: s => s.found.is_null && s.idx < expressions.kinds.length,
         next: s => {
             if (expressions.kinds[s.idx] == ExpressionKind.Call) {
                 s.found = expressions.extra[expressions.lhs[s.idx]]

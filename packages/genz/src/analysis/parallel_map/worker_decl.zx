@@ -264,7 +264,7 @@ function collectBodyRange(
 ): [u32, u32] {
     const [stmt_base, discard_count] = range
 
-    if (references.isEmpty) {
+    if (references.is_empty) {
         return [
             stmt_base,
             integers.narrow(discard_count + 1)
@@ -275,7 +275,7 @@ function collectBodyRange(
     const empty_u64: u64[] = []
 
     const prefix_parts = match {
-        discard_count.isNotZero => [stmt_base_u64 * word_radix + discard_count],
+        discard_count.is_not_zero => [stmt_base_u64 * word_radix + discard_count],
         _ => empty_u64
     }
 

@@ -28,25 +28,26 @@ export default function (in: Input): Output {
         parts: in.initial.parts,
         text_parts: in.initial.text_parts
     }, {
-        while: state => state.offset.isNotZero,
+        while: state => state.offset.is_not_zero,
         next: state => {
             const end = state.offset
             const start = loop({
                 offset: end
             }, {
                 while: segment =>
-                    segment.offset.isNotZero && source[segment.offset - 1] != ascii_slash,
+                    segment.offset.is_not_zero &&
+                    source[segment.offset - 1] != ascii_slash,
                 next: segment => {
                     segment.offset -= 1
                 },
                 return: segment => segment.offset
             })
 
-            state.offset = start.isZero ? 0 : start - 1
+            state.offset = start.is_zero ? 0 : start - 1
 
             const width = end - start
 
-            if (width.isNotZero) {
+            if (width.is_not_zero) {
                 const dot = source[start] == ascii_dot
                 const current = dot && width == 1
                 const parent = dot && width == 2 && source[start + 1] == ascii_dot
@@ -54,14 +55,14 @@ export default function (in: Input): Output {
                 if (parent) {
                     state.parents += 1
                 } else if (!current) {
-                    if (state.parents.isNotZero) {
+                    if (state.parents.is_not_zero) {
                         state.parents -= 1
                     } else {
-                        if (state.length.isPositive && !state.attached) {
+                        if (state.length.is_positive && !state.attached) {
                             state.length += 1
 
                             if (in.collect) {
-                                if (spelling.isNull) {
+                                if (spelling.is_null) {
                                     state.parts = state.parts.push(separator).value
                                 } else {
                                     state.text_parts =
@@ -76,7 +77,7 @@ export default function (in: Input): Output {
                         state.attached = false
 
                         if (in.collect) {
-                            if (spelling.isNull) {
+                            if (spelling.is_null) {
                                 state.parts = state.parts.push(
                                     bytes.readU8s(
                                         source,

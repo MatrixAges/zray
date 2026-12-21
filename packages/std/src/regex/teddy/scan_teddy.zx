@@ -28,7 +28,7 @@ export default function execTeddy(in: Input): Output {
     const empty_matches: SetMatch[] = []
 
     if (in.mode == 3) {
-        if (in.haystack.isEmpty) {
+        if (in.haystack.is_empty) {
             return {
                 matched: false,
                 cand: null,
@@ -72,7 +72,7 @@ export default function execTeddy(in: Input): Output {
         }
 
         return {
-            matched: scanned_matches.isNotEmpty,
+            matched: scanned_matches.is_not_empty,
             cand: null,
             count: scanned_matches.length,
             step: { state: next_state, matches: scanned_matches }
@@ -88,14 +88,14 @@ export default function execTeddy(in: Input): Output {
         })
 
         return {
-            matched: matches.isNotEmpty,
+            matched: matches.is_not_empty,
             cand: null,
             count: matches.length,
             step: { state: in.state, matches }
         }
     }
 
-    if (in.mode.isZero && in.teddy.fp_len >= 3) {
+    if (in.mode.is_zero && in.teddy.fp_len >= 3) {
         const cand = scanFirstFp3({
             teddy: in.teddy,
             haystack: in.haystack,
@@ -103,14 +103,14 @@ export default function execTeddy(in: Input): Output {
         })
 
         return {
-            matched: cand.isNotNull,
+            matched: cand.is_not_null,
             cand,
             count: 0,
             step: { state: in.state, matches: empty_matches }
         }
     }
 
-    const start = in.mode.isZero ? in.start : 0
+    const start = in.mode.is_zero ? in.start : 0
 
     const op_mode: u8 = match in.mode {
         2 => 1,
@@ -129,7 +129,7 @@ export default function execTeddy(in: Input): Output {
 
     if (in.mode == 2) {
         return {
-            matched: res.matches.isNotEmpty,
+            matched: res.matches.is_not_empty,
             cand: null,
             count: res.matches.length,
             step: { state: in.state, matches: res.matches }
@@ -137,7 +137,7 @@ export default function execTeddy(in: Input): Output {
     }
 
     return {
-        matched: in.mode == 4 ? res.count.isNotZero : res.cand.isNotNull,
+        matched: in.mode == 4 ? res.count.is_not_zero : res.cand.is_not_null,
         cand: res.cand,
         count: res.count,
         step: { state: in.state, matches: empty_matches }
@@ -186,7 +186,7 @@ function scanTail(cfg: ScanCfg, st: ScanState): ScanState {
         return st
     }
 
-    const stop_first = cfg.op_mode.isZero
+    const stop_first = cfg.op_mode.is_zero
     const lo0 = cfg.teddy.lo0
     const hi0 = cfg.teddy.hi0
     const lo1 = cfg.teddy.lo1
@@ -222,7 +222,7 @@ function scanTail(cfg: ScanCfg, st: ScanState): ScanState {
 
             const bmask = m0 & m1 & m2
 
-            if (bmask.isNotZero) {
+            if (bmask.is_not_zero) {
                 const hit = matchBucket({
                     patterns: cfg.teddy.patterns,
                     bucket_starts: cfg.teddy.bucket_starts,

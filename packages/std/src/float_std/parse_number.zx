@@ -21,7 +21,7 @@ export type UnderscoreSpan = {
 export default function parseNumber(in: Input): Output {
     const len = in.length
 
-    if (len.isZero) {
+    if (len.is_zero) {
         return invalidNumber(0)
     }
 
@@ -76,7 +76,7 @@ export default function parseNumber(in: Input): Output {
                 s.mantissa = s.mantissa *% base +% d
                 s.digits += 1
 
-                if (s.sig_digits.isNotZero || d.isNotZero) {
+                if (s.sig_digits.is_not_zero || d.is_not_zero) {
                     s.sig_digits += 1
                 }
             }
@@ -110,7 +110,7 @@ export default function parseNumber(in: Input): Output {
                     s.mantissa = s.mantissa *% base +% d
                     s.digits += 1
 
-                    if (s.sig_digits.isNotZero || d.isNotZero) {
+                    if (s.sig_digits.is_not_zero || d.is_not_zero) {
                         s.sig_digits += 1
                     }
                 }
@@ -130,7 +130,7 @@ export default function parseNumber(in: Input): Output {
 
     const total_digits = int_scan.digits + frac_scan.digits
 
-    if (total_digits.isZero) {
+    if (total_digits.is_zero) {
         return invalidNumber(0)
     }
 
@@ -152,7 +152,7 @@ export default function parseNumber(in: Input): Output {
         return invalidNumber(0)
     }
 
-    if (exp_res.underscores.isNotZero && !validUnderscores({
+    if (exp_res.underscores.is_not_zero && !validUnderscores({
         raw: in,
         start: slice_start,
         end: len,
@@ -161,7 +161,7 @@ export default function parseNumber(in: Input): Output {
         return invalidNumber(0)
     }
 
-    const frac_digits_i: i64 = frac_scan.digits.tryU32.orZero
+    const frac_digits_i: i64 = frac_scan.digits.try_u32.or_zero
     const base_exp = is_hex ? (-frac_digits_i) * 4 : -frac_digits_i
 
     if (total_digits <= max_digits || frac_scan.sig_digits <= max_digits) {
@@ -421,12 +421,12 @@ function rescanTruncated(
     })
 
     if (int_sig >= max_digits) {
-        const rem: i64 = (int_sig - max_digits).tryU32.orZero
+        const rem: i64 = (int_sig - max_digits).try_u32.or_zero
 
         return { mantissa: taken.mantissa, exp: rem }
     }
 
-    const neg_frac: i64 = (skipped.frac_lead + taken.frac_taken).tryU32.orZero
+    const neg_frac: i64 = (skipped.frac_lead + taken.frac_taken).try_u32.or_zero
 
     return { mantissa: taken.mantissa, exp: -neg_frac }
 }

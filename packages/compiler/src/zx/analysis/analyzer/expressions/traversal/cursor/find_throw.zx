@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         pos: in.first,
         found: no_throw
     }, {
-        while: st => st.found.isNull && st.pos < exprs.kinds.length,
+        while: st => st.found.is_null && st.pos < exprs.kinds.length,
         next: st => {
             if (
                 exprs.kinds[st.pos] == ExpressionKind.Unary &&
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         return: st => st.found
     })
 
-    if (found.isNull) {
+    if (found.is_null) {
         return null
     }
 

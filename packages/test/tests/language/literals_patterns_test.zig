@@ -757,7 +757,7 @@ test "hexadecimal literals: widths, signs, floats, methods, and RX props" {
         \\        min_i64: -0x8000_0000_0000_0000,
         \\        flt32,
         \\        flt64,
-        \\        is_zero: 0xff.isZero
+        \\        is_zero: 0xff.is_zero
         \\    }
         \\}
     ;
@@ -1399,8 +1399,8 @@ test "binary and octal literals: widths, signs, floats, const arrays, methods, a
         \\        f32_oct_neg,
         \\        f64_bin,
         \\        f64_oct,
-        \\        b_zero_prop: 0b0.isZero,
-        \\        o_zero_prop: 0o755.isZero,
+        \\        b_zero_prop: 0b0.is_zero,
+        \\        o_zero_prop: 0o755.is_zero,
         \\        tbl_sum: bin_table[1] + oct_table[1]
         \\    }
         \\}

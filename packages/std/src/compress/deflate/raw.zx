@@ -13,7 +13,7 @@ export default function compressRaw(in: Input): Output {
         throw error.InvalidCompressionLevel
     }
 
-    const level: u64 = in.level == -1 ? 6 : in.level.tryU32.orZero
+    const level: u64 = in.level == -1 ? 6 : in.level.try_u32.or_zero
     const bound = compressBound({ container: Container.Raw, length: in.data.length })
     const out: u8[] = Array.withCapacity(bound)
 

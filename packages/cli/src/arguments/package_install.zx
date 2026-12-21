@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         repeatable_flags: []
     })
 
-    if (dup.isNotNull) {
+    if (dup.is_not_null) {
         return invalid_out
     }
 
@@ -53,11 +53,11 @@ export default function (in: Input): Output {
 }
 
 function validOptionalValue(value: string?): bool {
-    if (value.isNull) {
+    if (value.is_null) {
         return true
     }
 
-    return value.isNotEmpty && !strings.startsWith(value, option_prefix)
+    return value.is_not_empty && !strings.startsWith(value, option_prefix)
 }
 
 function matchedInstall(ok: ParseSuccess): Output {

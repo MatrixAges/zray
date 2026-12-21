@@ -18,7 +18,7 @@ export default function buildFseTable(in: Input): Output {
     const symbols: u8[] = Array.filled(total, zero8)
     const bits: u8[] = Array.filled(total, zero8)
     const baselines: u16[] = Array.filled(total, zero16)
-    const log_u8 = in.accuracy_log.tryU8.orZero
+    const log_u8 = in.accuracy_log.try_u8.or_zero
 
     const low_pass = loop({
         idx: 0,
@@ -29,10 +29,10 @@ export default function buildFseTable(in: Input): Output {
     }, {
         while: s => s.idx < values.length,
         next: s => {
-            if (values[s.idx].isZero) {
+            if (values[s.idx].is_zero) {
                 const pos = total - 1 - s.less_count
 
-                s.symbols[pos] = s.idx.tryU8.orZero
+                s.symbols[pos] = s.idx.try_u8.or_zero
                 s.bits[pos] = log_u8
                 s.baselines[pos] = 0
                 s.less_count += 1
@@ -65,7 +65,7 @@ export default function buildFseTable(in: Input): Output {
                 const double_count = dividend - prob
                 const single_count = prob - double_count
                 const share_log = floorLog2(share_size)
-                const sym_u8 = s.sym.tryU8.orZero
+                const sym_u8 = s.sym.try_u8.or_zero
 
                 const placed = loop({
                     k: 0,
@@ -74,7 +74,7 @@ export default function buildFseTable(in: Input): Output {
                 }, {
                     while: p => p.k < prob,
                     next: p => {
-                        p.states[p.k] = p.pos.tryU16.orZero
+                        p.states[p.k] = p.pos.try_u16.or_zero
 
                         const next_pos = advancePos({
                             pos: p.pos,
@@ -104,16 +104,16 @@ export default function buildFseTable(in: Input): Output {
                         f.symbols[target_idx] = sym_u8
 
                         if (f.k < double_count) {
-                            f.bits[target_idx] = (share_log + 1).tryU8.orZero
+                            f.bits[target_idx] = (share_log + 1).try_u8.or_zero
                             f.baselines[target_idx] = (
                                 single_count * share_size +
                                     f.k * 2 * share_size
-                            ).tryU16.orZero
+                            ).try_u16.or_zero
                         } else {
-                            f.bits[target_idx] = share_log.tryU8.orZero
+                            f.bits[target_idx] = share_log.try_u8.or_zero
                             f.baselines[target_idx] = (
                                 (f.k - double_count) * share_size
-                            ).tryU16.orZero
+                            ).try_u16.or_zero
                         }
 
                         f.k += 1
@@ -162,14 +162,14 @@ function ceilPow2(n: u64): u64 {
         return 1
     }
 
-    const shift = 64 - (n - 1).leadingZeros
+    const shift = 64 - (n - 1).leading_zeros
     const one64: u64 = 1
 
     return one64 << (shift & 63)
 }
 
 function floorLog2(n: u64): u64 {
-    return 63 - n.leadingZeros
+    return 63 - n.leading_zeros
 }
 
 function sortU16(arr: u16[]): u16[] {
@@ -180,7 +180,7 @@ function sortU16(arr: u16[]): u16[] {
             const moved = loop({ j: s.i, arr: s.arr, placed: false }, {
                 while: m => !m.placed,
                 next: m => {
-                    if (m.j.isPositive && m.arr[m.j - 1] > key) {
+                    if (m.j.is_positive && m.arr[m.j - 1] > key) {
                         m.arr[m.j] = m.arr[m.j - 1]
                         m.j -= 1
                     } else {

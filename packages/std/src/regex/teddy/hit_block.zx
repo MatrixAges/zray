@@ -30,7 +30,7 @@ export default function verifyFirstBlock(in: Input): Output {
         in.c3.ne(zero)
     )
 
-    if (mask64.isZero) {
+    if (mask64.is_zero) {
         return null
     }
 
@@ -46,9 +46,9 @@ export default function verifyFirstBlock(in: Input): Output {
     }
 
     return loop({ mask: mask64, found: init_found }, {
-        while: w => w.mask.isNotZero && w.found.isNull,
+        while: w => w.mask.is_not_zero && w.found.is_null,
         next: w => {
-            const bi = w.mask.trailingZeros
+            const bi = w.mask.trailing_zeros
             const lane = bi >> 4
             const off = bi & 15
 
@@ -87,9 +87,9 @@ function anyBucketMatchesAt(
     const haystack = cfg.haystack
 
     return loop({ bm: bucket_mask, matched: false }, {
-        while: s => s.bm.isNotZero && !s.matched,
+        while: s => s.bm.is_not_zero && !s.matched,
         next: s => {
-            const b = s.bm.trailingZeros
+            const b = s.bm.trailing_zeros
             const start_idx = bucket_starts[b]
             const end_idx = bucket_starts[b + 1]
 

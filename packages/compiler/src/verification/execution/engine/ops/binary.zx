@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     const ltext = state.pool.nodes[left.value].scalar
     const rtext = state.pool.nodes[right.value].scalar
 
-    if (ltext.isNull || rtext.isNull) {
+    if (ltext.is_null || rtext.is_null) {
         return {
             state: {
                 ...state,
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
     const is_bool = is_scalar && stag == scalar_bool
     const is_enum = shape == Kind.Enumeration
-    const comparable = width.isNotZero || is_enum || is_bool
+    const comparable = width.is_not_zero || is_enum || is_bool
 
     const operands: ScalarBinary = {
         operator: decodeBinaryOperator(op_raw),
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
     if (fam == Family.Logical) {
         const res = logicalScalar(operands)
 
-        if (res.value.isNull) {
+        if (res.value.is_null) {
             return {
                 state: {
                     ...state,
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
     if (fam == Family.Equality) {
         const res = equalityScalar(operands)
 
-        if (res.value.isNull) {
+        if (res.value.is_null) {
             return {
                 state: {
                     ...state,

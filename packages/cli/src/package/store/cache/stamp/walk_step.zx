@@ -17,7 +17,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const done = in.pending.isEmpty || in.corrupt || in.failed
+    const done = in.pending.is_empty || in.corrupt || in.failed
 
     if (done) {
         return in
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
     const [err, raw_entries] = try fs.readdirMetadata(`${in.root}/${dir_rel}`)
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         return {
             root: in.root,
             pending: [],
@@ -72,10 +72,10 @@ export default function (in: Input): Output {
                     Kind.Socket => "S",
                     _ => "U"
                 }
-                const m_hi = entry.mtime_ns.isNotNull ? entry.mtime_ns.high : 0
-                const m_lo = entry.mtime_ns.isNotNull ? entry.mtime_ns.low : 0
-                const c_hi = entry.ctime_ns.isNotNull ? entry.ctime_ns.high : 0
-                const c_lo = entry.ctime_ns.isNotNull ? entry.ctime_ns.low : 0
+                const m_hi = entry.mtime_ns.is_not_null ? entry.mtime_ns.high : 0
+                const m_lo = entry.mtime_ns.is_not_null ? entry.mtime_ns.low : 0
+                const c_hi = entry.ctime_ns.is_not_null ? entry.ctime_ns.high : 0
+                const c_lo = entry.ctime_ns.is_not_null ? entry.ctime_ns.low : 0
                 const meta =
                     (`:${kind_code}:${m_hi}:${m_lo}:${c_hi}:${c_lo}:`).bytes
                 const chunk = bytes.concatAll([
@@ -83,8 +83,8 @@ export default function (in: Input): Output {
                     bytes.encodeU64Le(name_bytes.length),
                     name_bytes,
                     meta,
-                    bytes.encodeU64Le(entry.size.orZero),
-                    bytes.encodeU64Le(entry.inode.orZero)
+                    bytes.encodeU64Le(entry.size.or_zero),
+                    bytes.encodeU64Le(entry.inode.or_zero)
                 ])
 
                 s.chunks = s.chunks.push(chunk).value

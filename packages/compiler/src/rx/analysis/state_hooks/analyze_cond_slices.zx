@@ -90,7 +90,7 @@ export default function (in: Input): Output {
             }
 
             c.written = next_written
-            c.all_draft = c.all_draft && (!hit || in.draft_targets[c.pos].isNotEmpty)
+            c.all_draft = c.all_draft && (!hit || in.draft_targets[c.pos].is_not_empty)
             c.overlap = c.overlap || (hit && later_after[c.pos])
             c.pos += 1
         }
@@ -121,13 +121,13 @@ function markStmtSlices(
         stack: start_stack,
         out: copy(spec.into)
     }, {
-        while: c => c.stack.isNotEmpty,
+        while: c => c.stack.is_not_empty,
         next: c => {
             const [rest, item] = c.stack.pop()
 
             c.stack = rest
 
-            if (item.isNotNull) {
+            if (item.is_not_null) {
                 if (item.is_stmt) {
                     c.out = markCallSlices(write_calls, item.index, c.out)
 
@@ -139,7 +139,7 @@ function markStmtSlices(
                             index: stmt.second
                         }).value
 
-                        if (stmt.third.isNotZero) {
+                        if (stmt.third.is_not_zero) {
                             c.stack = c.stack.push({
                                 is_stmt: false,
                                 index: stmt.third - 1

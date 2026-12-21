@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     const root = in.source.tree.nodes[in.raw.root_node]
 
-    if (root.type_argument.isNotZero) {
+    if (root.type_argument.is_not_zero) {
         return diagFail(dummy_terminal, {
             code: "unsupported",
             message: "generic calls and database operations are not available",
@@ -79,14 +79,14 @@ export default function (in: Input): Output {
         pending: parsed_args
     })
 
-    if (stage_res.diagnostic.message.isNotEmpty) {
+    if (stage_res.diagnostic.message.is_not_empty) {
         return diagFail(dummy_terminal, stage_res.diagnostic)
     }
 
     const t_node = in.source.tree.nodes[in.term_node]
 
     if (in.term_kind == TerminalKind.Collect) {
-        if (t_node.count.isNotZero) {
+        if (t_node.count.is_not_zero) {
             return argCountFail(dummy_terminal, t_node.span)
         }
 
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
             max_params: 2
         })
 
-        if (cb_diag.message.isNotEmpty) {
+        if (cb_diag.message.is_not_empty) {
             return diagFail(dummy_terminal, cb_diag)
         }
 
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
         max_params: 1
     })
 
-    if (cb_diag.message.isNotEmpty) {
+    if (cb_diag.message.is_not_empty) {
         return diagFail(dummy_terminal, cb_diag)
     }
 

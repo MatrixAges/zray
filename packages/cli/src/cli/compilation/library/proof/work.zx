@@ -9,10 +9,10 @@ import type { Walk, Work as Output } from "./model"
 export type Input = Walk.Omit("valid")
 
 export default function (in: Input): Output {
-    const name = memory.readTextColumn(in.exports.names, in.index, false).orEmpty
+    const name = memory.readTextColumn(in.exports.names, in.index, false).or_empty
 
     const executable =
-        memory.readColumnOptionalU32(in.exports.functions, in.index).isNotNull
+        memory.readColumnOptionalU32(in.exports.functions, in.index).is_not_null
 
     const heading = `public module ${name}:`
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const name_bytes = name.bytes
 
     const output: string? = match {
-        in.output_base.isNotNull =>
+        in.output_base.is_not_null =>
             `${in.output_base}.${encoding.encodeHex(crypto.sha256(name_bytes))}.${proof_extension}`,
         _ => null
     }

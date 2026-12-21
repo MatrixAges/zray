@@ -5,10 +5,10 @@
 
     <State from="state" as="state" />
 
-    <If on={$in.patterns.isNotEmpty}>
+    <If on={$in.patterns.is_not_empty}>
         <Call fn="../glob/invalid" in={$in.patterns} />
 
-        <If on={$ctx.invalid.isNotNull}>
+        <If on={$ctx.invalid.is_not_null}>
             <Call
                 fn="invalid_pattern"
                 in={{
@@ -50,7 +50,7 @@
             }}
         />
 
-        <Loop on={$in.pending.isNotEmpty}>
+        <Loop on={$in.pending.is_not_empty}>
             <Call
                 module="walk"
                 in={{
@@ -69,7 +69,7 @@
                     ...$in.pick("root", "registration", "known"),
                     paths: $ctx.sort_paths,
                     index: 0,
-                    running: $ctx.sort_paths.isNotEmpty
+                    running: $ctx.sort_paths.is_not_empty
                 }}
             />
         </Loop>

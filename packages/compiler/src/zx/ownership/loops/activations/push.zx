@@ -58,12 +58,12 @@ export default function (in: Input): Output {
         next: current => {
             const position = current.memo[current.index]
 
-            if (position.isNotZero) {
+            if (position.is_not_zero) {
                 const root = loop({
                     parents: current.parents,
                     id: position - 1
                 }, {
-                    while: node => node.parents[node.id].isNotZero,
+                    while: node => node.parents[node.id].is_not_zero,
                     next: node => {
                         node.id = node.parents[node.id] - 1
                     }

@@ -57,14 +57,14 @@ export default function (in: Input): Output {
         stack: [in.id],
         diverging: true
     }, {
-        while: state => state.diverging && state.stack.isNotEmpty,
+        while: state => state.diverging && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
             const cur = popped[1]
 
             state.stack = popped[0]
 
-            if (cur.isNotNull) {
+            if (cur.is_not_null) {
                 const row: u64 = cur
                 const kind = expressions.kinds[row]
                 const lhs: u64 = expressions.lhs[row]
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                     const fb = decodeOptional(expressions.extra[lhs + 1])
 
                     const with_fb = match {
-                        fb.isNotNull => state.stack.push(fb).value,
+                        fb.is_not_null => state.stack.push(fb).value,
                         _ => state.stack
                     }
 

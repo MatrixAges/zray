@@ -11,7 +11,7 @@ export default function (in: Input): Output {
     const { alias, group, rows } = in
 
     const length = match {
-        group.isNotNull => memory.listLength(group.exports.names, group.module),
+        group.is_not_null => memory.listLength(group.exports.names, group.module),
         _ => in.length
     }
 
@@ -29,13 +29,13 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.next
             const id = match {
-                group.isNotNull =>
+                group.is_not_null =>
                     readListU32({
                         column: group.exports.ids,
                         row: group.module,
                         member: row
                     }),
-                rows.isNotNull => readRowId({
+                rows.is_not_null => readRowId({
                     rows,
                     index: row
                 }),
@@ -44,18 +44,18 @@ export default function (in: Input): Output {
             const index: u64 = id
             const visible = index < in.kinds.length && valueKind(in.kinds[index])
 
-            if (alias.isNotNull || visible) {
+            if (alias.is_not_null || visible) {
                 const original = match {
-                    group.isNotNull =>
+                    group.is_not_null =>
                         memory.readListText(group.exports.names, group.module, row),
-                    rows.isNotNull => readRowName({
+                    rows.is_not_null => readRowName({
                         rows,
                         index: row
                     }),
                     _ => ""
                 }
 
-                if (alias.isNotNull) {
+                if (alias.is_not_null) {
                     state.qualified = state.qualified.push({
                         name: qualify({
                             alias,

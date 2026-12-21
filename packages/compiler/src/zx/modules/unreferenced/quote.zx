@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     if (!validateUtf8(raw)) {
         const values = raw.map(byte => `${byte}`).value
 
-        if (in.indent.isEmpty) {
+        if (in.indent.is_empty) {
             return strings.concatAll([
                 "[",
                 strings.join(",", values),
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         next: s => {
             const escape = escapeByte(raw[s.i])
 
-            if (escape.isNotNull) {
+            if (escape.is_not_null) {
                 const chunk = encoding.sliceBytes(in.text, s.start, s.i)
 
                 s.parts = s.parts.push(chunk).value.push(escape).value

@@ -112,7 +112,7 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        if (try_inner.isNotNull) {
+        if (try_inner.is_not_null) {
             const valid_src = match try_inner {
                 scalar_u8 => sid > scalar_u8,
                 scalar_u16 => sid > scalar_u16,
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        if (trunc_dst.isNotNull) {
+        if (trunc_dst.is_not_null) {
             const valid_trunc = match trunc_dst {
                 scalar_u8 => sid != scalar_u8,
                 scalar_u16 => sid >= scalar_u32,
@@ -218,7 +218,7 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        if (float_try_inner.isNotNull) {
+        if (float_try_inner.is_not_null) {
             return {
                 route: Route.WrapKnownOptional,
                 value: float_try_inner

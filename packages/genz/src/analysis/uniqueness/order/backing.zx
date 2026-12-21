@@ -19,12 +19,12 @@ export default function (in: Input): Output {
         kind == ExpressionKind.ListUpdate && time[row] != max_u32
     )
 
-    if (!updates && in.store_count.isZero) {
+    if (!updates && in.store_count.is_zero) {
         return []
     }
 
     const store = match {
-        in.store_count.isZero => kinds.map(kind => false).value,
+        in.store_count.is_zero => kinds.map(kind => false).value,
         _ => storeBacked(in)
     }
 

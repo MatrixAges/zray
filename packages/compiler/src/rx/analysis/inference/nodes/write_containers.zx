@@ -18,8 +18,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const container = in.list ? Kind.List : Kind.Optional
-    const first_kind = in.payload.isNull ? Kind.Unknown : container
-    const seed = in.payload.orZero
+    const first_kind = in.payload.is_null ? Kind.Unknown : container
+    const seed = in.payload.or_zero
     const empty: u32[] = []
 
     const rows = loop({

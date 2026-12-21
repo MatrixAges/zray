@@ -22,7 +22,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const pad: u64 = in.reject.isNotNull ? 1 : 0
+    const pad: u64 = in.reject.is_not_null ? 1 : 0
 
     const synced = syncSpans({
         spans: in.spans,
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         span: in.fallback
     })
 
-    if (in.reject.isNull) {
+    if (in.reject.is_null) {
         return {
             state: in.state,
             spans: synced

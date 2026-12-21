@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         state: in.resolution
     })
 
-    if (const_res.state.diagnostic.message.isNotEmpty) {
+    if (const_res.state.diagnostic.message.is_not_empty) {
         return failOutput(
             const_res.state.delta,
             in.exports,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         state: const_res.state
     })
 
-    if (adap_res.diagnostic.isNotNull) {
+    if (adap_res.diagnostic.is_not_null) {
         return failOutput(adap_res.state.delta, in.exports, adap_res.diagnostic)
     }
 
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         state: adap_res.state
     })
 
-    if (slice_res.state.diagnostic.message.isNotEmpty) {
+    if (slice_res.state.diagnostic.message.is_not_empty) {
         return failOutput(
             slice_res.state.delta,
             in.exports,
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
         state: slice_res.state
     })
 
-    if (red_res.state.diagnostic.message.isNotEmpty) {
+    if (red_res.state.diagnostic.message.is_not_empty) {
         return failOutput(
             red_res.state.delta,
             in.exports,
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
         slices: slice_res.slices
     })
 
-    if (sel_res.diagnostic.isNotNull) {
+    if (sel_res.diagnostic.is_not_null) {
         return failOutput(red_res.state.delta, in.exports, sel_res.diagnostic)
     }
 
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
         state: red_res.state
     })
 
-    if (act_res.state.diagnostic.message.isNotEmpty) {
+    if (act_res.state.diagnostic.message.is_not_empty) {
         return failOutput(
             act_res.state.delta,
             in.exports,
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
         state: act_res.state
     })
 
-    if (ctx_res.state.diagnostic.message.isNotEmpty) {
+    if (ctx_res.state.diagnostic.message.is_not_empty) {
         return failOutput(ctx_res.state.delta, in.exports, ctx_res.state.diagnostic)
     }
 
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
         state: ctx_res.state
     })
 
-    if (ref_res.state.diagnostic.message.isNotEmpty) {
+    if (ref_res.state.diagnostic.message.is_not_empty) {
         return failOutput(ref_res.state.delta, in.exports, ref_res.state.diagnostic)
     }
 
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
     })
 
     const final_diag: Diagnostic? =
-        lst_res.state.diagnostic.message.isNotEmpty ? lst_res.state.diagnostic : null
+        lst_res.state.diagnostic.message.is_not_empty ? lst_res.state.diagnostic : null
 
     return {
         delta: lst_res.state.delta,

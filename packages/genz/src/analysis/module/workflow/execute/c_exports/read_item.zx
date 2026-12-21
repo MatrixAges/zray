@@ -9,7 +9,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    if (in.c_exports.isNull) {
+    if (in.c_exports.is_null) {
         return {
             symbol_name: [],
             function_id: 0,
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const exports = in.c_exports
 
     const symbol_name =
-        memory.readTextColumn(exports.symbol_names, in.index, false).orEmpty
+        memory.readTextColumn(exports.symbol_names, in.index, false).or_empty
 
     const function_id = readU32({
         ...exports.function_ids,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     })
 
     const param_names =
-        memory.readTextListColumn(exports.param_names, in.index, false).orEmpty
+        memory.readTextListColumn(exports.param_names, in.index, false).or_empty
 
     const param_types = memory.readColumnU32List(exports.param_types, in.index)
 

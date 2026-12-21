@@ -17,7 +17,7 @@ export type Output = bool[]?
 export default function (in: Input): Output {
     const { request, bindings, roots, override } = in
 
-    if (roots.isNull) {
+    if (roots.is_null) {
         return null
     }
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < bindings.count,
         next: state => {
             const ports = match {
-                override.isNotNull => override[state.row],
+                override.is_not_null => override[state.row],
                 _ => readPorts({
                     source: bindings,
                     row: state.row
@@ -38,26 +38,26 @@ export default function (in: Input): Output {
 
             if (!shape(ports)) {
                 state.valid = false
-            } else if (ports.intrinsic.isNull) {
+            } else if (ports.intrinsic.is_null) {
                 const updated = markFunction({
                     request,
                     roots: state.roots,
                     ports
                 })
 
-                if (updated.isNull) {
+                if (updated.is_null) {
                     state.valid = false
                     state.roots = []
                 } else {
                     state.roots = updated
                 }
-            } else if (ports.output_type.isNotNull) {
+            } else if (ports.output_type.is_not_null) {
                 const updated = mark({
                     roots: state.roots,
                     values: [ports.output_type]
                 })
 
-                if (updated.isNull) {
+                if (updated.is_null) {
                     state.valid = false
                     state.roots = []
                 } else {

@@ -50,18 +50,18 @@ export default function (in: Input): Output {
 
     const thread_input = (
         - in.thread
-        - and in.symbol.isZero
+        - and in.symbol.is_zero
         - and !in.iteration
     )
 
-    const borrow_self = in.borrow_input && in.symbol.isZero && !in.iteration
+    const borrow_self = in.borrow_input && in.symbol.is_zero && !in.iteration
     const sym_index: u64 = in.symbol
 
     const borrow_alias =
         sym_index < in.borrowed_symbols.length && in.borrowed_symbols[sym_index]
 
     const ptr_symbol = borrow_self || borrow_alias
-    const raw_abi_input = in.abi_state && in.symbol.isZero
+    const raw_abi_input = in.abi_state && in.symbol.is_zero
     const borrowed_input = ptr_symbol && (!in.allow_pointer || raw_abi_input)
 
     const deref_input = thread_input || borrowed_input
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
         get({
             index: in.state,
             key: in.symbol
-        }).isNotNull => Result.Direct,
-        in.public_value_output && in.symbol.isZero => Result.ViewValue,
+        }).is_not_null => Result.Direct,
+        in.public_value_output && in.symbol.is_zero => Result.ViewValue,
         raw_abi_input => Result.ValueLayout,
         _ => Result.Value
     }
@@ -123,8 +123,8 @@ export default function (in: Input): Output {
         get({
             index: in.state,
             key: in.symbol
-        }).isNotNull => Result.Direct,
-        in.public_value_output && in.symbol.isZero => Result.ViewValue,
+        }).is_not_null => Result.Direct,
+        in.public_value_output && in.symbol.is_zero => Result.ViewValue,
         raw_abi_input => Result.ValueLayout,
         _ => Result.Value
     }

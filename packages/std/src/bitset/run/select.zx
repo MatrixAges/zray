@@ -11,7 +11,7 @@ export default function runSelect(in: Input): Output {
     const found: u16? = null
 
     return loop({ i: 0, rem: in.idx, found }, {
-        while: s => s.found.isNull && s.i < in.runs.length,
+        while: s => s.found.is_null && s.i < in.runs.length,
         next: s => {
             const r = in.runs[s.i]
             const s32: u32 = r.start
@@ -19,12 +19,12 @@ export default function runSelect(in: Input): Output {
             const c32: u32 = len32 + 1
 
             if (s.rem < c32) {
-                s.found = (s32 + s.rem).tryU16.orZero
+                s.found = (s32 + s.rem).try_u16.or_zero
             } else {
                 s.rem -= c32
                 s.i += 1
             }
         },
-        return: s => s.found.orZero
+        return: s => s.found.or_zero
     })
 }

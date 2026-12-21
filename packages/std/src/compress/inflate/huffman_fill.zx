@@ -83,7 +83,7 @@ export default function fillHuffmanTable(in: Input): Output {
                         if (
                             (
                                 w.table[prefix] & huffdec_subtable_pointer
-                            ).isZero
+                            ).is_zero
                         ) {
                             const sub_len = findSubLen({
                                 start_len: len,
@@ -139,22 +139,22 @@ export default function fillHuffmanTable(in: Input): Output {
 }
 
 function bitReverseN(code: u32, len: u64): u64 {
-    const rev: u64 = code.bitReverse
+    const rev: u64 = code.bit_reverse
 
     return rev >> ((32 - len) & 31)
 }
 
 function makeSymbolEntry(req: { kind: TreeKind, sym: u64, len: u64 }): u32 {
-    const len32: u32 = req.len.tryU32.orZero
+    const len32: u32 = req.len.try_u32.or_zero
     const sym = req.sym
 
     if (req.kind == TreeKind.Precode) {
-        return (sym.tryU32.orZero << 8) | len32
+        return (sym.try_u32.or_zero << 8) | len32
     }
 
     if (req.kind == TreeKind.Litlen) {
         if (sym < 256) {
-            return huffdec_literal | (sym.tryU32.orZero << 16) | len32
+            return huffdec_literal | (sym.try_u32.or_zero << 16) | len32
         }
 
         if (sym == 256) {
@@ -187,8 +187,8 @@ function makeSubtablePointer(req: {
     sub_bits: u64,
     sub_offset: u64
 }): u32 {
-    const off32: u32 = req.sub_offset.tryU32.orZero
-    const bits32: u32 = req.sub_bits.tryU32.orZero
+    const off32: u32 = req.sub_offset.try_u32.or_zero
+    const bits32: u32 = req.sub_bits.try_u32.or_zero
 
     const flag = match req.kind {
         TreeKind.Dist => offset_exceptional,

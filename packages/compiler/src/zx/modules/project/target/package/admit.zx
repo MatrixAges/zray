@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.lookup.isNotNull) {
+    if (in.lookup.is_not_null) {
         const found = select(in.lookup)
 
         if (found.duplicate) {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (found.first.isNull) {
+        if (found.first.is_null) {
             return {
                 issue: undeclared_package,
                 path: ""
@@ -65,13 +65,13 @@ export default function (in: Input): Output {
 
     const { entry, members } = in
 
-    if (members.isNull) {
+    if (members.is_null) {
         const issue = direction({
             path: entry,
             allow_rx: in.allow_rx
         })
 
-        if (issue.isNotNull) {
+        if (issue.is_not_null) {
             return {
                 issue,
                 path: ""
@@ -81,10 +81,10 @@ export default function (in: Input): Output {
 
     const kind = classify({
         entry,
-        compiled: members.isNotNull,
-        instance: members.isNotNull && members.instance.isNotEmpty,
-        artifact: members.isNotNull && members.artifact.isNotEmpty,
-        name: members.isNotNull && members.name.isNotEmpty
+        compiled: members.is_not_null,
+        instance: members.is_not_null && members.instance.is_not_empty,
+        artifact: members.is_not_null && members.artifact.is_not_empty,
+        name: members.is_not_null && members.name.is_not_empty
     })
 
     if (kind == PackageShape.InvalidSource) {
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
     }
 
     const target = match {
-        members.isNull => entry,
+        members.is_null => entry,
         _ => members.artifact
     }
 
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
     })
 
     const compiled: CompiledPackage? = match {
-        members.isNotNull => {
+        members.is_not_null => {
             ...members,
             artifact: path
         },

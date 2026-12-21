@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     })
 
     const basic = basic_bytes.length
-    const bytes = basic.isZero ? basic_bytes : appendDash(basic_bytes)
+    const bytes = basic.is_zero ? basic_bytes : appendDash(basic_bytes)
 
     const result = loop({
         bytes,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
 
     const [_, text] = try encoding.decodeUtf8(result.bytes)
 
-    return text.orEmpty
+    return text.or_empty
 }
 
 function appendDash(bytes: u8[]): u8[] {

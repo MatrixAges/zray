@@ -26,7 +26,7 @@ export default function (in: Input): Output {
 
     const count: u64 = words[source + source_trace_length]
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return in.parts
     }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
             const location: u64 = words[at + trace_source]
 
             const detail = match {
-                location.isNotZero =>
+                location.is_not_zero =>
                     `    ${bundleText({
                     table: strings,
                     start: name
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
                     ...bundle,
                     source: location
                 })}\n`,
-                name.isNotZero =>
+                name.is_not_zero =>
                     `    ${name} reference(s) hidden; use '-freference-trace=${name + count - 1}' to see all references\n`,
                 _ =>
                     "    remaining reference traces hidden; use '-freference-trace' to see all reference traces\n"

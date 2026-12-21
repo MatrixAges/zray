@@ -9,7 +9,7 @@ export type Input = WrapValueInput?
 export default function (in: Input): Output {
     const w = in
 
-    if (w.isNull) {
+    if (w.is_null) {
         return {
             symbols: {
                 names: [],
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const ctrl = w.control
     const last = ctrl.block_first[w.root] + ctrl.block_count[w.root] - 1
     const payload = ctrl.statement_payloads[last]
-    const value = ctrl.results[payload].orZero
+    const value = ctrl.results[payload].or_zero
 
     const obj = objectExpr({
         table: copy(w.expressions),

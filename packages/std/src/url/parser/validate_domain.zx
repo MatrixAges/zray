@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                     s.ok = nibble < 16
                     s.high = nibble * 16
                     s.escape = 2
-                } else if (s.escape.isZero && byte == '%') {
+                } else if (s.escape.is_zero && byte == '%') {
                     s.escape = 1
                 } else {
                     const encoded = s.escape == 2
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                     } else if (b >= 128) {
                         s.unicode = true
                     } else if (b == 46) {
-                        s.numeric = s.numeric && s.size.isPositive
+                        s.numeric = s.numeric && s.size.is_positive
                         s.prefix = s.prefix && s.valid && s.value <= 255
                         s.limit = s.limit / 256
                         s.size = 0
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     } else {
                         const control = b <= 32 || b == 127
                         s.ok = !control && !forbidden.some(code => code == b)
-                        const first = s.size.isZero && b == 48
+                        const first = s.size.is_zero && b == 48
                         const marker = b == 120 || b == 88
                         const hex = s.size == 1 && s.radix == 8 && marker
                         const d = digit(b)
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                         s.decimal = s.decimal && d < 10
                         s.numeric = s.decimal || (s.radix == 16 && s.digits)
                         s.valid = s.digits && s.value <= s.limit
-                        s.address = s.prefix && s.valid && s.limit.isPositive
+                        s.address = s.prefix && s.valid && s.limit.is_positive
                         s.size += 1
                     }
                 }
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!domain.ok || domain.escape.isNotZero) {
+    if (!domain.ok || domain.escape.is_not_zero) {
         throw error.InvalidHost
     }
 

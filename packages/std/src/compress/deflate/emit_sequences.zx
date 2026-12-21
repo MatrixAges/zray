@@ -38,7 +38,7 @@ export default function emitSequences(in: Input): Output {
                 simd.u32ToBytesLe(
                     (
                         in.bw.bitbuf & 0xffffffff
-                    ).tryU32.orZero
+                    ).try_u32.or_zero
                 )
             ),
             bitbuf: in.bw.bitbuf >> 32,
@@ -58,7 +58,7 @@ export default function emitSequences(in: Input): Output {
             const seq = in.seqs[s.i]
             const dist = seq >> 16
 
-            if (dist.isZero) {
+            if (dist.is_zero) {
                 const sym = seq & 255
                 const cw: u64 = in.litlen_cw[sym]
                 const nbits: u32 = in.litlen_lens[sym]
@@ -70,7 +70,7 @@ export default function emitSequences(in: Input): Output {
                         simd.u32ToBytesLe(
                             (
                                 buf & 0xffffffff
-                            ).tryU32.orZero
+                            ).try_u32.or_zero
                         )
                     )
                     s.bitbuf = buf >> 32
@@ -100,7 +100,7 @@ export default function emitSequences(in: Input): Output {
                         simd.u32ToBytesLe(
                             (
                                 buf1 & 0xffffffff
-                            ).tryU32.orZero
+                            ).try_u32.or_zero
                         )
                     ),
                     _ => s.out
@@ -128,7 +128,7 @@ export default function emitSequences(in: Input): Output {
                         simd.u32ToBytesLe(
                             (
                                 buf2 & 0xffffffff
-                            ).tryU32.orZero
+                            ).try_u32.or_zero
                         )
                     )
                     s.bitbuf = buf2 >> 32

@@ -20,14 +20,14 @@ export default function (in: Input): Output {
         has_return: false,
         all_end: true
     }, {
-        while: state => state.row.isNotZero,
+        while: state => state.row.is_not_zero,
         next: state => {
             const row = state.row - 1
             const slot = view.slots[row]
             const flags: u64 = in.facts[slot]
-            const yields = integers.andBits(flags, returns).isNotZero
-            const stops = integers.andBits(flags, terminates).isNotZero
-            const otherwise = integers.andBits(flags, alternate).isNotZero
+            const yields = integers.andBits(flags, returns).is_not_zero
+            const stops = integers.andBits(flags, terminates).is_not_zero
+            const otherwise = integers.andBits(flags, alternate).is_not_zero
 
             state.has_return = state.has_return || yields
             state.all_end = state.all_end && stops

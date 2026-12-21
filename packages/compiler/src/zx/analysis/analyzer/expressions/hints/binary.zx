@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         declared
     })
 
-    if (left.isNotNull) {
+    if (left.is_not_null) {
         return left >= scalar_u8 && left <= scalar_i64 ? null : left
     }
 
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (right.isNotNull) {
+    if (right.is_not_null) {
         const integer_right = right >= scalar_u8 && right <= scalar_i64
 
         if (
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        expected.isNotNull => expected,
+        expected.is_not_null => expected,
         _ => literal({
             source: in.context.source,
             left: node.first,

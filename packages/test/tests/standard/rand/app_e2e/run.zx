@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     const tier = os.simdTier()
     const step = rand.next8x(rand.init8x(in.seed))
     const fmv_ok = in.fmv == (step.lo[0] ^ tierTag(tier))
-    const name_ok = os.simdTierName(tier).isNotEmpty
+    const name_ok = os.simdTierName(tier).is_not_empty
     const fill_res = rand.fillBytes8x({ state: rand.init8x(in.seed), count: 137 })
     const buf0: u8[] = Array.withCapacity(137)
 

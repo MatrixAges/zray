@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const captured = match {
-        tree.branch_capture[row].isNull => opening,
+        tree.branch_capture[row].is_null => opening,
         _ => opening.concat([
             {
                 ...frame,
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         count: tree.branch_yes_len[row]
     }).value
 
-    if (tree.branch_no_len[row].isZero && tree.branch_error_capture[row].isNull) {
+    if (tree.branch_no_len[row].is_zero && tree.branch_error_capture[row].is_null) {
         return yes.push({
             ...frame,
             token: Token.Newline
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
     }).value
 
     const failed = match {
-        tree.branch_error_capture[row].isNull => alternative,
+        tree.branch_error_capture[row].is_null => alternative,
         _ => alternative.concat([
             {
                 ...frame,

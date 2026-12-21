@@ -84,14 +84,14 @@ export default function (in: Input): Output {
         symbols: sync.symbols
     }
 
-    if (prior.isNull) {
+    if (prior.is_null) {
         return StmtRequest.Start(start)
     }
 
     return match prior {
         StmtOutcome.FlatWork(fw) =>
             match {
-                receipt.isNull => StmtRequest.Start(start),
+                receipt.is_null => StmtRequest.Start(start),
                 _ => StmtRequest.FlatRows({
                     flat: {
                         ...fw.flat,
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                     }),
                 WalkPause.Work(_) =>
                     match {
-                        receipt.isNull => StmtRequest.Start(start),
+                        receipt.is_null => StmtRequest.Start(start),
                         _ => StmtRequest.WalkReceipt({
                             walk: {
                                 ...w.walk,

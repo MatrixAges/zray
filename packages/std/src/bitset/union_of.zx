@@ -10,11 +10,11 @@ export default function unionOf(in: Input): Output {
     const a = in.a.entries
     const b = in.b.entries
 
-    if (a.isEmpty) {
+    if (a.is_empty) {
         return in.b
     }
 
-    if (b.isEmpty) {
+    if (b.is_empty) {
         return in.a
     }
 
@@ -38,7 +38,7 @@ export default function unionOf(in: Input): Output {
                     b: b[s.j].container
                 })
 
-                if (uc.isNotNull) {
+                if (uc.is_not_null) {
                     s.out = s.out.appendAssumeCapacity({ key: ka, container: uc })
                 }
 

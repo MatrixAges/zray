@@ -102,7 +102,7 @@ export default function (in: Input): Output {
     })
 
     const input_flags: u8[] = ext.inputs.map(
-        v => (v.isNull ? zero : one)
+        v => (v.is_null ? zero : one)
     ).value
 
     const c5_init: Chunk = {
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = ext.inputs[state.index]
 
-            if (row.isNotNull) {
+            if (row.is_not_null) {
                 state.chunk = writeOptStrings({
                     into: state.chunk,
                     values: row
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
     })
 
     const error_flags: u8[] = ext.errors.map(
-        v => (v.isNull ? zero : one)
+        v => (v.is_null ? zero : one)
     ).value
 
     const c6_init: Chunk = {
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = ext.errors[state.index]
 
-            if (row.isNotNull) {
+            if (row.is_not_null) {
                 state.chunk = writeStrings({
                     into: state.chunk,
                     values: row

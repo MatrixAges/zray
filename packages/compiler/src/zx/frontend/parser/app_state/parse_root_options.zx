@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         done: false,
         diag: empty_diag
     }, {
-        while: c => !c.done && c.diag.message.isEmpty,
+        while: c => !c.done && c.diag.message.is_empty,
         next: c => {
             const key_tok = tokenAt(tokens, c.pos)
 
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
                     )
                 }
 
-                const can_comma = !c.done && c.diag.message.isEmpty
+                const can_comma = !c.done && c.diag.message.is_empty
 
                 if (can_comma && tokenAt(tokens, c.pos).symbol == Symbol.Comma) {
                     c.pos += 1

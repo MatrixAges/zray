@@ -85,7 +85,7 @@ function alignedSliceTarget(req: {
     const { work, call_node, name, target, args, span } = req
 
     if (name == "asSlice") {
-        if (args.isNotEmpty) {
+        if (args.is_not_empty) {
             return fail({
                 work,
                 code: "type_mismatch",
@@ -174,7 +174,7 @@ function alignedSliceTarget(req: {
         span
     })
 
-    if (slice_type.state.diagnostic.message.isNotEmpty) {
+    if (slice_type.state.diagnostic.message.is_not_empty) {
         return { ...work, state: slice_type.state }
     }
 
@@ -204,7 +204,7 @@ function fixedArrayTarget(req: {
         })
     }
 
-    if (req.args.isNotEmpty) {
+    if (req.args.is_not_empty) {
         return fail({
             work: req.work,
             code: "type_mismatch",
@@ -241,7 +241,7 @@ function emitToList(req: {
         span: req.span
     })
 
-    if (slice_type.state.diagnostic.message.isNotEmpty) {
+    if (slice_type.state.diagnostic.message.is_not_empty) {
         return { ...req.work, state: slice_type.state }
     }
 

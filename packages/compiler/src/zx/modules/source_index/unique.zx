@@ -43,14 +43,14 @@ export default function (in: Input): Output {
                     source,
                     row,
                     false
-                ).orEmpty.bytes
+                ).or_empty.bytes
             const slot = probe({
                 keys: state.keys,
                 buckets: state.buckets,
                 key
             })
 
-            if (state.buckets[slot].isZero) {
+            if (state.buckets[slot].is_zero) {
                 state.keys = state.keys.push(key).value
                 state.buckets = state.buckets.with(slot, row + 1)
             } else {

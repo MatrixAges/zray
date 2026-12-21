@@ -80,14 +80,14 @@ export default function (in: Input): Output {
         result: in.frame.b - 1,
         position: destructure_count
     }, {
-        while: current => current.position.isNotZero,
+        while: current => current.position.is_not_zero,
         next: current => {
             current.position -= 1
 
             const target =
                 current.control.destructure_symbols[current.first + current.position]
 
-            if (target.isNotNull) {
+            if (target.is_not_null) {
                 const types = current.state.types
                 const element = types
                     .children[types.first[current.tuple] + current.position]

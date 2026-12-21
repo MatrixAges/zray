@@ -25,7 +25,7 @@ export default function (in: Input): Output {
 
     const metadata = {
         type_id: match {
-            frame.result.isNotNull =>
+            frame.result.is_not_null =>
                 in.local.expressions.types[frame.result],
             _ => in.local.symbols.types[frame.state_symbol]
         },
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     }
 
     const value = match {
-        frame.result.isNotNull => {
+        frame.result.is_not_null => {
             table: in.local.expressions,
             id: frame.result
         },

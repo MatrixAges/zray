@@ -27,11 +27,11 @@ export default function indexOfAny(in: Input): Output {
     const start = in[1]
     const needles = in[2]
 
-    if (start >= haystack.length || needles.isEmpty) {
+    if (start >= haystack.length || needles.is_empty) {
         return null
     }
 
-    if (needles.isSingle) {
+    if (needles.is_single) {
         return indexOfScalar([haystack, start, needles[0]])
     }
 
@@ -58,14 +58,14 @@ function findSmallSet(haystack: u8[], start: u64, needles: u8[]): u64? {
     const found: u64? = null
 
     const blocks = loop({ pos: start, found }, {
-        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 64 && s.found.is_null,
         next: s => {
             const h0 = matchSmall(simd.loadVec16(haystack, s.pos), needles_vec)
             const h1 = matchSmall(simd.loadVec16(haystack, s.pos + 16), needles_vec)
             const h2 = matchSmall(simd.loadVec16(haystack, s.pos + 32), needles_vec)
             const h3 = matchSmall(simd.loadVec16(haystack, s.pos + 48), needles_vec)
 
-            if ((h0 | h1 | h2 | h3).reduceOr) {
+            if ((h0 | h1 | h2 | h3).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     h0,
                     h1,
@@ -73,7 +73,7 @@ function findSmallSet(haystack: u8[], start: u64, needles: u8[]): u64? {
                     h3
                 )
 
-                s.found = s.pos + bits.trailingZeros
+                s.found = s.pos + bits.trailing_zeros
             }
 
             s.pos += 64
@@ -81,12 +81,12 @@ function findSmallSet(haystack: u8[], start: u64, needles: u8[]): u64? {
     })
 
     const tail = loop(blocks, {
-        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 16 && s.found.is_null,
         next: s => {
             const h = matchSmall(simd.loadVec16(haystack, s.pos), needles_vec)
 
-            if (h.reduceOr) {
-                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            if (h.reduce_or) {
+                s.found = s.pos + simd.boolMask16(h).trailing_zeros
             }
 
             s.pos += 16
@@ -99,7 +99,7 @@ function findSmallSet(haystack: u8[], start: u64, needles: u8[]): u64? {
     const b3 = needles.length > 3 ? needles[3] : b0
 
     return loop(tail, {
-        while: s => s.pos < haystack.length && s.found.isNull,
+        while: s => s.pos < haystack.length && s.found.is_null,
         next: s => {
             const byte = haystack[s.pos]
             const hit = (
@@ -201,14 +201,14 @@ function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
     const found: u64? = null
 
     const blocks = loop({ pos: start, found }, {
-        while: s => haystack.length - s.pos >= 64 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 64 && s.found.is_null,
         next: s => {
             const h0 = matchSet(simd.loadVec16(haystack, s.pos), set_ctx)
             const h1 = matchSet(simd.loadVec16(haystack, s.pos + 16), set_ctx)
             const h2 = matchSet(simd.loadVec16(haystack, s.pos + 32), set_ctx)
             const h3 = matchSet(simd.loadVec16(haystack, s.pos + 48), set_ctx)
 
-            if ((h0 | h1 | h2 | h3).reduceOr) {
+            if ((h0 | h1 | h2 | h3).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     h0,
                     h1,
@@ -216,7 +216,7 @@ function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
                     h3
                 )
 
-                s.found = s.pos + bits.trailingZeros
+                s.found = s.pos + bits.trailing_zeros
             }
 
             s.pos += 64
@@ -224,12 +224,12 @@ function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
     })
 
     const tail = loop(blocks, {
-        while: s => haystack.length - s.pos >= 16 && s.found.isNull,
+        while: s => haystack.length - s.pos >= 16 && s.found.is_null,
         next: s => {
             const h = matchSet(simd.loadVec16(haystack, s.pos), set_ctx)
 
-            if (h.reduceOr) {
-                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            if (h.reduce_or) {
+                s.found = s.pos + simd.boolMask16(h).trailing_zeros
             }
 
             s.pos += 16
@@ -237,7 +237,7 @@ function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
     })
 
     return loop(tail, {
-        while: s => s.pos < haystack.length && s.found.isNull,
+        while: s => s.pos < haystack.length && s.found.is_null,
         next: s => {
             const byte = haystack[s.pos]
 
@@ -248,7 +248,7 @@ function findBitset(haystack: u8[], start: u64, needles: u8[]): u64? {
                 _ => mask.m3
             }
 
-            if ((word & (one << (byte & 63))).isNotZero) {
+            if ((word & (one << (byte & 63))).is_not_zero) {
                 s.found = s.pos
             }
 

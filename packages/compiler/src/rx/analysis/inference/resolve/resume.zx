@@ -8,14 +8,14 @@ export default function (in: Input): Output {
     const [request, completed] = in
 
     const value: u32? = match {
-        completed.isNotNull => completed,
+        completed.is_not_null => completed,
         _ => request.completed
     }
 
     return {
         ...request,
         completed: value,
-        count: completed.isNull ? request.count : 0,
+        count: completed.is_null ? request.count : 0,
         route: Route.Search
     }
 }

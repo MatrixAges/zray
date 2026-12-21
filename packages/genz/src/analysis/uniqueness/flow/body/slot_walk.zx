@@ -22,7 +22,7 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.roots.isEmpty || in.remaining.isZero) {
+    if (in.roots.is_empty || in.remaining.is_zero) {
         return {
             remaining: in.remaining,
             queue: {
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
         every: false
     }, {
         while: state =>
-            state.queue.count.isNotZero && state.remaining.isNotZero && !state.every,
+            state.queue.count.is_not_zero && state.remaining.is_not_zero && !state.every,
         next: state => {
             state.queue.count -= 1
             const point = state.queue.pending[state.queue.count]

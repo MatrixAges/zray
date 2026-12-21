@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         stmt: in.stmt
     })
 
-    if (slots.diagnostic.isNotNull) {
+    if (slots.diagnostic.is_not_null) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
 
     const raw_node = in.program.expressions.nodes[raw_init]
 
-    if (raw_node.kind == ExprKind.Lambda && raw_node.count.isNotZero) {
+    if (raw_node.kind == ExprKind.Lambda && raw_node.count.is_not_zero) {
         return failExtract(
             base_used,
             raw_node.span.start,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
         options_arg_pos: in.options_arg_pos
     })
 
-    if (opts.diagnostic.isNotNull) {
+    if (opts.diagnostic.is_not_null) {
         return {
             hook: no_hook,
             local_hook: no_local,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
     const next_used = base_used.push({
         slice_index: in.all_slices.length + slot,
-        has_read: slots.value_name.isNotNull,
+        has_read: slots.value_name.is_not_null,
         has_write: false,
         first_write_offset: no_off
     }).value

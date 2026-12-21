@@ -45,16 +45,16 @@ export default function (in: Input): Output {
         stack: [init_frame],
         root_blk: in.blk_idx
     }, {
-        while: st => st.stack.isNotEmpty,
+        while: st => st.stack.is_not_empty,
         next: st => {
             const [rest, top_opt] = copy(st.stack).pop()
 
-            if (top_opt.isNull) {
+            if (top_opt.is_null) {
                 st.stack = rest
             } else {
                 const top = top_opt
                 const orig_blk = st.buf.blocks.blocks[top.blk_idx]
-                const is_root = rest.isEmpty
+                const is_root = rest.is_empty
 
                 const cur_top: RewriteFrame = match {
                     is_root && top.pos == in.insert_pos => {
@@ -143,7 +143,7 @@ function stepFinishOrItem(req: {
             span: orig_blk.span
         })
 
-        if (rest.isEmpty) {
+        if (rest.is_empty) {
             const r_opt: u64? = finished.id
 
             return {

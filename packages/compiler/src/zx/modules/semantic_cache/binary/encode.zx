@@ -144,11 +144,11 @@ function appendSection(
     end: u64
 } {
     const remainder = state.end % alignment
-    const padding = remainder.isZero ? 0 : alignment - remainder
+    const padding = remainder.is_zero ? 0 : alignment - remainder
     const offset = state.end + padding
 
     const padded_chunks = match {
-        padding.isPositive => state.chunks.push(bytes.repeat(padding, 0)).value,
+        padding.is_positive => state.chunks.push(bytes.repeat(padding, 0)).value,
         _ => state.chunks
     }
 

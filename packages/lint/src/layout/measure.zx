@@ -18,8 +18,8 @@ export default function (in: Input): Output {
         next: current => {
             const token = current.graph.input.tokens[current.index]
             const partner = current.graph.partners[current.index]
-            const opening = partner.isNotNull && partner > current.index
-            const nonempty = partner.isNotNull && partner > current.index + 1
+            const opening = partner.is_not_null && partner > current.index
+            const nonempty = partner.is_not_null && partner > current.index + 1
             const width =
                 match {
                     opening => current.graph.widths[partner] -
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                 }
             const margin =
                 match {
-                    current.graph.depths[current.index].isZero =>
+                    current.graph.depths[current.index].is_zero =>
                         current.graph.input.prefix + current.graph.input.suffix,
                     _ => 0
                 }
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 current.graph.vertical_counts[partner] >
                 current.graph.vertical_counts[current.index]
             const limit = match {
-                current.graph.input.width.isZero => print_width,
+                current.graph.input.width.is_zero => print_width,
                 _ => current.graph.input.width
             }
             const active = (

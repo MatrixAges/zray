@@ -11,7 +11,7 @@ export default function (in: Input): Output {
             const point = in[s.i]
 
             if (point == 8204 || point == 8205) {
-                const virama = s.i.isPositive && combiningClass(in[s.i - 1]) == 9
+                const virama = s.i.is_positive && combiningClass(in[s.i - 1]) == 9
 
                 s.ok = virama || (point == 8204 && connected(in, s.i))
             }
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
 
 function connected(label: u32[], index: u64): bool {
     const left = loop({ i: index, kind: Joining.T }, {
-        while: s => s.i.isPositive && s.kind == Joining.T,
+        while: s => s.i.is_positive && s.kind == Joining.T,
         next: s => {
             s.i -= 1
             s.kind = properties(label[s.i]).joining

@@ -5,7 +5,7 @@
 
     <Call fn="prepare" in={$in} />
 
-    <If on={$ctx.prepare.state.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.prepare.state.diagnostic.message.is_not_empty}>
         <Return
             value={{
                 name: $ctx.prepare.name,
@@ -27,7 +27,7 @@
                 }}
             />
 
-            <If on={$ctx.annotation.state.diagnostic.message.isNotEmpty}>
+            <If on={$ctx.annotation.state.diagnostic.message.is_not_empty}>
                 <Return
                     value={{
                         name: $ctx.prepare.name,
@@ -50,7 +50,7 @@
                 }}
             />
 
-            <If on={$ctx.check_type.message.isNotEmpty}>
+            <If on={$ctx.check_type.message.is_not_empty}>
                 <Return
                     value={{
                         name: $ctx.prepare.name,
@@ -77,7 +77,7 @@
 
             <Call module="@/zx/analysis/analyzer/expressions/traversal/advance" />
 
-            <If on={$ctx.advance.state.diagnostic.message.isNotEmpty}>
+            <If on={$ctx.advance.state.diagnostic.message.is_not_empty}>
                 <Return
                     value={{
                         name: $ctx.prepare.name,

@@ -18,13 +18,13 @@ export default function (in: Input): Output {
         stmts: stack_init,
         found: false
     }, {
-        while: st => st.stmts.isNotEmpty && !st.found,
+        while: st => st.stmts.is_not_empty && !st.found,
         next: st => {
             const [rest, cur] = copy(st.stmts).pop()
 
             st.stmts = rest
 
-            if (cur.isNotNull) {
+            if (cur.is_not_null) {
                 const s = blocks.statements[cur]
 
                 if (s.kind == StatementKind.Result) {
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
                 } else if (s.kind == StatementKind.Branch) {
                     st.stmts = pushBlkStmts(blocks, s.second, st.stmts)
 
-                    if (s.third.isNotZero) {
+                    if (s.third.is_not_zero) {
                         st.stmts = pushBlkStmts(blocks, s.third - 1, st.stmts)
                     }
                 } else if (s.kind == StatementKind.Switch) {

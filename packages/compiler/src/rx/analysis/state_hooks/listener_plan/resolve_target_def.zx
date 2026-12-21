@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const no_idx: u64? = null
 
     return loop({ pos: 0, found: no_idx }, {
-        while: st => st.found.isNull && st.pos < in.imports.length,
+        while: st => st.found.is_null && st.pos < in.imports.length,
         next: st => {
             const imp = in.imports[st.pos]
             const p_start = imp.path.start
@@ -34,10 +34,10 @@ export default function (in: Input): Output {
                 const start_off = imp.span.start
                 const edge_idx = in.edge_offsets.findIndex(off => off == start_off)
 
-                if (edge_idx.isNotNull) {
+                if (edge_idx.is_not_null) {
                     const src = in.edge_sources[edge_idx]
 
-                    if (src.isNotNull && src >= in.rx_end) {
+                    if (src.is_not_null && src >= in.rx_end) {
                         const target_idx = src - in.rx_end
 
                         if (target_idx < in.def_count) {

@@ -30,7 +30,7 @@ export default function parseF64(in: Input): Output {
     const digit: u64 = raw[start] -% 48
     const second = start +% 1
 
-    const leading_zero = digit.isZero && second < limit && raw[second] -% 48 <= 9
+    const leading_zero = digit.is_zero && second < limit && raw[second] -% 48 <= 9
 
     if (leading_zero) {
         throw error.InvalidJson
@@ -44,7 +44,7 @@ export default function parseF64(in: Input): Output {
     }, {
         while: s => s.pos < limit && !s.done,
         next: s => {
-            if (s.fraction.isZero && raw[s.pos] == 46) {
+            if (s.fraction.is_zero && raw[s.pos] == 46) {
                 s.pos +%= 1
                 s.fraction = s.pos
             } else if (raw[s.pos] -% 48 > 9) {
@@ -60,11 +60,11 @@ export default function parseF64(in: Input): Output {
                 const low = word -% 3472328296227680304
                 const bad = (high | low) & 9259542123273814144
 
-                if ((bad & 2155905152).isZero) {
+                if ((bad & 2155905152).is_zero) {
                     const pairs = ((word & 1085102592571150095) *% 2561) >> 8
                     const groups = ((pairs & 71777214294589695) *% 6553601) >> 16
 
-                    if (bad.isZero) {
+                    if (bad.is_zero) {
                         const eight = ((groups & 281470681808895) *% 42949672960001) >> 32
 
                         s.value = s.value *% 100000000 +% eight
@@ -85,7 +85,7 @@ export default function parseF64(in: Input): Output {
         throw error.InvalidJson
     }
 
-    const dot = digits.fraction.isNotZero
+    const dot = digits.fraction.is_not_zero
     const places = dot ? digits.pos -% digits.fraction : 0
     const marker = digits.pos < limit ? raw[digits.pos] : 0
     const scientific = marker == 69 || marker == 101
@@ -104,7 +104,7 @@ export default function parseF64(in: Input): Output {
     const spaces: u64 = 4294977024
 
     const end = loop(next, {
-        while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).isNotZero,
+        while: i => i < limit && raw[i] <= 32 && ((spaces >> raw[i]) & 1).is_not_zero,
         next: i => {
             i +%= 1
         }
@@ -118,11 +118,11 @@ export default function parseF64(in: Input): Output {
     const length = digits.pos -% start -% (dot ? 1 : 0)
 
     const integer = !dot && !scientific
-    const direct = integer && length <= 19 && n.isNotZero
+    const direct = integer && length <= 19 && n.is_not_zero
 
     if (direct) {
         return {
-            value: negative ? -n.toF64 : n.toF64,
+            value: negative ? -n.to_f64 : n.to_f64,
             next
         }
     }
@@ -130,7 +130,7 @@ export default function parseF64(in: Input): Output {
     const long = length > 19
     const q = exp.power -% places
 
-    const zero = n.isZero || exp.underflow || exp.power < places
+    const zero = n.is_zero || exp.underflow || exp.power < places
 
     if (!long && zero) {
         const bits: u64 = negative ? 9223372036854775808 : 0
@@ -142,7 +142,7 @@ export default function parseF64(in: Input): Output {
     const exact = small && q >= 320 && q <= 364
 
     if (exact) {
-        const d = n.toF64
+        const d = n.to_f64
         const power = floatCodec.decimalPower(q < 342 ? 342 -% q : q -% 342)
         const scaled = q < 342 ? d / power : d * power
         const value = negative ? -scaled : scaled

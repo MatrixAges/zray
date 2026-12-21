@@ -11,14 +11,14 @@ export type Output = Registration?
 export default function (in: Input): Output {
     const [source, privates, split] = in
 
-    const has_privates = privates.isNotNull && privates.files.isNotEmpty
+    const has_privates = privates.is_not_null && privates.files.is_not_empty
 
-    if (source.isNull && !has_privates) {
+    if (source.is_null && !has_privates) {
         return null
     }
 
     const base: Complete = match {
-        privates.isNotNull && privates.files.isNotEmpty => copy(privates),
+        privates.is_not_null && privates.files.is_not_empty => copy(privates),
         _ => {
             files: [],
             input_types: [],
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (source.isNull) {
+    if (source.is_null) {
         return {
             functions: base,
             split

@@ -81,7 +81,7 @@ export default function decodeDynamicHeader(in: Input): Output {
             } else {
                 const sym_idx = precode_order[s.idx]
 
-                s.precode_lens[sym_idx] = (s.bitbuf & 7).tryU8.orZero
+                s.precode_lens[sym_idx] = (s.bitbuf & 7).try_u8.or_zero
                 s.bitbuf = s.bitbuf >> 3
                 s.bitsleft -= 3
                 s.idx += 1
@@ -122,7 +122,7 @@ export default function decodeDynamicHeader(in: Input): Output {
             s.bitbuf = br.bitbuf
             s.bitsleft = br.bitsleft
 
-            if (s.bitsleft.isZero) {
+            if (s.bitsleft.is_zero) {
                 s.err = err_truncated_input
             } else {
                 const entry = precode_table[s.bitbuf & precode_root_mask]
@@ -130,7 +130,7 @@ export default function decodeDynamicHeader(in: Input): Output {
 
                 if (s.bitsleft < clen) {
                     s.err = err_truncated_input
-                } else if ((entry & huffdec_exceptional).isNotZero) {
+                } else if ((entry & huffdec_exceptional).is_not_zero) {
                     s.err = err_invalid_code
                 } else {
                     s.bitbuf = s.bitbuf >> (clen & 63)
@@ -139,10 +139,10 @@ export default function decodeDynamicHeader(in: Input): Output {
                     const sym = (entry >> 8) & 255
 
                     if (sym < 16) {
-                        s.lens[s.i] = sym.tryU8.orZero
+                        s.lens[s.i] = sym.try_u8.or_zero
                         s.i += 1
                     } else if (sym == 16) {
-                        if (s.i.isZero) {
+                        if (s.i.is_zero) {
                             s.err = err_invalid_dynamic_block_header
                         } else if (s.bitsleft < 2) {
                             s.err = err_truncated_input

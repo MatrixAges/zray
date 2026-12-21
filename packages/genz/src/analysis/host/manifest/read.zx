@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         while: state => state.start < raw.length,
         next: state => {
             const newline = bytes.indexOfScalar(raw, state.start, ascii_line_feed)
-            const end: u64 = newline.isNull ? raw.length : newline
+            const end: u64 = newline.is_null ? raw.length : newline
 
             if (end - state.start > path_offset) {
                 const hash_end = state.start + hash_width
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 state.hashes = state.hashes.push(hash).value
             }
 
-            state.start = newline.isNull ? end : newline + 1
+            state.start = newline.is_null ? end : newline + 1
         },
         return: state => ({
             paths: state.paths,

@@ -32,7 +32,7 @@ export type Output = {
 export default function advanceRedirect(in: Input): Output {
     const raw_location = findLocation(in.response_headers)
 
-    if (raw_location.isNull) {
+    if (raw_location.is_null) {
         throw error.HttpRedirectLocationMissing
     }
 
@@ -40,7 +40,7 @@ export default function advanceRedirect(in: Input): Output {
         throw error.TooManyRedirects
     }
 
-    if (raw_location.length.isZero || hasInvalidLocationByte(raw_location)) {
+    if (raw_location.length.is_zero || hasInvalidLocationByte(raw_location)) {
         throw error.HttpRedirectLocationInvalid
     }
 
@@ -48,7 +48,7 @@ export default function advanceRedirect(in: Input): Output {
         throw error.HttpRedirectLocationInvalid
     }
 
-    const location = raw_location.unsafeUtf8String
+    const location = raw_location.unsafe_utf8_string
 
     const [err, next_parsed] = try url.resolve({
         input: location,
@@ -59,7 +59,7 @@ export default function advanceRedirect(in: Input): Output {
         throw error.OutOfMemory
     }
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         throw error.HttpRedirectLocationInvalid
     }
 
@@ -68,13 +68,13 @@ export default function advanceRedirect(in: Input): Output {
     }
 
     const has_parsed_creds =
-        next_parsed.username.isNotEmpty || next_parsed.password.isNotEmpty
+        next_parsed.username.is_not_empty || next_parsed.password.is_not_empty
 
     if (has_parsed_creds || hasAuthorityCredentials(raw_location)) {
         throw error.UrlCredentialsUnsupported
     }
 
-    if (next_parsed.host.isNull || next_parsed.host.isEmpty) {
+    if (next_parsed.host.is_null || next_parsed.host.is_empty) {
         throw error.UriMissingHost
     }
 

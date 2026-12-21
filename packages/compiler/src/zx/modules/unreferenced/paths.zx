@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 function remap(item: PackagePath): string {
     const { path, scope } = item
 
-    if (path.isEmpty || scope.isEmpty) {
+    if (path.is_empty || scope.is_empty) {
         return path
     }
 
@@ -74,7 +74,7 @@ function normalizeWorkspace(item: WorkspacePath): string {
     const normalized = strings.replaceAll(item.base_root, "\\", directory_separator)
     const base = trimDirectory(normalized)
 
-    if (base.isEmpty || !strings.startsWith(resolved, base)) {
+    if (base.is_empty || !strings.startsWith(resolved, base)) {
         return resolved
     }
 

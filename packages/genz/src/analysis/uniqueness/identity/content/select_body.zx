@@ -31,14 +31,14 @@ export default function (in: Input): Output {
     const offset = index * sha256_digest_width
 
     const route = choose({
-        contents: memo.isNull,
-        native: memo.isNull && in.program.functions.externals[index].isNotNull,
-        active: memo.isNotNull && memo.active[index],
-        known: memo.isNotNull && offset < memo.known.length
+        contents: memo.is_null,
+        native: memo.is_null && in.program.functions.externals[index].is_not_null,
+        active: memo.is_not_null && memo.active[index],
+        known: memo.is_not_null && offset < memo.known.length
     })
 
     const known: u8[]? = match {
-        memo.isNotNull && route == IdentityRow.Known => memory.borrowU8Range(
+        memo.is_not_null && route == IdentityRow.Known => memory.borrowU8Range(
             memo.known,
             offset,
             sha256_digest_width
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
 
     return {
         empty: route == IdentityRow.Zero ? bytes.repeat(sha256_digest_width, 0) : null,
-        shared: memo.isNull ? null : memo.shared,
+        shared: memo.is_null ? null : memo.shared,
         known
     }
 }

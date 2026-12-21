@@ -9,24 +9,24 @@ export type Output = void
 export default function validateOptions(in: Input): Output {
     throwIfError(checkText(in.command))
 
-    if (in.command.length.isZero) {
+    if (in.command.length.is_zero) {
         throw error.EmptyCommand
     }
 
-    if (in.cwd.isNotNull) {
+    if (in.cwd.is_not_null) {
         throwIfError(checkText(in.cwd))
     }
 
     throwIfError(checkArgs(in.args))
 
-    if (in.env.isNotNull) {
+    if (in.env.is_not_null) {
         throwIfError(checkEnv(in.env))
     }
 }
 
 function checkArgs(args: string[]): u64 {
     return loop({ pos: 0, err: 0 }, {
-        while: s => s.err.isZero && s.pos < args.length,
+        while: s => s.err.is_zero && s.pos < args.length,
         next: s => {
             s.err = checkText(args[s.pos])
             s.pos += 1
@@ -37,20 +37,20 @@ function checkArgs(args: string[]): u64 {
 
 function checkEnv(entries: EnvironmentEntry[]): u64 {
     return loop({ pos: 0, err: 0 }, {
-        while: s => s.err.isZero && s.pos < entries.length,
+        while: s => s.err.is_zero && s.pos < entries.length,
         next: s => {
             const entry = entries[s.pos]
             const name_err = checkText(entry.name)
 
-            if (name_err.isNotZero) {
+            if (name_err.is_not_zero) {
                 s.err = name_err
             } else {
                 const value_err = checkText(entry.value)
 
-                if (value_err.isNotZero) {
+                if (value_err.is_not_zero) {
                     s.err = value_err
                 } else if (
-                    entry.name.length.isZero ||
+                    entry.name.length.is_zero ||
                         containsByte(entry.name.bytes, 61)
                 ) {
                     s.err = 3

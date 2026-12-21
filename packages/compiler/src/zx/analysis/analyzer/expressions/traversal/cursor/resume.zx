@@ -10,11 +10,11 @@ export type Output = Request
 export default function (in: Input): Output {
     const { action, work } = in
 
-    if (work.state.diagnostic.message.isNotEmpty) {
+    if (work.state.diagnostic.message.is_not_empty) {
         return {...in, running: false, node: null}
     }
 
-    if (in.upper.isNotNull) {
+    if (in.upper.is_not_null) {
         const type_id = work.state.local.expressions.types[work.value]
 
         return {
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (action.isNull) {
+    if (action.is_null) {
         return {...in, running: false, node: null}
     }
 

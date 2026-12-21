@@ -25,11 +25,11 @@ export default function (in: Input): Output {
 
     const slash = strings.indexOf(stripped, "/")
 
-    if (slash.isNull) {
+    if (slash.is_null) {
         return false
     }
 
-    if (slash.isZero || slash + 1 == stripped.length) {
+    if (slash.is_zero || slash + 1 == stripped.length) {
         return false
     }
 
@@ -40,10 +40,10 @@ export default function (in: Input): Output {
         cursor: current,
         found: false
     }, {
-        while: s => s.cursor.isNotEmpty && !s.found,
+        while: s => s.cursor.is_not_empty && !s.found,
         next: s => {
             s.found = regular(`${s.cursor}/packages/${pkg}/src/${sub}/index.zx`)
-            s.cursor = parent(s.cursor).orEmpty
+            s.cursor = parent(s.cursor).or_empty
         },
         return: s => s.found
     })

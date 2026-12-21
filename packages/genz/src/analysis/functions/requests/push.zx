@@ -16,11 +16,11 @@ export default function (in: Input): Output {
     const previous: u64 = in.state.seen[index]
     const bit: u64 = mask
 
-    if (integers.andBits(previous, bit).isNotZero) {
+    if (integers.andBits(previous, bit).is_not_zero) {
         return in.state
     }
 
-    const first = previous.isZero
+    const first = previous.is_zero
 
     const form = match {
         in.variant == Variant.Regular => first ? Form.FirstRegular : Form.Regular,

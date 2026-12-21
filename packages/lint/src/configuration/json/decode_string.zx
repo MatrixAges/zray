@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
     const [head_err, head_text] = try encoding.decodeUtf8(head)
 
-    if (head_err.isNotNull) {
+    if (head_err.is_not_null) {
         return {
             status: Status.SyntaxError,
             bytes: "",
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
 
 function decodeEscaped(source: u8[], head: u8[], first_slash: u64): Output {
     const empty: u8[][] = []
-    const initial: u8[][] = head.isEmpty ? empty : empty.push(head).value
+    const initial: u8[][] = head.is_empty ? empty : empty.push(head).value
 
     const result = loop({
         pos: first_slash,
@@ -104,10 +104,10 @@ function decodeEscaped(source: u8[], head: u8[], first_slash: u64): Output {
                     const tail = source.slice(s.seg, s.pos)
                     const [tail_err, _] = try encoding.decodeUtf8(tail)
 
-                    if (tail_err.isNotNull) {
+                    if (tail_err.is_not_null) {
                         s.status = Status.SyntaxError
                     } else {
-                        if (tail.isNotEmpty) {
+                        if (tail.is_not_empty) {
                             s.parts = s.parts.push(tail).value
                         }
 
@@ -118,10 +118,10 @@ function decodeEscaped(source: u8[], head: u8[], first_slash: u64): Output {
                     const chunk = source.slice(s.seg, s.pos)
                     const [chunk_err, _] = try encoding.decodeUtf8(chunk)
 
-                    if (chunk_err.isNotNull) {
+                    if (chunk_err.is_not_null) {
                         s.status = Status.SyntaxError
                     } else {
-                        if (chunk.isNotEmpty) {
+                        if (chunk.is_not_empty) {
                             s.parts = s.parts.push(chunk).value
                         }
 
@@ -146,7 +146,7 @@ function decodeEscaped(source: u8[], head: u8[], first_slash: u64): Output {
                             } else {
                                 const mapped = simpleEscape(esc)
 
-                                if (mapped.isEmpty) {
+                                if (mapped.is_empty) {
                                     s.status = Status.SyntaxError
                                 } else {
                                     s.parts = s.parts.push(mapped).value
@@ -176,7 +176,7 @@ function decodeEscaped(source: u8[], head: u8[], first_slash: u64): Output {
 
     const [joined_err, joined_text] = try encoding.decodeUtf8(joined)
 
-    if (joined_err.isNotNull) {
+    if (joined_err.is_not_null) {
         return {
             status: Status.SyntaxError,
             bytes: "",

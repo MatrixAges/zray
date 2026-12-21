@@ -92,7 +92,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: empty
     }, {
-        while: state => !state.done && state.diagnostic.message.isEmpty,
+        while: state => !state.done && state.diagnostic.message.is_empty,
         next: state => {
             const pt = tokenAt({
                 prepared: in.prepared,
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
 
                     state.types = parsed.types
 
-                    if (parsed.diagnostic.message.isNotEmpty) {
+                    if (parsed.diagnostic.message.is_not_empty) {
                         state.index = parsed.index
                         state.diagnostic = parsed.diagnostic
                     } else {

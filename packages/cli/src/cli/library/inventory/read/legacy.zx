@@ -27,14 +27,14 @@ export default function (in: Input): Output {
         form: Form.Legacy
     })
 
-    if (result.inventory.isNull) {
+    if (result.inventory.is_null) {
         return {
             legacy: false,
             status: status(result.error_name)
         }
     }
 
-    const modules: Entry[] = result.inventory.public_modules.orEmpty
+    const modules: Entry[] = result.inventory.public_modules.or_empty
 
     if (modules.length != 1) {
         return {

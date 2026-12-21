@@ -214,7 +214,7 @@ test "FS-2b runtime: Atomic<u32>, Atomic<u64>, Atomic<i64>, Atomic<bool> operati
         \\        next: s => {
         \\            const r = a32.compareExchangeWeak(42, 55, MemoryOrder.AcqRel, MemoryOrder.Acquire)
         \\
-        \\            if (r.isNull) {
+        \\            if (r.is_null) {
         \\                s.done = true
         \\            }
         \\

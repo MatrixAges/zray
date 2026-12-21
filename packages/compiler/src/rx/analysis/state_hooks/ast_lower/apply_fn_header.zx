@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const has_caps = plan.captures.isNotEmpty
+    const has_caps = plan.captures.is_not_empty
 
     const all_aliases = match {
         has_caps => base_cols.aliases.push("__ZxApplyTxn").value,
@@ -222,7 +222,7 @@ function initApplyCurs(slice_n: u64, written: u64[]): ExprRef[] {
                 wi: 0,
                 hit: no_w
             }, {
-                while: w => w.wi < written.length && w.hit.isNull,
+                while: w => w.wi < written.length && w.hit.is_null,
                 next: w => {
                     const wi_opt: u64? = w.wi
 
@@ -238,7 +238,7 @@ function initApplyCurs(slice_n: u64, written: u64[]): ExprRef[] {
             })
 
             const item: ExprRef = match {
-                w_idx.isNotNull => {
+                w_idx.is_not_null => {
                     base_name: "in",
                     field_name: `__s_${padTwo(w_idx)}`
                 },

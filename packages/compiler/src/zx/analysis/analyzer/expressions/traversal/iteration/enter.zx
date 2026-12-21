@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         node: in.node
     })
 
-    if (prepared.diagnostic.message.isNotEmpty) {
+    if (prepared.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state.diagnostic: prepared.diagnostic
@@ -24,12 +24,12 @@ export default function (in: Input): Output {
     }
 
     const active_gen =
-        !in.frames.generators.isEmpty &&
+        !in.frames.generators.is_empty &&
         !in.frames.generators[in.frames.generators.length - 1].in_consumer
 
     const scope_has_gen =
-        !in.scopes.frames.isEmpty &&
-        in.scopes.frames[in.scopes.frames.length - 1].gen_symbol.isNotNull
+        !in.scopes.frames.is_empty &&
+        in.scopes.frames[in.scopes.frames.length - 1].gen_symbol.is_not_null
 
     const gen_wrapped = active_gen && scope_has_gen
 
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
         ...in,
         node: prepared.initial,
         expected: match {
-            prepared.result_node.isNotNull => null,
+            prepared.result_node.is_not_null => null,
             _ => payload({
                 types: in.state.types,
                 expected: in.expected

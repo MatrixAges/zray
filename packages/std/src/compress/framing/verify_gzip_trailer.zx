@@ -29,7 +29,7 @@ export default function verifyGzipTrailer(in: Input): Output {
     const s2: u32 = data[t + 6]
     const s3: u32 = data[t + 7]
     const expected_isize = s0 | (s1 << 8) | (s2 << 16) | (s3 << 24)
-    const actual_isize = (in.bytes.length & 4294967295).tryU32.orZero
+    const actual_isize = (in.bytes.length & 4294967295).try_u32.or_zero
 
     if (actual_isize != expected_isize) {
         throw error.InvalidLength

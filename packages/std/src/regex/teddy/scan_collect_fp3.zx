@@ -85,7 +85,7 @@ export default function scanCollectFp3(in: Input): Output {
             s.prev_m0 = m0_3
             s.prev_m1 = m1_3
 
-            if (((c0 | c1) | (c2 | c3)).reduceOr.isNotZero) {
+            if (((c0 | c1) | (c2 | c3)).reduce_or.is_not_zero) {
                 const mask64 = simd.boolMaskBulk64(
                     c0.ne(zero_vec),
                     c1.ne(zero_vec),
@@ -94,9 +94,9 @@ export default function scanCollectFp3(in: Input): Output {
                 )
 
                 s.matches = loop({ m: mask64, out: s.matches }, {
-                    while: w => w.m.isNotZero,
+                    while: w => w.m.is_not_zero,
                     next: w => {
-                        const bi = w.m.trailingZeros
+                        const bi = w.m.trailing_zeros
                         const lane = bi >> 4
                         const off = bi & 15
 
@@ -110,9 +110,9 @@ export default function scanCollectFp3(in: Input): Output {
                         const cid = s.pos + bi - 2
 
                         w.out = loop({ bm: bmask, out: w.out }, {
-                            while: b => b.bm.isNotZero,
+                            while: b => b.bm.is_not_zero,
                             next: b => {
-                                const bidx = b.bm.trailingZeros
+                                const bidx = b.bm.trailing_zeros
                                 const start_idx = bucket_starts[bidx]
                                 const end_idx = bucket_starts[bidx + 1]
 
@@ -176,13 +176,13 @@ export default function scanCollectFp3(in: Input): Output {
             s.prev_m0 = m0
             s.prev_m1 = m1
 
-            if (c.reduceOr.isNotZero) {
+            if (c.reduce_or.is_not_zero) {
                 const mask16 = simd.boolMask16(c.ne(zero_vec))
 
                 s.matches = loop({ m: mask16, out: s.matches }, {
-                    while: w => w.m.isNotZero,
+                    while: w => w.m.is_not_zero,
                     next: w => {
-                        const bi = w.m.trailingZeros
+                        const bi = w.m.trailing_zeros
                         const cand = s.pos + bi - 2
 
                         w.out = appendBucket(bcfg, w.out, { pos: cand, mask: c[bi] })
@@ -213,7 +213,7 @@ export default function scanCollectFp3(in: Input): Output {
             const m2 = lo2[b2 & 15] & hi2[b2 >> 4]
             const bmask = m0 & m1 & m2
 
-            if (bmask.isNotZero) {
+            if (bmask.is_not_zero) {
                 s.matches = appendBucket(bcfg, s.matches, { pos: s.pos, mask: bmask })
             }
 
@@ -232,9 +232,9 @@ function appendBucket(
     const haystack = cfg.haystack
 
     return loop({ bm: at.mask, out: matches }, {
-        while: b => b.bm.isNotZero,
+        while: b => b.bm.is_not_zero,
         next: b => {
-            const bidx = b.bm.trailingZeros
+            const bidx = b.bm.trailing_zeros
             const start_idx = td.bucket_starts[bidx]
             const end_idx = td.bucket_starts[bidx + 1]
 

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     })
 
     const initial: Output = {
-        end: records.end.isZero ? 0 : records.start,
+        end: records.end.is_zero ? 0 : records.start,
         digests: [],
         settled: [],
         demanded: [],
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         section: initial,
         remaining: records.count
     }, {
-        while: state => state.section.end.isNotZero && state.remaining.isNotZero,
+        while: state => state.section.end.is_not_zero && state.remaining.is_not_zero,
         next: state => {
             const start = state.section.end
             const record = {
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             if (in.kind == Kind.Settled) {
                 const decoded = settled(record)
 
-                if (decoded.isNotNull) {
+                if (decoded.is_not_null) {
                     state.section.settled = state.section.settled.push(decoded).value
                     state.section.end = decoded.end
                 } else {
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
             } else if (in.kind == Kind.Demanded) {
                 const decoded = demanded(record)
 
-                if (decoded.isNotNull) {
+                if (decoded.is_not_null) {
                     state.section.demanded = state.section.demanded.push(decoded).value
                     state.section.end = decoded.end
                 } else {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             } else if (in.kind == Kind.Planned) {
                 const decoded = planned(record)
 
-                if (decoded.isNotNull) {
+                if (decoded.is_not_null) {
                     state.section.planned = state.section.planned.push(decoded).value
                     state.section.end = decoded.end
                 } else {
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
             } else {
                 const decoded = flowed(record)
 
-                if (decoded.isNotNull) {
+                if (decoded.is_not_null) {
                     state.section.flowed = state.section.flowed.push(decoded).value
                     state.section.end = decoded.end
                 } else {
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (state.section.end.isNotZero) {
+            if (state.section.end.is_not_zero) {
                 state.section.digests = state.section.digests.push(
                     memory.borrowU8Range(
                         in.source,

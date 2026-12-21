@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     const tail_flags: u8[] = [
         calls.fresh[index] ? 1 : 0,
         calls.constructed[index] ? 1 : 0,
-        calls.externals[index].isNull ? 1 : 0
+        calls.externals[index].is_null ? 1 : 0
     ]
 
     const id_free: u8[] = [
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
     const bounded = calls.store_modes[index] == StoreMode.transaction &&
         boundedStoreRead(calls.expressions[index].pick("kinds"))
 
-    const closed = bounded && !calls.externals.some(id => id.isNotNull)
+    const closed = bounded && !calls.externals.some(id => id.is_not_null)
 
     const store_observer: u8[] = [closed ? 1 : 0]
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         ]
     )
 
-    if (owner.isNull) {
+    if (owner.is_null) {
         return body
     }
 

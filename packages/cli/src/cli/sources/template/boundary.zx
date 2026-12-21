@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             switch (mode) {
                 case Mode.Template:
                     if (byte == '`') {
-                        if (top.isZero) {
+                        if (top.is_zero) {
                             state.valid = false
                         } else {
                             state.frames = state.frames.pop().value
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                 case Mode.Interpolation:
                     const braces = state.frames[top].braces
 
-                    if (byte == '}' && braces.isZero) {
+                    if (byte == '}' && braces.is_zero) {
                         state.frames = state.frames.pop().value
                     } else if (byte == '{') {
                         state.frames = state.frames.with(top, {
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => state.valid && state.frames.isSingle
+        return: state => state.valid && state.frames.is_single
     })
 }
 

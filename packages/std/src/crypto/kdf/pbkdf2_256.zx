@@ -15,13 +15,13 @@ export type Input = Pbkdf2Input
 export type Output = u8[]
 
 export default function pbkdf2Sha256(in: Input): Output {
-    if (in.iterations.isZero) {
+    if (in.iterations.is_zero) {
         throw error.InvalidIterations
     }
 
     const total_len: u64 = in.length
 
-    if (total_len.isZero) {
+    if (total_len.is_zero) {
         return []
     }
 
@@ -136,9 +136,9 @@ function xorDigest(a: Digest32, b: Digest32): Digest32 {
 }
 
 function appendU32Be(ctx: Sha256Ctx, value: u32): Sha256Ctx {
-    const c0 = appendByte256({ ctx, byte: ((value >> 24) & 255).tryU8.orZero })
-    const c1 = appendByte256({ ctx: c0, byte: ((value >> 16) & 255).tryU8.orZero })
-    const c2 = appendByte256({ ctx: c1, byte: ((value >> 8) & 255).tryU8.orZero })
+    const c0 = appendByte256({ ctx, byte: ((value >> 24) & 255).try_u8.or_zero })
+    const c1 = appendByte256({ ctx: c0, byte: ((value >> 16) & 255).try_u8.or_zero })
+    const c2 = appendByte256({ ctx: c1, byte: ((value >> 8) & 255).try_u8.or_zero })
 
-    return appendByte256({ ctx: c2, byte: (value & 255).tryU8.orZero })
+    return appendByte256({ ctx: c2, byte: (value & 255).try_u8.or_zero })
 }

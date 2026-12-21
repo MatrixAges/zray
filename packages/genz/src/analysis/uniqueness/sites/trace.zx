@@ -102,7 +102,7 @@ export default function (in: Input): Output {
             const q = c.queue_ready || c.bind_end > c.bind_first
             const e = c.edge_cursor < c.edge_end || c.batch_idx < c.batch.length
 
-            return q || e || c.heap.isNotEmpty
+            return q || e || c.heap.is_not_empty
         },
         next: c => {
             if (c.queue_ready) {
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                     c.node_heads[t_idx] = entry_idx
 
                     if (old_head == max_u32) {
-                        if (c.node_pops[t_idx].isZero) {
+                        if (c.node_pops[t_idx].is_zero) {
                             c.touched = c.touched.push(c.queue_target).value
                         }
 

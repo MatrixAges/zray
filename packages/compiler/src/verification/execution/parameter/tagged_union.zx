@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         members: count
     })
 
-    if (tag_pub.isNull) {
+    if (tag_pub.is_null) {
         return {
             walked: {
                 plan,
@@ -48,13 +48,13 @@ export default function (in: Input): Output {
     }
 
     const tag_decl = match {
-        tag_pub.declaration.isNotNull =>
+        tag_pub.declaration.is_not_null =>
             plan.declarations.push(tag_pub.declaration).value,
         _ => plan.declarations
     }
 
     const declarations = match {
-        tag_pub.domain.isNotNull => tag_decl.push(tag_pub.domain).value,
+        tag_pub.domain.is_not_null => tag_decl.push(tag_pub.domain).value,
         _ => tag_decl
     }
 

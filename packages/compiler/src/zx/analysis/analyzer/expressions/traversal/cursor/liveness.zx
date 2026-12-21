@@ -22,7 +22,7 @@ export default function (in: Input): Output {
                 while: a => a.j < arm.inputs.length,
                 next: a => {
                     const id = arm.inputs[a.j]
-                    const read = s.i.isZero || loop({k: arm.first, found: false}, {
+                    const read = s.i.is_zero || loop({k: arm.first, found: false}, {
                         while: r => r.k < arm.end && !r.found,
                         next: r => {
                             r.found =
@@ -52,14 +52,14 @@ export default function (in: Input): Output {
         while: pass => pass.changed,
         next: pass => {
             const result = loop({live: pass.live, left: arms.length, changed: false}, {
-                while: s => s.left.isNotZero,
+                while: s => s.left.is_not_zero,
                 next: s => {
                     s.left -= 1
                     const arm = arms[s.left]
-                    const yes = arm.yes.isZero ? arms.length : arm.yes - 1
-                    const no = arm.no.isZero ? arms.length : arm.no - 1
+                    const yes = arm.yes.is_zero ? arms.length : arm.yes - 1
+                    const no = arm.no.is_zero ? arms.length : arm.no - 1
                     const successors = copy(s.live[yes]).concat(s.live[no]).value
-                    const captures = arm.result_symbol.isNotNull
+                    const captures = arm.result_symbol.is_not_null
 
                     const next = loop({i: 0, ids: s.live[s.left]}, {
                         while: t => t.i < successors.length,

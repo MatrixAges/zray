@@ -16,11 +16,11 @@ export default function floor(in: Input): Output {
     }
 
     if (exp < 1023) {
-        if ((bits & abs_mask).isZero) {
+        if ((bits & abs_mask).is_zero) {
             return in
         }
 
-        return sign.isZero ? 0.0 : -1.0
+        return sign.is_zero ? 0.0 : -1.0
     }
 
     const frac_bits = 1075 - exp
@@ -28,11 +28,11 @@ export default function floor(in: Input): Output {
     const step = one_u64 << frac_bits
     const frac = bits & (step - 1)
 
-    if (frac.isZero) {
+    if (frac.is_zero) {
         return in
     }
 
     const trunc = bits - frac
 
-    return sign.isZero ? floats.fromBits(trunc) : floats.fromBits(trunc + step)
+    return sign.is_zero ? floats.fromBits(trunc) : floats.fromBits(trunc + step)
 }

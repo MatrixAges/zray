@@ -261,10 +261,10 @@ zray 语言契约明确规定：
 
 ## 7. 验收清单
 
-- [ ] 全部 67 项 `snake_case` 内建/扩展属性在 ZX、RX 表达式及 RX `<If>` 条件收窄中均通过编译与语义测试；
-- [ ] 对象存在同名字段（如 `is_null: bool`）时用户字段优先于内建属性；
-- [ ] 旧驼峰扩展属性（如 `.isEmpty`、`.isNotNull`、`.lastIndex`、`.bitWidth`、`.reduceMax`）在 `BP-4` 后一律编译期报错，并给出清晰提示；
-- [ ] 方法/函数调用（`floats.isFinite(x)`、`strings.trimStart(s)` 等）与 `packages/genz` Zig 原生名（`@tagName`、`@byteSwap`、`@bitReverse`、`std.math.isFinite`、`std.math.isPowerOfTwo`）保持不变且无误伤；
-- [ ] 非历史归档目录（`packages/`、`rules/`、`docs/{zx,rx}_design_doc.md`、`scripts/`、`skills/simd-*`）旧驼峰扩展属性残留 `== 0`；
-- [ ] `zxc lint` 全仓零告警、`zxc format --check` 二次幂等、`unref == 0`、`doc_examples_drift_test.ts` 与 `test_repo_rules.py` 全绿；
-- [ ] `BP-1` 与 `BP-5` 三阶段自编译 `stage2 == stage3` 逐字节一致，且 `smoke_stage1.py` 空闲隔离稳态达标（`<= 12.0s / <= 1200 MB`）。
+- [x] 全部 67 项 `snake_case` 内建/扩展属性在 ZX、RX 表达式及 RX `<If>` 条件收窄中均通过编译与语义测试；
+- [x] 对象存在同名字段（如 `is_null: bool`）时用户字段优先于内建属性；
+- [x] 旧驼峰扩展属性（如 `.isEmpty`、`.isNotNull`、`.lastIndex`、`.bitWidth`、`.reduceMax`）在 `BP-4` 后一律编译期报错，并给出清晰提示；
+- [x] 方法/函数调用（`floats.isFinite(x)`、`strings.trimStart(s)` 等）与 `packages/genz` Zig 原生名（`@tagName`、`@byteSwap`、`@bitReverse`、`std.math.isFinite`、`std.math.isPowerOfTwo`）保持不变且无误伤；
+- [x] 非历史归档目录（`packages/`、`rules/`、`docs/{zx,rx}_design_doc.md`、`scripts/`、`skills/simd-*`）旧驼峰扩展属性残留 `== 0`；
+- [x] `zxc lint` 全仓零告警、`zxc format --check` 二次幂等、`unref == 0`、`doc_examples_drift_test.ts` 与 `test_repo_rules.py` 全绿；
+- [x] `BP-1` 与 `BP-5` 三阶段自编译 `stage2 == stage3` 逐字节一致，且 `smoke_stage1.py` 空闲隔离稳态达标（`<= 12.0s / <= 1200 MB`）。

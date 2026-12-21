@@ -88,7 +88,7 @@ function handleIdentCall(req: {
         _ => ""
     }
 
-    if (err_msg.isNotEmpty) {
+    if (err_msg.is_not_empty) {
         return {
             ...state,
             diagnostic: {
@@ -101,7 +101,7 @@ function handleIdentCall(req: {
 
     const bd = extracted.bound_dispatchers.find(d => d.local_name == cname)
 
-    if (bd.isNotNull) {
+    if (bd.is_not_null) {
         if (item.in_lambda) {
             return {
                 ...state,
@@ -137,7 +137,7 @@ function handleIdentCall(req: {
         const prev_u = state.used[bd.used_idx]
 
         const write_off: u64? = match {
-            prev_u.first_write_offset.isNull => node.span.start,
+            prev_u.first_write_offset.is_null => node.span.start,
             _ => prev_u.first_write_offset
         }
 
@@ -176,7 +176,7 @@ function handleIdentCall(req: {
         }).value
 
         const next_work = match {
-            arg_opt.isNotNull => pushExpr(state.work, arg_opt, item.in_lambda),
+            arg_opt.is_not_null => pushExpr(state.work, arg_opt, item.in_lambda),
             _ => state.work
         }
 
@@ -206,7 +206,7 @@ function handleIdentCall(req: {
         })
 
         const next_work = match {
-            res.arg_to_walk.isNotNull =>
+            res.arg_to_walk.is_not_null =>
                 pushExpr(state.work, res.arg_to_walk, item.in_lambda),
             _ => state.work
         }
@@ -235,9 +235,11 @@ function handleIdentCall(req: {
     }
 
     const hook_idx =
-        extracted.hooks.findIndex(h => h.setter_name.isNotNull && h.setter_name == cname)
+        extracted.hooks.findIndex(
+            h => h.setter_name.is_not_null && h.setter_name == cname
+        )
 
-    if (hook_idx.isNotNull) {
+    if (hook_idx.is_not_null) {
         return walkSetterCall({
             state,
             program,

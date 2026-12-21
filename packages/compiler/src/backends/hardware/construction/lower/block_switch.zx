@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const { st, stack, results } = in.walk
     const [rest_stack, f] = stack.pop()
 
-    if (f.isNull) {
+    if (f.is_null) {
         return {
             st,
             stack: rest_stack,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
 
     const ctrl = program.control
 
-    if (f.stage.isZero) {
+    if (f.stage.is_zero) {
         const b_idx: u64 = f.block_id
         const slot = ctrl.block_first[b_idx] + f.stmt
         const payload: u64 = ctrl.statement_payloads[slot]
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
         const c_body = ctrl.case_bodies[slot]
         const t = trueConst(st.builder)
 
-        if (c_val.isNull) {
+        if (c_val.is_null) {
             return {
                 st: {
                     ...st,
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
 
     const [rest_res, top_res] = results.pop()
 
-    if (top_res.isNull) {
+    if (top_res.is_null) {
         return {
             st,
             stack: rest_stack,

@@ -36,7 +36,7 @@ function terminator(c: u8): bool {
     const low: u64 = 288247972632733184
     const high: u64 = 2882303762188206080
 
-    return c < 128 && (((c < 64 ? low : high) >> c) & 1).isNotZero
+    return c < 128 && (((c < 64 ? low : high) >> c) & 1).is_not_zero
 }
 
 function parseNumber(text: u8[]): f64? {
@@ -52,7 +52,7 @@ function parseNumber(text: u8[]): f64? {
 
     const whole = scanDigits(text, start +% 1, digit)
     const length = whole.pos -% start
-    const leading_zero = digit.isZero
+    const leading_zero = digit.is_zero
 
     if (leading_zero && length > 1) {
         return null
@@ -64,7 +64,7 @@ function parseNumber(text: u8[]): f64? {
     const digits = dot ? fraction(text, first, whole.value) : whole
     const places = dot ? digits.pos -% first : 0
 
-    if (dot && places.isZero) {
+    if (dot && places.is_zero) {
         return null
     }
 
@@ -93,11 +93,11 @@ function parseNumber(text: u8[]): f64? {
             return null
         }
 
-        if (negative && n.isZero) {
+        if (negative && n.is_zero) {
             return floats.fromBits(bits)
         }
 
-        return negative ? -n.toF64 : n.toF64
+        return negative ? -n.to_f64 : n.to_f64
     }
 
     const long = length +% places > 19 &&
@@ -110,7 +110,7 @@ function parseNumber(text: u8[]): f64? {
         const exp = scanDigits(text, offset, 0)
         const count = exp.pos -% offset
 
-        if (count.isZero) {
+        if (count.is_zero) {
             return null
         }
 
@@ -125,7 +125,7 @@ function parseNumber(text: u8[]): f64? {
         const positive = sign == 45 ? 342 : 342 +% exp.value
         const subtract = sign == 45 ? places +% exp.value : places
 
-        if (n.isZero || positive < subtract) {
+        if (n.is_zero || positive < subtract) {
             return floats.fromBits(bits)
         }
 
@@ -148,7 +148,7 @@ function parseNumber(text: u8[]): f64? {
         return fallback(text, digits.pos)
     }
 
-    if (n.isZero || places > 342) {
+    if (n.is_zero || places > 342) {
         return floats.fromBits(bits)
     }
 
@@ -162,11 +162,11 @@ function decimal(text: u8[], digits: Digits, scale: Scale): f64? {
     const n = digits.value
     const q = scale.power
     const bits = scale.sign
-    const negative = bits.isNotZero
+    const negative = bits.is_not_zero
     const exact = q >= 320 && q <= 364 && n <= 9007199254740991
 
     if (exact) {
-        const d = n.toF64
+        const d = n.to_f64
         const scaled = q < 342 ? d / powerOfTen(342 -% q) : d * powerOfTen(q -% 342)
 
         return negative ? -scaled : scaled
@@ -174,7 +174,7 @@ function decimal(text: u8[], digits: Digits, scale: Scale): f64? {
 
     const result = eiselLemire(n, q, bits)
 
-    return result.isNull ? fallback(text, digits.pos) : result
+    return result.is_null ? fallback(text, digits.pos) : result
 }
 
 function scanDigits(text: u8[], start: u64, seed: u64): Digits {
@@ -197,7 +197,7 @@ function fraction(text: u8[], start: u64, seed: u64): Digits {
         value: seed,
         word: text.length -% start >= 8 ? bytes.readU64LeOrZero(text, start) : 0
     }, {
-        while: s => markNonDigits(s.word).isZero,
+        while: s => markNonDigits(s.word).is_zero,
         next: s => {
             s.value = (s.value *% 100000000) +% parseEightDigitsSwar(s.word)
             s.pos = s.pos +% 8
@@ -237,7 +237,7 @@ function isMadeOfFourDigitsFast(word: u32): bool {
     const high: u32 = word +% 1179010630
     const low: u32 = word -% 808464432
 
-    return ((high | low) & 2155905152).isZero
+    return ((high | low) & 2155905152).is_zero
 }
 
 function parseFourDigits(word: u32): u64 {
@@ -251,7 +251,7 @@ function parseFourDigits(word: u32): u64 {
 function fallback(text: u8[], end: u64): f64? {
     const parsed = floats.parse64(bytes.slice(text, 0, end))
 
-    if (parsed.isNull || !parsed.isFinite) {
+    if (parsed.is_null || !parsed.is_finite) {
         return null
     }
 

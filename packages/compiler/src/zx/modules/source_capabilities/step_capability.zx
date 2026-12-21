@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     const seen = cur_seen.push(mem_name).value
     const target_pos = findTargetIndex(req.targets, tgt_name)
 
-    if (target_pos.isNull) {
+    if (target_pos.is_null) {
         return {
             index: idx,
             seen,
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (kind_err.isNotEmpty) {
+    if (kind_err.is_not_empty) {
         return {
             index: idx,
             seen,
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const file_tag = match req.cap_origin.isNotEmpty {
+    const file_tag = match req.cap_origin.is_not_empty {
         true => `${tag}@${req.cap_origin}`,
         _ => tag
     }
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
     const marker_pos =
         bytes.indexOfText(existing.bytes, 0, `#${capability_method_prefix}`)
 
-    if (marker_pos.isNotNull) {
+    if (marker_pos.is_not_null) {
         if (encoding.sliceBytes(existing, marker_pos + 1, existing.length) != file_tag) {
             return {
                 index: idx,
@@ -189,7 +189,7 @@ function findTargetIndex(targets: TargetRow[], name: string): u64? {
     const none: u64? = null
 
     return loop({ i: 0, found: none }, {
-        while: s => s.found.isNull && s.i < targets.length,
+        while: s => s.found.is_null && s.i < targets.length,
         next: s => {
             if (targets[s.i].name == name) {
                 s.found = s.i
@@ -203,7 +203,7 @@ function findTargetIndex(targets: TargetRow[], name: string): u64? {
 
 function findEffectiveFile(updates: FileTagUpdate[], target: TargetRow): string {
     return loop({ i: updates.length, found: false, file: target.existing_file }, {
-        while: s => !s.found && s.i.isPositive,
+        while: s => !s.found && s.i.is_positive,
         next: s => {
             const pos = s.i - 1
 

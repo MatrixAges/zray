@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         done: false,
         issue: none_err
     }, {
-        while: s => !s.done && s.issue.isNull && s.k < raw.length,
+        while: s => !s.done && s.issue.is_null && s.k < raw.length,
         next: s => {
             const ch = raw[s.k]
             const found = findShortOption({
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 ch
             })
 
-            if (found.isNull) {
+            if (found.is_null) {
                 s.issue = flagError({
                     kind: ParseErrorKind.UnknownOption,
                     cmd_id,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                         argument: token
                     })
 
-                    if (parsed.issue.isNotNull) {
+                    if (parsed.issue.is_not_null) {
                         s.issue = parsed.issue
                     } else {
                         s.cur_slots = setSlotValue({
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                         argument: token
                     })
 
-                    if (parsed.issue.isNotNull) {
+                    if (parsed.issue.is_not_null) {
                         s.issue = parsed.issue
                     } else {
                         s.cur_slots = setSlotValue({

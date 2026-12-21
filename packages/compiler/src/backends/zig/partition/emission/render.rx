@@ -3,7 +3,7 @@
 
     <Args in={Render.Input} out={Render.File[]?} />
 
-    <If on={$in.job.root.isNotNull}>
+    <If on={$in.job.root.is_not_null}>
         <Call fn="variant_names" in={$in.job.root.variants} />
 
         <Call
@@ -29,7 +29,7 @@
 
         <Call module="render_root" />
 
-        <If on={$ctx.render_root.isNotNull && $ctx.render_checked.isNotNull}>
+        <If on={$ctx.render_root.is_not_null && $ctx.render_checked.is_not_null}>
             <Call
                 fn="rendered_files"
                 in={[
@@ -45,7 +45,7 @@
         <Return value={null} />
     </If>
 
-    <If on={$in.job.stub.isNotNull}>
+    <If on={$in.job.stub.is_not_null}>
         <Call fn="variant_names" in={$in.job.stub.variants} />
 
         <Call
@@ -61,7 +61,7 @@
 
         <Call module="../../../../genz/printer/render_checked" />
 
-        <If on={$ctx.render_checked.isNotNull}>
+        <If on={$ctx.render_checked.is_not_null}>
             <Call
                 fn="rendered_files"
                 in={[

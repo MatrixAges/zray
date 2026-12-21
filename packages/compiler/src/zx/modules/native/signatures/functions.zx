@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.functions.length &&
-            current.resolution.diagnostic.message.isEmpty,
+            current.resolution.diagnostic.message.is_empty,
         next: current => {
             const declaration = current.functions[current.index]
             const inputs = input(parameters({
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                 parameters: current.parameters
             }))
             const output = match {
-                inputs.diagnostic.message.isEmpty => node({
+                inputs.diagnostic.message.is_empty => node({
                     state: inputs,
                     index: declaration.output
                 }),
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
 
             current.resolution = checked
 
-            if (checked.diagnostic.message.isEmpty) {
+            if (checked.diagnostic.message.is_empty) {
                 const names = walkNames(initialNames({
                     source: checked.context.source,
                     parameters: current.parameters,

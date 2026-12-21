@@ -5,7 +5,7 @@ import type { Selected as Output } from "./model"
 import type { Prepare as Input } from "./step_model"
 
 export default function (in: Input): Output {
-    if (in.selection.isNotNull) {
+    if (in.selection.is_not_null) {
         return in.selection
     }
 
@@ -37,11 +37,11 @@ export default function (in: Input): Output {
             while: state => state.index < symbols.length,
             next: state => {
                 const symbol = decodeOptional(symbols[state.index])
-                const present = symbol.isNotNull && lookup({
+                const present = symbol.is_not_null && lookup({
                     keys: stack_keys,
                     buckets: stack_buckets,
                     key: symbol
-                }).isNotNull
+                }).is_not_null
 
                 state.values = state.values.push(present).value
                 state.index += 1

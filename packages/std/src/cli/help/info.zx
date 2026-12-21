@@ -16,8 +16,8 @@ export default function (in: Input): Output {
         while: s => s.index < in.commands.length,
         next: s => {
             const cmd = in.commands[s.index]
-            const sum = cmd.summary.orEmpty
-            const summary = sum.isNotEmpty ? sum : cmd.description.orEmpty
+            const sum = cmd.summary.or_empty
+            const summary = sum.is_not_empty ? sum : cmd.description.or_empty
 
             s.items = s.items.push({
                 command_id: s.index,
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                     command_id: s.index
                 }),
                 summary,
-                hidden: cmd.hidden.orFalse
+                hidden: cmd.hidden.or_false
             }).value
 
             s.index += 1

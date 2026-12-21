@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const fb = in.fallback
 
     const fb_concrete =
-        fb.isNotNull &&
+        fb.is_not_null &&
         !isDiverging({
             expressions: work.state.local.expressions,
             id: fb
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         index: 0,
         found: empty_type
     }, {
-        while: state => state.found.isNull && state.index < frame.results.length,
+        while: state => state.found.is_null && state.index < frame.results.length,
         next: state => {
             const arm_id = frame.results[state.index]
 
@@ -57,8 +57,8 @@ export default function (in: Input): Output {
 
     const type_id: u32 = match {
         fb_concrete => work.state.local.expressions.types[fb],
-        frame.expected.isNotNull => frame.expected,
-        first_concrete.isNotNull => first_concrete,
+        frame.expected.is_not_null => frame.expected,
+        first_concrete.is_not_null => first_concrete,
         _ => scalar_void
     }
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
             span_start: node.span.start,
             span_end: node.span.end
         },
-        subject: frame.subject.orZero,
+        subject: frame.subject.or_zero,
         fallback: fb,
         variants: frame.variants,
         symbols: frame.symbols,

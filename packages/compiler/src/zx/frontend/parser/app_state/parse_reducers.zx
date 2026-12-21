@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: empty_diag
     }, {
-        while: cur => !cur.done && cur.diagnostic.message.isEmpty,
+        while: cur => !cur.done && cur.diagnostic.message.is_empty,
         next: cur => {
             const key_token = tokenAt(tokens, cur.index)
 
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                         cur.index = parsed.index
                         cur.diagnostic = parsed.diagnostic
 
-                        if (parsed.reducer.isNotNull) {
+                        if (parsed.reducer.is_not_null) {
                             cur.reducers = cur.reducers.push(parsed.reducer).value
 
                             const next = tokenAt(tokens, cur.index)

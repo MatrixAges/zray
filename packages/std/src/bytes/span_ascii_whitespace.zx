@@ -32,7 +32,7 @@ export default function spanAsciiWhitespace(in: Input): Output {
             const h2 = nonWhitespace(simd.loadVec16(haystack, s.pos + 32), ws)
             const h3 = nonWhitespace(simd.loadVec16(haystack, s.pos + 48), ws)
 
-            if ((h0 | h1 | h2 | h3).reduceOr) {
+            if ((h0 | h1 | h2 | h3).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     h0,
                     h1,
@@ -40,7 +40,7 @@ export default function spanAsciiWhitespace(in: Input): Output {
                     h3
                 )
 
-                s.found = s.pos + bits.trailingZeros
+                s.found = s.pos + bits.trailing_zeros
             }
 
             s.pos += 64
@@ -52,8 +52,8 @@ export default function spanAsciiWhitespace(in: Input): Output {
         next: s => {
             const h = nonWhitespace(simd.loadVec16(haystack, s.pos), ws)
 
-            if (h.reduceOr) {
-                s.found = s.pos + simd.boolMask16(h).trailingZeros
+            if (h.reduce_or) {
+                s.found = s.pos + simd.boolMask16(h).trailing_zeros
             }
 
             s.pos += 16

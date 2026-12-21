@@ -39,7 +39,7 @@ export default function joinAltBranches(in: Input): Output {
         next: in.next,
         err: err_none
     }, {
-        while: w => w.err == err_none && w.rem.isPositive,
+        while: w => w.err == err_none && w.rem.is_positive,
         next: w => {
             const left = w.alt_entries[w.alt_entries.length - 1]
 
@@ -48,7 +48,7 @@ export default function joinAltBranches(in: Input): Output {
             if (w.op_kind.length >= max_nfa_states) {
                 w.err = err_pattern_too_large
             } else {
-                const sid = w.op_kind.length.tryU32.orZero
+                const sid = w.op_kind.length.try_u32.or_zero
 
                 w.op_kind = w.op_kind.push(nfa_split).value
                 w.op_a = w.op_a.push(left).value

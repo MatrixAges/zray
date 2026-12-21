@@ -81,7 +81,7 @@ export default function (in: Input): Output {
     const edits_id = edits.id
 
     const returned: Binding = match {
-        in.result.isNull => ({
+        in.result.is_null => ({
             writer: in.writer,
             context: edits.state,
             statements: stored,
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
     }
 
     const returned_id: u32? = match {
-        in.result.isNull => null,
+        in.result.is_null => null,
         _ => returned.id
     }
 

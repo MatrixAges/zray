@@ -6,7 +6,7 @@
 
     <State from="state" as="collection" />
 
-    <If on={$in.request.item.registration.isNotNull}>
+    <If on={$in.request.item.registration.is_not_null}>
         <Call fn="../ops.fromText" in={$in.content} />
 
         <Call
@@ -60,7 +60,7 @@
         in={$in.builtins}
     />
 
-    <If on={$ctx.read.issue.isNotNull}>
+    <If on={$ctx.read.issue.is_not_null}>
         <Return
             value={{
                 ...$in.request.item.flags,
@@ -79,7 +79,7 @@
         }}
     />
 
-    <If on={$ctx.scan.valid && $ctx.read.paths.isNotEmpty}>
+    <If on={$ctx.scan.valid && $ctx.read.paths.is_not_empty}>
         <Loop on={$in.running}>
             <Call
                 module="enqueue_refs"
@@ -97,7 +97,7 @@
             />
         </Loop>
 
-        <If on={$ctx.enqueue_refs.issue.isNotNull}>
+        <If on={$ctx.enqueue_refs.issue.is_not_null}>
             <Return
                 value={{
                     ...$ctx.scan,

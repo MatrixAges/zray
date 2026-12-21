@@ -109,7 +109,7 @@ export default function (in: Input): Output {
         explicit_result: hasExplicit(ok.options, "result")
     })
 
-    if (domain_err.isNotNull) {
+    if (domain_err.is_not_null) {
         return usageFail(spec, cid, domain_err)
     }
 
@@ -119,14 +119,14 @@ export default function (in: Input): Output {
     })
 
     const max_lines: u64? = match {
-        max_lines_raw.isNull => null,
+        max_lines_raw.is_null => null,
         _ => limit({
             text: max_lines_raw,
             maximum
         })
     }
 
-    if (max_lines_raw.isNotNull && max_lines.isNull) {
+    if (max_lines_raw.is_not_null && max_lines.is_null) {
         return usageFail(spec, cid, "invalid '--max-lines' value")
     }
 

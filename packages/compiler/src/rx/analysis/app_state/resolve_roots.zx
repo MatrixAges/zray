@@ -19,7 +19,7 @@ export type Output = PreparedRoot[]
 export default function (in: Input): Output {
     const empty_roots: PreparedRoot[] = []
 
-    if (in.parsed.roots.isEmpty) {
+    if (in.parsed.roots.is_empty) {
         return empty_roots
     }
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     return in.parsed.roots.map(decl => {
         const exp: string? = match {
-            decl.export_name.isNotNull => text({
+            decl.export_name.is_not_null => text({
                 source: in.source,
                 span: decl.export_name
             }).text,
@@ -77,7 +77,7 @@ function resolveRef(args: {
         next: c => {
             const imp = parsed.imports[c.pos]
 
-            if (imp.kind == ImportKind.Function && imp.count.isPositive) {
+            if (imp.kind == ImportKind.Function && imp.count.is_positive) {
                 const imp_local = text({
                     source,
                     span: parsed.import_names[imp.first]

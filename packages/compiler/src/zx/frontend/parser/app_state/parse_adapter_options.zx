@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         end: tokenAt(tokens, start).span.end,
         diagnostic: emptyDiag(0)
     }, {
-        while: cur => !cur.done && cur.diagnostic.message.isEmpty,
+        while: cur => !cur.done && cur.diagnostic.message.is_empty,
         next: cur => {
             const key_tok = tokenAt(tokens, cur.pos)
 
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                 } else {
                     const sel = parseSelectId(tokens, source, cur.pos + 2)
 
-                    if (sel.diagnostic.message.isNotEmpty) {
+                    if (sel.diagnostic.message.is_not_empty) {
                         cur.diagnostic = sel.diagnostic
                     } else {
                         cur.has_select_id = true

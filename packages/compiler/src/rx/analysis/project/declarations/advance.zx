@@ -20,10 +20,10 @@ export default function (in: Input): Output {
         decision
     ] = in
 
-    if (decision.isNotNull) {
+    if (decision.is_not_null) {
         const { failure, entry } = decision
 
-        if (failure.isNotNull) {
+        if (failure.is_not_null) {
             return {
                 ...cursor,
                 namespaces,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (entry.isNotNull) {
+        if (entry.is_not_null) {
             return {
                 ...cursor,
                 plan: record({
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                 }),
                 namespaces: decision.namespaces,
                 next,
-                edge: edge.isNull ? cursor.edge : edge + 1
+                edge: edge.is_null ? cursor.edge : edge + 1
             }
         }
     }
@@ -49,6 +49,6 @@ export default function (in: Input): Output {
         ...cursor,
         namespaces,
         next,
-        edge: edge.isNull ? cursor.edge : edge + 1
+        edge: edge.is_null ? cursor.edge : edge + 1
     }
 }

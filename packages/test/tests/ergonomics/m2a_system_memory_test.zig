@@ -496,7 +496,7 @@ test "M2-a(3): exclusive writable AlignedSlice<T, A> positive, loop update, OOB,
         \\    const updated: AlignedSlice<u8, 64> = loop({ i: 0, s: buf }, {
         \\        while: st => st.i < 3,
         \\        next: st => {
-        \\            st.s[10 + st.i] = (50 + st.i).truncU8
+        \\            st.s[10 + st.i] = (50 + st.i).trunc_u8
         \\            st.i += 1
         \\        },
         \\        return: st => st.s
@@ -604,7 +604,7 @@ test "M2-a(3): exclusive writable AlignedSlice<T, A> positive, loop update, OOB,
         \\    const a: AlignedSlice<u8, 64> = AlignedSlice.alloc(64)
         \\    const b = a
         \\
-        \\    a.write(0, in.truncU8)
+        \\    a.write(0, in.trunc_u8)
         \\
         \\    return b[0]
         \\}
@@ -623,7 +623,7 @@ test "M2-a(3): exclusive writable AlignedSlice<T, A> positive, loop update, OOB,
         \\
         \\    const view = region.asAlignedSlice()
         \\
-        \\    view.write(0, in.truncU8)
+        \\    view.write(0, in.trunc_u8)
         \\
         \\    const out = view[0]
         \\
@@ -859,7 +859,7 @@ test "DX-14(4): conservative ownership-conflict rejection on subscript AlignedSl
         \\export default function (in: Input): Output {
         \\    const arr: AlignedSlice<u8, 64>[] = [AlignedSlice.alloc(8)]
         \\
-        \\    arr[0].write(0, in.truncU8)
+        \\    arr[0].write(0, in.trunc_u8)
         \\
         \\    return arr[0][0]
         \\}
@@ -873,7 +873,7 @@ test "DX-14(4): conservative ownership-conflict rejection on subscript AlignedSl
         \\export default function (in: Input): Output {
         \\    const arr: AlignedSlice<u8, 64>[] = [AlignedSlice.alloc(8)]
         \\
-        \\    arr[0].copyFrom(0, [1, in.truncU8])
+        \\    arr[0].copyFrom(0, [1, in.trunc_u8])
         \\
         \\    return arr[0][0]
         \\}

@@ -15,7 +15,7 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.frame.count.isZero) {
+    if (in.frame.count.is_zero) {
         return in.state
     }
 
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
             index,
             frames
         }, {
-            while: current => current.index.isPositive,
+            while: current => current.index.is_positive,
             next: current => {
                 current.index -= 1
 
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
                         current.control.block_count[body]
                 }).value
 
-                if (value.isNotNull) {
+                if (value.is_not_null) {
                     current.frames = current.frames.push({
                         operation: Operation.Expression,
                         source: current.source,
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
         _ => control.results[payload],
     }
 
-    if (value.isNull) {
+    if (value.is_null) {
         return {
             ...in.state,
             frames

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     if (name == "asAlignedSlice" || name == "intoAlignedSlice") {
         const is_into = name == "intoAlignedSlice"
 
-        if (args.isNotEmpty) {
+        if (args.is_not_empty) {
             return fail({
                 work,
                 code: "type_mismatch",
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             span
         })
 
-        if (slice_type.state.diagnostic.message.isNotEmpty) {
+        if (slice_type.state.diagnostic.message.is_not_empty) {
             return { ...work, state: slice_type.state }
         }
 
@@ -150,7 +150,7 @@ export default function (in: Input): Output {
         span
     })
 
-    if (slice_type.state.diagnostic.message.isNotEmpty) {
+    if (slice_type.state.diagnostic.message.is_not_empty) {
         return { ...work, state: slice_type.state }
     }
 
@@ -171,7 +171,7 @@ function emitZeroArgPageOp(req: {
     args: u64[],
     span: Span
 }): Work {
-    if (req.args.isNotEmpty) {
+    if (req.args.is_not_empty) {
         return fail({
             work: req.work,
             code: "type_mismatch",

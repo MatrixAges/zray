@@ -19,12 +19,12 @@ export type Output = {
 export default function (in: Input): Output {
     if (in.operation == Operation.Promote) {
         return {
-            shift_end: in.matched.orZero,
+            shift_end: in.matched.or_zero,
             retain_target: false
         }
     }
 
-    if (in.operation == Operation.Restore && in.matched.isNotNull) {
+    if (in.operation == Operation.Restore && in.matched.is_not_null) {
         return {
             shift_end: in.matched,
             retain_target: false

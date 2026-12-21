@@ -25,21 +25,21 @@ export default function (in: Input): Output {
     }
 
     return loop(initial, {
-        while: index => index.issue.isNull && index.keys.length < ranges.end,
+        while: index => index.issue.is_null && index.keys.length < ranges.end,
         next: index => {
             const row = index.keys.length
             const is_store = row >= ranges.rx_end
             const is_app_state = row >= ranges.state_start
             const path = match {
                 row < ranges.zx_count =>
-                    (memory.readTextColumn(paths.zx, row, false).orEmpty),
+                    (memory.readTextColumn(paths.zx, row, false).or_empty),
                 is_app_state =>
                     (
                         memory.readTextColumn(
                             paths.app_states,
                             row - ranges.state_start,
                             false
-                        ).orEmpty
+                        ).or_empty
                     ),
                 is_store =>
                     (
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                             paths.stores,
                             row - ranges.rx_end,
                             false
-                        ).orEmpty
+                        ).or_empty
                     ),
                 _ =>
                     (
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                             paths.rx,
                             row - ranges.zx_count,
                             false
-                        ).orEmpty
+                        ).or_empty
                     )
             }
 
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (index.issue.isNull) {
+            if (index.issue.is_null) {
                 const absolute = resolve({
                     root,
                     path
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                     key: absolute.bytes
                 })
 
-                if (index.buckets[slot].isNotZero) {
+                if (index.buckets[slot].is_not_zero) {
                     index.issue = {
                         row,
                         normalized: is_store ? null : absolute,

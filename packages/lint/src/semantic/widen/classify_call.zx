@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const arg = input.expr_extra[first + 1]
     const tag = classifyWidenCallee(input, callee)
 
-    if (tag.isZero) {
+    if (tag.is_zero) {
         return 0
     }
 
@@ -52,7 +52,7 @@ function classifyWidenCallee(input: Source, fn_index: u64): u8 {
 
     const ext_id = input.fn_externals[fn_index]
 
-    if (ext_id.isNull) {
+    if (ext_id.is_null) {
         return 0
     }
 
@@ -75,7 +75,7 @@ function classifyWidenCallee(input: Source, fn_index: u64): u8 {
 
     const members = input.ext_members[ext]
 
-    if (members.isEmpty) {
+    if (members.is_empty) {
         return 0
     }
 

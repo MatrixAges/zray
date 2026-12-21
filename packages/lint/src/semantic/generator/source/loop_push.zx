@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const parts = unwrapLoop({ source, exprs, row })
 
-    if (parts.isNull) {
+    if (parts.is_null) {
         return { push: false, nested: false }
     }
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             const e = walked.exprs[st.i]
             const mc = methodCall({ source, exprs, row: e })
 
-            if (mc.isNotNull && mc.is_push) {
+            if (mc.is_not_null && mc.is_push) {
                 st.push = true
             } else if (e != row && hasSubPush({
                 source,
@@ -66,7 +66,7 @@ function hasSubPush(arg: Input): bool {
 
     const sub = unwrapLoop({ source, exprs, row })
 
-    if (sub.isNull) {
+    if (sub.is_null) {
         return false
     }
 
@@ -80,7 +80,7 @@ function hasSubPush(arg: Input): bool {
         next: st => {
             const mc = methodCall({ source, exprs, row: walked.exprs[st.i] })
 
-            if (mc.isNotNull && mc.is_push) {
+            if (mc.is_not_null && mc.is_push) {
                 st.found = true
             }
 

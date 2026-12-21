@@ -26,13 +26,13 @@ export default function (in: Input): Output {
     }
 
     const read_diagnostic: string? = match {
-        in.source.isNotNull => null,
+        in.source.is_not_null => null,
         _ => `${path}: ${in.error_name}\n`
     }
 
     return {
         input_path: path,
-        source: in.source.orEmpty,
+        source: in.source.or_empty,
         no_comments: in.no_comments,
         maximum_lines: in.options.max_lines,
         formatting_notice: in.formatting_notice,

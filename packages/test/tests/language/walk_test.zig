@@ -1354,7 +1354,7 @@ test "walk: deduplicates identical $WalkStep shapes and isolates distinct result
         \\            const child = frame.values.last ?? 0
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1392,7 +1392,7 @@ test "walk: deduplicates identical $WalkStep shapes and isolates distinct result
         \\            const child_ok = frame.values.last ?? true
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1403,7 +1403,7 @@ test "walk: deduplicates identical $WalkStep shapes and isolates distinct result
         \\                _ => {
         \\                    state: frame.state + 1,
         \\                    local: frame.local,
-        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                    next: Walk.Done(in[frame.node].is_not_zero && child_ok)
         \\                }
         \\            }
         \\        }
@@ -1479,7 +1479,7 @@ test "walk: RX shared-context project links multiple ZX modules using built-in w
         \\            const child = frame.values.last ?? 0
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1517,7 +1517,7 @@ test "walk: RX shared-context project links multiple ZX modules using built-in w
         \\            const child_ok = frame.values.last ?? true
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1528,7 +1528,7 @@ test "walk: RX shared-context project links multiple ZX modules using built-in w
         \\                _ => {
         \\                    state: frame.state + 1,
         \\                    local: frame.local,
-        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                    next: Walk.Done(in[frame.node].is_not_zero && child_ok)
         \\                }
         \\            }
         \\        }
@@ -1603,7 +1603,7 @@ test "walk: artifact extraction and library Zig emission support multi-module an
         \\            const child = frame.values.last ?? 0
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1644,7 +1644,7 @@ test "walk: artifact extraction and library Zig emission support multi-module an
         \\            const child = frame.values.last ?? 0
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1672,7 +1672,7 @@ test "walk: artifact extraction and library Zig emission support multi-module an
         \\            const child_ok = frame.values.last ?? true
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1683,7 +1683,7 @@ test "walk: artifact extraction and library Zig emission support multi-module an
         \\                _ => {
         \\                    state: frame.state + 1,
         \\                    local: frame.local,
-        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                    next: Walk.Done(in[frame.node].is_not_zero && child_ok)
         \\                }
         \\            }
         \\        }
@@ -1772,7 +1772,7 @@ test "walk: multi-module dual-walk project compiles and runs accurately" {
         \\            const child = frame.values.last ?? 0
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1813,7 +1813,7 @@ test "walk: multi-module dual-walk project compiles and runs accurately" {
         \\            const child = frame.values.last ?? 0
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1841,7 +1841,7 @@ test "walk: multi-module dual-walk project compiles and runs accurately" {
         \\            const child_ok = frame.values.last ?? true
         \\
         \\            return match {
-        \\                frame.local.isZero && next_idx < in.length => {
+        \\                frame.local.is_zero && next_idx < in.length => {
         \\                    state: frame.state,
         \\                    local: 1,
         \\                    next: Walk.Visit({
@@ -1852,7 +1852,7 @@ test "walk: multi-module dual-walk project compiles and runs accurately" {
         \\                _ => {
         \\                    state: frame.state + 1,
         \\                    local: frame.local,
-        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                    next: Walk.Done(in[frame.node].is_not_zero && child_ok)
         \\                }
         \\            }
         \\        }
@@ -1937,7 +1937,7 @@ test "walk: step guard throw, expression throw, propagation, and try recovery" {
         \\        step: frame => {
         \\            const n = in.nodes[frame.node]
         \\
-        \\            if (n.weight.isZero) {
+        \\            if (n.weight.is_zero) {
         \\                throw error.ZeroWeight
         \\            }
         \\
@@ -2004,7 +2004,7 @@ test "walk: step guard throw, expression throw, propagation, and try recovery" {
         \\        step: frame => {
         \\            const n = in.nodes[frame.node]
         \\
-        \\            if (n.weight.isZero) {
+        \\            if (n.weight.is_zero) {
         \\                throw error.ZeroWeight
         \\            }
         \\
@@ -2026,7 +2026,7 @@ test "walk: step guard throw, expression throw, propagation, and try recovery" {
         \\        }
         \\    })
         \\
-        \\    if (err.isNotNull) {
+        \\    if (err.is_not_null) {
         \\        return {
         \\            ok: false,
         \\            value: 0

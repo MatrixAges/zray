@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const depth = in.walk_context.depth + 1
     const flags = in.walk_context.flags
 
-    if (in.local.step.isZero) {
+    if (in.local.step.is_zero) {
         const local = {
             step: 1,
             activity_mark: in.state.activity.changed_symbols.length,
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         })
 
         const target = match {
-            count.isZero => expressions.extra[lhs],
+            count.is_zero => expressions.extra[lhs],
             _ => expressions.extra[first + count]
         }
 
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         _ => expressions.extra[lhs]
     }
 
-    if (symbol.isNull) {
+    if (symbol.is_null) {
         return visit({
             state: in.state,
             local: in.local,

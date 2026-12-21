@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const output_type = layout.out_tuple.orZero
+    const output_type = layout.out_tuple.or_zero
 
     const metadata = {
         type_id: output_type,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
             const pos = layout.resume_arms[s.i]
             const arm = layout.arms[pos]
             const branch = match {
-                arm.yes.isZero => done({
+                arm.yes.is_zero => done({
                     state: s.state,
                     layout,
                     span,
@@ -162,13 +162,13 @@ function resume(arg: {
     const carried = layout.slots[pos]
 
     const metadata = {
-        type_id: layout.out_tuple.orZero,
+        type_id: layout.out_tuple.or_zero,
         span_start: span.start,
         span_end: span.end
     }
 
     const capture = match {
-        carried.isEmpty => {state, symbol: arm.value},
+        carried.is_empty => {state, symbol: arm.value},
         _ => symbol({
             state,
             name: "$payload",
@@ -181,7 +181,7 @@ function resume(arg: {
     const capture_id = capture.symbol
 
     const params = match {
-        arm.value.isZero => capture,
+        arm.value.is_zero => capture,
         _ => symbol({
             state: capture.state,
             name: "$reply",
@@ -228,7 +228,7 @@ function resume(arg: {
     })
 
     const payload: Result = match {
-        slots.isEmpty => {state: fields.state, value: 0},
+        slots.is_empty => {state: fields.state, value: 0},
         _ => buildObject({
             state: fields.state,
             fields: {names: layout.names[target], values: fields.values},
@@ -238,9 +238,9 @@ function resume(arg: {
 
     const {table: run_table, id: run_value} = unionValue({
         table: payload.state.local.expressions,
-        metadata: {...metadata, type_id: layout.run_cursor.orZero},
+        metadata: {...metadata, type_id: layout.run_cursor.or_zero},
         variant: integers.narrow(layout.run_variant[target]),
-        payload: slots.isEmpty ? null : payload.value
+        payload: slots.is_empty ? null : payload.value
     })
 
     const {table: out_table, id: out_value} = call({
@@ -256,9 +256,9 @@ function resume(arg: {
         value: out_value
     }
 
-    const captured: u32? = carried.isEmpty ? null : capture_id
+    const captured: u32? = carried.is_empty ? null : capture_id
 
-    if (arm.value.isZero) {
+    if (arm.value.is_zero) {
         return {result, capture: captured}
     }
 

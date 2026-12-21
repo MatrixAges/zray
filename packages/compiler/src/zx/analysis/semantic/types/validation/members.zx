@@ -29,11 +29,11 @@ export default function (in: Input): Output {
                 current.valid = checkName({
                     name: member,
                     kind: NameKind.TypeDecl
-                }) && (current.index.isZero || ascending({
+                }) && (current.index.is_zero || ascending({
                     left: current.values[position - 1],
                     right: member
                 }))
-            } else if (member.isEmpty) {
+            } else if (member.is_empty) {
                 current.valid = false
             } else {
                 const previous = loop({

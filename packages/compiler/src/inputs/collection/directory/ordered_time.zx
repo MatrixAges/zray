@@ -8,11 +8,11 @@ export type Input = TimestampNs?
 export type Output = Timestamp?
 
 export default function (in: Input): Output {
-    if (in.isNull) {
+    if (in.is_null) {
         return null
     }
 
-    const negative = in.high.isNegative
+    const negative = in.high.is_negative
     const magnitude = negative ? -(in.high + 1) : in.high
 
     const zero: u32 = 0
@@ -23,9 +23,9 @@ export default function (in: Input): Output {
         bit: one,
         value: zero
     }, {
-        while: state => state.remaining.isNotZero,
+        while: state => state.remaining.is_not_zero,
         next: state => {
-            if (state.remaining.isOdd) {
+            if (state.remaining.is_odd) {
                 state.value += state.bit
             }
 

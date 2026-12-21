@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             any: false,
             rows: empty_alias_rows
         },
-        in.return_aliases.isNotNull => in.return_aliases,
+        in.return_aliases.is_not_null => in.return_aliases,
         _ => returnAliases({
             slot_counts: slots.counts,
             slot_layout: slots.layout,
@@ -31,14 +31,14 @@ export default function (in: Input): Output {
         })
     }
 
-    const do_entry = in.include_entry.orTrue
+    const do_entry = in.include_entry.or_true
     const fn_count = in.functions.roots.length
-    const start_pos = in.fn_start.orZero
+    const start_pos = in.fn_start.or_zero
     const raw_end = in.fn_end ?? fn_count
     const end_pos = raw_end < fn_count ? raw_end : fn_count
 
     const entry_warnings = match {
-        do_entry && in.body_root.isNotNull => collectBody({
+        do_entry && in.body_root.is_not_null => collectBody({
             types: in.types,
             slot_counts: slots.counts,
             slot_layout: slots.layout,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             const root = in.functions.roots[state.pos]
             const plan = in.function_plans[state.pos]
 
-            if (root.isNotNull && plan.flags.isNotEmpty) {
+            if (root.is_not_null && plan.flags.is_not_empty) {
                 state.warnings = collectBody({
                     types: in.types,
                     slot_counts: slots.counts,
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
 }
 
 function resolveSlots(request: Input): { counts: u32[], layout: Layout } {
-    if (request.slot_counts.isNotNull && request.slot_layout.isNotNull) {
+    if (request.slot_counts.is_not_null && request.slot_layout.is_not_null) {
         return {
             counts: request.slot_counts,
             layout: request.slot_layout

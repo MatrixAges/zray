@@ -13,7 +13,7 @@ export type Output = SignatureCheck
 export default function (in: Input): Output {
     const { default_call, rejected, deferred } = in
 
-    if (!default_call || rejected.isNotNull) {
+    if (!default_call || rejected.is_not_null) {
         return {
             default_call,
             rejected
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         default_call,
         rejected,
         delegate: match {
-            delegate.isNotNull => strings.copy(delegate),
+            delegate.is_not_null => strings.copy(delegate),
             _ => null
         }
     }

@@ -35,10 +35,10 @@ export default function (in: Input): Output {
             const entry = buckets[state.index]
 
             if (
-                entry.isZero ||
-                    (memory.readTextColumn(keys, entry - 1, false).orEmpty) == key
+                entry.is_zero ||
+                    (memory.readTextColumn(keys, entry - 1, false).or_empty) == key
             ) {
-                state.row = entry.isZero ? null : entry - 1
+                state.row = entry.is_zero ? null : entry - 1
                 state.found = true
             } else {
                 state.index = integers.andBits(state.index + 1, mask)

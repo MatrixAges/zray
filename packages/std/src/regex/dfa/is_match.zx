@@ -102,10 +102,10 @@ function isMatchStartOnly(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
     }, {
         while: s => s.i < text.length && !s.matched && !s.done,
         next: s => {
-            if (s.st.isZero) {
+            if (s.st.is_zero) {
                 const cand = findNext({ pf, haystack: text, start: s.i })
 
-                if (cand.isNull) {
+                if (cand.is_null) {
                     s.done = true
                 } else {
                     s.i = cand
@@ -138,7 +138,7 @@ function isMatchStartOnly(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
                             ws.st = s4
                             ws.i += 4
 
-                            if (s4.isZero) {
+                            if (s4.is_zero) {
                                 ws.reset = true
                             }
                         }
@@ -153,7 +153,8 @@ function isMatchStartOnly(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
                         i: fast.i,
                         matched: false
                     }, {
-                        while: ts => ts.i < text.length && ts.st.isNotZero && !ts.matched,
+                        while: ts =>
+                            ts.i < text.length && ts.st.is_not_zero && !ts.matched,
                         next: ts => {
                             const st0: u64 = ts.st
                             const next_st = trans[st0 * stride + bc[text[ts.i]]]
@@ -169,7 +170,7 @@ function isMatchStartOnly(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
 
                     if (tail.matched) {
                         s.matched = true
-                    } else if (tail.i < text.length && tail.st.isZero) {
+                    } else if (tail.i < text.length && tail.st.is_zero) {
                         const next_st = trans[bc[text[tail.i]]]
 
                         if (acc[next_st]) {
@@ -214,7 +215,7 @@ function isMatchInner(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
                 start: s.i + min_prefix
             })
 
-            if (lit_pos.isNull) {
+            if (lit_pos.is_null) {
                 s.done = true
             } else {
                 const back = lit_pos >= max_prefix ? lit_pos - max_prefix : 0
@@ -256,7 +257,7 @@ function isMatchInner(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
                             ws.st = s4
                             ws.w += 4
 
-                            if (s4.isZero && ws.w > lit_pos) {
+                            if (s4.is_zero && ws.w > lit_pos) {
                                 ws.stop = true
                             }
                         }
@@ -274,7 +275,7 @@ function isMatchInner(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
                     }, {
                         while: ts => ts.w < text.length && !ts.matched && !ts.stop,
                         next: ts => {
-                            if (ts.st.isZero && ts.w > lit_pos) {
+                            if (ts.st.is_zero && ts.w > lit_pos) {
                                 ts.stop = true
                             } else {
                                 const st0: u64 = ts.st

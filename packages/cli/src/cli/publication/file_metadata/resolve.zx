@@ -15,12 +15,12 @@ export default function (in: Input): Output {
     const missing_allowed = allow_missing && result.missing_target
 
     const checked = match {
-        result.failure.isNotNull && !missing_allowed => observe({
+        result.failure.is_not_null && !missing_allowed => observe({
             operation: Operation.ReportFailure,
             failure: result.failure
         }),
         _ => result
     }
 
-    return checked.physical_path.orEmpty
+    return checked.physical_path.or_empty
 }

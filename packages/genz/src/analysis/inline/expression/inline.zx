@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         ids: extended.ids,
         remaining: functions.expressions[callee].kinds.length
     }, {
-        while: current => current.remaining.isNotZero,
+        while: current => current.remaining.is_not_zero,
         next: current => {
             current.ids = current.ids.push(0).value
             current.remaining -= 1
@@ -58,14 +58,14 @@ export default function (in: Input): Output {
         b: extended.tables.expressions.kinds.length
     }
 
-    const root_id: u64 = root.isNull ? 0 : root
+    const root_id: u64 = root.is_null ? 0 : root
     const output_type: u64 = functions.output_types[callee]
 
     const start = {
         ...in.frame,
         op: InlineOp.LowerStart,
         mapping: child,
-        id: root.isNull ? 0 : root_id + 1,
+        id: root.is_null ? 0 : root_id + 1,
         b: 0,
         c: output_type,
         d: table.spans[id * 2],

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         control.index: ret.index
     }
 
-    if (ret.diagnostic.message.isNotEmpty) {
+    if (ret.diagnostic.message.is_not_empty) {
         return {
             expression: next_expr,
             body: in.body,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 
     const count = cursorArgs(args)
 
-    const bad_count = count.isZero || count > 3
+    const bad_count = count.is_zero || count > 3
 
     if (cursor && bad_count) {
         return fail({

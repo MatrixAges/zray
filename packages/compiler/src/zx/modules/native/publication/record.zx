@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     const binding_name = strings.copy(source.export_name ?? source.name)
 
     const export_name: string? = match {
-        source.export_name.isNotNull => strings.copy(source.export_name),
+        source.export_name.is_not_null => strings.copy(source.export_name),
         source.named => name,
         _ => null
     }
@@ -47,12 +47,12 @@ export default function (in: Input): Output {
     const { errors, parameters } = source.details
 
     const owned_errors: Errors = match {
-        errors.isNotNull => copyNames(errors),
+        errors.is_not_null => copyNames(errors),
         _ => null
     }
 
     const owned_parameters: Names? = match {
-        parameters.isNotNull => copyParameters(parameters),
+        parameters.is_not_null => copyParameters(parameters),
         _ => null
     }
 

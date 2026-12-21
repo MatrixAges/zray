@@ -38,7 +38,7 @@ export default function (in: Input): Output {
 
     const key = request.key
 
-    if (key.isNull) {
+    if (key.is_null) {
         return Action.Reject
     }
 
@@ -52,14 +52,14 @@ export default function (in: Input): Output {
         key
     })
 
-    if (entry.isNull) {
+    if (entry.is_null) {
         return Action.Reject
     }
 
     const slot = request.spread ? spread_slot : selection_slot
     const marks = cache.marks[slot]
 
-    if (cache.revision != request.revision || marks.isEmpty) {
+    if (cache.revision != request.revision || marks.is_empty) {
         return Action.Refresh
     }
 

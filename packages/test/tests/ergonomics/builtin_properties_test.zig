@@ -320,15 +320,15 @@ test "E2: ordinal properties and .last(n) on lists, strings, tuples, and single 
         \\    const empty: u64[] = []
         \\
         \\    const empty_all_null = (
-        \\        - empty.first.isNull
-        \\        - and empty.second.isNull
-        \\        - and empty.third.isNull
-        \\        - and empty.fourth.isNull
-        \\        - and empty.fifth.isNull
-        \\        - and empty.sixth.isNull
-        \\        - and empty.last.isNull
-        \\        - and empty.last(0).isNull
-        \\        - and empty.last(1).isNull
+        \\        - empty.first.is_null
+        \\        - and empty.second.is_null
+        \\        - and empty.third.is_null
+        \\        - and empty.fourth.is_null
+        \\        - and empty.fifth.is_null
+        \\        - and empty.sixth.is_null
+        \\        - and empty.last.is_null
+        \\        - and empty.last(0).is_null
+        \\        - and empty.last(1).is_null
         \\    )
         \\
         \\    const xs: u64[] = [10, 20, 30, 40, 50, 60]
@@ -352,12 +352,12 @@ test "E2: ordinal properties and .last(n) on lists, strings, tuples, and single 
         \\        empty_all_null,
         \\        ordinals_ok,
         \\        dyn_last: xs.last(in.n) ?? 0,
-        \\        oob_last_zero: xs.last(0).isNull,
-        \\        oob_last_seven: xs.last(7).isNull,
+        \\        oob_last_zero: xs.last(0).is_null,
+        \\        oob_last_seven: xs.last(7).is_null,
         \\        str_first: s.first ?? 0,
         \\        str_last: s.last ?? 0,
         \\        str_dyn: s.last(in.n) ?? 0,
-        \\        str_oob: "".first.isNull && "".last(1).isNull,
+        \\        str_oob: "".first.is_null && "".last(1).is_null,
         \\        tup_sum: low + high,
         \\        tup_len: tup.length,
         \\        tup_dyn_sum: tup.last(1) + tup.last(2) + tup.last(6)
@@ -625,8 +625,8 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\export default function (in: Input): Output {
         \\    const x = in.x
         \\    const y = in.y
-        \\    const a: u64 = x.isNotNull ? x + 1 : 0
-        \\    const b: u64 = !y.isNull ? y + 2 : 0
+        \\    const a: u64 = x.is_not_null ? x + 1 : 0
+        \\    const b: u64 = !y.is_null ? y + 2 : 0
         \\
         \\    return { a, b }
         \\}
@@ -640,7 +640,7 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\export default function (in: Input): Output {
         \\    const x = in.x
         \\
-        \\    if (x.isNotNull) {
+        \\    if (x.is_not_null) {
         \\        return x + 10
         \\    }
         \\
@@ -693,7 +693,7 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\
         \\export enum WithCount { One, count, Two }
         \\
-        \\export type UserObj = { isNull: bool }
+        \\export type UserObj = { is_null: bool }
         \\
         \\export type Input = {
         \\    opt: u64?,
@@ -731,40 +731,40 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\}
         \\
         \\export default function (in: Input): Output {
-        \\    const u: UserObj = { isNull: true }
+        \\    const u: UserObj = { is_null: true }
         \\    const f_zero: f64? = null
         \\
         \\    const defaults_ok = (
-        \\        - in.opt.orZero == 0
-        \\        - and f_zero.orZero == 0.0
-        \\        - and in.sopt.orEmpty == ""
-        \\        - and in.lopt.orEmpty.isEmpty
-        \\        - and !in.bopt.orFalse
-        \\        - and in.bopt.orTrue
+        \\        - in.opt.or_zero == 0
+        \\        - and f_zero.or_zero == 0.0
+        \\        - and in.sopt.or_empty == ""
+        \\        - and in.lopt.or_empty.is_empty
+        \\        - and !in.bopt.or_false
+        \\        - and in.bopt.or_true
         \\    )
         \\
         \\    const three_odd: i32 = -3
         \\    const zero_i: i64 = 0
         \\
         \\    const num_ok = (
-        \\        - zero_i.isZero
-        \\        - and in.neg_num.isNotZero
-        \\        - and (!in.neg_num.isPositive)
-        \\        - and in.neg_num.isNegative
-        \\        - and (!in.neg_num.isNonNegative)
-        \\        - and in.neg_num.isNonPositive
-        \\        - and three_odd.isOdd
-        \\        - and (!three_odd.isEven)
-        \\        - and (4).isEven
+        \\        - zero_i.is_zero
+        \\        - and in.neg_num.is_not_zero
+        \\        - and (!in.neg_num.is_positive)
+        \\        - and in.neg_num.is_negative
+        \\        - and (!in.neg_num.is_non_negative)
+        \\        - and in.neg_num.is_non_positive
+        \\        - and three_odd.is_odd
+        \\        - and (!three_odd.is_even)
+        \\        - and (4).is_even
         \\    )
         \\
         \\    const nan_v: f64 = 0.0 / 0.0
         \\
         \\    const nan_ok = (
-        \\        - nan_v.isNaN
-        \\        - and !nan_v.isNotNaN
-        \\        - and in.flt.isNotNaN
-        \\        - and in.flt.isPositive
+        \\        - nan_v.is_nan
+        \\        - and !nan_v.is_not_nan
+        \\        - and in.flt.is_not_nan
+        \\        - and in.flt.is_positive
         \\    )
         \\
         \\    const b_hex: u8 = 102
@@ -772,15 +772,15 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\    const ascii_zero: u8 = 48
         \\
         \\    const byte_ok = (
-        \\        - in.byte.isAscii
-        \\        - and b_hex.isHexDigit
-        \\        - and b_hex.isAlpha
-        \\        - and b_hex.isAlnum
-        \\        - and b_hex.isLower
-        \\        - and !b_hex.isUpper
-        \\        - and !b_hex.isDigit
-        \\        - and b_ws.isWhitespace
-        \\        - and ascii_zero.isDigit
+        \\        - in.byte.is_ascii
+        \\        - and b_hex.is_hex_digit
+        \\        - and b_hex.is_alpha
+        \\        - and b_hex.is_alnum
+        \\        - and b_hex.is_lower
+        \\        - and !b_hex.is_upper
+        \\        - and !b_hex.is_digit
+        \\        - and b_ws.is_whitespace
+        \\        - and ascii_zero.is_digit
         \\    )
         \\
         \\    const m0: Map<string, u64> = Map.empty()
@@ -791,26 +791,26 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\    const empty_set: Set<u64> = Set.empty()
         \\
         \\    const map_set_ok = (
-        \\        - m.isNotEmpty
-        \\        - and !m.isEmpty
-        \\        - and empty_map.isEmpty
-        \\        - and s.isNotEmpty
-        \\        - and empty_set.isEmpty
+        \\        - m.is_not_empty
+        \\        - and !m.is_empty
+        \\        - and empty_map.is_empty
+        \\        - and s.is_not_empty
+        \\        - and empty_set.is_empty
         \\    )
         \\
         \\    const empty_list: u64[] = []
         \\    const single_list: u64[] = [9]
         \\
         \\    const seq_ok = (
-        \\        - empty_list.isEmpty
-        \\        - and !empty_list.isNotEmpty
-        \\        - and in.xs.isNotEmpty
-        \\        - and single_list.isSingle
-        \\        - and !in.xs.isSingle
-        \\        - and empty_list.tail.isEmpty
-        \\        - and empty_list.init.isEmpty
-        \\        - and "".tail.isEmpty
-        \\        - and "".init.isEmpty
+        \\        - empty_list.is_empty
+        \\        - and !empty_list.is_not_empty
+        \\        - and in.xs.is_not_empty
+        \\        - and single_list.is_single
+        \\        - and !in.xs.is_single
+        \\        - and empty_list.tail.is_empty
+        \\        - and empty_list.init.is_empty
+        \\        - and "".tail.is_empty
+        \\        - and "".init.is_empty
         \\        - and in.txt.tail == "bc"
         \\        - and in.txt.init == "ab"
         \\    )
@@ -818,17 +818,17 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\    const consts_ok = (
         \\        - u8.min == 0
         \\        - and u8.max == 255
-        \\        - and u8.bitWidth == 8
-        \\        - and u8.byteSize == 1
+        \\        - and u8.bit_width == 8
+        \\        - and u8.byte_size == 1
         \\        - and u16.max == 65535
         \\        - and u32.max == 4294967295
         \\        - and i32.max == 2147483647
         \\        - and i64.min < 0
         \\        - and i64.max > 0
-        \\        - and f32.bitWidth == 32
-        \\        - and f32.byteSize == 4
-        \\        - and f64.bitWidth == 64
-        \\        - and f64.byteSize == 8
+        \\        - and f32.bit_width == 32
+        \\        - and f32.byte_size == 4
+        \\        - and f64.bit_width == 64
+        \\        - and f64.byte_size == 8
         \\    )
         \\
         \\    const upper_a: u8 = 65
@@ -836,19 +836,19 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\
         \\    return {
         \\        defaults_ok,
-        \\        shadow_ok: u.isNull,
+        \\        shadow_ok: u.is_null,
         \\        num_ok,
         \\        nan_ok,
         \\        sign_i: in.neg_num.sign,
         \\        sign_f: (-5.5).sign,
         \\        byte_ok,
-        \\        to_lower: upper_a.toLower,
-        \\        to_upper: lower_a.toUpper,
+        \\        to_lower: upper_a.to_lower,
+        \\        to_upper: lower_a.to_upper,
         \\        bool_not: in.flag.not,
         \\        seq_ok,
         \\        tail_len: in.xs.tail.length,
         \\        init_len: in.xs.init.length,
-        \\        last_idx: in.xs.lastIndex ?? 99,
+        \\        last_idx: in.xs.last_index ?? 99,
         \\        map_set_ok,
         \\        consts_ok,
         \\        i32_min_val: i32.min,
@@ -912,7 +912,7 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    return in.x.isNull
+        \\    return in.x.is_null
         \\}
     ;
     const neg_obj_non_opt =
@@ -921,7 +921,7 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    return in.isNotNull
+        \\    return in.is_not_null
         \\}
     ;
     const neg_unsigned_neg =
@@ -930,7 +930,7 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    return in.x.isNegative
+        \\    return in.x.is_negative
         \\}
     ;
     const neg_unsigned_sign =
@@ -948,7 +948,7 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
         \\export type Output = string
         \\
         \\export default function (in: Input): Output {
-        \\    return in.s.orZero
+        \\    return in.s.or_zero
         \\}
     ;
     const neg_type_const =
@@ -969,7 +969,7 @@ test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, se
     try expectCompileError(allocator, neg_type_const, "unknown type constant");
 }
 
-test "RX: <If> .isNull/.isNotNull narrowing, variadic pick/omit, builtin properties, and type constants" {
+test "RX: <If> .is_null/.is_not_null narrowing, variadic pick/omit, builtin properties, and type constants" {
     const allocator = std.testing.allocator;
 
     const types_src =
@@ -1001,13 +1001,13 @@ test "RX: <If> .isNull/.isNotNull narrowing, variadic pick/omit, builtin propert
         \\
         \\    <Args in={T.Req} out={T.Res} />
         \\
-        \\    <If on={$in.user.isNotNull && !$in.alt.isNull}>
+        \\    <If on={$in.user.is_not_null && !$in.alt.is_null}>
         \\        <Return
         \\            value={{
         \\                narrowed: $in.user + 1,
         \\                alt_narrowed: $in.alt + 2,
-        \\                has_items: $in.items.isNotEmpty,
-        \\                first_item: $in.items.first.orZero,
+        \\                has_items: $in.items.is_not_empty,
+        \\                first_item: $in.items.first.or_zero,
         \\                pair_v: $in.pair.value,
         \\                pair_p: $in.pair.part,
         \\                max_u8: u8.max,
@@ -1020,8 +1020,8 @@ test "RX: <If> .isNull/.isNotNull narrowing, variadic pick/omit, builtin propert
         \\        value={{
         \\            narrowed: 0,
         \\            alt_narrowed: 0,
-        \\            has_items: $in.items.isNotEmpty,
-        \\            first_item: $in.items.first.orZero,
+        \\            has_items: $in.items.is_not_empty,
+        \\            first_item: $in.items.first.or_zero,
         \\            pair_v: $in.pair.value,
         \\            pair_p: $in.pair.part,
         \\            max_u8: u8.max,
@@ -1110,7 +1110,7 @@ test "RX: <If> .isNull/.isNotNull narrowing, variadic pick/omit, builtin propert
         \\
         \\    <Args in={T.Req} out={bool} />
         \\
-        \\    <Return value={$in.drop.isNull} />
+        \\    <Return value={$in.drop.is_null} />
         \\</Module>
     ;
     const rx_neg_tup_oob =
@@ -1171,22 +1171,22 @@ test "Wave B: integer, bool, and float builtin unary properties, boundaries, and
         \\
         \\export default function (in: Input): Output {
         \\    return {
-        \\        to_f64_u: in.u.toF64,
-        \\        to_f64_i: in.si.toF64,
-        \\        try_u8: in.w.tryU8,
-        \\        try_u16: in.si.tryU16,
-        \\        try_u32: in.sw.tryU32,
+        \\        to_f64_u: in.u.to_f64,
+        \\        to_f64_i: in.si.to_f64,
+        \\        try_u8: in.w.try_u8,
+        \\        try_u16: in.si.try_u16,
+        \\        try_u32: in.sw.try_u32,
         \\        abs_i32: in.si.abs,
         \\        abs_i64: in.sw.abs,
-        \\        clz_u8: in.b.leadingZeros,
-        \\        ctz_u32: in.u.trailingZeros,
-        \\        pop_u64: in.w.onesCount,
-        \\        swap_u16: in.s.byteSwap,
-        \\        swap_u32: in.u.byteSwap,
-        \\        swap_u64: in.w.byteSwap,
-        \\        pow2: in.w.isPowerOfTwo,
-        \\        bool_u8: in.flag.toU8,
-        \\        bool_u64: in.flag.toU64
+        \\        clz_u8: in.b.leading_zeros,
+        \\        ctz_u32: in.u.trailing_zeros,
+        \\        pop_u64: in.w.ones_count,
+        \\        swap_u16: in.s.byte_swap,
+        \\        swap_u32: in.u.byte_swap,
+        \\        swap_u64: in.w.byte_swap,
+        \\        pow2: in.w.is_power_of_two,
+        \\        bool_u8: in.flag.to_u8,
+        \\        bool_u64: in.flag.to_u64
         \\    }
         \\}
     ;
@@ -1285,9 +1285,9 @@ test "Wave B: integer, bool, and float builtin unary properties, boundaries, and
         \\
         \\export default function (in: Input): Output {
         \\    return {
-        \\        fin: in.f64v.isFinite,
-        \\        inf: in.f64v.isInfinite,
-        \\        is_int: in.f64v.isInteger,
+        \\        fin: in.f64v.is_finite,
+        \\        inf: in.f64v.is_infinite,
+        \\        is_int: in.f64v.is_integer,
         \\        abs_v: in.f64v.abs,
         \\        fl: in.f64v.floor,
         \\        ce: in.f64v.ceil,
@@ -1295,8 +1295,8 @@ test "Wave B: integer, bool, and float builtin unary properties, boundaries, and
         \\        tr: in.f64v.trunc,
         \\        fr: in.f64v.fract,
         \\        sq: in.f64v.abs.sqrt,
-        \\        widen32: in.f32v.toF64,
-        \\        narrow64: in.f64v.toF32,
+        \\        widen32: in.f32v.to_f64,
+        \\        narrow64: in.f64v.to_f32,
         \\        bits32: in.f32v.bits,
         \\        bits64: in.f64v.bits
         \\    }
@@ -1349,7 +1349,7 @@ test "Wave B: integer, bool, and float builtin unary properties, boundaries, and
 
     try runGeneratedRunner(allocator, float_code, float_runner);
 
-    // Verify .isInteger and .fract evaluate non-trivial calls once (via non-inlined f64[] helper or IR/Zig check)
+    // Verify .is_integer and .fract evaluate non-trivial calls once (via non-inlined f64[] helper or IR/Zig check)
     const make_f_src =
         \\export type Input = { step: u64 }
         \\
@@ -1375,7 +1375,7 @@ test "Wave B: integer, bool, and float builtin unary properties, boundaries, and
         \\
         \\export default function (in: Input): Output {
         \\    return {
-        \\        whole: makeFloat({ step: in.step }).isInteger,
+        \\        whole: makeFloat({ step: in.step }).is_integer,
         \\        rem: makeFloat({ step: in.step }).fract
         \\    }
         \\}
@@ -1440,14 +1440,14 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\    return {
         \\        bytes: in.text.bytes,
         \\        tr: in.text.trimmed,
-        \\        ts: in.text.trimmedStart,
-        \\        te: in.text.trimmedEnd,
-        \\        blank: in.text.isBlank,
-        \\        not_blank: in.text.isNotBlank,
+        \\        ts: in.text.trimmed_start,
+        \\        te: in.text.trimmed_end,
+        \\        blank: in.text.is_blank,
+        \\        not_blank: in.text.is_not_blank,
         \\        ord: in.color.ordinal,
         \\        cname: in.color.name,
-        \\        tag: in.shape.tagName,
-        \\        err_name: err.isNotNull ? err.name : ""
+        \\        tag: in.shape.tag_name,
+        \\        err_name: err.is_not_null ? err.name : ""
         \\    }
         \\}
     ;
@@ -1517,13 +1517,13 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\    return {
         \\        bytes: in.text.bytes,
         \\        tr: in.text.trimmed,
-        \\        ts: in.text.trimmedStart,
-        \\        te: in.text.trimmedEnd,
-        \\        blank: in.text.isBlank,
-        \\        not_blank: in.text.isNotBlank,
+        \\        ts: in.text.trimmed_start,
+        \\        te: in.text.trimmed_end,
+        \\        blank: in.text.is_blank,
+        \\        not_blank: in.text.is_not_blank,
         \\        ord: in.color.ordinal,
         \\        cname: in.color.name,
-        \\        tag: in.shape.tagName
+        \\        tag: in.shape.tag_name
         \\    }
         \\}
     ;
@@ -1590,7 +1590,7 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\export type Output = u8
         \\
         \\export default function (in: Input): Output {
-        \\    return in.leadingZeros
+        \\    return in.leading_zeros
         \\}
     ;
     const neg_signed_pow2 =
@@ -1599,7 +1599,7 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    return in.isPowerOfTwo
+        \\    return in.is_power_of_two
         \\}
     ;
     const neg_u8_bswap =
@@ -1608,7 +1608,7 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\export type Output = u8
         \\
         \\export default function (in: Input): Output {
-        \\    return in.byteSwap
+        \\    return in.byte_swap
         \\}
     ;
     const neg_try_same_u8 =
@@ -1617,7 +1617,7 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\export type Output = u8?
         \\
         \\export default function (in: Input): Output {
-        \\    return in.tryU8
+        \\    return in.try_u8
         \\}
     ;
     const neg_try_same_u16 =
@@ -1626,7 +1626,7 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\export type Output = u16?
         \\
         \\export default function (in: Input): Output {
-        \\    return in.tryU16
+        \\    return in.try_u16
         \\}
     ;
     const neg_try_same_u32 =
@@ -1635,7 +1635,7 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
         \\export type Output = u32?
         \\
         \\export default function (in: Input): Output {
-        \\    return in.tryU32
+        \\    return in.try_u32
         \\}
     ;
     const neg_list_bytes =
@@ -1651,7 +1651,7 @@ test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative t
     try expectCompileError(allocator, neg_unsigned_abs, "signed");
     try expectCompileError(allocator, neg_signed_clz, "unsigned");
     try expectCompileError(allocator, neg_signed_pow2, "unsigned");
-    try expectCompileError(allocator, neg_u8_bswap, "byteSwap");
+    try expectCompileError(allocator, neg_u8_bswap, "byte_swap");
     try expectCompileError(allocator, neg_try_same_u8, "wider or signed");
     try expectCompileError(allocator, neg_try_same_u16, "wider or signed");
     try expectCompileError(allocator, neg_try_same_u32, "wider or signed");
@@ -1698,16 +1698,16 @@ test "Wave B: RX builtin unary property inference and codegen" {
         \\
         \\    <Args in={T.Req} out={T.Res} />
         \\
-        \\    <If on={$in.text.isNotBlank && $in.count.isPowerOfTwo}>
+        \\    <If on={$in.text.is_not_blank && $in.count.is_power_of_two}>
         \\        <Return
         \\            value={{
         \\                trimmed: $in.text.trimmed,
         \\                bytes: $in.text.bytes,
         \\                ord: $in.color.ordinal,
         \\                cname: $in.color.name,
-        \\                tag: $in.mode.tagName,
-        \\                small: $in.val.tryU8,
-        \\                flag_u8: $in.flag.toU8,
+        \\                tag: $in.mode.tag_name,
+        \\                small: $in.val.try_u8,
+        \\                flag_u8: $in.flag.to_u8,
         \\                floored: $in.f.floor,
         \\                bits: $in.f.bits
         \\            }}
@@ -1720,9 +1720,9 @@ test "Wave B: RX builtin unary property inference and codegen" {
         \\            bytes: "".bytes,
         \\            ord: $in.color.ordinal,
         \\            cname: $in.color.name,
-        \\            tag: $in.mode.tagName,
-        \\            small: $in.val.tryU8,
-        \\            flag_u8: $in.flag.toU8,
+        \\            tag: $in.mode.tag_name,
+        \\            small: $in.val.try_u8,
+        \\            flag_u8: $in.flag.to_u8,
         \\            floored: 0.0,
         \\            bits: 0
         \\        }}
@@ -1773,7 +1773,7 @@ test "Wave B: RX builtin unary property inference and codegen" {
         \\
         \\    <Args in={T.Req} out={u8} />
         \\
-        \\    <Return value={$in.s_val.leadingZeros} />
+        \\    <Return value={$in.s_val.leading_zeros} />
         \\</Module>
     ;
     const rx_neg_abs =
@@ -1791,7 +1791,7 @@ test "Wave B: RX builtin unary property inference and codegen" {
         \\
         \\    <Args in={T.Req} out={u8} />
         \\
-        \\    <Return value={$in.b_val.byteSwap} />
+        \\    <Return value={$in.b_val.byte_swap} />
         \\</Module>
     ;
     const rx_neg_try =
@@ -1800,13 +1800,13 @@ test "Wave B: RX builtin unary property inference and codegen" {
         \\
         \\    <Args in={T.Req} out={u8?} />
         \\
-        \\    <Return value={$in.b_val.tryU8} />
+        \\    <Return value={$in.b_val.try_u8} />
         \\</Module>
     ;
 
     try expectRxError(allocator, rx_neg_clz, &.{.{ .path = "types.zx", .source = types_src }}, "unsigned");
     try expectRxError(allocator, rx_neg_abs, &.{.{ .path = "types.zx", .source = types_src }}, "signed");
-    try expectRxError(allocator, rx_neg_bswap, &.{.{ .path = "types.zx", .source = types_src }}, "byteSwap");
+    try expectRxError(allocator, rx_neg_bswap, &.{.{ .path = "types.zx", .source = types_src }}, "byte_swap");
     try expectRxError(allocator, rx_neg_try, &.{.{ .path = "types.zx", .source = types_src }}, "wider or signed");
 }
 
@@ -1948,13 +1948,13 @@ test "RX: eager index resolution with builtin shortcut properties" {
         \\
         \\    <Return
         \\        value={{
-        \\            has_tail: $in[1].isNotNull,
-        \\            has_opt: $in[0].opt.isNotNull,
-        \\            opt_or_zero: $in[0].opt.orZero,
-        \\            elem_not_null: $in[0].arr[$in[0].idx].isNotNull,
-        \\            elem_is_null: $in[0].arr[$in[0].idx].isNull,
-        \\            elem_or_zero: $in[0].arr[$in[0].idx].orZero,
-        \\            first_nonzero: $in[0].text[0].isNotZero
+        \\            has_tail: $in[1].is_not_null,
+        \\            has_opt: $in[0].opt.is_not_null,
+        \\            opt_or_zero: $in[0].opt.or_zero,
+        \\            elem_not_null: $in[0].arr[$in[0].idx].is_not_null,
+        \\            elem_is_null: $in[0].arr[$in[0].idx].is_null,
+        \\            elem_or_zero: $in[0].arr[$in[0].idx].or_zero,
+        \\            first_nonzero: $in[0].text[0].is_not_zero
         \\        }}
         \\    />
         \\</Module>
@@ -2025,7 +2025,7 @@ test "RX: eager index resolution with builtin shortcut properties" {
     try expectRxError(allocator, neg_oob, &.{.{ .path = "types.zx", .source = types_src }}, "out of bounds");
 }
 
-test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks" {
+test "FS-2a: u64.to_f64_bits and u32.to_f32_bits roundtrip and negative type checks" {
     const allocator = std.testing.allocator;
 
     const src =
@@ -2042,8 +2042,8 @@ test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks"
         \\}
         \\
         \\export default function (in: Input): Output {
-        \\    const f32v = in.b32.toF32Bits
-        \\    const f64v = in.b64.toF64Bits
+        \\    const f32v = in.b32.to_f32_bits
+        \\    const f64v = in.b64.to_f64_bits
         \\
         \\    return {
         \\        f32v,
@@ -2062,7 +2062,7 @@ test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks"
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
-        \\test "toF32Bits and toF64Bits runtime" {
+        \\test "to_f32_bits and to_f64_bits runtime" {
         \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
         \\    defer arena.deinit();
         \\    const cases64 = [_]u64{
@@ -2104,7 +2104,7 @@ test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks"
         \\export type Output = f64
         \\
         \\export default function (in: Input): Output {
-        \\    return in.toF64Bits
+        \\    return in.to_f64_bits
         \\}
     ;
 
@@ -2114,7 +2114,7 @@ test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks"
         \\export type Output = f32
         \\
         \\export default function (in: Input): Output {
-        \\    return in.toF32Bits
+        \\    return in.to_f32_bits
         \\}
     ;
 
@@ -2124,7 +2124,7 @@ test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks"
         \\export type Output = f64
         \\
         \\export default function (in: Input): Output {
-        \\    return in.toF64Bits
+        \\    return in.to_f64_bits
         \\}
     ;
 
@@ -2134,17 +2134,17 @@ test "FS-2a: u64.toF64Bits and u32.toF32Bits roundtrip and negative type checks"
         \\export type Output = f64
         \\
         \\export default function (in: Input): Output {
-        \\    return in.toF64Bits
+        \\    return in.to_f64_bits
         \\}
     ;
 
-    try expectCompileError(allocator, neg_u32_f64, ".toF64Bits requires u64");
-    try expectCompileError(allocator, neg_u64_f32, ".toF32Bits requires u32");
-    try expectCompileError(allocator, neg_i64_f64, ".toF64Bits requires u64");
-    try expectCompileError(allocator, neg_f64_f64, ".toF64Bits requires u64");
+    try expectCompileError(allocator, neg_u32_f64, ".to_f64_bits requires u64");
+    try expectCompileError(allocator, neg_u64_f32, ".to_f32_bits requires u32");
+    try expectCompileError(allocator, neg_i64_f64, ".to_f64_bits requires u64");
+    try expectCompileError(allocator, neg_f64_f64, ".to_f64_bits requires u64");
 }
 
-test "FS-2a: u8[].unsafeUtf8String allowed in std/src/ and rejected outside" {
+test "FS-2a: u8[].unsafe_utf8_string allowed in std/src/ and rejected outside" {
     const allocator = std.testing.allocator;
 
     const src =
@@ -2161,8 +2161,8 @@ test "FS-2a: u8[].unsafeUtf8String allowed in std/src/ and rejected outside" {
         \\    const buf2 = buf1.push(66).value
         \\
         \\    return {
-        \\        borrowed: in.unsafeUtf8String,
-        \\        dynamic: buf2.unsafeUtf8String
+        \\        borrowed: in.unsafe_utf8_string,
+        \\        dynamic: buf2.unsafe_utf8_string
         \\    }
         \\}
     ;
@@ -2193,7 +2193,7 @@ test "FS-2a: u8[].unsafeUtf8String allowed in std/src/ and rejected outside" {
                 \\const std = @import("std");
                 \\const gen = @import("gen.zig");
                 \\
-                \\test "unsafeUtf8String runtime" {
+                \\test "unsafe_utf8_string runtime" {
                 \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
                 \\    defer arena.deinit();
                 \\    const input = "hello";
@@ -2390,29 +2390,29 @@ test "M6-4: symmetric integer conversions (toF32, tryU64/I32/I64, truncU8/16/32)
         \\
         \\export default function (in: Input): Output {
         \\    return {
-        \\        f_b: in.b.toF32,
-        \\        f_s: in.s.toF32,
-        \\        f_u: in.u.toF32,
-        \\        f_w: in.w.toF32,
-        \\        f_si: in.si.toF32,
-        \\        f_sw: in.sw.toF32,
-        \\        u64_from_si: in.si.tryU64,
-        \\        u64_from_sw: in.sw.tryU64,
-        \\        i32_from_u: in.u.tryI32,
-        \\        i32_from_w: in.w.tryI32,
-        \\        i32_from_sw: in.sw.tryI32,
-        \\        i64_from_w: in.w.tryI64,
-        \\        t8_s: in.s.truncU8,
-        \\        t8_u: in.u.truncU8,
-        \\        t8_w: in.w.truncU8,
-        \\        t8_si: in.si.truncU8,
-        \\        t8_sw: in.sw.truncU8,
-        \\        t16_u: in.u.truncU16,
-        \\        t16_w: in.w.truncU16,
-        \\        t16_si: in.si.truncU16,
-        \\        t16_sw: in.sw.truncU16,
-        \\        t32_w: in.w.truncU32,
-        \\        t32_sw: in.sw.truncU32
+        \\        f_b: in.b.to_f32,
+        \\        f_s: in.s.to_f32,
+        \\        f_u: in.u.to_f32,
+        \\        f_w: in.w.to_f32,
+        \\        f_si: in.si.to_f32,
+        \\        f_sw: in.sw.to_f32,
+        \\        u64_from_si: in.si.try_u64,
+        \\        u64_from_sw: in.sw.try_u64,
+        \\        i32_from_u: in.u.try_i32,
+        \\        i32_from_w: in.w.try_i32,
+        \\        i32_from_sw: in.sw.try_i32,
+        \\        i64_from_w: in.w.try_i64,
+        \\        t8_s: in.s.trunc_u8,
+        \\        t8_u: in.u.trunc_u8,
+        \\        t8_w: in.w.trunc_u8,
+        \\        t8_si: in.si.trunc_u8,
+        \\        t8_sw: in.sw.trunc_u8,
+        \\        t16_u: in.u.trunc_u16,
+        \\        t16_w: in.w.trunc_u16,
+        \\        t16_si: in.si.trunc_u16,
+        \\        t16_sw: in.sw.trunc_u16,
+        \\        t32_w: in.w.trunc_u32,
+        \\        t32_sw: in.sw.trunc_u32
         \\    }
         \\}
     ;
@@ -2502,70 +2502,70 @@ test "M6-4: symmetric integer conversions (toF32, tryU64/I32/I64, truncU8/16/32)
         \\
         \\export type Output = u64?
         \\
-        \\export default function (in: Input): Output { return in.tryU64 }
+        \\export default function (in: Input): Output { return in.try_u64 }
     ;
     const neg_u32_try_u64 =
         \\export type Input = u32
         \\
         \\export type Output = u64?
         \\
-        \\export default function (in: Input): Output { return in.tryU64 }
+        \\export default function (in: Input): Output { return in.try_u64 }
     ;
     const neg_u16_try_i32 =
         \\export type Input = u16
         \\
         \\export type Output = i32?
         \\
-        \\export default function (in: Input): Output { return in.tryI32 }
+        \\export default function (in: Input): Output { return in.try_i32 }
     ;
     const neg_i32_try_i32 =
         \\export type Input = i32
         \\
         \\export type Output = i32?
         \\
-        \\export default function (in: Input): Output { return in.tryI32 }
+        \\export default function (in: Input): Output { return in.try_i32 }
     ;
     const neg_u32_try_i64 =
         \\export type Input = u32
         \\
         \\export type Output = i64?
         \\
-        \\export default function (in: Input): Output { return in.tryI64 }
+        \\export default function (in: Input): Output { return in.try_i64 }
     ;
     const neg_i64_try_i64 =
         \\export type Input = i64
         \\
         \\export type Output = i64?
         \\
-        \\export default function (in: Input): Output { return in.tryI64 }
+        \\export default function (in: Input): Output { return in.try_i64 }
     ;
     const neg_u8_trunc_u8 =
         \\export type Input = u8
         \\
         \\export type Output = u8
         \\
-        \\export default function (in: Input): Output { return in.truncU8 }
+        \\export default function (in: Input): Output { return in.trunc_u8 }
     ;
     const neg_u16_trunc_u16 =
         \\export type Input = u16
         \\
         \\export type Output = u16
         \\
-        \\export default function (in: Input): Output { return in.truncU16 }
+        \\export default function (in: Input): Output { return in.trunc_u16 }
     ;
     const neg_u32_trunc_u32 =
         \\export type Input = u32
         \\
         \\export type Output = u32
         \\
-        \\export default function (in: Input): Output { return in.truncU32 }
+        \\export default function (in: Input): Output { return in.trunc_u32 }
     ;
     const neg_i32_trunc_u32 =
         \\export type Input = i32
         \\
         \\export type Output = u32
         \\
-        \\export default function (in: Input): Output { return in.truncU32 }
+        \\export default function (in: Input): Output { return in.trunc_u32 }
     ;
 
     try expectCompileError(allocator, neg_u64_try_u64, "wider or signed");
@@ -2603,18 +2603,18 @@ test "M6-4: float tryU8..tryI64 exact bounds, NaN/Inf, single-evaluation, and RX
         \\
         \\export default function (in: Input): Output {
         \\    return {
-        \\        u8_32: in.f32v.tryU8,
-        \\        u16_32: in.f32v.tryU16,
-        \\        u32_32: in.f32v.tryU32,
-        \\        u64_32: in.f32v.tryU64,
-        \\        i32_32: in.f32v.tryI32,
-        \\        i64_32: in.f32v.tryI64,
-        \\        u8_64: in.f64v.tryU8,
-        \\        u16_64: in.f64v.tryU16,
-        \\        u32_64: in.f64v.tryU32,
-        \\        u64_64: in.f64v.tryU64,
-        \\        i32_64: in.f64v.tryI32,
-        \\        i64_64: in.f64v.tryI64
+        \\        u8_32: in.f32v.try_u8,
+        \\        u16_32: in.f32v.try_u16,
+        \\        u32_32: in.f32v.try_u32,
+        \\        u64_32: in.f32v.try_u64,
+        \\        i32_32: in.f32v.try_i32,
+        \\        i64_32: in.f32v.try_i64,
+        \\        u8_64: in.f64v.try_u8,
+        \\        u16_64: in.f64v.try_u16,
+        \\        u32_64: in.f64v.try_u32,
+        \\        u64_64: in.f64v.try_u64,
+        \\        i32_64: in.f64v.try_i32,
+        \\        i64_64: in.f64v.try_i64
         \\    }
         \\}
     ;
@@ -2759,8 +2759,8 @@ test "M6-4: float tryU8..tryI64 exact bounds, NaN/Inf, single-evaluation, and RX
         \\
         \\export default function (in: Input): Output {
         \\    return {
-        \\        a: makeFloat({ step: in.step }).tryU8,
-        \\        b: makeFloat({ step: in.step }).tryI64
+        \\        a: makeFloat({ step: in.step }).try_u8,
+        \\        b: makeFloat({ step: in.step }).try_i64
         \\    }
         \\}
     ;
@@ -2817,15 +2817,15 @@ test "M6-4: float tryU8..tryI64 exact bounds, NaN/Inf, single-evaluation, and RX
         \\
         \\    <Return
         \\        value={{
-        \\            f32_from_w: $in.w.toF32,
-        \\            u64_opt: $in.si.tryU64,
-        \\            i32_opt: $in.sw.tryI32,
-        \\            i64_opt: $in.w.tryI64,
-        \\            t8: $in.si.truncU8,
-        \\            t16: $in.w.truncU16,
-        \\            t32: $in.sw.truncU32,
-        \\            ft_u8: $in.f32v.tryU8,
-        \\            ft_i64: $in.f64v.tryI64
+        \\            f32_from_w: $in.w.to_f32,
+        \\            u64_opt: $in.si.try_u64,
+        \\            i32_opt: $in.sw.try_i32,
+        \\            i64_opt: $in.w.try_i64,
+        \\            t8: $in.si.trunc_u8,
+        \\            t16: $in.w.trunc_u16,
+        \\            t32: $in.sw.trunc_u32,
+        \\            ft_u8: $in.f32v.try_u8,
+        \\            ft_i64: $in.f64v.try_i64
         \\        }}
         \\    />
         \\</Module>
@@ -2868,21 +2868,21 @@ test "M6-4: float tryU8..tryI64 exact bounds, NaN/Inf, single-evaluation, and RX
         \\<Module>
         \\    <Type from="types" as="T" />
         \\    <Args in={T.Req} out={u64?} />
-        \\    <Return value={$in.w.tryU64} />
+        \\    <Return value={$in.w.try_u64} />
         \\</Module>
     ;
     const rx_neg_trunc_u8 =
         \\<Module>
         \\    <Type from="types" as="T" />
         \\    <Args in={T.Req} out={u8} />
-        \\    <Return value={$in.b.truncU8} />
+        \\    <Return value={$in.b.trunc_u8} />
         \\</Module>
     ;
     const rx_neg_trunc_u32 =
         \\<Module>
         \\    <Type from="types" as="T" />
         \\    <Args in={T.Req} out={u32} />
-        \\    <Return value={$in.si.truncU32} />
+        \\    <Return value={$in.si.trunc_u32} />
         \\</Module>
     ;
 
@@ -3639,4 +3639,76 @@ test "BP-1: RX <If> .is_null/.is_not_null narrowing and snake_case builtin prope
     ;
 
     try runGeneratedRunner(allocator, rx_code, runner_code);
+}
+
+test "BP-4: legacy camelCase builtin properties are rejected across all 9 categories and RX" {
+    const allocator = std.testing.allocator;
+
+    const legacy_zx_cases = [_][]const u8{
+        "export type Input = u64?\nexport type Output = bool\nexport default function (in: Input): Output { return in.isNull }\n",
+        "export type Input = u64?\nexport type Output = bool\nexport default function (in: Input): Output { return in.isNotNull }\n",
+        "export type Input = u64?\nexport type Output = u64\nexport default function (in: Input): Output { return in.orZero }\n",
+        "export type Input = u64[]\nexport type Output = bool\nexport default function (in: Input): Output { return in.isEmpty }\n",
+        "export type Input = u64[]\nexport type Output = u64?\nexport default function (in: Input): Output { return in.lastIndex }\n",
+        "export type Input = string\nexport type Output = string\nexport default function (in: Input): Output { return in.trimmedStart }\n",
+        "export type Input = u64\nexport type Output = bool\nexport default function (in: Input): Output { return in.isZero }\n",
+        "export type Input = f64\nexport type Output = bool\nexport default function (in: Input): Output { return in.isFinite }\n",
+        "export type Input = u64\nexport type Output = bool\nexport default function (in: Input): Output { return in.isPowerOfTwo }\n",
+        "export type Input = u16\nexport type Output = u16\nexport default function (in: Input): Output { return in.byteSwap }\n",
+        "export type Input = u8\nexport type Output = u8\nexport default function (in: Input): Output { return in.bitReverse }\n",
+        "export type Input = bool\nexport type Output = u8\nexport default function (in: Input): Output { return in.toU8 }\n",
+        "export type Input = u64\nexport type Output = f64\nexport default function (in: Input): Output { return in.toF64Bits }\n",
+        "export type Input = u32\nexport type Output = u8?\nexport default function (in: Input): Output { return in.tryU8 }\n",
+        "export type Input = u32\nexport type Output = u8\nexport default function (in: Input): Output { return in.truncU8 }\n",
+        "export type Input = u8\nexport type Output = bool\nexport default function (in: Input): Output { return in.isAscii }\n",
+        "export type Input = u8\nexport type Output = u8\nexport default function (in: Input): Output { return in.toLower }\n",
+        "export enum Mode { Fast(u64), Idle }\nexport type Input = Mode\nexport type Output = string\nexport default function (in: Input): Output { return in.tagName }\n",
+        "export type Input = void\nexport type Output = u32\nexport default function (in: Input): Output { const v: Vec<u32, 4> = [1, 2, 3, 4]\n return v.reduceMax }\n",
+        "export type Input = void\nexport type Output = u64\nexport default function (in: Input): Output { return u8.bitWidth }\n",
+        "export type Input = void\nexport type Output = u64\nexport default function (in: Input): Output { return u64.byteSize }\n",
+    };
+
+    for (legacy_zx_cases) |src| {
+        const res = try compiler.compile(allocator, src, "bp4_legacy_reject.zx");
+
+        defer res.deinit(allocator);
+
+        if (res != .diagnostic) {
+            std.debug.print("expected legacy camelCase property to fail compilation:\n{s}\n", .{src});
+
+            return error.TestExpectedCompileError;
+        }
+    }
+
+    const legacy_rx_types =
+        \\export type Req = { opt?: u64, items: u64[] }
+        \\export type Res = bool
+    ;
+
+    const legacy_rx_cases = [_][]const u8{
+        "<Module><Type from=\"types\" as=\"T\" /><Args in={T.Req} out={T.Res} /><Return value={$in.opt.isNotNull} /></Module>",
+        "<Module><Type from=\"types\" as=\"T\" /><Args in={T.Req} out={T.Res} /><Return value={$in.items.isEmpty} /></Module>",
+    };
+
+    for (legacy_rx_cases) |rx_src| {
+        var parsed = try rx.parseXml(allocator, rx_src);
+
+        defer parsed.deinit();
+
+        try std.testing.expect(parsed.value == .node);
+
+        var inferred = try rx_analysis.project.infer(allocator, .{
+            .entry = "main.rx",
+            .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+            .sources = &.{.{ .path = "types.zx", .source = legacy_rx_types }},
+        });
+
+        defer inferred.deinit();
+
+        if (inferred.value != .diagnostic) {
+            std.debug.print("expected legacy camelCase RX property to fail inference:\n{s}\n", .{rx_src});
+
+            return error.TestExpectedRxError;
+        }
+    }
 }

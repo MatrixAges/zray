@@ -35,13 +35,13 @@ export default function (in: Input): Output {
 
                 const condition = match {
                     location.found => false,
-                    current.slots.isEmpty => true,
+                    current.slots.is_empty => true,
                     _ => current.values.length >= current.slots.length / 2
                 }
 
                 if (condition) {
                     current.capacity = match {
-                        current.slots.isEmpty => 16,
+                        current.slots.is_empty => 16,
                         _ => current.slots.length * 2
                     }
                     current.phase = Phase.Grow

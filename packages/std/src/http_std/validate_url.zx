@@ -11,7 +11,7 @@ export type Output = Url
 export default function validateUrl(in: Input): Output {
     const raw = in.bytes
 
-    if (raw.length.isZero) {
+    if (raw.length.is_zero) {
         throw error.InvalidFormat
     }
 
@@ -40,7 +40,7 @@ export default function validateUrl(in: Input): Output {
     const auth_end = findAuthorityEnd(raw, auth_start)
     const authority = raw.slice(auth_start, auth_end)
 
-    if (authority.length.isZero) {
+    if (authority.length.is_zero) {
         throw error.UriMissingHost
     }
 
@@ -62,7 +62,7 @@ export default function validateUrl(in: Input): Output {
         throw error.OutOfMemory
     }
 
-    if (err.isNotNull) {
+    if (err.is_not_null) {
         throw error.InvalidUrl
     }
 
@@ -70,11 +70,11 @@ export default function validateUrl(in: Input): Output {
         throw error.UnsupportedUriScheme
     }
 
-    if (parsed.username.isNotEmpty || parsed.password.isNotEmpty) {
+    if (parsed.username.is_not_empty || parsed.password.is_not_empty) {
         throw error.UrlCredentialsUnsupported
     }
 
-    if (parsed.host.isNull || parsed.host.isEmpty) {
+    if (parsed.host.is_null || parsed.host.is_empty) {
         throw error.UriMissingHost
     }
 
@@ -136,7 +136,7 @@ function hasInvalidPort(authority: u8[]): bool {
 
     const port = authority.slice(colon + 1, authority.length)
 
-    if (port.length.isZero) {
+    if (port.length.is_zero) {
         return true
     }
 

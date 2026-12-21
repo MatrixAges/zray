@@ -38,14 +38,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const key = (memory.readTextColumn(in.keys, state.row, false).orEmpty)
+            const key = (memory.readTextColumn(in.keys, state.row, false).or_empty)
             const slot = probe({
                 keys: in.keys,
                 buckets: state.buckets,
                 key
             })
 
-            if (slot.row.isNull) {
+            if (slot.row.is_null) {
                 state.buckets[slot.index] = state.row + 1
             }
 

@@ -3,7 +3,7 @@
 
     <Args in={Workspace.SearchInput} out={Workspace.Outcome} />
 
-    <If on={$in.config_path.isNotNull}>
+    <If on={$in.config_path.is_not_null}>
         <Return
             value={{
                 selected: {
@@ -13,7 +13,7 @@
         />
     </If>
 
-    <If on={$in.registration.isNotNull}>
+    <If on={$in.registration.is_not_null}>
         <Call
             module="@/observation/add"
             in={{
@@ -29,7 +29,7 @@
 
     <Call fn="../paths/parent" />
 
-    <If on={$ctx.parent.isNotNull}>
+    <If on={$ctx.parent.is_not_null}>
         <Loop on={$in.running}>
             <Call
                 module="search"

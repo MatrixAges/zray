@@ -36,49 +36,51 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    if (in.bits.isZero) {
+    if (in.bits.is_zero) {
         return normalize(in.extra)
     }
 
     const initial: string[] = []
 
-    const has_cu = integers.andBits(in.bits, bit_concurrency_unavailable).isNotZero
+    const has_cu = integers.andBits(in.bits, bit_concurrency_unavailable).is_not_zero
     const s1 = has_cu ? initial.push(concurrency_unavailable).value : initial
 
-    const has_oob = integers.andBits(in.bits, bit_index_out_of_bounds).isNotZero
+    const has_oob = integers.andBits(in.bits, bit_index_out_of_bounds).is_not_zero
     const s2 = has_oob ? s1.push(index_out_of_bounds).value : s1
 
-    const has_iub = integers.andBits(in.bits, bit_invalid_utf8_boundary).isNotZero
+    const has_iub = integers.andBits(in.bits, bit_invalid_utf8_boundary).is_not_zero
     const s3 = has_iub ? s2.push(invalid_utf8_boundary).value : s2
 
-    const has_lml = integers.andBits(in.bits, bit_locked_memory_limit_exceeded).isNotZero
+    const has_lml =
+        integers.andBits(in.bits, bit_locked_memory_limit_exceeded).is_not_zero
+
     const s4 = has_lml ? s3.push(locked_memory_limit_exceeded).value : s3
 
-    const has_oom = integers.andBits(in.bits, bit_out_of_memory).isNotZero
+    const has_oom = integers.andBits(in.bits, bit_out_of_memory).is_not_zero
     const s5 = has_oom ? s4.push(out_of_memory).value : s4
 
-    const has_ovf = integers.andBits(in.bits, bit_overflow).isNotZero
+    const has_ovf = integers.andBits(in.bits, bit_overflow).is_not_zero
     const s6 = has_ovf ? s5.push(overflow).value : s5
 
-    const has_pre = integers.andBits(in.bits, bit_precondition_failed).isNotZero
+    const has_pre = integers.andBits(in.bits, bit_precondition_failed).is_not_zero
     const s7 = has_pre ? s6.push(precondition_failed).value : s6
 
-    const has_sys = integers.andBits(in.bits, bit_system_resources).isNotZero
+    const has_sys = integers.andBits(in.bits, bit_system_resources).is_not_zero
     const s8 = has_sys ? s7.push(system_resources).value : s7
 
-    const has_tf = integers.andBits(in.bits, bit_table_full).isNotZero
+    const has_tf = integers.andBits(in.bits, bit_table_full).is_not_zero
     const s9 = has_tf ? s8.push(table_full).value : s8
 
-    const has_tqe = integers.andBits(in.bits, bit_thread_quota_exceeded).isNotZero
+    const has_tqe = integers.andBits(in.bits, bit_thread_quota_exceeded).is_not_zero
     const s10 = has_tqe ? s9.push(thread_quota_exceeded).value : s9
 
-    const has_unx = integers.andBits(in.bits, bit_unexpected).isNotZero
+    const has_unx = integers.andBits(in.bits, bit_unexpected).is_not_zero
     const s11 = has_unx ? s10.push(unexpected).value : s10
 
-    const has_wde = integers.andBits(in.bits, bit_walk_depth_exceeded).isNotZero
+    const has_wde = integers.andBits(in.bits, bit_walk_depth_exceeded).is_not_zero
     const built = has_wde ? s11.push(walk_depth_exceeded).value : s11
 
-    if (in.extra.isEmpty) {
+    if (in.extra.is_empty) {
         return built
     }
 

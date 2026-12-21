@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                 next: k => {
                     const v = simd.loadVec16(source, k.pos)
 
-                    if (v.reduceMax >= 128) {
+                    if (v.reduce_max >= 128) {
                         k.non_ascii = true
                     }
 
@@ -71,10 +71,10 @@ export default function (in: Input): Output {
                             v.lt(space_v).select(ff, zz)
                     )
 
-                    if (mask.isZero) {
+                    if (mask.is_zero) {
                         k.pos += 16
                     } else {
-                        k.pos += mask.trailingZeros
+                        k.pos += mask.trailing_zeros
                         k.hit = true
                     }
                 },
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (state.ok || state.diag_message.isNotEmpty) {
+    if (state.ok || state.diag_message.is_not_empty) {
         return {
             ok: state.ok,
             end: state.end,

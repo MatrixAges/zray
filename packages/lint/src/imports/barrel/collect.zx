@@ -19,7 +19,7 @@ export type { Input } from "./model"
 export default function (in: Input): Output {
     const { header, source } = in
 
-    if (header.isNull) {
+    if (header.is_null) {
         return []
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             const span = header.imports[state.row].path
             const norm = normAt(source, span)
 
-            if (in.mode.isZero) {
+            if (in.mode.is_zero) {
                 if (
                     norm.length >= 9 &&
                         bytes.startsWithText(norm, 0, "../../../")
@@ -47,17 +47,17 @@ export default function (in: Input): Output {
                         message: msg_deep_relative
                     }).value
                 }
-            } else if (norm.isNotEmpty) {
+            } else if (norm.is_not_empty) {
                 const syntax_msg = syntaxIssue(norm)
 
-                if (syntax_msg.isNotNull) {
+                if (syntax_msg.is_not_null) {
                     state.issues = state.issues.push({
                         span,
                         message: syntax_msg
                     }).value
                 }
 
-                const is_self = syntax_msg.orEmpty == msg_self_import
+                const is_self = syntax_msg.or_empty == msg_self_import
 
                 if (!is_self) {
                     if (is_index) {
@@ -73,11 +73,11 @@ export default function (in: Input): Output {
                         ) {
                             state.local_count += 1
                         }
-                    } else if (check_groups && syntax_msg.isNull) {
+                    } else if (check_groups && syntax_msg.is_null) {
                         const dir = groupDir(norm)
 
                         if (
-                            dir.isNotEmpty &&
+                            dir.is_not_empty &&
                                 isSecondInGroup(source, header, state.row)
                         ) {
                             state.issues = state.issues.push({
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
     })
 
     if (is_index && res.local_count < 2) {
-        const span = match header.imports.isNotEmpty {
+        const span = match header.imports.is_not_empty {
             true => header.imports[0].path,
             _ => {
                 start: 0,
@@ -154,7 +154,7 @@ function syntaxIssue(norm: u8[]): string? {
 }
 
 function groupDir(norm: u8[]): u8[] {
-    if (syntaxIssue(norm).isNotNull) {
+    if (syntaxIssue(norm).is_not_null) {
         return ""
     }
 
@@ -165,7 +165,7 @@ function groupDir(norm: u8[]): u8[] {
 
     const last_slash = bytes.lastIndexOfScalar(norm, '/')
 
-    if (!is_rel || last_slash.isNull) {
+    if (!is_rel || last_slash.is_null) {
         return ""
     }
 
@@ -203,7 +203,7 @@ function isSecondInGroup(source: u8[], header: Header, limit: u64): bool {
             if (bytes.equals(prev, norm)) {
                 state.dup = true
             } else if (bytes.equals(groupDir(prev), dir)) {
-                if (state.first.isEmpty) {
+                if (state.first.is_empty) {
                     state.first = prev
                 } else if (!bytes.equals(state.first, prev)) {
                     state.second = true
@@ -212,7 +212,7 @@ function isSecondInGroup(source: u8[], header: Header, limit: u64): bool {
 
             state.j += 1
         },
-        return: state => !state.dup && !state.second && state.first.isNotEmpty
+        return: state => !state.dup && !state.second && state.first.is_not_empty
     })
 }
 
@@ -223,7 +223,7 @@ function isLocalExport(path: u8[]): bool {
         path.length >= 3 && bytes.startsWithText(path, path.length - 3, "/..")
 
     const has_parent =
-        bytes.indexOfText(path, 0, "/../").isNotNull ||
+        bytes.indexOfText(path, 0, "/../").is_not_null ||
         ends_parent ||
         bytes.equals(path, "./..")
 
@@ -234,7 +234,7 @@ function isPureAncestor(dir: u8[]): bool {
     return loop({
         pos: 0,
         seg: 0,
-        ok: dir.isNotEmpty
+        ok: dir.is_not_empty
     }, {
         while: state => state.ok && state.pos < dir.length,
         next: state => {

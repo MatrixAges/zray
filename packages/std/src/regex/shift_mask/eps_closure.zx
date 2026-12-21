@@ -36,7 +36,7 @@ export default function computeEpsClosure(in: Input): Output {
     }
 
     const next_gen = in.gen +% 1
-    const reset_needed = next_gen.isZero
+    const reset_needed = next_gen.is_zero
     const gen: u32 = reset_needed ? 1 : next_gen
     const visited = reset_needed ? Array.filled(n, 0) : in.visited
     const init_dfs: u32[] = [in.start_id]
@@ -49,7 +49,7 @@ export default function computeEpsClosure(in: Input): Output {
         reaches_match: false,
         pats: empty_pats
     }, {
-        while: st => st.dfs.isNotEmpty,
+        while: st => st.dfs.is_not_empty,
         next: st => {
             const s = st.dfs[st.dfs.length - 1]
 

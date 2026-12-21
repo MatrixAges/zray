@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const no_diag: DiagnosticOut? = null
     const no_str: string? = null
 
-    if (stmt.second.isNotZero) {
+    if (stmt.second.is_not_zero) {
         const pat = blocks.names[stmt.second - 1]
 
         if (pat.kind != PatternKind.Sequence) {
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (pat.count.isZero || pat.count > 2) {
+        if (pat.count.is_zero || pat.count > 2) {
             return {
                 value_name: no_str,
                 setter_name: no_str,
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (stmt.count.isZero || stmt.count > 2) {
+    if (stmt.count.is_zero || stmt.count > 2) {
         return {
             value_name: no_str,
             setter_name: no_str,
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
             const txt = encoding.sliceBytes(source, child.span.start, child.span.end)
             const bound: string? = txt == "_" ? no_str : txt
 
-            if (cur.pos.isZero) {
+            if (cur.pos.is_zero) {
                 cur.first_name = bound
             } else {
                 cur.second_name = bound
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
     })
 
     const dup_bindings =
-        res.first_name.isNotNull && res.second_name.isNotNull &&
+        res.first_name.is_not_null && res.second_name.is_not_null &&
         res.first_name == res.second_name
 
     if (dup_bindings) {
@@ -132,7 +132,7 @@ function collectSeqBindings(req: {
         second_name: no_str,
         diagnostic: no_diag
     }, {
-        while: cur => cur.pos < req.count && cur.diagnostic.isNull,
+        while: cur => cur.pos < req.count && cur.diagnostic.is_null,
         next: cur => {
             const child = req.blocks.names[req.blocks.extra_data[req.head + cur.pos]]
 
@@ -143,7 +143,7 @@ function collectSeqBindings(req: {
                     encoding.sliceBytes(req.source, child.span.start, child.span.end)
                 const bound: string? = txt == "_" ? no_str : txt
 
-                if (cur.pos.isZero) {
+                if (cur.pos.is_zero) {
                     cur.first_name = bound
                 } else {
                     cur.second_name = bound
@@ -161,7 +161,7 @@ function collectSeqBindings(req: {
         }
     })
 
-    if (res.diagnostic.isNotNull) {
+    if (res.diagnostic.is_not_null) {
         return {
             value_name: no_str,
             setter_name: no_str,
@@ -170,7 +170,7 @@ function collectSeqBindings(req: {
     }
 
     const dup_bindings =
-        res.first_name.isNotNull && res.second_name.isNotNull &&
+        res.first_name.is_not_null && res.second_name.is_not_null &&
         res.first_name == res.second_name
 
     if (dup_bindings) {

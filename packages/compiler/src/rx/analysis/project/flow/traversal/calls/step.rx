@@ -15,7 +15,7 @@
 
     <Call fn="read_prepared" in={$in[3]} />
 
-    <If on={$ctx.read_prepared.isNotNull}>
+    <If on={$ctx.read_prepared.is_not_null}>
         <Call
             module="prepare"
             in={[
@@ -40,7 +40,7 @@
 
     <Call fn="writable_parallel" in={$in[3]} />
 
-    <If on={$ctx.writable_parallel.isNotNull}>
+    <If on={$ctx.writable_parallel.is_not_null}>
         <Call fn="../base" in={$in[0].walk} />
 
         <Return
@@ -69,7 +69,7 @@
         />
     </If>
 
-    <If on={$ctx.write.isNotNull}>
+    <If on={$ctx.write.is_not_null}>
         <Call fn="../base" in={$in[0].walk} />
 
         <Return

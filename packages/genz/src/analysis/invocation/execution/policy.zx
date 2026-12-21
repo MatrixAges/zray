@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         id: in.operand
     })
 
-    const external = ext.isNotNull
+    const external = ext.is_not_null
     const input_index: u64 = input
 
     const has_atomic_input =
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
     const operand_sym_idx: u64 = operand_symbol
 
     const borrow_self =
-        (in.caller_borrow_input || has_atomic_input) && operand_symbol.isZero
+        (in.caller_borrow_input || has_atomic_input) && operand_symbol.is_zero
 
     const borrow_len = in.caller_borrowed_symbols.length
 
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
             argument_kind: expression.kind,
             stores: in.store.mapping.length,
             expand_tuple:
-                ext.isNotNull &&
+                ext.is_not_null &&
                 signatures.external.tuples[ext]
         },
         operand_type: expression.type_id,

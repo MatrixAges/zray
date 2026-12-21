@@ -20,8 +20,8 @@ export default function (in: Input): Output {
         while: state => state.index < functions.output_types.length,
         next: state => {
             const index = state.index
-            const unknown = functions.externals[index].isNotNull ||
-                functions.roots[index].isNull
+            const unknown = functions.externals[index].is_not_null ||
+                functions.roots[index].is_null
 
             const may_grow = unknown || body({
                 expressions: functions.expressions[index],

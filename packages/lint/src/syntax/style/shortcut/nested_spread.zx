@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     const base_text = normalizedSpan(in.source, exprs.nodes[f0.value].span)
 
-    if (base_text.isEmpty) {
+    if (base_text.is_empty) {
         return []
     }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         next: state => {
             const issue = nestedTarget(in, state.pos, base_text)
 
-            if (issue.isNotNull) {
+            if (issue.is_not_null) {
                 state.issues = state.issues.push(issue).value
             }
 
@@ -75,7 +75,7 @@ function nestedTarget(
     const f = exprs.fields[exprs.extra_data[node.head + field_pos]]
     const fname = sliceSpan({ source: req.source, span: f.name })
 
-    if (fname.isEmpty || fname.includes('.')) {
+    if (fname.is_empty || fname.includes('.')) {
         return null
     }
 
@@ -153,7 +153,7 @@ function hasSiblingConflict(
                 const sibling = exprs.fields[exprs.extra_data[node.head + state.pos]]
                 const sname = sliceSpan({ source: req.source, span: sibling.name })
                 const dot = sname.indexOf('.')
-                const root = dot.isNotNull ? sname.slice(0, dot) : sname
+                const root = dot.is_not_null ? sname.slice(0, dot) : sname
 
                 if (bytes.equals(root, fname)) {
                     state.conflict = true

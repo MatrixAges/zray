@@ -7,22 +7,22 @@ export type Output = Diagnostic
 
 export default function (in: Input): Output {
     const issue = match {
-        in.lexed.diagnostic.message.isNotEmpty => in.lexed.diagnostic,
-        in.control.diagnostic.message.isNotEmpty => in.control.diagnostic,
-        in.declarations.types.control.diagnostic.message.isNotEmpty =>
+        in.lexed.diagnostic.message.is_not_empty => in.lexed.diagnostic,
+        in.control.diagnostic.message.is_not_empty => in.control.diagnostic,
+        in.declarations.types.control.diagnostic.message.is_not_empty =>
             in.declarations.types.control.diagnostic,
         _ => in.declarations.control.diagnostic
     }
 
-    const same_declarations = in.declarations.declarations.isEmpty
+    const same_declarations = in.declarations.declarations.is_empty
 
     const condition = (
         - same_declarations
-        - and in.functions.isEmpty
-        - and in.intrinsics.isEmpty
-        - and in.hooks.isEmpty
-        - and in.refs.isEmpty
-        - and issue.message.isEmpty
+        - and in.functions.is_empty
+        - and in.intrinsics.is_empty
+        - and in.hooks.is_empty
+        - and in.refs.is_empty
+        - and issue.message.is_empty
     )
 
     if (condition) {

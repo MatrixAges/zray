@@ -15,7 +15,7 @@
         out={Workflow.Outcome}
     />
 
-    <If on={$in[0].returns.isNotNull}>
+    <If on={$in[0].returns.is_not_null}>
         <Call module="infer" in={$in} />
 
         <Return value={$ctx.infer} />
@@ -23,7 +23,7 @@
 
     <Call fn="read_finished" in={$in[4]} />
 
-    <If on={$ctx.read_finished.isNotNull}>
+    <If on={$ctx.read_finished.is_not_null}>
         <Call fn="publish" in={$ctx.read_finished.truth} />
 
         <Call

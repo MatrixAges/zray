@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                     ExpressionKind.ListOperation => true,
                     ExpressionKind.ListUpdate =>
                         source.context.body
-                        .counts[expressions.types[expressions.rhs[node]]].isNotZero,
+                        .counts[expressions.types[expressions.rhs[node]]].is_not_zero,
                     ExpressionKind.Transform => true,
                     _ => false
                 }
@@ -172,7 +172,7 @@ function derivedFromInput(body: Body, start: u32): bool {
                 } else if (
                     k == ExpressionKind.Object || k == ExpressionKind.Tuple
                 ) {
-                    if (st.fields.isEmpty) {
+                    if (st.fields.is_empty) {
                         st.done = true
                     } else {
                         const popped = st.fields.pop()
@@ -180,7 +180,7 @@ function derivedFromInput(body: Body, start: u32): bool {
 
                         st.fields = popped[0]
 
-                        if (field_idx_opt.isNull) {
+                        if (field_idx_opt.is_null) {
                             st.done = true
                         } else if (k == ExpressionKind.Object) {
                             const member_expr = objectMember({
@@ -190,7 +190,7 @@ function derivedFromInput(body: Body, start: u32): bool {
                                 index: field_idx_opt
                             })
 
-                            if (member_expr.isNull) {
+                            if (member_expr.is_null) {
                                 st.done = true
                             } else {
                                 st.cur = member_expr

@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         remaining: args.length,
         args
     }, {
-        while: pending => pending.remaining.isNotZero,
+        while: pending => pending.remaining.is_not_zero,
         next: pending => {
             pending.remaining -= 1
             pending.stack =
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                     id: pending.args[pending.remaining]
                 }).value
 
-            if (pending.remaining.isNotZero) {
+            if (pending.remaining.is_not_zero) {
                 pending.stack = pending.stack.push({
                     ...base,
                     token: Token.CommaSpace

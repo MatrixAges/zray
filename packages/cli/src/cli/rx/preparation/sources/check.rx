@@ -3,7 +3,7 @@
 
     <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <If on={$in.discovered.isNotNull && $in.checked < $in.discovered.paths.count}>
+    <If on={$in.discovered.is_not_null && $in.checked < $in.discovered.paths.count}>
         <Call
             fn="../ops.readTextColumn"
             in={[
@@ -22,11 +22,11 @@
                     "physical_root",
                     "windows"
                 ),
-                source_path: $ctx.readTextColumn.orEmpty
+                source_path: $ctx.readTextColumn.or_empty
             }}
         />
 
-        <If on={$ctx.validate_path.isNotNull}>
+        <If on={$ctx.validate_path.is_not_null}>
             <Return
                 value={{
                     ...$in,

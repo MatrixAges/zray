@@ -30,7 +30,7 @@ export default function (in: Input): Output {
 
     const object = head.operation == Operation.Object
     const has_align = object && head.has_align
-    const c_extern = object && head.c_extern_label.isNotEmpty
+    const c_extern = object && head.c_extern_label.is_not_empty
 
     if (c_extern) {
         const tables = {
@@ -99,8 +99,8 @@ export default function (in: Input): Output {
 
     const object_label = match {
         !object => "",
-        align_spec.isEmpty => head.c_extern_label,
-        head.c_extern_label.isEmpty => `${align_label_prefix}${align_spec}`,
+        align_spec.is_empty => head.c_extern_label,
+        head.c_extern_label.is_empty => `${align_label_prefix}${align_spec}`,
         _ => `${head.c_extern_label}${align_label_separator}${align_spec}`
     }
 
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
     }
 
     const state = match {
-        head.shell_id.isNotNull => shellCommit({
+        head.shell_id.is_not_null => shellCommit({
             state: in,
             shell_id: head.shell_id,
             candidate,
@@ -162,8 +162,8 @@ function formatAlignSpec(alignments: u32[]): string {
         next: s => {
             const val = alignments[s.pos]
 
-            if (val.isNotZero) {
-                const sep = s.out.isEmpty ? "" : ","
+            if (val.is_not_zero) {
+                const sep = s.out.is_empty ? "" : ","
 
                 s.out = `${s.out}${sep}${s.pos}=${val}`
             }

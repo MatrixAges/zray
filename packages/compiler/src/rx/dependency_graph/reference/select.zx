@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         graph_only: false
     })
 
-    if (rule.primary.isEmpty) {
+    if (rule.primary.is_empty) {
         return null
     }
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         primary: absent,
         fallback: absent
     }, {
-        while: state => state.index < end && state.primary.isNull,
+        while: state => state.index < end && state.primary.is_null,
         next: state => {
             const span = in.attributes[state.index].name
             const start = span.start
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 name: rule.primary
             })) {
                 state.primary = state.index
-            } else if (rule.fallback.isNotEmpty && name({
+            } else if (rule.fallback.is_not_empty && name({
                 source,
                 start,
                 end,
@@ -62,10 +62,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const primary = found.primary.isNotNull
+    const primary = found.primary.is_not_null
     const attribute = primary ? found.primary : found.fallback
 
-    if (attribute.isNull && !rule.required) {
+    if (attribute.is_null && !rule.required) {
         return null
     }
 

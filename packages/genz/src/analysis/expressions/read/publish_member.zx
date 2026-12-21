@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const { source, raw } = in
     const { frame, writer, projection, members, type_id, target_type, index } = in
 
-    const active = projection.isNotNull && !in.iteration && projection.active
+    const active = projection.is_not_null && !in.iteration && projection.active
     const target_index: u64 = target_type
     const known = target_index < members.unboxed.length
 
@@ -55,12 +55,12 @@ export default function (in: Input): Output {
     })
 
     const fields: LoopFields? = match {
-        projection.isNotNull => projection.loop_fields,
+        projection.is_not_null => projection.loop_fields,
         _ => null
     }
 
     const dereference = match {
-        fields.isNotNull && !in.iteration && !tuple => isBorrowed({
+        fields.is_not_null && !in.iteration && !tuple => isBorrowed({
             ...fields,
             target: in.operand,
             member: index
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
         }
     ])
 
-    if (projection.isNull || in.iteration) {
+    if (projection.is_null || in.iteration) {
         return built.root
     }
 

@@ -70,9 +70,9 @@ export default function (in: Input): Output {
                 state.valid = false
             } else {
                 const basename = path.basename(in.names[index]).bytes
-                const last = bytes.lastIndexOfScalar(basename, dot).orZero
+                const last = bytes.lastIndexOfScalar(basename, dot).or_zero
                 const name = match {
-                    last.isZero => basename,
+                    last.is_zero => basename,
                     _ => memory.borrowU8Range(basename, 0, last)
                 }
 
@@ -84,9 +84,9 @@ export default function (in: Input): Output {
 
                 state.seen = named.index
 
-                if (named.previous.isNull) {
+                if (named.previous.is_null) {
                     const form = select({
-                        external: in.externals[index].isNotNull,
+                        external: in.externals[index].is_not_null,
                         value_function: in.value_functions[index],
                         pointer_variant: readBool({
                             column: in.units.regular,

@@ -3,7 +3,7 @@
 
     <Args in={Report.Query} out={Report.Output} />
 
-    <If on={$in.path.isNotNull}>
+    <If on={$in.path.is_not_null}>
         <Call fn="../fresh/index_request" in={$in.path} />
 
         <Call
@@ -14,7 +14,7 @@
             ]}
         />
 
-        <If on={$ctx.read_file.bytes.isNotNull}>
+        <If on={$ctx.read_file.bytes.is_not_null}>
             <Call
                 module="document"
                 in={{

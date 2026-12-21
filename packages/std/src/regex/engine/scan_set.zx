@@ -14,7 +14,7 @@ export default function scanSet(in: Input): Output {
     const s = in.set
     const empty = emptyStream({})
 
-    if (s.kind == EngineKind.Literal && s.teddy.isNotNull) {
+    if (s.kind == EngineKind.Literal && s.teddy.is_not_null) {
         return execTeddy({
             teddy: s.teddy,
             mode: 2,
@@ -24,7 +24,7 @@ export default function scanSet(in: Input): Output {
         }).step.matches
     }
 
-    if (s.kind == EngineKind.LimEx64 && s.limex64.isNotNull) {
+    if (s.kind == EngineKind.LimEx64 && s.limex64.is_not_null) {
         const init = {
             ...empty,
             mask64: s.limex64.init_mask
@@ -39,7 +39,7 @@ export default function scanSet(in: Input): Output {
         }).step.matches
     }
 
-    if (s.kind == EngineKind.LimEx128 && s.limex128.isNotNull) {
+    if (s.kind == EngineKind.LimEx128 && s.limex128.is_not_null) {
         const init = {
             ...empty,
             mask128_lo: s.limex128.init_lo,
@@ -55,7 +55,7 @@ export default function scanSet(in: Input): Output {
         }).step.matches
     }
 
-    if (s.kind == EngineKind.ThompsonNfa && s.multi_nfa.isNotNull) {
+    if (s.kind == EngineKind.ThompsonNfa && s.multi_nfa.is_not_null) {
         return thompsonScanSet({
             nfa: s.multi_nfa,
             state: empty,

@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const node = work.source.tree.nodes[frame.node]
 
     if (
-        work.frames.drafts.isNotEmpty || work.state.local.draft_symbol.isNotNull
+        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
     ) {
         return fail(work, {
             code: "contract",
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
 
     const fn_id = found.fn_id
 
-    if (fn_id.isNull) {
+    if (fn_id.is_null) {
         return fail(work, {
             code: "name",
             message: "unknown capability method",
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
 
     const valid = match {
         tuple => node.count == target_type.second,
-        input_type.isZero => node.count.isZero,
+        input_type.is_zero => node.count.is_zero,
         _ => node.count == 1
     }
 

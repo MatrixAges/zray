@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         })
 
         const contexts = match {
-            parsed_ctx.context.isNotNull =>
+            parsed_ctx.context.is_not_null =>
                 copy(cur.contexts).push(parsed_ctx.context).value,
             _ => cur.contexts
         }
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             ...cur,
             types: parsed_ctx.types,
             contexts,
-            has_default: cur.has_default || parsed_ctx.context.isNotNull,
+            has_default: cur.has_default || parsed_ctx.context.is_not_null,
             index: parsed_ctx.index,
             diagnostic: parsed_ctx.diagnostic
         }
@@ -91,14 +91,14 @@ export default function (in: Input): Output {
         })
 
         const roots = match {
-            parsed_root.root.isNotNull => copy(cur.roots).push(parsed_root.root).value,
+            parsed_root.root.is_not_null => copy(cur.roots).push(parsed_root.root).value,
             _ => cur.roots
         }
 
         return {
             ...cur,
             roots,
-            has_default: cur.has_default || parsed_root.root.isNotNull,
+            has_default: cur.has_default || parsed_root.root.is_not_null,
             index: parsed_root.index,
             diagnostic: parsed_root.diagnostic
         }
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
         })
 
         const refs = match {
-            parsed_ref.ref_decl.isNotNull =>
+            parsed_ref.ref_decl.is_not_null =>
                 copy(cur.refs).push(parsed_ref.ref_decl).value,
             _ => cur.refs
         }
@@ -128,7 +128,7 @@ export default function (in: Input): Output {
             ...cur,
             types: parsed_ref.types,
             refs,
-            has_default: cur.has_default || parsed_ref.ref_decl.isNotNull,
+            has_default: cur.has_default || parsed_ref.ref_decl.is_not_null,
             index: parsed_ref.index,
             diagnostic: parsed_ref.diagnostic
         }
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
         })
 
         const listeners = match {
-            parsed_lst.listener.isNotNull =>
+            parsed_lst.listener.is_not_null =>
                 copy(cur.listeners).push(parsed_lst.listener).value,
             _ => cur.listeners
         }
@@ -158,7 +158,7 @@ export default function (in: Input): Output {
             ...cur,
             types: parsed_lst.types,
             listeners,
-            has_default: cur.has_default || parsed_lst.listener.isNotNull,
+            has_default: cur.has_default || parsed_lst.listener.is_not_null,
             index: parsed_lst.index,
             diagnostic: parsed_lst.diagnostic
         }
@@ -185,7 +185,7 @@ export default function (in: Input): Output {
     })
 
     const slices = match {
-        parsed.slice.isNotNull => copy(cur.slices).push(parsed.slice).value,
+        parsed.slice.is_not_null => copy(cur.slices).push(parsed.slice).value,
         _ => cur.slices
     }
 
@@ -194,7 +194,7 @@ export default function (in: Input): Output {
         types: parsed.types,
         slices,
         reducers: parsed.reducers,
-        has_default: cur.has_default || parsed.slice.isNotNull,
+        has_default: cur.has_default || parsed.slice.is_not_null,
         index: parsed.index,
         diagnostic: parsed.diagnostic
     }

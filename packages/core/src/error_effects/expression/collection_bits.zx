@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             target.kind == Kind.FixedArray || target.kind == Kind.AlignedSlice
 
         const bounds = in.proven_bounds
-        const proven = bounds.isNotNull && in.index < bounds.length && bounds[in.index]
+        const proven = bounds.is_not_null && in.index < bounds.length && bounds[in.index]
 
         return match {
             stack_or_aligned && proven => 0,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             const bounds = in.proven_bounds
 
             const proven =
-                bounds.isNotNull && in.index < bounds.length && bounds[in.index]
+                bounds.is_not_null && in.index < bounds.length && bounds[in.index]
 
             if (expressions.types[in.index] != type_id_string && proven) {
                 return 0
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
 
     const count = expressions.rhs[in.index]
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return 0
     }
 

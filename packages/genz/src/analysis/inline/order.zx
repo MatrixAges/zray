@@ -31,10 +31,10 @@ export default function (in: Input): Output {
         order: empty_order,
         root: zero
     }, {
-        while: state => state.root < state.count || state.stack.isNotEmpty,
+        while: state => state.root < state.count || state.stack.is_not_empty,
         next: state => {
-            if (state.stack.isEmpty) {
-                if (state.color[state.root].isZero) {
+            if (state.stack.is_empty) {
+                if (state.color[state.root].is_zero) {
                     state.color[state.root] = 1
                     state.stack = state.stack.push(state.root).value
                 }
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                         if (mark == 1) {
                             state.cyclic[unit] = true
                             state.cyclic[callee] = true
-                        } else if (mark.isZero) {
+                        } else if (mark.is_zero) {
                             state.color[callee] = 1
                             state.stack = state.stack.push(callee).value
                         }

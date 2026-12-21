@@ -33,7 +33,7 @@ export default function decodeSequences(in: Input): Output {
 
     const hdr = parseSequenceCount({ data, off: in.offset, end })
 
-    if (hdr.count.isZero) {
+    if (hdr.count.is_zero) {
         if (hdr.next_offset != end) {
             throw error.MalformedCompressedBlock
         }
@@ -65,7 +65,7 @@ export default function decodeSequences(in: Input): Output {
 
     const modes = data[hdr.next_offset]
 
-    if ((modes & 3).isNotZero) {
+    if ((modes & 3).is_not_zero) {
         throw error.ReservedBitSet
     }
 
@@ -159,7 +159,7 @@ export default function decodeSequences(in: Input): Output {
         out: in.out,
         err: 0
     }, {
-        while: s => s.err.isZero && s.i < hdr.count,
+        while: s => s.err.is_zero && s.i < hdr.count,
         next: s => {
             const of_code: u64 = of_table.symbols[s.of_state]
             const ml_code: u64 = ml_table.symbols[s.ml_state]
@@ -221,7 +221,7 @@ export default function decodeSequences(in: Input): Output {
                 } else {
                     const lit_end = s.lit_pos + lit_len
 
-                    if (lit_len.isNotZero) {
+                    if (lit_len.is_not_zero) {
                         s.out = appendBytesBounded(
                             s.out,
                             in.literals.slice(s.lit_pos, lit_end),
@@ -233,7 +233,7 @@ export default function decodeSequences(in: Input): Output {
 
                     const offset = resolved.offset
                     const bad_off =
-                        offset.isZero || offset > s.out.length || offset > in.window_size
+                        offset.is_zero || offset > s.out.length || offset > in.window_size
 
                     if (bad_off) {
                         s.err = 1
@@ -249,7 +249,7 @@ export default function decodeSequences(in: Input): Output {
                 }
             }
 
-            if (s.err.isZero && s.i < hdr.count) {
+            if (s.err.is_zero && s.i < hdr.count) {
                 const ll_nb: u64 = ll_table.bits[s.ll_state]
                 const ll_base_s: u64 = ll_table.baselines[s.ll_state]
                 const next_ll = readRevBits({

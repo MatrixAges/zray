@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const {sig, arms} = in
 
     if (
-        in.work.state.diagnostic.message.isNotEmpty ||
+        in.work.state.diagnostic.message.is_not_empty ||
             sig.cursor_return_type == scalar_void
     ) {
         return in
@@ -33,9 +33,9 @@ export default function (in: Input): Output {
             const arm = arms[s.order[s.i]]
 
             if (arm.op != Op.Return) {
-                if (arm.yes.isZero) {
+                if (arm.yes.is_zero) {
                     s.missing = true
-                } else if (s.ids[arm.yes - 1].isZero) {
+                } else if (s.ids[arm.yes - 1].is_zero) {
                     s.order = s.order.push(arm.yes - 1).value
                     s.ids[arm.yes - 1] = s.order.length
                 }
@@ -44,9 +44,9 @@ export default function (in: Input): Output {
                     arm.op == Op.DelegateBranch || arm.op == Op.DelegateOptional
 
                 if (arm.op == Op.Branch || delegated) {
-                    if (arm.no.isZero) {
+                    if (arm.no.is_zero) {
                         s.missing = true
-                    } else if (s.ids[arm.no - 1].isZero) {
+                    } else if (s.ids[arm.no - 1].is_zero) {
                         s.order = s.order.push(arm.no - 1).value
                         s.ids[arm.no - 1] = s.order.length
                     }
@@ -74,8 +74,8 @@ export default function (in: Input): Output {
 
         return {
             ...arm,
-            yes: arm.yes.isZero ? 0 : graph.ids[arm.yes - 1],
-            no: arm.no.isZero ? 0 : graph.ids[arm.no - 1]
+            yes: arm.yes.is_zero ? 0 : graph.ids[arm.yes - 1],
+            no: arm.no.is_zero ? 0 : graph.ids[arm.no - 1]
         }
     }).value
 

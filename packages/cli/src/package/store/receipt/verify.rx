@@ -10,10 +10,10 @@
         <Return value={Receipt.Status.Missing} />
     </If>
 
-    <If on={$ctx.read_receipt.text.isNotNull}>
+    <If on={$ctx.read_receipt.text.is_not_null}>
         <Call fn="decode" in={$ctx.read_receipt.text} />
 
-        <If on={$ctx.decode.receipt.isNull}>
+        <If on={$ctx.decode.receipt.is_null}>
             <Return value={Receipt.Status.InvalidPackageReceipt} />
 
             <Else>

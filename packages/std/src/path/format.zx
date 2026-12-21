@@ -12,13 +12,13 @@ export default function (in: Input): Output {
     const windows = os.platform() == "win32"
     const root_bytes = in.root.bytes
     const dir_bytes = in.dir.bytes
-    const directory = dir_bytes.isNotEmpty ? dir_bytes : root_bytes
-    const need_sep = directory.isNotEmpty && !bytes.equals(directory, root_bytes)
+    const directory = dir_bytes.is_not_empty ? dir_bytes : root_bytes
+    const need_sep = directory.is_not_empty && !bytes.equals(directory, root_bytes)
     const base_bytes = in.base.bytes
-    const has_base = base_bytes.isNotEmpty
+    const has_base = base_bytes.is_not_empty
     const name_bytes = in.name.bytes
     const ext_bytes = in.ext.bytes
-    const need_dot = !has_base && ext_bytes.isNotEmpty && ext_bytes[0] != '.'
+    const need_dot = !has_base && ext_bytes.is_not_empty && ext_bytes[0] != '.'
     const sep_byte: u8 = windows ? 92 : '/'
     const sep_len: u64 = need_sep ? 1 : 0
     const dot_len: u64 = need_dot ? 1 : 0

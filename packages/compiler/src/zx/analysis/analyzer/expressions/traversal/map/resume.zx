@@ -14,11 +14,11 @@ export type Output = Work
 export default function (in: Input): Output {
     const position = in.frames.maps.length - 1
     const frame = in.frames.maps[position]
-    const is_key = frame.index.isEven
+    const is_key = frame.index.is_even
 
     const evaluated_type = in.state.local.expressions.types[in.value]
 
-    if (is_key && frame.key.isNull) {
+    if (is_key && frame.key.is_null) {
         const valid = hashableKey({
             tables: {
                 base: in.state.types.context.base,
@@ -43,11 +43,11 @@ export default function (in: Input): Output {
     }
 
     const constructed = match {
-        !is_key && frame.type_id.isNull => construct({
+        !is_key && frame.type_id.is_null => construct({
             state: in.state,
             candidate: {
                 kind: Kind.Map,
-                first: frame.key.orZero,
+                first: frame.key.or_zero,
                 second: evaluated_type,
                 label: "",
                 children: [],
@@ -61,11 +61,11 @@ export default function (in: Input): Output {
         }),
         _ => {
             state: in.state,
-            id: frame.type_id.orZero
+            id: frame.type_id.or_zero
         }
     }
 
-    if (constructed.state.diagnostic.message.isNotEmpty) {
+    if (constructed.state.diagnostic.message.is_not_empty) {
         return {
             ...in,
             state: constructed.state
@@ -73,17 +73,17 @@ export default function (in: Input): Output {
     }
 
     const next_key: u32? = match {
-        is_key && frame.key.isNull => evaluated_type,
+        is_key && frame.key.is_null => evaluated_type,
         _ => frame.key
     }
 
     const next_value: u32? = match {
-        !is_key && frame.value.isNull => evaluated_type,
+        !is_key && frame.value.is_null => evaluated_type,
         _ => frame.value
     }
 
     const next_type: u32? = match {
-        !is_key && frame.type_id.isNull => constructed.id,
+        !is_key && frame.type_id.is_null => constructed.id,
         _ => frame.type_id
     }
 

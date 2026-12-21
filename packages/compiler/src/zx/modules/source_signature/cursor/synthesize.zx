@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         candidate: taggedUnion(label, ["Done"], [scalar_void])
     })
 
-    if (cursor_res.diagnostic.message.isNotEmpty) {
+    if (cursor_res.diagnostic.message.is_not_empty) {
         return failed(cursor_res.types, cursor_res.diagnostic)
     }
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         candidate: step_candidate
     })
 
-    if (step_res.diagnostic.message.isNotEmpty) {
+    if (step_res.diagnostic.message.is_not_empty) {
         return failed(step_res.types, step_res.diagnostic)
     }
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         candidate: tuple([cursor_res.id, step_res.id])
     })
 
-    if (output_res.diagnostic.message.isNotEmpty) {
+    if (output_res.diagnostic.message.is_not_empty) {
         return failed(output_res.types, output_res.diagnostic)
     }
 
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
         candidate: taggedUnion(init_label, ["Init"], [scalar_void])
     })
 
-    if (init_res.diagnostic.message.isNotEmpty) {
+    if (init_res.diagnostic.message.is_not_empty) {
         return failed(init_res.types, init_res.diagnostic)
     }
 
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         candidate: tuple([cursor_res.id, arg2])
     })
 
-    if (next_in_res.diagnostic.message.isNotEmpty) {
+    if (next_in_res.diagnostic.message.is_not_empty) {
         return failed(next_in_res.types, next_in_res.diagnostic)
     }
 
@@ -152,7 +152,7 @@ function construct(req: {
     }
 
     const delta_index: TypeHashIndex? = match {
-        types.delta_index.isNotNull || types.delta.kinds.length >= 64 => prepare([
+        types.delta_index.is_not_null || types.delta.kinds.length >= 64 => prepare([
             types.delta,
             types.delta_index ?? empty({})
         ]),

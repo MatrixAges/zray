@@ -9,7 +9,7 @@ export type Input = {
 export type Output = Block64
 
 export default function sha512PutByte(in: Input): Output {
-    const shift: u8 = ((7 - (in.pos & 7)) * 8).tryU8.orZero
+    const shift: u8 = ((7 - (in.pos & 7)) * 8).try_u8.or_zero
     const val: u64 = in.byte
     const bits = val << shift
     const idx = in.pos >> 3

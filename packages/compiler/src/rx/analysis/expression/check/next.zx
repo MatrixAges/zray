@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         items,
         root: true
     }, {
-        while: state => state.node.head.isNotZero || state.node.rows.isNotEmpty,
+        while: state => state.node.head.is_not_zero || state.node.rows.is_not_empty,
         next: state => {
             const visit = {
                 tree: in.tree,
@@ -38,13 +38,13 @@ export default function (in: Input): Output {
             const sibling = state.root ? empty : next(visit)
             state.root = false
 
-            if (child.head.isNotZero || child.rows.isNotEmpty) {
-                if (sibling.head.isNotZero || sibling.rows.isNotEmpty) {
+            if (child.head.is_not_zero || child.rows.is_not_empty) {
+                if (sibling.head.is_not_zero || sibling.rows.is_not_empty) {
                     state.pending = state.pending.push(sibling).value
                 }
 
                 state.node = child
-            } else if (sibling.head.isNotZero || sibling.rows.isNotEmpty) {
+            } else if (sibling.head.is_not_zero || sibling.rows.is_not_empty) {
                 state.node = sibling
             } else {
                 const popped = state.pending.pop()

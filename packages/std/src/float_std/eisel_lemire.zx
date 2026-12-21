@@ -18,7 +18,7 @@ export type Output = BiasedFp?
 
     // Exact port of Zig std.fmt.parse_float.convert_eisel_lemire for f32 and f64.
 export default function convertEiselLemire(in: Input): Output {
-    if (in.w.isZero || in.q < in.smallest_power_of_ten) {
+    if (in.w.is_zero || in.q < in.smallest_power_of_ten) {
         return { f: 0, e: 0 }
     }
 
@@ -26,7 +26,7 @@ export default function convertEiselLemire(in: Input): Output {
         return { f: 0, e: in.infinite_power }
     }
 
-    const lz: u64 = in.w.leadingZeros
+    const lz: u64 = in.w.leading_zeros
     const w = in.w << lz
     const precision = in.mantissa_explicit_bits + 3
     const r = computeProductApprox(in.q, w, precision)
@@ -42,8 +42,8 @@ export default function convertEiselLemire(in: Input): Output {
     const upper_bit = r.hi >> 63
     const shift = upper_bit + 64 - precision
     const mantissa_raw = r.hi >> shift
-    const upper_bit_i: i64 = upper_bit.tryU32.orZero
-    const lz_i: i64 = lz.tryU32.orZero
+    const upper_bit_i: i64 = upper_bit.try_u32.or_zero
+    const lz_i: i64 = lz.try_u32.or_zero
     const power2_raw = powerOfTwoFromTen(in.q) + upper_bit_i - lz_i - in.minimum_exponent
     const one: u64 = 1
 
@@ -54,7 +54,7 @@ export default function convertEiselLemire(in: Input): Output {
             return { f: 0, e: 0 }
         }
 
-        const sub_shift: u64 = sub_shift_i.tryU32.orZero
+        const sub_shift: u64 = sub_shift_i.try_u32.or_zero
         const shifted_sub = mantissa_raw >> sub_shift
         const rounded_sub = (shifted_sub + (shifted_sub & 1)) >> 1
         const carry_bit = one << in.mantissa_explicit_bits
@@ -88,8 +88,8 @@ export default function convertEiselLemire(in: Input): Output {
 }
 
 function powerOfTwoFromTen(q: i64): i64 {
-    const q_shifted: u64 = (q + 65536).tryU32.orZero
-    const scaled: i64 = ((q_shifted * 217706) >> 16).tryU32.orZero
+    const q_shifted: u64 = (q + 65536).try_u32.or_zero
+    const scaled: i64 = ((q_shifted * 217706) >> 16).try_u32.or_zero
 
     return scaled - 217643
 }
@@ -97,7 +97,7 @@ function powerOfTwoFromTen(q: i64): i64 {
 function computeProductApprox(q: i64, w: u64, precision: u64): Wide64 {
     const all_ones: u64 = 18446744073709551615
     const mask = precision < 64 ? (all_ones >> precision) : all_ones
-    const index_u: u64 = (q + 342).tryU32.orZero
+    const index_u: u64 = (q + 342).try_u32.or_zero
     const index: u64 = index_u * 2
     const table = power_of_five_128
     const first = mulWide64(w, table[index])

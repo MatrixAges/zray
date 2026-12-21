@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (count.isZero) {
+    if (count.is_zero) {
         return true
     }
 
@@ -86,15 +86,15 @@ export default function (in: Input): Output {
             const output = memory.readListOptionalU32(members.outputs, row, index)
             const intrinsic = memory.readColumnOptionalU8(intrinsics, index)
 
-            const named = text(name) || (name.isEmpty && intrinsic.isNotNull)
+            const named = text(name) || (name.is_empty && intrinsic.is_not_null)
 
-            current.valid = named && namespace.isNull
+            current.valid = named && namespace.is_null
 
             if (current.valid) {
-                const complete = id.isNotNull && input.isNotNull && output.isNotNull
+                const complete = id.is_not_null && input.is_not_null && output.is_not_null
 
-                if (intrinsic.isNotNull) {
-                    current.valid = id.isNull && input.isNull && output.isNull
+                if (intrinsic.is_not_null) {
+                    current.valid = id.is_null && input.is_null && output.is_null
                 } else if (complete) {
                     const linked: u64 = id
                     const functions = in.functions

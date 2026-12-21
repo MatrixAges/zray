@@ -28,7 +28,7 @@ export default function parse64(in: Input): Output {
             _ => qnan
         }
 
-        return bits.toF64Bits
+        return bits.to_f64_bits
     }
 
     if (n.hex) {
@@ -40,12 +40,12 @@ export default function parse64(in: Input): Output {
             min_exp: -1022
         })
 
-        return bits.toF64Bits
+        return bits.to_f64_bits
     }
 
     const fast = tryFast64(n)
 
-    if (fast.isNotNull) {
+    if (fast.is_not_null) {
         return fast
     }
 
@@ -61,7 +61,7 @@ export default function parse64(in: Input): Output {
         max_exp_rte: 23
     })
 
-    if (bf1.isNotNull) {
+    if (bf1.is_not_null) {
         if (!n.many_digits) {
             return biasedToF64(bf1, n.negative)
         }
@@ -78,7 +78,7 @@ export default function parse64(in: Input): Output {
             max_exp_rte: 23
         })
 
-        const same = bf2.isNotNull && bf1.f == bf2.f && bf1.e == bf2.e
+        const same = bf2.is_not_null && bf1.f == bf2.f && bf1.e == bf2.e
 
         if (same) {
             return biasedToF64(bf1, n.negative)
@@ -110,37 +110,37 @@ function tryFast64(n: ParsedNumber): f64? {
     const powers = decimal_powers_f64
 
     if (n.exponent <= 22) {
-        const sig = n.mantissa.toF64
+        const sig = n.mantissa.to_f64
 
-        if (n.exponent.isNegative) {
-            const idx: u64 = (-n.exponent).tryU32.orZero
+        if (n.exponent.is_negative) {
+            const idx: u64 = (-n.exponent).try_u32.or_zero
             const val = sig / powers[idx]
 
             return n.negative ? -val : val
         }
 
-        const idx: u64 = n.exponent.tryU32.orZero
+        const idx: u64 = n.exponent.try_u32.or_zero
         const val = sig * powers[idx]
 
         return n.negative ? -val : val
     }
 
-    const shift: u64 = (n.exponent - 22).tryU32.orZero
+    const shift: u64 = (n.exponent - 22).try_u32.or_zero
     const factor = int_pow10_u64[shift]
 
     if (n.mantissa > max_mant / factor) {
         return null
     }
 
-    const val = (n.mantissa * factor).toF64 * powers[22]
+    const val = (n.mantissa * factor).to_f64 * powers[22]
 
     return n.negative ? -val : val
 }
 
 function biasedToF64(bf: BiasedFp, negative: bool): f64 {
-    const e_u: u64 = bf.e.tryU32.orZero
+    const e_u: u64 = bf.e.try_u32.or_zero
     const exp_bits: u64 = e_u << 52
     const sign_bit: u64 = negative ? 0x8000000000000000 : 0
 
-    return (bf.f | exp_bits | sign_bit).toF64Bits
+    return (bf.f | exp_bits | sign_bit).to_f64_bits
 }

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     const retired = checkRetiredOpaque(in.owner, in.resolution)
 
-    if (retired.isNotNull) {
+    if (retired.is_not_null) {
         return retired
     }
 
@@ -59,11 +59,11 @@ export default function (in: Input): Output {
         diagnostic: empty
     }, {
         while: cur =>
-            cur.index < in.refs.length && cur.diagnostic.message.isEmpty,
+            cur.index < in.refs.length && cur.diagnostic.message.is_empty,
         next: cur => {
             const err = validateRef(ctx, in.refs[cur.index])
 
-            if (err.isNotNull) {
+            if (err.is_not_null) {
                 cur.diagnostic = err
             }
 
@@ -82,7 +82,7 @@ function checkRetiredOpaque(owner: string, res: State): Diagnostic? {
         index: 0,
         diagnostic: no_diag
     }, {
-        while: cur => cur.index < total && cur.diagnostic.isNull,
+        while: cur => cur.index < total && cur.diagnostic.is_null,
         next: cur => {
             cur.diagnostic = checkDeclOpaque(owner, src, cur.index)
             cur.index += 1
@@ -110,7 +110,7 @@ function checkDeclOpaque(
         val.name.text == "opaque" || val.name.text == "mutable_opaque"
 
     const is_legacy =
-        val.kind == NodeKind.Named && val.count.isZero && is_opaque_name
+        val.kind == NodeKind.Named && val.count.is_zero && is_opaque_name
 
     if (!is_legacy || isBootstrapOpaque(owner, decl.name.text)) {
         return null
@@ -163,7 +163,7 @@ function validateRef(ctx: RefContext, r: Ref): Diagnostic? {
     const ref_name = text({ source: ctx.source, span: r.name }).text
     const exp_idx = ctx.exports.findIndex(e => e.name == ref_name)
 
-    if (exp_idx.isNull) {
+    if (exp_idx.is_null) {
         return issue("contract", "ref declaration missing exported type", r.name)
     }
 
@@ -177,7 +177,7 @@ function validateRef(ctx: RefContext, r: Ref): Diagnostic? {
         return top_level && fn_name == dispose_name
     })
 
-    if (fn_idx.isNull) {
+    if (fn_idx.is_null) {
         return issue(
             "contract",
             "ref dispose function must be declared as a top-level native function",

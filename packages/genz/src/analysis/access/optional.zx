@@ -25,9 +25,9 @@ export type Output = {
 export default function (in: Input): Output {
     const { type_expr, value } = in
 
-    if (type_expr.isNull) {
+    if (type_expr.is_null) {
         const operands = match {
-            value.isNotNull => [value],
+            value.is_not_null => [value],
             _ => []
         }
 
@@ -40,11 +40,11 @@ export default function (in: Input): Output {
                 builtin_arguments: []
             },
             root: in.base,
-            valid: value.isNotNull && in.base < max_u32
+            valid: value.is_not_null && in.base < max_u32
         }
     }
 
-    if (value.isNotNull) {
+    if (value.is_not_null) {
         return {
             rows: {
                 tags: [ExpressionsKind.Builtin],

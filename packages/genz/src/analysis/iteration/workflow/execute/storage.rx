@@ -20,8 +20,8 @@
             }}
         />
 
-        <If on={$ctx.execute.isNotNull}>
-            <If on={$ctx.execute.span.isNotZero}>
+        <If on={$ctx.execute.is_not_null}>
+            <If on={$ctx.execute.span.is_not_zero}>
                 <Call
                     fn="@/ast/rows/publish"
                     in={[
@@ -50,7 +50,7 @@
 
         <Call module="@/analysis/state/conversion/emit/execute" />
 
-        <If on={$ctx.execute.parts.isNotEmpty || $ctx.execute.last.isNotZero}>
+        <If on={$ctx.execute.parts.is_not_empty || $ctx.execute.last.is_not_zero}>
             <Call
                 fn="@/ast/rows/publish"
                 in={[
@@ -78,7 +78,9 @@
         )}
     />
 
-    <If on={$ctx.storage_value.parts.isNotEmpty || $ctx.storage_value.last.isNotZero}>
+    <If
+        on={$ctx.storage_value.parts.is_not_empty || $ctx.storage_value.last.is_not_zero}
+    >
         <Call
             fn="@/ast/rows/publish"
             in={[

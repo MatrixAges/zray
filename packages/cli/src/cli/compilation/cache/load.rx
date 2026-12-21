@@ -5,7 +5,7 @@
 
     <Call module="../application_mode" in={$in} />
 
-    <If on={$in.settings.cache && $in.cache_error.isNotNull}>
+    <If on={$in.settings.cache && $in.cache_error.is_not_null}>
         <Call
             fn="io_notice"
             in={{
@@ -23,7 +23,8 @@
     </If>
 
     <If
-        on={$in.settings.cache && $in.settings.cache_stats && $in.dependencies.isNotNull}
+        on={$in.settings.cache && $in.settings.cache_stats &&
+            $in.dependencies.is_not_null}
     >
         <If on={$in.dependencies.has_compiled_libraries}>
             <Call fn="cache_notice" in={true} />

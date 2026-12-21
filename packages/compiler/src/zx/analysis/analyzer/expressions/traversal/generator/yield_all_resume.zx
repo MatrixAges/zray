@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const next_gens = in.frames.generators.with(g_pos, next_gframe)
     const next_yas = in.frames.yield_alls.pop().value
 
-    if (in.state.diagnostic.message.isNotEmpty) {
+    if (in.state.diagnostic.message.is_not_empty) {
         const err_work: Work = {
             ...in,
             state.local.scope_floor: ya.prev_scope_floor,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             frames.yield_alls: next_yas
         }
 
-        if (prev_mod.isNotNull) {
+        if (prev_mod.is_not_null) {
             return switchModule({
                 work: err_work,
                 target: prev_mod
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
         frames.yield_alls: next_yas
     }
 
-    if (prev_mod.isNotNull) {
+    if (prev_mod.is_not_null) {
         return switchModule({
             work: done_work,
             target: prev_mod

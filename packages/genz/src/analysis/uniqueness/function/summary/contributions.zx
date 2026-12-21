@@ -108,7 +108,7 @@ export default function (in: Input): Output {
                         _ => null
                     }
                     const cached = match {
-                        arg_dest.isNull => Knowledge.Unknown,
+                        arg_dest.is_null => Knowledge.Unknown,
                         _ => current.known[arg_dest]
                     }
 
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
                         _ => visit({
                             environment: {
                                 context: match {
-                                    current.pending.updates.isEmpty =>
+                                    current.pending.updates.is_empty =>
                                         row_scope.context,
                                     _ => {
                                         ...row_scope.context,

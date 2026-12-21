@@ -188,7 +188,7 @@ function decodeAlignment(source: string, kw: Span, val: Span): u32 {
 
     const digits = encoding.sliceBytes(source, val.start, val.end)
 
-    if (digits.isEmpty || digits.length > 9) {
+    if (digits.is_empty || digits.length > 9) {
         return 536870913
     }
 
@@ -218,11 +218,11 @@ function decodeAlignment(source: string, kw: Span, val: Span): u32 {
         }
     })
 
-    if (!parsed.ok || parsed.value.isZero) {
+    if (!parsed.ok || parsed.value.is_zero) {
         return 536870913
     }
 
-    const pow2 = (parsed.value & (parsed.value - 1)).isZero
+    const pow2 = (parsed.value & (parsed.value - 1)).is_zero
 
     return pow2 ? integers.narrow(parsed.value) : 536870913
 }

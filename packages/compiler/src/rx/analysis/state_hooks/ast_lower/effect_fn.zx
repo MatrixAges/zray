@@ -37,7 +37,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { hooks, orig_program, analyzed } = in
 
-    const body_span = orig_program.blocks.blocks[orig_program.body.orZero].span
+    const body_span = orig_program.blocks.blocks[orig_program.body.or_zero].span
     const env = effectEnvSpec(analyzed)
 
     const built_body = buildCombinedBody({
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
         stack: start_stack,
         root_blk: built_body.blk_id
     }, {
-        while: st => st.stack.isNotEmpty,
+        while: st => st.stack.is_not_empty,
         next: st => {
             const step = bodyStep({
                 buf: st.buf,

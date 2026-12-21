@@ -6,14 +6,14 @@ export default function trimEnd(in: Input): Output {
     const raw = in.bytes
 
     const end = loop({ len: raw.length }, {
-        while: s => s.len.isNotZero && isWhitespace(raw[s.len - 1]),
+        while: s => s.len.is_not_zero && isWhitespace(raw[s.len - 1]),
         next: s => {
             s.len -= 1
         },
         return: s => s.len
     })
 
-    return raw.slice(0, end).unsafeUtf8String
+    return raw.slice(0, end).unsafe_utf8_string
 }
 
 function isWhitespace(byte: u8): bool {

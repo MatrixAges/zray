@@ -44,14 +44,14 @@ export default function findTruffle(in: Input): Output {
     const found: u64? = null
 
     const blocks = loop({ pos: s, found }, {
-        while: st => haystack.length - st.pos >= 64 && st.found.isNull,
+        while: st => haystack.length - st.pos >= 64 && st.found.is_null,
         next: st => {
             const h0 = truffleLane(simd.loadVec16(haystack, st.pos), consts)
             const h1 = truffleLane(simd.loadVec16(haystack, st.pos + 16), consts)
             const h2 = truffleLane(simd.loadVec16(haystack, st.pos + 32), consts)
             const h3 = truffleLane(simd.loadVec16(haystack, st.pos + 48), consts)
 
-            if (((h0 | h1) | (h2 | h3)).reduceOr) {
+            if (((h0 | h1) | (h2 | h3)).reduce_or) {
                 const bits = simd.boolMaskBulk64(
                     h0,
                     h1,
@@ -59,7 +59,7 @@ export default function findTruffle(in: Input): Output {
                     h3
                 )
 
-                st.found = st.pos + bits.trailingZeros
+                st.found = st.pos + bits.trailing_zeros
             }
 
             st.pos += 64
@@ -67,12 +67,12 @@ export default function findTruffle(in: Input): Output {
     })
 
     const tail = loop(blocks, {
-        while: st => haystack.length - st.pos >= 16 && st.found.isNull,
+        while: st => haystack.length - st.pos >= 16 && st.found.is_null,
         next: st => {
             const hits = truffleLane(simd.loadVec16(haystack, st.pos), consts)
 
-            if (hits.reduceOr) {
-                st.found = st.pos + simd.boolMask16(hits).trailingZeros
+            if (hits.reduce_or) {
+                st.found = st.pos + simd.boolMask16(hits).trailing_zeros
             }
 
             st.pos += 16
@@ -80,7 +80,7 @@ export default function findTruffle(in: Input): Output {
     })
 
     return loop(tail, {
-        while: st => st.pos < haystack.length && st.found.isNull,
+        while: st => st.pos < haystack.length && st.found.is_null,
         next: st => {
             if (contains({ set: in.set, byte: haystack[st.pos] })) {
                 st.found = st.pos

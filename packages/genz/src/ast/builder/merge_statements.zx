@@ -17,7 +17,7 @@ export type Input = {
 export type Output = StatementState
 
 export default function (in: Input): Output {
-    if (in.statements.tags.isEmpty) {
+    if (in.statements.tags.is_empty) {
         return in.state
     }
 
@@ -34,12 +34,12 @@ export default function (in: Input): Output {
     })
 
     const scope_start = match {
-        in.loops.isNotNull => prev.scope_start.concat(in.loops.scope_start).value,
+        in.loops.is_not_null => prev.scope_start.concat(in.loops.scope_start).value,
         _ => prev.scope_start
     }
 
     const scope_len = match {
-        in.loops.isNotNull => prev.scope_len.concat(in.loops.scope_len).value,
+        in.loops.is_not_null => prev.scope_len.concat(in.loops.scope_len).value,
         _ => prev.scope_len
     }
 

@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const empty_b: bool[] = []
     const empty_s: string[] = []
 
-    if (p_count.isZero) {
+    if (p_count.is_zero) {
         return {
             ok: true,
             keep_privates: empty_b
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
 function buildFWork(program: Program, analyzed: Analyzed): WorkItem[] {
     const empty_w: WorkItem[] = []
 
-    if (program.body.isNull) {
+    if (program.body.is_null) {
         return empty_w
     }
 
@@ -112,8 +112,8 @@ function buildFWork(program: Program, analyzed: Analyzed): WorkItem[] {
             const si: u64 = program.blocks.extra_data[blk.head + c.pos]
             const sel = analyzed.selector_hooks.find(s => s.stmt_idx == si)
 
-            if (sel.isNotNull) {
-                if (sel.arg_node.isNotNull) {
+            if (sel.is_not_null) {
+                if (sel.arg_node.is_not_null) {
                     c.items = pushExpr(c.items, sel.arg_node)
                 }
             } else {
@@ -150,7 +150,7 @@ function buildApplyWork(analyzed: Analyzed): WorkItem[] {
         next: c => {
             const arg = analyzed.write_calls[c.pos].arg_node
 
-            if (arg.isNotNull) {
+            if (arg.is_not_null) {
                 c.items = pushExpr(c.items, arg)
             }
 

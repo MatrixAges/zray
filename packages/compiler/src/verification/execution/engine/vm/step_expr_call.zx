@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         arg: arg_val
     })
 
-    if (cached.isNotNull) {
+    if (cached.is_not_null) {
         return {
             ...vm,
             stack: vm.stack.pop().value,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
 
     const empty_u32: u32[] = []
 
-    if (callee.contracts.kinds.isNotEmpty) {
+    if (callee.contracts.kinds.is_not_empty) {
         const base = exprFrame({
             active: callee,
             env: empty_u32,
@@ -97,17 +97,17 @@ export default function (in: Input): Output {
     const rb = callee.root_block
 
     const b_first: u64 = match {
-        rb.isNotNull => callee.control.block_first[rb],
+        rb.is_not_null => callee.control.block_first[rb],
         _ => 0
     }
 
     const b_count: u64 = match {
-        rb.isNotNull => callee.control.block_count[rb],
+        rb.is_not_null => callee.control.block_count[rb],
         _ => 0
     }
 
     const c_env = match {
-        b_count.isNotZero => makeEnv({
+        b_count.is_not_zero => makeEnv({
             count: callee.symbol_count,
             arg: arg_val
         }),

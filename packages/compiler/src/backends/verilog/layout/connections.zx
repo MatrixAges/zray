@@ -32,7 +32,7 @@ export default function (in: Input): Output {
                 row: state.row
             })
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
+                (memory.readTextColumn(outputs.names, state.row, false).or_empty)
             const line = `${wire_range}${width - 1}${core_range}${name}${statement_end}`
 
             state.parts = state.parts.push(line).value
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < inputs.count,
         next: state => {
-            const name = (memory.readTextColumn(inputs.names, state.row, false).orEmpty)
+            const name = (memory.readTextColumn(inputs.names, state.row, false).or_empty)
             const line = `${port_binding}${name}${open_paren}${name}${binding_end}`
 
             state.parts = state.parts.push(line).value
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
+                (memory.readTextColumn(outputs.names, state.row, false).or_empty)
             const line = `${port_binding}${name}${core_binding}${name}${binding_end}`
 
             state.parts = state.parts.push(line).value

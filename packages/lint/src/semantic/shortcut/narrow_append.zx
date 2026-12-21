@@ -30,7 +30,7 @@ export type Output = ShortcutIssue[]
 export default function (in: Input): Output {
     const push_sites = collectPushSites(in)
 
-    if (push_sites.isEmpty) {
+    if (push_sites.is_empty) {
         return []
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             const candidate = inspectCall(in, state.index, ctx)
 
             if (
-                candidate.isNotNull &&
+                candidate.is_not_null &&
                     !state.issues.some(
                         item =>
                             item.span.start == candidate.start &&
@@ -105,11 +105,11 @@ function collectPushSites(req: Input): PushSite[] {
                         _ => null
                     }
 
-                    if (item_row.isNotNull) {
+                    if (item_row.is_not_null) {
                         const target_expr = exprText({ req, row: target })
                         const item_span = validSpan(req, item_row)
 
-                        if (target_expr.text.isNotEmpty && item_span.isNotNull) {
+                        if (target_expr.text.is_not_empty && item_span.is_not_null) {
                             const exists = state.sites.some(
                                 item =>
                                     item.item_start == item_span.start &&
@@ -157,7 +157,7 @@ function inspectCall(
     const arg: u64 = req.expr_extra[first + 1]
     const call_span = validSpan(req, row)
 
-    if (call_span.isNull) {
+    if (call_span.is_null) {
         return null
     }
 
@@ -175,7 +175,7 @@ function inspectCall(
 
     const recv_expr = exprText({ req, row: req.expr_lhs[arg] })
 
-    if (recv_expr.text.isEmpty) {
+    if (recv_expr.text.is_empty) {
         return null
     }
 
@@ -205,7 +205,7 @@ function isSelfPush(check: SelfPushCheck): bool {
         return true
     }
 
-    if (bound.isNull) {
+    if (bound.is_null) {
         return false
     }
 
@@ -220,7 +220,7 @@ function isSelfPush(check: SelfPushCheck): bool {
             if (req.expr_kinds[s.row] == ExpressionKind.Reference) {
                 const rspan = validSpan(req, s.row)
 
-                if (rspan.isNotNull) {
+                if (rspan.is_not_null) {
                     const inside =
                         rspan.start >= site.item_start &&
                         rspan.end <= site.item_end
@@ -285,7 +285,7 @@ function isNarrowCallee(
     if (fn_index < req.fn_externals.length) {
         const ext_id = req.fn_externals[fn_index]
 
-        if (ext_id.isNotNull) {
+        if (ext_id.is_not_null) {
             const ext: u64 = ext_id
             const in_bounds = ext < req.ext_modules.length && ext < req.ext_members.length
 
@@ -305,11 +305,11 @@ function isNarrowCallee(
 
             const members = req.ext_members[ext]
 
-            return members.isNotEmpty && members[members.length - 1] == "narrow"
+            return members.is_not_empty && members[members.length - 1] == "narrow"
         }
     }
 
-    if (targets.isEmpty) {
+    if (targets.is_empty) {
         return false
     }
 
@@ -333,12 +333,12 @@ function collectStdIntegerNarrowTargets(source: u8[]): NarrowTarget[] {
             const ch = source[s.pos]
 
             if (s.at_stmt_start) {
-                if (ch.isWhitespace) {
+                if (ch.is_whitespace) {
                     s.pos += 1
                 } else if (matchKeyword(source, s.pos, "import")) {
                     const parsed = parseImportClause(source, s.pos + 6)
 
-                    if (parsed.targets.isNotEmpty) {
+                    if (parsed.targets.is_not_empty) {
                         s.out = appendTargets(s.out, parsed.targets)
                     }
 
@@ -379,7 +379,7 @@ function parseImportClause(
 
     const from_pos = findFromKeyword(source, clause_start)
 
-    if (from_pos.isNull) {
+    if (from_pos.is_null) {
         return { targets: empty, next_pos: clause_start }
     }
 
@@ -570,7 +570,7 @@ function findFromKeyword(source: u8[], start: u64): u64? {
         in_brace: false,
         result: no_pos
     }, {
-        while: s => s.result.isNull && s.pos < len,
+        while: s => s.result.is_null && s.pos < len,
         next: s => {
             const ch = source[s.pos]
 
@@ -635,14 +635,14 @@ function skipWs(source: u8[], start: u64): u64 {
 
 function skipWsRange(source: u8[], start: u64, end: u64): u64 {
     return loop(start, {
-        while: pos => pos < end && source[pos].isWhitespace,
+        while: pos => pos < end && source[pos].is_whitespace,
         next: pos => { pos += 1 }
     })
 }
 
 function trimWsEnd(source: u8[], start: u64, end: u64): u64 {
     return loop(end, {
-        while: pos => pos > start && source[pos - 1].isWhitespace,
+        while: pos => pos > start && source[pos - 1].is_whitespace,
         next: pos => { pos -= 1 }
     })
 }

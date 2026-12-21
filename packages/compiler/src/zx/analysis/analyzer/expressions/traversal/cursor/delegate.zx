@@ -42,11 +42,11 @@ export default function (in: Input): Output {
 
     const info = point.delegate
 
-    if (info.isNull) {
+    if (info.is_null) {
         const checked = signature(request)
         const delegate = checked.delegate
 
-        if (delegate.isNull) {
+        if (delegate.is_null) {
             return {
                 sig,
                 points,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         const head = {...point, resume_node: request.resume_node}
         const start = checked.start_id
 
-        if (start.isNotNull) {
+        if (start.is_not_null) {
             return invoke({
                 pending,
                 point: head,
@@ -263,7 +263,7 @@ function invoke(arg: {
 
     const env = copy(rest).push(cur.symbol).value.push(step.symbol).value
     const points = pending.points
-    const target = info.step.isZero ? points.length + 1 : info.step
+    const target = info.step.is_zero ? points.length + 1 : info.step
 
     return finish({
         ...pending,
@@ -277,7 +277,7 @@ function invoke(arg: {
         },
         arm.yes: target,
         points: match {
-            info.step.isNotZero => points,
+            info.step.is_not_zero => points,
             _ => points.push({
                 ...point,
                 mode: Mode.DelegateStep,
@@ -314,7 +314,7 @@ function branch(pending: Pending, point: Point, info: Delegate): Plan {
     const unused: u32 = 0
 
     const capture = match {
-        point.resume_node.isNull => {state: step.state, symbol: unused},
+        point.resume_node.is_null => {state: step.state, symbol: unused},
         _ => symbol({
             state: step.state,
             name: "$sub_result",
@@ -329,7 +329,7 @@ function branch(pending: Pending, point: Point, info: Delegate): Plan {
         mode: Mode.Block,
         delegate: null,
         env: rest,
-        pos: point.resume_node.isNull ? point.pos + 1 : point.pos,
+        pos: point.resume_node.is_null ? point.pos + 1 : point.pos,
         resume_node: null,
         yield_nodes: [],
         yield_symbols: []
@@ -348,7 +348,7 @@ function branch(pending: Pending, point: Point, info: Delegate): Plan {
         arm.op: info.is_optional ? Op.DelegateOptional : Op.DelegateBranch,
         arm.end: step.state.local.expressions.kinds.length,
         arm.value: step.value,
-        arm.result_symbol: point.resume_node.isNull ? null : capture.symbol,
+        arm.result_symbol: point.resume_node.is_null ? null : capture.symbol,
         arm.yes: replies ? points.length + 1 : info.pull,
         arm.no: queued.length + 1
     })

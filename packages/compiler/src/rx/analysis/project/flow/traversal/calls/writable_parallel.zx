@@ -8,9 +8,9 @@ export type Input = Reply?
 export type Output = RejectCall?
 
 export default function (in: Input): Output {
-    const has_reply = in.isNotNull && in.call_committed.isNotNull
+    const has_reply = in.is_not_null && in.call_committed.is_not_null
 
-    if (!has_reply || in.call_committed.parallel_check.isNull) {
+    if (!has_reply || in.call_committed.parallel_check.is_null) {
         return null
     }
 

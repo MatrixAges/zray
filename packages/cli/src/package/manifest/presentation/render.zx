@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const packages = manifest.workspace
 
     const workspace = match {
-        packages.isNotNull => object([
+        packages.is_not_null => object([
             [`"packages": ${textArray([packages, item])}`],
             child
         ]),
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
     const lint_config = manifest.lint
 
     const lint_text = match {
-        lint_config.isNull => "null",
+        lint_config.is_null => "null",
         _ => object([
             [
                 `"no_comments": ${match {

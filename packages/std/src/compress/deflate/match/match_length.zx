@@ -28,8 +28,8 @@ export default function matchLength(in: Input): Output {
         const wb0 = bytes.readU64LeOrZero(sb, 0)
         const diff0 = wa0 ^ wb0
 
-        if (diff0.isNotZero) {
-            return diff0.trailingZeros >> 3
+        if (diff0.is_not_zero) {
+            return diff0.trailing_zeros >> 3
         }
     }
 
@@ -42,8 +42,8 @@ export default function matchLength(in: Input): Output {
             const vb = simd.loadVec16(sb, s.len)
             const diff: u64 = simd.boolMask16(va.ne(vb))
 
-            if (diff.isNotZero) {
-                s.len += diff.trailingZeros
+            if (diff.is_not_zero) {
+                s.len += diff.trailing_zeros
                 s.done = true
             } else {
                 s.len += 16
@@ -62,8 +62,8 @@ export default function matchLength(in: Input): Output {
         const wb = bytes.readU64LeOrZero(sb, v16.len)
         const diff = wa ^ wb
 
-        if (diff.isNotZero) {
-            return v16.len + (diff.trailingZeros >> 3)
+        if (diff.is_not_zero) {
+            return v16.len + (diff.trailing_zeros >> 3)
         }
     }
 

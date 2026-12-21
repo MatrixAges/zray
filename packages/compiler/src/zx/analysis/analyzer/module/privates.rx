@@ -12,8 +12,8 @@
 
     <If
         on={
-        $in.analysis.state.diagnostic.message.isNotEmpty ||
-            $in.module.syntax.private_functions.isEmpty
+        $in.analysis.state.diagnostic.message.is_not_empty ||
+            $in.module.syntax.private_functions.is_empty
     }
     >
         <Return value={$in.analysis} />
@@ -27,7 +27,7 @@
         }}
     />
 
-    <If on={$ctx.resolve.state.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.resolve.state.diagnostic.message.is_not_empty}>
         <Return
             value={{
                 ...$in.analysis,
@@ -46,7 +46,7 @@
         }}
     />
 
-    <If on={$ctx.graph.diagnostic.message.isNotEmpty}>
+    <If on={$ctx.graph.diagnostic.message.is_not_empty}>
         <Return
             value={{
                 ...$in.analysis,

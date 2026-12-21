@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const { registry, pending, entry } = in
     const { buckets } = pending
 
-    const capacity = buckets.isNull ? registry.capacity : buckets.length
+    const capacity = buckets.is_null ? registry.capacity : buckets.length
     const count = registry.count + pending.rows.length + 1
     const rows = pending.rows.push(entry).value
 
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (buckets.isNotNull) {
+    if (buckets.is_not_null) {
         return {
             ...pending,
             rows,

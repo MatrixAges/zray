@@ -94,7 +94,7 @@ function validSpan(req: Req, row: u64): Span? {
 function followsWithCollectionTransform(req: Req, ref_row: u64): bool {
     const sp = validSpan(req, ref_row)
 
-    if (sp.isNull) {
+    if (sp.is_null) {
         return false
     }
 
@@ -134,7 +134,7 @@ function followsWithCollectionTransform(req: Req, ref_row: u64): bool {
 
 function skipWs(src: u8[], start: u64): u64 {
     return loop({ pos: start }, {
-        while: s => s.pos < src.length && src[s.pos].isWhitespace,
+        while: s => s.pos < src.length && src[s.pos].is_whitespace,
         next: s => {
             s.pos += 1
         },

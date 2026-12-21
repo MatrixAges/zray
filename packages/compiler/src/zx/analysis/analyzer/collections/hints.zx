@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     const accumulator =
         match {
             in.kind == TransformOp.Reduce &&
-                second.isNotNull => in.state.local.expressions
+                second.is_not_null => in.state.local.expressions
                 .types[second],
             _ => element
         }
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 
     const target = row({
         tables,
-        id: hint.orZero
+        id: hint.or_zero
     })
 
     const is_predicate = match in.kind {
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         in.kind == TransformOp.Sort => null,
         is_predicate => type_id_bool,
         in.kind == TransformOp.Reduce => accumulator,
-        hint.isNotNull && target.kind == Kind.List => target.first,
+        hint.is_not_null && target.kind == Kind.List => target.first,
         _ => null
     }
 

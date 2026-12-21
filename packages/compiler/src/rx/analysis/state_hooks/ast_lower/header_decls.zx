@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     })
 
     const next_imports = match {
-        in.type_aliases.isNotEmpty => copy(in.hdr.imports).push({
+        in.type_aliases.is_not_empty => copy(in.hdr.imports).push({
             kind: ImportKind.TypeOnly,
             exported: false,
             wildcard: false,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
     const in_t = addObjectType(imp_res.pool, in.hdr.types, in.in_fields)
 
     const out_t = match {
-        in.out_fields.isNotEmpty =>
+        in.out_fields.is_not_empty =>
             addObjectType(in_t.pool, in_t.types, in.out_fields),
         _ => in_t
     }
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
     }).value
 
     const final_decls = buildOutputDecl(ri.pool, with_in, {
-        has_output: in.out_fields.isNotEmpty,
+        has_output: in.out_fields.is_not_empty,
         out_type: out_t.id,
         span: in.span
     })

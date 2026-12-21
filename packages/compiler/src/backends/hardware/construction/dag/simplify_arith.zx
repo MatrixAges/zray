@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     } = in
 
     if (op == Operator.add) {
-        if (l_wide.isNotNull && traits(l_wide).is_zero) {
+        if (l_wide.is_not_null && traits(l_wide).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (r_wide.isNotNull && traits(r_wide).is_zero) {
+        if (r_wide.is_not_null && traits(r_wide).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.subtract && r_wide.isNotNull) {
+    if (op == Operator.subtract && r_wide.is_not_null) {
         if (traits(r_wide).is_zero) {
             return {
                 hit: true,
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.multiply) {
-        if (l_wide.isNotNull) {
+        if (l_wide.is_not_null) {
             const lt = traits(l_wide)
 
             if (lt.is_zero) {
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (r_wide.isNotNull) {
+        if (r_wide.is_not_null) {
             const rt = traits(r_wide)
 
             if (rt.is_zero) {
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.unsigned_divide && r_wide.isNotNull) {
+    if (op == Operator.unsigned_divide && r_wide.is_not_null) {
         const rt = traits(r_wide)
 
         if (rt.is_one) {
@@ -217,7 +217,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.signed_divide && r_wide.isNotNull) {
+    if (op == Operator.signed_divide && r_wide.is_not_null) {
         if (traits(r_wide).is_one) {
             return {
                 hit: true,
@@ -230,7 +230,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.unsigned_remainder && r_wide.isNotNull) {
+    if (op == Operator.unsigned_remainder && r_wide.is_not_null) {
         const rt = traits(r_wide)
 
         if (rt.is_one) {
@@ -270,7 +270,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.signed_remainder && r_wide.isNotNull) {
+    if (op == Operator.signed_remainder && r_wide.is_not_null) {
         if (traits(r_wide).is_one) {
             return {
                 hit: true,
