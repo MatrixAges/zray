@@ -7,6 +7,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { literal, name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
+import { normalizeName } from "../projections/builtin"
 import fieldFact from "./field_fact"
 import { Operation } from "./model"
 
@@ -101,12 +102,12 @@ export default function (in: Input): Output {
     }
 
     if (target.kind == Kind.Vector) {
-        return match name {
-            "reduceMax" => target.first,
-            "reduceMin" => target.first,
-            "reduceAdd" => target.first,
-            "reduceOr" => target.first,
-            "reduceAnd" => target.first,
+        return match normalizeName(name) {
+            "reduce_max" => target.first,
+            "reduce_min" => target.first,
+            "reduce_add" => target.first,
+            "reduce_or" => target.first,
+            "reduce_and" => target.first,
             _ => null
         }
     }

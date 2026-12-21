@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "isAscii") {
+    if (in.name.text == "is_ascii") {
         const bound = literalInt({
             state: in.state,
             type_id: type_id_u8,
@@ -64,15 +64,15 @@ export default function (in: Input): Output {
     }
 
     const recognized = match in.name.text {
-        "isDigit" => true,
-        "isUpper" => true,
-        "isLower" => true,
-        "isAlpha" => true,
-        "isAlnum" => true,
-        "isHexDigit" => true,
-        "isWhitespace" => true,
-        "toLower" => true,
-        "toUpper" => true,
+        "is_digit" => true,
+        "is_upper" => true,
+        "is_lower" => true,
+        "is_alpha" => true,
+        "is_alnum" => true,
+        "is_hex_digit" => true,
+        "is_whitespace" => true,
+        "to_lower" => true,
+        "to_upper" => true,
         _ => false
     }
 
@@ -89,8 +89,8 @@ export default function (in: Input): Output {
 
     const source = bound.values[0]
 
-    if (in.name.text == "toLower" || in.name.text == "toUpper") {
-        const lower = in.name.text == "toLower"
+    if (in.name.text == "to_lower" || in.name.text == "to_upper") {
+        const lower = in.name.text == "to_lower"
 
         const matches = inRange({
             state: bound.state,
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "isWhitespace") {
+    if (in.name.text == "is_whitespace") {
         const codes: u64[] = [
             ascii_space,
             ascii_tab,
@@ -205,14 +205,14 @@ export default function (in: Input): Output {
     }
 
     const lows: u64[] = match in.name.text {
-        "isDigit" => [ascii_digit_first],
-        "isUpper" => [ascii_upper_first],
-        "isLower" => [ascii_lower_first],
-        "isAlpha" => [
+        "is_digit" => [ascii_digit_first],
+        "is_upper" => [ascii_upper_first],
+        "is_lower" => [ascii_lower_first],
+        "is_alpha" => [
             ascii_upper_first,
             ascii_lower_first
         ],
-        "isAlnum" => [
+        "is_alnum" => [
             ascii_upper_first,
             ascii_lower_first,
             ascii_digit_first
@@ -225,14 +225,14 @@ export default function (in: Input): Output {
     }
 
     const highs: u64[] = match in.name.text {
-        "isDigit" => [ascii_digit_last],
-        "isUpper" => [ascii_upper_last],
-        "isLower" => [ascii_lower_last],
-        "isAlpha" => [
+        "is_digit" => [ascii_digit_last],
+        "is_upper" => [ascii_upper_last],
+        "is_lower" => [ascii_lower_last],
+        "is_alpha" => [
             ascii_upper_last,
             ascii_lower_last
         ],
-        "isAlnum" => [
+        "is_alnum" => [
             ascii_upper_last,
             ascii_lower_last,
             ascii_digit_last

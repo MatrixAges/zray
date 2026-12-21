@@ -38,8 +38,8 @@ export default function (in: Input): Output {
     if (sid == scalar_bool) {
         return match in.name {
             "not" => known(scalar_bool),
-            "toU8" => known(scalar_u8),
-            "toU64" => known(scalar_u64),
+            "to_u8" => known(scalar_u8),
+            "to_u64" => known(scalar_u64),
             _ => null
         }
     }
@@ -53,9 +53,9 @@ export default function (in: Input): Output {
     const is_unsigned = !is_float && !is_signed
 
     const zero_check = match in.name {
-        "isZero" => true,
-        "isNotZero" => true,
-        "isPositive" => true,
+        "is_zero" => true,
+        "is_not_zero" => true,
+        "is_positive" => true,
         _ => false
     }
 
@@ -63,15 +63,15 @@ export default function (in: Input): Output {
         return known(scalar_bool)
     }
 
-    const signed_cmp = in.name == "isNegative" ||
-        in.name == "isNonNegative" ||
-        in.name == "isNonPositive"
+    const signed_cmp = in.name == "is_negative" ||
+        in.name == "is_non_negative" ||
+        in.name == "is_non_positive"
 
     if (signed_cmp) {
         return is_signed ? known(scalar_bool) : rejected(signed_only_message)
     }
 
-    const is_parity = !is_float && (in.name == "isEven" || in.name == "isOdd")
+    const is_parity = !is_float && (in.name == "is_even" || in.name == "is_odd")
 
     if (is_parity) {
         return known(scalar_bool)
@@ -98,17 +98,17 @@ export default function (in: Input): Output {
     }
 
     if (!is_float) {
-        if (in.name == "toF64" || in.name == "toF32") {
-            return known(in.name == "toF64" ? scalar_f64 : scalar_f32)
+        if (in.name == "to_f64" || in.name == "to_f32") {
+            return known(in.name == "to_f64" ? scalar_f64 : scalar_f32)
         }
 
         const try_inner: u32? = match in.name {
-            "tryU8" => scalar_u8,
-            "tryU16" => scalar_u16,
-            "tryU32" => scalar_u32,
-            "tryU64" => scalar_u64,
-            "tryI32" => scalar_i32,
-            "tryI64" => scalar_i64,
+            "try_u8" => scalar_u8,
+            "try_u16" => scalar_u16,
+            "try_u32" => scalar_u32,
+            "try_u64" => scalar_u64,
+            "try_i32" => scalar_i32,
+            "try_i64" => scalar_i64,
             _ => null
         }
 
@@ -133,9 +133,9 @@ export default function (in: Input): Output {
         }
 
         const trunc_dst: u32? = match in.name {
-            "truncU8" => scalar_u8,
-            "truncU16" => scalar_u16,
-            "truncU32" => scalar_u32,
+            "trunc_u8" => scalar_u8,
+            "trunc_u16" => scalar_u16,
+            "trunc_u32" => scalar_u32,
             _ => null
         }
 
@@ -150,20 +150,20 @@ export default function (in: Input): Output {
         }
 
         const bit_count = (
-            - in.name == "leadingZeros"
-            - or in.name == "trailingZeros"
-            - or in.name == "onesCount"
+            - in.name == "leading_zeros"
+            - or in.name == "trailing_zeros"
+            - or in.name == "ones_count"
         )
 
-        if (bit_count || in.name == "isPowerOfTwo") {
+        if (bit_count || in.name == "is_power_of_two") {
             if (!is_unsigned) {
                 return rejected(unsigned_only_message)
             }
 
-            return known(in.name == "isPowerOfTwo" ? scalar_bool : scalar_u8)
+            return known(in.name == "is_power_of_two" ? scalar_bool : scalar_u8)
         }
 
-        if (in.name == "byteSwap") {
+        if (in.name == "byte_swap") {
             if (!is_unsigned || sid < scalar_u16) {
                 return rejected(byteswap_only_message)
             }
@@ -174,11 +174,11 @@ export default function (in: Input): Output {
 
     if (is_float) {
         const float_bool = match in.name {
-            "isNaN" => true,
-            "isNotNaN" => true,
-            "isFinite" => true,
-            "isInfinite" => true,
-            "isInteger" => true,
+            "is_nan" => true,
+            "is_not_nan" => true,
+            "is_finite" => true,
+            "is_infinite" => true,
+            "is_integer" => true,
             _ => false
         }
 
@@ -200,8 +200,8 @@ export default function (in: Input): Output {
             return known(sid)
         }
 
-        if (in.name == "toF64" || in.name == "toF32") {
-            return known(in.name == "toF64" ? scalar_f64 : scalar_f32)
+        if (in.name == "to_f64" || in.name == "to_f32") {
+            return known(in.name == "to_f64" ? scalar_f64 : scalar_f32)
         }
 
         if (in.name == "bits") {
@@ -209,12 +209,12 @@ export default function (in: Input): Output {
         }
 
         const float_try_inner: u32? = match in.name {
-            "tryU8" => scalar_u8,
-            "tryU16" => scalar_u16,
-            "tryU32" => scalar_u32,
-            "tryU64" => scalar_u64,
-            "tryI32" => scalar_i32,
-            "tryI64" => scalar_i64,
+            "try_u8" => scalar_u8,
+            "try_u16" => scalar_u16,
+            "try_u32" => scalar_u32,
+            "try_u64" => scalar_u64,
+            "try_i32" => scalar_i32,
+            "try_i64" => scalar_i64,
             _ => null
         }
 
@@ -232,19 +232,19 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.name == "toLower" || in.name == "toUpper") {
+    if (in.name == "to_lower" || in.name == "to_upper") {
         return known(scalar_u8)
     }
 
     const byte_pred = match in.name {
-        "isAscii" => true,
-        "isDigit" => true,
-        "isUpper" => true,
-        "isLower" => true,
-        "isAlpha" => true,
-        "isAlnum" => true,
-        "isHexDigit" => true,
-        "isWhitespace" => true,
+        "is_ascii" => true,
+        "is_digit" => true,
+        "is_upper" => true,
+        "is_lower" => true,
+        "is_alpha" => true,
+        "is_alnum" => true,
+        "is_hex_digit" => true,
+        "is_whitespace" => true,
         _ => false
     }
 

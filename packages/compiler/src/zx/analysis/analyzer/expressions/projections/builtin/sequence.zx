@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "isEmpty" || in.name.text == "isNotEmpty") {
+    if (in.name.text == "is_empty" || in.name.text == "is_not_empty") {
         const length = value({
             state: in.state,
             span: in.span,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             result: binary({
                 state: zero.state,
                 operator: match {
-                    in.name.text == "isEmpty" => BinaryOperator.Equal,
+                    in.name.text == "is_empty" => BinaryOperator.Equal,
                     _ => BinaryOperator.Greater
                 },
                 left: length.value,
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
         return unhandled
     }
 
-    if (in.name.text == "isSingle") {
+    if (in.name.text == "is_single") {
         const length = value({
             state: in.state,
             span: in.span,
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "lastIndex") {
+    if (in.name.text == "last_index") {
         const bound = bindings({
             state: in.state,
             operation: Operation.Head,
@@ -247,7 +247,7 @@ export default function (in: Input): Output {
         return sequenceSlice(in)
     }
 
-    if (in.name.text == "unsafeUtf8String") {
+    if (in.name.text == "unsafe_utf8_string") {
         const is_byte_list =
             in.type_row.kind == Kind.List && in.type_row.first == type_id_u8
 

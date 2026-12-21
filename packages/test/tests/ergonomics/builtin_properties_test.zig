@@ -3110,3 +3110,533 @@ test "M6-5: u8[] == u8[] and != across borrowed, literals, zx.Slice(u8), optiona
     try expectCompileError(allocator, neg_const_u8_list_eq, "closed scalar");
     try expectCompileError(allocator, neg_const_untyped_list_eq, "operator is not supported");
 }
+
+test "BP-1: all 67 snake_case builtin properties compile and execute" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export enum Mode { Fast(u64), Idle }
+        \\
+        \\export type UserObjSnake = { is_null: bool }
+        \\
+        \\export type Input = {
+        \\    opt_present?: u64,
+        \\    opt_absent?: u64,
+        \\    opt_str_absent?: string,
+        \\    opt_bool_absent?: bool,
+        \\    list: u64[],
+        \\    padded: string,
+        \\    blank: string,
+        \\    u8_val: u8,
+        \\    u16_pow2: u16,
+        \\    u32_val: u32,
+        \\    u64_val: u64,
+        \\    i32_neg: i32,
+        \\    i32_pos: i32,
+        \\    i64_val: i64,
+        \\    f64_int: f64,
+        \\    f64_inf: f64,
+        \\    f64_nan: f64,
+        \\    flag: bool,
+        \\    bits32: u32,
+        \\    bits64: u64,
+        \\    ch_upper: u8,
+        \\    ch_lower: u8,
+        \\    ch_digit: u8,
+        \\    ch_hex: u8,
+        \\    ch_ws: u8,
+        \\    mode: Mode
+        \\}
+        \\
+        \\export type Output = {
+        \\    opt_ok: bool,
+        \\    opt_or_zero: u64,
+        \\    opt_or_empty: string,
+        \\    opt_or_false: bool,
+        \\    opt_or_true: bool,
+        \\    narrow_ternary: u64,
+        \\    narrow_if: u64,
+        \\    seq_empty: bool,
+        \\    seq_not_empty: bool,
+        \\    seq_single: bool,
+        \\    seq_last_idx?: u64,
+        \\    trim_start: string,
+        \\    trim_end: string,
+        \\    str_blank: bool,
+        \\    str_not_blank: bool,
+        \\    num_ok: bool,
+        \\    flt_ok: bool,
+        \\    pow2: bool,
+        \\    clz: u8,
+        \\    ctz: u8,
+        \\    ones: u8,
+        \\    bswap: u16,
+        \\    bit_rev: u8,
+        \\    bool_u8: u8,
+        \\    bool_u64: u64,
+        \\    int_f32: f32,
+        \\    int_f64: f64,
+        \\    from_f32_bits: f32,
+        \\    from_f64_bits: f64,
+        \\    try_u8?: u8,
+        \\    try_u16?: u16,
+        \\    try_u32?: u32,
+        \\    try_u64?: u64,
+        \\    try_i32?: i32,
+        \\    try_i64?: i64,
+        \\    trunc_u8: u8,
+        \\    trunc_u16: u16,
+        \\    trunc_u32: u32,
+        \\    ascii_ok: bool,
+        \\    lowered: u8,
+        \\    uppered: u8,
+        \\    tag: string,
+        \\    vec_max: u32,
+        \\    vec_min: u32,
+        \\    vec_add: u32,
+        \\    vec_or: u32,
+        \\    vec_and: u32,
+        \\    type_consts_ok: bool,
+        \\    shadow_ok: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty_list: u64[] = []
+        \\    const single_list: u64[] = [9]
+        \\    const zero_u: u32 = 0
+        \\    const vec: Vec<u32, 4> = [1, 3, 5, 7]
+        \\    const user_obj: UserObjSnake = { is_null: true }
+        \\
+        \\    const opt_present_null = in.opt_present.is_null
+        \\    const opt_present_not_null = in.opt_present.is_not_null
+        \\    const opt_absent_null = in.opt_absent.is_null
+        \\    const opt_absent_not_null = in.opt_absent.is_not_null
+        \\
+        \\    const opt_ok = (
+        \\        - !opt_present_null
+        \\        - and opt_present_not_null
+        \\        - and opt_absent_null
+        \\        - and !opt_absent_not_null
+        \\    )
+        \\
+        \\    const num_ok = (
+        \\        - zero_u.is_zero
+        \\        - and in.u32_val.is_not_zero
+        \\        - and in.u32_val.is_positive
+        \\        - and in.i32_neg.is_negative
+        \\        - and in.i32_pos.is_non_negative
+        \\        - and in.i32_neg.is_non_positive
+        \\        - and in.u16_pow2.is_even
+        \\        - and in.u32_val.is_odd
+        \\    )
+        \\
+        \\    const flt_ok = (
+        \\        - in.f64_nan.is_nan
+        \\        - and in.f64_int.is_not_nan
+        \\        - and in.f64_int.is_finite
+        \\        - and in.f64_inf.is_infinite
+        \\        - and in.f64_int.is_integer
+        \\    )
+        \\
+        \\    const ascii_ok = (
+        \\        - in.ch_upper.is_ascii
+        \\        - and in.ch_digit.is_digit
+        \\        - and in.ch_hex.is_hex_digit
+        \\        - and in.ch_upper.is_alpha
+        \\        - and in.ch_digit.is_alnum
+        \\        - and in.ch_upper.is_upper
+        \\        - and in.ch_lower.is_lower
+        \\        - and in.ch_ws.is_whitespace
+        \\    )
+        \\
+        \\    const type_consts_ok = (
+        \\        - u8.bit_width == 8
+        \\        - and u8.byte_size == 1
+        \\        - and u64.bit_width == 64
+        \\        - and u64.byte_size == 8
+        \\        - and f32.bit_width == 32
+        \\        - and f64.byte_size == 8
+        \\    )
+        \\
+        \\    return {
+        \\        opt_ok,
+        \\        opt_or_zero: in.opt_absent.or_zero,
+        \\        opt_or_empty: in.opt_str_absent.or_empty,
+        \\        opt_or_false: in.opt_bool_absent.or_false,
+        \\        opt_or_true: in.opt_bool_absent.or_true,
+        \\        narrow_ternary: in.opt_present.is_not_null ? in.opt_present + 1 : 0,
+        \\        narrow_if: narrowIf(in.opt_present),
+        \\        seq_empty: empty_list.is_empty,
+        \\        seq_not_empty: in.list.is_not_empty,
+        \\        seq_single: single_list.is_single,
+        \\        seq_last_idx: in.list.last_index,
+        \\        trim_start: in.padded.trimmed_start,
+        \\        trim_end: in.padded.trimmed_end,
+        \\        str_blank: in.blank.is_blank,
+        \\        str_not_blank: in.padded.is_not_blank,
+        \\        num_ok,
+        \\        flt_ok,
+        \\        pow2: in.u16_pow2.is_power_of_two,
+        \\        clz: in.u16_pow2.leading_zeros,
+        \\        ctz: in.u16_pow2.trailing_zeros,
+        \\        ones: in.u32_val.ones_count,
+        \\        bswap: in.u16_pow2.byte_swap,
+        \\        bit_rev: in.u8_val.bit_reverse,
+        \\        bool_u8: in.flag.to_u8,
+        \\        bool_u64: in.flag.to_u64,
+        \\        int_f32: in.u32_val.to_f32,
+        \\        int_f64: in.u32_val.to_f64,
+        \\        from_f32_bits: in.bits32.to_f32_bits,
+        \\        from_f64_bits: in.bits64.to_f64_bits,
+        \\        try_u8: in.u16_pow2.try_u8,
+        \\        try_u16: in.u32_val.try_u16,
+        \\        try_u32: in.u64_val.try_u32,
+        \\        try_u64: in.i32_neg.try_u64,
+        \\        try_i32: in.i64_val.try_i32,
+        \\        try_i64: in.u64_val.try_i64,
+        \\        trunc_u8: in.u16_pow2.trunc_u8,
+        \\        trunc_u16: in.u64_val.trunc_u16,
+        \\        trunc_u32: in.u64_val.trunc_u32,
+        \\        ascii_ok,
+        \\        lowered: in.ch_upper.to_lower,
+        \\        uppered: in.ch_lower.to_upper,
+        \\        tag: in.mode.tag_name,
+        \\        vec_max: vec.reduce_max,
+        \\        vec_min: vec.reduce_min,
+        \\        vec_add: vec.reduce_add,
+        \\        vec_or: vec.reduce_or,
+        \\        vec_and: vec.reduce_and,
+        \\        type_consts_ok,
+        \\        shadow_ok: user_obj.is_null
+        \\    }
+        \\}
+        \\
+        \\function narrowIf(x: u64?): u64 {
+        \\    if (x.is_not_null) {
+        \\        return x + 2
+        \\    }
+        \\
+        \\    return 0
+        \\}
+    ;
+
+    const code = try compileZx(allocator, src);
+
+    defer allocator.free(code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "BP-1 all snake_case properties runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const list = [_]u64{ 10, 20, 30 };
+        \\    const bits32: u32 = @bitCast(@as(f32, 1.5));
+        \\    const bits64: u64 = @bitCast(@as(f64, -42.25));
+        \\    const out = try gen.executeIn(arena.allocator(), .{
+        \\        .opt_present = 41,
+        \\        .opt_absent = null,
+        \\        .opt_str_absent = null,
+        \\        .opt_bool_absent = null,
+        \\        .list = &list,
+        \\        .padded = "  hi  ",
+        \\        .blank = " \t\n",
+        \\        .u8_val = 0b10110000,
+        \\        .u16_pow2 = 0x0100,
+        \\        .u32_val = 5,
+        \\        .u64_val = 0x12345,
+        \\        .i32_neg = -7,
+        \\        .i32_pos = 0,
+        \\        .i64_val = -42,
+        \\        .f64_int = 3.0,
+        \\        .f64_inf = std.math.inf(f64),
+        \\        .f64_nan = std.math.nan(f64),
+        \\        .flag = true,
+        \\        .bits32 = bits32,
+        \\        .bits64 = bits64,
+        \\        .ch_upper = 'A',
+        \\        .ch_lower = 'z',
+        \\        .ch_digit = '7',
+        \\        .ch_hex = 'f',
+        \\        .ch_ws = ' ',
+        \\        .mode = .{ .Fast = 9 },
+        \\    });
+        \\    try std.testing.expect(out.opt_ok);
+        \\    try std.testing.expectEqual(@as(u64, 0), out.opt_or_zero);
+        \\    try std.testing.expectEqualStrings("", out.opt_or_empty);
+        \\    try std.testing.expect(!out.opt_or_false);
+        \\    try std.testing.expect(out.opt_or_true);
+        \\    try std.testing.expectEqual(@as(u64, 42), out.narrow_ternary);
+        \\    try std.testing.expectEqual(@as(u64, 43), out.narrow_if);
+        \\    try std.testing.expect(out.seq_empty);
+        \\    try std.testing.expect(out.seq_not_empty);
+        \\    try std.testing.expect(out.seq_single);
+        \\    try std.testing.expectEqual(@as(?u64, 2), out.seq_last_idx);
+        \\    try std.testing.expectEqualStrings("hi  ", out.trim_start);
+        \\    try std.testing.expectEqualStrings("  hi", out.trim_end);
+        \\    try std.testing.expect(out.str_blank);
+        \\    try std.testing.expect(out.str_not_blank);
+        \\    try std.testing.expect(out.num_ok);
+        \\    try std.testing.expect(out.flt_ok);
+        \\    try std.testing.expect(out.pow2);
+        \\    try std.testing.expectEqual(@as(u8, 7), out.clz);
+        \\    try std.testing.expectEqual(@as(u8, 8), out.ctz);
+        \\    try std.testing.expectEqual(@as(u8, 2), out.ones);
+        \\    try std.testing.expectEqual(@as(u16, @byteSwap(@as(u16, 0x0100))), out.bswap);
+        \\    try std.testing.expectEqual(@as(u8, @bitReverse(@as(u8, 0b10110000))), out.bit_rev);
+        \\    try std.testing.expectEqual(@as(u8, 1), out.bool_u8);
+        \\    try std.testing.expectEqual(@as(u64, 1), out.bool_u64);
+        \\    try std.testing.expectEqual(@as(f32, 5.0), out.int_f32);
+        \\    try std.testing.expectEqual(@as(f64, 5.0), out.int_f64);
+        \\    try std.testing.expectEqual(bits32, @as(u32, @bitCast(out.from_f32_bits)));
+        \\    try std.testing.expectEqual(bits64, @as(u64, @bitCast(out.from_f64_bits)));
+        \\    try std.testing.expectEqual(@as(?u8, null), out.try_u8);
+        \\    try std.testing.expectEqual(@as(?u16, 5), out.try_u16);
+        \\    try std.testing.expectEqual(@as(?u32, 0x12345), out.try_u32);
+        \\    try std.testing.expectEqual(@as(?u64, null), out.try_u64);
+        \\    try std.testing.expectEqual(@as(?i32, -42), out.try_i32);
+        \\    try std.testing.expectEqual(@as(?i64, 0x12345), out.try_i64);
+        \\    try std.testing.expectEqual(@as(u8, 0), out.trunc_u8);
+        \\    try std.testing.expectEqual(@as(u16, 0x2345), out.trunc_u16);
+        \\    try std.testing.expectEqual(@as(u32, 0x12345), out.trunc_u32);
+        \\    try std.testing.expect(out.ascii_ok);
+        \\    try std.testing.expectEqual(@as(u8, 'a'), out.lowered);
+        \\    try std.testing.expectEqual(@as(u8, 'Z'), out.uppered);
+        \\    try std.testing.expectEqualStrings("Fast", out.tag);
+        \\    try std.testing.expectEqual(@as(u32, 7), out.vec_max);
+        \\    try std.testing.expectEqual(@as(u32, 1), out.vec_min);
+        \\    try std.testing.expectEqual(@as(u32, 16), out.vec_add);
+        \\    try std.testing.expectEqual(@as(u32, 7), out.vec_or);
+        \\    try std.testing.expectEqual(@as(u32, 1), out.vec_and);
+        \\    try std.testing.expect(out.type_consts_ok);
+        \\    try std.testing.expect(out.shadow_ok);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    const unsafe_src =
+        \\export type Input = u8[]
+        \\
+        \\export type Output = string
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.unsafe_utf8_string
+        \\}
+    ;
+
+    const unsafe_res = try compiler.compile(allocator, unsafe_src, "std/src/bp1_unsafe_utf8.zx");
+
+    switch (unsafe_res) {
+        .diagnostic => |issue| {
+            defer unsafe_res.deinit(allocator);
+            std.debug.print("unexpected compile diagnostic ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+            return error.TestUnexpectedCompileFailure;
+        },
+        .source => |raw| {
+            const zcode = try allocator.allocSentinel(u8, raw.len, 0);
+
+            defer allocator.free(zcode);
+            @memcpy(zcode, raw);
+            allocator.free(raw);
+
+            var ast = try std.zig.Ast.parse(allocator, zcode, .{ .mode = .zig });
+
+            defer ast.deinit(allocator);
+
+            try std.testing.expectEqual(@as(usize, 0), ast.errors.len);
+
+            const unsafe_runner =
+                \\const std = @import("std");
+                \\const gen = @import("gen.zig");
+                \\
+                \\test "BP-1 unsafe_utf8_string runtime" {
+                \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+                \\    defer arena.deinit();
+                \\    const input = "hello";
+                \\    const out = try gen.executeIn(arena.allocator(), input);
+                \\    try std.testing.expectEqualStrings("hello", out);
+                \\    try std.testing.expectEqual(@intFromPtr(input.ptr), @intFromPtr(out.ptr));
+                \\}
+            ;
+
+            try runGeneratedRunner(allocator, zcode, unsafe_runner);
+        },
+    }
+
+    const unsafe_neg = try compiler.compile(allocator, unsafe_src, "app/src/bp1_unsafe_utf8.zx");
+
+    defer unsafe_neg.deinit(allocator);
+
+    switch (unsafe_neg) {
+        .source => return error.TestExpectedCompileError,
+        .diagnostic => |issue| {
+            try std.testing.expectEqual(.capability, issue.code);
+            try std.testing.expect(std.mem.indexOf(u8, issue.message, "std/src/") != null);
+        },
+    }
+}
+
+test "BP-1: RX <If> .is_null/.is_not_null narrowing and snake_case builtin property inference" {
+    const allocator = std.testing.allocator;
+
+    const types_src =
+        \\export enum Mode { Fast(u64), Idle }
+        \\
+        \\export type UserObjSnake = { is_null: bool }
+        \\
+        \\export type Req = {
+        \\    opt?: u64,
+        \\    alt?: u64,
+        \\    opt_num?: u64,
+        \\    opt_str?: string,
+        \\    opt_flag?: bool,
+        \\    items: u64[],
+        \\    num: u32,
+        \\    ch: u8,
+        \\    mode: Mode,
+        \\    user_obj: UserObjSnake
+        \\}
+        \\
+        \\export type Res = {
+        \\    narrowed: u64,
+        \\    alt_narrowed: u64,
+        \\    items_empty: bool,
+        \\    items_not_empty: bool,
+        \\    opt_zero: u64,
+        \\    opt_empty: string,
+        \\    opt_false: bool,
+        \\    opt_true: bool,
+        \\    is_zero: bool,
+        \\    is_pos: bool,
+        \\    is_ascii: bool,
+        \\    tag: string,
+        \\    u8_bits: u64,
+        \\    u64_bytes: u64,
+        \\    shadow_ok: bool
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={T.Req} out={T.Res} />
+        \\
+        \\    <If on={$in.opt.is_not_null && !$in.alt.is_null}>
+        \\        <Return
+        \\            value={{
+        \\                narrowed: $in.opt + 1,
+        \\                alt_narrowed: $in.alt + 2,
+        \\                items_empty: $in.items.is_empty,
+        \\                items_not_empty: $in.items.is_not_empty,
+        \\                opt_zero: $in.opt_num.or_zero,
+        \\                opt_empty: $in.opt_str.or_empty,
+        \\                opt_false: $in.opt_flag.or_false,
+        \\                opt_true: $in.opt_flag.or_true,
+        \\                is_zero: $in.num.is_zero,
+        \\                is_pos: $in.num.is_positive,
+        \\                is_ascii: $in.ch.is_ascii,
+        \\                tag: $in.mode.tag_name,
+        \\                u8_bits: u8.bit_width,
+        \\                u64_bytes: u64.byte_size,
+        \\                shadow_ok: $in.user_obj.is_null
+        \\            }}
+        \\        />
+        \\    </If>
+        \\
+        \\    <Return
+        \\        value={{
+        \\            narrowed: 0,
+        \\            alt_narrowed: 0,
+        \\            items_empty: $in.items.is_empty,
+        \\            items_not_empty: $in.items.is_not_empty,
+        \\            opt_zero: $in.opt_num.or_zero,
+        \\            opt_empty: $in.opt_str.or_empty,
+        \\            opt_false: $in.opt_flag.or_false,
+        \\            opt_true: $in.opt_flag.or_true,
+        \\            is_zero: $in.num.is_zero,
+        \\            is_pos: $in.num.is_positive,
+        \\            is_ascii: $in.ch.is_ascii,
+        \\            tag: $in.mode.tag_name,
+        \\            u8_bits: u8.bit_width,
+        \\            u64_bytes: u64.byte_size,
+        \\            shadow_ok: $in.user_obj.is_null
+        \\        }}
+        \\    />
+        \\</Module>
+    ;
+
+    const rx_code = try compileRx(allocator, main_rx, &.{.{ .path = "types.zx", .source = types_src }});
+
+    defer allocator.free(rx_code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "BP-1 RX snake_case runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const items = [_]u64{ 1, 2 };
+        \\    const out = try gen.executeIn(arena.allocator(), .{
+        \\        .opt = 41,
+        \\        .alt = 8,
+        \\        .opt_num = 41,
+        \\        .opt_str = null,
+        \\        .opt_flag = null,
+        \\        .items = &items,
+        \\        .num = 5,
+        \\        .ch = 'A',
+        \\        .mode = .{ .Fast = 3 },
+        \\        .user_obj = .{ .is_null = true },
+        \\    });
+        \\    try std.testing.expectEqual(@as(u64, 42), out.narrowed);
+        \\    try std.testing.expectEqual(@as(u64, 10), out.alt_narrowed);
+        \\    try std.testing.expect(!out.items_empty);
+        \\    try std.testing.expect(out.items_not_empty);
+        \\    try std.testing.expectEqual(@as(u64, 41), out.opt_zero);
+        \\    try std.testing.expectEqualStrings("", out.opt_empty);
+        \\    try std.testing.expect(!out.opt_false);
+        \\    try std.testing.expect(out.opt_true);
+        \\    try std.testing.expect(!out.is_zero);
+        \\    try std.testing.expect(out.is_pos);
+        \\    try std.testing.expect(out.is_ascii);
+        \\    try std.testing.expectEqualStrings("Fast", out.tag);
+        \\    try std.testing.expectEqual(@as(u64, 8), out.u8_bits);
+        \\    try std.testing.expectEqual(@as(u64, 8), out.u64_bytes);
+        \\    try std.testing.expect(out.shadow_ok);
+        \\
+        \\    const empty = [_]u64{};
+        \\    const fallback = try gen.executeIn(arena.allocator(), .{
+        \\        .opt = null,
+        \\        .alt = 8,
+        \\        .opt_num = null,
+        \\        .opt_str = "ok",
+        \\        .opt_flag = false,
+        \\        .items = &empty,
+        \\        .num = 0,
+        \\        .ch = 200,
+        \\        .mode = .Idle,
+        \\        .user_obj = .{ .is_null = false },
+        \\    });
+        \\    try std.testing.expectEqual(@as(u64, 0), fallback.narrowed);
+        \\    try std.testing.expectEqual(@as(u64, 0), fallback.alt_narrowed);
+        \\    try std.testing.expect(fallback.items_empty);
+        \\    try std.testing.expect(!fallback.items_not_empty);
+        \\    try std.testing.expectEqual(@as(u64, 0), fallback.opt_zero);
+        \\    try std.testing.expectEqualStrings("ok", fallback.opt_empty);
+        \\    try std.testing.expect(!fallback.opt_false);
+        \\    try std.testing.expect(!fallback.opt_true);
+        \\    try std.testing.expect(fallback.is_zero);
+        \\    try std.testing.expect(!fallback.is_pos);
+        \\    try std.testing.expect(!fallback.is_ascii);
+        \\    try std.testing.expectEqualStrings("Idle", fallback.tag);
+        \\    try std.testing.expect(!fallback.shadow_ok);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, rx_code, runner_code);
+}

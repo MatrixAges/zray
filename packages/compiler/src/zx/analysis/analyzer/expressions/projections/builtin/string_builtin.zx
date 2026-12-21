@@ -55,10 +55,12 @@ export default function (in: Input): Output {
         })
     }
 
+    const name = in.name.text
+
     const is_trim = (
-        - in.name.text == "trimmed"
-        - or in.name.text == "trimmedStart"
-        - or in.name.text == "trimmedEnd"
+        - name == "trimmed"
+        - or name == "trimmed_start"
+        - or name == "trimmed_end"
     )
 
     if (is_trim) {
@@ -68,14 +70,14 @@ export default function (in: Input): Output {
             type_id: type_id_string,
             operator: match in.name.text {
                 "trimmed" => UnaryOperator.StringTrim,
-                "trimmedStart" => UnaryOperator.StringTrimStart,
+                "trimmed_start" => UnaryOperator.StringTrimStart,
                 _ => UnaryOperator.StringTrimEnd
             },
             span: in.span
         })
     }
 
-    if (in.name.text == "isBlank" || in.name.text == "isNotBlank") {
+    if (in.name.text == "is_blank" || in.name.text == "is_not_blank") {
         const trimmed = appendUnary({
             table: in.state.local.expressions,
             metadata: {
@@ -113,7 +115,7 @@ export default function (in: Input): Output {
             result: binary({
                 state: zero.state,
                 operator: match {
-                    in.name.text == "isBlank" => BinaryOperator.Equal,
+                    in.name.text == "is_blank" => BinaryOperator.Equal,
                     _ => BinaryOperator.Greater
                 },
                 left: length.value,

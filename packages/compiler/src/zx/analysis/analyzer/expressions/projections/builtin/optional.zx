@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "isNull" || in.name.text == "isNotNull") {
+    if (in.name.text == "is_null" || in.name.text == "is_not_null") {
         const empty = none({
             state: in.state,
             span: in.span,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             result: binary({
                 state: empty.state,
                 operator: match {
-                    in.name.text == "isNull" => BinaryOperator.Equal,
+                    in.name.text == "is_null" => BinaryOperator.Equal,
                     _ => BinaryOperator.NotEqual
                 },
                 left: in.target,
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
 
     const inner_id = in.type_row.first
 
-    if (in.name.text == "orZero") {
+    if (in.name.text == "or_zero") {
         if (inner_id < type_id_u8 || inner_id > type_id_f64) {
             return reject({
                 state: in.state,
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "orEmpty") {
+    if (in.name.text == "or_empty") {
         const inner_row = row({
             tables: {
                 base: in.state.types.context.base,
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "orFalse" || in.name.text == "orTrue") {
+    if (in.name.text == "or_false" || in.name.text == "or_true") {
         if (inner_id != type_id_bool) {
             return reject({
                 state: in.state,
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
         const fallback = boolean({
             state: in.state,
             span: in.span,
-            value: in.name.text == "orTrue"
+            value: in.name.text == "or_true"
         })
 
         return {

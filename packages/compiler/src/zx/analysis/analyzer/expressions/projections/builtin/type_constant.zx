@@ -26,6 +26,8 @@ import {
     type_name_u64
 } from "core/const"
 
+import normalizeName from "./normalize_name"
+
 export type Input = {
     type_name: string,
     property: string
@@ -74,7 +76,9 @@ export default function (in: Input): Output {
         _ => 64
     }
 
-    if (in.property == "bitWidth") {
+    const prop = normalizeName(in.property)
+
+    if (prop == "bit_width") {
         return {
             is_type: true,
             found: true,
@@ -84,7 +88,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.property == "byteSize") {
+    if (prop == "byte_size") {
         return {
             is_type: true,
             found: true,

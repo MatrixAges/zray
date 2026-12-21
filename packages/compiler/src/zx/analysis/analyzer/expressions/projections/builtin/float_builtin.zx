@@ -26,20 +26,20 @@ export type Input = Request
 export type Output = Outcome
 
 export default function (in: Input): Output {
-    if (in.name.text == "isFinite" || in.name.text == "isInfinite") {
+    if (in.name.text == "is_finite" || in.name.text == "is_infinite") {
         return unaryEmit({
             state: in.state,
             target: in.target,
             type_id: type_id_bool,
             operator: match {
-                in.name.text == "isFinite" => UnaryOperator.FloatIsFinite,
+                in.name.text == "is_finite" => UnaryOperator.FloatIsFinite,
                 _ => UnaryOperator.FloatIsInfinite
             },
             span: in.span
         })
     }
 
-    if (in.name.text == "isInteger") {
+    if (in.name.text == "is_integer") {
         const bound = bindings({
             state: in.state,
             operation: Operation.Head,
@@ -173,7 +173,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.name.text == "toF64") {
+    if (in.name.text == "to_f64") {
         return unaryEmit({
             state: in.state,
             target: in.target,
@@ -183,7 +183,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.name.text == "toF32") {
+    if (in.name.text == "to_f32") {
         return unaryEmit({
             state: in.state,
             target: in.target,
@@ -204,12 +204,12 @@ export default function (in: Input): Output {
     }
 
     const try_inner: u32? = match in.name.text {
-        "tryU8" => type_id_u8,
-        "tryU16" => type_id_u16,
-        "tryU32" => type_id_u32,
-        "tryU64" => type_id_u64,
-        "tryI32" => type_id_i32,
-        "tryI64" => type_id_i64,
+        "try_u8" => type_id_u8,
+        "try_u16" => type_id_u16,
+        "try_u32" => type_id_u32,
+        "try_u64" => type_id_u64,
+        "try_i32" => type_id_i32,
+        "try_i64" => type_id_i64,
         _ => null
     }
 

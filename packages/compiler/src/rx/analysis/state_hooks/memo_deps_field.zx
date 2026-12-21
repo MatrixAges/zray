@@ -1,5 +1,6 @@
 import encoding from "std:encoding"
 
+import { normalizeName } from "@/zx/analysis/analyzer/expressions/projections/builtin"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
@@ -24,13 +25,14 @@ export type Output = {
 export default function (in: Input): Output {
     const no_u: u64? = null
     const prop = encoding.sliceBytes(in.source, in.node.name.start, in.node.name.end)
+    const norm = normalizeName(prop)
 
     const is_builtin = (
-        - prop == "isNull"
-        - or prop == "isNotNull"
-        - or prop == "orZero"
-        - or prop == "isEmpty"
-        - or prop == "isNotEmpty"
+        - norm == "is_null"
+        - or norm == "is_not_null"
+        - or norm == "or_zero"
+        - or norm == "is_empty"
+        - or norm == "is_not_empty"
     )
 
     if (is_builtin) {

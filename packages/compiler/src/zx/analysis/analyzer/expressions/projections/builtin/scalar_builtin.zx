@@ -38,7 +38,7 @@ export type Output = Outcome
 export default function (in: Input): Output {
     const is_unsigned = in.type_id >= type_id_u8 && in.type_id <= type_id_u64
 
-    if (in.name.text == "bitReverse") {
+    if (in.name.text == "bit_reverse") {
         if (!is_unsigned) {
             return rejectProp(in, unsigned_only_message)
         }
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.name.text == "toF32Bits") {
+    if (in.name.text == "to_f32_bits") {
         if (in.type_id != type_id_u32) {
             return rejectProp(in, u32_only_message)
         }
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.name.text == "toF64Bits") {
+    if (in.name.text == "to_f64_bits") {
         if (in.type_id != type_id_u64) {
             return rejectProp(in, u64_only_message)
         }
@@ -81,11 +81,11 @@ export default function (in: Input): Output {
     }
 
     if (in.type_id == type_id_bool) {
-        if (in.name.text == "toU8" || in.name.text == "toU64") {
+        if (in.name.text == "to_u8" || in.name.text == "to_u64") {
             return unaryEmit({
                 state: in.state,
                 target: in.target,
-                type_id: in.name.text == "toU8" ? type_id_u8 : type_id_u64,
+                type_id: in.name.text == "to_u8" ? type_id_u8 : type_id_u64,
                 operator: UnaryOperator.BoolToInt,
                 span: in.span
             })
@@ -114,8 +114,8 @@ export default function (in: Input): Output {
     const is_signed = in.type_id >= type_id_i32
 
     if (!is_float) {
-        if (in.name.text == "toF64" || in.name.text == "toF32") {
-            const to_f64 = in.name.text == "toF64"
+        if (in.name.text == "to_f64" || in.name.text == "to_f32") {
+            const to_f64 = in.name.text == "to_f64"
 
             return unaryEmit({
                 state: in.state,
@@ -127,12 +127,12 @@ export default function (in: Input): Output {
         }
 
         const try_inner: u32? = match in.name.text {
-            "tryU8" => type_id_u8,
-            "tryU16" => type_id_u16,
-            "tryU32" => type_id_u32,
-            "tryU64" => type_id_u64,
-            "tryI32" => type_id_i32,
-            "tryI64" => type_id_i64,
+            "try_u8" => type_id_u8,
+            "try_u16" => type_id_u16,
+            "try_u32" => type_id_u32,
+            "try_u64" => type_id_u64,
+            "try_i32" => type_id_i32,
+            "try_i64" => type_id_i64,
             _ => null
         }
 
@@ -186,9 +186,9 @@ export default function (in: Input): Output {
         }
 
         const trunc_dst: u32? = match in.name.text {
-            "truncU8" => type_id_u8,
-            "truncU16" => type_id_u16,
-            "truncU32" => type_id_u32,
+            "trunc_u8" => type_id_u8,
+            "trunc_u16" => type_id_u16,
+            "trunc_u32" => type_id_u32,
             _ => null
         }
 
@@ -227,9 +227,9 @@ export default function (in: Input): Output {
         }
 
         const bit_op = match in.name.text {
-            "leadingZeros" => true,
-            "trailingZeros" => true,
-            "onesCount" => true,
+            "leading_zeros" => true,
+            "trailing_zeros" => true,
+            "ones_count" => true,
             _ => false
         }
 
@@ -243,15 +243,15 @@ export default function (in: Input): Output {
                 target: in.target,
                 type_id: type_id_u8,
                 operator: match in.name.text {
-                    "leadingZeros" => UnaryOperator.IntClz,
-                    "trailingZeros" => UnaryOperator.IntCtz,
+                    "leading_zeros" => UnaryOperator.IntClz,
+                    "trailing_zeros" => UnaryOperator.IntCtz,
                     _ => UnaryOperator.IntPopCount
                 },
                 span: in.span
             })
         }
 
-        if (in.name.text == "byteSwap") {
+        if (in.name.text == "byte_swap") {
             if (!is_unsigned || in.type_id < type_id_u16) {
                 return rejectProp(in, byteswap_only_message)
             }
@@ -265,7 +265,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (in.name.text == "isPowerOfTwo") {
+        if (in.name.text == "is_power_of_two") {
             if (!is_unsigned) {
                 return rejectProp(in, unsigned_only_message)
             }

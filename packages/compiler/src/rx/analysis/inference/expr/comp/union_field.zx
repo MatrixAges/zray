@@ -1,6 +1,8 @@
 import { kind_tagged_union, scalar_void } from "core/type_table/const"
 import member from "core/type_table/member"
 
+import { normalizeName } from "@/zx/analysis/analyzer/expressions/projections/builtin"
+
 import representative from "../../forest/borrowed_root"
 import { Kind } from "../../unification"
 
@@ -46,7 +48,7 @@ export default function (in: Input): Output {
         return pass
     }
 
-    if (in.name == "tagName") {
+    if (normalizeName(in.name) == "tag_name") {
         return pass
     }
 

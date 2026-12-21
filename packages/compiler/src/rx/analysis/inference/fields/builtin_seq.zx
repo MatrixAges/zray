@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.name == "isEmpty" || in.name == "isNotEmpty") {
+    if (in.name == "is_empty" || in.name == "is_not_empty") {
         return {
             route: Route.KnownMember,
             value: scalar_bool
@@ -57,14 +57,14 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.name == "isSingle") {
+    if (in.name == "is_single") {
         return {
             route: Route.KnownMember,
             value: scalar_bool
         }
     }
 
-    if (in.name == "lastIndex") {
+    if (in.name == "last_index") {
         return {
             route: Route.WrapKnownOptional,
             value: scalar_u64
@@ -95,8 +95,8 @@ export default function (in: Input): Output {
 
         const is_trim = (
             - in.name == "trimmed"
-            - or in.name == "trimmedStart"
-            - or in.name == "trimmedEnd"
+            - or in.name == "trimmed_start"
+            - or in.name == "trimmed_end"
         )
 
         if (is_trim) {
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (in.name == "isBlank" || in.name == "isNotBlank") {
+        if (in.name == "is_blank" || in.name == "is_not_blank") {
             return {
                 route: Route.KnownMember,
                 value: scalar_bool

@@ -1,5 +1,6 @@
 import encoding from "std:encoding"
 
+import { normalizeName } from "@/zx/analysis/analyzer/expressions/projections/builtin"
 import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
@@ -86,8 +87,9 @@ export default function (in: Input): Output {
                     _ => ""
                 }
 
-                const confirms_present = field_name == "isNotNull" && state.truth
-                const confirms_absent = field_name == "isNull" && !state.truth
+                const norm_field = normalizeName(field_name)
+                const confirms_present = norm_field == "is_not_null" && state.truth
+                const confirms_absent = norm_field == "is_null" && !state.truth
                 const field_confirms =
                     is_null_field && (confirms_present || confirms_absent)
 

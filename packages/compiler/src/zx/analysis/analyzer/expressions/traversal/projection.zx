@@ -15,6 +15,7 @@ import capture from "../capture"
 import { unary } from "../operators"
 import { field, indexable, subscript as index } from "../projections"
 import {
+    normalizeName,
     optional_only_message,
     type_code,
     resolve as builtinResolve
@@ -194,9 +195,11 @@ export default function (in: Input): Output {
             span
         })
 
+        const normalized = normalizeName(name.text)
+
         const diagnostic = match {
             strings.startsWith(result.diagnostic.message, "unknown object field") &&
-                (name.text == "isNull" || name.text == "isNotNull") => {
+                (normalized == "is_null" || normalized == "is_not_null") => {
                     code: type_code,
                     message: optional_only_message,
                     start: name.start,

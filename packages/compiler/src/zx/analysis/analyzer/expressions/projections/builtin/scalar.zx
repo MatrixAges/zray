@@ -58,9 +58,9 @@ export default function (in: Input): Output {
     const is_signed = in.type_id >= type_id_i32
 
     const zero_check = match in.name.text {
-        "isZero" => true,
-        "isNotZero" => true,
-        "isPositive" => true,
+        "is_zero" => true,
+        "is_not_zero" => true,
+        "is_positive" => true,
         _ => false
     }
 
@@ -72,8 +72,8 @@ export default function (in: Input): Output {
         })
 
         const operator = match in.name.text {
-            "isZero" => BinaryOperator.Equal,
-            "isNotZero" => BinaryOperator.NotEqual,
+            "is_zero" => BinaryOperator.Equal,
+            "is_not_zero" => BinaryOperator.NotEqual,
             _ => BinaryOperator.Greater
         }
 
@@ -90,9 +90,9 @@ export default function (in: Input): Output {
     }
 
     const signed_cmp = match in.name.text {
-        "isNegative" => true,
-        "isNonNegative" => true,
-        "isNonPositive" => true,
+        "is_negative" => true,
+        "is_non_negative" => true,
+        "is_non_positive" => true,
         _ => false
     }
 
@@ -114,8 +114,8 @@ export default function (in: Input): Output {
         })
 
         const operator = match in.name.text {
-            "isNegative" => BinaryOperator.Less,
-            "isNonNegative" => BinaryOperator.GreaterEqual,
+            "is_negative" => BinaryOperator.Less,
+            "is_non_negative" => BinaryOperator.GreaterEqual,
             _ => BinaryOperator.LessEqual
         }
 
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
     }
 
     const is_parity =
-        is_integer && (in.name.text == "isEven" || in.name.text == "isOdd")
+        is_integer && (in.name.text == "is_even" || in.name.text == "is_odd")
 
     if (is_parity) {
         const two = literalInt({
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
             result: binary({
                 state: z.state,
                 operator: match {
-                    in.name.text == "isEven" => BinaryOperator.Equal,
+                    in.name.text == "is_even" => BinaryOperator.Equal,
                     _ => BinaryOperator.NotEqual
                 },
                 left: rem.value,
@@ -172,7 +172,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_nan = is_float && (in.name.text == "isNaN" || in.name.text == "isNotNaN")
+    const is_nan = is_float && (in.name.text == "is_nan" || in.name.text == "is_not_nan")
 
     if (is_nan) {
         const bound = bindings({
@@ -187,7 +187,7 @@ export default function (in: Input): Output {
         const cmp = binary({
             state: bound.state,
             operator: match {
-                in.name.text == "isNaN" => BinaryOperator.NotEqual,
+                in.name.text == "is_nan" => BinaryOperator.NotEqual,
                 _ => BinaryOperator.Equal
             },
             left: source,
