@@ -243,7 +243,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             }
         };
 
-        const worker_count = @min(entries.modules.len, zx.parallel.width(), 16);
+        const worker_count: usize = @min(entries.modules.len, zx.parallel.width(), 16);
         const slots = try workspace.alloc(EntrySlot, entries.modules.len);
 
         @memset(slots, .{});

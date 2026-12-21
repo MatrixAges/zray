@@ -38,13 +38,14 @@ export default function (in: Input): Output {
     }]
 
     const empty_s: string[] = []
+    const empty_seen: Set<string> = Set.empty()
     const no_u: u64? = null
 
     return loop({
         work: init_work,
         inner: empty_s,
         deps: empty_u,
-        seen: empty_s
+        seen: empty_seen
     }, {
         while: st => st.work.is_not_empty,
         next: st => {
@@ -98,8 +99,8 @@ export default function (in: Input): Output {
                             )
 
                         if (in.outer_locals.includes(nm) && !st.inner.includes(nm)) {
-                            if (!st.seen.includes(nm)) {
-                                st.seen = st.seen.push(nm).value
+                            if (!st.seen.has(nm)) {
+                                st.seen = st.seen.add(nm).value
                                 st.deps = st.deps.push(item.index).value
                             }
                         }
@@ -115,8 +116,8 @@ export default function (in: Input): Output {
                         })
 
                         if (res.dep_idx.is_not_null) {
-                            if (!st.seen.includes(res.dep_text)) {
-                                st.seen = st.seen.push(res.dep_text).value
+                            if (!st.seen.has(res.dep_text)) {
+                                st.seen = st.seen.add(res.dep_text).value
                                 st.deps = st.deps.push(res.dep_idx).value
                             }
                         } else if (res.next_expr.is_not_null) {

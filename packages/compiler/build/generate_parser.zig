@@ -268,7 +268,7 @@ fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool,
     var failure: ?u16 = null;
 
     if (resident.request == null and files.text_arena != null and input.root != null and input.files.len >= 64) {
-        const worker_count = @min(zx.parallel.width(), 12, input.files.len / 32);
+        const worker_count: usize = @min(zx.parallel.width(), 12, input.files.len / 32);
 
         if (worker_count > 1) {
             const ItemResult = struct {

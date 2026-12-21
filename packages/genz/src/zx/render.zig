@@ -55,7 +55,7 @@ pub const loop_copy = struct {
         const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(In, "types"), program.types);
         const slot_layout: zx.facade.DerefOptionalField(In, "slot_layout") = .{ .offsets = analyzed.basis.slots.offsets, .members = @ptrCast(analyzed.basis.slots.members), .unwrapped = @ptrCast(analyzed.basis.slots.unwrapped) };
         const worker_count: usize = @min(zx.parallel.width(), 12);
-        var req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans, .written = analyzed.basis.flow.written, .include_non_loop = include_non_loop, .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(In, "slot_layout"), &slot_layout), .fn_start = null, .fn_end = null, .include_entry = null, .return_aliases = null };
+        var req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans, .written = analyzed.basis.flow.written, .include_non_loop = include_non_loop, .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(In, "slot_layout"), &slot_layout), .fn_start = null, .fn_end = null, .include_entry = null, .return_aliases = null, .function_files = program.functions.files };
         var single_buf: [1]@typeInfo(@typeInfo(@TypeOf(exports.loop_copy_analyze)).@"fn".return_type.?).error_union.payload = undefined;
         var arenas_buf: [12]std.heap.ArenaAllocator = @splat(.init(std.heap.page_allocator));
 
@@ -79,7 +79,13 @@ pub const loop_copy = struct {
             results = try sa.allocator().alloc(@TypeOf(single_buf[0]), (program.functions.roots.len + chunk_size - 1) / chunk_size);
 
             const Job = struct {
-                base: In, fn_count: usize, chunk_size: usize, results: []@TypeOf(single_buf[0]), arenas: *[12]std.heap.ArenaAllocator, next: std.atomic.Value(usize) = .init(0), failed: std.atomic.Value(u8) = .init(0),
+                base: In,
+                fn_count: usize,
+                chunk_size: usize,
+                results: []@TypeOf(single_buf[0]),
+                arenas: *[12]std.heap.ArenaAllocator,
+                next: std.atomic.Value(usize) = .init(0),
+                failed: std.atomic.Value(u8) = .init(0),
                 fn run(self: *@This(), p: usize) void {
                     while (self.failed.load(.acquire) == 0) {
                         const c = self.next.fetchAdd(1, .monotonic);
@@ -88,8 +94,15 @@ pub const loop_copy = struct {
 
                         var lr = self.base;
 
-                        lr.fn_start = c * self.chunk_size; lr.fn_end = @min((c + 1) * self.chunk_size, self.fn_count); lr.include_entry = c == 0;
-                        self.results[c] = exports.loop_copy_analyze(self.arenas[p].allocator(), zx.facade.ref(Param, &lr)) catch |err| { self.failed.store(if (err == error.InternalOverflow) 2 else 1, .release); return; };
+                        lr.fn_start = c * self.chunk_size;
+                        lr.fn_end = @min((c + 1) * self.chunk_size, self.fn_count);
+                        lr.include_entry = c == 0;
+
+                        self.results[c] = exports.loop_copy_analyze(self.arenas[p].allocator(), zx.facade.ref(Param, &lr)) catch |err| {
+                            self.failed.store(if (err == error.InternalOverflow) 2 else 1, .release);
+
+                            return;
+                        };
                     }
                 }
             };
@@ -98,10 +111,21 @@ pub const loop_copy = struct {
 
             zx.parallel.spread(Job, &job, Job.run, @min(worker_count, results.len));
 
-            switch (job.failed.load(.acquire)) { 0 => {}, 2 => return error.InternalOverflow, else => return error.OutOfMemory }
+            switch (job.failed.load(.acquire)) {
+                0 => {},
+                2 => return error.InternalOverflow,
+                else => return error.OutOfMemory,
+            }
         }
 
-        const total = total: { var n: usize = 0; for (results) |slice| n += slice.len; break :total n; };
+        const total = total: {
+            var n: usize = 0;
+
+            for (results) |slice| n += slice.len;
+
+            break :total n;
+        };
+
         const out = try allocator.alloc(Warning, total);
         var built: usize = 0;
 

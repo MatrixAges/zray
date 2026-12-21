@@ -226,10 +226,10 @@ def build_steps(
                     cmd=["zig", "build", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={p_s0}"],
                 ),
                 Step(
-                    name="cli build",
+                    name="cli build (ReleaseSafe)",
                     cwd=cli_dir,
                     timeout=240,
-                    cmd=["zig", "build", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}", *archive_flags],
+                    cmd=["zig", "build", "-Doptimize=ReleaseSafe", part_flag, f"-Dstage0={cli_s0}", *archive_flags],
                 ),
                 Step(
                     name="cli test",
@@ -337,6 +337,16 @@ def build_steps(
                         "node",
                         "packages/test/tests/rx/cli/watch_test.ts",
                         "./packages/cli/zig-out/bin/zxc",
+                    ],
+                ),
+                Step(
+                    name="CLI ReleaseSafe zxc check (std:* >16 roots)",
+                    cwd=root,
+                    timeout=60,
+                    cmd=[
+                        "./packages/cli/zig-out/bin/zxc",
+                        "check",
+                        "packages/test/tests/standard/json/app_e2e/main.rx",
                     ],
                 ),
             ]

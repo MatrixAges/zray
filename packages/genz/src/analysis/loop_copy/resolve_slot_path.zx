@@ -1,0 +1,126 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { locate } from "../uniqueness/slots"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Layout } from "../uniqueness/slots"
+
+export type Input = {
+    types: TypeTable,
+    counts: u32[],
+    layout: Layout,
+    type_id: u32,
+    slot: u32
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+
+    return loop({
+        type_id: in.type_id,
+        slot: in.slot,
+        depth: zero_u32,
+        suffix: "",
+        done: false
+    }, {
+        while: state => !state.done && state.depth < 16,
+        next: state => {
+            const tid: u64 = state.type_id
+            const tid_invalid =
+                tid >= in.types.kinds.length ||
+                tid >= in.layout.unwrapped.length ||
+                tid >= in.counts.length
+
+            if (tid_invalid) {
+                state.done = true
+            } else {
+                const owner: u64 = in.layout.unwrapped[tid]
+                const owner_invalid =
+                    owner >= in.types.kinds.length ||
+                    owner >= in.layout.offsets.length ||
+                    owner >= in.layout.members.length
+
+                if (owner_invalid) {
+                    state.done = true
+                } else {
+                    const k = kind(in.types.kinds[owner])
+                    const is_aggregate =
+                        k == Kind.Object ||
+                        k == Kind.TaggedUnion ||
+                        k == Kind.Tuple
+
+                    if (is_aggregate) {
+                        const offsets = in.layout.offsets[owner]
+
+                        if (
+                            offsets.is_empty ||
+                                state.slot >= in.counts[tid]
+                        ) {
+                            state.done = true
+                        } else {
+                            const member_index = locate({
+                                offsets,
+                                slot: state.slot
+                            })
+                            const mi: u64 = member_index
+                            const members = in.layout.members[owner]
+
+                            if (mi >= offsets.length || mi >= members.length) {
+                                state.done = true
+                            } else {
+                                const member_offset = offsets[mi]
+                                const member_type: u64 = members[mi]
+                                const slot_invalid =
+                                    member_type >= in.counts.length ||
+                                    state.slot < member_offset ||
+                                    state.slot >=
+                                    member_offset + in.counts[member_type]
+
+                                if (slot_invalid) {
+                                    state.done = true
+                                } else {
+                                    if (
+                                        k == Kind.Object ||
+                                            k == Kind.TaggedUnion
+                                    ) {
+                                        const f_offset =
+                                            in.types.first[owner] + mi
+
+                                        if (
+                                            mi < in.types.second[owner] &&
+                                                f_offset <
+                                                in.types.field_names.length
+                                        ) {
+                                            const f_name =
+                                                in.types.field_names[f_offset]
+
+                                            state.suffix =
+                                                `${state.suffix}.${f_name}`
+                                        } else {
+                                            state.done = true
+                                        }
+                                    } else {
+                                        state.suffix =
+                                            `${state.suffix}.${member_index}`
+                                    }
+
+                                    if (!state.done) {
+                                        state.type_id = members[mi]
+                                        state.slot -= member_offset
+                                        state.depth += 1
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        state.done = true
+                    }
+                }
+            }
+        },
+        return: state => state.suffix
+    })
+}

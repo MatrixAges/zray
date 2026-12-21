@@ -29,7 +29,8 @@ export type Input = {
     root_block: u32,
     fn_index?: u32,
     warnings: Warning[],
-    include_non_loop: bool
+    include_non_loop: bool,
+    function_files?: string[]
 }
 
 export type Output = Warning[]
@@ -149,7 +150,8 @@ export default function (in: Input): Output {
                             loop_body: frame.loop_body,
                             expr_id: frame.expr,
                             fn_index: in.fn_index,
-                            include_non_loop: in.include_non_loop
+                            include_non_loop: in.include_non_loop,
+                            function_files: in.function_files
                         })
 
                         if (warn.is_not_null) {

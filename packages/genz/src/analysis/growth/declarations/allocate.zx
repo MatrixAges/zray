@@ -1,9 +1,11 @@
 import {
+    address,
     binary,
     builtin,
     call,
     checked,
     conditional,
+    emptyObject,
     field,
     identifier,
     integer,
@@ -11,7 +13,7 @@ import {
     path,
     slice
 } from "@/ast/context"
-import { binding, evaluate, result } from "@/ast/statements/builder"
+import { binding, evaluate, guard, result } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
@@ -27,19 +29,27 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const length = field({
+    const required_expr = builtin({
         state: in.context,
-        target: symbols.items,
-        name: len_field.bytes
-    })
-
-    const required = builtin({
-        state: length.state,
         name: F.Max,
         arguments: [
             symbols.count,
             symbols.minimum
         ]
+    })
+
+    const required_name = "required"
+
+    const required_binding = binding({
+        state: in.statements,
+        name: required_name,
+        value: required_expr.id,
+        mutable: false
+    })
+
+    const required = identifier({
+        state: required_expr.state,
+        name: required_name
     })
 
     const empty = binary({
@@ -49,15 +59,21 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
-    const exact = binary({
-        state: empty.state,
-        operator: B.LogicalOr,
-        left: symbols.exact,
-        right: empty.id
+    const empty_obj = emptyObject(empty.state)
+
+    const empty_slice = address({
+        state: empty_obj.state,
+        value: empty_obj.id
+    })
+
+    const nonempty = guard({
+        state: required_binding,
+        condition: empty.id,
+        value: empty_slice.id
     })
 
     const minimum = integer({
-        state: exact.state,
+        state: empty_slice.state,
         value: minimum_capacity
     })
 
@@ -72,7 +88,7 @@ export default function (in: Input): Output {
 
     const capacity = conditional({
         state: grown.state,
-        condition: exact.id,
+        condition: symbols.exact,
         yes: required.id,
         no: grown.id
     })
@@ -90,7 +106,7 @@ export default function (in: Input): Output {
     const name = "buffer"
 
     const allocated = binding({
-        state: in.statements,
+        state: nonempty,
         name,
         value: allocation.id,
         mutable: false
@@ -101,8 +117,14 @@ export default function (in: Input): Output {
         name
     })
 
-    const prefix = slice({
+    const length = field({
         state: buffer.state,
+        target: symbols.items,
+        name: len_field.bytes
+    })
+
+    const prefix = slice({
+        state: length.state,
         target: buffer.id,
         end: length.id
     })

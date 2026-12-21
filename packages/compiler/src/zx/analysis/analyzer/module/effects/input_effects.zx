@@ -50,24 +50,24 @@ export default function (in: Input): Output {
     }
 
     const empty_effects: string[] = []
+    const visited: bool[] = Array.filled(total, false)
 
     return loop({
         stack: [in.id],
-        seen: [in.id],
-        steps: 0,
+        visited,
         effects: empty_effects
     }, {
-        while: st => st.stack.is_not_empty && st.steps < 8192,
+        while: st => st.stack.is_not_empty,
         next: st => {
             const popped = st.stack.pop()
             st.stack = popped[0]
-            st.steps += 1
             const item = popped[1]
 
             if (item.is_not_null) {
                 const idx: u64 = item
 
-                if (idx < total) {
+                if (idx < total && !st.visited[idx]) {
+                    st.visited[idx] = true
                     const delta = idx >= base_count
                     const tbl = delta ? in.tables.delta : in.tables.base
                     const local = delta ? idx - base_count : idx
@@ -101,28 +101,26 @@ export default function (in: Input): Output {
                             }
                         }
                     } else if (is_single) {
-                        const pushed = pushType({
-                            stack: st.stack,
-                            seen: st.seen,
-                            id: tbl.first[local]
-                        })
+                        const child = tbl.first[local]
+                        const child_idx: u64 = child
 
-                        st.stack = pushed.stack
-                        st.seen = pushed.seen
+                        if (child_idx < total && !st.visited[child_idx]) {
+                            st.stack = st.stack.push(child).value
+                        }
                     } else if (is_pair) {
-                        const p1 = pushType({
-                            stack: st.stack,
-                            seen: st.seen,
-                            id: tbl.first[local]
-                        })
-                        const p2 = pushType({
-                            stack: p1.stack,
-                            seen: p1.seen,
-                            id: tbl.second[local]
-                        })
+                        const first = tbl.first[local]
+                        const first_idx: u64 = first
 
-                        st.stack = p2.stack
-                        st.seen = p2.seen
+                        if (first_idx < total && !st.visited[first_idx]) {
+                            st.stack = st.stack.push(first).value
+                        }
+
+                        const second = tbl.second[local]
+                        const second_idx: u64 = second
+
+                        if (second_idx < total && !st.visited[second_idx]) {
+                            st.stack = st.stack.push(second).value
+                        }
                     } else if (is_comp) {
                         const is_tuple = tag == Kind.Tuple
                         const start: u64 = tbl.first[local]
@@ -131,7 +129,7 @@ export default function (in: Input): Output {
                         const inner = loop({
                             pos: start,
                             stack: st.stack,
-                            seen: st.seen
+                            visited: st.visited
                         }, {
                             while: cur => cur.pos < end,
                             next: cur => {
@@ -139,41 +137,25 @@ export default function (in: Input): Output {
                                     true => tbl.children[cur.pos],
                                     _ => tbl.field_types[cur.pos]
                                 }
-                                const pushed = pushType({
-                                    stack: cur.stack,
-                                    seen: cur.seen,
-                                    id: child
-                                })
+                                const child_idx: u64 = child
 
-                                cur.stack = pushed.stack
-                                cur.seen = pushed.seen
+                                if (
+                                    child_idx < total &&
+                                        !cur.visited[child_idx]
+                                ) {
+                                    cur.stack = cur.stack.push(child).value
+                                }
+
                                 cur.pos += 1
                             }
                         })
 
                         st.stack = inner.stack
-                        st.seen = inner.seen
+                        st.visited = inner.visited
                     }
                 }
             }
         },
         return: st => st.effects
     })
-}
-
-function pushType(req: {
-    stack: u32[],
-    seen: u32[],
-    id: u32
-}): { stack: u32[], seen: u32[] } {
-    const { stack, seen, id } = req
-
-    if (seen.includes(id) || seen.length >= 4096) {
-        return { stack, seen }
-    }
-
-    return {
-        stack: copy(stack).push(id).value,
-        seen: copy(seen).push(id).value
-    }
 }

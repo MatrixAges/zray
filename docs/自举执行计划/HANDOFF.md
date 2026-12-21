@@ -2,18 +2,18 @@
 
 ## Pinned Stage0
 
-- **Binary**: `.zig-cache/verification-tmp/w558-stage3/bin/zxc-bootstrap` (`13.80 MB`, `14,465,328 B`, `-Dgenerated-partitions=4` 默认; 纯 ZX `AstBuilder`/懒分配 `TypeCache` + `TypeBundle`/`LowerModuleSignatures`/`LowerNativeFunction`/`LowerTypeOnlyEntry`)
-- **SHA-256**: `e8cfe9064d0650402fe313809ca0685f3621bf117c2c68abd567538e2ecd09c8`
-- **Mode**: 手动 `/goal` 会话（不调 `relay_goal_session.py`）；`CODEX_DELEGATION=off`（默认经内置 `invoke_subagent` 2–3 路严格互斥 `--owns` 并发推进，显式传 `Model="Gemini Helium (High)"`，未显式 `/swarm` 不调 `swarm`；`run_bounded.py` 防停摆与防 `script`/防孤儿护栏已全落地，严禁裸跑 `rg`/`grep -rn`/`lldb`/`script`）；遵循先做计划再执行、第一性原理完善 `genz`/编译器、全仓 ≥94%（≤6% 误差）单独隔离性能对齐与 `--wave-gate` `>= 3,000` 生产 `.rx`/`.zx` 新增行按里程碑提交原则；所有新写 ZX/RX 内建属性必须使用 `snake_case`；严禁连跑挑低值硬过 `smoke_stage1.py` `12.0s` 红线。
+- **Binary**: `.zig-cache/verification-tmp/w559-stage3/bin/zxc-bootstrap` (`13.78 MB`, `14,448,736 B`, `-Dgenerated-partitions=4` 默认; `DX-17`/`DX-18`: `@min` `: usize` + 精准 `ownership-conflict` 字段路径/被调文件 + `allocate` `required == 0` 零分配快路径)
+- **SHA-256**: `1220fce405e8dad9aa60df61cdd560a860fff723201e353933602bd5f43b97cb`
+- **Mode**: 手动 `/goal` 会话（不调 `relay_goal_session.py`）；`CODEX_DELEGATION=off`（默认经内置 `invoke_subagent` 2–3 路严格互斥 `--owns` 并发推进，显式传 `Model="Gemini Helium (High)"`，未显式 `/swarm` 不调 `swarm`；`run_bounded.py` 防停摆与防 `script`/防孤儿护栏已全落地，严禁裸跑 `rg`/`grep -rn`/`lldb`/`script`）；遵循先做计划再执行、第一性原理完善 `genz`/编译器（降低开发者写高性能代码的心智负担）、全仓 ≥94%（≤6% 误差）单独隔离性能对齐与 `--wave-gate` `>= 3,000` 生产 `.rx`/`.zx` 新增行按里程碑提交原则；所有新写 ZX/RX 内建属性必须使用 `snake_case`；严禁连跑挑低值硬过 `smoke_stage1.py` `12.0s` 红线。
 
 ## Latest Completed Wave
 
-- [wave-558.md](waves/wave-558.md)：建成纯 ZX `AstBuilder`（`state`/`commit`/`types`）与零预分配稀疏转稠密 `TypeCache`，完成 `PrinterSelection.slices`、`native_namespaces/emit` 并入 `AbiDefinitions`、`TypeBundle`、`LowerModuleSignatures`、`LowerNativeFunction`（退役 `.OpenNative`）与共享类型 `LowerTypeOnlyEntry` 全链路纯 RX/ZX 化并清理 `SH2-G` 死代码（`host.reexports`/`host.library`/`LibraryBuild`）；晋升 `stage1 == stage2 == stage3` 逐字节不动点 `w558-stage3`（`14,465,328 B` / `13.80 MB`），连续 3 次空闲隔离 `smoke_stage1.py` 稳态 `10.98s / 11.07s / 11.18s`（均值 `11.08s`，峰值 RSS `428–429 MB`），全量 5,763 份生成 Zig 文件 100% 逐字节一致，`PROD_RXZX_ADD +6,571`、`unref_repo=0f/0e`。
+- [wave-559.md](waves/wave-559.md)：完成 `DX-17`（`verify_tier1.py` `ReleaseSafe` `zxc` 构建与 `std:* >16 roots` `zxc check` 回归、4 处 `@min` `: usize` 标注、`extract_memo_deps` `Set<string>` 与 `input_effects` 位图去重）与 `DX-18`（`loop_copy` `Optional`/`TaggedUnion` 嵌套真实字段路径与跨调用被调文件透传、`allocate.zx` `required == 0` 零分配快路径及对应回归测试）；晋升三阶段不动点 `w559-stage3`（`14,448,736 B` / `13.78 MB`），连续 3 次空闲隔离 `smoke_stage1.py` 稳态 `11.08s / 10.95s / 10.98s`（均值 `11.00s`，峰值 RSS `426–427 MB`），`AUDIT=PASS`、`REPO_RULES=PASS`、`unref_repo=0f/0e`。
 
 ## Next Queue
 
-1. **工具链诊断收口（`DX-17` + `DX-18`，独立修复波，先建 `plan-559.md`）**：
-    - 补齐 `verify_tier1.py` `ReleaseSafe` `zxc check` 回归与 4 处 Zig `@min` 显式 `: usize` 标注，清零 `extract_memo_deps.zx` 与 `input_effects.zx` 线性查重/4096 截断（`DX-17`）；修复 `genz/analysis/loop_copy/resolve_name.zx:42` `"field"` 回退与跨内联 `ownership-conflict` 真实字段名/源码位点透传，并评估 `Array.concat` 空切片零分配快路径（`DX-18`）。
+1. **编译器与 `genz` 降心智负担专项（`DX-19`，独立修复/增强波，先建 `plan-560.md`）**：
+    - `compiler` 为 `loop` 初始对象字段与局部/条件分支补齐空数组 `[]` 双向类型推导（消除 `1,193` 处 `const empty_*: T[] = []` 样板）；清理 `genz/src/ast/builder/` 冗余手工 `.is_not_empty ? acc.concat(e).value : acc` 判空样板（验证性能等价）；在 `genz` 落地对象字面量字段级精准逃逸分析（`placement_observes.zx`）并评估/落地已知长度单调推进 `loop` 自动容量预留。
 2. **自举主线里程碑 A（`SH-0` + `SH-2` 彻底清零，先建计划，`--wave-gate` `>= 3,000` 生产 `.rx`/`.zx` 新增行，2–3 轨互斥并发）**：
     - 基于纯 ZX `AstState` + `TypeCache` + `LowerState` 将剩余 `LowerEntryDeclarations`、`LowerFunctionDeclarations`、`LowerFunctionBody`、`LowerParallel`、`LowerBuffered`、`ExecuteSimd`、`StateConversionEmit` 切离 `AstSink`/`Lowering`（全仓非 `std` `mutable_opaque == 0`，完结 `SH-0` `[x]`）并物理删除 `execution_host.zig`/`execution_hooks.zig`/`publication.zig`/`conversion.zig`/`frame.zig`/`body.zig`/`evaluate.zig`/`node/*.zig` 与 `uniqueness`（完结 `SH-2` `[x]`）。
 3. **自举主线里程碑 B–D（`SH-3` / `SH-4` / `SH-5` + `FS-4` + `SH-6`）与全栈终局**：

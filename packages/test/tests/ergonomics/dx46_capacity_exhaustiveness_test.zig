@@ -212,3 +212,77 @@ test "DX-9: empty source fallback, source_roots #helper resolution, ReadonlyCons
         try testing.expect(std.mem.indexOf(u8, buf.written(), "copy(") != null and (!case[2] or std.mem.indexOf(u8, buf.written(), "<State>") == null));
     }
 }
+
+test "DX-18(1): allocate short-circuits required == 0 and Array.concat guards empty RHS without allocating" {
+    const result = try compileVerified(
+        \\export type Input = {
+        \\    a: u8[],
+        \\    b: u8[]
+        \\}
+        \\
+        \\export type Output = {
+        \\    empty_empty: u8[],
+        \\    a_empty: u8[],
+        \\    a_b: u8[],
+        \\    looped: u8[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const e1: u8[] = []
+        \\    const e2: u8[] = []
+        \\    const e3: u8[] = []
+        \\    const ee = e1.concat(e2).value
+        \\    const a1 = copy(in.a)
+        \\    const a2 = copy(in.a)
+        \\    const ae = a1.concat(e3).value
+        \\    const ab = a2.concat(in.b).value
+        \\    const init: u8[] = []
+        \\
+        \\    const looped = loop({
+        \\        i: 0,
+        \\        acc: init
+        \\    }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => {
+        \\            s.acc = s.acc.concat(in.b).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    return {
+        \\        empty_empty: ee,
+        \\        a_empty: ae,
+        \\        a_b: ab,
+        \\        looped
+        \\    }
+        \\}
+    );
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
+    try testing.expect(std.mem.indexOf(u8, result.source, "ownership-conflict") == null);
+    try testing.expect(std.mem.indexOf(u8, result.source, "perf-loop-copy") == null);
+
+    const alloc_start = std.mem.indexOf(u8, result.source, "pub fn allocate(") orelse return error.TestUnexpectedResult;
+    const alloc_tail = result.source[alloc_start..];
+    const alloc_end = std.mem.indexOf(u8, alloc_tail, "\n    }\n") orelse return error.TestUnexpectedResult;
+    const alloc_body = alloc_tail[0..alloc_end];
+    const req_pos = std.mem.indexOf(u8, alloc_body, "const required = @max(count, minimum);") orelse return error.TestUnexpectedResult;
+    const guard_pos = std.mem.indexOf(u8, alloc_body, "if ((required == 0))") orelse return error.TestUnexpectedResult;
+    const ret_empty_pos = std.mem.indexOf(u8, alloc_body, "return (&.{ });") orelse return error.TestUnexpectedResult;
+    const call_alloc_pos = std.mem.indexOf(u8, alloc_body, "(allocator).alloc(") orelse return error.TestUnexpectedResult;
+
+    try testing.expect(req_pos < guard_pos);
+    try testing.expect(guard_pos < ret_empty_pos);
+    try testing.expect(ret_empty_pos < call_alloc_pos);
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, alloc_body, "@max(count, minimum)"));
+    try testing.expect(std.mem.indexOf(u8, alloc_body, "exact or ") == null);
+
+    const exec_start = std.mem.indexOf(u8, result.source, "pub fn executeState(") orelse return error.TestUnexpectedResult;
+    const exec_body = result.source[exec_start..];
+
+    try testing.expect(std.mem.count(u8, exec_body, ".view()).len == 0))") >= 4);
+    try testing.expect(std.mem.count(u8, exec_body, "reserveExclusive(u8, allocator,") >= 4);
+}

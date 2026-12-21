@@ -114,8 +114,13 @@ export default function (in: Input): Output {
                 `${prefix} because '${target}' is captured from outside the enclosing loop at ${witness_loc}; pass it through loop state, wrap with explicit copy(${target}), or move shared state to <State>\n`,
             ConflictReason.AliasBinding =>
                 `${prefix} because '${alias_label}' at ${witness_loc} aliases it across ${op_loc}; remove the alias, wrap with explicit copy(${target}), or move shared state to <State>\n`,
-            ConflictReason.BorrowedInput =>
-                `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`,
+            ConflictReason.BorrowedInput => match {
+                in.warning.kind == WarningKind.MutatingCall &&
+                    in.warning.alias_name.is_not_null =>
+                    `${prefix} because '${target}' is a read-only borrow from input (mutated inside '${in.warning.alias_name}'); wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`,
+                _ =>
+                    `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <State>\n`
+            },
             ConflictReason.MissingCapacity =>
                 `${prefix} because '${target}' was not pre-allocated with Array.withCapacity(n) or Array.filled(n, value); pre-allocate it before calling ${op_name}\n`,
             ConflictReason.ReadonlyConstant =>

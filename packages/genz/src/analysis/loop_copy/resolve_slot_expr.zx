@@ -15,7 +15,10 @@ export type Input = {
     slot_offset: u32
 }
 
-export type Output = u32
+export type Output = {
+    expr_id: u32,
+    slot: u32
+}
 
 export default function (in: Input): Output {
     const empty_u32: u32 = 0
@@ -114,6 +117,9 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => state.expr_id
+        return: state => ({
+            expr_id: state.expr_id,
+            slot: state.slot
+        })
     })
 }

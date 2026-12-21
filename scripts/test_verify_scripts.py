@@ -140,11 +140,15 @@ class VerifyTier1Tests(unittest.TestCase):
             self.assertIn("[stage1 30s smoke]", out)
             self.assertIn("[CLI store_paths_test]", out)
             self.assertIn("[CLI watch_test]", out)
+            self.assertIn("[CLI ReleaseSafe zxc check (std:* >16 roots)]", out)
+            self.assertIn("[cli build (ReleaseSafe)]", out)
 
             for line in out.splitlines():
                 if "test-expression-bindings" in line:
                     self.assertIn("-Doptimize=ReleaseSmall", line)
                     self.assertNotIn("ReleaseSafe", line)
+                if "cli build (ReleaseSafe)" in line:
+                    self.assertIn("-Doptimize=ReleaseSafe", line)
 
     def test_resolve_zig_archive_checksum_and_override(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

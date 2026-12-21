@@ -10,6 +10,7 @@ import { ConflictReason, WarningKind } from "./model"
 import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
 import resolveSlotExpr from "./resolve_slot_expr"
+import resolveSlotPath from "./resolve_slot_path"
 import subsequentWitness from "./subsequent_witness"
 
 import type { Control } from "core/control_table/model"
@@ -36,7 +37,8 @@ export type Input = {
     loop_expr?: u32,
     loop_body?: u32,
     expr_id: u32,
-    fn_index?: u32
+    fn_index?: u32,
+    function_files?: string[]
 }
 
 export type Output = Warning?
@@ -106,7 +108,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const offender = resolveSlotExpr({
+    const offender_res = resolveSlotExpr({
         expressions: in.expressions,
         counts: in.slot_counts,
         layout: in.slot_layout,
@@ -114,6 +116,7 @@ export default function (in: Input): Output {
         slot_offset: integers.narrow(bad_slot.value)
     })
 
+    const offender = offender_res.expr_id
     const off_i: u64 = offender
 
     if (
@@ -167,19 +170,48 @@ export default function (in: Input): Output {
     const empty_str: string? = null
     const empty_u64: u64? = null
 
+    const base_name = resolveName({
+        types: in.types,
+        symbols: in.symbols,
+        expressions: in.expressions,
+        expr_id: offender
+    })
+
+    const slot_suffix = match {
+        off_i < in.expressions.types.length => resolveSlotPath({
+            types: in.types,
+            counts: in.slot_counts,
+            layout: in.slot_layout,
+            type_id: in.expressions.types[off_i],
+            slot: offender_res.slot
+        }),
+        _ => ""
+    }
+
+    const callee_file: string? = match {
+        witness.reason == ConflictReason.BorrowedInput &&
+            in.function_files.is_not_null &&
+            callee < in.function_files.length => match {
+                in.function_files[callee].is_not_empty => in.function_files[callee],
+                _ => empty_str
+            },
+        _ => empty_str
+    }
+
+    const alias_name: string? = match {
+        witness.reason == ConflictReason.BorrowedInput => callee_file,
+        witness.found => witness.name,
+        _ => empty_str
+    }
+
     return {
         kind: WarningKind.MutatingCall,
         reason: witness.reason,
         in_loop: in.loop_body.is_not_null,
-        target_name: resolveName({
-            types: in.types,
-            symbols: in.symbols,
-            expressions: in.expressions,
-            expr_id: offender
-        }),
+        target_name: `${base_name}${slot_suffix}`,
         span_start,
         span_end,
-        alias_name: witness.found ? witness.name : empty_str,
+        alias_name,
         alias_span_start: witness.found ? witness.span_start : empty_u64,
         function_index: in.fn_index
     }

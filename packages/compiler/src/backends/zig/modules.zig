@@ -466,7 +466,7 @@ pub const Sources = struct {
         scratches: ?[]zx.Arena,
         type_scratches: []generating.TypeScratch,
         fn init(allocator: std.mem.Allocator, count: usize, direct_smp: bool) std.mem.Allocator.Error!@This() {
-            const worker_count = @min(count, zx.parallel.width(), 16);
+            const worker_count: usize = @min(count, zx.parallel.width(), 16);
             const arenas = try allocator.alloc(zx.Arena, worker_count);
 
             errdefer allocator.free(arenas);
@@ -930,7 +930,7 @@ pub const Sources = struct {
             if (std.mem.indexOfScalar(bool, group_has_call, false) == null) break;
 
             const ready: []const usize = if (scan_sources.len >= 64 and zx.parallel.width() > 1) blk: {
-                const worker_count = @min(workers.arenas.len, scan_sources.len, 16);
+                const worker_count: usize = @min(workers.arenas.len, scan_sources.len, 16);
                 var results: [16][]const bool = undefined;
 
                 var task: ScanTask = .{

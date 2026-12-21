@@ -6123,6 +6123,143 @@ test "abi_state entry with capacity list and large record input calls helper wit
     );
 }
 
+test "ownership conflict reports real nested tagged union field path and callee file" {
+    const allocator = std.testing.allocator;
+    const rx = @import("rx");
+    const rx_analysis = @import("rx_analysis");
+
+    const types_src =
+        \\export type Inner = {
+        \\    items: u64[]
+        \\}
+        \\
+        \\export type Payload = {
+        \\    inner?: Inner
+        \\}
+        \\
+        \\export enum Request {
+        \\    Empty,
+        \\    Patch(Payload)
+        \\}
+    ;
+    const mutate_src =
+        \\import type { Payload } from "./types"
+        \\
+        \\export type Input = Payload
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.inner.is_not_null) {
+        \\        return in.inner.items.push(1).value
+        \\    }
+        \\
+        \\    return []
+        \\}
+    ;
+    const main_rx =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\    <Type from="mutate" as="M" />
+        \\
+        \\    <Args in={T.Request} out={M.Output} />
+        \\
+        \\    <Switch on={$in}>
+        \\        <Case value={T.Request.Empty}>
+        \\            <Return value={[]} />
+        \\        </Case>
+        \\
+        \\        <Case value={T.Request.Patch}>
+        \\            <Call fn="mutate" in={$in.Patch} />
+        \\
+        \\            <Return value={$ctx.mutate} />
+        \\        </Case>
+        \\    </Switch>
+        \\</Module>
+    ;
+
+    var parsed = try rx.parseXml(allocator, main_rx);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    var inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+        .sources = &.{
+            .{ .path = "types.zx", .source = types_src },
+            .{ .path = "mutate.zx", .source = mutate_src },
+        },
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("unexpected rx diagnostic: {s}: {s}\n", .{ inferred.value.diagnostic.path, inferred.value.diagnostic.message });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, allocator, inferred.value.contract.program, &.{});
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expect(conflicts.len >= 1);
+
+    const formatted = try formatOwnershipConflictText(allocator, "main.rx", main_rx, conflicts);
+
+    defer allocator.free(formatted);
+
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "error[ownership-conflict]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "Patch") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "items") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "$in.field") == null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "(mutated inside '") != null);
+}
+
+test "ownership conflict reports real field name for optional struct projection" {
+    const allocator = std.testing.allocator;
+
+    const main_src =
+        \\export type Inner = {
+        \\    items: u64[]
+        \\}
+        \\
+        \\export type Input = {
+        \\    inner?: Inner
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.inner.is_not_null) {
+        \\        const next = in.inner.items.push(1).value
+        \\
+        \\        return next[0] + in.inner.items[0]
+        \\    }
+        \\
+        \\    return 0
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expect(conflicts.len >= 1);
+
+    const formatted = try formatOwnershipConflictText(allocator, "main.zx", main_src, conflicts);
+
+    defer allocator.free(formatted);
+
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "error[ownership-conflict]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "items") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, ".field") == null);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");
