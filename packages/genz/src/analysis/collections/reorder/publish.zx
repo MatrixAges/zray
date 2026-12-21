@@ -3,6 +3,9 @@ import { tuple } from "@/ast/context"
 import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    const uses_allocator = (!in.source.in_place || in.source.selected) &&
+        in.source.scratch.isNull
+
     if (in.source.slice) {
         return {
             state: {
@@ -12,7 +15,7 @@ export default function (in: Input): Output {
             fields: in.fields,
             root: in.root,
             serial: in.context.serial,
-            uses_allocator: true,
+            uses_allocator,
             valid: in.context.valid
         }
     }
@@ -33,7 +36,7 @@ export default function (in: Input): Output {
         fields: in.fields,
         root: value.id,
         serial: value.state.serial,
-        uses_allocator: !in.source.in_place || in.source.selected,
+        uses_allocator,
         valid: value.state.valid
     }
 }

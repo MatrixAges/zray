@@ -123,6 +123,20 @@ pub fn destination(self: *Self) frontend.project.artifact.program_link.Destinati
     return .{ .allocator = self.allocator, .temporary = self.scratch.allocator(), .types = &self.types, .functions = &self.functions, .native_modules = &self.native_modules };
 }
 
+/// Invalidates `types.base_index` after append-only growth of `types.items` outside `TypeMerge`.
+/// Existing type IDs `< prev_count` remain unchanged, so append-compatible pre-analyses stay valid.
+pub fn noteTypesAppended(self: *Self) void {
+    self.types.base_index.invalidate();
+}
+
+/// Invalidates `types.base_index` and advances `type_epoch` after in-place mutation/remapping
+/// of existing rows in `types.items`, rejecting pre-analysis snapshots captured before the remap.
+pub fn noteTypesRemapped(self: *Self) void {
+    self.types.base_index.invalidate();
+
+    self.type_epoch += 1;
+}
+
 pub fn ensureContextDefaultFn(self: *Self, req: ContextReq) Error!ir.FunctionId {
     if (self.context_default_fns.get(req.identity)) |cached| return @fromBackingInt(cached);
 
@@ -424,16 +438,21 @@ const Compiled = frontend.project.compiled;
 const Edge = @import("../source_graph/model.zig").Edge;
 
 pub fn loadLibrary(state: *@This(), external: Compiled.Target, location: rx.ast.Location, source: []const u8) Error!Compiled.Export {
+    const prev_types = state.types.items.count();
+
     const exported = Compiled.imports.load(state.allocator, &state.options, external, .{
         .types = &state.types.items,
         .origins = &state.types.origins,
         .functions = &state.functions,
         .native_modules = &state.native_modules,
     }, &state.libraries, &state.initializers) catch |err| {
+        if (state.types.items.count() > prev_types) state.noteTypesAppended();
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         return state.fail(Edge.locatePosition(location, source), Compiled.imports.message(err));
     };
+
+    if (state.types.items.count() > prev_types) state.noteTypesAppended();
 
     return exported.*;
 }

@@ -1,6 +1,7 @@
 import { assignment, binding, result, variable } from "@/ast/context"
 
-import { stmtPos, whileLoop } from "../../ast"
+import { branchStmt, stmtPos, whileLoop } from "../../ast"
+import inlineFast from "./inline_fast"
 
 import type { State } from "../../model"
 import type { Output as GrowExprs } from "./grow_exprs"
@@ -15,7 +16,9 @@ export type Input = {
     header_expr: u32,
     align_bytes: u32,
     self_cur: u32,
-    self_end: u32
+    self_end: u32,
+    align_id: u32,
+    len_id: u32
 }
 
 export type Output = {
@@ -76,17 +79,67 @@ export default function (in: Input): Output {
     }
 
     const link_no_count = stmtPos(s_ln) - link_no
-    const body_start = stmtPos(s_ln)
+
+    const inl = inlineFast({
+        state: s_ln,
+        align_id: in.align_id,
+        len_id: in.len_id
+    })
+
+    const body_start = stmtPos(inl.state)
 
     const p0 = binding({
-        state: s_ln.context,
+        state: inl.state.context,
         name: "self",
         type_expr: sym.this_ptr,
         value: in.ptr_cast_self
     })
 
-    const p1 = binding({
+    const i0 = binding({
         state: p0,
+        name: "inline_slice",
+        type_expr: sym.u8_mut_slice,
+        value: inl.inline_buf_addr
+    })
+
+    const i1 = binding({
+        state: i0,
+        name: "inline_base",
+        type_expr: sym.usize_prim,
+        value: inl.inline_base_expr
+    })
+
+    const i2 = binding({
+        state: i1,
+        name: "inline_aligned",
+        type_expr: sym.usize_prim,
+        value: inl.inline_aligned_expr
+    })
+
+    const i3 = binding({
+        state: i2,
+        name: "inline_offset",
+        type_expr: sym.usize_prim,
+        value: inl.inline_offset_expr
+    })
+
+    const s_inl_pre: State = {
+        ...inl.state,
+        context: i3,
+        valid: inl.state.valid && i3.valid
+    }
+
+    const s_after_inl = branchStmt({
+        state: s_inl_pre,
+        condition: inl.inline_fits,
+        yes_start: inl.yes_start,
+        yes_count: inl.yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const p1 = binding({
+        state: s_after_inl.context,
         name: "header",
         type_expr: sym.usize_prim,
         value: in.header_expr
@@ -122,9 +175,9 @@ export default function (in: Input): Output {
 
     const s_loop = whileLoop({
         state: {
-            ...s_ln,
+            ...s_after_inl,
             context: p5,
-            valid: s_ln.valid && p5.valid
+            valid: s_after_inl.valid && p5.valid
         },
         condition: in.search.condition,
         body_start: in.search.loop_start,

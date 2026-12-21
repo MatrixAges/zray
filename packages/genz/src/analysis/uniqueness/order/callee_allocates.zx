@@ -1,0 +1,244 @@
+import bytes from "std:bytes"
+import { concurrency_unavailable } from "core/error_effects/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    SystemOpKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import allocates from "../../functions/adapter/allocates"
+import staticCandidate from "../../static_list/candidate"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Source } from "./placement_model"
+
+export type Input = [Source, u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [source, id] = in
+
+    const fn_count = source.functions.expressions.length
+    const start_row: u64 = id
+    const known = source.function_errors
+    const limit: u64 = 64
+
+    const unknown_body =
+        start_row >= fn_count || (known.isNull && source.tasks)
+
+    if (unknown_body) {
+        return true
+    }
+
+    const zero: u64 = 0
+    const queue: u32[] = [id]
+
+    return loop({
+        queue,
+        cursor: zero,
+        allocates: false
+    }, {
+        while: state => !state.allocates && state.cursor < state.queue.length,
+        next: state => {
+            const fn_row: u64 = state.queue[state.cursor]
+            state.cursor += 1
+
+            const opaque_fn =
+                isOpaqueFunction(source, fn_count, fn_row) ||
+                mayBeParallel(known, fn_row)
+
+            if (opaque_fn) {
+                state.allocates = true
+            } else {
+                const exprs = source.functions.expressions[fn_row]
+
+                if (exprs.kinds.isEmpty) {
+                    state.allocates = true
+                } else {
+                    const scanned = loop({
+                        row: zero,
+                        allocates: false,
+                        queue: state.queue
+                    }, {
+                        while: scan =>
+                            !scan.allocates && scan.row < exprs.kinds.length,
+                        next: scan => {
+                            const kind = exprs.kinds[scan.row]
+
+                            if (kind == ExpressionKind.Call) {
+                                const target_id =
+                                    exprs.extra[exprs.lhs[scan.row]]
+                                const target_row: u64 = target_id
+
+                                if (!knownNonAllocating(known, target_row)) {
+                                    if (
+                                        isOpaqueTarget(
+                                            source,
+                                            fn_count,
+                                            target_row
+                                        )
+                                    ) {
+                                        scan.allocates = true
+                                    } else if (
+                                        !scan.queue.some(
+                                            item => item == target_id
+                                        )
+                                    ) {
+                                        if (scan.queue.length >= limit) {
+                                            scan.allocates = true
+                                        } else {
+                                            scan.queue =
+                                                scan.queue.push(
+                                                    target_id
+                                                ).value
+                                        }
+                                    }
+                                }
+                            } else if (
+                                expressionAllocates(
+                                    source,
+                                    exprs,
+                                    scan.row
+                                )
+                            ) {
+                                scan.allocates = true
+                            }
+
+                            scan.row += 1
+                        }
+                    })
+
+                    state.allocates = scanned.allocates
+                    state.queue = scanned.queue
+                }
+            }
+        },
+        return: state => state.allocates
+    })
+}
+
+function isOpaqueFunction(
+    source: Source,
+    fn_count: u64,
+    row: u64
+): bool {
+    const out_of_range =
+        row >= source.externals.length ||
+        row >= source.pure.length ||
+        row >= fn_count
+
+    return out_of_range || !source.pure[row]
+}
+
+function isOpaqueTarget(
+    source: Source,
+    fn_count: u64,
+    row: u64
+): bool {
+    if (isOpaqueFunction(source, fn_count, row)) {
+        return true
+    }
+
+    return source.externals[row].isNotNull
+}
+
+function knownNonAllocating(known: string[]?[]?, row: u64): bool {
+    if (known.isNull || row >= known.length) {
+        return false
+    }
+
+    const errors = known[row]
+
+    return errors.isNotNull && !allocates(errors)
+}
+
+function mayBeParallel(known: string[]?[]?, row: u64): bool {
+    if (known.isNull || row >= known.length) {
+        return false
+    }
+
+    const errors = known[row]
+
+    if (errors.isNull) {
+        return false
+    }
+
+    const target = concurrency_unavailable.bytes
+
+    return errors.some(name => bytes.equals(name.bytes, target))
+}
+
+function expressionAllocates(
+    source: Source,
+    exprs: Expressions,
+    row: u64
+): bool {
+    const kind = exprs.kinds[row]
+
+    return match kind {
+        ExpressionKind.ListOperation => match decodeCollectionKind(
+            exprs.extra[exprs.lhs[row]]
+        ) {
+            CollectionKind.Slice => exprs.rhs[row] != 2,
+            CollectionKind.MapGet => false,
+            CollectionKind.MapHas => false,
+            CollectionKind.SetHas => false,
+            _ => true
+        },
+        ExpressionKind.Transform => match decodeTransformKind(
+            exprs.extra[exprs.lhs[row]]
+        ) {
+            TransformKind.Map => true,
+            TransformKind.Filter => true,
+            TransformKind.Sort => true,
+            _ => false
+        },
+        ExpressionKind.Template => match {
+            exprs.rhs[row] > 1 => true,
+            exprs.rhs[row] == 1 =>
+                exprs.kinds[exprs.extra[exprs.lhs[row]]] != ExpressionKind.String,
+            _ => false
+        },
+        ExpressionKind.List => match {
+            exprs.rhs[row].isZero => false,
+            _ => !staticCandidate({
+                type_id: exprs.types[row],
+                types: source.types,
+                items: exprs.extra,
+                first_item: exprs.lhs[row],
+                item_count: exprs.rhs[row],
+                kinds: exprs.kinds
+            })
+        },
+        ExpressionKind.ListUpdate => true,
+        ExpressionKind.Map => exprs.rhs[row].isPositive,
+        ExpressionKind.StoreGet => true,
+        ExpressionKind.Task => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.Parallel => true,
+        ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[row]) {
+            UnaryOperator.Copy => true,
+            UnaryOperator.ArrayWithCapacity => true,
+            _ => false
+        },
+        ExpressionKind.Binary =>
+            decodeBinaryOperator(exprs.rhs[row]) == BinaryOperator.ArrayFilled,
+        ExpressionKind.SystemOp => match decodeSystemOpKind(
+            exprs.extra[exprs.lhs[row]]
+        ) {
+            SystemOpKind.AlignedSliceAlloc => true,
+            SystemOpKind.PageRegionMap => true,
+            _ => false
+        },
+        _ => false
+    }
+}

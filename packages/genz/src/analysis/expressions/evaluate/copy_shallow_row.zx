@@ -1,0 +1,359 @@
+import child from "core/expression_table/child"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+
+export type LoopTarget = {
+    iter_row: u32,
+    depth: u8,
+    f0: u32,
+    f1: u32,
+    sub_type: u32
+}
+
+export type Syms = {
+    ids: u32[],
+    tags: u8[],
+    changed: bool
+}
+
+export type Input = {
+    table: FullExpressions,
+    target: LoopTarget,
+    state_type: u32,
+    row: u64,
+    tags: u8[],
+    syms: Syms
+}
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    const { table, target, state_type, row, tags, syms } = in
+
+    const kind = table.kinds[row]
+    const lhs = table.lhs[row]
+    const rhs = table.rhs[row]
+    const first: u64 = lhs
+    const count: u64 = rhs
+
+    switch (kind) {
+        case ExpressionKind.Reference:
+            const zero_tag: u8 = 0
+
+            return loop({
+                i: 0,
+                found: zero_tag
+            }, {
+                while: s => s.i < syms.ids.length,
+                next: s => {
+                    if (syms.ids[s.i] == lhs) {
+                        s.found = joinTag(s.found, syms.tags[s.i])
+                    }
+
+                    s.i += 1
+                },
+                return: s => s.found
+            })
+        case ExpressionKind.Field:
+            const ft = tags[lhs]
+
+            if (ft == 1) {
+                if (rhs != target.f0) {
+                    return 0
+                }
+
+                return target.depth == 1 ? 3 : 2
+            }
+
+            if (ft == 2) {
+                return rhs == target.f1 ? 3 : 0
+            }
+
+            return ft.isNotZero ? 4 : 0
+        case ExpressionKind.TupleField:
+            const tt = tags[lhs]
+
+            return match {
+                tt == 3 && rhs.isZero => 3,
+                tt.isNotZero => 4,
+                _ => 0
+            }
+        case ExpressionKind.Index:
+            return tags[lhs].isNotZero ? 4 : 0
+        case ExpressionKind.Length:
+            return 0
+        case ExpressionKind.ListOperation:
+            return evalListOp({
+                table,
+                tags,
+                first,
+                count
+            })
+        case ExpressionKind.ListUpdate:
+            if (tags[table.extra[first + 1]].isNotZero) {
+                return 5
+            }
+
+            return match tags[rhs] {
+                3 => 3,
+                0 => 0,
+                _ => 5
+            }
+        case ExpressionKind.Binary:
+            const bop = decodeBinaryOperator(rhs)
+
+            if (bop == BinaryOperator.SameStorage) {
+                return 5
+            }
+
+            if (bop == BinaryOperator.Coalesce) {
+                return joinTag(
+                    tags[table.extra[first]],
+                    tags[table.extra[first + 1]]
+                )
+            }
+
+            return 0
+        case ExpressionKind.Unary:
+            if (decodeUnaryOperator(rhs) == UnaryOperator.Copy) {
+                return 0
+            }
+
+            return tags[lhs].isNotZero ? 4 : 0
+        case ExpressionKind.Call:
+            return tags[table.extra[first + 1]].isNotZero ? 5 : 0
+        case ExpressionKind.Transform:
+            const init_opt = decodeOptional(table.extra[first + 3])
+            const init_hit = init_opt.isNotNull && tags[init_opt].isNotZero
+
+            return tags[table.extra[first + 1]].isNotZero || init_hit ? 5 : 0
+        case ExpressionKind.Iteration:
+            return tags[table.extra[first]].isNotZero ? 5 : 0
+        case ExpressionKind.Task:
+            return 5
+        case ExpressionKind.Parallel:
+            return 5
+        case ExpressionKind.Capture:
+            return 5
+        case ExpressionKind.Scope:
+            return tags[table.extra[first]]
+        case ExpressionKind.Conditional:
+            return joinTag(
+                tags[table.extra[first]],
+                tags[table.extra[first + 1]]
+            )
+        case ExpressionKind.Match:
+            return joinRange({
+                table,
+                tags,
+                start: first + 2 + count,
+                count,
+                acc: tags[table.extra[first + 1]]
+            })
+        case ExpressionKind.UnionMatch:
+            const fb = decodeOptional(table.extra[first + 1])
+
+            return joinRange({
+                table,
+                tags,
+                start: first + 2 + 2 * count,
+                count,
+                acc: fb.isNotNull ? tags[fb] : 0
+            })
+        case ExpressionKind.Object:
+            return evalObject({
+                table,
+                target,
+                state_type,
+                row,
+                tags
+            })
+        case ExpressionKind.Some:
+            return tags[lhs].isNotZero ? 4 : 0
+        case ExpressionKind.OptionalValue:
+            return tags[lhs].isNotZero ? 4 : 0
+        case ExpressionKind.UnionValue:
+            const payload = decodeOptional(rhs)
+
+            return payload.isNotNull && tags[payload].isNotZero ? 4 : 0
+        case ExpressionKind.List:
+            return anyChildTagged(table, tags, row) ? 4 : 0
+        case ExpressionKind.Tuple:
+            return anyChildTagged(table, tags, row) ? 4 : 0
+        case ExpressionKind.Map:
+            return anyChildTagged(table, tags, row) ? 4 : 0
+        default:
+            return 0
+    }
+}
+
+function joinTag(a: u8, b: u8): u8 {
+    return match {
+        a == 5 || b == 5 => 5,
+        a.isZero => b,
+        b.isZero || a == b => a,
+        _ => 4
+    }
+}
+
+function joinRange(req: {
+    table: FullExpressions,
+    tags: u8[],
+    start: u64,
+    count: u64,
+    acc: u8
+}): u8 {
+    return loop({
+        k: 0,
+        acc: req.acc
+    }, {
+        while: s => s.k < req.count,
+        next: s => {
+            s.acc = joinTag(s.acc, req.tags[req.table.extra[req.start + s.k]])
+            s.k += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function evalListOp(req: {
+    table: FullExpressions,
+    tags: u8[],
+    first: u64,
+    count: u64
+}): u8 {
+    const { table, tags, first, count } = req
+
+    const op = decodeCollectionKind(table.extra[first])
+    const recv = table.extra[first + 1]
+
+    const arg_hit = loop({
+        i: 0,
+        hit: false
+    }, {
+        while: a => !a.hit && a.i < count,
+        next: a => {
+            if (tags[table.extra[first + 2 + a.i]].isNotZero) {
+                a.hit = true
+            }
+
+            a.i += 1
+        },
+        return: a => a.hit
+    })
+
+    if (arg_hit) {
+        return 5
+    }
+
+    if (tags[recv].isZero) {
+        return 0
+    }
+
+    const outer_op = !match op {
+        CollectionKind.MapGet => true,
+        CollectionKind.MapHas => true,
+        CollectionKind.MapSet => true,
+        CollectionKind.MapDelete => true,
+        CollectionKind.SetAdd => true,
+        CollectionKind.SetHas => true,
+        CollectionKind.SetDelete => true,
+        _ => false
+    }
+
+    return tags[recv] == 3 && outer_op ? 3 : 5
+}
+
+function evalObject(req: {
+    table: FullExpressions,
+    target: LoopTarget,
+    state_type: u32,
+    row: u64,
+    tags: u8[]
+}): u8 {
+    const { table, target, state_type, row, tags } = req
+
+    const first: u64 = table.lhs[row]
+    const count: u64 = table.rhs[row]
+    const ty = table.types[row]
+
+    const want_field: u32? = match {
+        target.depth >= 1 && ty == state_type => target.f0,
+        target.depth == 2 && ty == target.sub_type => target.f1,
+        _ => null
+    }
+
+    const want_in: u8 = target.depth == 2 && ty == state_type ? 2 : 3
+    const out_tag: u8 = ty == state_type ? 1 : 2
+
+    const scan = loop({
+        k: 0,
+        matched: false,
+        tainted: false
+    }, {
+        while: o => !o.tainted && o.k < count,
+        next: o => {
+            const ft = tags[table.extra[first + 1 + count + o.k]]
+
+            if (ft.isNotZero) {
+                const field_ok =
+                    want_field.isNotNull && table.extra[first + 1 + o.k] == want_field
+
+                if (field_ok && ft == want_in) {
+                    o.matched = true
+                } else {
+                    o.tainted = true
+                }
+            }
+
+            o.k += 1
+        },
+        return: o => ({
+            matched: o.matched,
+            tainted: o.tainted
+        })
+    })
+
+    return match {
+        scan.tainted => 4,
+        scan.matched => out_tag,
+        _ => 0
+    }
+}
+
+function anyChildTagged(table: FullExpressions, tags: u8[], row: u64): bool {
+    return loop({
+        idx: 0,
+        done: false,
+        hit: false
+    }, {
+        while: c => !c.done,
+        next: c => {
+            const item = child({
+                table,
+                id: row,
+                index: c.idx
+            })
+
+            if (item.isNull) {
+                c.done = true
+            } else if (tags[item].isNotZero) {
+                c.hit = true
+                c.done = true
+            } else {
+                c.idx += 1
+            }
+        },
+        return: c => c.hit
+    })
+}

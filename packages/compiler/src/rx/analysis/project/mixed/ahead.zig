@@ -456,7 +456,7 @@ pub const Preparation = struct {
 
                     self.state.types.items = types_builder.items;
 
-                    if (self.state.types.items.count() > prev_count and self.state.types.base_index.hashes.items.len > prev_count) self.state.types.base_index.invalidate();
+                    if (self.state.types.items.count() > prev_count) self.state.noteTypesAppended();
                 }
 
                 const duped = try self.state.allocator.alloc(State.ContextReq, unsatisfied.len);

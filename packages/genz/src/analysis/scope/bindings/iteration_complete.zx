@@ -32,12 +32,10 @@ export default function (in: Input): Output {
                 true
             ])
 
-            const empty_names: u8[][] = []
-
             return {
                 ...next,
                 bindings.types: copy(bindings.types).with(position, type_id),
-                bindings.names: empty_names.concat(bindings.names).value.with(
+                bindings.names: copy(bindings.names).with(
                     position,
                     source.names[index]
                 )

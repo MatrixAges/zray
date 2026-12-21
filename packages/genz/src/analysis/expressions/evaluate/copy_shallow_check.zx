@@ -1,0 +1,351 @@
+import integers from "std:integer"
+import child from "core/expression_table/child"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import emptyExpressions from "core/expression_table/empty"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_list,
+    kind_map,
+    kind_object,
+    kind_optional,
+    kind_scalar,
+    kind_set,
+    kind_tagged_union,
+    kind_tuple,
+    kind_vector,
+    scalar_string
+} from "core/type_table/const"
+
+import verifyLoopBody from "./copy_shallow_loop"
+
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { LoopTarget } from "./copy_shallow_row"
+import type { Expressions } from "./state/model"
+
+export type Input = {
+    expressions: Expressions,
+    types: Table,
+    id: u32,
+    state_active: bool,
+    element_storage: bool[],
+    represented: bool[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, types, id } = in
+
+    const type_id: u64 = expressions.types[id]
+
+    if (type_id >= types.kinds.length || types.kinds[type_id] != kind_list) {
+        return false
+    }
+
+    const elem_type = types.first[type_id]
+    const elem_info = classifyElementType(types, elem_type)
+
+    if (elem_info.plain || elem_info.map_set) {
+        return false
+    }
+
+    const elem_is_list = types.kinds[elem_type] == kind_list
+
+    const has_storage =
+        type_id < in.element_storage.length && in.element_storage[type_id]
+
+    const has_repr =
+        elem_type < in.represented.length && in.represented[elem_type]
+
+    const nested_inline = (
+        - in.state_active
+        - and elem_is_list
+        - and has_storage
+        - and has_repr
+    )
+
+    if (nested_inline) {
+        return false
+    }
+
+    const table: FullExpressions = {
+        ...emptyExpressions(),
+        ...expressions
+    }
+
+    const parent = findUniqueParent(table, id)
+
+    if (parent.isNull) {
+        return false
+    }
+
+    if (matchesPatternA(table, id, parent)) {
+        return true
+    }
+
+    const target = findLoopTarget(table, id, parent)
+
+    if (target.isNull) {
+        return false
+    }
+
+    return verifyLoopBody({
+        table,
+        target
+    })
+}
+
+function classifyElementType(types: Table, root: u32): {
+    plain: bool,
+    map_set: bool
+} {
+    const work: u32[] = [root]
+    const visited = types.kinds.map(k => false).value
+
+    return loop({
+        work,
+        visited,
+        plain: true,
+        map_set: false
+    }, {
+        while: s => s.work.isNotEmpty && !s.map_set,
+        next: s => {
+            const top: u64 = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top < types.kinds.length && !s.visited[top]) {
+                s.visited = s.visited.with(top, true)
+
+                const k = types.kinds[top]
+
+                if (k == kind_scalar) {
+                    if (types.first[top] == scalar_string) {
+                        s.plain = false
+                    }
+                } else if (k == kind_map || k == kind_set) {
+                    s.plain = false
+                    s.map_set = true
+                } else if (k == kind_list) {
+                    s.plain = false
+                    s.work = s.work.push(types.first[top]).value
+                } else if (k == kind_optional || k == kind_vector) {
+                    s.work = s.work.push(types.first[top]).value
+                } else if (k == kind_tuple) {
+                    const first: u64 = types.first[top]
+                    const end = first + types.second[top]
+
+                    s.work = s.work.concat(types.children.slice(first, end)).value
+                } else if (k == kind_object || k == kind_tagged_union) {
+                    const first: u64 = types.first[top]
+                    const end = first + types.second[top]
+
+                    s.work = s.work.concat(types.field_types.slice(first, end)).value
+                } else if (k != kind_enumeration && k != kind_error_set) {
+                    s.plain = false
+                }
+            }
+        },
+        return: s => ({
+            plain: s.plain,
+            map_set: s.map_set
+        })
+    })
+}
+
+function findUniqueParent(table: FullExpressions, target: u32): u32? {
+    const empty_parent: u32? = null
+
+    return loop({
+        row: 0,
+        found: empty_parent,
+        dup: false
+    }, {
+        while: s => !s.dup && s.row < table.kinds.length,
+        next: s => {
+            const hit = loop({
+                idx: 0,
+                done: false,
+                matched: false
+            }, {
+                while: c => !c.done,
+                next: c => {
+                    const item = child({
+                        table,
+                        id: s.row,
+                        index: c.idx
+                    })
+
+                    if (item.isNull) {
+                        c.done = true
+                    } else if (item == target) {
+                        c.matched = true
+                        c.done = true
+                    } else {
+                        c.idx += 1
+                    }
+                },
+                return: c => c.matched
+            })
+
+            if (hit) {
+                if (s.found.isNotNull) {
+                    s.dup = true
+                } else {
+                    s.found = integers.narrow(s.row)
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => (s.dup ? null : s.found)
+    })
+}
+
+function matchesPatternA(table: FullExpressions, copy_row: u32, parent: u32): bool {
+    const kind = table.kinds[parent]
+    const base: u64 = table.lhs[parent]
+
+    if (kind == ExpressionKind.ListOperation) {
+        const op = decodeCollectionKind(table.extra[base])
+
+        const outer_op = !match op {
+            CollectionKind.MapGet => true,
+            CollectionKind.MapHas => true,
+            CollectionKind.MapSet => true,
+            CollectionKind.MapDelete => true,
+            CollectionKind.SetAdd => true,
+            CollectionKind.SetHas => true,
+            CollectionKind.SetDelete => true,
+            _ => false
+        }
+
+        if (table.extra[base + 1] != copy_row || !outer_op) {
+            return false
+        }
+
+        const argc: u64 = table.rhs[parent]
+
+        return loop({
+            i: 0,
+            ok: true
+        }, {
+            while: s => s.ok && s.i < argc,
+            next: s => {
+                if (table.extra[base + 2 + s.i] == copy_row) {
+                    s.ok = false
+                }
+
+                s.i += 1
+            },
+            return: s => s.ok
+        })
+    }
+
+    if (kind == ExpressionKind.ListUpdate) {
+        return table.rhs[parent] == copy_row &&
+            table.extra[base] != copy_row &&
+            table.extra[base + 1] != copy_row
+    }
+
+    return false
+}
+
+function findObjectField(table: FullExpressions, obj_row: u32, target: u32): u32? {
+    if (table.kinds[obj_row] != ExpressionKind.Object) {
+        return null
+    }
+
+    const first: u64 = table.lhs[obj_row]
+    const count: u64 = table.rhs[obj_row]
+    const empty: u32? = null
+
+    return loop({
+        k: 0,
+        field: empty,
+        dup: false
+    }, {
+        while: s => !s.dup && s.k < count,
+        next: s => {
+            if (table.extra[first + 1 + count + s.k] == target) {
+                if (s.field.isNotNull) {
+                    s.dup = true
+                } else {
+                    s.field = table.extra[first + 1 + s.k]
+                }
+            }
+
+            s.k += 1
+        },
+        return: s => (s.dup ? null : s.field)
+    })
+}
+
+function isIterInitial(table: FullExpressions, iter_row: u32, init_row: u32): bool {
+    if (table.kinds[iter_row] != ExpressionKind.Iteration) {
+        return false
+    }
+
+    const base: u64 = table.lhs[iter_row]
+
+    return table.extra[base] == init_row &&
+        table.extra[base + 4] != init_row &&
+        table.extra[base + 5] != init_row
+}
+
+function findLoopTarget(table: FullExpressions, copy_row: u32, p0: u32): LoopTarget? {
+    if (isIterInitial(table, p0, copy_row)) {
+        return {
+            iter_row: p0,
+            depth: 0,
+            f0: 0,
+            f1: 0,
+            sub_type: 0
+        }
+    }
+
+    const field0 = findObjectField(table, p0, copy_row)
+
+    if (field0.isNull) {
+        return null
+    }
+
+    const p1 = findUniqueParent(table, p0)
+
+    if (p1.isNull) {
+        return null
+    }
+
+    if (isIterInitial(table, p1, p0)) {
+        return {
+            iter_row: p1,
+            depth: 1,
+            f0: field0,
+            f1: 0,
+            sub_type: 0
+        }
+    }
+
+    const outer = findObjectField(table, p1, p0)
+
+    if (outer.isNull) {
+        return null
+    }
+
+    const p2 = findUniqueParent(table, p1)
+
+    if (p2.isNull || !isIterInitial(table, p2, p1)) {
+        return null
+    }
+
+    return {
+        iter_row: p2,
+        depth: 2,
+        f0: outer,
+        f1: field0,
+        sub_type: table.types[p0]
+    }
+}

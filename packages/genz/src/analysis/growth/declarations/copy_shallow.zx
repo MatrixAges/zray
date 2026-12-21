@@ -1,0 +1,186 @@
+import { binding, close, elseBranch, open, result } from "@/ast/statements/builder"
+
+import complete from "./complete"
+import exprs from "./copy_shallow_exprs"
+import { Method } from "./model"
+
+import type { State as Statements } from "@/ast/statements/builder"
+import type { Output as Exprs } from "./copy_shallow_exprs"
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    const s1_yes_scope = open(st.statements)
+
+    const s1_yes = close(result({
+        state: s1_yes_scope.state,
+        value: e.call_unwrap
+    }))
+
+    const s1_no_scope = {
+        ...s1_yes_scope,
+        state: s1_yes.state
+    }
+
+    const p_scope = open(s1_no_scope.state)
+
+    const pv_yes = close(result({
+        state: open(p_scope.state).state,
+        value: e.slice_from_view
+    }))
+
+    const pv_no_scope = open(pv_yes.state)
+
+    const ps_yes = close(elseBranch({
+        scope: {
+            ...pv_no_scope,
+            state: result({
+                state: pv_no_scope.state,
+                value: e.slice_from_raw
+            })
+        },
+        condition: e.c_src_view,
+        yes_first: pv_yes.first,
+        yes_count: pv_yes.count
+    }))
+
+    const ps_no_scope = open(ps_yes.state)
+
+    const s2_yes = close(elseBranch({
+        scope: {
+            ...ps_no_scope,
+            state: result({
+                state: ps_no_scope.state,
+                value: e.call_fallback
+            })
+        },
+        condition: e.c_slice,
+        yes_first: ps_yes.first,
+        yes_count: ps_yes.count
+    }))
+
+    const s2_no_scope = open(s2_yes.state)
+    const z_scope = open(s2_no_scope.state)
+
+    const zv_yes = close(wrapFromSlice({
+        stmts: open(z_scope.state).state,
+        e,
+        init_val: e.zs_from_view
+    }))
+
+    const zv_no_scope = open(zv_yes.state)
+
+    const zf_yes = close(elseBranch({
+        scope: {
+            ...zv_no_scope,
+            state: wrapFromSlice({
+                stmts: zv_no_scope.state,
+                e,
+                init_val: e.zs_from_raw
+            })
+        },
+        condition: e.c_src_view,
+        yes_first: zv_yes.first,
+        yes_count: zv_yes.count
+    }))
+
+    const zf_no_scope = open(zf_yes.state)
+
+    const s3_yes = close(elseBranch({
+        scope: {
+            ...zf_no_scope,
+            state: result({
+                state: zf_no_scope.state,
+                value: e.call_fallback
+            })
+        },
+        condition: e.c_from,
+        yes_first: zf_yes.first,
+        yes_count: zf_yes.count
+    }))
+
+    const s3_no_scope = open(s3_yes.state)
+
+    const s3_branch = elseBranch({
+        scope: {
+            ...s3_no_scope,
+            state: result({
+                state: s3_no_scope.state,
+                value: e.call_fallback
+            })
+        },
+        condition: e.c_struct,
+        yes_first: s3_yes.first,
+        yes_count: s3_yes.count
+    })
+
+    const s2_branch = elseBranch({
+        scope: {
+            ...s2_no_scope,
+            state: s3_branch
+        },
+        condition: e.c_ptr,
+        yes_first: s2_yes.first,
+        yes_count: s2_yes.count
+    })
+
+    const stmts = elseBranch({
+        scope: {
+            ...s1_no_scope,
+            state: s2_branch
+        },
+        condition: e.c_unwrap,
+        yes_first: s1_yes.first,
+        yes_count: s1_yes.count
+    })
+
+    return complete({
+        state: {
+            ...st,
+            statements: stmts
+        },
+        method: Method.CopyShallow
+    })
+}
+
+function wrapFromSlice(req: {
+    stmts: Statements,
+    e: Exprs,
+    init_val: u32
+}): Statements {
+    const { e } = req
+
+    const bound = binding({
+        state: req.stmts,
+        name: "copied",
+        value: req.init_val,
+        mutable: false
+    })
+
+    const w_yes_scope = open(bound)
+
+    const w_yes = close(result({
+        state: w_yes_scope.state,
+        value: e.from_slice_w
+    }))
+
+    const w_no_scope = {
+        ...w_yes_scope,
+        state: w_yes.state
+    }
+
+    return elseBranch({
+        scope: {
+            ...w_no_scope,
+            state: result({
+                state: w_no_scope.state,
+                value: e.from_slice_ro
+            })
+        },
+        condition: e.writable,
+        yes_first: w_yes.first,
+        yes_count: w_yes.count
+    })
+}

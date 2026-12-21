@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import TextIO
 
 BANNED_DEBUGGERS = {"lldb", "gdb", "debugserver", "sample"}
+BANNED_INTERACTIVE = {"less", "more", "vim", "vi", "nano", "emacs", "top", "htop", "man", "watch"}
+GREP_BINARIES = {"grep", "egrep", "fgrep"}
 SHELL_BINARIES = {"sh", "bash", "zsh", "dash", "ksh"}
 DEBUGGER_IN_SHELL_RE = re.compile(r"(?:^|[;&|(\s])(?:[^\s/;]+/)?(?:lldb|gdb|debugserver|sample)(?:$|\s)")
 GIT_WORKTREE_ADD_RE = re.compile(
@@ -237,6 +239,308 @@ def _needs_build_lock(cmd: list[str]) -> bool:
     return False
 
 
+def _strip_cmd_prefixes(tokens: list[str]) -> list[str]:
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if "=" in tok and not tok.startswith("-"):
+            idx += 1
+            continue
+        if _basename(tok) == "env":
+            idx += 1
+            while idx < len(tokens) and tokens[idx].startswith("-"):
+                if tokens[idx] in {"-u", "--unset", "-C", "--chdir"} and idx + 1 < len(tokens):
+                    idx += 2
+                else:
+                    idx += 1
+            continue
+        if _basename(tok) == "command":
+            if (
+                idx + 1 < len(tokens)
+                and tokens[idx + 1].startswith("-")
+                and any(ch in {"v", "V"} for ch in tokens[idx + 1].lstrip("-"))
+            ):
+                return tokens[idx:]
+            idx += 1
+            continue
+        break
+    return tokens[idx:]
+
+
+def _iter_shell_command_segments(script: str) -> list[list[str]]:
+    lexer = shlex.shlex(script, posix=True, punctuation_chars=";&|()\n")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        segments: list[list[str]] = []
+        for raw_seg in re.split(r"[;\n|&()]+", script):
+            seg = raw_seg.strip()
+            if seg:
+                stripped = _strip_cmd_prefixes(seg.split())
+                if stripped:
+                    segments.append(stripped)
+        return segments
+
+    segments = []
+    cur: list[str] = []
+    seps = {";", ";;", "&", "&&", "|", "||", "|&", "(", ")", "\n"}
+    for tok in tokens:
+        if tok == "&" and cur and cur[-1].endswith((">", "<")):
+            cur[-1] += tok
+            continue
+        if tok in seps or tok.startswith((";", "&", "|", "(", ")", "\n")):
+            if cur:
+                stripped = _strip_cmd_prefixes(cur)
+                if stripped:
+                    segments.append(stripped)
+                cur = []
+        else:
+            cur.append(tok)
+    if cur:
+        stripped = _strip_cmd_prefixes(cur)
+        if stripped:
+            segments.append(stripped)
+    return segments
+
+
+def _excludes_zig_cache(val: str) -> bool:
+    cleaned = val.strip().strip("'\"")
+    return (
+        cleaned == ".zig-cache"
+        or cleaned.startswith(".zig-cache/")
+        or cleaned.startswith(".zig-cache*")
+        or ".zig-cache" in re.split(r"[{},]", cleaned)
+    )
+
+
+def _check_recursive_grep(cmd: list[str]) -> str | None:
+    if not cmd or _basename(cmd[0]) not in GREP_BINARIES:
+        return None
+    is_recursive = False
+    has_zig_cache_exclude = False
+    idx = 1
+    while idx < len(cmd):
+        tok = cmd[idx]
+        if tok == "--":
+            break
+        if tok == "--recursive":
+            is_recursive = True
+            idx += 1
+            continue
+        if tok.startswith("--exclude-dir="):
+            if _excludes_zig_cache(tok.split("=", 1)[1]):
+                has_zig_cache_exclude = True
+            idx += 1
+            continue
+        if tok == "--exclude-dir":
+            if idx + 1 < len(cmd) and _excludes_zig_cache(cmd[idx + 1]):
+                has_zig_cache_exclude = True
+            idx += 2
+            continue
+        if tok in {
+            "-e",
+            "-f",
+            "-m",
+            "-A",
+            "-B",
+            "-C",
+            "-d",
+            "-D",
+            "--regexp",
+            "--file",
+            "--max-count",
+            "--after-context",
+            "--before-context",
+            "--context",
+            "--directories",
+            "--devices",
+            "--exclude",
+            "--exclude-from",
+            "--include",
+            "--label",
+        }:
+            if tok in {"-d", "--directories"} and idx + 1 < len(cmd) and cmd[idx + 1] == "recurse":
+                is_recursive = True
+            idx += 2
+            continue
+        if tok.startswith("--directories=") and tok.split("=", 1)[1] == "recurse":
+            is_recursive = True
+            idx += 1
+            continue
+        if tok.startswith("-") and not tok.startswith("--") and len(tok) > 1:
+            for ch in tok[1:]:
+                if ch in {"r", "R"}:
+                    is_recursive = True
+                elif ch in {"e", "f", "m", "A", "B", "C", "d", "D"}:
+                    break
+        idx += 1
+    if is_recursive and not has_zig_cache_exclude:
+        return (
+            "Blocked recursive grep without '--exclude-dir=.zig-cache': "
+            "Use 'git grep' (skips .zig-cache/zig-out automatically) or add "
+            "'--exclude-dir=.zig-cache --exclude-dir=zig-out -I'."
+        )
+    return None
+
+
+def _extract_find_paths(args: list[str]) -> list[str]:
+    paths: list[str] = []
+    idx = 0
+    while idx < len(args):
+        tok = args[idx]
+        if tok in {"-H", "-L", "-P", "-E", "-s", "-X", "-x"} or tok.startswith("-O"):
+            idx += 1
+            continue
+        if tok in {"-D", "-f"}:
+            idx += 2
+            continue
+        break
+    while idx < len(args):
+        tok = args[idx]
+        if tok.startswith("-") or tok in {"!", "(", ")"}:
+            break
+        paths.append(tok)
+        idx += 1
+    if not paths:
+        paths.append(".")
+    return paths
+
+
+def _is_broad_repo_or_pkg_path(path: str) -> bool:
+    norm = path.strip().rstrip("/")
+    if not norm:
+        return False
+    while norm.startswith("./") and len(norm) > 2:
+        norm = norm[2:]
+    if norm in {".", "packages"}:
+        return True
+    parts = norm.split("/")
+    return len(parts) == 2 and parts[0] == "packages" and parts[1] not in {"", "."}
+
+
+def _check_find(cmd: list[str]) -> str | None:
+    if not cmd or _basename(cmd[0]) != "find":
+        return None
+    args = cmd[1:]
+    has_maxdepth = "-maxdepth" in args
+    targets_cache = any(ZIG_CACHE_O_RE.search(arg) or NODE_MODULES_RE.search(arg) for arg in args)
+    if targets_cache and not has_maxdepth:
+        return (
+            "Blocked un-pruned 'find' targeting .zig-cache/o or node_modules: "
+            "use git ls-files, git grep, targeted paths, or explicit -maxdepth."
+        )
+    paths = _extract_find_paths(args)
+    if not any(_is_broad_repo_or_pkg_path(p) for p in paths):
+        return None
+
+    has_small_maxdepth = False
+    for idx, tok in enumerate(args):
+        if tok == "-maxdepth" and idx + 1 < len(args):
+            try:
+                if int(args[idx + 1]) <= 2:
+                    has_small_maxdepth = True
+                    break
+            except ValueError:
+                pass
+    if has_small_maxdepth:
+        return None
+
+    if "-prune" in args:
+        for idx, tok in enumerate(args):
+            if tok in {"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"} and idx + 1 < len(args):
+                if ".zig-cache" in args[idx + 1]:
+                    return None
+
+    return (
+        "Blocked un-pruned 'find' over repo root or packages/ without '.zig-cache' prune: "
+        "use 'git ls-files', target 'packages/<pkg>/src', add '-name .zig-cache -prune', or pass '-maxdepth 1'/'-maxdepth 2'."
+    )
+
+
+def _check_tail(cmd: list[str]) -> str | None:
+    if not cmd or _basename(cmd[0]) != "tail":
+        return None
+    idx = 1
+    while idx < len(cmd):
+        tok = cmd[idx]
+        if tok == "--":
+            break
+        if tok == "--follow" or tok.startswith("--follow="):
+            return (
+                "Blocked 'tail --follow' in non-interactive runner: "
+                "infinite stream blocks until timeout. Read bounded slices with 'tail -n <N>' instead."
+            )
+        if tok in {"-n", "-c", "-s", "--lines", "--bytes", "--sleep-interval", "--pid"}:
+            idx += 2
+            continue
+        if tok.startswith("-") and not tok.startswith("--") and len(tok) > 1:
+            for ch in tok[1:]:
+                if ch in {"f", "F"}:
+                    return (
+                        "Blocked 'tail -f/-F' in non-interactive runner: "
+                        "infinite stream blocks until timeout. Read bounded slices with 'tail -n <N>' instead."
+                    )
+                if ch in {"n", "c"}:
+                    break
+        idx += 1
+    return None
+
+
+def _check_curl(cmd: list[str]) -> str | None:
+    if not cmd or _basename(cmd[0]) != "curl":
+        return None
+    has_max_time = False
+    idx = 1
+    while idx < len(cmd):
+        tok = cmd[idx]
+        if tok == "--":
+            break
+        if tok in {"-h", "--help", "-V", "--version", "-M", "--manual"}:
+            return None
+        if tok == "--max-time" or tok.startswith("--max-time="):
+            has_max_time = True
+            break
+        if tok.startswith("-") and not tok.startswith("--") and len(tok) > 1:
+            for ch in tok[1:]:
+                if ch == "m":
+                    has_max_time = True
+                    break
+                if ch in {"o", "O", "u", "A", "b", "c", "d", "e", "F", "H", "K", "T", "w", "x", "X", "Y", "y", "z"}:
+                    break
+            if has_max_time:
+                break
+        idx += 1
+    if not has_max_time:
+        return (
+            "Blocked 'curl' without '--max-time' / '-m': "
+            "unbounded network sockets can hang indefinitely. Pass '--max-time <seconds>' (or '-m <seconds>')."
+        )
+    return None
+
+
+def _check_command_segment(cmd: list[str]) -> str | None:
+    if not cmd:
+        return None
+    exe = _basename(cmd[0])
+    if exe in BANNED_DEBUGGERS:
+        return (
+            f"Blocked '{exe}' in sandbox: macOS SIP/symbol resolution on -fstrip binaries can hang 30+ minutes. "
+            "Use minimal std.debug.print breadcrumbs in ReleaseSafe or isolated zig test instead."
+        )
+    if exe in BANNED_INTERACTIVE:
+        return (
+            f"Blocked interactive/blocking command '{exe}' in non-interactive runner: "
+            "do not invoke pagers, editors, or live monitors."
+        )
+    for check in (_check_recursive_grep, _check_find, _check_tail, _check_curl):
+        err = check(cmd)
+        if err:
+            return err
+    return None
+
+
 def _check_shell_script(
     script: str,
     *,
@@ -257,12 +561,10 @@ def _check_shell_script(
             "Blocked direct execution of .zig-cache/args/* with --listen=-: "
             "Zig build server protocol hangs without a parent runner."
         )
-    if re.search(r"(?:^|[;&|(\s])find\s+", script):
-        if (ZIG_CACHE_O_RE.search(script) or NODE_MODULES_RE.search(script)) and "-maxdepth" not in script:
-            return (
-                "Blocked un-pruned find targeting .zig-cache/o or node_modules: "
-                "use git ls-files, rg, targeted paths, or explicit -maxdepth."
-            )
+    for seg in _iter_shell_command_segments(script):
+        err = _check_command_segment(seg)
+        if err:
+            return err
     err = _check_darwin_arm64_no_llvm_shell(
         script,
         max_rss_mb=max_rss_mb,
@@ -284,15 +586,9 @@ def validate_command(
     if not cmd:
         return "No command specified."
 
-    exe = _basename(cmd[0])
+    effective_cmd = _strip_cmd_prefixes(cmd)
 
-    if exe in BANNED_DEBUGGERS:
-        return (
-            f"Blocked '{exe}' in sandbox: macOS SIP/symbol resolution on -fstrip binaries can hang 30+ minutes. "
-            "Use minimal std.debug.print breadcrumbs in ReleaseSafe or isolated zig test instead."
-        )
-
-    if _is_git_worktree_add(cmd):
+    if _is_git_worktree_add(effective_cmd or cmd):
         return WORKTREE_BLOCK_MSG
 
     if any(ZIG_CACHE_ARGS_RE.search(arg) for arg in cmd) and "--listen=-" in cmd:
@@ -301,14 +597,9 @@ def validate_command(
             "Zig build server protocol hangs without a parent runner."
         )
 
-    if exe == "find":
-        has_maxdepth = "-maxdepth" in cmd
-        targets_cache = any(ZIG_CACHE_O_RE.search(arg) or NODE_MODULES_RE.search(arg) for arg in cmd[1:])
-        if targets_cache and not has_maxdepth:
-            return (
-                "Blocked un-pruned 'find' targeting .zig-cache/o or node_modules: "
-                "use git ls-files, rg, targeted paths, or explicit -maxdepth."
-            )
+    err = _check_command_segment(effective_cmd)
+    if err:
+        return err
 
     err = _check_darwin_arm64_no_llvm_direct(
         cmd,
@@ -577,6 +868,11 @@ def main(argv: list[str] | None = None) -> int:
     env = os.environ.copy()
     if not args.allow_resident:
         env["ZXC_RESIDENT_GENERATOR"] = "0"
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    env.setdefault("PAGER", "cat")
+    env.setdefault("GIT_PAGER", "cat")
+    env.setdefault("MANPAGER", "cat")
+    env.setdefault("CI", "1")
 
     cwd: str | None = None
     if args.cwd:
@@ -616,6 +912,7 @@ def main(argv: list[str] | None = None) -> int:
             args.command,
             cwd=cwd,
             env=env,
+            stdin=subprocess.DEVNULL,
             start_new_session=True,
         )
 

@@ -14,11 +14,15 @@ import {
     convert_fields_name,
     convert_value_name,
     convert_name,
+    is_plain_fields_name,
+    is_plain_data_name,
     copy_slice_name,
+    copy_slice_shallow_name,
     copy_fields_name,
     copy_union_name,
     copy_map_name,
     copy_name,
+    copy_shallow_name,
     duplicate_name
 } from "../const"
 import { Method } from "./model"
@@ -48,18 +52,25 @@ export default function (in: Input): Output {
         Method.ConvertFields => convert_fields_name,
         Method.ConvertValue => convert_value_name,
         Method.Convert => convert_name,
+        Method.IsPlainFields => is_plain_fields_name,
+        Method.IsPlainData => is_plain_data_name,
         Method.CopySlice => copy_slice_name,
+        Method.CopySliceShallow => copy_slice_shallow_name,
         Method.CopyFields => copy_fields_name,
         Method.CopyUnion => copy_union_name,
         Method.CopyMap => copy_map_name,
         Method.Copy => copy_name,
+        Method.CopyShallow => copy_shallow_name,
         _ => renew_name
     }
 
     const exported = match in.method {
         Method.ConvertFields => false,
         Method.ConvertValue => false,
+        Method.IsPlainFields => false,
+        Method.IsPlainData => false,
         Method.CopySlice => false,
+        Method.CopySliceShallow => false,
         Method.CopyFields => false,
         Method.CopyUnion => false,
         Method.CopyMap => false,

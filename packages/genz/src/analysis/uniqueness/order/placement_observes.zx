@@ -10,6 +10,7 @@ import {
 } from "core/expression_table/kinds"
 
 import { Definition, Role } from "./model"
+import opaqueInput from "./placement_opaque_input"
 import storageFree from "./placement_storage_free"
 
 import type { Input as Placement } from "./placement_model"
@@ -63,11 +64,20 @@ export default function (in: Input): Output {
         const external_or_impure = source.externals[callee].isNotNull ||
             (!source.pure[callee] && !source.local[callee])
 
-        return match {
-            external_or_impure => Use.Escape,
-            storage_free => Use.Read,
-            _ => Use.Borrow
+        if (external_or_impure) {
+            const has_stores = table.rhs[row].isNotZero
+
+            const opaque_input = opaqueInput([
+                source.types,
+                source.functions.input_types[callee]
+            ])
+
+            if (has_stores || opaque_input) {
+                return Use.Escape
+            }
         }
+
+        return storage_free ? Use.Read : Use.Borrow
     }
 
     return match table.kinds[row] {
@@ -78,7 +88,7 @@ export default function (in: Input): Output {
             _ => Use.Borrow
         },
         ExpressionKind.ListOperation => match {
-            region != max_u32 && match decodeCollectionKind(
+            (region != max_u32 || placement.thread) && match decodeCollectionKind(
                 table.extra[table.lhs[row]]
             ) {
                 CollectionKind.Push => true,

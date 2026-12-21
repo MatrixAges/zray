@@ -1,0 +1,100 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import scope from "../../iteration/forwarding/scope"
+import callEligible from "./placement_call"
+
+import type { Input as Placement } from "./placement_model"
+
+export type Input = Placement
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    return in.order.graph.repeated.owner
+        .map(
+            (iter_id, rep) => isThreadLoop(in, iter_id, rep)
+        ).value
+}
+
+function isThreadLoop(placement: Placement, iter_id: u32, rep: u64): bool {
+    const { source, order } = placement
+
+    const table = source.expressions
+
+    const { kinds, lhs, extra } = table
+    const { concurrent } = order.graph.repeated
+
+    const time = order.nodes.time
+
+    if (concurrent[rep]) {
+        return false
+    }
+
+    const iter_row: u64 = iter_id
+
+    if (kinds[iter_row] != ExpressionKind.Iteration || time[iter_row] == max_u32) {
+        return false
+    }
+
+    const first: u64 = lhs[iter_row]
+    const param = extra[first + 2]
+    const body = extra[first + 5]
+
+    const resolved = loop({
+        id: body,
+        valid: true
+    }, {
+        while: sc => sc.valid && kinds[sc.id] == ExpressionKind.Scope,
+        next: sc => {
+            const step = scope({
+                table,
+                payload: sc.id
+            })
+
+            sc.valid = step.isNotNull
+            if (step.isNotNull) {
+                sc.id = step
+            }
+        }
+    })
+
+    if (!resolved.valid) {
+        return false
+    }
+
+    const call_idx: u64 = resolved.id
+
+    if (kinds[call_idx] != ExpressionKind.Call) {
+        return false
+    }
+
+    const call_lhs: u64 = lhs[call_idx]
+    const callee: u64 = extra[call_lhs]
+    const arg: u64 = extra[call_lhs + 1]
+
+    if (kinds[arg] != ExpressionKind.Reference || lhs[arg] != param) {
+        return false
+    }
+
+    if (source.externals[callee].isNotNull || !source.local[callee]) {
+        return false
+    }
+
+    const out = source.functions.output_types[callee]
+
+    if (
+        source.functions.input_types[callee] != out ||
+            kind(source.types.kinds[out]) != Kind.Object
+    ) {
+        return false
+    }
+
+    return callEligible([
+        source,
+        integers.narrow(callee)
+    ])
+}

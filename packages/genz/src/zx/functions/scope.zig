@@ -23,11 +23,11 @@ pub inline fn inherit(parent: *Lower, comptime form: Form) Lower {
         .layouts = parent.layouts,
         .state_plan = parent.state_plan,
         .state_symbols = switch (scope.members) {
-            .Empty => .{ .allocator = parent.allocator },
+            .Empty => .{},
             .Borrow => parent.state_symbols.inherit(),
             .Keep => parent.state_symbols,
         },
-        .stack_symbols = .{ .allocator = parent.allocator },
+        .stack_symbols = .{},
         .cache = .{ .allocator = parent.allocator },
         .task_functions = parent.task_functions,
     };

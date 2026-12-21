@@ -5,7 +5,7 @@ import { boolean, call, identifier, initialize } from "@/ast/context"
 import { effects, origin as astOrigin, publish as publishAstRows } from "@/ast/rows"
 
 import { resultOwner } from "../../allocator"
-import { copy_name } from "../../growth"
+import { copy_name, copy_shallow_name } from "../../growth"
 import runtimeRef from "../../runtime/ref"
 
 import type { Unary } from "./operator"
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const callee = runtimeRef({
         state: writable_id.state,
         shared_types: in.shared,
-        name: copy_name
+        name: in.shallow ? copy_shallow_name : copy_name
     })
 
     const invoked = call({

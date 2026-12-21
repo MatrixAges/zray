@@ -4,6 +4,7 @@ import backing from "../backing"
 import candidate from "../placement_candidate"
 import retained from "../placement_retained"
 import nestedScopes from "../placement_scopes"
+import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
 
 import type { Input, Output } from "../placement_model"
@@ -23,13 +24,45 @@ export default function (in: Input): Output {
         source,
         order,
         escapes: escapes[row],
-        store_count: in.store_count
+        store_count: in.store_count,
+        thread: in.thread
     })).value
 
-    const nested = nestedScopes({
+    const thread_reps = threadLoops(in)
+
+    const parents = order.graph.repeated.parent
+
+    const base_nested = nestedScopes({
         available,
         repeated,
-        parents: order.graph.repeated.parent
+        parents
+    })
+
+    const nested = loop({
+        nested: base_nested,
+        rep: 0
+    }, {
+        while: state => state.rep < thread_reps.length,
+        next: state => {
+            if (thread_reps[state.rep]) {
+                state.nested = loop({
+                    nested: state.nested,
+                    parent: parents[state.rep]
+                }, {
+                    while: scope => scope.parent != max_u32,
+                    next: scope => {
+                        const parent: u64 = scope.parent
+
+                        scope.nested[parent] = true
+                        scope.parent = parents[parent]
+                    },
+                    return: scope => scope.nested
+                })
+            }
+
+            state.rep += 1
+        },
+        return: state => state.nested
     })
 
     const none: bool? = null
@@ -68,12 +101,35 @@ export default function (in: Input): Output {
         }
     })
 
+    const all_iterations = loop({
+        iterations: selected.iterations,
+        rep: 0
+    }, {
+        while: current => current.rep < thread_reps.length,
+        next: current => {
+            if (thread_reps[current.rep] && !nested[current.rep]) {
+                const owner = order.graph.repeated.owner[current.rep]
+
+                if (
+                    !current.iterations.some(
+                        iteration => iteration == owner
+                    )
+                ) {
+                    current.iterations = current.iterations.push(owner).value
+                }
+            }
+
+            current.rep += 1
+        },
+        return: current => current.iterations
+    })
+
     const store_backed = backing(in)
 
     if (in.store_count.isZero) {
         return {
             sites: selected.sites,
-            iterations: selected.iterations,
+            iterations: all_iterations,
             store_backed,
             ephemeral_getters: []
         }
@@ -81,7 +137,7 @@ export default function (in: Input): Output {
 
     return {
         sites: selected.sites,
-        iterations: selected.iterations,
+        iterations: all_iterations,
         store_backed,
         ephemeral_getters: getters(in)
     }

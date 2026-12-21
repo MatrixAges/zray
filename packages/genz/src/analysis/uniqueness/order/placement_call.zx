@@ -1,4 +1,5 @@
 import allocates from "../../functions/adapter/allocates"
+import calleeAllocates from "./callee_allocates"
 
 import type { Source } from "./placement_model"
 
@@ -21,11 +22,13 @@ export default function (in: Input): Output {
 
     const known = source.function_errors
 
-    if (known.isNull) {
-        return true
+    if (known.isNotNull) {
+        const errors = known[row]
+
+        if (errors.isNotNull && !allocates(errors)) {
+            return false
+        }
     }
 
-    const errors = known[row]
-
-    return errors.isNull || allocates(errors)
+    return calleeAllocates(in)
 }

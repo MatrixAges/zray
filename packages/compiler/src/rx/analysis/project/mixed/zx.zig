@@ -217,9 +217,7 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
         surface.members = methods;
         surface.output_type = signature.ports.output_type;
 
-        state.types.base_index.invalidate();
-
-        state.type_epoch += 1;
+        state.noteTypesRemapped();
     };
 
     if (isGenerator(analyzed.parsed)) try registerGenModule(state, analyzed, program, first_function);

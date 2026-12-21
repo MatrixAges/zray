@@ -3,6 +3,7 @@ import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { addFn, branchStmt, discardStmt, stmtPos } from "../../ast"
 import freeExprs from "./exprs"
+import inlineFast from "./inline_fast"
 
 import type { State } from "../../model"
 
@@ -136,10 +137,28 @@ export default function (in: Input): Output {
     })
 
     const inner_count = stmtPos(s_after_upd) - inner_start
-    const fn_start = stmtPos(s_after_upd)
+
+    const inl = inlineFast({
+        state: s_after_upd,
+        mem_len: e.mem_len
+    })
+
+    const no_start = stmtPos(inl.state)
+
+    const s_no = branchStmt({
+        state: inl.state,
+        condition: e.cur_ne_null,
+        yes_start: inner_start,
+        yes_count: inner_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const no_count = stmtPos(s_no) - no_start
+    const fn_start = stmtPos(s_no)
 
     const s_d0 = discardStmt({
-        state: s_after_upd,
+        state: s_no,
         value: e.align_id
     })
 
@@ -155,19 +174,40 @@ export default function (in: Input): Output {
         value: e.ptr_cast_self
     })
 
+    const b_inl0 = binding({
+        state: b_self,
+        name: "inline_slice",
+        type_expr: sym.u8_mut_slice,
+        value: inl.inline_buf_addr
+    })
+
+    const b_inl1 = binding({
+        state: b_inl0,
+        name: "inline_base",
+        type_expr: sym.usize_prim,
+        value: inl.inline_base_expr
+    })
+
+    const b_inl2 = binding({
+        state: b_inl1,
+        name: "mem_addr",
+        type_expr: sym.usize_prim,
+        value: e.mem_int
+    })
+
     const s_body0: State = {
         ...s_d1,
-        context: b_self,
-        valid: s_d1.valid && b_self.valid
+        context: b_inl2,
+        valid: s_d1.valid && b_inl2.valid
     }
 
     const s_after_cur = branchStmt({
         state: s_body0,
-        condition: e.cur_ne_null,
-        yes_start: inner_start,
-        yes_count: inner_count,
-        no_start: 0,
-        no_count: 0
+        condition: inl.in_inline,
+        yes_start: inl.yes_start,
+        yes_count: inl.yes_count,
+        no_start,
+        no_count
     })
 
     return addFn({

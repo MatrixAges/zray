@@ -1,3 +1,4 @@
+import { resultOwner } from "../../allocator"
 import { context_name } from "../../store"
 import { policy as transaction } from "../../store/transaction"
 import { input_name, io_name, process_name } from "../signature"
@@ -16,18 +17,22 @@ export default function (in: Input): Output {
         !transactional &&
         !in.source.uses_context
 
+    const scratch_unused = in.source.thread && !in.source.uses_scratch.isOdd
+
     const needed = [
         context_unused,
         in.source.needs_io && !in.uses_io,
         in.source.needs_process && !in.source.uses_process,
-        !in.source.used_input
+        !in.source.used_input,
+        scratch_unused
     ]
 
     const names = [
         context_name,
         io_name,
         process_name,
-        input_name
+        input_name,
+        resultOwner(false)
     ]
 
     return loop({

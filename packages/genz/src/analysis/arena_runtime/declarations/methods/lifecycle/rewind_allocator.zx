@@ -1,7 +1,15 @@
-import { rewind_method_name } from "@/analysis/arena_runtime/const"
-import { address, assignment, field, identifier, result } from "@/ast/context"
+import {
+    reset_method_name,
+    rewind_method_name
+} from "@/analysis/arena_runtime/const"
+import {
+    address,
+    expressionStatement as expression,
+    identifier,
+    result
+} from "@/ast/context"
 
-import { addFn, objectValues, stdPath, stmtPos } from "../../ast"
+import { addFn, methodCall, objectValues, stdPath, stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 
@@ -10,48 +18,25 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const self_first = field({
-        state: in.context,
+    const reset_call = methodCall({
+        state: in,
         target: in.symbols.self_id,
-        name: "first"
+        member: reset_method_name,
+        arguments: [in.symbols.rewind_limit]
     })
 
-    const self_cur = field({
-        state: self_first.state,
-        target: in.symbols.self_id,
-        name: "current"
-    })
-
-    const self_end = field({
-        state: self_cur.state,
-        target: in.symbols.self_id,
-        name: "end"
-    })
-
-    const s_pre: State = {
-        ...in,
-        context: self_end.state,
-        valid: in.valid && self_end.state.valid
-    }
-
+    const s_pre = reset_call.state
     const rw_start = stmtPos(s_pre)
 
-    const rw_ctx0 = assignment({
+    const rw_ctx = expression({
         state: s_pre.context,
-        target: self_cur.id,
-        value: self_first.id
-    })
-
-    const rw_ctx1 = assignment({
-        state: rw_ctx0,
-        target: self_end.id,
-        value: s_pre.symbols.zero
+        value: reset_call.id
     })
 
     const s_rw: State = {
         ...s_pre,
-        context: rw_ctx1,
-        valid: s_pre.valid && rw_ctx1.valid
+        context: rw_ctx,
+        valid: s_pre.valid && rw_ctx.valid
     }
 
     const s4 = addFn({

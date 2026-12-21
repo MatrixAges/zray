@@ -222,28 +222,76 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) @impor
     const edges, const ps = .{ prefix.dependencies, prev.derived.dependencies.sources };
 
     const body_layout_val = comptime BodyAbi{
-        .pointer_size = @sizeOf(*const ir.SymbolTable), .symbol_size = @sizeOf(ir.SymbolTable), .symbol_types = @offsetOf(ir.SymbolTable, "types"),
-        .expr_size = @sizeOf(ir.ExpressionTable), .expr_kinds = @offsetOf(ir.ExpressionTable, "kinds"), .expr_lhs = @offsetOf(ir.ExpressionTable, "lhs"), .expr_types = @offsetOf(ir.ExpressionTable, "types"), .expr_extra = @offsetOf(ir.ExpressionTable, "extra"), .call_kind = @intFromEnum(@as(std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds")), .Call)),
-        .contract_size = @sizeOf(ir.ContractTable), .contract_symbols = @offsetOf(ir.ContractTable, "symbols"), .contract_expressions = @offsetOf(ir.ContractTable, "expressions"),
-        .store_size = @sizeOf(ir.StoreTable), .store_types = @offsetOf(ir.StoreTable, "types"),
-        .fn_symbols = @offsetOf(ir.FunctionTable, "symbols"), .fn_expressions = @offsetOf(ir.FunctionTable, "expressions"), .fn_contracts = @offsetOf(ir.FunctionTable, "contracts"), .fn_stores = @offsetOf(ir.FunctionTable, "stores"),
+        .pointer_size = @sizeOf(*const ir.SymbolTable),
+        .symbol_size = @sizeOf(ir.SymbolTable),
+        .symbol_types = @offsetOf(ir.SymbolTable, "types"),
+        .expr_size = @sizeOf(ir.ExpressionTable),
+        .expr_kinds = @offsetOf(ir.ExpressionTable, "kinds"),
+        .expr_lhs = @offsetOf(ir.ExpressionTable, "lhs"),
+        .expr_types = @offsetOf(ir.ExpressionTable, "types"),
+        .expr_extra = @offsetOf(ir.ExpressionTable, "extra"),
+        .call_kind = @backingInt(@as(std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds")), .Call)),
+        .contract_size = @sizeOf(ir.ContractTable),
+        .contract_symbols = @offsetOf(ir.ContractTable, "symbols"),
+        .contract_expressions = @offsetOf(ir.ContractTable, "expressions"),
+        .store_size = @sizeOf(ir.StoreTable),
+        .store_types = @offsetOf(ir.StoreTable, "types"),
+        .fn_symbols = @offsetOf(ir.FunctionTable, "symbols"),
+        .fn_expressions = @offsetOf(ir.FunctionTable, "expressions"),
+        .fn_contracts = @offsetOf(ir.FunctionTable, "contracts"),
+        .fn_stores = @offsetOf(ir.FunctionTable, "stores"),
         .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
     };
 
     const extents_val: zx.facade.DerefOne(ExtentsField) = .{ .types_count = @intCast(state.types.items.count()), .children_count = @intCast(state.types.items.children.items.len), .fields_count = @intCast(state.types.items.field_types.items.len), .names_count = @intCast(state.types.items.names.items.len), .functions_count = @intCast(state.functions.count()), .origins_count = state.types.origins.items.ids.items.len, .verified = state.verified, .native_modules_count = state.native_modules.count(), .initializers_count = state.initializers.items.len, .libraries_count = state.libraries.count() };
 
     const plan = rule.executeCanonical(alloc, .{
-        .first = first, .limit = limit, .order = zx.columns.pointer(@FieldType(Input, "order"), &order), .entry = state.graph.entry, .compiled_dependencies = state.graph.modules.items(.compiled_dependency),
-        .zx_count = state.graph.sources.zx_count, .rx_end = state.graph.sources.rx_end, .prev_zx_count = ps.zx_count, .prev_rx_end = ps.rx_end, .has_signatures = prefix.history.signatures != null,
-        .dep_targets = edges.targets, .dep_starts = edges.starts, .dep_ends = edges.ends, .interface_changed = self.interface_changed,
-        .prev_finished_present = prev.finished.present, .prev_digest_present = prev.digests.present, .curr_digest_present = self.digests.present, .prev_digest_data = prev.digests.data, .curr_digest_data = self.digests.data,
-        .boundary_words = zx.columns.pointer(@FieldType(Input, "boundary_words"), @as(*const zx.memory.ReadColumn, &prefix.checkpoint_words)), .boundary_stride = history.Checkpoint.stride, .origin_offset = history.Checkpoint.type_count, .func_offset = history.Checkpoint.function_slot,
+        .first = first,
+        .limit = limit,
+        .order = zx.columns.pointer(@FieldType(Input, "order"), &order),
+        .entry = state.graph.entry,
+        .compiled_dependencies = state.graph.modules.items(.compiled_dependency),
+        .zx_count = state.graph.sources.zx_count,
+        .rx_end = state.graph.sources.rx_end,
+        .prev_zx_count = ps.zx_count,
+        .prev_rx_end = ps.rx_end,
+        .has_signatures = prefix.history.signatures != null,
+        .dep_targets = edges.targets,
+        .dep_starts = edges.starts,
+        .dep_ends = edges.ends,
+        .interface_changed = self.interface_changed,
+        .prev_finished_present = prev.finished.present,
+        .prev_digest_present = prev.digests.present,
+        .curr_digest_present = self.digests.present,
+        .prev_digest_data = prev.digests.data,
+        .curr_digest_data = self.digests.data,
+        .boundary_words = zx.columns.pointer(@FieldType(Input, "boundary_words"), @as(*const zx.memory.ReadColumn, &prefix.checkpoint_words)),
+        .boundary_stride = history.Checkpoint.stride,
+        .origin_offset = history.Checkpoint.type_count,
+        .func_offset = history.Checkpoint.function_slot,
         .extents = extents_val,
-        .type_map = self.local_to_global_type, .func_map = self.local_to_global_func, .prev_types = prev_types, .prev_origin_ids = prev.origins.ids,
-        .prev_fn_bytes = std.mem.asBytes(&prev.functions), .prev_fn_input_types = prev.functions.input_types, .prev_fn_output_types = prev.functions.output_types, .prev_fn_externals = prev.functions.externals, .prev_fn_external_modules = prev.functions.external.modules,
-        .prev_surfaces_bytes = std.mem.sliceAsBytes(prev.finished.surfaces), .prev_surface_stride = @sizeOf(@TypeOf(prev.finished.surfaces[0])), .prev_finished_functions = prev.finished.functions,
-        .surface_layout = State.surfaceLayout(@FieldType(Input, "surface_layout")), .initializer_layout = State.initializerLayout(@FieldType(Input, "initializer_layout")), .body_layout = body_layout_val,
-    }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory => return error.OutOfMemory, error.Overflow => return error.InternalOverflow, else => unreachable };
+        .type_map = self.local_to_global_type,
+        .func_map = self.local_to_global_func,
+        .prev_types = prev_types,
+        .prev_origin_ids = prev.origins.ids,
+        .prev_fn_bytes = std.mem.asBytes(&prev.functions),
+        .prev_fn_input_types = prev.functions.input_types,
+        .prev_fn_output_types = prev.functions.output_types,
+        .prev_fn_externals = prev.functions.externals,
+        .prev_fn_external_modules = prev.functions.external.modules,
+        .prev_surfaces_bytes = std.mem.sliceAsBytes(prev.finished.surfaces),
+        .prev_surface_stride = @sizeOf(@TypeOf(prev.finished.surfaces[0])),
+        .prev_finished_functions = prev.finished.functions,
+        .surface_layout = State.surfaceLayout(@FieldType(Input, "surface_layout")),
+        .initializer_layout = State.initializerLayout(@FieldType(Input, "initializer_layout")),
+        .body_layout = body_layout_val,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow => return error.InternalOverflow,
+        else => unreachable,
+    };
+
+    const prev_type_count = state.types.items.count();
 
     for (plan.items) |item| {
         const pos: usize, const idx: usize = .{ @intCast(item.pos), @intCast(item.index) };
@@ -278,15 +326,34 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) @impor
         var s = prev.finished.surfaces[idx];
         const rs = item.surface;
         s.input_type, s.output_type = .{ @fromBackingInt(rs.input_type), @fromBackingInt(rs.output_type) };
-        const ex = try alloc.dupe(ir.Export, s.exports); for (ex, rs.export_types) |*e, t| e.type_id = @fromBackingInt(t);
-        const ce = try alloc.dupe(ir.Constant, s.constant_exports); for (ce, rs.constant_types) |*c, t| c.type_id = @fromBackingInt(t);
-        const si = try alloc.dupe(@TypeOf(s.store_initializers[0]), s.store_initializers); for (si, rs.initializer_fns) |*x, fn_id| x.function = @fromBackingInt(fn_id);
-        const mb = try alloc.dupe(@TypeOf(s.members[0]), s.members); for (mb, rs.members) |*m, rm| { m.id = if (rm.id) |v| @fromBackingInt(v) else null; m.input_type = if (rm.input_type) |v| @fromBackingInt(v) else null; m.output_type = if (rm.output_type) |v| @fromBackingInt(v) else null; }
+
+        const ex = try alloc.dupe(ir.Export, s.exports);
+
+        for (ex, rs.export_types) |*e, t| e.type_id = @fromBackingInt(t);
+
+        const ce = try alloc.dupe(ir.Constant, s.constant_exports);
+
+        for (ce, rs.constant_types) |*c, t| c.type_id = @fromBackingInt(t);
+
+        const si = try alloc.dupe(@TypeOf(s.store_initializers[0]), s.store_initializers);
+
+        for (si, rs.initializer_fns) |*x, fn_id| x.function = @fromBackingInt(fn_id);
+
+        const mb = try alloc.dupe(@TypeOf(s.members[0]), s.members);
+
+        for (mb, rs.members) |*m, rm| {
+            m.id = if (rm.id) |v| @fromBackingInt(v) else null;
+            m.input_type = if (rm.input_type) |v| @fromBackingInt(v) else null;
+            m.output_type = if (rm.output_type) |v| @fromBackingInt(v) else null;
+        }
+
         s.exports, s.constant_exports, s.store_initializers, s.members = .{ ex, ce, si, mb };
         state.finished.surfaces[idx], state.finished.functions[idx], state.finished.present[idx], self.interface_digests[idx], self.interface_changed[idx] = .{ s, item.finished_function, true, prev.interface_digests[idx], false };
 
         self.boundaries[pos + 1].publish(item.checkpoint);
     }
+
+    if (state.types.items.count() > prev_type_count) state.noteTypesAppended();
 
     state.verified = @intCast(plan.verified);
     self.record.?.reused += plan.items.len;
@@ -339,7 +406,11 @@ const HistoryReplay = struct {
                 .checkpoint_words = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(history.Word, std.mem.sliceAsBytes(previous.boundaries))),
                 .boundaries = undefined,
                 .previous_sources = .{ .zx_count = earlier.dependencies.sources.zx_count, .rx_end = earlier.dependencies.sources.rx_end },
-                .earlier_view = undefined, .current_view = undefined, .signatures = undefined, .stores = undefined, .history = undefined,
+                .earlier_view = undefined,
+                .current_view = undefined,
+                .signatures = undefined,
+                .stores = undefined,
+                .history = undefined,
             };
 
             self.boundaries = .{ .words = zx.columns.pointer(@FieldType(@TypeOf(self.boundaries), "words"), @as(*const zx.memory.ReadColumn, &self.checkpoint_words)), .stride = Checkpoint.stride, .functions_offset = Checkpoint.function_slot };
@@ -391,7 +462,11 @@ const HistoryReplay = struct {
                 .origin_offset = Checkpoint.type_count,
                 .function_columns = function_count,
                 .publication = pub_val,
-            }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory => return error.OutOfMemory, error.Overflow => return error.InternalOverflow, else => unreachable };
+            }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.Overflow => return error.InternalOverflow,
+                else => unreachable,
+            };
 
             if (result.publication) |publication| {
                 var transfers: [Checkpoint.function_slot + function_count]Transfer.Column = undefined;
@@ -407,9 +482,11 @@ const HistoryReplay = struct {
                     _ = try column.reserve(state.allocator, @intCast(range.count));
                 }
 
+                const prev_types = state.types.items.count();
                 const prev_fn_count = state.functions.count();
 
                 for (result.ranges, selected) |range, column| column.appendBorrowed(@intCast(range.first), @intCast(range.count));
+                if (state.types.items.count() > prev_types) state.noteTypesAppended();
 
                 for (state.functions.externals.items[prev_fn_count..]) |*slot| {
                     if (slot.*) |old_ext| {
@@ -437,13 +514,20 @@ const HistoryReplay = struct {
         const Target = std.meta.Child(@TypeOf(target));
 
         if (comptime Target == ir.FunctionStorage) {
-            return switch (column) { inline 0...ir.FunctionStorage.hot_fields.len - 1 => |i| Transfer.bind(&@field(target, ir.FunctionStorage.hot_fields[i]), @field(source, ir.FunctionStorage.hot_fields[i]), false, true), else => unreachable };
+            return switch (column) {
+                inline 0...ir.FunctionStorage.hot_fields.len - 1 => |i| Transfer.bind(&@field(target, ir.FunctionStorage.hot_fields[i]), @field(source, ir.FunctionStorage.hot_fields[i]), false, true),
+                else => unreachable,
+            };
         }
 
         const names = @typeInfo(Target).@"struct".field_names;
 
-        return switch (column) { inline 0...names.len - 1 => |i| Transfer.bind(&@field(target, names[i]), @field(source, names[i]), false, true), else => unreachable };
+        return switch (column) {
+            inline 0...names.len - 1 => |i| Transfer.bind(&@field(target, names[i]), @field(source, names[i]), false, true),
+            else => unreachable,
+        };
     }
+
     fn signatureColumns(table: *const @import("../signatures.zig").Table) SignatureView {
         return .{ .inputs = table.inputs, .outputs = table.outputs, .binding_ends = table.binding_ends, .task_ends = table.task_ends, .names = table.names, .bindings = std.mem.sliceAsBytes(table.binding_types), .tasks = std.mem.sliceAsBytes(table.task_types) };
     }

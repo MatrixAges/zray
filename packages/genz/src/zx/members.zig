@@ -10,7 +10,6 @@ const Error = @import("lower.zig").Error;
 
 state: State = zx.columns.zeroInit(State, .{}),
 borrowed: ?*Self = null,
-allocator: ?std.mem.Allocator = null,
 pub const empty: Self = .{};
 pub const Checkpoint = State;
 
@@ -28,14 +27,6 @@ pub fn inherit(self: *Self) Self {
 
 pub fn put(self: *Self, allocator: std.mem.Allocator, key: ir.SymbolId, _: void) Error!void {
     _ = try self.run(allocator, .MembersAdd, "members_add", .{ .key = @backingInt(key) });
-}
-
-pub fn remove(self: *Self, key: ir.SymbolId) bool {
-    const target = self.owner();
-
-    if (target.state.count == 0) return false;
-
-    return runInfallible(target, .MembersRemove, "members_remove", .{ .key = @backingInt(key) }).members_remove.?.changed;
 }
 
 /// Reserve the complete batch before writing live keys and buckets.
@@ -59,18 +50,7 @@ pub fn current(self: *Self) *State {
 
 fn run(self: *Self, allocator: std.mem.Allocator, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) Error!Response {
     const target = self.owner();
-    target.allocator = allocator;
-
     const result = try execute(allocator, target.state, op, field, payload);
-
-    target.state = result.state;
-
-    return result;
-}
-
-fn runInfallible(target: *Self, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) Response {
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const result = execute(target.allocator orelse fixed.allocator(), target.state, op, field, payload) catch unreachable;
 
     target.state = result.state;
 

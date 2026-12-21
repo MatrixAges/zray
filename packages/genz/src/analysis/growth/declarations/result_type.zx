@@ -86,10 +86,20 @@ export default function (in: Input): Output {
         })
     }
 
-    const dst_return =
-        in.method == Method.CopyUnion ||
-        in.method == Method.CopyMap ||
-        in.method == Method.Copy
+    if (in.method == Method.IsPlainFields || in.method == Method.IsPlainData) {
+        return {
+            state: in.state,
+            id: in.state.symbols.boolean
+        }
+    }
+
+    const dst_return = match in.method {
+        Method.CopyUnion => true,
+        Method.CopyMap => true,
+        Method.Copy => true,
+        Method.CopyShallow => true,
+        _ => false
+    }
 
     if (dst_return) {
         const dst = identifier({
@@ -106,7 +116,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.method == Method.CopySlice) {
+    if (in.method == Method.CopySlice || in.method == Method.CopySliceShallow) {
         const slice = constSlice({
             state: in.state.context,
             value: in.state.symbols.element

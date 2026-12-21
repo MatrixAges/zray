@@ -48,7 +48,8 @@ export default function (in: Input): Output {
         arguments: [value.id]
     })
 
-    const scratch_active = uses_scratch.isNotZero || loop_scratch
+    const local_scratch = !request.thread && uses_scratch.isOdd
+    const scratch_active = local_scratch || uses_scratch >= 2 || loop_scratch
 
     return {
         source: {

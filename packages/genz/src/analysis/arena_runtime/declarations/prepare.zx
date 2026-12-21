@@ -2,12 +2,14 @@ import integers from "std:integer"
 
 import {
     builtin,
+    fixedArray,
     identifier,
     initialize,
     integer,
     nullValue,
     pointer,
-    primitive
+    primitive,
+    undefined as undefinedValue
 } from "@/ast/context"
 import { create as makeDeclarations } from "@/ast/declarations/table"
 import { empty as makeFields } from "@/ast/fields"
@@ -17,6 +19,7 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
+import { inline_capacity, rewind_retain_limit } from "../const"
 import { wrapper } from "./ast"
 
 import type { Input, State } from "./model"
@@ -76,10 +79,27 @@ export default function (in: Input): Output {
         value: 512
     })
 
-    const null_val = nullValue(min_chunk.state)
+    const inline_cap = integer({
+        state: min_chunk.state,
+        value: inline_capacity
+    })
+
+    const rewind_limit = integer({
+        state: inline_cap.state,
+        value: rewind_retain_limit
+    })
+
+    const inline_buf_type = fixedArray({
+        state: rewind_limit.state,
+        length: inline_cap.id,
+        element: u8_prim.id
+    })
+
+    const null_val = nullValue(inline_buf_type.state)
+    const undef_val = undefinedValue(null_val.state)
 
     const chunk_id = identifier({
-        state: null_val.state,
+        state: undef_val.state,
         name: "Chunk"
     })
 
@@ -131,11 +151,15 @@ export default function (in: Input): Output {
             u8_many_ptr: 0,
             opt_u8_many_ptr: 0,
             u8_mut_slice: 0,
+            inline_buf_type: inline_buf_type.id,
             zero: zero.id,
             two: two.id,
             chunk_align: chunk_align.id,
             min_chunk: min_chunk.id,
+            inline_cap: inline_cap.id,
+            rewind_limit: rewind_limit.id,
             null_val: null_val.id,
+            undef_val: undef_val.id,
             alloc_type: 0,
             align_type: 0,
             align_mod: 0,

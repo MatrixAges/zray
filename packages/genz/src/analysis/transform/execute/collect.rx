@@ -65,27 +65,26 @@
         }}
     />
 
-    <If
-        on={$ctx.prepare_collection.map &&
-            (!($in.in_place.orFalse) || $in.raw_source.isNotNull)}
-    >
-        <Call
-            fn="@/ast/rows/effects"
-            in={[
-                null,
-                true
-            ]}
-        />
+    <If on={$ctx.prepare_collection.map && $in.scratch.isNull}>
+        <If on={!($in.in_place.orFalse) || $in.raw_source.isNotNull}>
+            <Call
+                fn="@/ast/rows/effects"
+                in={[
+                    null,
+                    true
+                ]}
+            />
 
-        <Call
-            fn="@/ast/rows/effects.publishAstRows"
-            in={[
-                $in.ast.writer,
-                {
-                    effects: $ctx.effects
-                }
-            ]}
-        />
+            <Call
+                fn="@/ast/rows/effects.publishAstRows"
+                in={[
+                    $in.ast.writer,
+                    {
+                        effects: $ctx.effects
+                    }
+                ]}
+            />
+        </If>
     </If>
 
     <Return
@@ -93,7 +92,8 @@
             source: $in,
             map: $ctx.prepare_collection.map,
             in_place: $in.in_place,
-            needs_allocator: !($in.in_place.orFalse) || $in.raw_source.isNotNull,
+            needs_allocator: (!($in.in_place.orFalse) || $in.raw_source.isNotNull) &&
+                $in.scratch.isNull,
             name: $ctx.prepare_collection.name,
             result: $ctx.prepare.id,
             context: $ctx.context,

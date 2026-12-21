@@ -76,12 +76,10 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyDirectory(core.path("src/bytes/index"), "core/bytes/index", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/store_table"), "core/store_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(core.path("src/type_table/const.zx"), "core/type_table/const.zx");
-    _ = files.addCopyDirectory(compiler.path("src/zx/modules/compiled/identity/aliases"), "compiler_rules/compiled/identity/aliases", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(compiler.path("src/inputs/snapshot"), "compiler_rules/inputs/snapshot", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(compiler.path("src/inputs/file_versions/mark/mark.zx"), "compiler_rules/inputs/file_versions/mark/mark.zx");
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_path", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_rules/path", .{ .include_extensions = &.{".zx"} });
-    _ = files.addCopyDirectory(compiler.path("src/zx/modules/project/target/scope"), "compiler_rules/project/target/scope", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
 
@@ -95,24 +93,13 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
 
     _ = files.addCopyDirectory(core.path("src/column_view/list"), "core/column_view/list", .{ .include_extensions = &.{".zx"} });
 
+    for ([_][]const u8{ "compiled/identity", "project/target", "specifier" }) |directory| {
+        _ = files.addCopyDirectory(compiler.path(b.fmt("src/zx/modules/{s}", .{directory})), b.fmt("compiler_rules/{s}", .{directory}), .{ .include_extensions = &.{".zx"} });
+    }
+
     for ([_][]const u8{
         "compiled/constants/const.zx",
-        "compiled/identity/declaration.zx",
-        "compiled/identity/index.zx",
-        "compiled/identity/native_name.zx",
-        "compiled/identity/own_declaration.zx",
-        "compiled/identity/scope.zx",
-        "compiled/identity/standard.zx",
-        "compiled/identity/unscope.zx",
         "compiled/loading/selection/locate.zx",
-        "project/target/const.zx",
-        "project/target/direction.zx",
-        "project/target/index.zx",
-        "project/target/model.zx",
-        "project/target/select.zx",
-        "specifier/check.zx",
-        "specifier/index.zx",
-        "specifier/model.zx",
     }) |file| {
         _ = files.addCopyFile(compiler.path(b.fmt("src/zx/modules/{s}", .{file})), b.fmt("compiler_rules/{s}", .{file}));
     }

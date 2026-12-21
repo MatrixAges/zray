@@ -1,0 +1,302 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    text
+} from "@/ast/context"
+import { close, elseBranch, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import { is_plain_data_name, is_plain_fields_name } from "../const"
+import complete from "./complete"
+import { Method } from "./model"
+
+import type { State as Context } from "@/ast/context"
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const t_id = symbols.element
+
+    const ti = builtin({
+        state: in.context,
+        name: F.TypeInfo,
+        arguments: [t_id]
+    })
+
+    const scalar_tags = [
+        "int",
+        "float",
+        "bool",
+        "enum",
+        "void",
+        "error_set"
+    ]
+
+    const first_scalar = tagEquals(ti.state, ti.id, scalar_tags[0])
+
+    const is_scalar = loop({
+        state: first_scalar.state,
+        expr: first_scalar.id,
+        i: 1
+    }, {
+        while: s => s.i < scalar_tags.length,
+        next: s => {
+            const eq = tagEquals(s.state, ti.id, scalar_tags[s.i])
+
+            const combined = binary({
+                state: eq.state,
+                operator: B.LogicalOr,
+                left: s.expr,
+                right: eq.id
+            })
+
+            s.state = combined.state
+            s.expr = combined.id
+            s.i += 1
+        },
+        return: s => ({
+            state: s.state,
+            id: s.expr
+        })
+    })
+
+    const c_scalar = comptimeExpr({
+        state: is_scalar.state,
+        value: is_scalar.id
+    })
+
+    const is_vec = tagEquals(c_scalar.state, ti.id, "vector")
+
+    const c_vec = comptimeExpr({
+        state: is_vec.state,
+        value: is_vec.id
+    })
+
+    const is_arr = tagEquals(c_vec.state, ti.id, "array")
+
+    const c_arr = comptimeExpr({
+        state: is_arr.state,
+        value: is_arr.id
+    })
+
+    const is_opt = tagEquals(c_arr.state, ti.id, "optional")
+
+    const c_opt = comptimeExpr({
+        state: is_opt.state,
+        value: is_opt.id
+    })
+
+    const is_struct = tagEquals(c_opt.state, ti.id, "struct")
+    const is_union = tagEquals(is_struct.state, ti.id, "union")
+
+    const is_agg = binary({
+        state: is_union.state,
+        operator: B.LogicalOr,
+        left: is_struct.id,
+        right: is_union.id
+    })
+
+    const c_agg = comptimeExpr({
+        state: is_agg.state,
+        value: is_agg.id
+    })
+
+    const plain_fn = identifier({
+        state: c_agg.state,
+        name: is_plain_data_name.bytes
+    })
+
+    const fields_fn = identifier({
+        state: plain_fn.state,
+        name: is_plain_fields_name.bytes
+    })
+
+    const call_vec = childCall({
+        ctx: fields_fn.state,
+        ti: ti.id,
+        plain_fn: plain_fn.id,
+        variant: "vector"
+    })
+
+    const call_arr = childCall({
+        ctx: call_vec.state,
+        ti: ti.id,
+        plain_fn: plain_fn.id,
+        variant: "array"
+    })
+
+    const call_opt = childCall({
+        ctx: call_arr.state,
+        ti: ti.id,
+        plain_fn: plain_fn.id,
+        variant: "optional"
+    })
+
+    const call_agg = call({
+        state: call_opt.state,
+        callee: fields_fn.id,
+        arguments: [
+            t_id,
+            symbols.zero
+        ],
+        fallible: false
+    })
+
+    const s1_scope = open(in.statements)
+
+    const s1_yes = close(result({
+        state: s1_scope.state,
+        value: symbols.yes
+    }))
+
+    const s1_no_scope = {
+        ...s1_scope,
+        state: s1_yes.state
+    }
+
+    const s2_yes = close(result({
+        state: open(s1_no_scope.state).state,
+        value: call_vec.id
+    }))
+
+    const s2_no_scope = open(s2_yes.state)
+
+    const s3_yes = close(result({
+        state: open(s2_no_scope.state).state,
+        value: call_arr.id
+    }))
+
+    const s3_no_scope = open(s3_yes.state)
+
+    const s4_yes = close(result({
+        state: open(s3_no_scope.state).state,
+        value: call_opt.id
+    }))
+
+    const s4_no_scope = open(s4_yes.state)
+
+    const s5_yes = close(result({
+        state: open(s4_no_scope.state).state,
+        value: call_agg.id
+    }))
+
+    const s5_no_scope = open(s5_yes.state)
+
+    const s5_branch = elseBranch({
+        scope: {
+            ...s5_no_scope,
+            state: result({
+                state: s5_no_scope.state,
+                value: symbols.no
+            })
+        },
+        condition: c_agg.id,
+        yes_first: s5_yes.first,
+        yes_count: s5_yes.count
+    })
+
+    const s4_branch = elseBranch({
+        scope: {
+            ...s4_no_scope,
+            state: s5_branch
+        },
+        condition: c_opt.id,
+        yes_first: s4_yes.first,
+        yes_count: s4_yes.count
+    })
+
+    const s3_branch = elseBranch({
+        scope: {
+            ...s3_no_scope,
+            state: s4_branch
+        },
+        condition: c_arr.id,
+        yes_first: s3_yes.first,
+        yes_count: s3_yes.count
+    })
+
+    const s2_branch = elseBranch({
+        scope: {
+            ...s2_no_scope,
+            state: s3_branch
+        },
+        condition: c_vec.id,
+        yes_first: s2_yes.first,
+        yes_count: s2_yes.count
+    })
+
+    const stmts = elseBranch({
+        scope: {
+            ...s1_no_scope,
+            state: s2_branch
+        },
+        condition: c_scalar.id,
+        yes_first: s1_yes.first,
+        yes_count: s1_yes.count
+    })
+
+    return complete({
+        state: {
+            ...in,
+            context: call_agg.state,
+            statements: stmts
+        },
+        method: Method.IsPlainData
+    })
+}
+
+function tagEquals(ctx: Context, ti: u32, name: string): {
+    state: Context,
+    id: u32
+} {
+    const lit = text({
+        state: ctx,
+        kind: K.EnumLiteral,
+        value: name.bytes
+    })
+
+    return binary({
+        state: lit.state,
+        operator: B.Equal,
+        left: ti,
+        right: lit.id
+    })
+}
+
+function childCall(req: {
+    ctx: Context,
+    ti: u32,
+    plain_fn: u32,
+    variant: string
+}): {
+    state: Context,
+    id: u32
+} {
+    const info = field({
+        state: req.ctx,
+        target: req.ti,
+        name: req.variant.bytes
+    })
+
+    const child = field({
+        state: info.state,
+        target: info.id,
+        name: "child"
+    })
+
+    return call({
+        state: child.state,
+        callee: req.plain_fn,
+        arguments: [child.id],
+        fallible: false
+    })
+}

@@ -14,19 +14,14 @@ export default function (in: Input): Output {
         return in.base
     }
 
-    const empty_identities: string?[] = []
-    const empty_strings: string[] = []
-    const empty_u32_lists: u32[][] = []
-    const empty_string_lists: string[][] = []
-
     return loop({
         index: 0,
-        identities: empty_identities.concat(in.base.identities).value,
-        import_names: empty_strings.concat(in.base.import_names).value,
-        specifiers: empty_strings.concat(in.base.specifiers).value,
-        type_ids: empty_u32_lists.concat(in.base.type_ids).value,
-        type_names: empty_string_lists.concat(in.base.type_names).value,
-        type_namespaces: empty_string_lists.concat(in.base.type_namespaces).value
+        identities: copy(in.base.identities),
+        import_names: copy(in.base.import_names),
+        specifiers: copy(in.base.specifiers),
+        type_ids: copy(in.base.type_ids),
+        type_names: copy(in.base.type_names),
+        type_namespaces: copy(in.base.type_namespaces)
     }, {
         while: state => state.index < added.length,
         next: state => {

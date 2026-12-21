@@ -1170,6 +1170,37 @@ pub fn build(b: *std.Build) void {
     });
 
     ownership_step.dependOn(&b.addRunArtifact(ownership_tests).step);
+
+    const m5_dx11_step = b.step("test-m5-dx11", "Validate M5 arena/RX loop scratch, DX-11 copy fast paths, and DX-12 zero-alloc rollbacks");
+
+    const m5_dx11_specs = [_]struct { name: []const u8, path: []const u8 }{
+        .{ .name = "m5-arena-tests", .path = "tests/ownership/m5_arena_test.zig" },
+        .{ .name = "m5-rx-loop-scratch-tests", .path = "tests/ownership/m5_rx_loop_scratch_test.zig" },
+        .{ .name = "dx11-copy-fastpath-tests", .path = "tests/ownership/dx11_copy_fastpath_test.zig" },
+    };
+
+    inline for (m5_dx11_specs) |spec| {
+        const mod = b.createModule(.{
+            .root_source_file = b.path(spec.path),
+            .target = target,
+            .optimize = optimize,
+            .strip = if (optimize == .safe) true else null,
+            .imports = &.{
+                .{ .name = "compiler", .module = compiler_mod },
+                .{ .name = "rx", .module = compiler.module("rx") },
+                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+            },
+        });
+
+        const tests = b.addTest(.{
+            .name = spec.name,
+            .root_module = mod,
+        });
+
+        m5_dx11_step.dependOn(&b.addRunArtifact(tests).step);
+    }
+
+    ownership_step.dependOn(m5_dx11_step);
     test_step.dependOn(ownership_step);
 
     const verification_step = b.step("test-verification", "Validate formal verification with a real Z3 solver");

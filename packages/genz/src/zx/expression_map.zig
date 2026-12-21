@@ -47,11 +47,10 @@ pub fn Map(comptime Key: type) type {
         }
         pub const Binding = struct {
             map: *Self,
-            allocator: std.mem.Allocator,
             key: Key,
             previous: ?node.ExpressionId,
             pub inline fn restore(self: Binding) void {
-                self.map.restoreEntry(self.allocator, self.key, self.previous);
+                self.map.restoreSlot(self.key, self.previous);
             }
         };
         pub inline fn bind(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId) std.mem.Allocator.Error!Binding {
@@ -59,16 +58,25 @@ pub fn Map(comptime Key: type) type {
 
             try self.put(allocator, key, value);
 
-            return .{ .map = self, .allocator = allocator, .key = key, .previous = previous };
+            return .{ .map = self, .key = key, .previous = previous };
         }
-        pub fn restoreEntry(self: *Self, allocator: std.mem.Allocator, key: Key, previous: ?node.ExpressionId) void {
+        pub fn restoreEntry(self: *Self, _: std.mem.Allocator, key: Key, previous: ?node.ExpressionId) void {
+            self.restoreSlot(key, previous);
+        }
+        fn restoreSlot(self: *Self, key: Key, previous: ?node.ExpressionId) void {
             if (previous) |value| {
-                self.put(allocator, key, value) catch unreachable;
+                const raw = @backingInt(key);
+
+                std.debug.assert(raw < self.gens.items.len and raw < self.values.items.len);
+
+                if (self.gens.items[raw] != self.current_gen) self.count += 1;
+
+                self.gens.items[raw] = self.current_gen;
+                self.values.items[raw] = @backingInt(value);
             } else {
                 _ = self.remove(key);
             }
         }
-
         pub fn get(self: *const Self, key: Key) ?node.ExpressionId {
             const index = @backingInt(key);
 
@@ -116,11 +124,11 @@ pub fn Map(comptime Key: type) type {
 
             return values;
         }
-        pub fn restore(self: *Self, allocator: std.mem.Allocator, keys: []const Key, values: []const ?u32) void {
+        pub fn restore(self: *Self, _: std.mem.Allocator, keys: []const Key, values: []const ?u32) void {
             if (self.gens.items.len == 0) return;
 
             for (keys, 0..) |key, index| {
-                self.restoreEntry(allocator, key, if (values[index]) |id| @fromBackingInt(id) else null);
+                self.restoreSlot(key, if (values[index]) |id| @fromBackingInt(id) else null);
             }
         }
         fn reserveSlot(self: *Self, allocator: std.mem.Allocator, key: u32) std.mem.Allocator.Error!void {

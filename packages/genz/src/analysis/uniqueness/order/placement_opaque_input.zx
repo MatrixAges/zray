@@ -1,0 +1,143 @@
+import bytes from "std:bytes"
+import {
+    kind_aligned_slice,
+    kind_atomic,
+    kind_native_reference,
+    kind_page_region,
+    kind_task
+} from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = [Table, u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [types, id] = in
+
+    const root: u64 = id
+
+    if (root >= types.kinds.length) {
+        return false
+    }
+
+    const root_kind = kind(types.kinds[root])
+
+    if (isOpaqueKind(root_kind)) {
+        return true
+    }
+
+    const leaf = match root_kind {
+        Kind.Scalar => true,
+        Kind.ErrorSet => true,
+        Kind.Enumeration => true,
+        Kind.Vector => true,
+        _ => false
+    }
+
+    if (leaf) {
+        return false
+    }
+
+    const opaque_kinds = [
+        kind_native_reference,
+        kind_atomic,
+        kind_aligned_slice,
+        kind_page_region,
+        kind_task
+    ]
+
+    const any_opaque = opaque_kinds.some(
+        tag => bytes.indexOfScalar(types.kinds, 0, tag).isNotNull
+    )
+
+    if (!any_opaque) {
+        return false
+    }
+
+    const visited = types.kinds.map(raw => false).value
+    const stack: u32[] = [id]
+
+    return loop({
+        types,
+        visited,
+        stack,
+        found: false
+    }, {
+        while: state => !state.found && state.stack.isNotEmpty,
+        next: state => {
+            const top = state.stack.length - 1
+            const index: u64 = state.stack[top]
+
+            state.stack = state.stack.pop().value
+
+            if (index < state.types.kinds.length && !state.visited[index]) {
+                state.visited[index] = true
+                const current = kind(state.types.kinds[index])
+                const first: u64 = state.types.first[index]
+                const second: u64 = state.types.second[index]
+
+                const has_first = match current {
+                    Kind.Optional => true,
+                    Kind.List => true,
+                    Kind.Vector => true,
+                    Kind.Set => true,
+                    Kind.Map => true,
+                    _ => false
+                }
+
+                const aggregate = match current {
+                    Kind.Object => true,
+                    Kind.Tuple => true,
+                    Kind.TaggedUnion => true,
+                    _ => false
+                }
+
+                if (isOpaqueKind(current)) {
+                    state.found = true
+                } else if (has_first) {
+                    state.stack = state.stack.push(state.types.first[index]).value
+
+                    if (current == Kind.Map) {
+                        state.stack = state.stack.push(
+                            state.types.second[index]
+                        ).value
+                    }
+                } else if (aggregate) {
+                    const members = match {
+                        current == Kind.Tuple => state.types.children,
+                        _ => state.types.field_types
+                    }
+
+                    state.stack = loop({
+                        stack: state.stack,
+                        pos: first,
+                        end: first + second
+                    }, {
+                        while: step => step.pos < step.end,
+                        next: step => {
+                            step.stack = step.stack.push(members[step.pos]).value
+                            step.pos += 1
+                        },
+                        return: step => step.stack
+                    })
+                }
+            }
+        },
+        return: state => state.found
+    })
+}
+
+function isOpaqueKind(target: Kind): bool {
+    return match target {
+        Kind.NativeReference => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        Kind.PageRegion => true,
+        Kind.Task => true,
+        _ => false
+    }
+}

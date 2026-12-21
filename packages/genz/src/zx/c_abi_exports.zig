@@ -78,6 +78,7 @@ pub fn emit(self: *Lower, frame: *Frame) Lower.Error!void {
 
         const helper = &frame.requests.?.selected;
         helper.* = scope.inherit(self, .Function);
+        helper.thread_state = is_thread;
         helper.pending_name = try std.fmt.allocPrint(self.allocator, "zx_pending_{d}", .{id});
 
         try Frame.openTarget(helper, @fromBackingInt(id));

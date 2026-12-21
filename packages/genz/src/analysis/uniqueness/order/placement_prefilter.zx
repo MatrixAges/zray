@@ -23,14 +23,15 @@ export default function (in: Input): Output {
         "control",
         "first",
         "count",
-        "store_count"
+        "store_count",
+        "thread"
     )
 
     if (expressions.kinds.some(kind => kind == ExpressionKind.ListUpdate)) {
         return true
     }
 
-    if (in.store_count.isNotZero) {
+    if (in.store_count.isNotZero || in.thread) {
         return expressions.kinds.some(
             (kind, row) => match kind {
                 ExpressionKind.Call => callEligible([

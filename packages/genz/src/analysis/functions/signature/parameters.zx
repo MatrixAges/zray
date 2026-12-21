@@ -2,9 +2,15 @@ import { primitive } from "@/ast/context"
 import { append } from "@/ast/fields"
 import { ExpressionsPrimitive } from "@/printer/model"
 
+import { resultOwner } from "../../allocator"
 import { context_name } from "../../store"
-import { input_name, io_name, io_type_name } from "./const"
-import { process_name, process_init_name, process_minimal_name } from "./const"
+import { allocator_type_name, input_name, io_name, io_type_name } from "./const"
+import {
+    memory_name,
+    process_name,
+    process_init_name,
+    process_minimal_name
+} from "./const"
 import parameter from "./parameter"
 import resource from "./resource"
 
@@ -75,8 +81,20 @@ export default function (in: Input): Output {
         _ => io
     }
 
+    const with_scratch = match {
+        in.thread.orFalse => parameter({
+            state: parameters,
+            name: resultOwner(false).bytes,
+            path: [
+                memory_name,
+                allocator_type_name
+            ]
+        }),
+        _ => parameters
+    }
+
     return {
         source: in,
-        state: parameters
+        state: with_scratch
     }
 }

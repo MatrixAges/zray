@@ -70,12 +70,12 @@ pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Err
     const selections = try allocator.alloc(Selection, plan.selections.len);
     const cases = try allocator.alloc(Case, plan.cases.len);
 
-    for (results, plan.results) |*target, attribute| target.* = borrow(rx.ast.Attribute, attribute).*;
+    for (results, plan.results) |*target, attribute| target.* = readBytes(rx.ast.Attribute, attribute);
 
     for (tasks, plan.tasks) |*target, task| target.* = .{
         .id = task.id,
-        .node = borrow(rx.ast.Node, task.node),
-        .output = if (task.output) |attribute| borrow(rx.ast.Attribute, attribute) else null,
+        .node = try retainValue(rx.ast.Node, allocator, task.node),
+        .output = if (task.output) |attribute| try retainValue(rx.ast.Attribute, allocator, attribute) else null,
         .body = rowUnit(task),
     };
 
@@ -84,13 +84,13 @@ pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Err
     for (cases, plan.cases) |*branch, item| branch.* = .{
         .label = .{
             .kind = @fromBackingInt(@backingInt(item.kind)),
-            .source = if (item.source) |attribute| borrow(rx.ast.Attribute, attribute) else null,
+            .source = if (item.source) |attribute| try retainValue(rx.ast.Attribute, allocator, attribute) else null,
         },
         .body = rowUnit(item),
     };
 
     for (selections, plan.selections) |*target, selection| target.* = .{
-        .subject = borrow(rx.ast.Attribute, selection.subject),
+        .subject = try retainValue(rx.ast.Attribute, allocator, selection.subject),
         .cases = cases[@intCast(selection.case_start)..@intCast(selection.case_end)],
     };
 
@@ -107,6 +107,20 @@ pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Err
 
 fn rowUnit(row: anytype) Unit {
     return .{ .first = row.first, .count = row.count };
+}
+
+fn readBytes(comptime Value: type, bytes: []const u8) Value {
+    std.debug.assert(bytes.len == @sizeOf(Value));
+
+    return std.mem.bytesToValue(Value, bytes[0..@sizeOf(Value)]);
+}
+
+fn retainValue(comptime Value: type, allocator: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error!*const Value {
+    const slot = try allocator.create(Value);
+
+    slot.* = readBytes(Value, bytes);
+
+    return slot;
 }
 
 pub fn borrow(comptime Value: type, bytes: []const u8) *const Value {
@@ -481,8 +495,11 @@ const TraversalRuntime = struct {
         const task = if (kind == .Task) &state.task else null;
 
         target.work.compiled.steps.set(@intCast(write.index), .{
-            .kind = @fromBackingInt(@backingInt(kind)), .output = @fromBackingInt(@backingInt(write.output)),
-            .first = write.first, .count = write.count, .exhaustive = write.exhaustive,
+            .kind = @fromBackingInt(@backingInt(kind)),
+            .output = @fromBackingInt(@backingInt(write.output)),
+            .first = write.first,
+            .count = write.count,
+            .exhaustive = write.exhaustive,
             .name = if (task) |value| value.name() else null,
             .value = switch (kind) {
                 .Return => state.return_value,
@@ -492,6 +509,7 @@ const TraversalRuntime = struct {
             },
         });
     }
+
     fn openFlowNode(state: *State, open: anytype) Error!Opened {
         if (open.action == .OpenSelection) return openSelection(state, open.item);
 

@@ -43,8 +43,12 @@ export default function (in: Input): Output {
         }
     }
 
+    const allocates = !(in.source.in_place.orFalse) ||
+        (in.source.selected_in_place.orFalse)
+
     const uses_allocator = in.source.reduce.isNull &&
-        (!(in.source.in_place.orFalse) || (in.source.selected_in_place.orFalse))
+        allocates &&
+        in.source.scratch.isNull
 
     const total = guard.table.tags.length
 

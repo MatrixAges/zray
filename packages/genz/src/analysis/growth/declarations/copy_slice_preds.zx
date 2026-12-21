@@ -2,18 +2,20 @@ import {
     address,
     binary,
     builtin,
+    call,
     comptime as comptimeExpr,
     emptyObject,
     field,
     identifier,
-    text
+    importPath,
+    standard_name
 } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F,
-    ExpressionsKind as K
+    ExpressionsBuiltinName as F
 } from "@/printer/model"
 
+import { is_plain_data_name } from "../const"
 import { idx_name, src_name, writable_name } from "./const"
 
 import type { State } from "./model"
@@ -77,88 +79,57 @@ export default function (in: Input): Output {
         value: empty_obj.id
     })
 
-    const ti = builtin({
+    const plain_fn = identifier({
         state: empty_slice.state,
-        name: F.TypeInfo,
-        arguments: [t_id]
+        name: is_plain_data_name.bytes
     })
 
-    const lit_int = text({
-        state: ti.state,
-        kind: K.EnumLiteral,
-        value: "int"
+    const is_plain = call({
+        state: plain_fn.state,
+        callee: plain_fn.id,
+        arguments: [t_id],
+        fallible: false
     })
 
-    const lit_float = text({
-        state: lit_int.state,
-        kind: K.EnumLiteral,
-        value: "float"
+    const src_ty = builtin({
+        state: is_plain.state,
+        name: F.TypeOf,
+        arguments: [src.id]
     })
 
-    const lit_bool = text({
-        state: lit_float.state,
-        kind: K.EnumLiteral,
-        value: "bool"
+    const elem_fn = importPath({
+        state: src_ty.state,
+        module: standard_name,
+        path: [
+            "meta",
+            "Elem"
+        ]
     })
 
-    const lit_enum = text({
-        state: lit_bool.state,
-        kind: K.EnumLiteral,
-        value: "enum"
+    const src_elem_ty = call({
+        state: elem_fn.state,
+        callee: elem_fn.id,
+        arguments: [src_ty.id],
+        fallible: false
     })
 
-    const is_int = binary({
-        state: lit_enum.state,
+    const same_elem = binary({
+        state: src_elem_ty.state,
         operator: B.Equal,
-        left: ti.id,
-        right: lit_int.id
+        left: src_elem_ty.id,
+        right: t_id
     })
 
-    const is_float = binary({
-        state: is_int.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: lit_float.id
-    })
-
-    const is_bool = binary({
-        state: is_float.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: lit_bool.id
-    })
-
-    const is_enum = binary({
-        state: is_bool.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: lit_enum.id
-    })
-
-    const int_or_float = binary({
-        state: is_enum.state,
-        operator: B.LogicalOr,
-        left: is_int.id,
-        right: is_float.id
-    })
-
-    const bool_or_enum = binary({
-        state: int_or_float.state,
-        operator: B.LogicalOr,
-        left: is_bool.id,
-        right: is_enum.id
-    })
-
-    const is_scalar = binary({
-        state: bool_or_enum.state,
-        operator: B.LogicalOr,
-        left: int_or_float.id,
-        right: bool_or_enum.id
+    const fast_cond = binary({
+        state: same_elem.state,
+        operator: B.LogicalAnd,
+        left: is_plain.id,
+        right: same_elem.id
     })
 
     const c_scalar = comptimeExpr({
-        state: is_scalar.state,
-        value: is_scalar.id
+        state: fast_cond.state,
+        value: fast_cond.id
     })
 
     return {

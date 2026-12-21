@@ -23,7 +23,8 @@ export type Input = {
     source: Source,
     order: Plan,
     escapes: bool,
-    store_count: u64
+    store_count: u64,
+    thread: bool
 }
 
 export type Output = bool
@@ -51,13 +52,17 @@ export default function (in: Input): Output {
     }
 
     if (in.store_count.isZero) {
-        const skip_site = repetition == max_u32 ||
-            (storage_free && kind != ExpressionKind.Call)
+        const outside_scope = !in.thread && repetition == max_u32
+
+        const skip_site =
+            outside_scope || (storage_free && kind != ExpressionKind.Call)
 
         if (skip_site) {
             return false
         }
     }
+
+    const in_scope = repetition != max_u32 || in.thread
 
     const possible = match kind {
         ExpressionKind.Call => type_id != scalar_void && callEligible([
@@ -71,8 +76,8 @@ export default function (in: Input): Output {
             TransformKind.Filter => true,
             _ => false
         },
-        ExpressionKind.ListOperation =>
-            repetition != max_u32 && match decodeCollectionKind(
+        ExpressionKind.ListOperation => match {
+            repetition != max_u32 => match decodeCollectionKind(
                 expressions.extra[expressions.lhs[row]]
             ) {
                 CollectionKind.Push => true,
@@ -86,8 +91,18 @@ export default function (in: Input): Output {
                 CollectionKind.Splice => true,
                 _ => false
             },
+            in.thread => match decodeCollectionKind(
+                expressions.extra[expressions.lhs[row]]
+            ) {
+                CollectionKind.Push => true,
+                CollectionKind.Append => true,
+                CollectionKind.Concat => true,
+                _ => false
+            },
+            _ => false
+        },
         ExpressionKind.Template => match {
-            repetition == max_u32 => false,
+            !in_scope => false,
             expressions.rhs[row] > 1 => true,
             expressions.rhs[row] == 1 =>
                 expressions
@@ -97,7 +112,7 @@ export default function (in: Input): Output {
             _ => false
         },
         ExpressionKind.List => match {
-            repetition == max_u32 => false,
+            !in_scope => false,
             expressions.rhs[row].isZero => false,
             _ => !staticCandidate({
                 type_id,
@@ -109,7 +124,7 @@ export default function (in: Input): Output {
             })
         },
         ExpressionKind.Unary =>
-            repetition != max_u32 &&
+            in_scope &&
             decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
         _ => false
     }

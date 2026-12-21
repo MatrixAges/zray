@@ -312,7 +312,7 @@ pub fn analyzeProbePub(temp: std.mem.Allocator, state: *State, path: []const u8,
     const prev_types = state.types.items.count();
     const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, prev_types) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, fail_msg);
 
-    if (state.types.items.count() > prev_types) state.types.base_index.invalidate();
+    if (state.types.items.count() > prev_types) state.noteTypesAppended();
 
     return .{ .ir = p.value.ir, .map = map };
 }

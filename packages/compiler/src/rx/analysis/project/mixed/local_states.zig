@@ -347,8 +347,10 @@ pub fn compilePureInitPub(temp: std.mem.Allocator, state: *State, path: []const 
 
     if (parsed.diagnostic()) |issue| return if (check_ref) state.reject(rloc, @tagName(issue.code), issue.message) else state.reject(rloc, "contract", message);
 
+    const prev_types = state.types.items.count();
     const p = try frontend.expressions.compileInput(state.allocator, &parsed, .{ .types = state.types.items.view(), .borrow_types = true, .type_storage = &state.types.items, .type_allocator = state.allocator, .native_modules = state.native_modules.view(), .borrow_native_modules = true, .aliases = scope.aliases, .constants = scope.consts, .function_imports = scope.funcs, .functions = state.functions.view(), .expected = expected, .scratch_backing = temp }, false);
 
+    if (state.types.items.count() > prev_types) state.noteTypesAppended();
     if (p.value == .diagnostic) return if (check_ref) state.reject(rloc, @tagName(p.value.diagnostic.code), p.value.diagnostic.message) else state.reject(rloc, "contract", message);
 
     const prog = p.value.ir;
@@ -403,16 +405,19 @@ fn registerLruFn(state: *State, alias: []const u8, path: []const u8, prog: zx.ir
 fn internObject(state: *State, temp: std.mem.Allocator, names: []const []const u8, tids: []const u32) rx.HostError!zx.ir.TypeId {
     var rep: zx.Reporter = .{};
     var th: frontend.types = .{ .allocator = state.allocator, .scratch = temp, .reporter = &rep, .declarations = &.{}, .items = state.types.items };
+    const prev_types = state.types.items.count();
 
     const id = th.object(.{ .names = @constCast(names), .types = @constCast(tids) }) catch |err| {
         state.types.items = th.items;
+
+        if (state.types.items.count() > prev_types) state.noteTypesAppended();
 
         return if (err == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
     };
 
     state.types.items = th.items;
 
-    state.types.base_index.invalidate();
+    if (state.types.items.count() > prev_types) state.noteTypesAppended();
 
     return id;
 }
@@ -420,17 +425,20 @@ fn internObject(state: *State, temp: std.mem.Allocator, names: []const []const u
 fn internTuple(state: *State, temp: std.mem.Allocator, children: []const u32) rx.HostError!zx.ir.TypeId {
     var rep: zx.Reporter = .{};
     var th: frontend.types = .{ .allocator = state.allocator, .scratch = temp, .reporter = &rep, .declarations = &.{}, .items = state.types.items };
+    const prev_types = state.types.items.count();
     const tids: []const zx.ir.TypeId = @ptrCast(children);
 
     const id = th.tuple(tids) catch |err| {
         state.types.items = th.items;
+
+        if (state.types.items.count() > prev_types) state.noteTypesAppended();
 
         return if (err == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
     };
 
     state.types.items = th.items;
 
-    state.types.base_index.invalidate();
+    if (state.types.items.count() > prev_types) state.noteTypesAppended();
 
     return id;
 }
@@ -450,7 +458,7 @@ fn internOneChild(state: *State, val: zx.ir.TypeTable.Rows.Value, kind: zx.ir.Ty
     const idx = state.types.items.count();
 
     state.types.items.append(state.allocator, val) catch return error.OutOfMemory;
-    state.types.base_index.invalidate();
+    state.noteTypesAppended();
 
     return @fromBackingInt(@as(u32, @intCast(idx)));
 }

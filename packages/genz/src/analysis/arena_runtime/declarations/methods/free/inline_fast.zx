@@ -1,0 +1,208 @@
+import {
+    address,
+    assignment,
+    binary,
+    binding,
+    builtin,
+    field,
+    identifier
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { branchStmt, stmtPos } from "../../ast"
+
+import type { State } from "../../model"
+
+export type Input = {
+    state: State,
+    mem_len: u32
+}
+
+export type Output = {
+    state: State,
+    inline_buf_addr: u32,
+    inline_base_expr: u32,
+    in_inline: u32,
+    yes_start: u32,
+    yes_count: u32
+}
+
+export default function (in: Input): Output {
+    const s0 = in.state
+    const sym = s0.symbols
+
+    const self_inline_buf = field({
+        state: s0.context,
+        target: sym.self_id,
+        name: "inline_buf"
+    })
+
+    const self_inline_end = field({
+        state: self_inline_buf.state,
+        target: sym.self_id,
+        name: "inline_end"
+    })
+
+    const inline_buf_addr = address({
+        state: self_inline_end.state,
+        value: self_inline_buf.id
+    })
+
+    const inline_slice_id = identifier({
+        state: inline_buf_addr.state,
+        name: "inline_slice"
+    })
+
+    const inline_base_id = identifier({
+        state: inline_slice_id.state,
+        name: "inline_base"
+    })
+
+    const mem_addr_id = identifier({
+        state: inline_base_id.state,
+        name: "mem_addr"
+    })
+
+    const inline_start_id = identifier({
+        state: mem_addr_id.state,
+        name: "inline_start"
+    })
+
+    const inline_ptr = field({
+        state: inline_start_id.state,
+        target: inline_slice_id.id,
+        name: "ptr"
+    })
+
+    const inline_len = field({
+        state: inline_ptr.state,
+        target: inline_slice_id.id,
+        name: "len"
+    })
+
+    const inline_base_expr = builtin({
+        state: inline_len.state,
+        name: B.IntFromPtr,
+        arguments: [inline_ptr.id]
+    })
+
+    const inline_limit = binary({
+        state: inline_base_expr.state,
+        operator: O.Add,
+        left: inline_base_id.id,
+        right: inline_len.id
+    })
+
+    const ge_base = binary({
+        state: inline_limit.state,
+        operator: O.GreaterEqual,
+        left: mem_addr_id.id,
+        right: inline_base_id.id
+    })
+
+    const le_limit = binary({
+        state: ge_base.state,
+        operator: O.LessEqual,
+        left: mem_addr_id.id,
+        right: inline_limit.id
+    })
+
+    const in_inline = binary({
+        state: le_limit.state,
+        operator: O.LogicalAnd,
+        left: ge_base.id,
+        right: le_limit.id
+    })
+
+    const inline_start_expr = binary({
+        state: in_inline.state,
+        operator: O.Subtract,
+        left: mem_addr_id.id,
+        right: inline_base_id.id
+    })
+
+    const len_nz = binary({
+        state: inline_start_expr.state,
+        operator: O.NotEqual,
+        left: in.mem_len,
+        right: sym.zero
+    })
+
+    const inline_alloc_end = binary({
+        state: len_nz.state,
+        operator: O.Add,
+        left: inline_start_id.id,
+        right: in.mem_len
+    })
+
+    const eq_inline_end = binary({
+        state: inline_alloc_end.state,
+        operator: O.Equal,
+        left: inline_alloc_end.id,
+        right: self_inline_end.id
+    })
+
+    const rewind_cond = binary({
+        state: eq_inline_end.state,
+        operator: O.LogicalAnd,
+        left: len_nz.id,
+        right: eq_inline_end.id
+    })
+
+    const s_prep: State = {
+        ...s0,
+        context: rewind_cond.state,
+        valid: s0.valid && rewind_cond.state.valid
+    }
+
+    const rw_start = stmtPos(s_prep)
+
+    const rw0 = assignment({
+        state: s_prep.context,
+        target: self_inline_end.id,
+        value: inline_start_id.id
+    })
+
+    const s_rw: State = {
+        ...s_prep,
+        context: rw0,
+        valid: s_prep.valid && rw0.valid
+    }
+
+    const rw_count = stmtPos(s_rw) - rw_start
+    const yes_start = stmtPos(s_rw)
+
+    const y0 = binding({
+        state: s_rw.context,
+        name: "inline_start",
+        type_expr: sym.usize_prim,
+        value: inline_start_expr.id
+    })
+
+    const s_y0: State = {
+        ...s_rw,
+        context: y0,
+        valid: s_rw.valid && y0.valid
+    }
+
+    const s_yes = branchStmt({
+        state: s_y0,
+        condition: rewind_cond.id,
+        yes_start: rw_start,
+        yes_count: rw_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        state: s_yes,
+        inline_buf_addr: inline_buf_addr.id,
+        inline_base_expr: inline_base_expr.id,
+        in_inline: in_inline.id,
+        yes_start,
+        yes_count: stmtPos(s_yes) - yes_start
+    }
+}

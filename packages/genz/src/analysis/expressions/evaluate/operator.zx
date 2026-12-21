@@ -5,6 +5,7 @@ import { kind_vector } from "core/type_table/const"
 
 import { materializeType } from "../../state/elements"
 import selectListType from "../../state/list/emit/select_type"
+import isCopyShallow from "./copy_shallow_check"
 
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
@@ -43,7 +44,8 @@ export type Unary = {
     lanes: u32,
     child: u32,
     shared: bool,
-    scratch?: bool
+    scratch?: bool,
+    shallow: bool
 }
 
 export type Output = {
@@ -119,6 +121,18 @@ export default function (in: Input): Output {
         _ => false
     }
 
+    const shallow = match operator {
+        UnaryOperator.Copy => isCopyShallow({
+            expressions,
+            types,
+            id,
+            state_active: in.state_active,
+            element_storage: in.element_storage,
+            represented: in.represented
+        }),
+        _ => false
+    }
+
     return {
         unary: {
             frame,
@@ -138,7 +152,8 @@ export default function (in: Input): Output {
                 _ => 0
             },
             shared: in.shared,
-            scratch: in.scratch
+            scratch: in.scratch,
+            shallow
         }
     }
 }

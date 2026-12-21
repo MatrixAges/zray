@@ -128,7 +128,7 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
 
     if (op.begin) |plan| {
         guard.param_kind = switch (plan.parameters) { .Plain => .Plain, .Stack => .Stack, .State => .State, .Deep => .Deep };
-        guard.context = .{ .lowering = self, .declarations = &guard.body, .inline_lists = plan.buffered, .symbols = .{ .allocator = self.allocator }, .cache = .{ .allocator = self.allocator } };
+        guard.context = .{ .lowering = self, .declarations = &guard.body, .inline_lists = plan.buffered, .symbols = .{}, .cache = .{ .allocator = self.allocator } };
         guard.resources.push(&guard.context);
         guard.resources_open = true;
     }
