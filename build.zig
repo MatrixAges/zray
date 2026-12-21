@@ -24,18 +24,6 @@ pub fn build(b: *std.Build) void {
         "Prioritize performance, safety, or binary size",
     ) orelse .safe;
 
-    const dsl_dependency = b.dependency("dsl", .{
-        .target = target,
-        .optimize = optimize,
-    });
-
-    const dsl_example = dsl_dependency.artifact("dsl-rules");
-    const run_dsl_example = b.addRunArtifact(dsl_example);
-    const dsl_step = b.step("dsl-example", "Run the typed DSL package example");
-
-    b.getInstallStep().dependOn(&dsl_example.step);
-    dsl_step.dependOn(&run_dsl_example.step);
-
     const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const rx_dependency = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
 

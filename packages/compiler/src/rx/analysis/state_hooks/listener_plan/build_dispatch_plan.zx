@@ -1,0 +1,165 @@
+import buildSimpleFnIr from "../listener_simple_fn_ir"
+import { SimpleFnKind } from "../listener_simple_fn_ir"
+
+import type { Output as SimpleFnOutput } from "../listener_simple_fn_ir"
+
+export enum DispatchKind {
+    ProviderIdentity,
+    TxBegin,
+    TxCommit,
+    EmitNoop,
+    Reducer
+}
+
+export type Input = {
+    kind: DispatchKind,
+    fn_count: u64,
+    void_type: u32,
+    input_type: u32,
+    slice_identity: string,
+    slice_type: u32,
+    reducer_file: string,
+    reducer_name: string,
+    reducer_fn_id: u32,
+    reducer_input_type: u32,
+    has_payload: bool
+}
+
+export type Output = {
+    fn_name: string,
+    reducer_fn_name: string,
+    action_key: string,
+    store_paths: string[],
+    store_handles: string[],
+    store_types: u32[],
+    store_readable: bool[],
+    store_writable: bool[],
+    is_transaction: bool,
+    ir: SimpleFnOutput
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+    const empty_u: u32[] = []
+    const empty_b: bool[] = []
+
+    if (in.kind == DispatchKind.ProviderIdentity) {
+        return {
+            fn_name: `__zx_provider_id_${in.fn_count}`,
+            reducer_fn_name: "",
+            action_key: "",
+            store_paths: empty_s,
+            store_handles: empty_s,
+            store_types: empty_u,
+            store_readable: empty_b,
+            store_writable: empty_b,
+            is_transaction: true,
+            ir: buildSimpleFnIr({
+                kind: SimpleFnKind.ProviderIdentity,
+                void_type: in.void_type,
+                input_type: in.input_type,
+                slice_type: 0,
+                reducer_fn_id: 0,
+                reducer_input_type: 0,
+                has_payload: false
+            })
+        }
+    }
+
+    if (in.kind == DispatchKind.TxBegin || in.kind == DispatchKind.TxCommit) {
+        const handle = match in.kind {
+            DispatchKind.TxBegin => "__zx_tx_begin",
+            _ => "__zx_tx_commit"
+        }
+
+        const has_store = in.slice_identity.isNotEmpty
+
+        const store_paths = match {
+            has_store => [in.slice_identity],
+            _ => empty_s
+        }
+
+        const store_handles = match {
+            has_store => [handle],
+            _ => empty_s
+        }
+
+        const store_types = match {
+            has_store => [in.slice_type],
+            _ => empty_u
+        }
+
+        const store_readable = match {
+            has_store => [false],
+            _ => empty_b
+        }
+
+        const store_writable = match {
+            has_store => [true],
+            _ => empty_b
+        }
+
+        return {
+            fn_name: `${handle}_${in.fn_count}`,
+            reducer_fn_name: "",
+            action_key: "",
+            store_paths,
+            store_handles,
+            store_types,
+            store_readable,
+            store_writable,
+            is_transaction: has_store,
+            ir: unitNoopIr(in.void_type)
+        }
+    }
+
+    if (in.kind == DispatchKind.EmitNoop) {
+        return {
+            fn_name: `__zx_emit_noop_${in.fn_count}`,
+            reducer_fn_name: "",
+            action_key: "",
+            store_paths: empty_s,
+            store_handles: empty_s,
+            store_types: empty_u,
+            store_readable: empty_b,
+            store_writable: empty_b,
+            is_transaction: true,
+            ir: unitNoopIr(in.void_type)
+        }
+    }
+
+    const fn_name = `${in.reducer_file}::${in.reducer_name}`
+
+    return {
+        fn_name,
+        reducer_fn_name: `${fn_name}::reducer`,
+        action_key: `action::${in.slice_identity}::${in.reducer_name}`,
+        store_paths: [in.slice_identity],
+        store_handles: ["__zx_apply_dispatch"],
+        store_types: [in.slice_type],
+        store_readable: [true],
+        store_writable: [true],
+        is_transaction: true,
+        ir: buildSimpleFnIr({
+            kind: SimpleFnKind.ReducerDispatch,
+            void_type: in.void_type,
+            input_type: in.input_type,
+            slice_type: in.slice_type,
+            reducer_fn_id: in.reducer_fn_id,
+            reducer_input_type: in.reducer_input_type,
+            has_payload: in.has_payload
+        })
+    }
+}
+
+function unitNoopIr(void_type: u32): SimpleFnOutput {
+    return buildSimpleFnIr({
+        kind: SimpleFnKind.UnitNoop,
+        void_type,
+        input_type: void_type,
+        slice_type: 0,
+        reducer_fn_id: 0,
+        reducer_input_type: 0,
+        has_payload: false
+    })
+}

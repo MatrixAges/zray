@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Compact" />
+
+    <Args in={Compact.PlanStateImportsInput} out={Compact.PlanStateImportsOutput} />
+
+    <Call module="../../app_state/imports" in={$in.source.bytes} />
+
+    <Call
+        fn="state_import_edges"
+        in={{
+            source: $in.source,
+            scanned: $ctx.imports,
+            edge_offsets: $in.edge_offsets,
+            edge_count: $in.edge_count
+        }}
+    />
+
+    <Return value={$ctx.state_import_edges} />
+</Module>

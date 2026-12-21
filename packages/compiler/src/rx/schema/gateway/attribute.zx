@@ -1,0 +1,60 @@
+import parseEnum from "./parse_enum"
+import parseU32 from "./parse_u32"
+
+export type Input = {
+    element: string,
+    field: string,
+    value: string,
+    expression: bool
+}
+
+export type Output = {
+    typed: bool,
+    value?: u64
+}
+
+export default function (in: Input): Output {
+    const { element, field, value, expression } = in
+
+    const is_int = match element {
+        "Gateway" => match field {
+            "max_header_bytes" => true,
+            "max_body_bytes" => true,
+            "timeout_ms" => true,
+            _ => false
+        },
+        "Route" => field == "timeout_ms",
+        _ => false
+    }
+
+    if (is_int) {
+        return {
+            typed: true,
+            value: parseU32({
+                raw: value,
+                expression
+            })
+        }
+    }
+
+    const is_enum = match element {
+        "Gateway" => field == "protocol" || field == "security",
+        "Route" => field == "method",
+        _ => false
+    }
+
+    if (is_enum) {
+        return {
+            typed: true,
+            value: parseEnum({
+                field,
+                value
+            })
+        }
+    }
+
+    return {
+        typed: false,
+        value: null
+    }
+}

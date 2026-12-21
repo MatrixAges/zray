@@ -8,6 +8,9 @@ const StateHooks = @import("state_hooks.zig");
 const EffectHooks = @import("effect_hooks.zig");
 const RefInit = @import("../../store/compile_ref_init.zig");
 const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
+pub const op_input = op_rule.ValueInput;
+pub const op_output = op_rule.ValueOutput;
+
 const scan_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
 const MixBatch = Zx.MixBatch;
 const Preparation = @import("ahead.zig").Preparation;
@@ -184,7 +187,7 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, lst: *c
     };
 
     if (lst.target_kind != .event_name) {
-        const def = try resolveTargetDef(state, def_idx, lst, scanned);
+        const def = try resolveTargetDef(state, temp, def_idx, lst, scanned);
         const slices = try temp.alloc(std.meta.Child(@FieldType(Input, "slices")), def.slices.len);
         const actions = try temp.alloc(std.meta.Child(@FieldType(Input, "actions")), def.actions.len);
         var count: usize = 0;
@@ -239,27 +242,31 @@ fn resolveTarget(state: *State, temp: std.mem.Allocator, def_idx: usize, lst: *c
     };
 }
 
-fn resolveTargetDef(state: *State, def_idx: usize, lst: *const AppState.StateListener, scanned: *const scan_rule.ValueOutput) State.Error!*const @import("../../store.zig").Definition {
-    const imp_src = lst.target_import_source orelse return &state.definitions[def_idx];
-    const owner_row = state.graph.sources.rx_end + def_idx;
-    const edges = state.graph.modules.items(.dependencies)[owner_row];
+fn packEdges(temp: std.mem.Allocator, edges: anytype) !struct { offsets: []u64, native_names: [][]const u8, sources: []?u64 } {
+    const offsets, const native_names, const sources = .{ try temp.alloc(u64, edges.len), try temp.alloc([]const u8, edges.len), try temp.alloc(?u64, edges.len) };
 
-    for (scanned.imports) |imp| {
-        const raw_path = lst.source[@intCast(imp.path.start)..@intCast(imp.path.end)];
-        const trimmed = if (raw_path.len >= 2) raw_path[1 .. raw_path.len - 1] else raw_path;
-
-        if (!std.mem.eql(u8, trimmed, imp_src)) continue;
-
-        const edge = for (edges) |e| {
-            if (e.location.offset == imp.span.start) break e;
-        } else continue;
-
-        if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
-            const target_idx = edge.target.source - state.graph.sources.rx_end;
-
-            if (target_idx < state.definitions.len) return &state.definitions[target_idx];
-        }
+    for (edges, offsets, native_names, sources) |e, *off, *nm, *src| {
+        off.*, nm.*, src.* = .{ e.location.offset, if (e.target == .native) e.target.native else "", if (e.target == .source) e.target.source else null };
     }
+
+    return .{ .offsets = offsets, .native_names = native_names, .sources = sources };
+}
+
+fn resolveTargetDef(state: *State, temp: std.mem.Allocator, def_idx: usize, lst: *const AppState.StateListener, scanned: *const scan_rule.ValueOutput) State.Error!*const @import("../../store.zig").Definition {
+    const imp_src = lst.target_import_source orelse return &state.definitions[def_idx];
+    const pe = try packEdges(temp, state.graph.modules.items(.dependencies)[state.graph.sources.rx_end + def_idx]);
+
+    const found = (try execOp(temp, "ResolveTargetDef", .{
+        .target_import_source = imp_src,
+        .source = lst.source,
+        .imports = scanned.imports,
+        .edge_offsets = pe.offsets,
+        .edge_sources = pe.sources,
+        .rx_end = state.graph.sources.rx_end,
+        .def_count = state.definitions.len,
+    })).ResolveTargetDef;
+
+    if (found) |target_idx| return &state.definitions[@intCast(target_idx)];
 
     return state.reject(lst.location, "name", "could not resolve imported state target for createListener");
 }
@@ -357,116 +364,87 @@ fn collectListenerImports(
     const edges = state.graph.modules.items(.dependencies)[owner_row];
     var funcs: std.ArrayList(frontend.project.FunctionImport) = .empty;
     _ = try RefInit.collectImports(temp, lst.source, edges, state.native_modules.view(), state.functions.view(), .{}, &.{}, &funcs);
-    var state_imports: std.ArrayList(Zx.StateImport) = .empty;
-    var selector_imports: std.ArrayList(Zx.SelectorImport) = .empty;
-    var action_imports: std.ArrayList(Zx.ActionImport) = .empty;
-    var context_imports: std.ArrayList(Zx.ContextImport) = .empty;
-    var ref_imports: std.ArrayList(Zx.RefImport) = .empty;
-    var hook_names: Zx.HookNameLists = .{};
-    const MixImport = std.meta.Elem(@FieldType(MixBatch.Declarations, "imports"));
-    const MixSpan = std.meta.Elem(@FieldType(MixBatch.Declarations, "names"));
-    var entries: std.ArrayList(MixBatch.EntryPtr) = .empty;
-    var mix_imports: std.ArrayList(MixImport) = .empty;
-    const slots = try temp.alloc(MixBatch.Slot, scanned.imports.len);
 
-    for (scanned.imports, slots) |imp, *slot| {
-        if (imp.kind == .TypeOnly) continue;
+    const pe = try packEdges(temp, edges);
+    const DefSpec = std.meta.Elem(@FieldType(@FieldType(op_rule.ValueInput, "PlanListenerImports"), "defs"));
 
-        const edge = for (edges) |e| {
-            if (e.location.offset == imp.span.start) break e;
-        } else continue;
+    const plan = (try execOp(temp, "PlanListenerImports", .{
+        .source = lst.source,
+        .imports = scanned.imports,
+        .names = scanned.names,
+        .sources = scanned.sources,
+        .edge_offsets = pe.offsets,
+        .edge_native_names = pe.native_names,
+        .edge_sources = pe.sources,
+        .rx_end = state.graph.sources.rx_end,
+        .zx_count = state.graph.sources.zx_count,
+        .def_idx = def_idx,
+        .defs = try Zx.packStateDefs(temp, state.definitions, DefSpec),
+    })).PlanListenerImports;
 
-        if (edge.target == .native) {
-            if (std.mem.eql(u8, edge.target.native, "std:state")) {
-                for (0..@intCast(imp.count)) |k| {
-                    const first: usize = @intCast(imp.first);
-                    const orig_sp = scanned.sources[first + k];
-                    const name_sp = scanned.names[first + k];
-                    const orig_n = lst.source[@intCast(orig_sp.start)..@intCast(orig_sp.end)];
-                    const local_n = lst.source[@intCast(name_sp.start)..@intCast(name_sp.end)];
-                    const Intr = @typeInfo(@FieldType(frontend.project.FunctionImport, "intrinsic")).optional.child;
-                    const intr = std.meta.stringToEnum(Intr, orig_n) orelse continue;
-                    const name = try hook_names.record(temp, intr, local_n) orelse continue;
+    if (!plan.ok) {
+        const offset: usize = @intCast(plan.error_offset);
+        const loc = zx.source.locate(lst.source, offset);
 
-                    try funcs.append(temp, .{ .name = name, .intrinsic = intr });
-                }
-            }
-
-            continue;
-        }
-
-        if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
-            const target_def_idx = edge.target.source - state.graph.sources.rx_end;
-
-            if (target_def_idx >= state.definitions.len) {
-                return state.reject(edge.locate(lst.source), "capability", "cannot import .store.rx directly; use .state.zx");
-            }
-
-            try Zx.bindDefImportPub(
-                state,
-                temp,
-                lst.source,
-                edge.locate(lst.source),
-                imp,
-                scanned.names,
-                scanned.sources,
-                &state.definitions[target_def_idx],
-                &state_imports,
-                &selector_imports,
-                &action_imports,
-                &context_imports,
-                &ref_imports,
-            );
-
-            continue;
-        }
-
-        if (edge.target == .source and edge.target.source < state.graph.sources.zx_count) {
-            try ensureZxDepCompiled(state, cache, sources, edge.target.source);
-        }
-
-        const function, const types, const constants, const members = switch (edge.target) {
-            .source => |src| blk: {
-                const loaded = state.finished.get(src) orelse return state.reject(edge.locate(lst.source), "contract", "imported module cannot be resolved inside createListener");
-
-                break :blk .{ state.finished.function(src), loaded.exports, loaded.constant_exports, loaded.members };
-            },
-            .compiled => |target_lib| blk: {
-                const loaded = try state.loadLibrary(target_lib, edge.location, lst.source);
-
-                break :blk .{ loaded.function, loaded.types, loaded.constants, loaded.members };
-            },
-            .native => unreachable,
-        };
-
-        const row = mix_imports.items.len;
-
-        try mix_imports.append(temp, .{
-            .kind = @fromBackingInt(@intCast(@backingInt(imp.kind))),
-            .exported = imp.exported,
-            .wildcard = imp.wildcard,
-            .span = .{ .start = imp.span.start, .end = imp.span.end },
-            .path = .{ .start = imp.path.start, .end = imp.path.end },
-            .first = imp.first,
-            .count = imp.count,
-        });
-
-        try entries.append(temp, slot.populate(row, edge.target == .source, function, types, constants, members));
+        return state.reject(.{ .offset = offset, .line = loc.line, .column = loc.column }, try state.allocator.dupe(u8, plan.error_code), try state.allocator.dupe(u8, plan.error_message));
     }
 
-    if (entries.items.len != 0) {
+    const Intr = @typeInfo(@FieldType(frontend.project.FunctionImport, "intrinsic")).optional.child;
+    const hook_tags = [9]Intr{ .useState, .useReducer, .useMemo, .useEffect, .useEmit, .useSelector, .useDispatch, .useContext, .useRef };
+
+    for (plan.hook_funcs) |hf| try funcs.append(temp, .{ .name = hf.name, .intrinsic = hook_tags[hf.hook_slot] });
+    for (plan.zx_dep_indices) |dep_idx| try ensureZxDepCompiled(state, cache, sources, @intCast(dep_idx));
+
+    if (plan.mix_entries.len != 0) {
+        const MixImport = std.meta.Elem(@FieldType(MixBatch.Declarations, "imports"));
+        const MixSpan = std.meta.Elem(@FieldType(MixBatch.Declarations, "names"));
+        const entries = try temp.alloc(MixBatch.EntryPtr, plan.mix_entries.len);
+        const mix_imports = try temp.alloc(MixImport, plan.mix_entries.len);
+        const slots = try temp.alloc(MixBatch.Slot, plan.mix_entries.len);
+
+        for (plan.mix_entries, slots, entries, mix_imports, 0..) |me, *slot, *entry_dst, *imp_dst, row| {
+            const imp = scanned.imports[@intCast(me.imp_index)];
+            const edge = edges[@intCast(me.edge_index)];
+
+            const function, const types, const constants, const members = switch (edge.target) {
+                .source => |src| blk: {
+                    const loaded = state.finished.get(src) orelse return state.reject(edge.locate(lst.source), "contract", "imported module cannot be resolved inside createListener");
+
+                    break :blk .{ state.finished.function(src), loaded.exports, loaded.constant_exports, loaded.members };
+                },
+                .compiled => |target_lib| blk: {
+                    const loaded = try state.loadLibrary(target_lib, edge.location, lst.source);
+
+                    break :blk .{ loaded.function, loaded.types, loaded.constants, loaded.members };
+                },
+                .native => unreachable,
+            };
+
+            imp_dst.* = .{
+                .kind = @fromBackingInt(@intCast(@backingInt(imp.kind))),
+                .exported = imp.exported,
+                .wildcard = imp.wildcard,
+                .span = .{ .start = imp.span.start, .end = imp.span.end },
+                .path = .{ .start = imp.path.start, .end = imp.path.end },
+                .first = imp.first,
+                .count = imp.count,
+            };
+
+            entry_dst.* = slot.populate(row, edge.target == .source, function, types, constants, members);
+        }
+
         const mix_names = try temp.alloc(MixSpan, scanned.names.len);
         const mix_originals = try temp.alloc(MixSpan, scanned.sources.len);
 
         for (scanned.names, mix_names) |sp, *dst| dst.* = .{ .start = sp.start, .end = sp.end };
         for (scanned.sources, mix_originals) |sp, *dst| dst.* = .{ .start = sp.start, .end = sp.end };
 
-        const outcome = try MixBatch.execute(temp, state, mix_imports.items.len, entries.items, .{
+        const outcome = try MixBatch.execute(temp, state, mix_imports.len, entries, .{
             .source = lst.source,
-            .imports = mix_imports.items,
+            .imports = mix_imports,
             .names = mix_names,
             .originals = mix_originals,
-        });
+        }, null);
 
         if (outcome.message) |message| return state.reject(lst.location, "contract", try state.allocator.dupe(u8, message));
 
@@ -479,34 +457,51 @@ fn collectListenerImports(
         }
     }
 
-    const def = &state.definitions[def_idx];
-    const loc = lst.location;
-
-    for (def.slices) |*sl| try appendLocal(temp, &state_imports, .{ .local_name = sl.name, .slice = sl, .location = loc });
-    for (def.selectors) |*sel| try appendLocal(temp, &selector_imports, .{ .local_name = sel.name, .selector = sel, .slice = &def.slices[sel.slice_index], .location = loc });
-    for (def.actions) |*act| try appendLocal(temp, &action_imports, .{ .local_name = act.name, .action = act, .location = loc });
-    for (def.contexts) |*ctx| try appendLocal(temp, &context_imports, .{ .local_name = ctx.name, .context = ctx, .location = loc });
-    for (def.refs) |*rf| try appendLocal(temp, &ref_imports, .{ .local_name = rf.name, .ref = rf, .location = loc });
-
     var out: Zx.Imports = .{
         .functions = funcs.items,
         .published = &.{},
-        .state_imports = state_imports.items,
-        .selector_imports = selector_imports.items,
-        .action_imports = action_imports.items,
-        .context_imports = context_imports.items,
-        .ref_imports = ref_imports.items,
+        .state_imports = try mapDefMatches(temp, state.definitions, lst, plan.state_matches, Zx.StateImport, .slice),
+        .selector_imports = try mapDefMatches(temp, state.definitions, lst, plan.selector_matches, Zx.SelectorImport, .selector),
+        .action_imports = try mapDefMatches(temp, state.definitions, lst, plan.action_matches, Zx.ActionImport, .action),
+        .context_imports = try mapDefMatches(temp, state.definitions, lst, plan.context_matches, Zx.ContextImport, .context),
+        .ref_imports = try mapDefMatches(temp, state.definitions, lst, plan.ref_matches, Zx.RefImport, .ref),
         .context_callees = try Zx.collectContextCallees(temp, state, funcs.items),
     };
 
-    try hook_names.finish(temp, &out);
+    inline for (@typeInfo(@TypeOf(Zx.HookNameLists.fields)).@"struct".field_names) |key| {
+        const fld = @field(Zx.HookNameLists.fields, key);
+
+        @field(out, fld) = @field(plan, fld);
+    }
 
     return out;
 }
 
-fn appendLocal(temp: std.mem.Allocator, list: anytype, member: @TypeOf(list.items[0])) !void {
-    for (list.items) |it| if (std.mem.eql(u8, it.local_name, member.local_name)) return;
-    try list.append(temp, member);
+fn mapDefMatches(temp: std.mem.Allocator, defs: []const @import("../../store.zig").Definition, lst: *const AppState.StateListener, matches: anytype, comptime Out: type, comptime member_role: enum { slice, selector, action, context, ref }) ![]Out {
+    const out = try temp.alloc(Out, matches.len);
+
+    for (matches, out) |m, *dst| {
+        const def = &defs[@intCast(m.def_idx)];
+        const i: usize = @intCast(m.member_idx);
+        const loc = matchLoc(lst, m.offset);
+
+        dst.* = switch (member_role) {
+            .slice => .{ .local_name = m.local_name, .slice = &def.slices[i], .location = loc },
+            .selector => .{ .local_name = m.local_name, .selector = &def.selectors[i], .slice = &def.slices[def.selectors[i].slice_index], .location = loc },
+            .action => .{ .local_name = m.local_name, .action = &def.actions[i], .location = loc },
+            .context => .{ .local_name = m.local_name, .context = &def.contexts[i], .location = loc },
+            .ref => .{ .local_name = m.local_name, .ref = &def.refs[i], .location = loc },
+        };
+    }
+
+    return out;
+}
+
+fn matchLoc(lst: *const AppState.StateListener, offset_opt: ?u64) @import("rx").ast.Location {
+    const offset: usize = @intCast(offset_opt orelse return lst.location);
+    const loc = zx.source.locate(lst.source, offset);
+
+    return .{ .offset = offset, .line = loc.line, .column = loc.column };
 }
 
 fn ensureZxDepCompiled(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, idx: usize) State.Error!void {
@@ -676,6 +671,8 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
     }
 
     const result = (try execOp(temp, "FinalizeGroup", .{
+        .group_key = grp.key,
+        .has_app_store = has_app_store,
         .input_type = @backingInt(in_type),
         .input_void = input_void,
         .callee_fn_ids = callee_ids,
@@ -688,31 +685,21 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
         .store_writable = writable.items,
     })).FinalizeGroup;
 
-    const combined_stores: zx.ir.StoreTable = .{
-        .paths = try dupeStrings(alloc, result.store_paths),
-        .handles = try dupeStrings(alloc, result.store_handles),
-        .types = try alloc.dupe(u32, result.store_types),
-        .readable = try alloc.dupe(bool, result.store_readable),
-        .writable = try alloc.dupe(bool, result.store_writable),
-    };
-
-    const disp_name = try std.fmt.allocPrint(alloc, "__zx_lst_disp::{s}", .{grp.key});
+    const combined_stores = try Zx.Callees.dupeStoreTable(alloc, result.store_paths, result.store_handles, result.store_types, result.store_readable, result.store_writable);
     var disp_loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-    try EffectHooks.linkSyntheticProgramPub(temp, state, disp_name, in_type, void_type, .orchestration, combined_stores, &.{}, &.{}, result.ir, .{ .value = disp_loaded.destination() });
+    try EffectHooks.linkSyntheticProgramPub(temp, state, try alloc.dupe(u8, result.disp_name), in_type, void_type, .orchestration, combined_stores, &.{}, &.{}, result.ir, .{ .value = disp_loaded.destination() });
 
     const dispatch_fn_id = disp_loaded.function.?;
     var defer_fn_id = dispatch_fn_id;
     var defer_stores = combined_stores;
 
-    if (has_app_store or combined_stores.count() > 0) {
-        const def_name = try std.fmt.allocPrint(alloc, "__zx_lst_defer::{s}", .{grp.key});
-
+    if (result.needs_defer) {
         const wrapper = try EffectHooks.buildDeferWrapperPub(
             temp,
             alloc,
             state,
-            def_name,
+            try alloc.dupe(u8, result.def_name),
             in_type,
             input_void,
             dispatch_fn_id,

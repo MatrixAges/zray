@@ -1,0 +1,82 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+
+import { segments } from "../source_graph/resolve_path"
+
+import type { Segments } from "../source_graph/resolve_path"
+import type { RelativeAliasRootInput } from "./model"
+
+export type Input = RelativeAliasRootInput
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const root_norm = match {
+        in.is_windows => strings.replaceAll(in.root_dir, "\\", "/"),
+        _ => in.root_dir
+    }
+
+    const raw_norm = match {
+        in.is_windows => strings.replaceAll(in.raw_root, "\\", "/"),
+        _ => in.raw_root
+    }
+
+    const empty_seg: Segments = { parts: [], parents: 0 }
+    const base_rev = segments({ path: root_norm, initial: empty_seg }).parts
+    const raw_seg = segments({ path: raw_norm, initial: empty_seg })
+    const raw_is_abs = bytes.startsWithText(raw_norm.bytes, 0, "/")
+
+    const target_rev = match {
+        raw_is_abs => raw_seg.parts,
+        _ => segments({ path: root_norm, initial: raw_seg }).parts
+    }
+
+    const base = reverseParts(base_rev)
+    const target = reverseParts(target_rev)
+
+    if (target.length <= base.length) {
+        return ""
+    }
+
+    const all_match = loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < base.length,
+        next: s => {
+            if (base[s.i] == target[s.i]) {
+                s.i += 1
+            } else {
+                s.ok = false
+            }
+        },
+        return: s => s.ok
+    })
+
+    if (!all_match) {
+        return ""
+    }
+
+    const empty_str: string[] = []
+
+    const tail = loop({ i: base.length, out: empty_str }, {
+        while: s => s.i < target.length,
+        next: s => {
+            s.out = s.out.push(target[s.i]).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return strings.join("/", tail)
+}
+
+function reverseParts(parts: string[]): string[] {
+    const empty: string[] = []
+
+    return loop({ i: parts.length, out: empty }, {
+        while: s => s.i.isNotZero,
+        next: s => {
+            s.i -= 1
+            s.out = s.out.push(parts[s.i]).value
+        },
+        return: s => s.out
+    })
+}

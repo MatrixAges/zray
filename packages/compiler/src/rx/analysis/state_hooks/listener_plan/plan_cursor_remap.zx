@@ -1,0 +1,107 @@
+export type Input = {
+    surface_output_type: u32,
+    sig_output_type: u32,
+    existing_member_outputs: (u32?)[],
+    method_names: string[],
+    method_inputs: (u32?)[],
+    method_outputs: (u32?)[],
+    method_tuple_0: u32[],
+    method_tuple_1: u32[],
+    sig_names: string[],
+    sig_inputs: u32[],
+    sig_outputs: u32[],
+    sig_tuple_0: u32[],
+    sig_tuple_1: u32[]
+}
+
+export type Output = {
+    remap_from: u32[],
+    remap_to: u32[],
+    method_inputs: (u32?)[],
+    method_outputs: (u32?)[],
+    existing_outputs: (u32?)[]
+}
+
+export default function (in: Input): Output {
+    const empty_u: u32[] = []
+    const empty_opt: (u32?)[] = []
+
+    const methods = loop({
+        pos: 0,
+        remap_from: empty_u,
+        remap_to: empty_u,
+        method_inputs: empty_opt,
+        method_outputs: empty_opt
+    }, {
+        while: st => st.pos < in.method_names.length,
+        next: st => {
+            const m_name = in.method_names[st.pos]
+            const sig_idx = in.sig_names.findIndex(s => s == m_name)
+
+            if (sig_idx.isNotNull) {
+                const j = sig_idx
+                const m_in = in.method_inputs[st.pos].orZero
+                const m_out = in.method_outputs[st.pos].orZero
+                const s_in = in.sig_inputs[j]
+                const s_out = in.sig_outputs[j]
+
+                st.remap_from = st.remap_from
+                    .push(in.method_tuple_0[st.pos])
+                    .value
+                    .push(
+                        in.method_tuple_1[st.pos]
+                    )
+                    .value
+                    .push(
+                        m_in
+                    )
+                    .value
+                    .push(
+                        m_out
+                    )
+                    .value
+
+                st.remap_to = st.remap_to
+                    .push(in.sig_tuple_0[j])
+                    .value
+                    .push(
+                        in.sig_tuple_1[j]
+                    )
+                    .value
+                    .push(
+                        s_in
+                    )
+                    .value
+                    .push(
+                        s_out
+                    )
+                    .value
+
+                const opt_in: u32? = s_in
+                const opt_out: u32? = s_out
+
+                st.method_inputs = st.method_inputs.push(opt_in).value
+                st.method_outputs = st.method_outputs.push(opt_out).value
+            } else {
+                st.method_inputs = st.method_inputs.push(in.method_inputs[st.pos]).value
+                st.method_outputs =
+                    st.method_outputs.push(in.method_outputs[st.pos]).value
+            }
+
+            st.pos += 1
+        }
+    })
+
+    const existing_outputs = in.existing_member_outputs.map(out => match {
+        out.isNotNull && out == in.surface_output_type => in.sig_output_type,
+        _ => out
+    }).value
+
+    return {
+        remap_from: methods.remap_from,
+        remap_to: methods.remap_to,
+        method_inputs: methods.method_inputs,
+        method_outputs: methods.method_outputs,
+        existing_outputs
+    }
+}

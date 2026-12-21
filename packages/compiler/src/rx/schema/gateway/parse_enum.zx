@@ -1,0 +1,53 @@
+export type Input = {
+    field: string,
+    value: string
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    return match in.field {
+        "protocol" => parseProtocol(in.value),
+        "security" => parseSecurity(in.value),
+        "method" => parseMethod(in.value),
+        _ => null
+    }
+}
+
+function parseProtocol(value: string): u64? {
+    return match value {
+        "http" => 0,
+        "grpc" => 1,
+        "websocket" => 2,
+        "tcp" => 3,
+        "mqtt" => 4,
+        "udp" => 5,
+        "kcp" => 6,
+        "quic" => 7,
+        _ => null
+    }
+}
+
+function parseSecurity(value: string): u64? {
+    return match value {
+        "none" => 0,
+        "pqc_envelope" => 1,
+        "tls_pqc_hybrid" => 2,
+        _ => null
+    }
+}
+
+function parseMethod(value: string): u64? {
+    return match value {
+        "GET" => 0,
+        "HEAD" => 1,
+        "POST" => 2,
+        "PUT" => 3,
+        "DELETE" => 4,
+        "CONNECT" => 5,
+        "OPTIONS" => 6,
+        "TRACE" => 7,
+        "PATCH" => 8,
+        _ => null
+    }
+}

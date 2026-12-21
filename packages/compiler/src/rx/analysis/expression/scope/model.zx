@@ -1,0 +1,47 @@
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { Selection } from "../../expression_scope/model"
+
+export type ExtraInput = {
+    has_parsed: bool,
+    has_diagnostic: bool,
+    source: u8[],
+    nodes: ExprNode[],
+    names: string[],
+    types: u32[],
+    facts: string[],
+    extra_names: string[],
+    extra_types: u32[],
+    extra_positions: u32[]
+}
+
+export type ExtraOutput = Selection & {
+    sym_ids: u32[]
+}
+
+export type MergeExtraInput = {
+    base?: Selection,
+    fallback_names: string[],
+    fallback_types: u32[],
+    extra_names: string[],
+    extra_types: u32[],
+    extra_positions: u32[]
+}
+
+export type ContextResolveInput = {
+    resolved: string[],
+    names: string[],
+    types: u32[]
+}
+
+export type ContextResolveOutput = {
+    ok: bool,
+    names: string[],
+    types: u32[],
+    positions: u32[]
+}
+
+export type PathTextInput = {
+    source: string,
+    nodes: ExprNode[],
+    root: u64
+}

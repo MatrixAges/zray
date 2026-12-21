@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Routes" />
 
-    <Args in={[Routes.Nodes, string]} out={Routes.Prepared} />
+    <Args in={[Routes.Nodes, string, u32]} out={Routes.Prepared} />
 
     <Call fn="flatten" in={$in[0]} />
 
@@ -36,7 +36,8 @@
             layout: $ctx.layout,
             conflicts: $ctx.conflicts,
             services: $ctx.services,
-            tree: $in[0].layout
+            tree: $in[0].layout,
+            timeout_ms: $in[2]
         }}
     />
 

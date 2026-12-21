@@ -252,20 +252,21 @@ const ModulePreparation = struct {
             plan.type_imports = imports.types;
             plan.value_imports = imports.values;
 
-            var state_ids: std.ArrayList([]const u8) = .empty;
-
-            for (loader.stores.names, loader.stores.paths) |name, path| {
-                if (std.mem.startsWith(u8, name, "$state.")) try state_ids.append(loader.allocator, path);
-            }
+            const ids_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPrepareStateIdentities", "rx_prepare_state_identities");
+            var extra_ids: std.ArrayList([]const u8) = .empty;
 
             for (loader.references.edges) |edge| if (edge.reference == .store and edge.target == .source and edge.target.source >= loader.signatures.graph.sources.rx_end) {
                 const state_def = self.definitions[edge.target.source - loader.signatures.graph.sources.rx_end];
 
-                for (state_def.roots) |rt| try state_ids.appendSlice(loader.allocator, rt.slice_identities);
-                for (state_def.refs) |rf| try state_ids.append(loader.allocator, rf.identity);
+                for (state_def.roots) |rt| try extra_ids.appendSlice(loader.allocator, rt.slice_identities);
+                for (state_def.refs) |rf| try extra_ids.append(loader.allocator, rf.identity);
             };
 
-            plan.state_identities = state_ids.items;
+            plan.state_identities = ids_rule.executeCanonical(loader.allocator, .{
+                .store_names = loader.stores.names,
+                .store_paths = loader.stores.paths,
+                .extra_identities = extra_ids.items,
+            }) catch |err| return loadError(err);
 
             try loader.inputs.publish(self.modules.len, row, loader.arguments.items);
 
@@ -424,10 +425,8 @@ const InvocationPreparation = struct {
     fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.ptr(entry.ValueOutput, "PendingCall"), "previous")) Loader.Error!bool {
         const raw_node = Flow.borrow(rx.ast.Node, node).*;
 
-        inline for (.{ "Dispatch", "Emit", "Provider" }, .{ prepareDispatch, prepareEmit, prepareProvider }) |tag, prepare| {
-            if (std.mem.eql(u8, raw_node.name, tag)) {
-                return prepare(loader, scratch, raw_node);
-            }
+        if (std.mem.eql(u8, raw_node.name, "Dispatch") or std.mem.eql(u8, raw_node.name, "Emit") or std.mem.eql(u8, raw_node.name, "Provider")) {
+            return prepareSynthetic(loader, scratch, layout, node, raw_node);
         }
 
         var state: Invocation = .{ .loader = loader };
@@ -572,355 +571,185 @@ const InvocationPreparation = struct {
 
         return publication.local;
     }
+    fn rewriteTx(a: std.mem.Allocator, root: rx.ast.Node) Loader.Error!?rx.ast.Node {
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPrepareTxRewrite", "rx_prepare_tx_rewrite");
+        const layout = comptime rx.astLayout(@FieldType(rule.ValueInput, "layout"));
+        const plan = rule.executeCanonical(a, .{ .root = std.mem.asBytes(&root), .layout = layout }) catch |err| return loadError(err);
 
-    fn hasTx(node: rx.ast.Node) bool {
-        if (std.mem.eql(u8, node.name, "Transaction")) return true;
-        for (node.children) |c| if (hasTx(c)) return true;
+        if (!plan.rewritten) return null;
 
-        return false;
-    }
-    fn rewriteTx(a: std.mem.Allocator, nodes: []const rx.ast.Node) std.mem.Allocator.Error![]const rx.ast.Node {
-        var out: std.ArrayList(rx.ast.Node) = .empty;
+        const nodes = try a.alloc(rx.ast.Node, plan.nodes.len);
 
-        for (nodes) |n| {
-            if (!std.mem.eql(u8, n.name, "Transaction")) {
-                try out.append(a, .{ .name = n.name, .location = n.location, .attributes = n.attributes, .children = try rewriteTx(a, n.children), .text = n.text });
+        for (plan.nodes, nodes) |op, *dst| {
+            const src = Flow.borrow(rx.ast.Node, op.raw_node).*;
 
-                continue;
-            }
-
-            for ([2][]const u8{ "begin", "commit" }, 0..) |tag, pass| {
-                const attrs = try a.dupe(rx.ast.Attribute, &.{.{ .name = "__tx", .value = tag, .kind = .string, .location = n.location, .value_location = n.location }});
-
-                try out.append(a, .{ .name = "Dispatch", .location = n.location, .attributes = attrs });
-                if (pass == 0) for (n.children) |c| try out.append(a, .{ .name = c.name, .location = c.location, .attributes = c.attributes, .children = try rewriteTx(a, c.children), .text = c.text });
+            if (op.kind == .Original) {
+                dst.* = .{ .name = src.name, .location = src.location, .attributes = src.attributes, .children = nodes[@intCast(op.child_start)..][0..@intCast(op.child_count)], .text = src.text };
+            } else {
+                const tag = if (op.kind == .TxBegin) "begin" else "commit";
+                const attrs = try a.dupe(rx.ast.Attribute, &.{.{ .name = "__tx", .value = tag, .kind = .string, .location = src.location, .value_location = src.location }});
+                dst.* = .{ .name = "Dispatch", .location = src.location, .attributes = attrs };
             }
         }
 
-        return out.items;
+        return nodes[0];
     }
-    fn failSynthetic(loader: *Loader, node: rx.ast.Node, issue: anytype) Loader.Error {
-        const location = if (issue.attribute.len == 0) node.location else rx.findAttribute(node, issue.attribute).?.value_location;
 
-        return loader.fail(location, try loader.allocator.dupe(u8, issue.code), try loader.allocator.dupe(u8, issue.message));
+    fn extractStoreGetters(loader: *Loader, scratch: std.mem.Allocator, attr: *const rx.ast.Attribute, parsed: anytype) Loader.Error![]const Store.Binding {
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPrepareGetters", "rx_prepare_getters");
+
+        const expr = switch (parsed.*) {
+            .native => return &.{},
+            .indexed => |*res| res,
+        };
+
+        const rows = rule.executeCanonical(scratch, .{
+            .value = attr.value,
+            .is_expression = attr.kind == .expression,
+            .source = expr.source,
+            .nodes = zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), expr.output.expressions.nodes),
+            .store_names = loader.stores.names,
+            .store_paths = loader.stores.paths,
+            .store_types = loader.stores.types,
+        }) catch |err| return loadError(err);
+
+        const bindings = try loader.allocator.alloc(Store.Binding, rows.len);
+
+        for (rows, bindings) |row, *item| item.* = .{ .name = try loader.allocator.dupe(u8, row.name), .path = try loader.allocator.dupe(u8, row.path), .type_id = @fromBackingInt(row.type_id) };
+
+        return bindings;
     }
-    fn prepareDispatch(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
-        const Dispatch = Opt.ptr(FlowRun, "Dispatch");
-        const Slice = std.meta.Elem(@FieldType(Dispatch, "slices"));
+    fn prepareSynthetic(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, raw_node: rx.ast.Node) Loader.Error!bool {
+        _ = layout;
+
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPrepareSynthetic", "rx_prepare_synthetic");
+        const Req = rule.ValueInput;
+        const Slice = std.meta.Elem(@FieldType(Req, "slices"));
         const Reducer = std.meta.Elem(@FieldType(Slice, "reducers"));
+        const Listener = std.meta.Elem(@FieldType(Req, "listeners"));
+        const Edge = std.meta.Elem(@FieldType(Req, "edges"));
+        const Def = std.meta.Elem(@FieldType(Req, "definitions"));
+        const Ctx = std.meta.Elem(@FieldType(Req, "contexts"));
+        const Root = std.meta.Elem(@FieldType(Req, "roots"));
         const void_id = frontend.types.scalarId(.void);
-        const tx = rx.findAttribute(raw_node, "__tx");
-        const action = rx.findAttribute(raw_node, "action");
-        const payload_attr = rx.findAttribute(raw_node, "payload");
+        const is_dispatch = std.mem.eql(u8, raw_node.name, "Dispatch");
+        const is_emit = std.mem.eql(u8, raw_node.name, "Emit");
+        const is_provider = !is_dispatch and !is_emit;
         var slices: std.ArrayList(Slice) = .empty;
+        var listeners: std.ArrayList(Listener) = .empty;
+        var edges: []Edge = &.{};
+        var defs: []Def = &.{};
+        var contexts: std.ArrayList(Ctx) = .empty;
+        var roots: std.ArrayList(Root) = .empty;
 
-        for (loader.definitions, 0..) |def, d| {
-            for (def.slices, 0..) |slice, i| {
-                const reducers = try scratch.alloc(Reducer, slice.reducers.len);
+        if (is_dispatch) for (loader.definitions, 0..) |def, d| for (def.slices, 0..) |slice, i| {
+            const reducers = try scratch.alloc(Reducer, slice.reducers.len);
 
-                for (slice.reducers, reducers) |*red, *row| {
-                    row.* = .{
-                        .name = red.name,
-                        .extra = red.is_extra,
-                        .payload = if (red.payload_type) |pt| @backingInt(pt) else null,
-                    };
-                }
+            for (slice.reducers, reducers) |*red, *row| row.* = .{ .name = red.name, .extra = red.is_extra, .payload = if (red.payload_type) |pt| @backingInt(pt) else null };
+            try slices.append(scratch, .{ .definition = d, .index = i, .identity = slice.identity, .state_type = @backingInt(slice.state_type), .reducers = reducers });
+        };
 
-                try slices.append(scratch, .{
-                    .definition = d,
-                    .index = i,
-                    .identity = slice.identity,
-                    .state_type = @backingInt(slice.state_type),
-                    .reducers = reducers,
-                });
+        if (is_emit) for (loader.definitions) |def| for (def.listeners) |*l| {
+            try listeners.append(scratch, .{ .event = l.target_kind == .event_name, .root = l.target_root, .payload = if (l.payload_type) |pt| @backingInt(pt) else null });
+        };
+
+        if (is_provider) {
+            edges = try scratch.alloc(Edge, if (rx.findAttribute(raw_node, "with") != null) loader.references.edges.len else 0);
+
+            for (edges, 0..) |*row, i| {
+                const e = loader.references.edges[i];
+
+                row.* = .{ .dependency = e.reference == .dependency, .offset = e.location.offset, .source = if (e.target == .source) e.target.source else null };
+            }
+
+            defs = try scratch.alloc(Def, loader.definitions.len);
+
+            const has_ctx = rx.findAttribute(raw_node, "context") != null;
+            const has_state = rx.findAttribute(raw_node, "state") != null;
+
+            for (loader.definitions, defs, 0..) |def, *row, i| {
+                row.* = .{ .name = def.name, .source_path = def.source_path, .contexts = def.contexts.len, .slices = def.slices.len, .roots = def.roots.len, .refs = def.refs.len };
+
+                if (has_ctx) for (def.contexts) |it| try contexts.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default, .value_type = @backingInt(it.value_type) });
+                if (has_state) for (def.roots) |it| try roots.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default });
             }
         }
 
-        const plan = (try runStep(scratch, "Dispatch", .{
-            .tx = if (tx) |a| a.value else null,
-            .action = if (action) |a| a.value else null,
-            .has_payload = payload_attr != null,
+        const out = rule.executeCanonical(scratch, .{
+            .node = node,
+            .layout = comptime rx.astLayout(@FieldType(Req, "layout")),
+            .little_endian = comptime @import("builtin").cpu.arch.endian() == .little,
+            .owner = loader.owner,
+            .call_index = loader.calls.len,
+            .void_id = @backingInt(void_id),
+            .zx_count = loader.signatures.graph.sources.zx_count,
             .names = loader.stores.names,
             .paths = loader.stores.paths,
             .types = loader.stores.types,
             .slices = slices.items,
-        })).Synthetic;
-
-        if (plan.issue) |issue| return failSynthetic(loader, raw_node, issue);
-
-        const resolved = plan.target.?;
-        const state_type: zx.ir.TypeId = @fromBackingInt(resolved.state_type);
-        const identity = try loader.allocator.dupe(u8, resolved.identity);
-
-        const setter: ?Store.Binding = if (resolved.slot) |slot| .{
-            .name = loader.stores.names[slot],
-            .path = identity,
-            .type_id = state_type,
-        } else null;
-
-        const synth_attr = if (plan.payload != null) try quoteAttrValue(loader, scratch, payload_attr.?) else null;
-        const name = tx orelse action.?;
-        const input_type: zx.ir.TypeId = if (plan.payload) |pt| @fromBackingInt(pt) else void_id;
-
-        const index = try appendSyntheticCall(loader, "__dispatch_", raw_node, name.value_location, setter, &.{}, synth_attr, input_type, void_id, .{
-            .reducer = if (resolved.reducer) |r| &loader.definitions[resolved.definition.?].slices[resolved.slice.?].reducers[r] else null,
-            .slice_identity = identity,
-            .slice_type = state_type,
-            .tx_op = if (resolved.begin) |begin| (if (begin) .begin else .commit) else .none,
-        });
-
-        if (synth_attr) |attr| {
-            const parsed = try loader.inputs.parse(attr.*, loader.owner);
-
-            if (parsed.diagnostic()) |issue| {
-                return loader.fail(attr.value_location, @tagName(issue.code), issue.message);
-            }
-
-            try loader.recordArgument(index, parsed);
-        }
-
-        return false;
-    }
-    fn quoteAttrValue(loader: *Loader, scratch: std.mem.Allocator, attr: *const rx.ast.Attribute) Loader.Error!*rx.ast.Attribute {
-        const expr_text = if (attr.kind == .string)
-            (try runStep(scratch, "QuoteString", attr.value)).Quoted
-
-        else
-            attr.value;
-
-        const built = try loader.allocator.create(rx.ast.Attribute);
-
-        built.* = .{
-            .name = "in",
-            .value = try loader.allocator.dupe(u8, expr_text),
-            .kind = .expression,
-            .location = attr.value_location,
-            .value_location = attr.value_location,
-        };
-
-        return built;
-    }
-    fn extractStoreGetters(loader: *Loader, scratch: std.mem.Allocator, attr: *const rx.ast.Attribute, parsed: anytype) Loader.Error![]const Store.Binding {
-        if (attr.kind != .expression or loader.stores.names.len == 0 or std.mem.indexOfScalar(u8, attr.value, '$') == null) {
-            return &.{};
-        }
-
-        var names_buf: [2][]const u8 = undefined;
-        var types_buf: [2]u32 = undefined;
-
-        const query_names, const query_types = if (loader.stores.names.len == 1) blk: {
-            names_buf = .{ loader.stores.names[0], "__zx_unused_getter" };
-            types_buf = .{ loader.stores.types[0], loader.stores.types[0] };
-
-            break :blk .{ names_buf[0..], types_buf[0..] };
-        } else .{ loader.stores.names, loader.stores.types };
-
-        const typed_types = try scratch.alloc(zx.ir.TypeId, query_types.len);
-
-        for (query_types, typed_types) |raw_tp, *dst| dst.* = @fromBackingInt(raw_tp);
-
-        const selected = try @import("../expression.zig").Scope.select(scratch, parsed, .{ .names = query_names, .types = typed_types }, &.{});
-        var list: std.ArrayList(Store.Binding) = .empty;
-
-        for (selected.bindings.names) |s_name| for (loader.stores.names, loader.stores.paths, loader.stores.types) |nm, pth, tp| if (std.mem.eql(u8, nm, s_name)) {
-            try list.append(loader.allocator, .{ .name = nm, .path = pth, .type_id = @fromBackingInt(tp) });
-
-            break;
-        };
-
-        return list.items;
-    }
-    fn prepareEmit(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
-        const Emit = Opt.ptr(FlowRun, "Emit");
-        const Listener = std.meta.Elem(@FieldType(Emit, "listeners"));
-        const event = rx.findAttribute(raw_node, "event");
-        const value = rx.findAttribute(raw_node, "value");
-        const void_scalar = frontend.types.scalarId(.void);
-        var listeners: std.ArrayList(Listener) = .empty;
-
-        for (loader.definitions) |def| {
-            for (def.listeners) |*listener| {
-                try listeners.append(scratch, .{
-                    .event = listener.target_kind == .event_name,
-                    .root = listener.target_root,
-                    .payload = if (listener.payload_type) |pt| @backingInt(pt) else null,
-                });
-            }
-        }
-
-        const plan = (try runStep(scratch, "Emit", .{
-            .event = if (event) |a| a.value else null,
-            .has_value = value != null,
-            .void_id = @backingInt(void_scalar),
             .listeners = listeners.items,
-        })).Synthetic;
-
-        if (plan.issue) |issue| return failSynthetic(loader, raw_node, issue);
-
-        return appendValueCall(loader, scratch, raw_node, event.?, value.?, plan.payload, .{
-            .emit_event = try loader.allocator.dupe(u8, event.?.value),
-        });
-    }
-    fn appendValueCall(
-        loader: *Loader,
-        scratch: std.mem.Allocator,
-        node: rx.ast.Node,
-        name: *const rx.ast.Attribute,
-        value: *const rx.ast.Attribute,
-        payload: ?u32,
-        dispatch: DispatchTarget,
-    ) Loader.Error!bool {
-        const attr = if (dispatch.emit_event != null) try quoteAttrValue(loader, scratch, value) else blk: {
-            const input = try loader.allocator.create(rx.ast.Attribute);
-            input.* = value.*;
-            input.name = "in";
-
-            break :blk input;
-        };
-
-        const parsed = try loader.inputs.parse(attr.*, loader.owner);
-
-        if (parsed.diagnostic()) |issue| return loader.fail(value.value_location, @tagName(issue.code), issue.message);
-
-        const void_id = frontend.types.scalarId(.void);
-        const getters = if (payload != null) try extractStoreGetters(loader, scratch, value, parsed) else &.{};
-        const input_type: zx.ir.TypeId = if (payload) |pt| @fromBackingInt(pt) else void_id;
-        const index = try appendSyntheticCall(loader, if (dispatch.emit_event != null) "__emit_" else "__provider_", node, name.value_location, null, getters, if (payload != null) attr else null, input_type, dispatch.provider_type orelse void_id, dispatch);
-
-        if (payload != null) try loader.recordArgument(index, parsed);
-
-        return false;
-    }
-    fn appendSyntheticCall(
-        loader: *Loader,
-        prefix: []const u8,
-        raw_node: rx.ast.Node,
-        name_loc: rx.ast.Location,
-        setter: ?Store.Binding,
-        getters: []const Store.Binding,
-        input: ?*const rx.ast.Attribute,
-        in_type: zx.ir.TypeId,
-        out_type: zx.ir.TypeId,
-        dispatch: DispatchTarget,
-    ) Loader.Error!usize {
-        const index = loader.calls.len;
-        const name_attr = try loader.allocator.create(rx.ast.Attribute);
-
-        name_attr.* = .{
-            .name = "fn",
-            .value = try std.fmt.allocPrint(loader.allocator, "{s}{d}", .{ prefix, index }),
-            .kind = .string,
-            .location = name_loc,
-            .value_location = name_loc,
-        };
-
-        try loader.calls.append(loader.allocator, .{
-            .node = raw_node,
-            .setter = if (setter) |binding| .{ .name = binding.name, .path = binding.path, .type_id = binding.type_id } else null,
-            .getters = getters,
-            .input = input,
-            .name_source = name_attr,
-            .target_kind = .Dispatch,
-            .target = index,
-            .callee = .{ .signature = .{ .input_type = in_type, .output_type = out_type } },
-            .dispatch = dispatch,
-        });
-
-        return index;
-    }
-    fn prepareProvider(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
-        const Provider = Opt.ptr(FlowRun, "Provider");
-        const Definition = std.meta.Elem(@FieldType(Provider, "definitions"));
-        const Edge = std.meta.Elem(@FieldType(Provider, "edges"));
-        const Context = std.meta.Elem(@FieldType(Provider, "contexts"));
-        const Root = std.meta.Elem(@FieldType(Provider, "roots"));
-        const ctx = rx.findAttribute(raw_node, "context");
-        const val_attr = rx.findAttribute(raw_node, "value");
-        const cap = rx.findAttribute(raw_node, "capability");
-        const with = rx.findAttribute(raw_node, "with");
-        const state = rx.findAttribute(raw_node, "state");
-        const edges = try scratch.alloc(Edge, if (with != null) loader.references.edges.len else 0);
-
-        for (edges, 0..) |*row, i| {
-            const edge = loader.references.edges[i];
-
-            row.* = .{
-                .dependency = edge.reference == .dependency,
-                .offset = edge.location.offset,
-                .source = if (edge.target == .source) edge.target.source else null,
-            };
-        }
-
-        const defs = try scratch.alloc(Definition, loader.definitions.len);
-        var contexts: std.ArrayList(Context) = .empty;
-        var roots: std.ArrayList(Root) = .empty;
-
-        for (loader.definitions, defs, 0..) |def, *row, i| {
-            row.* = .{
-                .name = def.name,
-                .source_path = def.source_path,
-                .contexts = def.contexts.len,
-                .slices = def.slices.len,
-                .roots = def.roots.len,
-                .refs = def.refs.len,
-            };
-
-            if (ctx != null) for (def.contexts) |item| {
-                try contexts.append(scratch, .{
-                    .def_idx = i,
-                    .identity = item.identity,
-                    .export_name = item.export_name,
-                    .is_default = item.is_default,
-                    .value_type = @backingInt(item.value_type),
-                });
-            };
-
-            if (state != null) for (def.roots) |item| {
-                try roots.append(scratch, .{
-                    .def_idx = i,
-                    .identity = item.identity,
-                    .export_name = item.export_name,
-                    .is_default = item.is_default,
-                });
-            };
-        }
-
-        const plan = (try runStep(scratch, "Provider", .{
-            .owner = loader.owner,
-            .context = if (ctx) |a| a.value else null,
-            .has_value = val_attr != null,
-            .capability = if (cap) |a| a.value else null,
-            .state = if (state) |a| a.value else null,
-            .with_offset = if (with) |a| a.location.offset else null,
-            .value_offset = if (with) |a| a.value_location.offset else null,
-            .node_offset = raw_node.location.offset,
-            .zx_count = loader.signatures.graph.sources.zx_count,
             .edges = edges,
             .definitions = defs,
             .contexts = contexts.items,
             .roots = roots.items,
-            .children = if (loader.module_node) |node| std.mem.sliceAsBytes(node.children) else &.{},
-            .layout = comptime rx.astLayout(FlowLayout),
-        })).Synthetic;
+            .children = if (is_provider) if (loader.module_node) |mn| std.mem.sliceAsBytes(mn.children) else &.{} else &.{},
+        }) catch |err| return loadError(err);
 
-        if (plan.issue) |issue| return failSynthetic(loader, raw_node, issue);
+        if (out.issue) |issue| return loader.fail(Flow.borrow(rx.ast.Location, issue.location).*, try loader.allocator.dupe(u8, issue.code), try loader.allocator.dupe(u8, issue.message));
 
-        const void_id = frontend.types.scalarId(.void);
+        const index = loader.calls.len;
+        var input_attr: ?*const rx.ast.Attribute = null;
+        var getters: []const Store.Binding = &.{};
 
-        if (plan.context) |identity| {
-            return appendValueCall(loader, scratch, raw_node, ctx.?, val_attr.?, plan.payload, .{
-                .provider_context = try loader.allocator.dupe(u8, identity),
-                .provider_type = @fromBackingInt(plan.payload.?),
-            });
+        if (out.arg) |arg| {
+            const val_loc = Flow.borrow(rx.ast.Location, arg.value_loc).*;
+            const attr = try loader.allocator.create(rx.ast.Attribute);
+
+            if (arg.quote) {
+                attr.* = .{ .name = "in", .value = try loader.allocator.dupe(u8, arg.value), .kind = .expression, .location = val_loc, .value_location = val_loc };
+            } else {
+                attr.* = Declarations.attribute(arg.raw_attr).*;
+                attr.name = "in";
+            }
+
+            const parsed = try loader.inputs.parse(attr.*, loader.owner);
+
+            if (parsed.diagnostic()) |issue| return loader.fail(val_loc, @tagName(issue.code), issue.message);
+
+            if (arg.attach_input) {
+                input_attr = attr;
+
+                if (arg.check_getters) getters = try extractStoreGetters(loader, scratch, Declarations.attribute(arg.raw_attr), parsed);
+                try loader.recordArgument(index, parsed);
+            }
         }
 
-        const name = cap orelse state.?;
+        const slice_identity = try loader.allocator.dupe(u8, out.slice_identity);
+        const name_loc = Flow.borrow(rx.ast.Location, out.name_loc).*;
+        const name_attr = try loader.allocator.create(rx.ast.Attribute);
+        name_attr.* = .{ .name = "fn", .value = try loader.allocator.dupe(u8, out.fn_name), .kind = .string, .location = name_loc, .value_location = name_loc };
 
-        _ = try appendSyntheticCall(loader, "__provider_", raw_node, name.value_location, null, &.{}, null, void_id, void_id, .{
-            .provider_capability = if (cap) |a| try loader.allocator.dupe(u8, a.value) else null,
-            .provider_with_source = plan.source,
-            .provider_state_root = if (plan.root) |root| try loader.allocator.dupe(u8, root) else null,
-            .provider_type = void_id,
+        try loader.calls.append(loader.allocator, .{
+            .node = raw_node,
+            .setter = if (out.setter) |s| .{ .name = loader.stores.names[@intCast(s.slot)], .path = slice_identity, .type_id = @fromBackingInt(s.state_type) } else null,
+            .getters = getters,
+            .input = input_attr,
+            .name_source = name_attr,
+            .target_kind = .Dispatch,
+            .target = index,
+            .callee = .{ .signature = .{ .input_type = @fromBackingInt(out.in_type), .output_type = @fromBackingInt(out.out_type) } },
+            .dispatch = .{
+                .reducer = if (out.reducer_idx) |r| &loader.definitions[@intCast(out.reducer_def.?)].slices[@intCast(out.reducer_slice.?)].reducers[@intCast(r)] else null,
+                .slice_identity = slice_identity,
+                .slice_type = @fromBackingInt(out.slice_type),
+                .tx_op = if (out.tx_begin) |b| (if (b) .begin else .commit) else .none,
+                .emit_event = if (out.emit_event) |ev| try loader.allocator.dupe(u8, ev) else null,
+                .provider_context = if (out.provider_context) |c| try loader.allocator.dupe(u8, c) else null,
+                .provider_type = if (out.provider_type) |pt| @fromBackingInt(pt) else null,
+                .provider_capability = if (out.provider_capability) |c| try loader.allocator.dupe(u8, c) else null,
+                .provider_with_source = if (out.provider_with_source) |s| @intCast(s) else null,
+                .provider_state_root = if (out.provider_state_root) |r| try loader.allocator.dupe(u8, r) else null,
+            },
         });
 
         return false;
@@ -1024,8 +853,9 @@ const InvocationPreparation = struct {
         setter: ?*const rx.ast.Attribute = null,
     };
     fn prepareBody(loader: *Loader, source: *const rx.ModuleSource) Loader.Error!Flow.Plan {
-        const rewritten = hasTx(source.node);
-        const root_node = if (rewritten) (try rewriteTx(loader.allocator, &.{source.node}))[0] else source.node;
+        const maybe_rewritten = try rewriteTx(loader.allocator, source.node);
+        const rewritten = maybe_rewritten != null;
+        const root_node = maybe_rewritten orelse source.node;
 
         if (root_node.children.len == 0) return .{};
 

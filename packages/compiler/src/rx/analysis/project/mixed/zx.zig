@@ -191,28 +191,68 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
         if (analyzed.index == state.graph.entry) return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "contract", Cursor.entry_error);
 
         const methods = try Cursor.membersFor(state.allocator, &state.functions, first_function, key, surface.members);
+        const temp = state.scratch.allocator();
+        const base_n = surface.members.len;
+        const m_slice = methods[base_n..];
 
-        for (methods[surface.members.len..]) |*method| {
-            for (signature.members) |member| {
-                if (!std.mem.eql(u8, method.name, member.name)) continue;
+        const m_names, const m_ins, const m_outs, const m_t0, const m_t1 = .{
+            try temp.alloc([]const u8, m_slice.len), try temp.alloc(?u32, m_slice.len), try temp.alloc(?u32, m_slice.len),
+            try temp.alloc(u32, m_slice.len),        try temp.alloc(u32, m_slice.len),
+        };
 
-                const real = table.get(method.output_type.?).tuple;
-                const declared = table.get(member.ports.output_type).tuple;
+        for (m_slice, m_names, m_ins, m_outs, m_t0, m_t1) |m, *mn, *mi, *mo, *t0, *t1| {
+            const pair: [2]u32 = if (m.output_type) |out| switch (table.get(out)) {
+                .tuple => |tup| if (tup.values.len >= 2) .{ tup.values[0], tup.values[1] } else .{ 0, 0 },
+                else => .{ 0, 0 },
+            } else .{ 0, 0 };
 
-                for (0..2) |i| try Cursor.remap(state.allocator, table, &state.functions, first_type, first_function, real.values[i], declared.values[i]);
-                try Cursor.remap(state.allocator, table, &state.functions, first_type, first_function, @backingInt(method.input_type.?), @backingInt(member.ports.input_type));
-                try Cursor.remap(state.allocator, table, &state.functions, first_type, first_function, @backingInt(method.output_type.?), @backingInt(member.ports.output_type));
-
-                method.input_type = member.ports.input_type;
-                method.output_type = member.ports.output_type;
-
-                break;
-            }
+            mn.*, mi.*, mo.*, t0.*, t1.* = .{ m.name, if (m.input_type) |t| @backingInt(t) else null, if (m.output_type) |t| @backingInt(t) else null, pair[0], pair[1] };
         }
 
-        for (methods[0..surface.members.len]) |*member| {
-            if (member.output_type == surface.output_type) member.output_type = signature.ports.output_type;
+        const s_slice = signature.members;
+
+        const s_names, const s_ins, const s_outs, const s_t0, const s_t1 = .{
+            try temp.alloc([]const u8, s_slice.len), try temp.alloc(u32, s_slice.len), try temp.alloc(u32, s_slice.len),
+            try temp.alloc(u32, s_slice.len),        try temp.alloc(u32, s_slice.len),
+        };
+
+        for (s_slice, s_names, s_ins, s_outs, s_t0, s_t1) |m, *sn, *si, *so, *t0, *t1| {
+            const pair: [2]u32 = switch (table.get(m.ports.output_type)) {
+                .tuple => |tup| if (tup.values.len >= 2) .{ tup.values[0], tup.values[1] } else .{ 0, 0 },
+                else => .{ 0, 0 },
+            };
+
+            sn.*, si.*, so.*, t0.*, t1.* = .{ m.name, @backingInt(m.ports.input_type), @backingInt(m.ports.output_type), pair[0], pair[1] };
         }
+
+        const ex_outs = try temp.alloc(?u32, base_n);
+
+        for (methods[0..base_n], ex_outs) |m, *eo| eo.* = if (m.output_type) |t| @backingInt(t) else null;
+
+        const plan = (try @import("listeners.zig").execOp(temp, "PlanCursorRemap", .{
+            .surface_output_type = @backingInt(surface.output_type),
+            .sig_output_type = @backingInt(signature.ports.output_type),
+            .existing_member_outputs = ex_outs,
+            .method_names = m_names,
+            .method_inputs = m_ins,
+            .method_outputs = m_outs,
+            .method_tuple_0 = m_t0,
+            .method_tuple_1 = m_t1,
+            .sig_names = s_names,
+            .sig_inputs = s_ins,
+            .sig_outputs = s_outs,
+            .sig_tuple_0 = s_t0,
+            .sig_tuple_1 = s_t1,
+        })).PlanCursorRemap;
+
+        for (plan.remap_from, plan.remap_to) |from, to| try Cursor.remap(state.allocator, table, &state.functions, first_type, first_function, from, to);
+
+        for (m_slice, plan.method_inputs, plan.method_outputs) |*m, mi, mo| {
+            m.input_type = if (mi) |t| @fromBackingInt(t) else null;
+            m.output_type = if (mo) |t| @fromBackingInt(t) else null;
+        }
+
+        for (methods[0..base_n], plan.existing_outputs) |*m, eo| m.output_type = if (eo) |t| @fromBackingInt(t) else null;
 
         surface.members = methods;
         surface.output_type = signature.ports.output_type;
@@ -421,11 +461,12 @@ pub const MixBatch = struct {
             return if (@typeInfo(EntryPtr) == .pointer) &slot.entry else slot.entry;
         }
     };
-    pub fn execute(temp: std.mem.Allocator, state: *const State, edge_count: usize, entries: []const EntryPtr, declarations: Declarations) State.Error!MixRule.ValueOutput {
+    pub fn execute(temp: std.mem.Allocator, state: *const State, edge_count: usize, entries: []const EntryPtr, declarations: Declarations, special: @FieldType(Input, "special")) State.Error!MixRule.ValueOutput {
         return MixRule.executeCanonical(temp, .{
             .edge_count = edge_count,
             .entries = entries,
             .declarations = declarations,
+            .special = special,
             .type_kinds = state.types.items.kinds.items,
             .inputs = state.functions.input_types.items,
             .outputs = state.functions.output_types.items,
@@ -435,6 +476,8 @@ pub const MixBatch = struct {
 
 fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!Imports {
     const Declarations = MixBatch.Declarations;
+    const SpecialBatch = zx.facade.DerefOptionalField(MixBatch.Input, "special");
+    const SpecialEntry = std.meta.Elem(@FieldType(SpecialBatch, "entries"));
 
     const source, const output = switch (parsed.*) {
         .native => |native| .{ native.value.parsed.source, native.value.parsed.output },
@@ -455,6 +498,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     defer _ = state.import_scratch.reset(.{ .retain_with_limit = 256 << 10 });
     const temp = state.import_scratch.allocator();
     var entries: std.ArrayList(MixBatch.EntryPtr) = .empty;
+    var specials: std.ArrayList(SpecialEntry) = .empty;
+    var has_state_def = false;
     var gen_imports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
     var state_imports: std.ArrayList(StateImport) = .empty;
     var selector_imports: std.ArrayList(SelectorImport) = .empty;
@@ -474,47 +519,16 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             if (declaration.kind == .TypeOnly or edge.target == .native) continue;
 
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
-                const def_idx = edge.target.source - state.graph.sources.rx_end;
-                const loc = edge.locate(source_text);
-                const invalid = "cannot import .store.rx directly from ZX; use .state.zx";
+                has_state_def = true;
 
-                if (def_idx >= state.definitions.len) return state.fail(loc, invalid);
-
-                const def = &state.definitions[def_idx];
-
-                if (def.slices.len == 0 and def.selectors.len == 0 and def.actions.len == 0 and
-                    def.contexts.len == 0 and def.refs.len == 0 and def.listeners.len == 0) return state.fail(loc, invalid);
-
-                if (declaration.exported) return state.fail(loc, "re-exporting a state slice is not supported");
-                if (declaration.wildcard) return state.fail(loc, "namespace import of a state module is not supported");
-                try bindDefImportPub(state, allocator, source, loc, declaration, decls.names, decls.originals, def, &state_imports, &selector_imports, &action_imports, &context_imports, &ref_imports);
+                try specials.append(temp, .{ .row = row, .is_state_def = true, .target_idx = edge.target.source - state.graph.sources.rx_end });
 
                 continue;
             }
 
-            const generator = if (edge.target == .source) state.finished.generatorModule(edge.target.source) else null;
-
-            if (generator) |gen_idx| {
-                const first: usize = @intCast(declaration.first);
-                const count: usize = @intCast(declaration.count);
-
-                const reexports_default = for (decls.originals[first..][0..count]) |sp| {
-                    if (std.mem.eql(u8, source[sp.start..sp.end], "default")) break true;
-                } else false;
-
-                if (declaration.exported and (declaration.kind == .Function or reexports_default))
-                    return state.fail(edge.locate(source_text), "re-exporting a generator function is not supported");
-
-                if (declaration.kind == .Function) {
-                    if (declaration.wildcard) return state.fail(edge.locate(source_text), "namespace import of a generator module is not supported");
-                    if (count != 1) return state.fail(edge.locate(source_text), "default generator import requires one binding");
-
-                    const tok = decls.names[first];
-
-                    try gen_imports.append(allocator, .{ .name = try allocator.dupe(u8, source[tok.start..tok.end]), .module_idx = gen_idx });
-
-                    continue;
-                }
+            if (if (edge.target == .source) state.finished.generatorModule(edge.target.source) else null) |gen_idx| {
+                try specials.append(temp, .{ .row = row, .is_state_def = false, .target_idx = gen_idx });
+                if (declaration.kind == .Function) continue;
             }
 
             const function, const types, const constants, const members = switch (edge.target) {
@@ -539,12 +553,39 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         }
     }
 
-    const outcome = try MixBatch.execute(temp, state, edges.len, entries.items, decls);
+    const special_arg: @FieldType(MixBatch.Input, "special") = if (specials.items.len == 0)
+        null
+
+    else
+        .{
+            .entries = specials.items,
+            .state_defs = if (has_state_def) try packStateDefs(temp, state.definitions, std.meta.Elem(@FieldType(SpecialBatch, "state_defs"))) else &.{},
+        };
+
+    const outcome = try MixBatch.execute(temp, state, edges.len, entries.items, decls, special_arg);
 
     if (outcome.message) |message| {
         const loc = if (outcome.failed_row) |r| edges[@intCast(r)].locate(source_text) else @import("rx").ast.Location{ .offset = 0, .line = 1, .column = 1 };
 
         return state.fail(loc, message);
+    }
+
+    for (outcome.gen_imports) |g| try gen_imports.append(allocator, .{ .name = try allocator.dupe(u8, g.name), .module_idx = @intCast(g.module_idx) });
+
+    for (outcome.state_matches) |m| {
+        const name = try allocator.dupe(u8, m.local_name);
+        const def = &state.definitions[@intCast(m.def_idx)];
+        const i: usize = @intCast(m.index);
+        const loc = edges[@intCast(m.row)].locate(source_text);
+        const member = m.kind;
+
+        switch (member) {
+            .Slice => try state_imports.append(allocator, .{ .local_name = name, .slice = &def.slices[i], .location = loc }),
+            .Selector => try selector_imports.append(allocator, .{ .local_name = name, .selector = &def.selectors[i], .slice = &def.slices[def.selectors[i].slice_index], .location = loc }),
+            .Action => try action_imports.append(allocator, .{ .local_name = name, .action = &def.actions[i], .location = loc }),
+            .Context => try context_imports.append(allocator, .{ .local_name = name, .context = &def.contexts[i], .location = loc }),
+            .Ref => try ref_imports.append(allocator, .{ .local_name = name, .ref = &def.refs[i], .location = loc }),
+        }
     }
 
     const declared = try retainBindings(allocator, sig.function_imports, outcome.functions);
@@ -568,7 +609,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 }
 
 pub const HookNameLists = struct {
-    const fields = .{
+    pub const fields = .{
         .useState = "use_state_names",
         .useReducer = "use_reducer_names",
         .useMemo = "use_memo_names",
@@ -605,6 +646,8 @@ pub const HookNameLists = struct {
 };
 
 pub fn collectContextCallees(alloc: std.mem.Allocator, state: *const State, funcs: []const Binding) ![]const ContextCalleeImport {
+    if (state.fn_contexts.count() == 0) return &.{};
+
     var callees: std.ArrayList(ContextCalleeImport) = .empty;
     const void_type = frontend.types.scalarId(.void);
 
@@ -625,70 +668,30 @@ pub fn collectContextCallees(alloc: std.mem.Allocator, state: *const State, func
     return callees.toOwnedSlice(alloc);
 }
 
-pub fn bindDefImportPub(
-    state: *State,
-    allocator: std.mem.Allocator,
-    source: []const u8,
-    loc: rx.ast.Location,
-    declaration: anytype,
-    names_slice: anytype,
-    originals_slice: anytype,
-    def: *const @import("../../store.zig").Definition,
-    state_imports: *std.ArrayList(StateImport),
-    selector_imports: *std.ArrayList(SelectorImport),
-    action_imports: *std.ArrayList(ActionImport),
-    context_imports: *std.ArrayList(ContextImport),
-    ref_imports: *std.ArrayList(RefImport),
-) State.Error!void {
-    var arena = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+pub fn packStateDefs(temp: std.mem.Allocator, definitions: []const @import("../../store.zig").Definition, comptime DefRow: type) ![]DefRow {
+    const out = try temp.alloc(DefRow, definitions.len);
 
-    defer arena.deinit();
-
-    const temp = arena.allocator();
-    const first: usize = @intCast(declaration.first);
-    const count: usize = @intCast(declaration.count);
-    const is_default = declaration.kind == .Function;
-
-    const res = (try @import("listeners.zig").execOp(temp, "ResolveDefImport", .{
-        .is_default = is_default,
-        .orig_names = if (is_default) &.{} else try importNames(temp, source, originals_slice[first..][0..count]),
-        .local_names = try importNames(temp, source, names_slice[first..][0..count]),
-        .default_slice = def.default_slice,
-        .slice_exports = try column(temp, def.slices, "export_name"),
-        .selector_names = try column(temp, def.selectors, "name"),
-        .action_names = try column(temp, def.actions, "name"),
-        .context_exports = try column(temp, def.contexts, "export_name"),
-        .context_defaults = try column(temp, def.contexts, "is_default"),
-        .ref_exports = try column(temp, def.refs, "export_name"),
-        .ref_defaults = try column(temp, def.refs, "is_default"),
-    })).ResolveDefImport;
-
-    if (!res.ok) return state.fail(loc, try allocator.dupe(u8, res.error_message));
-
-    for (res.matches) |m| {
-        const name = try allocator.dupe(u8, m.local_name);
-        const i: usize = @intCast(m.index);
-        const member = m.kind;
-
-        switch (member) {
-            .Slice => try state_imports.append(allocator, .{ .local_name = name, .slice = &def.slices[i], .location = loc }),
-            .Selector => try selector_imports.append(allocator, .{ .local_name = name, .selector = &def.selectors[i], .slice = &def.slices[def.selectors[i].slice_index], .location = loc }),
-            .Action => try action_imports.append(allocator, .{ .local_name = name, .action = &def.actions[i], .location = loc }),
-            .Context => try context_imports.append(allocator, .{ .local_name = name, .context = &def.contexts[i], .location = loc }),
-            .Ref => try ref_imports.append(allocator, .{ .local_name = name, .ref = &def.refs[i], .location = loc }),
-        }
+    for (definitions, out) |def, *dst| {
+        dst.* = .{
+            .empty = def.slices.len == 0 and def.selectors.len == 0 and def.actions.len == 0 and def.contexts.len == 0 and def.refs.len == 0 and def.listeners.len == 0,
+            .default_slice = def.default_slice,
+            .slice_names = try column(temp, def.slices, "name"),
+            .slice_exports = try column(temp, def.slices, "export_name"),
+            .selector_names = try column(temp, def.selectors, "name"),
+            .action_names = try column(temp, def.actions, "name"),
+            .context_names = try column(temp, def.contexts, "name"),
+            .context_exports = try column(temp, def.contexts, "export_name"),
+            .context_defaults = try column(temp, def.contexts, "is_default"),
+            .ref_names = try column(temp, def.refs, "name"),
+            .ref_exports = try column(temp, def.refs, "export_name"),
+            .ref_defaults = try column(temp, def.refs, "is_default"),
+        };
     }
+
+    return out;
 }
 
-fn importNames(temp: std.mem.Allocator, source: []const u8, tokens: anytype) ![]const []const u8 {
-    const names = try temp.alloc([]const u8, tokens.len);
-
-    for (tokens, names) |tok, *name| name.* = source[@intCast(tok.start)..@intCast(tok.end)];
-
-    return names;
-}
-
-fn column(temp: std.mem.Allocator, rows: anytype, comptime field: []const u8) ![]const @FieldType(std.meta.Elem(@TypeOf(rows)), field) {
+pub fn column(temp: std.mem.Allocator, rows: anytype, comptime field: []const u8) ![]const @FieldType(std.meta.Elem(@TypeOf(rows)), field) {
     const values = try temp.alloc(@FieldType(std.meta.Elem(@TypeOf(rows)), field), rows.len);
 
     for (rows, values) |*row, *value| value.* = @field(row, field);
@@ -779,6 +782,16 @@ pub const Callees = struct {
         };
 
         var live: Functions = undefined;
+        const a = arena.allocator();
+        const has_disp_or_setter = try a.alloc(bool, calls.len);
+        const tx_ops = try a.alloc(u8, calls.len);
+
+        for (0..calls.len) |c| {
+            const disp = calls.items(.dispatch)[c];
+
+            has_disp_or_setter[c] = calls.items(.setter)[c] != null or disp != null;
+            tx_ops[c] = if (disp) |d| @backingInt(d.tx_op) else 0;
+        }
 
         var request: Input = .{
             .calls = call_rows,
@@ -789,6 +802,12 @@ pub const Callees = struct {
             .function_count = undefined,
             .cursor = null,
             .reply = null,
+            .post = .{
+                .has_dispatch_or_setter = has_disp_or_setter,
+                .tx_ops = tx_ops,
+                .allowed_stores = module.state_identities,
+                .has_local_state = state.local_states.items.len > 0,
+            },
         };
 
         var reply: Reply = undefined;
@@ -808,73 +827,44 @@ pub const Callees = struct {
                 .Done => {
                     const bound_ids = std.mem.bytesAsSlice(zx.ir.FunctionId, std.mem.sliceAsBytes(next.cursor.ids));
                     const out_ids = try allocator.dupe(zx.ir.FunctionId, bound_ids);
-                    const Preparation = @import("ahead.zig").Preparation;
-                    const a = arena.allocator();
-                    const edges, const fs = .{ try Preparation.collectCallEdges(state, a), try Preparation.collectStoreSlots(state, a) };
-                    const ext_flags = try a.alloc(bool, state.functions.count());
+                    const post = next.post.?;
 
-                    for (state.functions.externals.items, ext_flags) |ext, *flag| flag.* = ext != null;
+                    if (post.unauthorized_row) |bad_row| {
+                        return state.reject(calls.items(.node)[@intCast(bad_row)].location, "capability", "State slice used by callee is not declared by <State> in this module");
+                    }
 
-                    for (0..calls.len) |call_row| {
-                        if (calls.items(.setter)[call_row] != null or calls.items(.dispatch)[call_row] != null) continue;
+                    if (post.specialize_rows.len != 0 and (state.local_states.items.len != 0 or state.local_refs.items.len != 0)) {
+                        const Preparation = @import("ahead.zig").Preparation;
+                        const edges, const fs = .{ try Preparation.collectCallEdges(state, a), try Preparation.collectStoreSlots(state, a) };
+                        const ext_flags = try a.alloc(bool, state.functions.count());
 
-                        const tk = calls.items(.target_kind)[call_row];
+                        for (state.functions.externals.items, ext_flags) |ext, *flag| flag.* = ext != null;
 
-                        if (tk != .Source and tk != .NamedSource) continue;
-                        if (calls.items(.target)[call_row] >= state.graph.sources.rx_end) continue;
+                        for (post.specialize_rows) |raw_row| {
+                            const call_row: usize = @intCast(raw_row);
 
-                        if (calls.items(.target)[call_row] < state.graph.sources.zx_count) {
-                            const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
-
-                            const authorized = (try @import("listeners.zig").execOp(a, "CheckCalleeStores", .{
-                                .store_paths = fn_stores.paths,
-                                .store_handles = fn_stores.handles,
-                                .allowed = module.state_identities,
-                            })).CheckCalleeStores;
-
-                            if (!authorized) return state.reject(calls.items(.node)[call_row].location, "capability", "State slice used by callee is not declared by <State> in this module");
+                            if (try specializeOne(state, .{
+                                .owner = state.graph.modules.items(.path)[owner],
+                                .row = call_row,
+                                .root_fn_id = @backingInt(bound_ids[call_row]),
+                                .next_fn_id = @intCast(state.functions.count()),
+                                .fn_count = ext_flags.len,
+                                .fn_is_external = ext_flags,
+                                .fn_callee_starts = edges.starts,
+                                .fn_callee_counts = edges.counts,
+                                .fn_callee_ids = edges.ids,
+                                .fn_store_starts = fs.starts,
+                                .fn_store_counts = fs.counts,
+                                .fn_store_paths = fs.paths,
+                            })) |cloned| out_ids[call_row] = @fromBackingInt(cloned);
                         }
-
-                        if (try specializeOne(state, .{
-                            .owner = state.graph.modules.items(.path)[owner],
-                            .row = call_row,
-                            .root_fn_id = @backingInt(bound_ids[call_row]),
-                            .next_fn_id = @intCast(state.functions.count()),
-                            .fn_count = ext_flags.len,
-                            .fn_is_external = ext_flags,
-                            .fn_callee_starts = edges.starts,
-                            .fn_callee_counts = edges.counts,
-                            .fn_callee_ids = edges.ids,
-                            .fn_store_starts = fs.starts,
-                            .fn_store_counts = fs.counts,
-                            .fn_store_paths = fs.paths,
-                        })) |cloned| out_ids[call_row] = @fromBackingInt(cloned);
                     }
 
                     if (state.local_states.items.len > 0) {
                         const ls = state.local_states.items[state.local_states.items.len - 1];
-                        const alloc = state.allocator;
 
-                        for (0..calls.len) |call_row| {
-                            const disp = calls.items(.dispatch)[call_row] orelse continue;
-
-                            if (disp.tx_op == .none) continue;
-
-                            const fn_idx: usize = @backingInt(out_ids[call_row]);
-
-                            if (state.functions.stores.items[fn_idx].paths.len != 0) continue;
-
-                            const handle: []const u8 = if (disp.tx_op == .begin) "__zx_tx_begin" else "__zx_tx_commit";
-                            state.functions.store_modes.items[fn_idx] = .transaction;
-
-                            state.functions.stores.items[fn_idx] = .{
-                                .paths = try alloc.dupe([]const u8, &.{ls.identity}),
-                                .handles = try alloc.dupe([]const u8, &.{handle}),
-                                .types = try alloc.dupe(u32, &.{@backingInt(ls.initial.output_type)}),
-                                .readable = try alloc.dupe(bool, &.{false}),
-                                .writable = try alloc.dupe(bool, &.{true}),
-                            };
-                        }
+                        try tagLocalTx(state, state.allocator, ls, post.tx_begin_fns, "__zx_tx_begin");
+                        try tagLocalTx(state, state.allocator, ls, post.tx_commit_fns, "__zx_tx_commit");
                     }
 
                     return out_ids;
@@ -911,37 +901,48 @@ pub const Callees = struct {
         }
     }
 
-    const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
-    const SimpleFnRequest = @FieldType(op_rule.ValueInput, "BuildSimpleFnIr");
+    fn tagLocalTx(state: *State, alloc: std.mem.Allocator, ls: @import("../../store.zig").Object, fn_ids: []const u32, handle: []const u8) !void {
+        for (fn_ids) |raw| {
+            const fn_idx: usize = @intCast(raw);
 
-    pub fn unitNoop(void_type: zx.ir.TypeId) SimpleFnRequest {
+            state.functions.store_modes.items[fn_idx] = .transaction;
+
+            state.functions.stores.items[fn_idx] = .{
+                .paths = try alloc.dupe([]const u8, &.{ls.identity}),
+                .handles = try alloc.dupe([]const u8, &.{handle}),
+                .types = try alloc.dupe(u32, &.{@backingInt(ls.initial.output_type)}),
+                .readable = try alloc.dupe(bool, &.{false}),
+                .writable = try alloc.dupe(bool, &.{true}),
+            };
+        }
+    }
+    pub fn dupeStoreTable(alloc: std.mem.Allocator, paths: []const []const u8, handles: []const []const u8, types: []const u32, readable: []const bool, writable: []const bool) !zx.ir.StoreTable {
+        if (paths.len == 0) return .{};
+
+        const dupeStrings = @import("listeners.zig").dupeStrings;
+
         return .{
-            .kind = .UnitNoop,
-            .void_type = @backingInt(void_type),
-            .input_type = @backingInt(void_type),
-            .slice_type = 0,
-            .reducer_fn_id = 0,
-            .reducer_input_type = 0,
-            .has_payload = false,
+            .paths = try dupeStrings(alloc, paths),
+            .handles = try dupeStrings(alloc, handles),
+            .types = try alloc.dupe(u32, types),
+            .readable = try alloc.dupe(bool, readable),
+            .writable = try alloc.dupe(bool, writable),
         };
     }
 
-    pub fn linkSimpleFn(
-        temp: std.mem.Allocator,
-        state: *State,
-        file_name: []const u8,
-        input_type: zx.ir.TypeId,
-        output_type: zx.ir.TypeId,
-        store_mode: zx.ir.StoreMode,
-        stores: zx.ir.StoreTable,
-        simple_req: SimpleFnRequest,
-    ) State.Error!u32 {
-        const ir = (try @import("listeners.zig").execOp(temp, "BuildSimpleFnIr", simple_req)).BuildSimpleFnIr;
+    fn linkIr(temp: std.mem.Allocator, state: *State, fn_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, ir: anytype) State.Error!u32 {
         var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-        try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, file_name, input_type, output_type, store_mode, stores, &.{}, &.{}, ir, .{ .value = loaded.destination() });
+        try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, try state.allocator.dupe(u8, fn_name), input_type, output_type, store_mode, stores, &.{}, &.{}, ir, .{ .value = loaded.destination() });
 
         return loaded.function.?;
+    }
+
+    fn buildDispatchPlan(temp: std.mem.Allocator, overrides: anytype) State.Error!@FieldType(@import("listeners.zig").op_output, "BuildDispatchPlan") {
+        const PlanIn = @FieldType(@import("listeners.zig").op_input, "BuildDispatchPlan");
+        const req = std.mem.zeroInit(PlanIn, overrides);
+
+        return (try @import("listeners.zig").execOp(temp, "BuildDispatchPlan", req)).BuildDispatchPlan;
     }
     fn compileDispatch(state: *State, dispatch: Loading.DispatchTarget) State.Error!u32 {
         const alloc = state.allocator;
@@ -954,61 +955,44 @@ pub const Callees = struct {
 
             if (state.provider_identity_fns.get(type_key)) |cached| return cached;
 
-            const fn_name = try std.fmt.allocPrint(alloc, "__zx_provider_id_{d}", .{state.functions.count()});
-
-            const fn_id = try linkSimpleFn(temp, state, fn_name, ptype, ptype, .transaction, .{}, .{
-                .kind = .ProviderIdentity,
-                .void_type = void_id,
-                .input_type = type_key,
-                .slice_type = 0,
-                .reducer_fn_id = 0,
-                .reducer_input_type = 0,
-                .has_payload = false,
-            });
+            const plan = try buildDispatchPlan(temp, .{ .kind = .ProviderIdentity, .fn_count = state.functions.count(), .void_type = void_id, .input_type = type_key });
+            const fn_id = try linkIr(temp, state, plan.fn_name, ptype, ptype, .transaction, .{}, plan.ir);
 
             try state.provider_identity_fns.put(alloc, type_key, fn_id);
 
             return fn_id;
         }
 
-        const noop = unitNoop(void_type);
-
         if (dispatch.tx_op != .none) {
-            const has_store = dispatch.slice_identity.len > 0;
-            const handle: []const u8 = if (dispatch.tx_op == .begin) "__zx_tx_begin" else "__zx_tx_commit";
-            const fn_name = try std.fmt.allocPrint(alloc, "{s}_{d}", .{ handle, state.functions.count() });
+            const plan = if (dispatch.tx_op == .begin) try buildDispatchPlan(temp, .{
+                .kind = .TxBegin,
+                .fn_count = state.functions.count(),
+                .void_type = void_id,
+                .input_type = void_id,
+                .slice_identity = dispatch.slice_identity,
+                .slice_type = @backingInt(dispatch.slice_type),
+            }) else try buildDispatchPlan(temp, .{
+                .kind = .TxCommit,
+                .fn_count = state.functions.count(),
+                .void_type = void_id,
+                .input_type = void_id,
+                .slice_identity = dispatch.slice_identity,
+                .slice_type = @backingInt(dispatch.slice_type),
+            });
 
-            const store_table: zx.ir.StoreTable = if (has_store) .{
-                .paths = &.{dispatch.slice_identity},
-                .handles = &.{handle},
-                .types = &.{@backingInt(dispatch.slice_type)},
-                .readable = &.{false},
-                .writable = &.{true},
-            } else .{};
+            const stores = try dupeStoreTable(alloc, plan.store_paths, plan.store_handles, plan.store_types, plan.store_readable, plan.store_writable);
 
-            return linkSimpleFn(
-                temp,
-                state,
-                fn_name,
-                void_type,
-                void_type,
-                if (has_store) .transaction else .orchestration,
-                store_table,
-                noop,
-            );
+            return linkIr(temp, state, plan.fn_name, void_type, void_type, if (plan.is_transaction) .transaction else .orchestration, stores, plan.ir);
         }
 
         if (dispatch.emit_event) |ev_name| {
             const key = try std.fmt.allocPrint(temp, "event::{s}", .{ev_name});
 
-            if (state.listener_dispatchers.get(key)) |disp| {
-                return @backingInt(disp.defer_fn_id);
-            }
-
+            if (state.listener_dispatchers.get(key)) |disp| return @backingInt(disp.defer_fn_id);
             if (state.context_default_fns.get("__zx_emit_noop")) |cached| return cached;
 
-            const fn_name = try std.fmt.allocPrint(alloc, "__zx_emit_noop_{d}", .{state.functions.count()});
-            const fn_id = try linkSimpleFn(temp, state, fn_name, void_type, void_type, .transaction, .{}, noop);
+            const plan = try buildDispatchPlan(temp, .{ .kind = .EmitNoop, .fn_count = state.functions.count(), .void_type = void_id, .input_type = void_id });
+            const fn_id = try linkIr(temp, state, plan.fn_name, void_type, void_type, .transaction, .{}, plan.ir);
 
             try state.context_default_fns.put(alloc, "__zx_emit_noop", fn_id);
 
@@ -1018,71 +1002,54 @@ pub const Callees = struct {
         const reducer = dispatch.reducer.?;
         const red = reducer.program;
         const red_id = state.functions.count();
-        var red_fn = frontend.functionFromProgram(red);
-
-        red_fn.file_name = try std.fmt.allocPrint(alloc, "{s}::{s}::reducer", .{ red.file_name, reducer.name });
-
-        try state.functions.append(alloc, red_fn);
-
         const wrapper_in_type = reducer.payload_type orelse void_type;
 
-        const store_table: zx.ir.StoreTable = .{
-            .paths = &.{dispatch.slice_identity},
-            .handles = &.{"__zx_apply_dispatch"},
-            .types = &.{@backingInt(dispatch.slice_type)},
-            .readable = &.{true},
-            .writable = &.{true},
-        };
-
-        const fn_name = try std.fmt.allocPrint(alloc, "{s}::{s}", .{ red.file_name, reducer.name });
-
-        const inner_id = try linkSimpleFn(temp, state, fn_name, wrapper_in_type, void_type, .transaction, store_table, .{
-            .kind = .ReducerDispatch,
+        const plan = try buildDispatchPlan(temp, .{
+            .kind = .Reducer,
+            .fn_count = red_id,
             .void_type = void_id,
             .input_type = @backingInt(wrapper_in_type),
+            .slice_identity = dispatch.slice_identity,
             .slice_type = @backingInt(dispatch.slice_type),
-            .reducer_fn_id = @intCast(red_id),
+            .reducer_file = red.file_name,
+            .reducer_name = reducer.name,
+            .reducer_fn_id = @as(u32, @intCast(red_id)),
             .reducer_input_type = @backingInt(red.input_type),
             .has_payload = reducer.payload_type != null,
         });
 
-        const act_key = try std.fmt.allocPrint(temp, "action::{s}::{s}", .{ dispatch.slice_identity, reducer.name });
+        var red_fn = frontend.functionFromProgram(red);
 
-        if (state.listener_dispatchers.get(act_key)) |disp| {
-            return compileDispatchWithListener(alloc, temp, state, inner_id, wrapper_in_type, store_table, disp, fn_name);
+        red_fn.file_name = try alloc.dupe(u8, plan.reducer_fn_name);
+
+        try state.functions.append(alloc, red_fn);
+
+        const stores = try dupeStoreTable(alloc, plan.store_paths, plan.store_handles, plan.store_types, plan.store_readable, plan.store_writable);
+        const inner_id = try linkIr(temp, state, plan.fn_name, wrapper_in_type, void_type, .transaction, stores, plan.ir);
+
+        if (state.listener_dispatchers.get(plan.action_key)) |disp| {
+            const wrap = (try @import("listeners.zig").execOp(temp, "BuildListenerWrap", .{
+                .fn_name = plan.fn_name,
+                .inner_id = inner_id,
+                .wrapper_in_type = @backingInt(wrapper_in_type),
+                .wrapper_in_void = @backingInt(wrapper_in_type) == void_id,
+                .inner_paths = plan.store_paths,
+                .inner_types = plan.store_types,
+                .inner_readable = plan.store_readable,
+                .inner_writable = plan.store_writable,
+                .disp_defer_fn_id = @backingInt(disp.defer_fn_id),
+                .disp_has_payload = disp.payload_type != null,
+                .disp_paths = disp.stores.paths,
+                .disp_types = disp.stores.types,
+                .disp_readable = disp.stores.readable,
+                .disp_writable = disp.stores.writable,
+            })).BuildListenerWrap;
+
+            const wrap_stores = try dupeStoreTable(alloc, wrap.stores.paths, wrap.stores.handles, wrap.stores.types, wrap.stores.readable, wrap.stores.writable);
+
+            return linkIr(temp, state, wrap.wrap_name, wrapper_in_type, void_type, .orchestration, wrap_stores, wrap.ir);
         }
 
         return inner_id;
-    }
-    fn compileDispatchWithListener(
-        alloc: std.mem.Allocator,
-        temp: std.mem.Allocator,
-        state: *State,
-        inner_id: u32,
-        wrapper_in_type: zx.ir.TypeId,
-        inner_stores: zx.ir.StoreTable,
-        disp: State.ListenerDispatcher,
-        fn_name: []const u8,
-    ) State.Error!u32 {
-        const void_type = frontend.types.scalarId(.void);
-        const union_stores = try @import("effect_hooks.zig").buildUnionStoresPub(alloc, inner_stores, disp.stores);
-        const slots = try std.mem.concat(temp, u32, &.{ union_stores.a_slots, union_stores.b_slots });
-
-        const ir_res = (try @import("listeners.zig").execOp(temp, "BuildDispatchIr", .{
-            .input_type = @backingInt(wrapper_in_type),
-            .input_void = @backingInt(wrapper_in_type) == @backingInt(void_type),
-            .callee_fn_ids = &.{ inner_id, @backingInt(disp.defer_fn_id) },
-            .callee_takes_payload = &.{ @backingInt(wrapper_in_type) != @backingInt(void_type), disp.payload_type != null },
-            .slot_first = &.{ 0, @intCast(union_stores.a_slots.len) },
-            .slot_count = &.{ @intCast(union_stores.a_slots.len), @intCast(union_stores.b_slots.len) },
-            .slot_indices = slots,
-        })).BuildDispatchIr;
-
-        const name = try std.fmt.allocPrint(alloc, "{s}::__zx_lst_wrap", .{fn_name});
-        var loaded: frontend.project.artifact.source_link.Loaded = undefined;
-
-        try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, name, wrapper_in_type, void_type, .orchestration, union_stores.stores, &.{}, &.{}, ir_res, .{ .value = loaded.destination() });
-
-        return loaded.function.?;
     }
 };

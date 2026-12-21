@@ -1,0 +1,254 @@
+import { childCount as childCountIssue } from "../../structure"
+import childAt from "../child_at"
+import childCount from "../child_count"
+import children from "../children"
+import name from "../name"
+import next from "../next"
+import nodeAttributes from "../node_attributes"
+import admitChild from "./admit_child"
+import bindAttributes from "./bind_attributes"
+import { ChildScope, DiagnosticCode } from "./model"
+import spec from "./spec"
+import unexpectedText from "./unexpected_text"
+
+import type { Cursor, Tree } from "../model"
+import type { Finding, Input, Output } from "./model"
+
+export type Frame = {
+    cursor: Cursor,
+    element: string,
+    next_sibling: Cursor,
+    parent_scope: ChildScope,
+    check_attributes: bool
+}
+
+export default function (in: Input): Output {
+    const { tree } = in
+
+    const empty_bytes: u8[] = []
+
+    const empty_cursor: Cursor = {
+        rows: empty_bytes,
+        head: 0
+    }
+
+    const root_visit = {
+        tree,
+        node: in.first
+    }
+
+    const root_tag = name(root_visit)
+    const expected_root = in.gateway ? "Gateway" : "Module"
+
+    if (root_tag != expected_root) {
+        return {
+            ...in.first,
+            code: DiagnosticCode.UnexpectedElement,
+            element: root_tag,
+            expected: expected_root,
+            value_location: false,
+            message: "Element is not allowed at this position"
+        }
+    }
+
+    const parents: Frame[] = []
+    const none: Output = null
+
+    return loop({
+        current: in.first,
+        scope: ChildScope.Module,
+        in_root: true,
+        parents,
+        finding: none,
+        done: false
+    }, {
+        while: state => !state.done && state.finding.isNull,
+        next: state => {
+            const node = state.current
+
+            if (node.rows.isEmpty && node.head.isZero) {
+                if (state.parents.isEmpty) {
+                    state.done = true
+                } else {
+                    const last = state.parents.length - 1
+                    const parent = state.parents[last]
+
+                    state.parents = state.parents.pop().value
+
+                    if (parent.check_attributes) {
+                        const attr_issue = nodeAttributes({
+                            tree,
+                            node: parent.cursor,
+                            element: parent.element,
+                            has_children: true
+                        })
+
+                        if (attr_issue.isNotNull) {
+                            state.finding = attributeFinding(
+                                parent.cursor,
+                                parent.element,
+                                attr_issue
+                            )
+                        }
+                    }
+
+                    state.current = parent.next_sibling
+                    state.scope = parent.parent_scope
+                }
+            } else {
+                const visit = {
+                    tree,
+                    node
+                }
+                const tag = name(visit)
+                const sibling = state.in_root ? empty_cursor : next(visit)
+
+                if (!state.in_root) {
+                    const admitted = admitChild({
+                        scope: state.scope,
+                        tag
+                    })
+
+                    if (!admitted.allowed) {
+                        state.finding = {
+                            ...node,
+                            code: DiagnosticCode.UnexpectedElement,
+                            element: tag,
+                            expected: admitted.expected,
+                            value_location: false,
+                            message: admitted.message
+                        }
+                    }
+                }
+
+                const s = spec(tag)
+
+                if (state.finding.isNull) {
+                    state.finding = bindAttributes({
+                        tree,
+                        node,
+                        element: tag,
+                        spec: s
+                    })
+                }
+
+                if (state.finding.isNull) {
+                    const text_row = unexpectedText({
+                        tree,
+                        node,
+                        text: in.text
+                    })
+
+                    if (text_row.isNotNull) {
+                        state.finding = {
+                            ...node,
+                            code: DiagnosticCode.UnexpectedText,
+                            element: tag,
+                            text_row,
+                            value_location: false,
+                            message: "Only elements and whitespace are allowed here"
+                        }
+                    }
+                }
+
+                const nested = children(visit)
+                const count = childCount({
+                    tree,
+                    first: nested
+                })
+
+                if (state.finding.isNull) {
+                    const bad_idx = childCountIssue({
+                        count,
+                        min: s.min_children,
+                        max: s.max_children
+                    })
+
+                    if (bad_idx.isNotNull) {
+                        const bad_cursor = match bad_idx < count {
+                            true => childAt({
+                                tree,
+                                first: nested,
+                                target: bad_idx
+                            }),
+                            _ => node
+                        }
+
+                        state.finding = {
+                            ...bad_cursor,
+                            code: DiagnosticCode.ChildCount,
+                            element: tag,
+                            value_location: false,
+                            child_min: s.min_children,
+                            child_max: s.max_children,
+                            child_actual: count,
+                            message: "Number of child elements does not match the schema"
+                        }
+                    }
+                }
+
+                if (state.finding.isNull) {
+                    if (count.isNotZero) {
+                        state.parents = state.parents.push({
+                            cursor: node,
+                            element: tag,
+                            next_sibling: sibling,
+                            parent_scope: state.scope,
+                            check_attributes: s.check_attributes
+                        }).value
+                        state.current = nested
+                        state.scope = s.scope
+                        state.in_root = false
+                    } else {
+                        if (s.check_attributes) {
+                            const attr_issue = nodeAttributes({
+                                tree,
+                                node,
+                                element: tag,
+                                has_children: false
+                            })
+
+                            if (attr_issue.isNotNull) {
+                                state.finding = attributeFinding(
+                                    node,
+                                    tag,
+                                    attr_issue
+                                )
+                            }
+                        }
+
+                        state.current = sibling
+                        state.in_root = false
+                    }
+                }
+            }
+        },
+        return: state => state.finding
+    })
+}
+
+function attributeFinding(
+    cursor: Cursor,
+    element: string,
+    issue: {
+        index?: u64,
+        attribute?: string,
+        invalid_kind: bool,
+        message: string
+    }
+): Finding {
+    const code = match issue.invalid_kind {
+        true => DiagnosticCode.InvalidAttribute,
+        _ => DiagnosticCode.Context
+    }
+
+    return {
+        ...cursor,
+        code,
+        element,
+        attribute: issue.attribute,
+        index: issue.index,
+        value_location: true,
+        message: issue.message
+    }
+}

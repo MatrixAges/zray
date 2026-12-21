@@ -71,7 +71,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     source(run, "directory", "std/src/utf", standard.path("src/utf"));
     source(run, "file", "pkgs/build/pkg.yaml", pkgs.path("build/pkg.yaml"));
 
-    for ([_][]const u8{ "compiler", "core", "dsl", "lint", "genz", "pkgs", "napi" }) |name| {
+    for ([_][]const u8{ "compiler", "core", "lint", "genz", "pkgs", "napi" }) |name| {
         const dependency = if (std.mem.eql(u8, name, "compiler")) compiler else if (std.mem.eql(u8, name, "pkgs")) pkgs else if (std.mem.eql(u8, name, "lint"))
             b.dependency("lint", .{ .target = target, .optimize = optimize, .generated = compiler.namedLazyPath("generated") })
 

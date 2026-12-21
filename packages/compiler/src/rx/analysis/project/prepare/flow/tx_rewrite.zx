@@ -1,0 +1,232 @@
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+import columns from "memory/columns"
+
+import type { Layout } from "@/rx/syntax/tree/layout"
+
+export enum TxNodeKind {
+    Original,
+    TxBegin,
+    TxCommit
+}
+
+export type TxNode = {
+    kind: TxNodeKind,
+    raw_node: u8[],
+    child_start: u64,
+    child_count: u64
+}
+
+export type Input = {
+    root: u8[],
+    layout: Layout
+}
+
+export type Output = {
+    rewritten: bool,
+    nodes: TxNode[]
+}
+
+export type QueueItem = {
+    kind: TxNodeKind,
+    raw_node: u8[]
+}
+
+export type FlattenFrame = {
+    emit_commit: bool,
+    raw_node: u8[],
+    children: u8[],
+    offset: u64
+}
+
+export default function (in: Input): Output {
+    const empty_nodes: TxNode[] = []
+
+    if (!hasTransaction(in.root, in.layout)) {
+        return { rewritten: false, nodes: empty_nodes }
+    }
+
+    const initial_queue: QueueItem[] = [
+        { kind: TxNodeKind.Original, raw_node: in.root }
+    ]
+
+    const built = loop({
+        cursor: 0,
+        queue: initial_queue,
+        nodes: empty_nodes
+    }, {
+        while: s => s.cursor < s.queue.length,
+        next: s => {
+            const item = s.queue[s.cursor]
+
+            if (item.kind != TxNodeKind.Original) {
+                s.nodes = s.nodes.push({
+                    kind: item.kind,
+                    raw_node: item.raw_node,
+                    child_start: 0,
+                    child_count: 0
+                }).value
+            } else {
+                const child_start = s.queue.length
+
+                s.queue = flattenChildren(in.layout, item.raw_node, s.queue)
+                s.nodes = s.nodes.push({
+                    kind: TxNodeKind.Original,
+                    raw_node: item.raw_node,
+                    child_start,
+                    child_count: s.queue.length - child_start
+                }).value
+            }
+
+            s.cursor += 1
+        },
+        return: s => s.nodes
+    })
+
+    return { rewritten: true, nodes: built }
+}
+
+function hasTransaction(root: u8[], layout: Layout): bool {
+    const width = layout.node_width
+    const init_scan: u8[][] = [root]
+
+    return loop({
+        cursor: 0,
+        found: false,
+        scan: init_scan
+    }, {
+        while: s => !s.found && s.cursor < s.scan.length,
+        next: s => {
+            const node = s.scan[s.cursor]
+            const name = columns.readBorrowedRowText(
+                node,
+                layout.node_name,
+                false
+            ).orEmpty
+
+            if (name == "Transaction") {
+                s.found = true
+            } else {
+                const children = rowList({
+                    row: node,
+                    offset: layout.node_children,
+                    width
+                })
+
+                s.scan = pushChildNodes(children, width, s.scan)
+            }
+
+            s.cursor += 1
+        },
+        return: s => s.found
+    })
+}
+
+function pushChildNodes(
+    children: u8[],
+    width: u64,
+    list: u8[][]
+): u8[][] {
+    return loop({ offset: 0, out: list }, {
+        while: s => s.offset < children.length,
+        next: s => {
+            s.out = s.out.push(memory.borrowU8Range(children, s.offset, width)).value
+            s.offset += width
+        },
+        return: s => s.out
+    })
+}
+
+function flattenChildren(
+    layout: Layout,
+    parent: u8[],
+    queue: QueueItem[]
+): QueueItem[] {
+    const width = layout.node_width
+    const empty_u8: u8[] = []
+
+    const root_children = rowList({
+        row: parent,
+        offset: layout.node_children,
+        width
+    })
+
+    const init_stack: FlattenFrame[] = [
+        {
+            emit_commit: false,
+            raw_node: parent,
+            children: root_children,
+            offset: 0
+        }
+    ]
+
+    return loop({ stack: init_stack, queue }, {
+        while: s => s.stack.isNotEmpty,
+        next: s => {
+            const top_idx = s.stack.length - 1
+            const top = s.stack[top_idx]
+
+            if (top.emit_commit) {
+                s.stack = popFrame(s.stack)
+                s.queue = s.queue.push({
+                    kind: TxNodeKind.TxCommit,
+                    raw_node: top.raw_node
+                }).value
+            } else if (top.offset >= top.children.length) {
+                s.stack = popFrame(s.stack)
+            } else {
+                const child = memory.borrowU8Range(top.children, top.offset, width)
+
+                s.stack[top_idx].offset += width
+                const cname = columns.readBorrowedRowText(
+                    child,
+                    layout.node_name,
+                    false
+                ).orEmpty
+
+                if (cname == "Transaction") {
+                    s.queue = s.queue.push({
+                        kind: TxNodeKind.TxBegin,
+                        raw_node: child
+                    }).value
+                    s.stack = s.stack.push({
+                        emit_commit: true,
+                        raw_node: child,
+                        children: empty_u8,
+                        offset: 0
+                    }).value
+                    s.stack = s.stack.push({
+                        emit_commit: false,
+                        raw_node: child,
+                        children: rowList({
+                            row: child,
+                            offset: layout.node_children,
+                            width
+                        }),
+                        offset: 0
+                    }).value
+                } else {
+                    s.queue = s.queue.push({
+                        kind: TxNodeKind.Original,
+                        raw_node: child
+                    }).value
+                }
+            }
+        },
+        return: s => s.queue
+    })
+}
+
+function popFrame(stack: FlattenFrame[]): FlattenFrame[] {
+    const empty: FlattenFrame[] = []
+    const limit = stack.length - 1
+
+    return loop({ i: 0, out: empty }, {
+        while: s => s.i < limit,
+        next: s => {
+            s.out = s.out.push(stack[s.i]).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

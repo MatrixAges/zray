@@ -1,5 +1,6 @@
+import { parseAttribute } from "../gateway"
 import { position } from "../structure"
-import { name } from "./rows"
+import { expression, name, value } from "./rows"
 
 import type { Rows } from "./rows"
 
@@ -7,10 +8,12 @@ export enum Issue {
     None,
     Unknown,
     Duplicate,
-    Missing
+    Missing,
+    Invalid
 }
 
 export type Input = {
+    element?: string,
     rows: Rows,
     fields: string[],
     required: u64[]
@@ -19,28 +22,17 @@ export type Input = {
 export type Output = {
     issue: Issue,
     row: u64,
-    slots: u64[]
+    slots: u64[],
+    values: u64[]
 }
 
 export default function (in: Input): Output {
-    const { rows, fields, required } = in
-
-    const initial: u64[] = []
-
-    const empty = loop({
-        slots: initial
-    }, {
-        while: state => state.slots.length < fields.length,
-        next: state => {
-            state.slots = state.slots.push(0).value
-        },
-        return: state => state.slots
-    })
+    const { element, rows, fields, required } = in
 
     const bound = loop({
         row: 0,
         issue: Issue.None,
-        slots: empty
+        slots: initZeros(fields.length)
     }, {
         while: state => state.issue == Issue.None && state.row < rows.count,
         next: state => {
@@ -64,10 +56,13 @@ export default function (in: Input): Output {
     })
 
     if (bound.issue != Issue.None) {
-        return bound
+        return {
+            ...bound,
+            values: []
+        }
     }
 
-    return loop({
+    const missing = loop({
         next: 0,
         row: 0,
         issue: Issue.None
@@ -82,11 +77,73 @@ export default function (in: Input): Output {
             }
 
             state.next += 1
+        }
+    })
+
+    if (missing.issue != Issue.None || element.isNull) {
+        return {
+            issue: missing.issue,
+            row: missing.row,
+            slots: bound.slots,
+            values: []
+        }
+    }
+
+    return decodeValues(element, in, bound.slots)
+}
+
+function initZeros(count: u64): u64[] {
+    const zero: u64 = 0
+
+    return Array.filled(count, zero)
+}
+
+function decodeValues(element: string, args: Input, slots: u64[]): Output {
+    const values = initZeros(args.fields.length)
+
+    return loop({
+        idx: 0,
+        row: 0,
+        issue: Issue.None,
+        values
+    }, {
+        while: state => state.issue == Issue.None && state.idx < args.fields.length,
+        next: state => {
+            const slot = slots[state.idx]
+
+            if (slot.isNotZero) {
+                const attr_row = slot - 1
+
+                const parsed = parseAttribute({
+                    element,
+                    field: args.fields[state.idx],
+                    value: value({
+                        rows: args.rows,
+                        row: attr_row
+                    }),
+                    expression: expression({
+                        rows: args.rows,
+                        row: attr_row
+                    })
+                })
+
+                if (parsed.typed) {
+                    if (parsed.value.isNull) {
+                        state.issue = Issue.Invalid
+                        state.row = attr_row
+                    } else {
+                        state.values[state.idx] = parsed.value
+                    }
+                }
+            }
+
+            state.idx += 1
         },
         return: state => ({
             issue: state.issue,
             row: state.row,
-            slots: bound.slots
+            slots,
+            values: state.values
         })
     })
 }

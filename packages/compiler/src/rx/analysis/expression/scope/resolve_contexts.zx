@@ -1,0 +1,69 @@
+import integers from "std:integer"
+
+import type { ContextResolveInput, ContextResolveOutput } from "./model"
+
+export type Input = ContextResolveInput
+
+export type Output = ContextResolveOutput
+
+export default function (in: Input): Output {
+    const empty_names: string[] = []
+    const empty_u32: u32[] = []
+
+    const res = loop({
+        k: 0,
+        ok: true,
+        names: empty_names,
+        types: empty_u32,
+        positions: empty_u32
+    }, {
+        while: s => s.ok && s.k < in.resolved.length,
+        next: s => {
+            const name = in.resolved[s.k]
+            const idx = findLast(in.names, name)
+
+            if (idx.isNull) {
+                s.ok = false
+            } else {
+                s.names = s.names.push(name).value
+                s.types = s.types.push(in.types[idx]).value
+                s.positions = s.positions.push(integers.narrow(idx)).value
+            }
+
+            s.k += 1
+        },
+        return: s => s
+    })
+
+    if (!res.ok) {
+        return {
+            ok: false,
+            names: empty_names,
+            types: empty_u32,
+            positions: empty_u32
+        }
+    }
+
+    return {
+        ok: true,
+        names: res.names,
+        types: res.types,
+        positions: res.positions
+    }
+}
+
+function findLast(names: string[], target: string): u64? {
+    const found: u64? = null
+
+    return loop({ i: names.length, found }, {
+        while: s => s.i.isNotZero && s.found.isNull,
+        next: s => {
+            s.i -= 1
+
+            if (names[s.i] == target) {
+                s.found = s.i
+            }
+        },
+        return: s => s.found
+    })
+}

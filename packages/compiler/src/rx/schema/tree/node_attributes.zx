@@ -1,22 +1,20 @@
-import encoding from "std:encoding"
-import rowList from "core/column_view/row_list"
-import memory from "memory"
-import columns from "memory/columns"
-
-import { value } from "../../syntax/document/publication"
 import {
+    alias_attribute,
+    diagnostic,
     from_attribute,
     function_attribute,
-    module_attribute,
-    setter_attribute,
-    diagnostic,
     Issue,
+    module_attribute,
     Policy,
-    Role,
     reference,
-    role as classify
+    Role,
+    role as classify,
+    service_attribute,
+    setter_attribute
 } from "../attribute"
 import hasContent from "../content/check"
+import attributeAt from "./attribute_at"
+import attributeCount from "./attribute_count"
 
 import type { ModelOutput as Output } from "../attribute"
 import type { Visit } from "./model"
@@ -27,26 +25,19 @@ export type Input = Visit & {
 }
 
 export default function (in: Input): Output {
-    const layout = in.tree.layout
-    const empty_bytes: u8[] = []
+    const { tree, node } = in
 
-    const native_rows = match {
-        layout.isNotNull => rowList({
-            row: in.node.rows,
-            offset: layout.node_attributes,
-            width: layout.attribute_width
-        }),
-        _ => empty_bytes
-    }
-
-    const count = match {
-        layout.isNotNull => native_rows.length / layout.attribute_width,
-        _ => in.tree.nodes[in.node.head - 1].attribute_count
-    }
+    const count = attributeCount({
+        tree,
+        node
+    })
 
     const policy = match in.element {
+        "Module" => Policy.Module,
         "Call" => Policy.Call,
         "Import" => Policy.Import,
+        "Type" => Policy.Type,
+        "Route" => Policy.Route,
         _ => Policy.Common
     }
 
@@ -62,96 +53,32 @@ export default function (in: Input): Output {
         index: 0,
         invalid_kind: false,
         ref_value: missing_ref,
+        identifier: "",
         has_function: false,
         has_setter: false
     }, {
         while: state => !state.invalid_kind && state.row < count,
         next: state => {
-            const key = match {
-                layout.isNotNull =>
-                    columns.readBorrowedRowText(
-                        memory.borrowU8Range(
-                            native_rows,
-                            state.row * layout.attribute_width,
-                            layout.attribute_width
-                        ),
-                        layout.attribute_name,
-                        false
-                    ).orEmpty,
-                _ => encoding.sliceBytes(
-                    in.tree.source,
-                    in.tree
-                        .attributes[
-                            in.tree.nodes[in.node.head - 1].attribute_start + state.row
-                        ].name.start,
-                    in.tree
-                        .attributes[
-                            in.tree.nodes[in.node.head - 1].attribute_start + state.row
-                        ].name.end
-                )
-            }
-
-            const val = match {
-                layout.isNotNull =>
-                    columns.readBorrowedRowText(
-                        memory.borrowU8Range(
-                            native_rows,
-                            state.row * layout.attribute_width,
-                            layout.attribute_width
-                        ),
-                        layout.attribute_value,
-                        false
-                    ).orEmpty,
-                _ => value({
-                    original: encoding.sliceBytes(
-                        in.tree.source,
-                        in.tree
-                            .attributes[
-                                in.tree.nodes[in.node.head - 1].attribute_start +
-                                    state.row
-                            ].value.span.start,
-                        in.tree
-                            .attributes[
-                                in.tree.nodes[in.node.head - 1].attribute_start +
-                                    state.row
-                            ].value.span.end
-                    ),
-                    decoded: in.tree.decoded,
-                    ...in.tree
-                        .attributes[
-                            in.tree.nodes[in.node.head - 1].attribute_start + state.row
-                        ].value.pick("decoded_start", "decoded_end")
-                })
-            }
-
-            const expression = match {
-                layout.isNotNull =>
-                    memory.borrowU8Range(
-                        native_rows,
-                        state.row * layout.attribute_width,
-                        layout.attribute_width
-                    )[layout.attribute_kind].isNotZero,
-                _ =>
-                    in.tree
-                    .attributes[
-                        in.tree.nodes[in.node.head - 1].attribute_start + state.row
-                    ].expression
-            }
-
+            const attr = attributeAt({
+                tree,
+                node,
+                row: state.row
+            })
+            const key = attr.name
+            const val = attr.value
             const role = classify({
                 element: in.element,
                 attribute: key
             })
-
             const braced = role == Role.Type || role == Role.Expression
 
-            if (role != Role.Value && expression != braced) {
+            if (role != Role.Value && attr.expression != braced) {
                 state.issue = braced ? Issue.Expression : Issue.Static
                 state.index = state.row
                 state.invalid_kind = true
             } else {
                 const check_empty =
-                    state.issue == Issue.None && (expression || role != Role.Value)
+                    state.issue == Issue.None && (attr.expression || role != Role.Value)
 
                 if (check_empty && !hasContent(val.bytes)) {
                     state.issue = Issue.Empty
@@ -169,6 +96,16 @@ export default function (in: Input): Output {
                 }
             } else if (policy == Policy.Import && key == from_attribute) {
                 state.ref_value = val
+            } else if (policy == Policy.Module && key == function_attribute) {
+                state.ref_value = val
+            } else if (policy == Policy.Route && key == service_attribute) {
+                state.ref_value = val
+            } else if (policy == Policy.Type) {
+                if (key == from_attribute) {
+                    state.ref_value = val
+                } else if (key == alias_attribute) {
+                    state.identifier = val
+                }
             }
 
             state.row += 1
@@ -190,7 +127,7 @@ export default function (in: Input): Output {
         policy,
         has_children: in.has_children,
         reference: scan.ref_value,
-        identifier: "",
+        identifier: scan.identifier,
         has_function: scan.has_function,
         has_setter: scan.has_setter
     })

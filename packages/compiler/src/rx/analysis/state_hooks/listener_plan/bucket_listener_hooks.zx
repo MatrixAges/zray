@@ -1,0 +1,52 @@
+import type { HookBuckets, HookFunc } from "./model"
+
+export type Input = HookFunc[]
+
+export type Output = HookBuckets
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+
+    return loop({
+        pos: 0,
+        b: {
+            s0: empty_s,
+            s1: empty_s,
+            s2: empty_s,
+            s3: empty_s,
+            s4: empty_s,
+            s5: empty_s,
+            s6: empty_s,
+            s7: empty_s,
+            s8: empty_s
+        }
+    }, {
+        while: c => c.pos < in.length,
+        next: c => {
+            const hf = in[c.pos]
+
+            if (hf.hook_slot.isZero) {
+                c.b.s0 = c.b.s0.push(hf.name).value
+            } else if (hf.hook_slot == 1) {
+                c.b.s1 = c.b.s1.push(hf.name).value
+            } else if (hf.hook_slot == 2) {
+                c.b.s2 = c.b.s2.push(hf.name).value
+            } else if (hf.hook_slot == 3) {
+                c.b.s3 = c.b.s3.push(hf.name).value
+            } else if (hf.hook_slot == 4) {
+                c.b.s4 = c.b.s4.push(hf.name).value
+            } else if (hf.hook_slot == 5) {
+                c.b.s5 = c.b.s5.push(hf.name).value
+            } else if (hf.hook_slot == 6) {
+                c.b.s6 = c.b.s6.push(hf.name).value
+            } else if (hf.hook_slot == 7) {
+                c.b.s7 = c.b.s7.push(hf.name).value
+            } else {
+                c.b.s8 = c.b.s8.push(hf.name).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.b
+    })
+}

@@ -358,5 +358,132 @@
 
             <Return value={Facade.Response.RxListenerOp($ctx.listener_op)} />
         </Case>
+
+        <Case value={Facade.Request.RxExpressionSelectExtra}>
+            <Call
+                module="../expression/scope/select_extra.rx"
+                in={$in.RxExpressionSelectExtra}
+            />
+
+            <Return
+                value={Facade.Response.RxExpressionSelectExtra(
+                    $ctx.select_extra
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxExpressionResolveContexts}>
+            <Call
+                fn="../expression/scope/resolve_contexts"
+                in={$in.RxExpressionResolveContexts}
+            />
+
+            <Return
+                value={Facade.Response.RxExpressionResolveContexts(
+                    $ctx.resolve_contexts
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxExpressionPathText}>
+            <Call
+                fn="../expression/scope/path_text"
+                in={$in.RxExpressionPathText}
+            />
+
+            <Return
+                value={Facade.Response.RxExpressionPathText($ctx.path_text)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxPartitionProjectSources}>
+            <Call
+                fn="../project/compact/partition_sources"
+                in={$in.RxPartitionProjectSources}
+            />
+
+            <Return
+                value={Facade.Response.RxPartitionProjectSources(
+                    $ctx.partition_sources
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxCompactProject}>
+            <Call
+                fn="../project/compact/plan"
+                in={$in.RxCompactProject}
+            />
+
+            <Return value={Facade.Response.RxCompactProject($ctx.plan)} />
+        </Case>
+
+        <Case value={Facade.Request.RxPlanStateImports}>
+            <Call
+                module="../project/compact/state_imports.rx"
+                in={$in.RxPlanStateImports}
+            />
+
+            <Return
+                value={Facade.Response.RxPlanStateImports($ctx.state_imports)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxRelativeAliasRoot}>
+            <Call
+                fn="../project/compact/relative_alias_root"
+                in={$in.RxRelativeAliasRoot}
+            />
+
+            <Return
+                value={Facade.Response.RxRelativeAliasRoot(
+                    $ctx.relative_alias_root
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxPrepareTxRewrite}>
+            <Call
+                fn="../project/prepare/flow/tx_rewrite"
+                in={$in.RxPrepareTxRewrite}
+            />
+
+            <Return
+                value={Facade.Response.RxPrepareTxRewrite($ctx.tx_rewrite)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxPrepareGetters}>
+            <Call
+                fn="../project/prepare/synthetic/getters"
+                in={$in.RxPrepareGetters}
+            />
+
+            <Return value={Facade.Response.RxPrepareGetters($ctx.getters)} />
+        </Case>
+
+        <Case value={Facade.Request.RxPrepareStateIdentities}>
+            <Call
+                fn="../project/prepare/synthetic/state_identities"
+                in={$in.RxPrepareStateIdentities}
+            />
+
+            <Return
+                value={Facade.Response.RxPrepareStateIdentities(
+                    $ctx.state_identities
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxPrepareSynthetic}>
+            <Call
+                module="../project/prepare/synthetic/prepare.rx"
+                in={$in.RxPrepareSynthetic}
+            />
+
+            <Return
+                value={Facade.Response.RxPrepareSynthetic($ctx.prepare)}
+            />
+        </Case>
     </Switch>
 </Module>

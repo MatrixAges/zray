@@ -1,0 +1,65 @@
+import encoding from "std:encoding"
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+import columns from "memory/columns"
+
+import { value } from "../../syntax/document/publication"
+
+import type { Visit } from "./model"
+
+export type Input = Visit & {
+    row: u64
+}
+
+export type Output = {
+    name: string,
+    value: string,
+    expression: bool
+}
+
+export default function (in: Input): Output {
+    const { tree, node, row } = in
+
+    const layout = tree.layout
+
+    if (layout.isNotNull) {
+        const native_rows = rowList({
+            row: node.rows,
+            offset: layout.node_attributes,
+            width: layout.attribute_width
+        })
+
+        const entry = memory.borrowU8Range(
+            native_rows,
+            row * layout.attribute_width,
+            layout.attribute_width
+        )
+
+        return {
+            name: columns.readBorrowedRowText(
+                entry,
+                layout.attribute_name,
+                false
+            ).orEmpty,
+            value: columns.readBorrowedRowText(
+                entry,
+                layout.attribute_value,
+                false
+            ).orEmpty,
+            expression: entry[layout.attribute_kind].isNotZero
+        }
+    }
+
+    const attr = tree.attributes[tree.nodes[node.head - 1].attribute_start + row]
+    const span = attr.value.span
+
+    return {
+        name: encoding.sliceBytes(tree.source, attr.name.start, attr.name.end),
+        value: value({
+            original: encoding.sliceBytes(tree.source, span.start, span.end),
+            decoded: tree.decoded,
+            ...attr.value.pick("decoded_start", "decoded_end")
+        }),
+        expression: attr.expression
+    }
+}

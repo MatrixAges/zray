@@ -1,7 +1,6 @@
 const std = @import("std");
-const dsl = @import("dsl");
+const ast = @import("rx_ast");
 const zx = @import("zx");
-const ast = dsl.ast;
 
 pub const values = struct {
     pub fn materialize(comptime decode: anytype, allocator: std.mem.Allocator, source: []const u8, parts: anytype, length: u64) std.mem.Allocator.Error![]const u8 {
@@ -20,9 +19,9 @@ pub const values = struct {
     }
 };
 
-const Document = struct { node: dsl.ast.Node, references: ?*const references.Index = null };
+const Document = struct { node: ast.Node, references: ?*const references.Index = null };
 
-pub fn location(input: anytype) dsl.ast.Location {
+pub fn location(input: anytype) ast.Location {
     return .{ .offset = @intCast(input.offset), .line = @intCast(input.line), .column = @intCast(input.column) };
 }
 

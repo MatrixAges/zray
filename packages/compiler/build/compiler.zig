@@ -19,10 +19,16 @@ pub const ParserModules = struct {
     }
 };
 
-pub const Modules = struct { frontend: *std.Build.Module, compiler: *std.Build.Module };
+pub const Modules = struct { frontend: *std.Build.Module, compiler: *std.Build.Module, rx_ast: *std.Build.Module };
 
 pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module, parser: ParserModules, lint: *std.Build.Module) Modules {
     const standard = @import("standard.zig").create(b, parser.host_metadata);
+
+    const rx_ast = b.createModule(.{
+        .root_source_file = b.path("src/rx/ast.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 
     const frontend = b.createModule(.{
         .root_source_file = b.path("src/zx/frontend.zig"),
@@ -30,7 +36,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .optimize = optimize,
         .imports = &.{
             .{ .name = "zx", .module = core },
-            .{ .name = "dsl", .module = b.dependency("dsl", .{ .target = target, .optimize = optimize }).module("dsl") },
+            .{ .name = "rx_ast", .module = rx_ast },
             .{ .name = "lint", .module = lint },
             .{ .name = "standard_interfaces", .module = standard.interfaces },
             .{ .name = "standard_source_catalog", .module = standard.sources },
@@ -44,7 +50,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "dsl", .module = b.dependency("dsl", .{ .target = target, .optimize = optimize }).module("dsl") },
+            .{ .name = "rx_ast", .module = rx_ast },
             .{ .name = "zx", .module = core },
         },
     }));
@@ -72,7 +78,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .optimize = optimize,
         .imports = &.{
             .{ .name = "frontend", .module = frontend },
-            .{ .name = "dsl", .module = b.dependency("dsl", .{ .target = target, .optimize = optimize }).module("dsl") },
             .{ .name = "zx", .module = core },
             .{ .name = "genz", .module = genz },
             .{ .name = "lint", .module = lint },
@@ -96,7 +101,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         if (binding.metadata.entry.owner == .genz) genz.addImport(binding.metadata.import_name, binding.module);
     }
 
-    return .{ .frontend = frontend, .compiler = module };
+    return .{ .frontend = frontend, .compiler = module, .rx_ast = rx_ast };
 }
 
 pub fn nominalData(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module) *std.Build.Module {

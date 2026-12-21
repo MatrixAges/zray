@@ -369,48 +369,37 @@ pub fn wrapTxIfNeededPub(
     destination: State.Finished.Destination,
 ) State.Error!void {
     const stores = state.functions.stores.items[@intCast(inner_fn_id)];
-
-    const tx_slot: u32 = for (stores.paths, stores.writable, 0..) |p, w, idx| {
-        if (w and !std.mem.startsWith(u8, p, "$ref.") and !std.mem.startsWith(u8, p, "$lref.")) break @intCast(idx);
-    } else return;
-
     const void_type = frontend.types.scalarId(.void);
-    const tx_path = stores.paths[tx_slot];
-    const tx_type = stores.types[tx_slot];
-    const tx_begin_id = try appendTxMarkerFn(temp, state, "__zx_tx_begin", tx_path, tx_type);
-    const tx_commit_id = try appendTxMarkerFn(temp, state, "__zx_tx_commit", tx_path, tx_type);
-    const inner_slots = try temp.alloc(u32, stores.count());
-
-    for (inner_slots, 0..) |*s, k| s.* = @intCast(k);
 
     const wrap_res = (try @import("listeners.zig").execOp(temp, "WrapTx", .{
         .input_type = @backingInt(input_type),
         .input_void = @backingInt(input_type) == @backingInt(void_type),
         .output_type = @backingInt(output_type),
         .output_void = @backingInt(output_type) == @backingInt(void_type),
-        .tx_begin_fn_id = tx_begin_id,
         .inner_fn_id = inner_fn_id,
-        .tx_commit_fn_id = tx_commit_id,
-        .tx_slot = tx_slot,
-        .inner_slots = inner_slots,
+        .fn_count = state.functions.count(),
+        .store_paths = stores.paths,
+        .store_types = stores.types,
+        .store_writable = stores.writable,
     })).WrapTx;
 
-    try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, file_name, input_type, output_type, .orchestration, stores, exports, constant_exports, wrap_res, destination);
-}
+    const EffectHooks = @import("effect_hooks.zig");
 
-fn appendTxMarkerFn(temp: std.mem.Allocator, state: *State, handle: []const u8, path: []const u8, type_id: u32) State.Error!u32 {
-    const void_type = frontend.types.scalarId(.void);
-    const file_name = try std.fmt.allocPrint(state.allocator, "{s}_{d}", .{ handle, state.functions.count() });
+    for ([2][]const u8{ "__zx_tx_begin", "__zx_tx_commit" }, [2][]const u8{ wrap_res.tx_begin_name, wrap_res.tx_commit_name }) |handle, mname| {
+        const mstore: zx.ir.StoreTable = .{
+            .paths = try temp.dupe([]const u8, &.{wrap_res.tx_path}),
+            .handles = try temp.dupe([]const u8, &.{handle}),
+            .types = try temp.dupe(u32, &.{wrap_res.tx_type}),
+            .readable = try temp.dupe(bool, &.{false}),
+            .writable = try temp.dupe(bool, &.{true}),
+        };
 
-    const stores: zx.ir.StoreTable = .{
-        .paths = try temp.dupe([]const u8, &.{path}),
-        .handles = try temp.dupe([]const u8, &.{handle}),
-        .types = try temp.dupe(u32, &.{type_id}),
-        .readable = try temp.dupe(bool, &.{false}),
-        .writable = try temp.dupe(bool, &.{true}),
-    };
+        var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-    return Zx.Callees.linkSimpleFn(temp, state, file_name, void_type, void_type, .transaction, stores, Zx.Callees.unitNoop(void_type));
+        try EffectHooks.linkSyntheticProgramPub(temp, state, try state.allocator.dupe(u8, mname), void_type, void_type, .transaction, mstore, &.{}, &.{}, wrap_res.marker_ir, .{ .value = loaded.destination() });
+    }
+
+    try EffectHooks.linkSyntheticProgramPub(temp, state, file_name, input_type, output_type, .orchestration, stores, exports, constant_exports, wrap_res.wrap_ir, destination);
 }
 
 fn appendListenerSynths(
@@ -558,63 +547,62 @@ fn registerHelpers(temp: std.mem.Allocator, state: *State, selector_imports: any
 
 fn buildStoreBindings(temp: std.mem.Allocator, state: *const State, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64, local_refs: []const AppState.StateRef, used_listeners: []const u64) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
     const StoreBind = std.meta.Child(@FieldType(frontend.Context, "stores"));
-    var slices: std.MultiArrayList(struct { path: []const u8, type_id: u32, readable: bool, writable: bool, slot: u64 }) = .empty;
-    var refs: std.MultiArrayList(struct { path: []const u8, type_id: u32, writable: bool }) = .empty;
-    var locals: std.MultiArrayList(struct { path: []const u8, type_id: u32 }) = .empty;
-    var extras: std.MultiArrayList(struct { path: []const u8, type_id: u32, readable: bool, writable: bool }) = .empty;
+    const used_reads, const used_writes, const used_indices = .{ try temp.alloc(bool, used_slices.len), try temp.alloc(bool, used_slices.len), try temp.alloc(u64, used_slices.len) };
 
-    try slices.ensureTotalCapacity(temp, used_slices.len);
-
-    for (used_slices, 0..) |u, slot| {
-        if (!u.has_read and !u.has_write) continue;
-
-        const i: usize = @intCast(u.slice_index);
-
-        if (i >= flat_slices.len + local_objects.len) continue;
-
-        const path, const tid = if (i < flat_slices.len)
-            .{ flat_slices[i].identity, flat_slices[i].state_type }
-
-        else
-            .{ local_objects[i - flat_slices.len].identity, local_objects[i - flat_slices.len].initial.output_type };
-
-        slices.appendAssumeCapacity(.{ .path = path, .type_id = @backingInt(tid), .readable = u.has_read, .writable = u.has_write, .slot = slot });
+    for (used_slices, used_reads, used_writes, used_indices) |u, *r, *w, *i| {
+        r.*, w.*, i.* = .{ u.has_read, u.has_write, u.slice_index };
     }
 
-    try refs.ensureTotalCapacity(temp, used_refs.len);
+    const total_slices = flat_slices.len + local_objects.len;
+    const slice_identities, const slice_types = .{ try temp.alloc([]const u8, total_slices), try temp.alloc(u32, total_slices) };
 
-    for (used_refs) |idx| {
-        const ref = ref_imports[@intCast(idx)].ref;
-
-        refs.appendAssumeCapacity(.{ .path = ref.identity, .type_id = @backingInt(ref.value_type.?), .writable = !ref.sync });
+    for (flat_slices, slice_identities[0..flat_slices.len], slice_types[0..flat_slices.len]) |sl, *id, *tid| {
+        id.*, tid.* = .{ sl.identity, @backingInt(sl.state_type) };
     }
 
-    try locals.ensureTotalCapacity(temp, local_refs.len);
-    for (local_refs) |ref| locals.appendAssumeCapacity(.{ .path = ref.identity, .type_id = @backingInt(ref.value_type.?) });
+    for (local_objects, slice_identities[flat_slices.len..], slice_types[flat_slices.len..]) |obj, *id, *tid| {
+        id.*, tid.* = .{ obj.identity, @backingInt(obj.initial.output_type) };
+    }
+
+    const ref_identities, const ref_types, const ref_writable = .{ try temp.alloc([]const u8, ref_imports.len), try temp.alloc(u32, ref_imports.len), try temp.alloc(bool, ref_imports.len) };
+
+    for (ref_imports, ref_identities, ref_types, ref_writable) |ri, *id, *tid, *w| {
+        id.*, tid.*, w.* = .{ ri.ref.identity, @backingInt(ri.ref.value_type.?), !ri.ref.sync };
+    }
+
+    const local_ref_paths, const local_ref_types = .{ try temp.alloc([]const u8, local_refs.len), try temp.alloc(u32, local_refs.len) };
+
+    for (local_refs, local_ref_paths, local_ref_types) |ref, *p, *tid| {
+        p.*, tid.* = .{ ref.identity, @backingInt(ref.value_type.?) };
+    }
+
+    var extra_paths: std.ArrayList([]const u8), var extra_types: std.ArrayList(u32), var extra_readable: std.ArrayList(bool), var extra_writable: std.ArrayList(bool) = .{ .empty, .empty, .empty, .empty };
 
     for (used_listeners) |li| {
         const stores = state.listener_dispatchers.get(state.listener_keys.items[@intCast(li)]).?.stores;
 
-        for (stores.paths, stores.types, stores.readable, stores.writable) |path, tid, read, write| {
-            try extras.append(temp, .{ .path = path, .type_id = tid, .readable = read, .writable = write });
-        }
+        try extra_paths.appendSlice(temp, stores.paths);
+        try extra_types.appendSlice(temp, stores.types);
+        try extra_readable.appendSlice(temp, stores.readable);
+        try extra_writable.appendSlice(temp, stores.writable);
     }
 
     const rows = (try @import("listeners.zig").execOp(temp, "BuildStoreBindings", .{
-        .slice_paths = slices.items(.path),
-        .slice_types = slices.items(.type_id),
-        .slice_readable = slices.items(.readable),
-        .slice_writable = slices.items(.writable),
-        .slice_slots = slices.items(.slot),
-        .ref_paths = refs.items(.path),
-        .ref_types = refs.items(.type_id),
-        .ref_writable = refs.items(.writable),
-        .local_ref_paths = locals.items(.path),
-        .local_ref_types = locals.items(.type_id),
-        .extra_paths = extras.items(.path),
-        .extra_types = extras.items(.type_id),
-        .extra_readable = extras.items(.readable),
-        .extra_writable = extras.items(.writable),
+        .used_reads = used_reads,
+        .used_writes = used_writes,
+        .used_slice_indices = used_indices,
+        .slice_identities = slice_identities,
+        .slice_types = slice_types,
+        .ref_identities = ref_identities,
+        .ref_types = ref_types,
+        .ref_writable = ref_writable,
+        .used_refs = used_refs,
+        .local_ref_paths = local_ref_paths,
+        .local_ref_types = local_ref_types,
+        .extra_paths = extra_paths.items,
+        .extra_types = extra_types.items,
+        .extra_readable = extra_readable.items,
+        .extra_writable = extra_writable.items,
     })).BuildStoreBindings;
 
     const bindings = try temp.alloc(StoreBind, rows.len);

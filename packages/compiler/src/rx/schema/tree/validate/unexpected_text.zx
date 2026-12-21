@@ -1,0 +1,77 @@
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+import columns from "memory/columns"
+
+import hasContent from "../../content/check"
+import indexedText from "../../content/text/indexed"
+
+import type { Text } from "@/rx/syntax/document"
+import type { Visit } from "../model"
+
+export type Input = Visit & {
+    text: Text[]
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { tree, node, text } = in
+
+    const layout = tree.layout
+
+    if (layout.isNotNull) {
+        const rows = rowList({
+            row: node.rows,
+            offset: layout.node_text,
+            width: layout.text_width
+        })
+
+        const count = rows.length / layout.text_width
+
+        if (count.isZero) {
+            return null
+        }
+
+        const found: Output = null
+
+        return loop({
+            row: 0,
+            found
+        }, {
+            while: state => state.found.isNull && state.row < count,
+            next: state => {
+                const entry = memory.borrowU8Range(
+                    rows,
+                    state.row * layout.text_width,
+                    layout.text_width
+                )
+                const val = columns.readBorrowedRowText(
+                    entry,
+                    layout.text_value,
+                    false
+                ).orEmpty
+
+                if (hasContent(val.bytes)) {
+                    state.found = state.row
+                }
+
+                state.row += 1
+            },
+            return: state => state.found
+        })
+    }
+
+    const head = tree.nodes[node.head - 1].text
+
+    if (head.isZero) {
+        return null
+    }
+
+    return indexedText({
+        source: tree.source,
+        decoded: tree.decoded,
+        text,
+        head,
+        any: false
+    })
+}

@@ -1,0 +1,62 @@
+<Module>
+    <Type from="model" as="Scope" />
+
+    <Args in={Scope.ExtraInput} out={Scope.ExtraOutput} />
+
+    <If on={!$in.has_parsed}>
+        <Call
+            fn="merge_extra"
+            in={{
+                base: null,
+                fallback_names: [],
+                fallback_types: [],
+                extra_names: $in.extra_names,
+                extra_types: $in.extra_types,
+                extra_positions: $in.extra_positions
+            }}
+        />
+
+        <Return value={$ctx.merge_extra} />
+    </If>
+
+    <If on={$in.has_diagnostic || $in.names.length < 2}>
+        <Call
+            fn="merge_extra"
+            in={{
+                base: null,
+                fallback_names: $in.names,
+                fallback_types: $in.types,
+                extra_names: $in.extra_names,
+                extra_types: $in.extra_types,
+                extra_positions: $in.extra_positions
+            }}
+        />
+
+        <Return value={$ctx.merge_extra} />
+    </If>
+
+    <Call
+        module="../../expression_scope/select"
+        in={{
+            source: $in.source,
+            nodes: $in.nodes,
+            names: $in.names,
+            types: $in.types,
+            facts: $in.facts
+        }}
+    />
+
+    <Call
+        fn="merge_extra"
+        in={{
+            base: $ctx.select,
+            fallback_names: [],
+            fallback_types: [],
+            extra_names: $in.extra_names,
+            extra_types: $in.extra_types,
+            extra_positions: $in.extra_positions
+        }}
+    />
+
+    <Return value={$ctx.merge_extra} />
+</Module>

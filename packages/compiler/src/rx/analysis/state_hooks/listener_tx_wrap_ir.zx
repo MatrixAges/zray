@@ -1,3 +1,5 @@
+import integers from "std:integer"
+import strings from "std:string"
 import { type_id_void } from "core/const"
 import block from "core/control_table/append/block"
 import constant from "core/control_table/append/constant"
@@ -12,32 +14,50 @@ import emptyExpressions from "core/expression_table/empty"
 import symbolAppend from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
 
+import buildSimpleFnIr from "./listener_simple_fn_ir"
+import { SimpleFnKind } from "./listener_simple_fn_ir"
+
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
+import type { Output as SimpleFnOutput } from "./listener_simple_fn_ir"
 
 export type Input = {
     input_type: u32,
     input_void: bool,
     output_type: u32,
     output_void: bool,
-    tx_begin_fn_id: u32,
     inner_fn_id: u32,
-    tx_commit_fn_id: u32,
-    tx_slot: u32,
-    inner_slots: u32[]
+    fn_count: u64,
+    store_paths: string[],
+    store_types: u32[],
+    store_writable: bool[]
 }
 
-export type Output = {
+export type IrOutput = {
     symbols: Symbols,
     expressions: Expressions,
     control: Control,
     root: u32
 }
 
+export type Output = {
+    tx_path: string,
+    tx_type: u32,
+    tx_begin_name: string,
+    tx_commit_name: string,
+    marker_ir: SimpleFnOutput,
+    wrap_ir: IrOutput
+}
+
 export default function (in: Input): Output {
+    const tx_slot_u64 = findTxSlot(in.store_paths, in.store_writable)
+    const tx_slot: u32 = integers.narrow(tx_slot_u64)
+    const tx_begin_fn_id: u32 = integers.narrow(in.fn_count)
+    const tx_commit_fn_id: u32 = integers.narrow(in.fn_count + 1)
+    const inner_slots = buildSlots(in.store_paths.length)
     const no_res: u32? = null
-    const empty_slots: u32[] = [in.tx_slot]
+    const empty_slots: u32[] = [tx_slot]
 
     const in_sym = symbolAppend({
         table: {
@@ -63,7 +83,7 @@ export default function (in: Input): Output {
     const begin_call = callExpr({
         table: unit_begin.table,
         metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
-        function_id: in.tx_begin_fn_id,
+        function_id: tx_begin_fn_id,
         argument: unit_begin.id,
         stores: empty_slots
     })
@@ -89,7 +109,7 @@ export default function (in: Input): Output {
         metadata: { type_id: in.output_type, span_start: 0, span_end: 0 },
         function_id: in.inner_fn_id,
         argument: inner_arg.id,
-        stores: in.inner_slots
+        stores: inner_slots
     })
 
     const mid = match {
@@ -116,7 +136,7 @@ export default function (in: Input): Output {
     const commit_call = callExpr({
         table: unit_commit.table,
         metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
-        function_id: in.tx_commit_fn_id,
+        function_id: tx_commit_fn_id,
         argument: unit_commit.id,
         stores: empty_slots
     })
@@ -126,11 +146,58 @@ export default function (in: Input): Output {
     const blk = block({ table: c3, first: 0 })
 
     return {
-        symbols: mid.syms,
-        expressions: commit_call.table,
-        control: blk.table,
-        root: blk.id
+        tx_path: in.store_paths[tx_slot_u64],
+        tx_type: in.store_types[tx_slot_u64],
+        tx_begin_name: `__zx_tx_begin_${in.fn_count}`,
+        tx_commit_name: `__zx_tx_commit_${in.fn_count + 1}`,
+        marker_ir: buildSimpleFnIr({
+            kind: SimpleFnKind.UnitNoop,
+            void_type: type_id_void,
+            input_type: type_id_void,
+            slice_type: 0,
+            reducer_fn_id: 0,
+            reducer_input_type: 0,
+            has_payload: false
+        }),
+        wrap_ir: {
+            symbols: mid.syms,
+            expressions: commit_call.table,
+            control: blk.table,
+            root: blk.id
+        }
     }
+}
+
+function findTxSlot(paths: string[], writable: bool[]): u64 {
+    return loop({ pos: 0, found: 0, done: false }, {
+        while: c => !c.done && c.pos < paths.length,
+        next: c => {
+            const p = paths[c.pos]
+            const is_ref =
+                strings.startsWith(p, "$ref.") || strings.startsWith(p, "$lref.")
+
+            if (writable[c.pos] && !is_ref) {
+                c.found = c.pos
+                c.done = true
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function buildSlots(count: u64): u32[] {
+    const empty: u32[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: c => c.pos < count,
+        next: c => {
+            c.out = c.out.push(integers.narrow(c.pos)).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
 }
 
 function bindWrapResult(

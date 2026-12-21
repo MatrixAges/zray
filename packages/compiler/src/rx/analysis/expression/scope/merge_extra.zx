@@ -1,0 +1,97 @@
+import integers from "std:integer"
+
+import type { ExtraOutput, MergeExtraInput } from "./model"
+
+export type Input = MergeExtraInput
+
+export type Output = ExtraOutput
+
+export default function (in: Input): Output {
+    const empty_names: string[] = []
+    const empty_u32: u32[] = []
+
+    const seed_names = match {
+        in.base.isNotNull => in.base.names,
+        _ => in.fallback_names
+    }
+
+    const seed_types = match {
+        in.base.isNotNull => in.base.types,
+        _ => in.fallback_types
+    }
+
+    const seed_positions: u32[]? = match {
+        in.base.isNotNull => in.base.positions,
+        _ => null
+    }
+
+    const copied = loop({
+        i: 0,
+        names: empty_names,
+        types: empty_u32,
+        positions: empty_u32
+    }, {
+        while: s => s.i < seed_names.length,
+        next: s => {
+            const pos: u32 = match {
+                seed_positions.isNotNull => seed_positions[s.i],
+                _ => integers.narrow(s.i)
+            }
+
+            s.names = s.names.push(seed_names[s.i]).value
+            s.types = s.types.push(seed_types[s.i]).value
+            s.positions = s.positions.push(pos).value
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const merged = loop({
+        k: 0,
+        names: copied.names,
+        types: copied.types,
+        positions: copied.positions,
+        sym_ids: empty_u32
+    }, {
+        while: s => s.k < in.extra_names.length,
+        next: s => {
+            const name = in.extra_names[s.k]
+            const existing = findExisting(s.names, name)
+
+            if (existing.isNotNull) {
+                s.sym_ids = s.sym_ids.push(integers.narrow(existing + 1)).value
+            } else {
+                s.names = s.names.push(name).value
+                s.types = s.types.push(in.extra_types[s.k]).value
+                s.positions = s.positions.push(in.extra_positions[s.k]).value
+                s.sym_ids = s.sym_ids.push(integers.narrow(s.names.length)).value
+            }
+
+            s.k += 1
+        },
+        return: s => s
+    })
+
+    return {
+        names: merged.names,
+        types: merged.types,
+        positions: merged.positions,
+        sym_ids: merged.sym_ids
+    }
+}
+
+function findExisting(names: string[], target: string): u64? {
+    const found: u64? = null
+
+    return loop({ i: 0, found }, {
+        while: s => s.i < names.length && s.found.isNull,
+        next: s => {
+            if (names[s.i] == target) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

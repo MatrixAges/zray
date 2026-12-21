@@ -1,0 +1,99 @@
+import { admit, Scope, Tag } from "../../execution"
+import { ChildScope } from "./model"
+
+export type Input = {
+    scope: ChildScope,
+    tag: string
+}
+
+export type Output = {
+    allowed: bool,
+    expected?: string,
+    message: string
+}
+
+export default function (in: Input): Output {
+    const { scope, tag } = in
+
+    if (scope == ChildScope.Gateway) {
+        const ok = tag == "Route" || tag == "Group"
+
+        return {
+            allowed: ok,
+            expected: null,
+            message: "Gateway and Group only allow Route or Group"
+        }
+    }
+
+    if (scope == ChildScope.Module) {
+        return {
+            allowed: isModuleChild(tag),
+            expected: null,
+            message: "Element does not match any allowed alternative"
+        }
+    }
+
+    if (scope == ChildScope.Switch) {
+        const ok = tag == "Case" || tag == "Default"
+
+        return {
+            allowed: ok,
+            expected: null,
+            message: "Element does not match any allowed alternative"
+        }
+    }
+
+    if (scope == ChildScope.Loop) {
+        return {
+            allowed: tag == "Call",
+            expected: "Call",
+            message: "Element is not allowed at this position"
+        }
+    }
+
+    if (scope == ChildScope.Empty) {
+        return {
+            allowed: false,
+            expected: null,
+            message: "Element is not allowed at this position"
+        }
+    }
+
+    const exec_scope = match scope {
+        ChildScope.Task => Scope.Task,
+        ChildScope.Parallel => Scope.Parallel,
+        ChildScope.Transaction => Scope.Transaction,
+        ChildScope.If => Scope.If,
+        _ => Scope.Body
+    }
+
+    return {
+        allowed: admit({
+            name: tag,
+            scope: exec_scope
+        }) != Tag.Unknown,
+        expected: null,
+        message: "Element is not allowed in this RX execution scope"
+    }
+}
+
+function isModuleChild(tag: string): bool {
+    return match tag {
+        "Type" => true,
+        "Args" => true,
+        "State" => true,
+        "Import" => true,
+        "Call" => true,
+        "Dispatch" => true,
+        "Provider" => true,
+        "Task" => true,
+        "Parallel" => true,
+        "Transaction" => true,
+        "Switch" => true,
+        "If" => true,
+        "Loop" => true,
+        "Emit" => true,
+        "Return" => true,
+        _ => false
+    }
+}

@@ -1,0 +1,62 @@
+import encoding from "std:encoding"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type { HookFunc } from "./model"
+
+export type Input = {
+    source: string,
+    names: Span[],
+    sources: Span[],
+    imp: Import,
+    existing: HookFunc[]
+}
+
+export type Output = HookFunc[]
+
+export default function (in: Input): Output {
+    return loop({ k: 0, items: copy(in.existing) }, {
+        while: c => c.k < in.imp.count,
+        next: c => {
+            const first = in.imp.first + c.k
+            const orig_n = encoding.sliceBytes(
+                in.source,
+                in.sources[first].start,
+                in.sources[first].end
+            )
+
+            const slot = matchHookSlot(orig_n)
+
+            if (slot.isNotNull) {
+                const local_n = encoding.sliceBytes(
+                    in.source,
+                    in.names[first].start,
+                    in.names[first].end
+                )
+
+                c.items = c.items.push({
+                    name: local_n,
+                    hook_slot: slot
+                }).value
+            }
+
+            c.k += 1
+        },
+        return: c => c.items
+    })
+}
+
+function matchHookSlot(orig: string): u8? {
+    return match orig {
+        "useState" => 0,
+        "useReducer" => 1,
+        "useMemo" => 2,
+        "useEffect" => 3,
+        "useEmit" => 4,
+        "useSelector" => 5,
+        "useDispatch" => 6,
+        "useContext" => 7,
+        "useRef" => 8,
+        _ => null
+    }
+}

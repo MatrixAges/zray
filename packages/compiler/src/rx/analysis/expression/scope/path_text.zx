@@ -1,0 +1,61 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { PathTextInput } from "./model"
+
+export type Input = PathTextInput
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+
+    const walked = loop({
+        cur: in.root,
+        valid: true,
+        done: false,
+        reversed: empty
+    }, {
+        while: s => s.valid && !s.done,
+        next: s => {
+            const node = in.nodes[s.cur]
+
+            if (node.kind != ExprKind.Identifier && node.kind != ExprKind.Field) {
+                s.valid = false
+            } else {
+                const seg = encoding.sliceBytes(in.source, node.name.start, node.name.end)
+
+                s.reversed = s.reversed.push(seg).value
+
+                if (node.kind == ExprKind.Identifier) {
+                    s.done = true
+                } else {
+                    s.cur = node.first
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (!walked.valid) {
+        return null
+    }
+
+    const empty_parts: string[] = []
+
+    const ordered = loop({
+        i: walked.reversed.length,
+        parts: empty_parts
+    }, {
+        while: s => s.i.isNotZero,
+        next: s => {
+            s.i -= 1
+            s.parts = s.parts.push(walked.reversed[s.i]).value
+        },
+        return: s => s.parts
+    })
+
+    return strings.join(".", ordered)
+}

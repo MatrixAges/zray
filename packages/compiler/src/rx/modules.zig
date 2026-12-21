@@ -1,6 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
-const dsl = @import("dsl");
+const ast = @import("rx_ast");
+const rx_schema = @import("schema.zig");
 const flow = @import("steps.zig").flow;
 const ModuleSyntax = @This();
 const references = @import("frontend").xml_references;
@@ -10,7 +11,7 @@ pub const ValidatedSchema = opaque {};
 pub const Source = struct {
     path: []const u8,
     alias_root: []const u8 = "",
-    node: dsl.ast.Node,
+    node: ast.Node,
     packages: []const @import("frontend").project.Package = &.{},
     package_prefixes: []const []const u8 = &.{},
     references: ?*const references.Index = null,
@@ -48,9 +49,9 @@ pub const Source = struct {
 
     pub fn hasSchema(self: *const Source) bool {
         const schema = self.schema orelse return false;
-        const node: *const dsl.ast.Node = @ptrCast(@alignCast(schema));
+        const node: *const ast.Node = @ptrCast(@alignCast(schema));
 
-        return dsl.ast.sameStorage(&self.node, node);
+        return ast.sameStorage(&self.node, node);
     }
 };
 
@@ -61,8 +62,8 @@ pub fn markIndexedSchema(source: *Source) void {
 }
 
 // The witness borrows the immutable root of a successfully decoded Module.
-pub fn markSchema(source: *Source, node: *const dsl.ast.Node) void {
-    if (dsl.ast.sameStorage(&source.node, node)) source.schema = @ptrCast(node);
+pub fn markSchema(source: *Source, node: *const ast.Node) void {
+    if (ast.sameStorage(&source.node, node)) source.schema = @ptrCast(node);
 }
 
 pub const Module = struct {
@@ -72,7 +73,7 @@ pub const Module = struct {
 
 pub const Diagnostic = struct {
     source_index: usize,
-    issue: dsl.Diagnostic,
+    issue: ast.Diagnostic,
 };
 
 pub const Result = Outcome(Module);
@@ -134,8 +135,8 @@ const Decode = struct {
     modules: ?[]Module,
     sources: []const Source,
     row: usize = 0,
-    reporter: dsl.Reporter = .{},
-    fn run(self: *Decode, backing: std.mem.Allocator) (dsl.Error || error{InternalOverflow})!struct { []const usize, []const []const u8 } {
+    reporter: ast.Reporter = .{},
+    fn run(self: *Decode, backing: std.mem.Allocator) (ast.Error || error{InternalOverflow})!struct { []const usize, []const []const u8 } {
         const source_paths = zx.memory.borrowTextColumn("path", self.sources);
         const Registry = @import("frontend").project.source_index.Map;
         var buffer: [512]u8 align(@alignOf(u64)) = undefined;
@@ -173,16 +174,19 @@ const Decode = struct {
 
         return .{ order, registered.keys };
     }
-    fn module(self: *Decode, path: []const u8) dsl.Error!void {
+    fn module(self: *Decode, path: []const u8) ast.Error!void {
         const source = &self.sources[self.row];
+        const seq = source.callSequence();
+
+        if (self.modules != null or !source.hasSchema()) {
+            try rx_schema.validateTree(self.schemas, self.allocator, source.node, &self.reporter, false, seq == null or seq.?.missing != null);
+        }
 
         if (self.modules) |items| {
-            items[self.row] = .{ .path = path, .data = try flow.Module.decode(self.allocator, source.node, &self.reporter, source.callSequence()) };
-        } else if (!source.hasSchema()) {
-            _ = try flow.Module.decode(self.schemas, source.node, &self.reporter, source.callSequence());
+            items[self.row] = .{ .path = path, .data = try flow.Module.decode(self.allocator, source.node, &self.reporter, seq) };
         }
     }
-    fn fail(self: *Decode, message: []const u8) dsl.Error {
+    fn fail(self: *Decode, message: []const u8) ast.Error {
         const node = self.sources[self.row].node;
 
         return self.reporter.fail(.{ .code = .context, .location = node.location, .element = node.name, .message = message });
@@ -190,7 +194,7 @@ const Decode = struct {
 };
 
 const DependencyGraph = struct {
-    fn validateGraph(decode: *Decode, backing: std.mem.Allocator, registry: anytype) (dsl.Error || error{InternalOverflow})![]const usize {
+    fn validateGraph(decode: *Decode, backing: std.mem.Allocator, registry: anytype) (ast.Error || error{InternalOverflow})![]const usize {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
@@ -209,7 +213,7 @@ const DependencyGraph = struct {
         const BucketsField = @FieldType(RegistryInput, "buckets");
         const memory = zx.memory;
         const layout = comptime @import("root.zig").astLayout(zx.facade.DerefOne(@FieldType(Input, "layout")));
-        const nodes = memory.borrowReadColumn(dsl.ast.Node, "node", sources);
+        const nodes = memory.borrowReadColumn(ast.Node, "node", sources);
         const alias_roots = memory.borrowTextColumn("alias_root", sources);
         const prefix_slice: []const []const u8 = if (sources.len != 0) sources[0].package_prefixes else &.{};
         const package_prefixes = memory.borrowTextSlice(prefix_slice);
@@ -266,7 +270,7 @@ const DependencyGraph = struct {
 
             return decode.reporter.fail(.{
                 .code = .context,
-                .location = std.mem.bytesToValue(dsl.ast.Location, site.location),
+                .location = std.mem.bytesToValue(ast.Location, site.location),
                 .element = site.element,
                 .attribute = site.attribute,
                 .message = issue.message,
@@ -295,7 +299,7 @@ pub const Text = struct {
     pub const TextResult = struct {
         arena: std.heap.ArenaAllocator,
         dependency_order: []const usize = &.{},
-        parsed: []dsl.XmlResult,
+        parsed: []ast.XmlResult,
         inputs: []const SourceRow = &.{},
         validated: ?Validation = null,
         value: union(enum) { data: []const Module, diagnostic: Diagnostic },
@@ -310,7 +314,7 @@ pub const Text = struct {
     };
     pub fn parseModules(allocator: std.mem.Allocator, sources: []const TextSource) HostError!TextResult {
         var arena = std.heap.ArenaAllocator.init(allocator);
-        var parsed: std.ArrayList(dsl.XmlResult) = .empty;
+        var parsed: std.ArrayList(ast.XmlResult) = .empty;
 
         errdefer {
             for (parsed.items) |*item| item.deinit();

@@ -1,0 +1,120 @@
+import { max_u64 } from "core/const"
+
+import { ChildScope } from "./model"
+
+import type { ElementSpec } from "./model"
+
+export type Input = string
+
+export type Output = ElementSpec
+
+export default function (in: Input): Output {
+    return match in {
+        "Gateway" => {
+            fields: [
+                "name",
+                "protocol",
+                "security",
+                "listen",
+                "max_header_bytes",
+                "max_body_bytes",
+                "timeout_ms"
+            ],
+            required: [0],
+            min_children: 0,
+            max_children: max_u64,
+            scope: ChildScope.Gateway,
+            check_attributes: true,
+            gateway_attrs: true
+        },
+        "Group" => {
+            fields: ["prefix"],
+            required: [0],
+            min_children: 1,
+            max_children: max_u64,
+            scope: ChildScope.Gateway,
+            check_attributes: true,
+            gateway_attrs: false
+        },
+        "Route" => {
+            fields: [
+                "path",
+                "service",
+                "method",
+                "timeout_ms"
+            ],
+            required: [0, 1],
+            min_children: 0,
+            max_children: 0,
+            scope: ChildScope.Empty,
+            check_attributes: true,
+            gateway_attrs: true
+        },
+        "Module" => {
+            fields: ["fn"],
+            required: [],
+            min_children: 0,
+            max_children: max_u64,
+            scope: ChildScope.Module,
+            check_attributes: true,
+            gateway_attrs: false
+        },
+        "Type" => leaf(["from", "as"], [0, 1], true),
+        "Args" => leaf(["in", "out"], [0, 1], false),
+        "State" => leaf(["from", "as"], [0], true),
+        "Import" => leaf(["from"], [0], false),
+        "Return" => leaf(["value"], [0], false),
+        "Emit" => leaf(["event", "value"], [0, 1], false),
+        "Call" => leaf(["fn", "module", "in"], [], false),
+        "Dispatch" => leaf(["action", "payload"], [0], false),
+        "Provider" => leaf([
+            "context",
+            "value",
+            "capability",
+            "with",
+            "state"
+        ], [], false),
+        "Task" => container(["name", "out"], [0], ChildScope.Task),
+        "Parallel" => container([], [], ChildScope.Parallel),
+        "Transaction" => container([], [], ChildScope.Transaction),
+        "Loop" => {
+            fields: ["on"],
+            required: [0],
+            min_children: 1,
+            max_children: 1,
+            scope: ChildScope.Loop,
+            check_attributes: false,
+            gateway_attrs: false
+        },
+        "Case" => container(["value"], [0], ChildScope.Body),
+        "Default" => container([], [], ChildScope.Body),
+        "Else" => container([], [], ChildScope.Body),
+        "If" => container(["on"], [0], ChildScope.If),
+        "Switch" => container(["on"], [0], ChildScope.Switch),
+        _ => leaf([], [], false)
+    }
+}
+
+function leaf(fields: string[], required: u64[], check_attributes: bool): ElementSpec {
+    return {
+        fields,
+        required,
+        min_children: 0,
+        max_children: 0,
+        scope: ChildScope.Empty,
+        check_attributes,
+        gateway_attrs: false
+    }
+}
+
+function container(fields: string[], required: u64[], scope: ChildScope): ElementSpec {
+    return {
+        fields,
+        required,
+        min_children: 1,
+        max_children: max_u64,
+        scope,
+        check_attributes: false,
+        gateway_attrs: false
+    }
+}

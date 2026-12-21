@@ -81,7 +81,7 @@ flowchart TD
 | **CT-1..3**  | `CT`      | ZX 顶层常量数组、`0x` 十六进制、纯数值数组多列紧凑排版与 `*.const.zx` 行数放行 + `std:float/codec` 浮点查表去重/压缩收口                                                                                                           |                           语言/工具能力 + 表瘦身 | 紧随当前在途 `ST-5` 之后（先于剩余 `SH-0`..`SH-6`，不打断在途任务）                                            | 1–2 轨         | `[x]` |
 | **G2-1..5**  | `G2`      | ZX 拉取式与双向生成器 `Cursor<Y, R?, N?>`（Effect-TS 核心能力底座，含 `yield ...` 委托返回值）                                                                                                                                     |              **置顶优先**（语言能力 + `stage0`） | **紧随当前在途波次，先于剩余 `SH-1`..`SH-6`**                                                                  | 1–2 轨         | `[x]` |
 | **SH-0**     | `SH-0`    | `genz` 越界清零                                                                                                                                                                                                                    |                                         边界收口 | 无                                                                                                             | 1 轨           | `[ ]` |
-| **SH-1**     | `SH-1`    | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                                                                                                                                                         |                                          ~2,500L | `SH-0`（小包可提前试点）                                                                                       | **3 轨并行**   | `[ ]` |
+| **SH-1**     | `SH-1`    | `pkgs` + `lint` + `dsl`（`packages/dsl` 已彻底退役，`syntax_adapter` 归并 `SH4-A`）                                                                                                                                                |                                          ~2,500L | `SH-0`（小包可提前试点）                                                                                       | **3 轨并行**   | `[x]` |
 | **SH-2**     | `SH-2.1`  | `genz/{node,src,zx/{expressions,functions,state_value,...}}`                                                                                                                                                                       |                                          ~4,500L | `SH-0`                                                                                                         | **3 轨并行**   | `[ ]` |
 | **SH-2**     | `SH-2.2`  | `genz/zx/uniqueness` + `genz/zx` 核心 + `module/frame`                                                                                                                                                                             |                                          ~6,700L | `SH-2.1`                                                                                                       | **3 轨并行**   | `[ ]` |
 | **SH-2**     | `SH-2.3`  | `genz/{gateway,host,zx/tasks/worker}`                                                                                                                                                                                              |                                            ~530L | `SH-2.2`                                                                                                       | 1–2 轨         | `[ ]` |
@@ -224,16 +224,16 @@ flowchart TD
 
 ## SH-Phase 1：三大轻型包整包自举清零（`pkgs` + `lint` + `dsl`）
 
-- [ ] **SH-Phase 1 完成**
-    - [ ] **`SH-1`（并行组：3 轨完全并行，前置：Stage 0 `[x]` / 建议在 `SH-0` 后）**
+- [x] **SH-Phase 1 完成**
+    - [x] **`SH-1`（并行组：3 轨完全并行，前置：Stage 0 `[x]` / 建议在 `SH-0` 后）**
         - 执行条件：3 个包相互独立且体量小（共 ~2,500L Zig）。
         - [x] **轨道 `SH1-A`：`packages/pkgs` 业务自举完成（OWNS: `packages/pkgs`；仅余薄 FFI 宿主 `pkgs/src/root.zig` 193L 至 `SH-5`/`SH-6`）**
             - [x] 将包清单校验、依赖图调度与 RFC 8259 JSON/索引/锁表解析全部吸收至 `pkgs/src/*.rx/*.zx`（`workspace.zig` 已移除），`std.json` 清零，仅保留薄 FFI/列借用导出入口 `pkgs/src/root.zig`（193L）
         - [x] **轨道 `SH1-B`：`packages/lint` 业务自举完成（OWNS: `packages/lint`；仅余薄 FFI 宿主 `lint/src/{root.zig 40L, source.zig 301L}` 至 `SH-5`/`SH-6`）**
             - [x] 将配置 JSON 格式化与全部语义判定/格式化适配器迁入 `lint/src/` 纯 RX/ZX，`std.json` 清零，移除未使用 `dsl` 依赖
             - [x] `lint/src/{root.zig 40L, source.zig 301L}` 仅余列借用/arena 薄宿主桥接，已跑通 `zxc lint` 全仓回归
-        - [ ] **轨道 `SH1-C`：`packages/dsl` 残留旧解析器退役与 XML 语法适配器自举（OWNS: `packages/dsl`, `packages/compiler/src/{rx/syntax_adapter,zx/frontend/format_xml*}`）**
-            - [ ] 合并消除 `compiler/src/rx/syntax_adapter/root.zig`（334L）重复 XML 适配胶水，与 `SH4-A` 衔接并验证通过
+        - [x] **轨道 `SH1-C`：`packages/dsl` 彻底退役与 `Gateway`/Schema 纯 RX/ZX 统一（`packages/dsl/` 已整目录物理删除，薄 XML 指针映射壳 `rx/syntax_adapter/root.zig` 307L 随 `SH4-A` 收口）**
+            - [x] 将仅余 POD 类型 `ast.zig`/`diagnostic.zig` 移入 `compiler/src/rx/`，全量迁出 `Gateway` 与 `Module` schema 校验及数值/枚举解析至纯 RX/ZX（`rx/schema/tree/validate/`、`rx/schema/gateway/`、`rx/analysis/gateway/routes/`），整包物理删除 `packages/dsl/`（7 个生产 `.zig` 文件及构建清单）并清除全仓 `.dsl` 依赖
 
 ---
 
@@ -308,10 +308,10 @@ flowchart TD
 - [ ] **SH-Phase 4 完成**
     - [ ] **`SH-4.1`：RX 顶层管线、`prepare` 与 `flow` 编译自举（并行组：3 轨并行，前置：`SH1-C` `[x]` + `SH-2.3` `[x]`）**
         - 执行条件：依托 `SH1-C` 统一后的纯 ZX XML 解析与已落地的单次属性缓存，剥离 `rx` 顶层与 `prepare`/`flow` 巨型 `.zig`。
-        - [ ] **轨道 `SH4-A`：`compiler/src/rx/` 顶层与 `syntax_adapter` 清零（1,600L+，OWNS: `packages/compiler/src/rx` 顶层排除 `analysis`）**
-            - [ ] 将 `rx/modules.zig`（499L）、`rx/root.zig`（421L）、`rx/schema.zig` 迁入 RX/ZX 并 `git rm` 原 `.zig`（`rx/checks.zig` 275L 已整文件物理删除，薄边界收拢至 `rx/{schema,steps}.zig`）
-        - [ ] **轨道 `SH4-B`：`rx/analysis/project/prepare.zig`（1,010L）与 `flow.zig`（719L）自举清零（OWNS: `packages/compiler/src/rx/analysis/project/{prepare*,flow*}`）**
-            - [ ] 利用 `Map<K,V>` 与平铺列表将属性预解析、作用域图构建与控制流图降级迁入纯 ZX/RX，物理删除 `prepare.zig` 与 `flow.zig`（已将单模块属性解析与快速路径检查统一迁入 `rx/analysis/expression/parse_attr/` (`RxParseExpressionAttr`)，清理 `prepare.zig` `-94L`、`flow.zig` `-16L` 与 `expression.zig` `-104L`）
+        - [ ] **轨道 `SH4-A`：`compiler/src/rx/` 顶层与 `syntax_adapter` 清零（~1,515L，OWNS: `packages/compiler/src/rx` 顶层排除 `analysis`）**
+            - [ ] 将 `rx/modules.zig`（356L）、`rx/root.zig`（333L）、`rx/syntax_adapter/root.zig`（307L）、`rx/schema.zig`（305L）、`rx/steps.zig`（157L）迁入 RX/ZX 并 `git rm` 原 `.zig`（`rx/checks.zig` 275L 与整个 `packages/dsl/` 已物理删除，`Gateway`/`Module` 树校验逻辑已收口至 `rx/schema/` 纯 ZX）
+        - [ ] **轨道 `SH4-B`：`rx/analysis/project/prepare.zig`（1,074L）与 `flow.zig`（648L）自举清零（OWNS: `packages/compiler/src/rx/analysis/project/{prepare*,flow*}`）**
+            - [ ] 利用 `Map<K,V>` 与平铺列表将属性预解析、作用域图构建与控制流图降级迁入纯 ZX/RX，物理删除 `prepare.zig` 与 `flow.zig`（已迁入单模块属性解析 `parse_attr/`、`rewriteTx` 事务重写、合成 `<Dispatch>`/`<Emit>`/`<Provider>` 规划、`extractStoreGetters`/`state_identities`、可达压缩与 `.state.zx` 分区/依赖边规划及 `expression` `Scope.pathText`/`resolveContexts`，累计瘦身 `prepare.zig`/`project.zig`/`expression.zig` 与 `flow.zig`）
         - [ ] **轨道 `SH4-C`：`rx/analysis/flow_compile.zig`（716L）与 `rx/analysis/program.zig` 自举清零（OWNS: `packages/compiler/src/rx/analysis/{flow_compile*,program*}`）**
             - [ ] 将 RX 编排节点（`<Call>`/`<Loop>`/`<If>`/`<Switch>`/`<Parallel>`）到 `zx.ir` 的降级规则全面迁入 ZX/RX 并 `git rm`（已合并 `RxExecuteStatements`/`RxInlineExpression`/`RxProgramStoreBind`/`RxControlLayout` 为单一 `RxLowerProgram`，物理删除 `rx/analysis/program/statements.zig` 并瘦身 `program.zig` `-284L`、`store/initializer.zig` `-29L` 与 `expression.zig` `-48L`）
 
@@ -320,7 +320,7 @@ flowchart TD
         - [ ] **轨道 `SH4-F`：`rx/analysis/project/constraints.zig`（1,180L）全面自举清零（OWNS: `packages/compiler/src/rx/analysis/project/constraints*`）**
             - [ ] 进一步剥离 `constraints.zig` 剩余属性打包与宿主胶水并视入口收敛情况 `git rm constraints.zig`（已物理删除 `rx/analysis/project/contracts.zig` `-150L`，将合约解析 `contracts/resolve`、Store 字段类型解析 `store/type/resolve_fields` 与推理输入准备 `constraints/infer/prepare/*` 接入 `RxExecuteInference`，退役 `rx/analysis/facade` 11 项死/冗余操作，再减 `constraints.zig` `-134L`）
         - [ ] **轨道 `SH4-G`：`rx/analysis/project/mixed/`（`ahead`/`reuse`）与 `rx/analysis/` 剩余 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/project/{mixed,*}`）**
-            - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`（已将 `mixed/local_ref_sites.zig` 与 `store/resolve_refs.zig` 迁入纯 RX/ZX 经现有外观接入并物理删除 `-165L`；已物理删除废弃 `.store.rx` 目录 `store/{initializer,prepare,layout,type}` 与 `store/initializer.zig` `-157L` 并迁出 `collectAppStateAliases` 至 `store/app_state_aliases/` 纯 RX/ZX，净减 `registry.zig` `-52L`；已迁出 `mixed/local_states.zig` 类型合法性与可比较性检查、`buildMemoInitialProgram`/`wrapInValueObject` IR 构造至 `local_ref_init/` 与 `lru_ir/` 减 `-126L`，迁出 `mixed/listeners.zig` 分组规划与分发表合并至 `listener_plan/` 减 `-36L`；已将三类状态/效应探测 AST 修补与包装链接及 `mixed/zx.zig` `compileDispatch` 四分支合成函数 IR 构造迁入 `state_hooks/ast_lower/patch_probe.zx` 与 `listener_simple_fn_ir.zx`，净减 `state_hooks.zig`/`effect_hooks.zig`/`zx.zig`/`local_states.zig` `-159L`；已将 Store 表并集与监听器目标解析及载荷校验迁入 `listener_plan/{union_stores,resolve_target}.zx`，合并 `buildDeferWrapperPub`、统一 `HookNameLists` 与 `collectContextCallees` 并复用 `linkSimpleFn`，净减 `listeners.zig`/`effect_hooks.zig`/`zx.zig`/`state_hooks.zig` `-180L`）
+            - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`（已将 `mixed/local_ref_sites.zig` 与 `store/resolve_refs.zig` 迁入纯 RX/ZX 并物理删除 `-165L`；已物理删除废弃 `.store.rx` 目录 `store/{initializer,prepare,layout,type}` 与 `store/initializer.zig` `-157L` 并迁出 `collectAppStateAliases`；已迁出 `mixed/local_states.zig`、`state_hooks`/`effect_hooks` 探测修补、`mixed/zx.zig` `collectImports`/`Callees.load`/`Cursor` 重映射与 `compileDispatch*` 规划、`mixed/ahead.zig` 上下文元组包装规划及 `mixed/listeners.zig` `collectListenerImports`/`resolveTargetDef`/`finalizeGroup` 规划至 `listener_plan/` 与 `state_hooks/` 纯 RX/ZX）
 
     - [ ] **`SH-4.4`：`compiler/src/backends/zig/` 代码生成后端自举（并行组：2 轨并行，前置：`SH-2.3` `[x]` + `SH-3.3` `[x]`）**
         - 执行条件：`genz` 与 `zx/modules` 均已清零，此时后端 2,916L（`modules.zig` 936L、`library.zig` 884L、`cache.zig` 730L、`output.zig` 366L）可端到端退为纯 RX/ZX 编排 + 极薄并发/磁盘原语。

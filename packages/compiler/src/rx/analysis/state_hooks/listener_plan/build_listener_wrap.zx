@@ -1,0 +1,73 @@
+import integers from "std:integer"
+
+import buildDispatchIr from "../listener_dispatch_ir"
+import unionStores from "./union_stores"
+
+import type { Output as DispatchIrOutput } from "../listener_dispatch_ir"
+import type { UnionStoresOutput } from "./model"
+
+export type Input = {
+    fn_name: string,
+    inner_id: u32,
+    wrapper_in_type: u32,
+    wrapper_in_void: bool,
+    inner_paths: string[],
+    inner_types: u32[],
+    inner_readable: bool[],
+    inner_writable: bool[],
+    disp_defer_fn_id: u32,
+    disp_has_payload: bool,
+    disp_paths: string[],
+    disp_types: u32[],
+    disp_readable: bool[],
+    disp_writable: bool[]
+}
+
+export type Output = {
+    wrap_name: string,
+    stores: UnionStoresOutput,
+    ir: DispatchIrOutput
+}
+
+export default function (in: Input): Output {
+    const stores = unionStores({
+        a_paths: in.inner_paths,
+        a_types: in.inner_types,
+        a_readable: in.inner_readable,
+        a_writable: in.inner_writable,
+        b_paths: in.disp_paths,
+        b_types: in.disp_types,
+        b_readable: in.disp_readable,
+        b_writable: in.disp_writable
+    })
+
+    const a_len: u32 = integers.narrow(stores.a_slots.length)
+    const b_len: u32 = integers.narrow(stores.b_slots.length)
+    const slot_indices = copy(stores.a_slots).concat(stores.b_slots).value
+
+    return {
+        wrap_name: `${in.fn_name}::__zx_lst_wrap`,
+        stores,
+        ir: buildDispatchIr({
+            input_type: in.wrapper_in_type,
+            input_void: in.wrapper_in_void,
+            callee_fn_ids: [
+                in.inner_id,
+                in.disp_defer_fn_id
+            ],
+            callee_takes_payload: [
+                !in.wrapper_in_void,
+                in.disp_has_payload
+            ],
+            slot_first: [
+                0,
+                a_len
+            ],
+            slot_count: [
+                a_len,
+                b_len
+            ],
+            slot_indices
+        })
+    }
+}

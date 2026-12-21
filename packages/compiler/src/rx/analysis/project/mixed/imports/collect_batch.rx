@@ -8,7 +8,24 @@
             value={{
                 functions: [],
                 published: [],
+                state_matches: [],
+                gen_imports: [],
                 message: "source import declarations do not match the dependency graph"
+            }}
+        />
+    </If>
+
+    <Call fn="validate_special" in={$in} />
+
+    <If on={$ctx.validate_special.message.isNotNull}>
+        <Return
+            value={{
+                functions: [],
+                published: [],
+                state_matches: [],
+                gen_imports: [],
+                failed_row: $ctx.validate_special.failed_row,
+                message: $ctx.validate_special.message
             }}
         />
     </If>
@@ -23,6 +40,8 @@
         value={{
             functions: $ctx.step.functions,
             published: $ctx.step.published,
+            state_matches: $ctx.validate_special.state_matches,
+            gen_imports: $ctx.validate_special.gen_imports,
             failed_row: $ctx.step.failed_row,
             message: $ctx.step.message
         }}

@@ -1,3 +1,7 @@
+import integers from "std:integer"
+
+import { parseU32 } from "@/rx/schema/gateway"
+
 import locationOf from "./location"
 import { Issue } from "./model"
 
@@ -8,8 +12,9 @@ export type Input = {
     rows: Rows,
     layout: Layout,
     conflicts: Conflict,
-    services: string?[]
-    tree: Tree
+    services: string?[],
+    tree: Tree,
+    timeout_ms: u32
 }
 
 export default function (in: Input): Output {
@@ -65,6 +70,19 @@ export default function (in: Input): Output {
             const row = state.row
 
             if (!rows.groups[row]) {
+                const raw_timeout = rows.timeouts[row]
+                const parsed_timeout: u64? = match {
+                    raw_timeout.isNotNull => parseU32({
+                        raw: raw_timeout,
+                        expression: true
+                    }),
+                    _ => null
+                }
+                const route_timeout: u32 = match {
+                    parsed_timeout.isNotNull => integers.narrow(parsed_timeout),
+                    _ => in.timeout_ms
+                }
+
                 state.routes = state.routes.push({
                     location: locationOf([
                         rows.nodes[row],
@@ -75,7 +93,7 @@ export default function (in: Input): Output {
                     method: rows.methods[row],
                     service: services[row].orEmpty,
                     service_index: conflicts.route_services[state.routes.length],
-                    timeout_raw: rows.timeouts[row]
+                    timeout_ms: route_timeout
                 }).value
             }
 

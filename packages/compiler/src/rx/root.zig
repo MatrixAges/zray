@@ -1,15 +1,13 @@
 const std = @import("std");
 const zx = @import("zx");
-const dsl = @import("dsl");
+pub const ast = @import("rx_ast");
 const rx_schema = @import("schema.zig");
 const schema = rx_schema.builders;
-const label = rx_schema.label;
-pub const ast = dsl.ast;
 pub const parseXml = @import("frontend").parseExpressionXml;
 pub const document = @import("frontend").xml_document;
 pub const parseIndexedXml = @import("frontend").parseIndexedXml;
 pub const parseBorrowedIndexedXml = @import("frontend").parseBorrowedIndexedXml;
-pub const XmlResult = dsl.XmlResult;
+pub const XmlResult = ast.XmlResult;
 pub const attributeLocation = AttributePosition.locate;
 pub const sourceLocation = AttributePosition.locateSource;
 pub const attributeEndLocation = AttributePosition.locateEnd;
@@ -23,7 +21,7 @@ pub const dependency_reference = @import("modules.zig").References;
 pub const validateSourcePath = Paths.validateSource;
 pub const normalizeModulePath = Paths.normalize;
 pub const normalizeAppStatePath = Paths.normalizeAppState;
-pub const Diagnostic = dsl.Diagnostic;
+pub const Diagnostic = ast.Diagnostic;
 pub const flow = execution.flow;
 pub const gateway = GatewaySchema;
 pub const store = StoreSchema;
@@ -32,7 +30,36 @@ pub const Step = @import("steps.zig").Step;
 pub const Module = flow.Module;
 pub const Gateway = gateway.Gateway;
 pub const Document = schema.choice(.{ .module = Module, .gateway = Gateway });
-pub const Result = dsl.Result(File);
+pub const Result = SchemaResult(File);
+
+pub fn SchemaResult(comptime Schema: type) type {
+    return struct {
+        arena: std.heap.ArenaAllocator,
+        value: union(enum) { data: Schema.Data, diagnostic: Diagnostic },
+        pub fn deinit(self: *@This()) void {
+            self.arena.deinit();
+
+            self.* = undefined;
+        }
+    };
+}
+
+fn validateSchema(comptime Schema: type, allocator: std.mem.Allocator, node: anytype, context: anytype) HostError!SchemaResult(Schema) {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    var reporter: ast.Reporter = .{};
+
+    const data = Schema.decode(arena.allocator(), node, &reporter, context) catch |err| {
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
+
+        return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } };
+    };
+
+    return .{ .arena = arena, .value = .{ .data = data } };
+}
+
 pub const ModuleResult = @import("modules.zig").Result;
 pub const ModuleSource = @import("modules.zig").Source;
 pub const IndexedFlow = @import("modules.zig").IndexedFlow;
@@ -48,23 +75,37 @@ pub fn validate(allocator: std.mem.Allocator, file_name: []const u8, node: ast.N
 }
 
 pub fn validateView(allocator: std.mem.Allocator, file_name: []const u8, node: anytype) HostError!Result {
-    return dsl.validateView(File, allocator, node, File.Context{ .path = file_name });
+    return validateSchema(File, allocator, node, File.Context{ .path = file_name });
 }
 
 pub fn validateSource(allocator: std.mem.Allocator, source: *ModuleSource) HostError!Result {
-    const result = try dsl.validate(File, allocator, source.node, File.Context{ .path = source.path, .sequence = source.callSequence() });
+    const result = try validateSchema(File, allocator, source.node, File.Context{ .path = source.path, .sequence = source.callSequence() });
 
     if (result.value == .data and result.value.data == .module) modules.markIndexedSchema(source);
 
     return result;
 }
 
+pub fn validateGateway(allocator: std.mem.Allocator, node: ast.Node) HostError!SchemaResult(GatewayCheck) {
+    return validateSchema(GatewayCheck, allocator, node, {});
+}
+
+const GatewayCheck = struct {
+    pub const Data = Gateway.Data;
+
+    pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *ast.Reporter, context: anytype) ast.Error!Data {
+        try rx_schema.validateTree(allocator, allocator, input, reporter, true, false);
+
+        return Gateway.decode(allocator, input, reporter, context);
+    }
+};
+
 const File = struct {
     pub const Data = Document.Data;
     const Context = struct { path: []const u8, sequence: ?@import("frontend").xml_references.Sequence = null };
 
-    pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *dsl.Reporter, context: Context) dsl.Error!Data {
-        const node = dsl.ast.view(input);
+    pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *ast.Reporter, context: Context) ast.Error!Data {
+        const node = ast.view(input);
         const basename = std.fs.path.basename(context.path);
         const admission = fileAdmission(basename, node.name());
 
@@ -75,6 +116,11 @@ const File = struct {
             .expected = admission.expected,
             .message = message,
         });
+
+        const is_gateway = std.mem.eql(u8, node.name(), "Gateway");
+        const check_call = if (context.sequence) |seq| seq.missing != null else true;
+
+        try rx_schema.validateTree(allocator, allocator, input, reporter, is_gateway, check_call);
 
         return Document.decode(allocator, input, reporter, context.sequence);
     }
@@ -191,16 +237,16 @@ pub const GatewaySchema = struct {
     pub const Security = enum { none, pqc_envelope, tls_pqc_hybrid };
     pub const Method = enum(u8) { GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH };
 
-    pub const Route = label("Route", struct {
+    pub const Route = schema.element("Route", struct {
         path: []const u8,
         service: []const u8,
         method: ?Method = null,
         timeout_ms: ?u32 = null,
     }, schema.empty);
 
-    pub const Group = label("Group", struct { prefix: []const u8 }, schema.list(Entry, .{ .min = 1 }));
+    pub const Group = schema.element("Group", struct { prefix: []const u8 }, schema.list(Entry, .{ .min = 1 }));
 
-    pub const Gateway = label("Gateway", struct {
+    pub const Gateway = schema.element("Gateway", struct {
         name: []const u8,
         protocol: ?Protocol = null,
         security: ?Security = null,
@@ -213,25 +259,14 @@ pub const GatewaySchema = struct {
     pub const Entry = struct {
         pub const Data = union(enum) { route: Route.Data, group: Group.Data };
 
-        pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *dsl.Reporter, context: anytype) dsl.Error!Data {
-            const node = dsl.ast.view(input);
-
-            return switch (execution.admitGateway(node.name())) {
-                .Route => .{ .route = try Route.decode(allocator, input, reporter, context) },
-                .Group => .{ .group = try Group.decode(allocator, input, reporter, context) },
-                .Unknown => reporter.fail(.{
-                    .code = .unexpected_element,
-                    .location = node.location(),
-                    .element = node.name(),
-                    .message = "Gateway and Group only allow Route or Group",
-                }),
-            };
+        pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *ast.Reporter, context: anytype) ast.Error!Data {
+            return if (std.mem.eql(u8, ast.view(input).name(), "Route")) .{ .route = try Route.decode(allocator, input, reporter, context) } else .{ .group = try Group.decode(allocator, input, reporter, context) };
         }
     };
 };
 
 pub const StoreSchema = struct {
-    pub const StateReference = label("State", struct {
+    pub const StateReference = schema.element("State", struct {
         from: []const u8,
         as: ?[]const u8 = null,
     }, schema.empty);

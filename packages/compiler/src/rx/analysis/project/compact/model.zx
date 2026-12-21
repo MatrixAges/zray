@@ -1,0 +1,59 @@
+import type { ReadColumn, TextColumn } from "memory"
+import type { Diagnostic } from "@/zx/frontend/lexer"
+import type { ImportsModelOutput as ImportsOutput } from "../../app_state"
+import type { CompactOutcome, CompactRequest } from "../compact_reachable"
+
+export type PartitionInput = {
+    root_dir: string,
+    paths: TextColumn,
+    count: u64,
+    is_windows: bool
+}
+
+export type PartitionOutput = {
+    state_indices: u64[],
+    zx_indices: u64[],
+    state_paths: string[],
+    state_needs_rel: bool[]
+}
+
+export type CompactProjectOutput = CompactOutcome & {
+    source_rows: u64[],
+    kept_rows: u64[]
+}
+
+export type CompactProjectInput = CompactRequest
+
+export type PlanStateImportsInput = {
+    source: string,
+    edge_offsets: ReadColumn,
+    edge_count: u64
+}
+
+export type StateImportEdge = {
+    edge_row: u64,
+    span_start: u64,
+    span_end: u64,
+    slot_first: u64,
+    slot_count: u64
+}
+
+export type PlanStateImportsOutput = {
+    diagnostic?: Diagnostic,
+    deps: StateImportEdge[],
+    src_names: string[],
+    dst_names: string[]
+}
+
+export type StateImportEdgesInput = {
+    source: string,
+    scanned: ImportsOutput,
+    edge_offsets: ReadColumn,
+    edge_count: u64
+}
+
+export type RelativeAliasRootInput = {
+    root_dir: string,
+    raw_root: string,
+    is_windows: bool
+}

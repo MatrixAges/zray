@@ -1,0 +1,147 @@
+<Module>
+    <Type from="prepare_model" as="Model" />
+
+    <Args in={Model.PrepareRequest} out={Model.PrepareOutcome} />
+
+    <Call
+        fn="open_node"
+        in={$in.pick("node", "layout", "little_endian")}
+    />
+
+    <Switch on={$ctx.open_node.kind}>
+        <Case value={Model.SyntheticKind.Dispatch}>
+            <Call
+                fn="dispatch"
+                in={{
+                    tx: $ctx.open_node.tx_value,
+                    action: $ctx.open_node.action_value,
+                    has_payload: $ctx.open_node.payload.isNotNull,
+                    names: $in.names,
+                    paths: $in.paths,
+                    types: $in.types,
+                    slices: $in.slices
+                }}
+            />
+
+            <If
+                on={$ctx.dispatch.payload.isNotNull &&
+                    $ctx.open_node.payload_is_string}
+            >
+                <Call
+                    fn="../invocation/synthetic"
+                    in={$ctx.open_node.payload_value}
+                />
+
+                <Call
+                    fn="finish"
+                    in={{
+                        opened: $ctx.open_node,
+                        plan: $ctx.dispatch,
+                        quoted: $ctx.synthetic,
+                        call_index: $in.call_index,
+                        void_id: $in.void_id
+                    }}
+                />
+
+                <Return value={$ctx.finish} />
+            </If>
+
+            <Call
+                fn="finish"
+                in={{
+                    opened: $ctx.open_node,
+                    plan: $ctx.dispatch,
+                    quoted: null,
+                    call_index: $in.call_index,
+                    void_id: $in.void_id
+                }}
+            />
+
+            <Return value={$ctx.finish} />
+        </Case>
+
+        <Case value={Model.SyntheticKind.Emit}>
+            <Call
+                fn="emit"
+                in={{
+                    event: $ctx.open_node.event_value,
+                    has_value: $ctx.open_node.value.isNotNull,
+                    void_id: $in.void_id,
+                    listeners: $in.listeners
+                }}
+            />
+
+            <If
+                on={$ctx.emit.issue.isNull &&
+                    $ctx.open_node.value_is_string}
+            >
+                <Call
+                    fn="../invocation/synthetic"
+                    in={$ctx.open_node.value_text}
+                />
+
+                <Call
+                    fn="finish"
+                    in={{
+                        opened: $ctx.open_node,
+                        plan: $ctx.emit,
+                        quoted: $ctx.synthetic,
+                        call_index: $in.call_index,
+                        void_id: $in.void_id
+                    }}
+                />
+
+                <Return value={$ctx.finish} />
+            </If>
+
+            <Call
+                fn="finish"
+                in={{
+                    opened: $ctx.open_node,
+                    plan: $ctx.emit,
+                    quoted: null,
+                    call_index: $in.call_index,
+                    void_id: $in.void_id
+                }}
+            />
+
+            <Return value={$ctx.finish} />
+        </Case>
+
+        <Default>
+            <Call
+                module="resolve"
+                in={{
+                    owner: $in.owner,
+                    contexts: $in.contexts,
+                    roots: $in.roots,
+                    context: $ctx.open_node.context_value,
+                    has_value: $ctx.open_node.value.isNotNull,
+                    state: $ctx.open_node.state_value,
+                    capability: $ctx.open_node.capability_value,
+                    with_offset: $ctx.open_node.with_loc_offset,
+                    value_offset: $ctx.open_node.with_val_offset,
+                    node_offset: $ctx.open_node.node_offset,
+                    zx_count: $in.zx_count,
+                    edges: $in.edges,
+                    definitions: $in.definitions,
+                    children: $in.children,
+                    layout: $in.layout
+                }}
+            />
+
+            <Call
+                fn="finish"
+                in={{
+                    opened: $ctx.open_node,
+                    plan: $ctx.resolve,
+                    quoted: null,
+                    call_index: $in.call_index,
+                    void_id: $in.void_id
+                }}
+            />
+
+            <Return value={$ctx.finish} />
+        </Default>
+    </Switch>
+</Module>

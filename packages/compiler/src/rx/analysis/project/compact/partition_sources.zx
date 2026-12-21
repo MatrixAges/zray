@@ -1,0 +1,154 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+import memory from "memory"
+
+import {
+    app_listener_suffix,
+    app_state_suffix,
+    parent_directory
+} from "@/const"
+
+import { segments } from "../source_graph/resolve_path"
+
+import type { Segments } from "../source_graph/resolve_path"
+import type { PartitionInput, PartitionOutput } from "./model"
+
+export type Input = PartitionInput
+
+export type Output = PartitionOutput
+
+export default function (in: Input): Output {
+    const empty_u64: u64[] = []
+    const empty_str: string[] = []
+    const empty_bool: bool[] = []
+
+    return loop({
+        i: 0,
+        state_indices: empty_u64,
+        zx_indices: empty_u64,
+        state_paths: empty_str,
+        state_needs_rel: empty_bool
+    }, {
+        while: s => s.i < in.count,
+        next: s => {
+            const raw = memory.readTextColumn(in.paths, s.i, false).orEmpty
+            const is_state =
+                strings.endsWith(raw, app_listener_suffix) ||
+                strings.endsWith(raw, app_state_suffix)
+
+            if (is_state) {
+                const norm = normalizeStatePath(raw, in.root_dir, in.is_windows)
+
+                s.state_indices = s.state_indices.push(s.i).value
+                s.state_paths = s.state_paths.push(norm.path).value
+                s.state_needs_rel = s.state_needs_rel.push(norm.needs_rel).value
+            } else {
+                s.zx_indices = s.zx_indices.push(s.i).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            state_indices: s.state_indices,
+            zx_indices: s.zx_indices,
+            state_paths: s.state_paths,
+            state_needs_rel: s.state_needs_rel
+        })
+    })
+}
+
+function normalizeStatePath(
+    item: string,
+    root_dir: string,
+    is_windows: bool
+): { path: string, needs_rel: bool } {
+    if (root_dir.isEmpty || !isAbs(item, is_windows)) {
+        return { path: item, needs_rel: false }
+    }
+
+    if (is_windows || !isAbs(root_dir, is_windows)) {
+        return { path: item, needs_rel: true }
+    }
+
+    const empty_seg: Segments = { parts: [], parents: 0 }
+    const base_rev = segments({ path: root_dir, initial: empty_seg }).parts
+    const item_rev = segments({ path: item, initial: empty_seg }).parts
+    const base = reverseParts(base_rev)
+    const target = reverseParts(item_rev)
+    const limit = base.length < target.length ? base.length : target.length
+
+    const common = loop({ i: 0, same: true }, {
+        while: s => s.same && s.i < limit,
+        next: s => {
+            if (base[s.i] == target[s.i]) {
+                s.i += 1
+            } else {
+                s.same = false
+            }
+        },
+        return: s => s.i
+    })
+
+    const empty_str: string[] = []
+    const up_count = base.length - common
+
+    const with_ups = loop({ i: 0, out: empty_str }, {
+        while: s => s.i < up_count,
+        next: s => {
+            s.out = s.out.push(parent_directory).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const full = loop({ i: common, out: with_ups }, {
+        while: s => s.i < target.length,
+        next: s => {
+            s.out = s.out.push(target[s.i]).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return {
+        path: full.isEmpty ? "." : strings.join("/", full),
+        needs_rel: false
+    }
+}
+
+function isAbs(path: string, is_windows: bool): bool {
+    const raw = path.bytes
+
+    if (raw.isEmpty) {
+        return false
+    }
+
+    if (bytes.startsWithText(raw, 0, "/")) {
+        return true
+    }
+
+    if (!is_windows) {
+        return false
+    }
+
+    const first = raw[0]
+    const is_upper = first >= 65 && first <= 90
+    const is_lower = first >= 97 && first <= 122
+    const is_letter = is_upper || is_lower
+    const is_sep = raw.length >= 3 && (raw[2] == 92 || raw[2] == 47)
+
+    return is_letter && is_sep && raw[1] == 58
+}
+
+function reverseParts(parts: string[]): string[] {
+    const empty: string[] = []
+
+    return loop({ i: parts.length, out: empty }, {
+        while: s => s.i.isNotZero,
+        next: s => {
+            s.i -= 1
+            s.out = s.out.push(parts[s.i]).value
+        },
+        return: s => s.out
+    })
+}

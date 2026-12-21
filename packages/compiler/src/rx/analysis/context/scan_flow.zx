@@ -4,7 +4,8 @@ import type {
     PushCasesArgs,
     ScanState,
     StepTarget,
-    Unit
+    Unit,
+    WrapPlan
 } from "./scan_flow_model"
 
 export type Input = {
@@ -20,13 +21,23 @@ export type Input = {
     call_req_starts: u32[],
     call_req_counts: u32[],
     call_req_ids: u32[],
-    req_identities: string[]
+    req_identities: string[],
+    is_root: bool,
+    orig_input_type: u32,
+    orig_input_void: bool,
+    any_cap_or_root_rewrite: bool,
+    req_has_default: bool[],
+    req_value_types: u32[]
 }
 
 export type Output = {
     unsatisfied_req_indices: u32[],
     first_call_idx: u64,
-    has_context_or_provider: bool
+    has_context_or_provider: bool,
+    missing_default_message?: string,
+    direct_wrapped_type?: u32,
+    tuple_elem_types: u32[],
+    any_special: bool
 }
 
 export default function (in: Input): Output {
@@ -82,11 +93,19 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: st => ({
-            unsatisfied_req_indices: st.unsatisfied,
-            first_call_idx: st.first_call_idx,
-            has_context_or_provider: st.has_context_or_provider
-        })
+        return: st => {
+            const plan = planWrap(in, st)
+
+            return {
+                unsatisfied_req_indices: st.unsatisfied,
+                first_call_idx: st.first_call_idx,
+                has_context_or_provider: st.has_context_or_provider,
+                missing_default_message: plan.missing_default_message,
+                direct_wrapped_type: plan.direct_wrapped_type,
+                tuple_elem_types: plan.tuple_elem_types,
+                any_special: plan.any_special
+            }
+        }
     })
 }
 
@@ -225,4 +244,70 @@ function pushSelectionCases(args: PushCasesArgs): Frame[] {
         },
         return: c => c.frames
     })
+}
+
+function planWrap(src: Input, st: ScanState): WrapPlan {
+    const empty_u: u32[] = []
+    const no_u32: u32? = null
+    const no_msg: string? = null
+
+    if (st.unsatisfied.isEmpty) {
+        return {
+            missing_default_message: no_msg,
+            direct_wrapped_type: no_u32,
+            tuple_elem_types: empty_u,
+            any_special: st.has_context_or_provider || src.any_cap_or_root_rewrite
+        }
+    }
+
+    if (src.is_root) {
+        const missing = st.unsatisfied.find(req_idx => !src.req_has_default[req_idx])
+
+        const msg: string? = match {
+            missing.isNotNull =>
+                `Context '${src.req_identities[missing]}' requires an enclosing <Provider context="..." value={...} /> or a default value`,
+            _ => no_msg
+        }
+
+        return {
+            missing_default_message: msg,
+            direct_wrapped_type: no_u32,
+            tuple_elem_types: empty_u,
+            any_special: true
+        }
+    }
+
+    if (src.orig_input_void && st.unsatisfied.isSingle) {
+        const req_idx = st.unsatisfied[0]
+
+        return {
+            missing_default_message: no_msg,
+            direct_wrapped_type: src.req_value_types[req_idx],
+            tuple_elem_types: empty_u,
+            any_special: true
+        }
+    }
+
+    const base_elems: u32[] = match {
+        src.orig_input_void => empty_u,
+        _ => [src.orig_input_type]
+    }
+
+    const tuple_elem_types = loop({ pos: 0, elems: base_elems }, {
+        while: c => c.pos < st.unsatisfied.length,
+        next: c => {
+            const req_idx = st.unsatisfied[c.pos]
+
+            c.elems = c.elems.push(src.req_value_types[req_idx]).value
+            c.pos += 1
+        },
+        return: c => c.elems
+    })
+
+    return {
+        missing_default_message: no_msg,
+        direct_wrapped_type: no_u32,
+        tuple_elem_types,
+        any_special: true
+    }
 }

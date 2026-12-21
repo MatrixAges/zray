@@ -1,0 +1,128 @@
+import encoding from "std:encoding"
+import readU64 from "core/column_view/u64"
+
+import { ImportKind } from "@/zx/frontend/parser/imports"
+
+import type { ReadColumn } from "memory"
+import type {
+    PlanStateImportsOutput,
+    StateImportEdge,
+    StateImportEdgesInput
+} from "./model"
+
+export type Input = StateImportEdgesInput
+
+export type Output = PlanStateImportsOutput
+
+export default function (in: Input): Output {
+    if (in.scanned.diagnostic.isNotNull) {
+        return {
+            diagnostic: in.scanned.diagnostic,
+            deps: [],
+            src_names: [],
+            dst_names: []
+        }
+    }
+
+    const empty_deps: StateImportEdge[] = []
+    const empty_src: string[] = []
+    const empty_dst: string[] = []
+
+    const res = loop({
+        idx: 0,
+        deps: empty_deps,
+        src_names: empty_src,
+        dst_names: empty_dst
+    }, {
+        while: s => s.idx < in.scanned.imports.length,
+        next: s => {
+            const imp = in.scanned.imports[s.idx]
+            const is_type =
+                imp.kind == ImportKind.TypeOnly ||
+                imp.kind == ImportKind.Enumeration
+
+            if (is_type) {
+                const edge_row = findEdge(
+                    in.edge_offsets,
+                    in.edge_count,
+                    imp.span.start
+                )
+
+                if (edge_row.isNotNull) {
+                    const slot_first = s.src_names.length
+
+                    const packed = loop({
+                        k: 0,
+                        src_names: s.src_names,
+                        dst_names: s.dst_names
+                    }, {
+                        while: p => p.k < imp.count,
+                        next: p => {
+                            const slot = imp.first + p.k
+                            const s_span = in.scanned.sources[slot]
+                            const d_span = in.scanned.names[slot]
+
+                            p.src_names = p.src_names.push(
+                                encoding.sliceBytes(
+                                    in.source,
+                                    s_span.start,
+                                    s_span.end
+                                )
+                            ).value
+                            p.dst_names = p.dst_names.push(
+                                encoding.sliceBytes(
+                                    in.source,
+                                    d_span.start,
+                                    d_span.end
+                                )
+                            ).value
+                            p.k += 1
+                        },
+                        return: p => p
+                    })
+
+                    s.src_names = packed.src_names
+                    s.dst_names = packed.dst_names
+                    s.deps = s.deps.push({
+                        edge_row,
+                        span_start: imp.span.start,
+                        span_end: imp.span.end,
+                        slot_first,
+                        slot_count: imp.count
+                    }).value
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    return {
+        deps: res.deps,
+        src_names: res.src_names,
+        dst_names: res.dst_names
+    }
+}
+
+function findEdge(
+    edge_offsets: ReadColumn,
+    edge_count: u64,
+    offset: u64
+): u64? {
+    const found: u64? = null
+
+    return loop({ row: 0, found }, {
+        while: s => s.row < edge_count && s.found.isNull,
+        next: s => {
+            const off = readU64({ ...edge_offsets, row: s.row })
+
+            if (off == offset) {
+                s.found = s.row
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+}

@@ -23,6 +23,8 @@ export type PlanGroupsOutput = {
 }
 
 export type FinalizeGroupInput = {
+    group_key: string,
+    has_app_store: bool,
     input_type: u32,
     input_void: bool,
     callee_fn_ids: u32[],
@@ -36,6 +38,9 @@ export type FinalizeGroupInput = {
 }
 
 export type FinalizeGroupOutput = {
+    disp_name: string,
+    def_name: string,
+    needs_defer: bool,
     store_paths: string[],
     store_handles: string[],
     store_types: u32[],
@@ -125,14 +130,15 @@ export type StoreBindingRow = {
 }
 
 export type BuildStoreBindingsInput = {
-    slice_paths: string[],
+    used_reads: bool[],
+    used_writes: bool[],
+    used_slice_indices: u64[],
+    slice_identities: string[],
     slice_types: u32[],
-    slice_readable: bool[],
-    slice_writable: bool[],
-    slice_slots: u64[],
-    ref_paths: string[],
+    ref_identities: string[],
     ref_types: u32[],
     ref_writable: bool[],
+    used_refs: u64[],
     local_ref_paths: string[],
     local_ref_types: u32[],
     extra_paths: string[],
@@ -184,3 +190,63 @@ export type CheckCalleeStoresInput = {
 }
 
 export type CheckCalleeStoresOutput = bool
+
+export type ListenerDefSpec = {
+    empty: bool,
+    default_slice: bool,
+    slice_names: string[],
+    slice_exports: string?[],
+    selector_names: string[],
+    action_names: string[],
+    context_names: string[],
+    context_exports: string?[],
+    context_defaults: bool[],
+    ref_names: string[],
+    ref_exports: string?[],
+    ref_defaults: bool[]
+}
+
+export type HookFunc = {
+    name: string,
+    hook_slot: u8
+}
+
+export type MixImportEntry = {
+    imp_index: u64,
+    edge_index: u64
+}
+
+export type MemberMatch = {
+    def_idx: u64,
+    member_idx: u64,
+    local_name: string,
+    offset?: u64
+}
+
+export type HookBuckets = {
+    s0: string[],
+    s1: string[],
+    s2: string[],
+    s3: string[],
+    s4: string[],
+    s5: string[],
+    s6: string[],
+    s7: string[],
+    s8: string[]
+}
+
+export type ListenerImportPlanState = {
+    pos: u64,
+    ok: bool,
+    error_offset: u64,
+    error_code: string,
+    error_message: string,
+    zx_dep_indices: u64[],
+    mix_entries: MixImportEntry[],
+    hook_funcs: HookFunc[],
+    state_matches: MemberMatch[],
+    selector_matches: MemberMatch[],
+    action_matches: MemberMatch[],
+    context_matches: MemberMatch[],
+    ref_matches: MemberMatch[]
+}

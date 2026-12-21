@@ -1,0 +1,21 @@
+import rowList from "core/column_view/row_list"
+
+import type { Visit as Input } from "./model"
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const layout = in.tree.layout
+
+    if (layout.isNotNull) {
+        const native_rows = rowList({
+            row: in.node.rows,
+            offset: layout.node_attributes,
+            width: layout.attribute_width
+        })
+
+        return native_rows.length / layout.attribute_width
+    }
+
+    return in.tree.nodes[in.node.head - 1].attribute_count
+}

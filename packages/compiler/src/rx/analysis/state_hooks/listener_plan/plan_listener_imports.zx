@@ -1,0 +1,327 @@
+import encoding from "std:encoding"
+
+import { ImportKind } from "@/zx/frontend/parser/imports"
+
+import bucketHooks from "./bucket_listener_hooks"
+import collectHooks from "./collect_listener_hooks"
+import { DefMemberKind } from "./model"
+import resolveDefImport from "./resolve_def_import"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type {
+    HookFunc,
+    ListenerDefSpec,
+    ListenerImportPlanState as PlanState,
+    MemberMatch,
+    MixImportEntry
+} from "./model"
+
+export type Input = {
+    source: string,
+    imports: Import[],
+    names: Span[],
+    sources: Span[],
+    edge_offsets: u64[],
+    edge_native_names: string[],
+    edge_sources: (u64?)[],
+    rx_end: u64,
+    zx_count: u64,
+    def_idx: u64,
+    defs: ListenerDefSpec[]
+}
+
+export type Output = {
+    ok: bool,
+    error_offset: u64,
+    error_code: string,
+    error_message: string,
+    zx_dep_indices: u64[],
+    mix_entries: MixImportEntry[],
+    hook_funcs: HookFunc[],
+    use_state_names: string[],
+    use_reducer_names: string[],
+    use_memo_names: string[],
+    use_effect_names: string[],
+    use_emit_names: string[],
+    use_selector_names: string[],
+    use_dispatch_names: string[],
+    use_context_names: string[],
+    use_ref_names: string[],
+    state_matches: MemberMatch[],
+    selector_matches: MemberMatch[],
+    action_matches: MemberMatch[],
+    context_matches: MemberMatch[],
+    ref_matches: MemberMatch[]
+}
+
+export default function (in: Input): Output {
+    const empty_u: u64[] = []
+    const empty_mix: MixImportEntry[] = []
+    const empty_hf: HookFunc[] = []
+    const empty_m: MemberMatch[] = []
+
+    const scanned = loop({
+        pos: 0,
+        ok: true,
+        error_offset: 0,
+        error_code: "",
+        error_message: "",
+        zx_dep_indices: empty_u,
+        mix_entries: empty_mix,
+        hook_funcs: empty_hf,
+        state_matches: empty_m,
+        selector_matches: empty_m,
+        action_matches: empty_m,
+        context_matches: empty_m,
+        ref_matches: empty_m
+    }, {
+        while: st => st.ok && st.pos < in.imports.length,
+        next: st => {
+            const imp = in.imports[st.pos]
+
+            if (imp.kind != ImportKind.TypeOnly) {
+                const edge_idx = in.edge_offsets.findIndex(off => off == imp.span.start)
+
+                if (edge_idx.isNotNull) {
+                    st = processEdge(in, st, edge_idx)
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    if (!scanned.ok) {
+        return failOutput(scanned)
+    }
+
+    const def = in.defs[in.def_idx]
+    const buckets = bucketHooks(scanned.hook_funcs)
+
+    return {
+        ok: true,
+        error_offset: 0,
+        error_code: "",
+        error_message: "",
+        zx_dep_indices: scanned.zx_dep_indices,
+        mix_entries: scanned.mix_entries,
+        hook_funcs: scanned.hook_funcs,
+        use_state_names: buckets.s0,
+        use_reducer_names: buckets.s1,
+        use_memo_names: buckets.s2,
+        use_effect_names: buckets.s3,
+        use_emit_names: buckets.s4,
+        use_selector_names: buckets.s5,
+        use_dispatch_names: buckets.s6,
+        use_context_names: buckets.s7,
+        use_ref_names: buckets.s8,
+        state_matches: mergeLocals(def.slice_names, in.def_idx, scanned.state_matches),
+        selector_matches:
+            mergeLocals(def.selector_names, in.def_idx, scanned.selector_matches),
+        action_matches: mergeLocals(def.action_names, in.def_idx, scanned.action_matches),
+        context_matches:
+            mergeLocals(def.context_names, in.def_idx, scanned.context_matches),
+        ref_matches: mergeLocals(def.ref_names, in.def_idx, scanned.ref_matches)
+    }
+}
+
+function processEdge(req: Input, st: PlanState, edge_idx: u64): PlanState {
+    const nat_name = req.edge_native_names[edge_idx]
+
+    if (nat_name.isNotEmpty) {
+        if (nat_name == "std:state") {
+            return {
+                ...st,
+                hook_funcs: collectHooks({
+                    source: req.source,
+                    names: req.names,
+                    sources: req.sources,
+                    imp: req.imports[st.pos],
+                    existing: st.hook_funcs
+                })
+            }
+        }
+
+        return st
+    }
+
+    const src = req.edge_sources[edge_idx]
+
+    if (src.isNotNull && src >= req.rx_end) {
+        return bindStateDefImport(req, st, edge_idx)
+    }
+
+    const next_deps = match {
+        src.isNotNull && src < req.zx_count => copy(st.zx_dep_indices).push(src).value,
+        _ => st.zx_dep_indices
+    }
+
+    const next_mix = copy(st.mix_entries).push({
+        imp_index: st.pos,
+        edge_index: edge_idx
+    }).value
+
+    return {
+        ...st,
+        zx_dep_indices: next_deps,
+        mix_entries: next_mix
+    }
+}
+
+function bindStateDefImport(req: Input, st: PlanState, edge_idx: u64): PlanState {
+    const src = req.edge_sources[edge_idx].orZero
+    const target_def_idx = src - req.rx_end
+    const err_off = req.edge_offsets[edge_idx]
+
+    if (target_def_idx >= req.defs.length) {
+        return {
+            ...st,
+            ok: false,
+            error_offset: err_off,
+            error_code: "capability",
+            error_message: "cannot import .store.rx directly; use .state.zx"
+        }
+    }
+
+    const imp = req.imports[st.pos]
+    const def = req.defs[target_def_idx]
+    const is_default = imp.kind == ImportKind.Function
+    const empty_s: string[] = []
+
+    const orig_names = match {
+        is_default => empty_s,
+        _ => extractNames(req.source, req.sources, imp)
+    }
+
+    const local_names = extractNames(req.source, req.names, imp)
+
+    const resolved = resolveDefImport({
+        is_default,
+        orig_names,
+        local_names,
+        default_slice: def.default_slice,
+        slice_exports: def.slice_exports,
+        selector_names: def.selector_names,
+        action_names: def.action_names,
+        context_exports: def.context_exports,
+        context_defaults: def.context_defaults,
+        ref_exports: def.ref_exports,
+        ref_defaults: def.ref_defaults
+    })
+
+    if (!resolved.ok) {
+        return {
+            ...st,
+            ok: false,
+            error_offset: err_off,
+            error_code: "contract",
+            error_message: resolved.error_message
+        }
+    }
+
+    const off: u64? = err_off
+
+    return loop({ k: 0, state: st }, {
+        while: c => c.k < resolved.matches.length,
+        next: c => {
+            const m = resolved.matches[c.k]
+
+            const row: MemberMatch = {
+                def_idx: target_def_idx,
+                member_idx: m.index,
+                local_name: m.local_name,
+                offset: off
+            }
+
+            if (m.kind == DefMemberKind.Slice) {
+                c.state.state_matches = c.state.state_matches.push(row).value
+            } else if (m.kind == DefMemberKind.Selector) {
+                c.state.selector_matches = c.state.selector_matches.push(row).value
+            } else if (m.kind == DefMemberKind.Action) {
+                c.state.action_matches = c.state.action_matches.push(row).value
+            } else if (m.kind == DefMemberKind.Context) {
+                c.state.context_matches = c.state.context_matches.push(row).value
+            } else {
+                c.state.ref_matches = c.state.ref_matches.push(row).value
+            }
+
+            c.k += 1
+        },
+        return: c => c.state
+    })
+}
+
+function mergeLocals(
+    names: string[],
+    def_idx: u64,
+    existing: MemberMatch[]
+): MemberMatch[] {
+    const no_off: u64? = null
+
+    return loop({ pos: 0, items: copy(existing) }, {
+        while: c => c.pos < names.length,
+        next: c => {
+            const nm = names[c.pos]
+
+            if (!c.items.some(it => it.local_name == nm)) {
+                c.items = c.items.push({
+                    def_idx,
+                    member_idx: c.pos,
+                    local_name: nm,
+                    offset: no_off
+                }).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.items
+    })
+}
+
+function extractNames(source: string, spans: Span[], decl: Import): string[] {
+    const empty: string[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: c => c.pos < decl.count,
+        next: c => {
+            const sp = spans[decl.first + c.pos]
+
+            c.out = c.out.push(encoding.sliceBytes(source, sp.start, sp.end)).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function failOutput(st: PlanState): Output {
+    const empty_u: u64[] = []
+    const empty_mix: MixImportEntry[] = []
+    const empty_hf: HookFunc[] = []
+    const empty_m: MemberMatch[] = []
+    const empty_s: string[] = []
+
+    return {
+        ok: false,
+        error_offset: st.error_offset,
+        error_code: st.error_code,
+        error_message: st.error_message,
+        zx_dep_indices: empty_u,
+        mix_entries: empty_mix,
+        hook_funcs: empty_hf,
+        use_state_names: empty_s,
+        use_reducer_names: empty_s,
+        use_memo_names: empty_s,
+        use_effect_names: empty_s,
+        use_emit_names: empty_s,
+        use_selector_names: empty_s,
+        use_dispatch_names: empty_s,
+        use_context_names: empty_s,
+        use_ref_names: empty_s,
+        state_matches: empty_m,
+        selector_matches: empty_m,
+        action_matches: empty_m,
+        context_matches: empty_m,
+        ref_matches: empty_m
+    }
+}

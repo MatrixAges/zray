@@ -89,7 +89,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "dsl", .module = b.dependency("dsl", .{ .target = target, .optimize = optimize }).module("dsl") },
+            .{ .name = "rx_ast", .module = modules.rx_ast },
             .{ .name = "frontend", .module = frontend },
             .{ .name = "zx", .module = core },
         },
@@ -104,7 +104,6 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "rx", .module = rx },
-            .{ .name = "dsl", .module = b.dependency("dsl", .{ .target = target, .optimize = optimize }).module("dsl") },
             .{ .name = "zx", .module = core },
             .{ .name = "frontend", .module = frontend },
             .{ .name = "lint", .module = lint },

@@ -1,0 +1,72 @@
+export type Input = {
+    raw: string,
+    expression: bool
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const bytes = in.raw.bytes
+    const start = in.expression ? trimStart(bytes) : 0
+    const end = in.expression ? trimEnd(bytes, start) : bytes.length
+
+    if (start >= end) {
+        return null
+    }
+
+    const zero: u64 = 0
+
+    return loop({
+        pos: start,
+        acc: zero,
+        valid: true
+    }, {
+        while: s => s.valid && s.pos < end,
+        next: s => {
+            const ch = bytes[s.pos]
+
+            if (ch < '0' || ch > '9') {
+                s.valid = false
+            } else {
+                const next = s.acc * 10 + (ch - '0')
+
+                if (next > 4294967295) {
+                    s.valid = false
+                } else {
+                    s.acc = next
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.valid ? s.acc : null
+    })
+}
+
+function isSpace(ch: u8): bool {
+    return match ch {
+        ' ' => true,
+        '\t' => true,
+        '\r' => true,
+        '\n' => true,
+        _ => false
+    }
+}
+
+function trimStart(bytes: u8[]): u64 {
+    return loop(0, {
+        while: pos => pos < bytes.length && isSpace(bytes[pos]),
+        next: pos => {
+            pos += 1
+        }
+    })
+}
+
+function trimEnd(bytes: u8[], start: u64): u64 {
+    return loop(bytes.length, {
+        while: end => end > start && isSpace(bytes[end - 1]),
+        next: end => {
+            end -= 1
+        }
+    })
+}

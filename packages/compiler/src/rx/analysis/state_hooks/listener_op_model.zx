@@ -27,33 +27,31 @@ import type {
     Output as HookMetadataOutput
 } from "./hook_metadata"
 import type {
-    Input as DispatchIrInput,
-    Output as DispatchIrOutput
-} from "./listener_dispatch_ir"
-import type {
+    BuildDispatchPlanInput,
+    BuildDispatchPlanOutput,
+    BuildListenerWrapInput,
+    BuildListenerWrapOutput,
     BuildStoreBindingsInput,
     BuildStoreBindingsOutput,
     FinalizeGroupInput,
     FinalizeGroupOutput,
+    PlanCursorRemapInput,
+    PlanCursorRemapOutput,
     PlanGroupsInput,
     PlanGroupsOutput,
-    ResolveDefImportInput,
-    CheckCalleeStoresInput,
+    PlanListenerImportsInput,
+    PlanListenerImportsOutput,
+    ResolveTargetDefInput,
+    ResolveTargetDefOutput,
     ResolveTargetInput,
-    ResolveDefImportOutput,
-    CheckCalleeStoresOutput,
     ResolveTargetOutput,
     UnionStoresInput,
     UnionStoresOutput
-} from "./listener_plan/model"
+} from "./listener_plan"
 import type {
     Input as ListenerRegistrationsInput,
     Output as ListenerRegistrationsOutput
 } from "./listener_registrations"
-import type {
-    Input as SimpleFnIrInput,
-    Output as SimpleFnIrOutput
-} from "./listener_simple_fn_ir"
 import type {
     Input as WrapTxInput,
     Output as WrapTxOutput
@@ -65,8 +63,6 @@ import type {
 
 export enum Request {
     CheckCycles(CheckCyclesInput),
-    BuildDispatchIr(DispatchIrInput),
-    BuildSimpleFnIr(SimpleFnIrInput),
     BuildAst(BuildAstInput),
     ScanTriggers(ScanTriggersInput),
     WrapTx(WrapTxInput),
@@ -74,21 +70,22 @@ export enum Request {
     FinalizeGroup(FinalizeGroupInput),
     UnionStores(UnionStoresInput),
     BuildStoreBindings(BuildStoreBindingsInput),
-    ResolveDefImport(ResolveDefImportInput),
-    CheckCalleeStores(CheckCalleeStoresInput),
     ResolveTarget(ResolveTargetInput),
     HookMetadata(HookMetadataInput),
     HookBindings(HookBindingsInput),
     HelperRegistrations(HelperRegistrationsInput),
     ListenerRegistrations(ListenerRegistrationsInput),
     BuildEntryIr(EntrySignatureInput),
-    BuildEffectIr(EffectSignatureInput)
+    BuildEffectIr(EffectSignatureInput),
+    PlanCursorRemap(PlanCursorRemapInput),
+    BuildDispatchPlan(BuildDispatchPlanInput),
+    BuildListenerWrap(BuildListenerWrapInput),
+    ResolveTargetDef(ResolveTargetDefInput),
+    PlanListenerImports(PlanListenerImportsInput)
 }
 
 export enum Response {
     CheckCycles(CheckCyclesOutput),
-    BuildDispatchIr(DispatchIrOutput),
-    BuildSimpleFnIr(SimpleFnIrOutput),
     BuildAst(BuildAstOutput),
     ScanTriggers(ScanTriggersOutput),
     WrapTx(WrapTxOutput),
@@ -96,8 +93,6 @@ export enum Response {
     FinalizeGroup(FinalizeGroupOutput),
     UnionStores(UnionStoresOutput),
     BuildStoreBindings(BuildStoreBindingsOutput),
-    ResolveDefImport(ResolveDefImportOutput),
-    CheckCalleeStores(CheckCalleeStoresOutput),
     ResolveTarget(ResolveTargetOutput),
     HookMetadata(HookMetadataOutput),
     HookBindings(HookBindingsOutput),
@@ -105,5 +100,10 @@ export enum Response {
     ListenerRegistrations(ListenerRegistrationsOutput),
     BuildEntryIr(EntryWrapperIrOutput),
     BuildEffectIr(EffectWrapperIrOutput),
-    InvalidWrapper(string)
+    InvalidWrapper(string),
+    PlanCursorRemap(PlanCursorRemapOutput),
+    BuildDispatchPlan(BuildDispatchPlanOutput),
+    BuildListenerWrap(BuildListenerWrapOutput),
+    ResolveTargetDef(ResolveTargetDefOutput),
+    PlanListenerImports(PlanListenerImportsOutput)
 }

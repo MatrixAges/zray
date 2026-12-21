@@ -1,4 +1,20 @@
 const std = @import("std");
+pub const diagnostic = @import("diagnostic.zig");
+pub const Code = diagnostic.Code;
+pub const Diagnostic = diagnostic.Diagnostic;
+pub const Reporter = diagnostic.Reporter;
+pub const Error = diagnostic.Error;
+
+pub const XmlResult = struct {
+    arena: std.heap.ArenaAllocator,
+    source: []const u8 = "",
+    value: union(enum) { node: Node, diagnostic: Diagnostic },
+    pub fn deinit(self: *XmlResult) void {
+        self.arena.deinit();
+
+        self.* = undefined;
+    }
+};
 
 pub const Location = struct {
     offset: usize,
@@ -86,6 +102,10 @@ pub const View = struct {
         }
 
         return null;
+    }
+
+    pub fn schemaTextLocation(self: View, index: usize) Location {
+        return self.node.text[index].location;
     }
 
     const Children = struct {

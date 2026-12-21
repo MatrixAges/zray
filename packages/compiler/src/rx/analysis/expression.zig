@@ -234,45 +234,48 @@ pub const Scope = struct {
         sym_ids: []u32,
     };
     pub fn selectWithExtra(allocator: std.mem.Allocator, parsed: ?*const ParseResult, bindings: Bindings, facts: []const []const u8, extra: Extra) rx.HostError!Selection {
-        const base: Selection = if (parsed) |p| try select(allocator, p, bindings, facts) else .{ .bindings = .{} };
-        var n = base.bindings.names.len;
-        const capacity = n + extra.names.len;
-        const names, const types, const pos = .{ try allocator.alloc([]const u8, capacity), try allocator.alloc(zx.ir.TypeId, capacity), try allocator.alloc(u32, capacity) };
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionSelectExtra", "rx_expression_select_extra");
+        const expr = if (parsed) |p| (if (p.diagnostic() == null) extractIndexed(p) else null) else null;
 
-        @memcpy(names[0..n], base.bindings.names);
-        @memcpy(types[0..n], base.bindings.types);
+        const out = rule.executeCanonical(allocator, .{
+            .has_parsed = parsed != null,
+            .has_diagnostic = if (parsed) |p| p.diagnostic() != null else false,
+            .source = if (expr) |e| e.source else "",
+            .nodes = if (expr) |e| zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), e.output.expressions.nodes) else &.{},
+            .names = bindings.names,
+            .types = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(bindings.types)),
+            .facts = facts,
+            .extra_names = extra.names,
+            .extra_types = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(extra.types)),
+            .extra_positions = extra.positions,
+        }) catch |err| return mapFacadeErr(err);
 
-        if (base.positions) |sp| @memcpy(pos[0..n], sp) else for (0..n) |i| pos[i] = @intCast(i);
+        @memcpy(extra.sym_ids, out.sym_ids);
 
-        for (extra.names, extra.types, extra.positions, extra.sym_ids) |name, ty, position, *sid| {
-            sid.* = for (names[0..n], 0..) |existing, i| {
-                if (std.mem.eql(u8, existing, name)) break @intCast(i + 1);
-            } else append: {
-                names[n], types[n], pos[n] = .{ name, ty, position };
-                n += 1;
-
-                break :append @intCast(n);
-            };
-        }
-
-        return .{ .bindings = .{ .names = names[0..n], .types = types[0..n] }, .positions = pos[0..n] };
+        return .{
+            .bindings = .{ .names = out.names, .types = std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(out.types)) },
+            .positions = out.positions,
+        };
     }
     pub fn resolveContexts(a: std.mem.Allocator, resolved: []const []const u8, b_names: []const []const u8, b_types: []const zx.ir.TypeId, ctx_u32: []u32, ctx_syms: []u32) !?Extra {
-        const names, const raw, const pos = .{ try a.alloc([]const u8, resolved.len), try a.alloc(zx.ir.TypeId, resolved.len), try a.alloc(u32, resolved.len) };
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionResolveContexts", "rx_expression_resolve_contexts");
 
-        for (resolved, 0..) |name, k| {
-            var i = b_names.len;
+        const out = rule.executeCanonical(a, .{
+            .resolved = resolved,
+            .names = b_names,
+            .types = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(b_types)),
+        }) catch |err| return mapFacadeErr(err);
 
-            while (i > 0) {
-                i -= 1;
+        if (!out.ok) return null;
 
-                if (std.mem.eql(u8, b_names[i], name)) break;
-            } else return null;
+        @memcpy(ctx_u32, out.types);
 
-            names[k], raw[k], ctx_u32[k], pos[k] = .{ name, b_types[i], @backingInt(b_types[i]), @intCast(i) };
-        }
-
-        return .{ .names = names, .types = raw, .positions = pos, .sym_ids = ctx_syms };
+        return .{
+            .names = out.names,
+            .types = std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(out.types)),
+            .positions = out.positions,
+            .sym_ids = ctx_syms,
+        };
     }
 
     fn extractIndexed(parsed: *const ParseResult) ?struct { source: []const u8, output: *const @FieldType(frontend.ExpressionInput.Indexed, "output") } {
@@ -304,25 +307,16 @@ pub const Scope = struct {
     }
     pub fn pathText(allocator: std.mem.Allocator, parsed: *const ParseResult) std.mem.Allocator.Error!?[]const u8 {
         const expr = extractIndexed(parsed) orelse return null;
-        var reversed: std.ArrayList([]const u8) = .empty;
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionPathText", "rx_expression_path_text");
 
-        defer reversed.deinit(allocator);
-
-        var cur = expr.output.result;
-
-        while (true) {
-            const node = expr.output.expressions.nodes[@intCast(cur)];
-
-            if (node.kind != .Identifier and node.kind != .Field) return null;
-            try reversed.append(allocator, expr.source[node.name.start..node.name.end]);
-            if (node.kind == .Identifier) break;
-
-            cur = node.first;
-        }
-
-        std.mem.reverse([]const u8, reversed.items);
-
-        return try std.mem.join(allocator, ".", reversed.items);
+        return rule.executeCanonical(allocator, .{
+            .source = expr.source,
+            .nodes = zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), expr.output.expressions.nodes),
+            .root = expr.output.result,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => unreachable,
+        };
     }
 };
 

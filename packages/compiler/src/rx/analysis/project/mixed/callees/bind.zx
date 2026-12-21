@@ -10,9 +10,18 @@ import {
 } from "./const"
 import lookup from "./lookup"
 import { Action, EffectKind } from "./model"
+import postAnalyze from "./post"
 import resume from "./resume"
 
-import type { Functions, Published, Reply, Request, Targets } from "./model"
+import type {
+    Functions,
+    PostInput,
+    PostOutput,
+    Published,
+    Reply,
+    Request,
+    Targets
+} from "./model"
 
 export type Cursor = {
     position: u64,
@@ -28,12 +37,14 @@ export type Input = {
     function_count: u64,
     functions: Functions,
     cursor?: Cursor,
-    reply?: Reply
+    reply?: Reply,
+    post?: PostInput
 }
 
 export type Output = {
     cursor: Cursor,
-    effect: Request
+    effect: Request,
+    post?: PostOutput
 }
 
 export default function (in: Input): Output {
@@ -186,6 +197,20 @@ export default function (in: Input): Output {
                 position: bound.effect.position,
                 message: outside_functions
             }
+        }
+    }
+
+    if (bound.effect.kind == EffectKind.Done && in.post.isNotNull) {
+        return {
+            ...final,
+            post: postAnalyze({
+                calls,
+                zx_count,
+                rx_end,
+                functions: in.functions,
+                bound_ids: final.cursor.ids,
+                post: in.post
+            })
         }
     }
 

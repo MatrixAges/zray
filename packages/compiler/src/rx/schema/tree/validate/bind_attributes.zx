@@ -1,0 +1,164 @@
+import { parseAttribute } from "../../gateway"
+import { position } from "../../structure"
+import attributeAt from "../attribute_at"
+import attributeCount from "../attribute_count"
+import { DiagnosticCode } from "./model"
+
+import type { Visit } from "../model"
+import type { ElementSpec, Output } from "./model"
+
+export type Input = Visit & {
+    element: string,
+    spec: ElementSpec
+}
+
+export default function (in: Input): Output {
+    const { tree, node, element, spec } = in
+
+    const count = attributeCount({
+        tree,
+        node
+    })
+
+    const empty = initSlots(spec.fields.length)
+    const missing: Output = null
+
+    const bound = loop({
+        row: 0,
+        slots: empty,
+        finding: missing
+    }, {
+        while: state => state.finding.isNull && state.row < count,
+        next: state => {
+            const attr = attributeAt({
+                tree,
+                node,
+                row: state.row
+            })
+            const slot = position({
+                name: attr.name,
+                names: spec.fields
+            })
+
+            if (slot.isNull) {
+                state.finding = {
+                    ...node,
+                    code: DiagnosticCode.UnknownAttribute,
+                    element,
+                    attribute: attr.name,
+                    index: state.row,
+                    value_location: false,
+                    message: "Attribute is not allowed on this element"
+                }
+            } else if (state.slots[slot].isNotZero) {
+                state.finding = {
+                    ...node,
+                    code: DiagnosticCode.DuplicateAttribute,
+                    element,
+                    attribute: attr.name,
+                    index: state.row,
+                    value_location: false,
+                    message: "Attribute occurs more than once"
+                }
+            } else {
+                state.slots[slot] = state.row + 1
+                state.row += 1
+            }
+        }
+    })
+
+    if (bound.finding.isNotNull) {
+        return bound.finding
+    }
+
+    const req_finding = checkRequired(in, bound.slots)
+
+    if (req_finding.isNotNull || !spec.gateway_attrs) {
+        return req_finding
+    }
+
+    return checkGatewayValues(in, bound.slots)
+}
+
+function initSlots(count: u64): u64[] {
+    const initial: u64[] = []
+
+    return loop(initial, {
+        while: slots => slots.length < count,
+        next: slots => {
+            slots = slots.push(0).value
+        }
+    })
+}
+
+function checkRequired(args: Input, slots: u64[]): Output {
+    const missing: Output = null
+
+    return loop({
+        idx: 0,
+        finding: missing
+    }, {
+        while: state => state.finding.isNull && state.idx < args.spec.required.length,
+        next: state => {
+            const field = args.spec.required[state.idx]
+
+            if (slots[field].isZero) {
+                state.finding = {
+                    ...args.node,
+                    code: DiagnosticCode.MissingAttribute,
+                    element: args.element,
+                    attribute: args.spec.fields[field],
+                    value_location: false,
+                    message: "Required attribute is missing"
+                }
+            }
+
+            state.idx += 1
+        },
+        return: state => state.finding
+    })
+}
+
+function checkGatewayValues(args: Input, slots: u64[]): Output {
+    const missing: Output = null
+
+    return loop({
+        idx: 0,
+        finding: missing
+    }, {
+        while: state => state.finding.isNull && state.idx < args.spec.fields.length,
+        next: state => {
+            const slot = slots[state.idx]
+
+            if (slot.isNotZero) {
+                const attr_row = slot - 1
+                const attr = attributeAt({
+                    tree: args.tree,
+                    node: args.node,
+                    row: attr_row
+                })
+                const parsed = parseAttribute({
+                    element: args.element,
+                    field: args.spec.fields[state.idx],
+                    value: attr.value,
+                    expression: attr.expression
+                })
+
+                if (parsed.typed && parsed.value.isNull) {
+                    state.finding = {
+                        ...args.node,
+                        code: DiagnosticCode.InvalidAttribute,
+                        element: args.element,
+                        attribute: attr.name,
+                        index: attr_row,
+                        value_location: true,
+                        message: "Attribute value does not match its declared type"
+                    }
+                }
+            }
+
+            state.idx += 1
+        },
+        return: state => state.finding
+    })
+}

@@ -1,3 +1,5 @@
+import { function_attribute } from "../../attribute"
+import callInputTree from "../../call/input/tree"
 import {
     arguments_tag,
     call_tag,
@@ -15,6 +17,7 @@ import {
 } from "../../execution"
 import { check as checkModule } from "../../module"
 import { ifLayout as checkIf, switchLayout as checkSwitch } from "../../selection"
+import attribute from "../attribute"
 import childAt from "../child_at"
 import childCount from "../child_count"
 import children from "../children"
@@ -22,28 +25,77 @@ import name from "../name"
 import next from "../next"
 import nodeAttributes from "../node_attributes"
 import scopeIssue from "../scope_issue"
+import { DiagnosticCode } from "./model"
+import structure from "./structure"
 
-import type { Cursor, Input } from "../model"
+import type { Cursor, Tree } from "../model"
+import type { Input, Output } from "./model"
 
-export type Finding = Cursor & {
-    index?: u64,
-    attribute?: string,
-    invalid_kind: bool,
-    message: string
-}
-
-export type Output = Finding?
+export type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    const struct_issue = structure(in)
+
+    if (struct_issue.isNotNull || in.gateway) {
+        return struct_issue
+    }
+
     const { tree } = in
 
+    const root_visit = {
+        tree,
+        node: in.first
+    }
+
+    if (attribute({
+        ...root_visit,
+        key: "fn"
+    }).isNotNull) {
+        return null
+    }
+
+    const root_children = children(root_visit)
+
+    const root_count = childCount({
+        tree,
+        first: root_children
+    })
+
+    if (root_count.isZero) {
+        return null
+    }
+
+    if (in.check_call_input) {
+        const missing = callInputTree({
+            tree,
+            first: root_children,
+            count: root_count
+        })
+
+        if (missing.isNotNull) {
+            return {
+                rows: missing.rows,
+                head: missing.head,
+                code: DiagnosticCode.MissingAttribute,
+                element: "Call",
+                attribute: "in",
+                value_location: false,
+                message: missing.message
+            }
+        }
+    }
+
+    return validateModuleSemantics(tree, root_children, root_count)
+}
+
+function validateModuleSemantics(tree: Tree, first: Cursor, count: u64): Output {
     const parents: Cursor[] = []
     const parent_tx: bool[] = []
     const parent_parallel: bool[] = []
     const none: Output = null
 
     const walked = loop({
-        current: in.first,
+        current: first,
         parents,
         parent_tx,
         parent_parallel,
@@ -90,7 +142,9 @@ export default function (in: Input): Output {
                 if (scope_msg.isNotNull) {
                     state.finding = {
                         ...node,
-                        invalid_kind: false,
+                        code: DiagnosticCode.Context,
+                        element: tag,
+                        value_location: false,
                         message: scope_msg
                     }
                 }
@@ -119,11 +173,18 @@ export default function (in: Input): Output {
                     })
 
                     if (attr_issue.isNotNull) {
+                        const code = match attr_issue.invalid_kind {
+                            true => DiagnosticCode.InvalidAttribute,
+                            _ => DiagnosticCode.Context
+                        }
+
                         state.finding = {
                             ...node,
+                            code,
+                            element: tag,
                             index: attr_issue.index,
                             attribute: attr_issue.attribute,
-                            invalid_kind: attr_issue.invalid_kind,
+                            value_location: true,
                             message: attr_issue.message
                         }
                     }
@@ -151,8 +212,13 @@ export default function (in: Input): Output {
 
                             state.finding = {
                                 ...bad,
+                                code: DiagnosticCode.Context,
+                                element: name({
+                                    tree,
+                                    node: bad
+                                }),
                                 attribute: issue.key,
-                                invalid_kind: false,
+                                value_location: true,
                                 message: issue.message
                             }
                         }
@@ -178,8 +244,13 @@ export default function (in: Input): Output {
 
                                 state.finding = {
                                     ...bad,
+                                    code: DiagnosticCode.Context,
+                                    element: name({
+                                        tree,
+                                        node: bad
+                                    }),
                                     attribute: issue.key,
-                                    invalid_kind: false,
+                                    value_location: true,
                                     message: issue.message
                                 }
                             }
@@ -210,11 +281,15 @@ export default function (in: Input): Output {
         return: state => state.finding
     })
 
-    if (walked.isNotNull || in.count < 2) {
+    if (walked.isNotNull || count < 2) {
         return walked
     }
 
-    const module_issue = checkModule(in)
+    const module_issue = checkModule({
+        tree,
+        first,
+        count
+    })
 
     if (module_issue.isNull) {
         return null
@@ -222,14 +297,19 @@ export default function (in: Input): Output {
 
     const bad = childAt({
         tree,
-        first: in.first,
+        first,
         target: module_issue.index
     })
 
     return {
         ...bad,
+        code: DiagnosticCode.Context,
+        element: name({
+            tree,
+            node: bad
+        }),
         attribute: module_issue.key,
-        invalid_kind: false,
+        value_location: true,
         message: module_issue.message
     }
 }

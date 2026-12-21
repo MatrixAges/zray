@@ -446,6 +446,8 @@ pub const Preparation = struct {
         var call_req_ids: std.ArrayList(u32) = .empty;
         var req_pool: std.ArrayList(State.ContextReq) = .empty;
         var req_identities: std.ArrayList([]const u8) = .empty;
+        var req_has_default: std.ArrayList(bool) = .empty;
+        var req_value_types: std.ArrayList(u32) = .empty;
 
         for (0..call_count) |c| {
             const disp_opt = module.calls.items(.dispatch)[c];
@@ -461,11 +463,14 @@ pub const Preparation = struct {
                     try call_req_ids.append(a, @intCast(req_pool.items.len));
                     try req_pool.append(a, req);
                     try req_identities.append(a, req.identity);
+                    try req_has_default.append(a, req.default_program != null);
+                    try req_value_types.append(a, @backingInt(req.value_type));
                 }
             };
         }
 
         const views = try packPlanViews(a, module.plan, std.meta.Elem(@FieldType(scan_rule.ValueInput, "task_bodies")));
+        const orig_void = @backingInt(resolved.input_type) == @backingInt(frontend.types.scalarId(.void));
 
         const scan_res = scan_rule.executeCanonical(a, .{
             .root = .{ .first = module.plan.root.first, .count = module.plan.root.count },
@@ -481,10 +486,23 @@ pub const Preparation = struct {
             .call_req_counts = call_req_counts,
             .call_req_ids = call_req_ids.items,
             .req_identities = req_identities.items,
+            .is_root = is_root,
+            .orig_input_type = @backingInt(resolved.input_type),
+            .orig_input_void = orig_void,
+            .any_cap_or_root_rewrite = any_cap_provider or any_root_rewrite,
+            .req_has_default = req_has_default.items,
+            .req_value_types = req_value_types.items,
         }) catch |err| return mapFacadeError(@as(anyerror, err));
 
-        if (scan_res.unsatisfied_req_indices.len != 0) {
+        if (scan_res.missing_default_message) |msg| {
             const first_loc = module.calls.items(.node)[scan_res.first_call_idx].location;
+
+            self.state.issue = .{ .path = self.state.graph.modules.items(.path)[index], .location = first_loc, .code = "capability", .message = try self.state.allocator.dupe(u8, msg) };
+
+            return error.InvalidSourceGraph;
+        }
+
+        if (scan_res.unsatisfied_req_indices.len != 0) {
             const unsatisfied = scan_res.unsatisfied_req_indices;
 
             if (is_root) {
@@ -492,36 +510,19 @@ pub const Preparation = struct {
 
                 for (unsatisfied, defs) |req_idx, *slot| {
                     const req = req_pool.items[req_idx];
-
-                    if (req.default_program == null) {
-                        self.state.issue = .{ .path = self.state.graph.modules.items(.path)[index], .location = first_loc, .code = "capability", .message = try std.fmt.allocPrint(self.state.allocator, "Context '{s}' requires an enclosing <Provider context=\"...\" value={{...}} /> or a default value", .{req.identity}) };
-
-                        return error.InvalidSourceGraph;
-                    }
-
                     slot.* = .{ .identity = req.identity, .value_type = req.value_type, .fn_id = try self.state.ensureContextDefaultFn(req) };
                 }
 
                 def_contexts = defs;
             } else {
-                const orig_void = @backingInt(resolved.input_type) == @backingInt(frontend.types.scalarId(.void));
-
-                if (orig_void and unsatisfied.len == 1) {
-                    wrapped_input = req_pool.items[unsatisfied[0]].value_type;
+                if (scan_res.direct_wrapped_type) |dt| {
+                    wrapped_input = @fromBackingInt(dt);
                 } else {
-                    const elems = try allocator.alloc(zx.ir.TypeId, @as(usize, @intFromBool(!orig_void)) + unsatisfied.len);
+                    const elems = try allocator.alloc(zx.ir.TypeId, scan_res.tuple_elem_types.len);
 
                     defer allocator.free(elems);
 
-                    var p: usize = 0;
-
-                    if (!orig_void) {
-                        elems[0], p = .{ resolved.input_type, 1 };
-                    }
-
-                    for (unsatisfied) |req_idx| {
-                        elems[p], p = .{ req_pool.items[req_idx].value_type, p + 1 };
-                    }
+                    for (scan_res.tuple_elem_types, elems) |raw_t, *dst| dst.* = @fromBackingInt(raw_t);
 
                     var reporter: zx.Reporter = .{};
                     var types_builder: frontend.types = .{ .allocator = self.state.allocator, .reporter = &reporter, .declarations = &.{}, .items = self.state.types.items };
@@ -546,9 +547,7 @@ pub const Preparation = struct {
             }
         }
 
-        const any_special = scan_res.has_context_or_provider or any_cap_provider or any_root_rewrite or req_contexts.len != 0 or def_contexts.len != 0;
-
-        return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), wrapped_input, resolved.input_type, req_contexts, def_contexts, any_special);
+        return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), wrapped_input, resolved.input_type, req_contexts, def_contexts, scan_res.any_special);
     }
     pub fn compileFlow(self: *const Preparation, index: usize) State.Error!?*Compilation.Metadata {
         const state = self.state;

@@ -1,0 +1,139 @@
+import readU64 from "core/bytes/read_u64"
+import memory from "memory"
+import columns from "memory/columns"
+
+import { attributeRow } from "@/rx/schema/tree"
+
+import { SyntheticKind } from "./prepare_model"
+
+import type { OpenedAttr, OpenedSynthetic, PrepareRequest } from "./prepare_model"
+
+export type Input = PrepareRequest.Pick("node", "layout", "little_endian")
+
+export type Output = OpenedSynthetic
+
+export default function (in: Input): Output {
+    const { node, layout, little_endian } = in
+
+    const name = columns.readBorrowedRowText(node, layout.node_name, false).orEmpty
+
+    const node_loc = memory.borrowU8Range(
+        node,
+        layout.node_location,
+        layout.location_width
+    )
+
+    const node_offset = readU64({
+        source: node_loc,
+        offset: 0,
+        little_endian
+    })
+
+    const kind = match name {
+        "Dispatch" => SyntheticKind.Dispatch,
+        "Emit" => SyntheticKind.Emit,
+        _ => SyntheticKind.Provider
+    }
+
+    if (kind == SyntheticKind.Dispatch) {
+        const tx = readAttr(in, "__tx")
+        const action = readAttr(in, "action")
+        const payload = readAttr(in, "payload")
+
+        return {
+            kind,
+            node_loc,
+            node_offset,
+            tx,
+            tx_value: tx.isNotNull ? tx.value : null,
+            action,
+            action_value: action.isNotNull ? action.value : null,
+            payload,
+            payload_is_string: payload.isNotNull ? payload.is_string : false,
+            payload_value: payload.isNotNull ? payload.value : "",
+            value_is_string: false,
+            value_text: ""
+        }
+    }
+
+    if (kind == SyntheticKind.Emit) {
+        const event = readAttr(in, "event")
+        const value = readAttr(in, "value")
+
+        return {
+            kind,
+            node_loc,
+            node_offset,
+            payload_is_string: false,
+            payload_value: "",
+            event,
+            event_value: event.isNotNull ? event.value : null,
+            value,
+            value_is_string: value.isNotNull ? value.is_string : false,
+            value_text: value.isNotNull ? value.value : ""
+        }
+    }
+
+    const context = readAttr(in, "context")
+    const value = readAttr(in, "value")
+    const capability = readAttr(in, "capability")
+    const with_attr = readAttr(in, "with")
+    const state = readAttr(in, "state")
+
+    return {
+        kind,
+        node_loc,
+        node_offset,
+        payload_is_string: false,
+        payload_value: "",
+        value,
+        value_is_string: value.isNotNull ? value.is_string : false,
+        value_text: value.isNotNull ? value.value : "",
+        context,
+        context_value: context.isNotNull ? context.value : null,
+        capability,
+        capability_value: capability.isNotNull ? capability.value : null,
+        with_attr,
+        with_loc_offset: with_attr.isNotNull ? with_attr.loc_offset : null,
+        with_val_offset: with_attr.isNotNull ? with_attr.val_offset : null,
+        state,
+        state_value: state.isNotNull ? state.value : null
+    }
+}
+
+function readAttr(req: Input, key: string): OpenedAttr? {
+    const { node, layout, little_endian } = req
+
+    const row = attributeRow({ layout, node, key })
+
+    if (row.isNull) {
+        return null
+    }
+
+    const val = columns.readBorrowedRowText(
+        row,
+        layout.attribute_value,
+        false
+    ).orEmpty
+
+    const loc = memory.borrowU8Range(
+        row,
+        layout.attribute_location,
+        layout.location_width
+    )
+
+    const value_loc = memory.borrowU8Range(
+        row,
+        layout.attribute_value_location,
+        layout.location_width
+    )
+
+    return {
+        value: val,
+        raw_attr: row,
+        value_loc,
+        loc_offset: readU64({ source: loc, offset: 0, little_endian }),
+        val_offset: readU64({ source: value_loc, offset: 0, little_endian }),
+        is_string: row[layout.attribute_kind].isZero
+    }
+}

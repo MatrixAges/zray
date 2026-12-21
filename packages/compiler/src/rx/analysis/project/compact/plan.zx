@@ -1,0 +1,83 @@
+import compactReachable from "../compact_reachable"
+
+import type { CompactProjectInput, CompactProjectOutput } from "./model"
+
+export type Input = CompactProjectInput
+
+export type Output = CompactProjectOutput
+
+export default function (in: Input): Output {
+    const empty: u64[] = []
+    const compact = compactReachable(in)
+
+    if (!compact.changed) {
+        return {
+            ...compact,
+            source_rows: empty,
+            kept_rows: empty
+        }
+    }
+
+    const init_sources = zeroList(compact.selected_count)
+
+    const source_rows = loop({
+        i: 0,
+        items: init_sources
+    }, {
+        while: s => s.i < in.order.length,
+        next: s => {
+            const row = in.order[s.i]
+
+            if (row >= in.zx_count && row < in.old_rx_end) {
+                const slot = compact.row_map[row] - in.zx_count
+
+                s.items[slot] = row - in.zx_count
+            }
+
+            s.i += 1
+        },
+        return: s => s.items
+    })
+
+    const new_len =
+        in.zx_count + compact.selected_count + (in.old_len - in.old_rx_end)
+
+    const invalid: u64 = 18446744073709551615
+    const init_kept = zeroList(new_len)
+
+    const kept_rows = loop({
+        old_row: 0,
+        items: init_kept
+    }, {
+        while: s => s.old_row < in.old_len,
+        next: s => {
+            const mapped = compact.row_map[s.old_row]
+
+            if (mapped != invalid) {
+                s.items[mapped] = s.old_row
+            }
+
+            s.old_row += 1
+        },
+        return: s => s.items
+    })
+
+    return {
+        ...compact,
+        source_rows,
+        kept_rows
+    }
+}
+
+function zeroList(count: u64): u64[] {
+    const empty: u64[] = []
+
+    return loop({ i: 0, items: empty }, {
+        while: s => s.i < count,
+        next: s => {
+            s.items = s.items.push(0).value
+            s.i += 1
+        },
+        return: s => s.items
+    })
+}

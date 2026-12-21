@@ -1,0 +1,33 @@
+import strings from "std:string"
+
+import type { StateIdentitiesInput, StateIdentitiesOutput } from "./prepare_model"
+
+export type Input = StateIdentitiesInput
+
+export type Output = StateIdentitiesOutput
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+    const prefix = "$state."
+
+    const from_stores = loop({ i: 0, out: empty }, {
+        while: s => s.i < in.store_names.length,
+        next: s => {
+            if (strings.startsWith(in.store_names[s.i], prefix)) {
+                s.out = s.out.push(in.store_paths[s.i]).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return loop({ i: 0, out: from_stores }, {
+        while: s => s.i < in.extra_identities.length,
+        next: s => {
+            s.out = s.out.push(in.extra_identities[s.i]).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

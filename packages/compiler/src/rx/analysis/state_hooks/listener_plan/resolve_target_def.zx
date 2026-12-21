@@ -1,0 +1,54 @@
+import encoding from "std:encoding"
+
+import type { Import } from "@/zx/frontend/parser/imports"
+
+export type Input = {
+    target_import_source: string,
+    source: string,
+    imports: Import[],
+    edge_offsets: u64[],
+    edge_sources: (u64?)[],
+    rx_end: u64,
+    def_count: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const no_idx: u64? = null
+
+    return loop({ pos: 0, found: no_idx }, {
+        while: st => st.found.isNull && st.pos < in.imports.length,
+        next: st => {
+            const imp = in.imports[st.pos]
+            const p_start = imp.path.start
+            const p_end = imp.path.end
+            const raw_len = p_end - p_start
+
+            const trimmed = match {
+                raw_len >= 2 => encoding.sliceBytes(in.source, p_start + 1, p_end - 1),
+                _ => encoding.sliceBytes(in.source, p_start, p_end)
+            }
+
+            if (trimmed == in.target_import_source) {
+                const start_off = imp.span.start
+                const edge_idx = in.edge_offsets.findIndex(off => off == start_off)
+
+                if (edge_idx.isNotNull) {
+                    const src = in.edge_sources[edge_idx]
+
+                    if (src.isNotNull && src >= in.rx_end) {
+                        const target_idx = src - in.rx_end
+
+                        if (target_idx < in.def_count) {
+                            st.found = target_idx
+                        }
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+}

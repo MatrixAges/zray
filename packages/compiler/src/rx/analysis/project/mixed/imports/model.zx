@@ -1,4 +1,5 @@
 import type { NamedRows, TextColumn } from "memory"
+import type { DefMemberKind } from "@/rx/analysis/state_hooks/listener_plan"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Import } from "@/zx/frontend/parser/imports"
 import type { BindingColumns, Request as Symbols, Target } from "@/zx/modules/binding"
@@ -40,10 +41,56 @@ export type Entry = {
     members: BindingColumns
 }
 
+export type SpecialEntry = {
+    row: u64,
+    is_state_def: bool,
+    target_idx: u64
+}
+
+export type StateDefInfo = {
+    empty: bool,
+    default_slice: bool,
+    slice_names: string[],
+    slice_exports: string?[],
+    selector_names: string[],
+    action_names: string[],
+    context_names: string[],
+    context_exports: string?[],
+    context_defaults: bool[],
+    ref_names: string[],
+    ref_exports: string?[],
+    ref_defaults: bool[]
+}
+
+export type SpecialBatch = {
+    entries: SpecialEntry[],
+    state_defs: StateDefInfo[]
+}
+
+export type StateDefMatch = {
+    row: u64,
+    def_idx: u64,
+    kind: DefMemberKind,
+    index: u64,
+    local_name: string
+}
+
+export type GenImportBinding = {
+    name: string,
+    module_idx: u64
+}
+
+export type SpecialStepOut = {
+    matches: StateDefMatch[],
+    gens: GenImportBinding[],
+    message?: string
+}
+
 export type BatchInput = {
     edge_count: u64,
     declarations: Declarations,
     entries: Entry[],
+    special?: SpecialBatch,
     type_kinds: u8[],
     inputs: u32[],
     outputs: u32[]
@@ -56,6 +103,8 @@ export type BatchState = Result & BatchInput & {
 }
 
 export type BatchOutcome = Result & {
+    state_matches: StateDefMatch[],
+    gen_imports: GenImportBinding[],
     failed_row?: u64,
     message?: string
 }

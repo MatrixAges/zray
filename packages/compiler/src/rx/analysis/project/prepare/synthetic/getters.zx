@@ -1,0 +1,48 @@
+import bytes from "std:bytes"
+import { ascii_dollar } from "core/ascii/const"
+
+import mentioned from "@/rx/analysis/expression_scope/mentioned"
+
+import type { Binding } from "@/rx/analysis/store/access"
+import type { GettersInput, GettersOutput } from "./prepare_model"
+
+export type Input = GettersInput
+
+export type Output = GettersOutput
+
+export default function (in: Input): Output {
+    const empty: Binding[] = []
+
+    if (!in.is_expression || in.store_names.isEmpty) {
+        return empty
+    }
+
+    if (bytes.indexOfScalar(in.value.bytes, 0, ascii_dollar).isNull) {
+        return empty
+    }
+
+    const empty_facts: string[] = []
+
+    return loop({ i: 0, list: empty }, {
+        while: s => s.i < in.store_names.length,
+        next: s => {
+            const name = in.store_names[s.i]
+
+            if (mentioned({
+                source: in.source,
+                nodes: in.nodes,
+                name,
+                facts: empty_facts
+            })) {
+                s.list = s.list.push({
+                    name,
+                    path: in.store_paths[s.i],
+                    type_id: in.store_types[s.i]
+                }).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.list
+    })
+}

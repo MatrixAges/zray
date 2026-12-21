@@ -1,0 +1,142 @@
+import type { Binding } from "@/rx/analysis/store/access"
+import type { Layout } from "@/rx/syntax/tree/layout"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type {
+    Definition,
+    Edge,
+    Listener,
+    Plan as LegacyPlan,
+    Provider,
+    Slice
+} from "./model"
+
+export enum SyntheticKind {
+    Dispatch,
+    Emit,
+    Provider
+}
+
+export type OpenedAttr = {
+    value: string,
+    raw_attr: u8[],
+    value_loc: u8[],
+    loc_offset: u64,
+    val_offset: u64,
+    is_string: bool
+}
+
+export type OpenedSynthetic = {
+    kind: SyntheticKind,
+    node_loc: u8[],
+    node_offset: u64,
+    tx?: OpenedAttr,
+    tx_value?: string,
+    action?: OpenedAttr,
+    action_value?: string,
+    payload?: OpenedAttr,
+    payload_is_string: bool,
+    payload_value: string,
+    event?: OpenedAttr,
+    event_value?: string,
+    value?: OpenedAttr,
+    value_is_string: bool,
+    value_text: string,
+    context?: OpenedAttr,
+    context_value?: string,
+    capability?: OpenedAttr,
+    capability_value?: string,
+    with_attr?: OpenedAttr,
+    with_loc_offset?: u64,
+    with_val_offset?: u64,
+    state?: OpenedAttr,
+    state_value?: string
+}
+
+export type PrepareRequest = Provider.Pick("contexts", "roots") & {
+    node: u8[],
+    layout: Layout,
+    little_endian: bool,
+    owner: string,
+    call_index: u64,
+    void_id: u32,
+    zx_count: u64,
+    names: string[],
+    paths: string[],
+    types: u32[],
+    slices: Slice[],
+    listeners: Listener[],
+    edges: Edge[],
+    definitions: Definition[],
+    children: u8[]
+}
+
+export type SyntheticIssue = {
+    location: u8[],
+    code: string,
+    message: string
+}
+
+export type SyntheticArg = {
+    value: string,
+    quote: bool,
+    raw_attr: u8[],
+    value_loc: u8[],
+    attach_input: bool,
+    check_getters: bool
+}
+
+export type SyntheticSetter = {
+    slot: u64,
+    identity: string,
+    state_type: u32
+}
+
+export type PrepareOutcome = {
+    issue?: SyntheticIssue,
+    fn_name: string,
+    name_loc: u8[],
+    arg?: SyntheticArg,
+    in_type: u32,
+    out_type: u32,
+    setter?: SyntheticSetter,
+    slice_identity: string,
+    slice_type: u32,
+    tx_begin?: bool,
+    reducer_def?: u64,
+    reducer_slice?: u64,
+    reducer_idx?: u64,
+    emit_event?: string,
+    provider_context?: string,
+    provider_type?: u32,
+    provider_capability?: string,
+    provider_with_source?: u64,
+    provider_state_root?: string
+}
+
+export type FinishInput = {
+    opened: OpenedSynthetic,
+    plan: LegacyPlan,
+    quoted?: string,
+    call_index: u64,
+    void_id: u32
+}
+
+export type GettersInput = {
+    value: string,
+    is_expression: bool,
+    source: u8[],
+    nodes: ExprNode[],
+    store_names: string[],
+    store_paths: string[],
+    store_types: u32[]
+}
+
+export type GettersOutput = Binding[]
+
+export type StateIdentitiesInput = {
+    store_names: string[],
+    store_paths: string[],
+    extra_identities: string[]
+}
+
+export type StateIdentitiesOutput = string[]

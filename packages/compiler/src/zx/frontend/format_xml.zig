@@ -1,12 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
-const dsl = @import("dsl");
+const ast = @import("rx_ast");
 const adapter = @import("xml_adapter");
 pub const Parsed = IndexedSyntax.Result;
 pub const references = adapter.references;
-pub const IndexedXml = struct { xml: dsl.XmlResult, references: ?*const references.Index = null };
+pub const IndexedXml = struct { xml: ast.XmlResult, references: ?*const references.Index = null };
 
-pub fn parseXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!dsl.XmlResult {
+pub fn parseXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!ast.XmlResult {
     return (try parseDocument(allocator, source, false, false)).xml;
 }
 
@@ -114,7 +114,6 @@ pub fn release(parsed: *?Parsed) void {
 }
 
 pub const IndexedSyntax = struct {
-    const ast = dsl.ast;
     const generated = zx.facade.Operation(@import("generated_parser"), "XmlDocument", "xml_document");
     const Output = generated.ValueOutput;
     const Document = @typeInfo(@FieldType(Output, "document")).optional.child;
@@ -123,7 +122,7 @@ pub const IndexedSyntax = struct {
 
     pub const Result = struct {
         arena: std.heap.ArenaAllocator,
-        value: union(enum) { document: *const Document, diagnostic: dsl.Diagnostic },
+        value: union(enum) { document: *const Document, diagnostic: ast.Diagnostic },
         formatted: ?[]const u8 = null,
         pub fn deinit(self: *@This()) void {
             self.arena.deinit();
@@ -187,6 +186,7 @@ pub const IndexedSyntax = struct {
             decoded: []const u8,
             nodes: @FieldType(Tree, "nodes"),
             attributes: @FieldType(Tree, "attributes"),
+            text: @FieldType(Tree, "text"),
             first: []const u64,
             next: []const u64,
             head: u64,
@@ -198,12 +198,16 @@ pub const IndexedSyntax = struct {
                 .decoded = document.decoded,
                 .nodes = document.syntax.tree.nodes,
                 .attributes = document.syntax.tree.attributes,
+                .text = document.syntax.tree.text,
                 .first = document.first,
                 .next = document.next,
                 .head = document.first[self.index],
             };
         }
 
+        pub fn schemaTextLocation(self: IndexedSyntax.Node, index: usize) ast.Location {
+            return adapter.location(self.document.syntax.tree.text[index].location);
+        }
         pub fn schemaNode(self: IndexedSyntax.Node, index: usize) IndexedSyntax.Node {
             return .{ .document = self.document, .index = index };
         }

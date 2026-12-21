@@ -1,5 +1,5 @@
 const std = @import("std");
-const dsl = @import("dsl");
+const ast = @import("rx_ast");
 const zx = @import("zx");
 const project = @import("project.zig");
 const standard_sources = @import("standard_sources.zig");
@@ -278,7 +278,7 @@ pub const Collector = struct {
 
         return rows.items;
     }
-    fn recordRxModule(self: *Collector, root_node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
+    fn recordRxModule(self: *Collector, root_node: ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
         var arena = std.heap.ArenaAllocator.init(self.arena.child_allocator);
 
         defer arena.deinit();
@@ -296,7 +296,7 @@ pub const Collector = struct {
 
         try self.applyReferences(result.References);
     }
-    fn appendNode(ta: std.mem.Allocator, nodes: *std.ArrayList(Node), node: dsl.ast.Node) std.mem.Allocator.Error!void {
+    fn appendNode(ta: std.mem.Allocator, nodes: *std.ArrayList(Node), node: ast.Node) std.mem.Allocator.Error!void {
         const attrs = try ta.alloc(std.meta.Elem(@FieldType(Node, "attributes")), node.attributes.len);
 
         for (attrs, node.attributes) |*row, attr| {

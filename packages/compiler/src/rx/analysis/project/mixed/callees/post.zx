@@ -1,0 +1,115 @@
+import memory from "memory"
+
+import { checkCalleeStores } from "@/rx/analysis/state_hooks/listener_plan"
+
+import { TargetKind } from "./model"
+
+import type { Functions, PostInput, PostOutput, Targets } from "./model"
+
+export type Input = {
+    calls: Targets,
+    zx_count: u64,
+    rx_end: u64,
+    functions: Functions,
+    bound_ids: u32[],
+    post: PostInput
+}
+
+export type Output = PostOutput
+
+export default function (in: Input): Output {
+    const no_row: u64? = null
+    const empty_rows: u64[] = []
+    const empty_fns: u32[] = []
+
+    const checked = loop({
+        pos: 0,
+        unauthorized_row: no_row,
+        specialize_rows: empty_rows
+    }, {
+        while: st => st.unauthorized_row.isNull && st.pos < in.calls.kinds.length,
+        next: st => {
+            const row = st.pos
+
+            if (!in.post.has_dispatch_or_setter[row]) {
+                const tk = in.calls.kinds[row]
+
+                if (tk == TargetKind.Source || tk == TargetKind.NamedSource) {
+                    const target = memory.readColumnIndex(in.calls.rows, row)
+
+                    if (target < in.rx_end) {
+                        const authorized = match {
+                            target < in.zx_count => checkRow(in, row),
+                            _ => true
+                        }
+
+                        if (!authorized) {
+                            st.unauthorized_row = row
+                        } else {
+                            st.specialize_rows = st.specialize_rows.push(
+                                row
+                            ).value
+                        }
+                    }
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    if (checked.unauthorized_row.isNotNull || !in.post.has_local_state) {
+        return {
+            unauthorized_row: checked.unauthorized_row,
+            specialize_rows: checked.specialize_rows,
+            tx_begin_fns: empty_fns,
+            tx_commit_fns: empty_fns
+        }
+    }
+
+    return loop({
+        pos: 0,
+        tx_begin_fns: empty_fns,
+        tx_commit_fns: empty_fns
+    }, {
+        while: st => st.pos < in.calls.kinds.length,
+        next: st => {
+            const op = in.post.tx_ops[st.pos]
+
+            if (op.isNotZero) {
+                const fn_idx = in.bound_ids[st.pos]
+
+                if (in.functions.stores[fn_idx].paths.isEmpty) {
+                    if (op == 1) {
+                        st.tx_begin_fns = st.tx_begin_fns.push(fn_idx).value
+                    } else {
+                        st.tx_commit_fns = st.tx_commit_fns.push(fn_idx).value
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => ({
+            unauthorized_row: no_row,
+            specialize_rows: checked.specialize_rows,
+            tx_begin_fns: st.tx_begin_fns,
+            tx_commit_fns: st.tx_commit_fns
+        })
+    })
+}
+
+function checkRow(req: Input, row: u64): bool {
+    const fn_id = req.bound_ids[row]
+    const fn_stores = req.functions.stores[fn_id]
+
+    if (fn_stores.paths.isEmpty) {
+        return true
+    }
+
+    return checkCalleeStores({
+        store_paths: fn_stores.paths,
+        store_handles: fn_stores.handles,
+        allowed: req.post.allowed_stores
+    })
+}

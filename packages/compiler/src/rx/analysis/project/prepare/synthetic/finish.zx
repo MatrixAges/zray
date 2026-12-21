@@ -1,0 +1,241 @@
+import { SyntheticKind } from "./prepare_model"
+
+import type {
+    FinishInput,
+    OpenedAttr,
+    OpenedSynthetic,
+    PrepareOutcome,
+    SyntheticArg,
+    SyntheticSetter
+} from "./prepare_model"
+
+export type Input = FinishInput
+
+export type Output = PrepareOutcome
+
+export default function (in: Input): Output {
+    const { opened, plan, quoted, call_index, void_id } = in
+
+    const empty_u8: u8[] = []
+
+    if (plan.issue.isNotNull) {
+        const issue = plan.issue
+
+        return {
+            issue: {
+                location: issueLocation(opened, issue.attribute),
+                code: issue.code,
+                message: issue.message
+            },
+            fn_name: "",
+            name_loc: empty_u8,
+            in_type: void_id,
+            out_type: void_id,
+            slice_identity: "",
+            slice_type: void_id
+        }
+    }
+
+    if (opened.kind == SyntheticKind.Dispatch) {
+        const target = plan.target
+        const has_payload = plan.payload.isNotNull
+
+        const name_attr = match {
+            opened.tx.isNotNull => opened.tx,
+            _ => opened.action
+        }
+
+        const setter: SyntheticSetter? = match {
+            target.isNotNull && target.slot.isNotNull => {
+                slot: target.slot,
+                identity: target.identity,
+                state_type: target.state_type
+            },
+            _ => null
+        }
+
+        const arg: SyntheticArg? = match {
+            has_payload && opened.payload.isNotNull => {
+                value: match {
+                    quoted.isNotNull => quoted,
+                    _ => opened.payload.value
+                },
+                quote: true,
+                raw_attr: opened.payload.raw_attr,
+                value_loc: opened.payload.value_loc,
+                attach_input: true,
+                check_getters: false
+            },
+            _ => null
+        }
+
+        return {
+            fn_name: `__dispatch_${call_index}`,
+            name_loc: match {
+                name_attr.isNotNull => name_attr.value_loc,
+                _ => opened.node_loc
+            },
+            arg,
+            in_type: match {
+                plan.payload.isNotNull => plan.payload,
+                _ => void_id
+            },
+            out_type: void_id,
+            setter,
+            slice_identity: match {
+                target.isNotNull => target.identity,
+                _ => ""
+            },
+            slice_type: match {
+                target.isNotNull => target.state_type,
+                _ => void_id
+            },
+            tx_begin: match {
+                target.isNotNull => target.begin,
+                _ => null
+            },
+            reducer_def: match {
+                target.isNotNull => target.definition,
+                _ => null
+            },
+            reducer_slice: match {
+                target.isNotNull => target.slice,
+                _ => null
+            },
+            reducer_idx: match {
+                target.isNotNull => target.reducer,
+                _ => null
+            }
+        }
+    }
+
+    if (opened.kind == SyntheticKind.Emit) {
+        const val = opened.value
+        const ev = opened.event
+        const has_payload = plan.payload.isNotNull
+
+        const arg: SyntheticArg? = match {
+            val.isNotNull => {
+                value: match {
+                    quoted.isNotNull => quoted,
+                    _ => val.value
+                },
+                quote: true,
+                raw_attr: val.raw_attr,
+                value_loc: val.value_loc,
+                attach_input: has_payload,
+                check_getters: has_payload
+            },
+            _ => null
+        }
+
+        return {
+            fn_name: `__emit_${call_index}`,
+            name_loc: match {
+                ev.isNotNull => ev.value_loc,
+                _ => opened.node_loc
+            },
+            arg,
+            in_type: match {
+                plan.payload.isNotNull => plan.payload,
+                _ => void_id
+            },
+            out_type: void_id,
+            slice_identity: "",
+            slice_type: void_id,
+            emit_event: match {
+                ev.isNotNull => ev.value,
+                _ => null
+            }
+        }
+    }
+
+    if (plan.context.isNotNull) {
+        const ctx = opened.context
+        const val = opened.value
+        const has_payload = plan.payload.isNotNull
+
+        const arg: SyntheticArg? = match {
+            val.isNotNull => {
+                value: val.value,
+                quote: false,
+                raw_attr: val.raw_attr,
+                value_loc: val.value_loc,
+                attach_input: has_payload,
+                check_getters: has_payload
+            },
+            _ => null
+        }
+
+        return {
+            fn_name: `__provider_${call_index}`,
+            name_loc: match {
+                ctx.isNotNull => ctx.value_loc,
+                _ => opened.node_loc
+            },
+            arg,
+            in_type: match {
+                plan.payload.isNotNull => plan.payload,
+                _ => void_id
+            },
+            out_type: match {
+                plan.payload.isNotNull => plan.payload,
+                _ => void_id
+            },
+            slice_identity: "",
+            slice_type: void_id,
+            provider_context: plan.context,
+            provider_type: plan.payload
+        }
+    }
+
+    const cap = opened.capability
+
+    const name_attr = match {
+        cap.isNotNull => cap,
+        _ => opened.state
+    }
+
+    return {
+        fn_name: `__provider_${call_index}`,
+        name_loc: match {
+            name_attr.isNotNull => name_attr.value_loc,
+            _ => opened.node_loc
+        },
+        in_type: void_id,
+        out_type: void_id,
+        slice_identity: "",
+        slice_type: void_id,
+        provider_capability: match {
+            cap.isNotNull => cap.value,
+            _ => null
+        },
+        provider_type: void_id,
+        provider_with_source: plan.source,
+        provider_state_root: plan.root
+    }
+}
+
+function issueLocation(opened: OpenedSynthetic, attr_name: string): u8[] {
+    if (attr_name.isEmpty) {
+        return opened.node_loc
+    }
+
+    const found: OpenedAttr? = match attr_name {
+        "__tx" => opened.tx,
+        "action" => opened.action,
+        "payload" => opened.payload,
+        "event" => opened.event,
+        "value" => opened.value,
+        "context" => opened.context,
+        "capability" => opened.capability,
+        "with" => opened.with_attr,
+        "state" => opened.state,
+        _ => null
+    }
+
+    return match {
+        found.isNotNull => found.value_loc,
+        _ => opened.node_loc
+    }
+}

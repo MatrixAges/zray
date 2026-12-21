@@ -249,9 +249,6 @@ const InferencePhase = struct {
             contract.store_definitions = try registry.publish(self.allocator, self.frame.definitions, contract, reuse == .Frame);
         }
 
-        fn isStatePath(path: []const u8) bool {
-            return std.mem.endsWith(u8, path, ".state.zx") or std.mem.endsWith(u8, path, ".listener.zx");
-        }
         fn normalize(self: *State) Error!void {
             const augmented = try frontend.project.standard_sources.augment(self.allocator, self.options.sources, self.options.project);
 
@@ -275,46 +272,40 @@ const InferencePhase = struct {
                 },
             };
 
-            var state_count: usize = 0;
+            const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPartitionProjectSources", "rx_partition_project_sources");
+            const paths_col = zx.memory.borrowTextColumn("path", prepared);
 
-            for (prepared) |item| {
-                if (isStatePath(item.path)) state_count += 1;
-            }
+            const parted = rule.executeCanonical(self.allocator, .{
+                .root_dir = self.options.project.root_dir,
+                .paths = zx.columns.pointer(@FieldType(rule.ValueInput, "paths"), &paths_col),
+                .count = prepared.len,
+                .is_windows = @import("builtin").os.tag == .windows,
+            }) catch |err| return frontend.project.executionError(err);
 
-            if (state_count == 0) {
-                self.options.sources = prepared;
-                self.app_states = &.{};
+            if (parted.state_indices.len == 0) {
+                self.options.sources, self.app_states = .{ prepared, &.{} };
 
                 return;
             }
 
-            const zx_sources = try self.allocator.alloc(frontend.project.Source, prepared.len - state_count);
-            const app_states = try self.allocator.alloc(frontend.project.Source, state_count);
-            var zx_i: usize = 0;
-            var state_i: usize = 0;
+            const zx_sources = try self.allocator.alloc(frontend.project.Source, parted.zx_indices.len);
+            const app_states = try self.allocator.alloc(frontend.project.Source, parted.state_indices.len);
 
-            for (prepared) |item| {
-                if (isStatePath(item.path)) {
-                    var normalized_item = item;
+            for (parted.zx_indices, zx_sources) |idx, *dst| dst.* = prepared[@intCast(idx)];
 
-                    if (std.fs.path.isAbsolute(item.path) and self.options.project.root_dir.len > 0) {
-                        const rel = try std.fs.path.relative(self.allocator, self.options.project.root_dir, null, self.options.project.root_dir, item.path);
+            for (parted.state_indices, parted.state_paths, parted.state_needs_rel, app_states) |idx, path, needs_rel, *dst| {
+                dst.* = prepared[@intCast(idx)];
 
-                        if (@import("builtin").os.tag == .windows) std.mem.replaceScalar(u8, rel, '\\', '/');
+                dst.path = if (!needs_rel) path else blk: {
+                    const rel = try std.fs.path.relative(self.allocator, self.options.project.root_dir, null, self.options.project.root_dir, dst.path);
 
-                        normalized_item.path = rel;
-                    }
+                    if (@import("builtin").os.tag == .windows) std.mem.replaceScalar(u8, rel, '\\', '/');
 
-                    app_states[state_i] = normalized_item;
-                    state_i += 1;
-                } else {
-                    zx_sources[zx_i] = item;
-                    zx_i += 1;
-                }
+                    break :blk rel;
+                };
             }
 
-            self.options.sources = zx_sources;
-            self.app_states = app_states;
+            self.options.sources, self.app_states = .{ zx_sources, app_states };
         }
         fn compile(self: *State) Error!void {
             const module_compile = @import("module_compile.zig");
@@ -470,14 +461,11 @@ pub const Derivation = struct {
         return dst;
     }
     fn compactReachableRx(self: *Derivation) rx.HostError!void {
-        const Solver = @import("project/constraints.zig").Solver;
-        const CompactInput = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "Compact"));
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxCompactProject", "rx_compact_project");
         const graph_model = @import("project/source_graph/model.zig");
         const deps = &self.dependencies.?;
         const zx_count = deps.sources.zx_count;
         const old_rx_end = deps.sources.rx_end;
-        const old_len = deps.modules.len;
-        const store_count = old_len - old_rx_end;
         var scratch = std.heap.ArenaAllocator.init(self.backing);
 
         defer scratch.deinit();
@@ -485,10 +473,10 @@ pub const Derivation = struct {
         const temp = scratch.allocator();
         const has_deps = deps.source_dependencies != null;
 
-        const req_val: CompactInput = .{
+        const out = rule.executeCanonical(temp, .{
             .zx_count = zx_count,
             .old_rx_end = old_rx_end,
-            .old_len = old_len,
+            .old_len = deps.modules.len,
             .order = try castSlice(u64, temp, deps.order),
             .entry = deps.entry,
             .additional_roots = try castSlice(u64, temp, deps.additional_roots),
@@ -496,88 +484,59 @@ pub const Derivation = struct {
             .dep_starts = if (deps.source_dependencies) |d| d.starts else &.{},
             .dep_ends = if (deps.source_dependencies) |d| d.ends else &.{},
             .dep_targets = if (deps.source_dependencies) |d| d.targets else &.{},
-        };
-
-        const req: Solver.RuleInput = .{ .Compact = zx.facade.ref(@FieldType(Solver.RuleInput, "Compact"), &req_val) };
-
-        const res = Solver.callBorrowed(temp, &req) catch |err| switch (@as(anyerror, err)) {
+        }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        const out = switch (res) {
-            .Compact => |v| v,
             else => unreachable,
         };
 
         if (!out.changed) return;
 
         const row_map = out.row_map;
-        const selected_count: usize = @intCast(out.selected_count);
-        const new_sources = try self.frame_allocator.alloc(rx.ModuleSource, selected_count);
+        const new_sources = try self.frame_allocator.alloc(rx.ModuleSource, out.source_rows.len);
 
-        for (deps.order) |row| {
-            if (row >= zx_count and row < old_rx_end) {
-                new_sources[@intCast(row_map[row] - zx_count)] = self.sources[row - zx_count];
-            }
-        }
+        for (out.source_rows, new_sources) |src_row, *dst| dst.* = self.sources[@intCast(src_row)];
 
-        const new_len = zx_count + selected_count + store_count;
         var new_modules: graph_model.Modules = .empty;
 
-        try new_modules.setCapacity(self.allocator, new_len);
+        try new_modules.setCapacity(self.allocator, out.kept_rows.len);
 
-        new_modules.len = new_len;
+        new_modules.len = out.kept_rows.len;
 
-        for (0..old_len) |old_row| {
-            const mapped_row = row_map[old_row];
-
-            if (mapped_row == std.math.maxInt(u64)) continue;
-
-            var mod = deps.modules.get(old_row);
+        for (out.kept_rows, 0..) |old_row, new_row| {
+            var mod = deps.modules.get(@intCast(old_row));
 
             for (mod.dependencies) |edge| {
                 if (edge.target != .source or edge.target.source < zx_count) continue;
 
                 const edges = try self.allocator.dupe(graph_model.Edge, mod.dependencies);
 
-                for (edges) |*e| {
-                    if (e.target != .source) continue;
-
-                    const mapped = row_map[e.target.source];
-
-                    std.debug.assert(mapped != std.math.maxInt(u64));
-
-                    e.target = .{ .source = @intCast(mapped) };
-                }
+                for (edges) |*e| if (e.target == .source) {
+                    e.target = .{ .source = @intCast(row_map[e.target.source]) };
+                };
 
                 mod.dependencies = edges;
 
                 break;
             }
 
-            new_modules.set(@intCast(mapped_row), mod);
+            new_modules.set(new_row, mod);
         }
 
         const new_slice = new_modules.slice();
-        const new_order = try castSlice(usize, self.allocator, out.new_order);
-        const new_roots = try castSlice(usize, self.allocator, out.new_roots);
 
-        deps.order = new_order;
-        deps.entry = @intCast(out.new_entry);
-        deps.additional_roots = new_roots;
+        deps.order, deps.entry, deps.additional_roots = .{
+            try castSlice(usize, self.allocator, out.new_order),
+            @intCast(out.new_entry),
+            try castSlice(usize, self.allocator, out.new_roots),
+        };
 
-        if (has_deps) {
-            deps.source_dependencies = .{
-                .starts = try self.allocator.dupe(u64, out.new_dep_starts),
-                .ends = try self.allocator.dupe(u64, out.new_dep_ends),
-                .targets = try self.allocator.dupe(u64, out.new_dep_targets),
-            };
-        }
+        if (has_deps) deps.source_dependencies = .{
+            .starts = try self.allocator.dupe(u64, out.new_dep_starts),
+            .ends = try self.allocator.dupe(u64, out.new_dep_ends),
+            .targets = try self.allocator.dupe(u64, out.new_dep_targets),
+        };
 
-        deps.modules = new_slice;
-        deps.sources.rx_end = zx_count + selected_count;
-        self.sources = new_sources;
+        deps.modules, deps.sources.rx_end, self.sources = .{ new_slice, zx_count + out.selected_count, new_sources };
 
         const new_paths = new_slice.items(.path);
 
@@ -638,27 +597,28 @@ pub const Derivation = struct {
             defer local.deinit();
 
             const temp = local.allocator();
-            const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
+            const plan_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPlanStateImports", "rx_plan_state_imports");
+            const edge_offsets = zx.memory.borrowNestedColumn(usize, &.{ "location", "offset" }, state_edges);
 
-            const scanned = imports_rule.executeCanonical(temp, doc.source) catch |err| switch (@as(anyerror, err)) {
+            const planned = plan_rule.executeCanonical(temp, .{
+                .source = doc.source,
+                .edge_offsets = zx.columns.pointer(@FieldType(plan_rule.ValueInput, "edge_offsets"), &edge_offsets),
+                .edge_count = state_edges.len,
+            }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
                 else => unreachable,
             };
 
-            if (scanned.diagnostic) |diag| return failFromDiagnostic(project_state, diag);
+            if (planned.diagnostic) |diag| return failFromDiagnostic(project_state, diag);
 
             var aliases: std.ArrayList(zx.ir.Export) = .empty;
 
-            for (scanned.imports) |imp| {
-                if (imp.kind != .TypeOnly and imp.kind != .Enumeration) continue;
-
-                const edge = for (state_edges) |edge| {
-                    if (edge.location.offset == imp.span.start) break edge;
-                } else continue;
+            for (planned.deps) |dep| {
+                const edge = state_edges[@intCast(dep.edge_row)];
 
                 const dep_exports: []const zx.ir.Export = switch (edge.target) {
-                    .native => |native| (try project_state.resolveNativeExports(path, native, .{ .start = @intCast(imp.span.start), .end = @intCast(imp.span.end) })) orelse continue,
+                    .native => |native| (try project_state.resolveNativeExports(path, native, .{ .start = @intCast(dep.span_start), .end = @intCast(dep.span_end) })) orelse continue,
                     .source => |row| blk: {
                         if (row < project_state.units.len) {
                             try project_state.loadSignatureDependency(row);
@@ -673,19 +633,14 @@ pub const Derivation = struct {
                     .compiled => continue,
                 };
 
-                for (0..@intCast(imp.count)) |i| {
-                    const slot: usize = @intCast(imp.first + i);
-                    const src_span = scanned.sources[slot];
-                    const dst_span = scanned.names[slot];
-                    const src_name = doc.source[@intCast(src_span.start)..@intCast(src_span.end)];
-                    const dst_name = doc.source[@intCast(dst_span.start)..@intCast(dst_span.end)];
+                for (0..@intCast(dep.slot_count)) |i| {
+                    const slot: usize = @intCast(dep.slot_first + i);
 
-                    for (dep_exports) |exp| {
-                        if (!std.mem.eql(u8, exp.name, src_name)) continue;
-                        try aliases.append(temp, .{ .name = dst_name, .type_id = exp.type_id });
+                    for (dep_exports) |exp| if (std.mem.eql(u8, exp.name, planned.src_names[slot])) {
+                        try aliases.append(temp, .{ .name = planned.dst_names[slot], .type_id = exp.type_id });
 
                         break;
-                    }
+                    };
                 }
             }
 
@@ -847,23 +802,15 @@ pub const Derivation = struct {
         return error.InvalidSource;
     }
     fn relativeAliasRoot(allocator: std.mem.Allocator, root_dir: []const u8, raw_root: []const u8) std.mem.Allocator.Error![]const u8 {
-        var scratch_buf: [512]u8 = undefined;
-        var fb = std.heap.BufferFirstAllocator.init(&scratch_buf, allocator);
-        const temp = fb.allocator();
-        const base = try std.fs.path.resolve(temp, &.{ "/", root_dir });
-        const target_path = try std.fs.path.resolve(temp, &.{ base, raw_root });
-        const rel = try std.fs.path.relativeAlloc(allocator, "/", null, base, target_path);
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxRelativeAliasRoot", "rx_relative_alias_root");
 
-        if (@import("builtin").os.tag == .windows) std.mem.replaceScalar(u8, rel, '\\', '/');
-
-        const trimmed = std.mem.trimEnd(u8, rel, "/");
-
-        if (trimmed.len == 0 or std.mem.eql(u8, trimmed, ".") or std.mem.eql(u8, trimmed, "..") or std.mem.startsWith(u8, trimmed, "../")) {
-            allocator.free(rel);
-
-            return "";
-        }
-
-        return trimmed;
+        return rule.executeCanonical(allocator, .{
+            .root_dir = root_dir,
+            .raw_root = raw_root,
+            .is_windows = @import("builtin").os.tag == .windows,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => unreachable,
+        };
     }
 };

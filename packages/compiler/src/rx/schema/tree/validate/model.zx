@@ -1,0 +1,59 @@
+import type { Text } from "@/rx/syntax/document"
+import type { Cursor, Input as ModelInput } from "../model"
+
+export enum DiagnosticCode {
+    Syntax,
+    UnexpectedElement,
+    UnknownAttribute,
+    DuplicateAttribute,
+    MissingAttribute,
+    InvalidAttribute,
+    UnexpectedText,
+    ChildCount,
+    Context
+}
+
+export enum ChildScope {
+    Empty,
+    Gateway,
+    Module,
+    Task,
+    Parallel,
+    Transaction,
+    If,
+    Switch,
+    Loop,
+    Body
+}
+
+export type ElementSpec = {
+    fields: string[],
+    required: u64[],
+    min_children: u64,
+    max_children: u64,
+    scope: ChildScope,
+    check_attributes: bool,
+    gateway_attrs: bool
+}
+
+export type Input = ModelInput & {
+    text: Text[],
+    gateway: bool,
+    check_call_input: bool
+}
+
+export type Finding = Cursor & {
+    code: DiagnosticCode,
+    element: string,
+    attribute?: string,
+    expected?: string,
+    index?: u64,
+    value_location: bool,
+    text_row?: u64,
+    child_min?: u64,
+    child_max?: u64,
+    child_actual?: u64,
+    message: string
+}
+
+export type Output = Finding?

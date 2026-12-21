@@ -14,26 +14,6 @@
             />
         </Case>
 
-        <Case value={ListenerOp.Request.BuildDispatchIr}>
-            <Call fn="listener_dispatch_ir" in={$in.BuildDispatchIr} />
-
-            <Return
-                value={ListenerOp.Response.BuildDispatchIr(
-                    $ctx.listener_dispatch_ir
-                )}
-            />
-        </Case>
-
-        <Case value={ListenerOp.Request.BuildSimpleFnIr}>
-            <Call fn="listener_simple_fn_ir" in={$in.BuildSimpleFnIr} />
-
-            <Return
-                value={ListenerOp.Response.BuildSimpleFnIr(
-                    $ctx.listener_simple_fn_ir
-                )}
-            />
-        </Case>
-
         <Case value={ListenerOp.Request.BuildAst}>
             <Call
                 fn="ast_lower/build_listener_ast"
@@ -98,22 +78,6 @@
             <Call fn="listener_plan/resolve_target" in={$in.ResolveTarget} />
 
             <Return value={ListenerOp.Response.ResolveTarget($ctx.resolve_target)} />
-        </Case>
-
-        <Case value={ListenerOp.Request.ResolveDefImport}>
-            <Call fn="listener_plan/resolve_def_import" in={$in.ResolveDefImport} />
-
-            <Return
-                value={ListenerOp.Response.ResolveDefImport($ctx.resolve_def_import)}
-            />
-        </Case>
-
-        <Case value={ListenerOp.Request.CheckCalleeStores}>
-            <Call fn="listener_plan/check_callee_stores" in={$in.CheckCalleeStores} />
-
-            <Return
-                value={ListenerOp.Response.CheckCalleeStores($ctx.check_callee_stores)}
-            />
         </Case>
 
         <Case value={ListenerOp.Request.HookMetadata}>
@@ -188,6 +152,71 @@
             <Return
                 value={ListenerOp.Response.InvalidWrapper(
                     "invalid effect result fields"
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.PlanCursorRemap}>
+            <Call
+                fn="listener_plan/plan_cursor_remap"
+                in={$in.PlanCursorRemap}
+            />
+
+            <Return
+                value={ListenerOp.Response.PlanCursorRemap(
+                    $ctx.plan_cursor_remap
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.BuildDispatchPlan}>
+            <Call
+                fn="listener_plan/build_dispatch_plan"
+                in={$in.BuildDispatchPlan}
+            />
+
+            <Return
+                value={ListenerOp.Response.BuildDispatchPlan(
+                    $ctx.build_dispatch_plan
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.BuildListenerWrap}>
+            <Call
+                fn="listener_plan/build_listener_wrap"
+                in={$in.BuildListenerWrap}
+            />
+
+            <Return
+                value={ListenerOp.Response.BuildListenerWrap(
+                    $ctx.build_listener_wrap
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.ResolveTargetDef}>
+            <Call
+                fn="listener_plan/resolve_target_def"
+                in={$in.ResolveTargetDef}
+            />
+
+            <Return
+                value={ListenerOp.Response.ResolveTargetDef(
+                    $ctx.resolve_target_def
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.PlanListenerImports}>
+            <Call
+                fn="listener_plan/plan_listener_imports"
+                in={$in.PlanListenerImports}
+            />
+
+            <Return
+                value={ListenerOp.Response.PlanListenerImports(
+                    $ctx.plan_listener_imports
                 )}
             />
         </Case>
