@@ -1,0 +1,89 @@
+import exprTagIndex from "../expression_tag_index"
+import mergeExpressionRows from "../merge_expression_rows"
+import rebaseOffsets from "../rebase_offsets"
+
+import type { ExpressionRows } from "ast_rows"
+import type {
+    Extra as SignatureExtra,
+    Forms as SignatureForms
+} from "@/analysis/functions/signature"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    expressions: ExpressionRows,
+    forms: SignatureForms,
+    extra: SignatureExtra
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    const e = in.expressions
+
+    if (e.tags.is_empty) {
+        return in.state
+    }
+
+    const indices = e.tags.map(tag => exprTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets: e.offsets,
+        counts: in.state.expressions.counts
+    })
+
+    const with_headers = {
+        ...in.state.expressions.table,
+        tags: in.state.expressions.table.tags.concat(e.tags).value,
+        offsets: in.state.expressions.table.offsets.concat(rebased.offsets).value
+    }
+
+    const with_rows = mergeExpressionRows({
+        table: with_headers,
+        rows: e
+    })
+
+    const f = in.forms
+    const x = in.extra
+
+    return {
+        ...in.state,
+        expressions: {
+            table: {
+                ...with_rows,
+                pointer: match {
+                    f.pointer.is_not_empty => with_rows.pointer.concat(f.pointer).value,
+                    _ => with_rows.pointer
+                },
+                primitive: match {
+                    f.primitive.is_not_empty =>
+                        with_rows.primitive.concat(f.primitive).value,
+                    _ => with_rows.primitive
+                },
+                error_union_payload: match {
+                    x.error_union_payload.is_not_empty =>
+                        with_rows.error_union_payload.concat(
+                            x.error_union_payload
+                        ).value,
+                    _ => with_rows.error_union_payload
+                },
+                error_union_errors: match {
+                    x.error_union_errors.is_not_empty =>
+                        with_rows.error_union_errors.concat(
+                            x.error_union_errors
+                        ).value,
+                    _ => with_rows.error_union_errors
+                },
+                error_union_inferred: match {
+                    x.error_union_inferred.is_not_empty =>
+                        with_rows.error_union_inferred.concat(
+                            x.error_union_inferred
+                        ).value,
+                    _ => with_rows.error_union_inferred
+                }
+            },
+            counts: rebased.counts
+        }
+    }
+}

@@ -1,0 +1,17 @@
+import integers from "std:integer"
+
+import type { AstCounts, AstState } from "./model"
+
+export type Input = AstState
+
+export type Output = AstCounts
+
+export default function (in: Input): Output {
+    return {
+        expressions: integers.narrow(in.expressions.table.tags.length),
+        statements: integers.narrow(in.statements.table.tags.length),
+        declarations: integers.narrow(in.declarations.table.tags.length),
+        fields: integers.narrow(in.fields.name.length),
+        arms: integers.narrow(in.arms.result.length)
+    }
+}

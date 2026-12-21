@@ -1,0 +1,25 @@
+import { finishDeclarations } from "@/ast/builder/commit"
+import { stateToPrinterAst } from "@/ast/builder/state"
+
+import type { Output, PreludeState } from "./workflow"
+
+export type Input = PreludeState
+
+export default function (in: Input): Output {
+    if (!in.valid) {
+        return {
+            valid: false
+        }
+    }
+
+    const finished = finishDeclarations(in.ast)
+
+    return {
+        valid: true,
+        bundle: {
+            ast: stateToPrinterAst(finished.state),
+            range_starts: [finished.span.start],
+            range_lens: [finished.span.len]
+        }
+    }
+}

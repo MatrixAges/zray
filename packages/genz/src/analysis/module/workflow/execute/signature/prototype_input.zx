@@ -3,7 +3,9 @@ import type { Flags as EntryFlags } from "@/analysis/entry/model"
 import type { Input as ErrorInput } from "@/analysis/functions/errors/query"
 import type { Source as Prototype } from "@/analysis/functions/signature/module/model"
 import type { Input as ValueMode } from "@/analysis/functions/value_mode/model"
-import type { Cursor } from "./workflow"
+import type { AstState } from "@/ast/builder/state"
+import type { TypeCache } from "@/ast/builder/types"
+import type { Cursor, Program } from "./workflow"
 
 export type Input = Cursor
 
@@ -21,14 +23,22 @@ export type Output = {
 }
 
 export type VariantInput = {
-    cursor: Cursor,
+    program: Program,
+    ast: AstState,
+    cache: TypeCache,
     prepared: Output,
     flags: EntryFlags,
     errors?: u8[][],
-    enabled: bool
+    enabled: bool,
+    valid: bool
 }
 
-export type VariantOutput = Prototype?
+export type VariantOutput = {
+    ast: AstState,
+    cache: TypeCache,
+    prototype?: Prototype,
+    valid: bool
+}
 
 export default function (in: Input): Output {
     const row = in.rows[in.index]

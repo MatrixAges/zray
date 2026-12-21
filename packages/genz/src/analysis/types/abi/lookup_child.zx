@@ -1,6 +1,6 @@
 import { max_u32 } from "core/const"
 
-import type { Entry } from "../shared/entry"
+import type { Entry } from "../entry"
 
 export type Input = {
     cached: u32[],
@@ -11,7 +11,7 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const pre = in.cached[in.id]
+    const pre = in.id < in.cached.length ? in.cached[in.id] : max_u32
 
     if (pre != max_u32) {
         return pre

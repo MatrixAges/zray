@@ -1,0 +1,16 @@
+import type { Ast as PrinterAst } from "@/printer/model"
+import type { AstState } from "./model"
+
+export type Input = AstState
+
+export type Output = PrinterAst
+
+export default function (in: Input): Output {
+    return {
+        expressions: in.expressions.table,
+        statements: in.statements.table,
+        declarations: in.declarations.table,
+        fields: in.fields,
+        arms: in.arms
+    }
+}

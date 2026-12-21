@@ -1,0 +1,97 @@
+import readU32 from "core/column_view/u32"
+import borrowScalarList from "core/constant/borrow_list"
+import { scalar_list } from "core/constant/const"
+import memory from "memory"
+
+import readScalar from "@/analysis/module/constants/read_scalar"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Rows as ConstantsInput } from "core/constant/rows"
+import type { Table } from "core/type_table/model"
+import type { Literal } from "@/analysis/literals"
+
+export type Input = {
+    rows: ConstantsInput,
+    types: Table.Pick("first", "names"),
+    row: u64
+}
+
+export type Output = {
+    name: u8[],
+    type_id: u32,
+    elem_type: u32,
+    literal: Literal,
+    items?: Literal[]
+}
+
+export default function (in: Input): Output {
+    const { rows, types, row } = in
+
+    const type_id = readU32({
+        ...rows.types,
+        row
+    })
+
+    const name = memory.readTextColumn(rows.names, row, false).or_empty.bytes
+    const kind = memory.readScalarKind(rows.values, row)
+
+    if (kind == scalar_list) {
+        const elem_type = types.first[type_id]
+
+        const list_col = borrowScalarList({
+            source: rows.values,
+            row
+        })
+
+        const empty_literal: Literal = {
+            kind: ExpressionsKind.Integer,
+            integer: 0,
+            float: 0,
+            text: [],
+            boolean: false,
+            negative: false,
+            cast: false,
+            valid: false
+        }
+
+        const empty_items: Literal[] = []
+
+        const items = loop({
+            index: 0,
+            decoded: empty_items
+        }, {
+            while: s => s.index < list_col.count,
+            next: s => {
+                s.decoded = s.decoded.push(readScalar({
+                    source: list_col,
+                    row: s.index,
+                    type_id: elem_type,
+                    types
+                })).value
+                s.index += 1
+            },
+            return: s => s.decoded
+        })
+
+        return {
+            name,
+            type_id,
+            elem_type,
+            literal: empty_literal,
+            items
+        }
+    }
+
+    return {
+        name,
+        type_id,
+        elem_type: 0,
+        literal: readScalar({
+            source: rows.values,
+            row,
+            type_id,
+            types
+        }),
+        items: null
+    }
+}

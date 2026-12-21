@@ -1,0 +1,59 @@
+import abiImport from "@/analysis/types/definitions/abi_import"
+import {
+    commitModuleDeclarations,
+    commitModuleImportExpressions
+} from "@/ast/builder/commit"
+import { astOrigin } from "@/ast/builder/state"
+import { initTypeCache } from "@/ast/builder/types"
+
+import type { Table as Types } from "core/type_table/model"
+import type { AstState } from "@/ast/builder/state"
+import type { StepState } from "./workflow"
+
+export type Input = {
+    ast: AstState,
+    types: Types,
+    type_names?: string[],
+    state_selected: bool[],
+    state_borrowed: bool[],
+    state_keys: u8[]
+}
+
+export type Output = StepState
+
+export default function (in: Input): Output {
+    const cache = initTypeCache({
+        types: in.types,
+        names: in.type_names,
+        selected: in.state_selected,
+        borrowed: in.state_borrowed,
+        keys: in.state_keys
+    })
+
+    const abi_rows = abiImport(astOrigin(in.ast))
+
+    if (!abi_rows.valid) {
+        return {
+            ast: in.ast,
+            cache,
+            valid: false
+        }
+    }
+
+    const with_expr = commitModuleImportExpressions({
+        state: in.ast,
+        expressions: abi_rows.expressions.omit("string", "boolean"),
+        forms: abi_rows.expressions.pick("string", "boolean")
+    })
+
+    const ast = commitModuleDeclarations({
+        state: with_expr,
+        constants: abi_rows.declarations
+    })
+
+    return {
+        ast,
+        cache,
+        valid: true
+    }
+}

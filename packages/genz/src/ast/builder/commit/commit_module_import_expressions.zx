@@ -1,0 +1,62 @@
+import exprTagIndex from "../expression_tag_index"
+import mergeExpressionRows from "../merge_expression_rows"
+import rebaseOffsets from "../rebase_offsets"
+
+import type { ExpressionRows } from "ast_rows"
+import type { Forms as ModuleForms } from "@/analysis/module"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    expressions: ExpressionRows,
+    forms: ModuleForms
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    const e = in.expressions
+
+    if (e.tags.is_empty) {
+        return in.state
+    }
+
+    const indices = e.tags.map(tag => exprTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets: e.offsets,
+        counts: in.state.expressions.counts
+    })
+
+    const with_headers = {
+        ...in.state.expressions.table,
+        tags: in.state.expressions.table.tags.concat(e.tags).value,
+        offsets: in.state.expressions.table.offsets.concat(rebased.offsets).value
+    }
+
+    const with_rows = mergeExpressionRows({
+        table: with_headers,
+        rows: e
+    })
+
+    const f = in.forms
+
+    return {
+        ...in.state,
+        expressions: {
+            table: {
+                ...with_rows,
+                string: match {
+                    f.string.is_not_empty => with_rows.string.concat(f.string).value,
+                    _ => with_rows.string
+                },
+                boolean: match {
+                    f.boolean.is_not_empty => with_rows.boolean.concat(f.boolean).value,
+                    _ => with_rows.boolean
+                }
+            },
+            counts: rebased.counts
+        }
+    }
+}

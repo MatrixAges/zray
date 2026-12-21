@@ -1,0 +1,38 @@
+import integers from "std:integer"
+
+import { astCounts } from "@/ast/builder/state"
+import { emptyDeclarations, emptyExpressions } from "@/ast/snapshot"
+
+import type { Input as Output } from "@/analysis/imports/model"
+import type { Output as Standard } from "@/analysis/module/model"
+import type { AstState } from "@/ast/builder/state"
+
+export type Input = {
+    ast: AstState,
+    standard: Standard,
+    modules: string[]
+}
+
+export default function (in: Input): Output {
+    const declarations = in.standard.declarations
+    const expressions = in.standard.expressions
+    const counts = astCounts(in.ast)
+    const count = integers.narrow(declarations.tags.length)
+
+    return {
+        modules: in.modules,
+        first: 0,
+        count,
+        publication_base: counts.declarations,
+        expression_base: counts.expressions,
+        declarations: {
+            ...emptyDeclarations({}),
+            ...declarations
+        },
+        expressions: {
+            ...emptyExpressions({}),
+            ...expressions,
+            ...in.standard.forms
+        }
+    }
+}

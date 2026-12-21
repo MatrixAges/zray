@@ -170,6 +170,7 @@ const TypeDefinitions = struct {
             .force_growth = false,
             .growth_scan = if (scan) zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan) else null,
             .has_stores = self.program.stores.count() != 0,
+            .native_namespaces = null,
         };
 
         const result = (@import("zx").columns.invoke(generated.executeValue, abi_scratch.allocator(), &input) catch |err|

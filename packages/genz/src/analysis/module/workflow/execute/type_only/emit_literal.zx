@@ -1,0 +1,88 @@
+import integers from "std:integer"
+
+import { emit } from "@/analysis/literals"
+import { commitExpressionRows } from "@/ast/builder/commit"
+import { astCounts } from "@/ast/builder/state"
+import { empty as emptyExpressions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import type { Literal } from "@/analysis/literals"
+import type { AstState } from "@/ast/builder/state"
+
+export type Input = {
+    ast: AstState,
+    literal: Literal
+}
+
+export type Output = {
+    ast: AstState,
+    root: u32,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const base = astCounts(in.ast).expressions
+
+    const emitted = emit({
+        literal: in.literal,
+        base,
+        type_expr: 0
+    })
+
+    if (!emitted.valid) {
+        return {
+            ast: in.ast,
+            root: 0,
+            valid: false
+        }
+    }
+
+    const floating = in.literal.kind == ExpressionsKind.Float
+
+    const nodes = match {
+        floating => {
+            ...emitted.nodes,
+            tags: emitted.nodes.tags.push(ExpressionsKind.Builtin).value,
+            offsets: emitted.nodes.offsets.push(0).value,
+            builtin_name: [ExpressionsBuiltinName.FloatCast],
+            builtin_arguments: [[emitted.root]]
+        },
+        _ => emitted.nodes
+    }
+
+    const next_ast = commitExpressionRows({
+        state: in.ast,
+        source: {
+            ...emptyExpressions({}),
+            ...nodes.omit(
+                "float",
+                "boolean",
+                "string",
+                "enum_literal",
+                "error_value"
+            )
+        },
+        forms: {
+            ...emptyForms({}),
+            ...nodes.pick(
+                "float",
+                "boolean",
+                "string",
+                "enum_literal",
+                "error_value"
+            )
+        }
+    })
+
+    const emitted_root: u64 = emitted.root
+
+    return {
+        ast: next_ast,
+        root: match {
+            floating => integers.narrow(emitted_root + 1),
+            _ => emitted.root
+        },
+        valid: true
+    }
+}

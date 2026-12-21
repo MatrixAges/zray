@@ -1,0 +1,54 @@
+import integers from "std:integer"
+
+import mergeStatements from "../merge_statements"
+
+import type { Variables as StatementVariables } from "@/ast/context"
+import type { Columns as StatementColumns } from "@/ast/statements"
+import type { ScopeColumns } from "@/ast/statements/builder"
+import type { Span } from "../model"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    rows: StatementColumns,
+    variables?: StatementVariables,
+    loops?: ScopeColumns
+}
+
+export type Output = {
+    state: AstState,
+    span: Span
+}
+
+export default function (in: Input): Output {
+    const start: u32 = integers.narrow(in.state.statements.table.tags.length)
+    const len: u32 = integers.narrow(in.rows.tags.length)
+
+    if (in.rows.tags.is_empty) {
+        return {
+            state: in.state,
+            span: {
+                start,
+                len: 0
+            }
+        }
+    }
+
+    const statements = mergeStatements({
+        state: in.state.statements,
+        statements: in.rows,
+        variables: in.variables,
+        loops: in.loops
+    })
+
+    return {
+        state: {
+            ...in.state,
+            statements
+        },
+        span: {
+            start,
+            len
+        }
+    }
+}

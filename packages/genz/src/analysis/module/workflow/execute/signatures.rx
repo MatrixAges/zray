@@ -1,24 +1,18 @@
 <Module>
     <Type from="signature/workflow" as="Signature" />
-    <Type from="kind/operation" as="Operation" />
 
     <Args in={Signature.Request} out={Signature.Output} />
-
-    <If on={$in.resume.is_not_null}>
-        <Call module="signature/resume" in={$in.resume} />
-
-        <Return value={$ctx.resume} />
-    </If>
 
     <Call
         fn="@/analysis/functions/signature/execute/run"
         in={{
             ...$in.omit(
-                "writer",
-                "frame",
                 "native_signatures",
                 "program",
-                "resume"
+                "type_names",
+                "state_selected",
+                "state_borrowed",
+                "state_keys"
             ),
             input_types: $in.program.functions.input_types,
             output_types: $in.program.functions.output_types,
@@ -27,33 +21,34 @@
     />
 
     <If on={$ctx.run.is_not_null}>
-        <Call module="standard" in={$in.writer} />
-
         <Call
-            fn="submit"
-            in={Operation.Step.Types}
-        />
-
-        <Call
-            fn="signature/open"
+            fn="signature/initialize"
             in={{
-                writer: $in.writer,
-                frame: $in.frame,
                 native_signatures: $in.native_signatures,
                 program: $in.program,
-                rows: $ctx.run
+                rows: $ctx.run,
+                type_names: $in.type_names,
+                state_selected: $in.state_selected,
+                state_borrowed: $in.state_borrowed,
+                state_keys: $in.state_keys
             }}
         />
 
-        <Return
-            value={{
-                valid: true,
-                next: {
-                    state: $ctx.open,
-                    operation: $ctx.submit
-                }
-            }}
-        />
+        <If on={!$ctx.initialize.valid}>
+            <Return
+                value={{
+                    valid: false
+                }}
+            />
+        </If>
+
+        <Loop on={$in.running}>
+            <Call module="signature/next" in={$ctx.initialize} />
+        </Loop>
+
+        <Call fn="signature/finish" />
+
+        <Return value={$ctx.finish} />
     </If>
 
     <Return

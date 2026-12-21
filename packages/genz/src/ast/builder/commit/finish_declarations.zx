@@ -1,0 +1,61 @@
+import integers from "std:integer"
+
+import analyzeSpans from "./analyze_spans"
+import compactDeclarations from "./compact_declarations"
+
+import type { Span } from "../model"
+import type { AstState } from "../state"
+
+export type Input = AstState
+
+export type Output = {
+    state: AstState,
+    span: Span
+}
+
+export default function (in: Input): Output {
+    const layout = analyzeSpans({
+        spans: in.root_spans,
+        end: in.declarations.table.tags.length,
+        at_tail: false
+    })
+
+    const span: Span = {
+        start: integers.narrow(layout.start),
+        len: integers.narrow(layout.count)
+    }
+
+    if (!layout.append) {
+        return {
+            state: in,
+            span
+        }
+    }
+
+    const table = compactDeclarations({
+        decls: in.declarations.table,
+        spans: in.root_spans,
+        count: layout.count,
+        enabled: true
+    })
+
+    const counts: u32[] = [
+        integers.narrow(table.constant_name.length),
+        integers.narrow(table.variable_name.length),
+        integers.narrow(table.function_name.length),
+        integers.narrow(table.field_name.length),
+        integers.narrow(table.comptime_scope_start.length)
+    ]
+
+    return {
+        state: {
+            ...in,
+            declarations: {
+                table,
+                counts
+            },
+            root_spans: [span]
+        },
+        span
+    }
+}

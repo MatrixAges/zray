@@ -1,0 +1,212 @@
+import integers from "std:integer"
+
+import { constant_namespace } from "@/analysis/module/constants/const"
+import {
+    commitExpressionRows,
+    commitFields,
+    commitModuleDeclarations
+} from "@/ast/builder/commit"
+import { astCounts } from "@/ast/builder/state"
+import { materializeType, Representation } from "@/ast/builder/types"
+import { appendConstant, empty as emptyDeclarations } from "@/ast/declarations"
+import { builtin, empty as emptyExpressions, object } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { append as appendField, empty as emptyFields } from "@/ast/fields"
+import { ExpressionsBuiltinName } from "@/printer/model"
+
+import emitListConstant from "./emit_list_constant"
+import emitLiteral from "./emit_literal"
+import readConstant from "./read_constant"
+
+import type { Rows as ConstantsInput } from "core/constant/rows"
+import type { StepState } from "./workflow"
+
+export type Input = {
+    step: StepState,
+    constants: ConstantsInput
+}
+
+export type Output = StepState
+
+export default function (in: Input): Output {
+    if (in.constants.count.is_zero) {
+        return in.step
+    }
+
+    const types = in.step.cache.types.pick("first", "names")
+
+    const emitted = loop({
+        ast: in.step.ast,
+        cache: in.step.cache,
+        fields: emptyFields({}),
+        row: 0,
+        valid: true
+    }, {
+        while: s => s.valid && s.row < in.constants.count,
+        next: s => {
+            const item = readConstant({
+                rows: in.constants,
+                types,
+                row: s.row
+            })
+
+            if (item.items.is_not_null) {
+                const list = emitListConstant({
+                    ast: s.ast,
+                    cache: s.cache,
+                    type_id: item.type_id,
+                    elem_type: item.elem_type,
+                    items: item.items
+                })
+
+                s.ast = list.ast
+                s.cache = list.cache
+
+                if (!list.valid) {
+                    s.valid = false
+                } else {
+                    s.fields = appendField({
+                        table: s.fields,
+                        name: item.name,
+                        value: list.root,
+                        comptime_parameter: false
+                    })
+                    s.row += 1
+                }
+            } else {
+                const value = emitLiteral({
+                    ast: s.ast,
+                    literal: item.literal
+                })
+
+                if (!value.valid) {
+                    s.ast = value.ast
+                    s.valid = false
+                } else {
+                    const type_expr = materializeType({
+                        ast: value.ast,
+                        cache: s.cache,
+                        type_id: item.type_id,
+                        representation: Representation.Type
+                    })
+
+                    s.cache = type_expr.cache
+
+                    if (!type_expr.valid) {
+                        s.ast = type_expr.ast
+                        s.valid = false
+                    } else {
+                        const cast = builtin({
+                            table: emptyExpressions({}),
+                            base: astCounts(type_expr.ast).expressions,
+                            name: ExpressionsBuiltinName.As,
+                            arguments: [
+                                type_expr.id,
+                                value.root
+                            ]
+                        })
+
+                        if (!cast.valid) {
+                            s.ast = type_expr.ast
+                            s.valid = false
+                        } else {
+                            s.ast = commitExpressionRows({
+                                state: type_expr.ast,
+                                source: cast.table
+                            })
+                            s.fields = appendField({
+                                table: s.fields,
+                                name: item.name,
+                                value: cast.id,
+                                comptime_parameter: false
+                            })
+                            s.row += 1
+                        }
+                    }
+                }
+            }
+        },
+        return: s => ({
+            ast: s.ast,
+            cache: s.cache,
+            fields: s.fields,
+            valid: s.valid
+        })
+    })
+
+    if (!emitted.valid) {
+        return {
+            ast: emitted.ast,
+            cache: emitted.cache,
+            valid: false
+        }
+    }
+
+    const counts = astCounts(emitted.ast)
+
+    const with_fields = commitFields({
+        state: emitted.ast,
+        fields: emitted.fields
+    })
+
+    const built = object({
+        table: {
+            tags: [],
+            offsets: [],
+            object_type_expr: [],
+            object_fields_start: [],
+            object_fields_len: []
+        },
+        base: counts.expressions,
+        start: counts.fields,
+        count: integers.narrow(emitted.fields.name.length)
+    })
+
+    if (!built.valid) {
+        return {
+            ast: with_fields,
+            cache: emitted.cache,
+            valid: false
+        }
+    }
+
+    const with_object = commitExpressionRows({
+        state: with_fields,
+        source: {
+            ...emptyExpressions({}),
+            ...built.table.pick("tags", "offsets")
+        },
+        forms: {
+            ...emptyForms({}),
+            ...built.table.omit("tags", "offsets")
+        }
+    })
+
+    const decl = appendConstant({
+        table: emptyDeclarations({}),
+        value: {
+            name: constant_namespace.bytes,
+            value: built.id,
+            exported: true
+        }
+    })
+
+    if (!decl.valid) {
+        return {
+            ast: with_object,
+            cache: emitted.cache,
+            valid: false
+        }
+    }
+
+    const ast = commitModuleDeclarations({
+        state: with_object,
+        constants: decl.table
+    })
+
+    return {
+        ast,
+        cache: emitted.cache,
+        valid: true
+    }
+}

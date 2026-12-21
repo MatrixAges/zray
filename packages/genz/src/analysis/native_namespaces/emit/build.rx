@@ -1,22 +1,17 @@
 <Module>
     <Type from="model" as="Emit" />
 
-    <Args in={Emit.Target} out={u64} />
+    <Args in={Emit.Positioned} out={Emit.Output} />
 
     <Call
         module="../plan"
         in={$in.pick("modules", "functions")}
     />
 
-    <Call fn="@/ast/rows/count/expressions" in={$in.writer} />
-    <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
-
     <Call
         fn="initialize"
         in={{
-            ...$in.omit("writer"),
-            expression_base: $ctx.expressions,
-            declaration_base: $ctx.declarations,
+            ...$in,
             plan: $ctx.plan
         }}
     />
@@ -54,13 +49,5 @@
         }}
     />
 
-    <Call
-        module="publish_rows"
-        in={{
-            writer: $in.writer,
-            rows: $ctx.finish
-        }}
-    />
-
-    <Return value={$ctx.publish_rows} />
+    <Return value={$ctx.finish} />
 </Module>

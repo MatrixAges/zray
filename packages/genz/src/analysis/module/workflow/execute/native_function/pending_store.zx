@@ -1,0 +1,118 @@
+import {
+    declaration as storeDeclaration,
+    expandTypes
+} from "@/analysis/store/transaction"
+import {
+    commitExpressionRows,
+    commitFields,
+    commitModuleDeclarations
+} from "@/ast/builder/commit"
+import { astCounts, astOrigin } from "@/ast/builder/state"
+import { materializeType, Representation } from "@/ast/builder/types"
+
+import type { AstState } from "@/ast/builder/state"
+import type { TypeCache } from "@/ast/builder/types"
+import type { Prepared as Output } from "./workflow"
+
+export type Input = {
+    ast: AstState,
+    cache: TypeCache,
+    ids: u32[],
+    name: string
+}
+
+export default function (in: Input): Output {
+    if (in.ids.is_empty) {
+        return {
+            ast: in.ast,
+            cache: in.cache,
+            valid: true
+        }
+    }
+
+    const empty_ids: u32[] = []
+
+    const resolved = loop({
+        ast: in.ast,
+        cache: in.cache,
+        values: empty_ids,
+        index: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < in.ids.length,
+        next: state => {
+            const next = materializeType({
+                ast: state.ast,
+                cache: state.cache,
+                type_id: in.ids[state.index],
+                representation: Representation.Type,
+                state_active: false
+            })
+
+            state.ast = next.ast
+            state.cache = next.cache
+            state.values = state.values.push(next.id).value
+            state.valid = next.valid
+            state.index += 1
+        }
+    })
+
+    if (!resolved.valid) {
+        return {
+            ast: resolved.ast,
+            cache: resolved.cache,
+            valid: false
+        }
+    }
+
+    const origin = astOrigin(resolved.ast)
+    const counts = astCounts(resolved.ast)
+
+    const declared = storeDeclaration({
+        types: resolved.values,
+        name: in.name.bytes,
+        expression_base: origin.expression_base,
+        field_base: origin.field_base,
+        declaration_base: counts.declarations
+    })
+
+    if (!declared.valid) {
+        return {
+            ast: resolved.ast,
+            cache: resolved.cache,
+            valid: false
+        }
+    }
+
+    const expanded = expandTypes(declared.expressions)
+
+    const with_exprs = commitExpressionRows({
+        state: resolved.ast,
+        source: expanded.expressions,
+        details: {
+            ...expanded.extensions,
+            const_pointer: [],
+            tuple_type: [],
+            many_pointer: [],
+            selection_subject: [],
+            selection_arms_start: [],
+            selection_arms_len: []
+        }
+    })
+
+    const with_fields = commitFields({
+        state: with_exprs,
+        fields: declared.fields
+    })
+
+    const with_decls = commitModuleDeclarations({
+        state: with_fields,
+        constants: declared.declarations
+    })
+
+    return {
+        ast: with_decls,
+        cache: resolved.cache,
+        valid: true
+    }
+}

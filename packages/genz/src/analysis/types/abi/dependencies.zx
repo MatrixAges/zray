@@ -29,7 +29,10 @@ export default function (in: Input): Output {
             const top_idx = current.stack.length - 1
             const top = current.stack[top_idx]
             const index: u64 = top.id
-            const cached = current.source.cached[index]
+            const cached = match {
+                index < current.source.cached.length => current.source.cached[index],
+                _ => max_u32
+            }
 
             const already_ordered = cached != max_u32 || loop({
                 items: current.order,

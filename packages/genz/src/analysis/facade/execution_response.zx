@@ -10,8 +10,14 @@ import type {
     FunctionProgramOutput as LowerFunctionDeclarationsOutput
 } from "../module/workflow/execute"
 import type {
+    Output as LowerNativeFunctionOutput
+} from "../module/workflow/execute/native_function/workflow"
+import type {
     Output as LowerModuleSignaturesOutput
 } from "../module/workflow/execute/signature/workflow"
+import type {
+    Output as LowerTypeOnlyEntryOutput
+} from "../module/workflow/execute/type_only/workflow"
 import type { Response as ExecuteSimdOutput } from "../simd/execute/model"
 import type {
     Dispatch as StateConversionEmitOutput
@@ -23,8 +29,6 @@ export type SharedStateWrapped = {
     value: SharedStateOutput
 }
 
-export type NativeDeclarationsResponse = u64
-
 export type StateConversionEmitResponse = StateConversionEmitOutput
 
 export type AnalysisWorkflowResponse = AnalysisWorkflowOutput
@@ -34,6 +38,10 @@ export type AnalysisReentryResponse = AnalysisReentryOutput
 export type BasisWorkflowResponse = BasisWorkflowOutput
 
 export type LowerModuleSignaturesResponse = LowerModuleSignaturesOutput
+
+export type LowerNativeFunctionResponse = LowerNativeFunctionOutput
+
+export type LowerTypeOnlyEntryResponse = LowerTypeOnlyEntryOutput
 
 export type LowerFunctionBodyResponse = LowerFunctionBodyOutput
 
@@ -49,12 +57,13 @@ export type LowerParallelResponse = LowerParallelOutput
 
 export enum Response {
     SharedState(SharedStateWrapped),
-    NativeDeclarations(NativeDeclarationsResponse),
     StateConversionEmit(StateConversionEmitResponse),
     AnalysisWorkflow(AnalysisWorkflowResponse),
     AnalysisReentry(AnalysisReentryResponse),
     BasisWorkflow(BasisWorkflowResponse),
     LowerModuleSignatures(LowerModuleSignaturesResponse),
+    LowerNativeFunction(LowerNativeFunctionResponse),
+    LowerTypeOnlyEntry(LowerTypeOnlyEntryResponse),
     LowerFunctionBody(LowerFunctionBodyResponse),
     LowerEntryDeclarations(LowerEntryDeclarationsResponse),
     LowerFunctionDeclarations(LowerFunctionDeclarationsResponse),

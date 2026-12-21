@@ -32,16 +32,6 @@ fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: b
     return Printing.generatedChunks(allocator, allocator, entry, input, null);
 }
 
-pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []const u8, names: []const []const u8) HostError![]u8 {
-    const input: Binding = .{
-        .reexports = .{ .module = module, .member = member, .names = names },
-        .bootstrap = null,
-        .emit = null,
-    };
-
-    return Printing.generatedChunks(allocator, allocator, bindings, input, null);
-}
-
 pub fn result(allocator: std.mem.Allocator, emit: bool) HostError![]u8 {
     const input: Binding = .{ .reexports = null, .bootstrap = null, .emit = emit };
 
@@ -50,41 +40,6 @@ pub fn result(allocator: std.mem.Allocator, emit: bool) HostError![]u8 {
 
 const bindings = zx.facade.OperationWith(@import("generated_host_facade"), "HostBindingSource", "host_binding_source", .{ .wrap_out = true });
 const Binding = bindings.Input;
-
-pub const library = struct {
-    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "LibraryBuild", "library_build");
-    const Input = entry.Input;
-    pub const Module = std.meta.Elem(@FieldType(Input, "generated"));
-    pub const Native = std.meta.Elem(@FieldType(Input, "native"));
-
-    pub const Options = struct {
-        native: []const Native,
-        generated: []const Module,
-        public: []const Module,
-        libraries: []const []const u8,
-        library_paths: []const []const u8,
-    };
-
-    pub const Error = Printing.Error || error{UnknownModuleDependency};
-
-    pub fn render(allocator: std.mem.Allocator, options: Options) HostError![]u8 {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        const workspace = arena.allocator();
-
-        const input: Input = .{
-            .native = options.native,
-            .generated = options.generated,
-            .public = options.public,
-            .libraries = options.libraries,
-            .library_paths = options.library_paths,
-        };
-
-        return Printing.copyGeneratedChunks(allocator, workspace, entry, input, error.UnknownModuleDependency);
-    }
-};
 
 pub const catalog = struct {
     pub const Module = struct {

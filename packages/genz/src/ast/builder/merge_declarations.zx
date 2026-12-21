@@ -2,12 +2,16 @@ import { DeclarationsKind } from "@/printer/model"
 
 import rebaseOffsets from "./rebase_offsets"
 
-import type { ModelColumns as DeclarationConstants } from "@/ast/declarations"
+import type {
+    FunctionColumns,
+    ModelColumns as DeclarationConstants
+} from "@/ast/declarations"
 import type { Table as DeclarationTable } from "@/ast/declarations/table"
 import type { DeclarationState, MergedDeclarations } from "./model"
 
 export enum DeclarationChunk {
     Constants(DeclarationConstants),
+    Functions(FunctionColumns),
     Table(DeclarationTable)
 }
 
@@ -21,6 +25,7 @@ export type Output = DeclarationState
 export default function (in: Input): Output {
     const tags = match in.chunk {
         DeclarationChunk.Constants(c) => c.tags,
+        DeclarationChunk.Functions(f) => f.tags,
         DeclarationChunk.Table(t) => t.tags
     }
 
@@ -30,6 +35,7 @@ export default function (in: Input): Output {
 
     const offsets = match in.chunk {
         DeclarationChunk.Constants(c) => c.offsets,
+        DeclarationChunk.Functions(f) => f.offsets,
         DeclarationChunk.Table(t) => t.offsets
     }
 
@@ -43,62 +49,185 @@ export default function (in: Input): Output {
 
     const next_tags = in.state.table.tags.concat(tags).value
     const next_offsets = in.state.table.offsets.concat(rebased.offsets).value
+    const prev = in.state.table
 
     const table: MergedDeclarations = match in.chunk {
         DeclarationChunk.Constants(c) => {
-            ...in.state.table,
+            ...prev,
             tags: next_tags,
             offsets: next_offsets,
-            constant_name: in.state.table.constant_name.concat(c.constant_name).value,
-            constant_type_expr:
-                in.state.table.constant_type_expr.concat(c.constant_type_expr).value,
-            constant_value:
-                in.state.table.constant_value.concat(c.constant_value).value,
-            constant_exported:
-                in.state.table.constant_exported.concat(c.constant_exported).value
+            constant_name: match {
+                c.constant_name.is_not_empty =>
+                    prev.constant_name.concat(c.constant_name).value,
+                _ => prev.constant_name
+            },
+            constant_type_expr: match {
+                c.constant_type_expr.is_not_empty =>
+                    prev.constant_type_expr.concat(c.constant_type_expr).value,
+                _ => prev.constant_type_expr
+            },
+            constant_value: match {
+                c.constant_value.is_not_empty =>
+                    prev.constant_value.concat(c.constant_value).value,
+                _ => prev.constant_value
+            },
+            constant_exported: match {
+                c.constant_exported.is_not_empty =>
+                    prev.constant_exported.concat(c.constant_exported).value,
+                _ => prev.constant_exported
+            }
+        },
+        DeclarationChunk.Functions(f) => {
+            ...prev,
+            tags: next_tags,
+            offsets: next_offsets,
+            function_name: match {
+                f.function_name.is_not_empty =>
+                    prev.function_name.concat(f.function_name).value,
+                _ => prev.function_name
+            },
+            function_parameters_start: match {
+                f.function_parameters_start.is_not_empty =>
+                    prev.function_parameters_start.concat(
+                        f.function_parameters_start
+                    ).value,
+                _ => prev.function_parameters_start
+            },
+            function_parameters_len: match {
+                f.function_parameters_len.is_not_empty =>
+                    prev.function_parameters_len.concat(
+                        f.function_parameters_len
+                    ).value,
+                _ => prev.function_parameters_len
+            },
+            function_return_type: match {
+                f.function_return_type.is_not_empty =>
+                    prev.function_return_type.concat(f.function_return_type).value,
+                _ => prev.function_return_type
+            },
+            function_body_start: match {
+                f.function_body_start.is_not_empty =>
+                    prev.function_body_start.concat(f.function_body_start).value,
+                _ => prev.function_body_start
+            },
+            function_body_len: match {
+                f.function_body_len.is_not_empty =>
+                    prev.function_body_len.concat(f.function_body_len).value,
+                _ => prev.function_body_len
+            },
+            function_exported: match {
+                f.function_exported.is_not_empty =>
+                    prev.function_exported.concat(f.function_exported).value,
+                _ => prev.function_exported
+            },
+            function_abi_export: match {
+                f.function_abi_export.is_not_empty =>
+                    prev.function_abi_export.concat(f.function_abi_export).value,
+                _ => prev.function_abi_export
+            },
+            function_inlined: match {
+                f.function_inlined.is_not_empty =>
+                    prev.function_inlined.concat(f.function_inlined).value,
+                _ => prev.function_inlined
+            },
+            function_no_inline: match {
+                f.function_no_inline.is_not_empty =>
+                    prev.function_no_inline.concat(f.function_no_inline).value,
+                _ => prev.function_no_inline
+            },
+            function_calling_convention: match {
+                f.function_calling_convention.is_not_empty =>
+                    prev.function_calling_convention.concat(
+                        f.function_calling_convention
+                    ).value,
+                _ => prev.function_calling_convention
+            }
         },
         DeclarationChunk.Table(t) => {
+            ...prev,
             tags: next_tags,
             offsets: next_offsets,
-            constant_name: in.state.table.constant_name.concat(t.constant_name).value,
-            constant_type_expr:
-                in.state.table.constant_type_expr.concat(t.constant_type_expr).value,
-            constant_value:
-                in.state.table.constant_value.concat(t.constant_value).value,
-            constant_exported:
-                in.state.table.constant_exported.concat(t.constant_exported).value,
-            function_name: in.state.table.function_name.concat(t.function_name).value,
-            function_parameters_start: in.state.table.function_parameters_start.concat(
-                t.function_parameters_start
-            ).value,
-            function_parameters_len: in.state.table.function_parameters_len.concat(
-                t.function_parameters_len
-            ).value,
-            function_return_type: in.state.table.function_return_type.concat(
-                t.function_return_type
-            ).value,
-            function_body_start: in.state.table.function_body_start.concat(
-                t.function_body_start
-            ).value,
-            function_body_len: in.state.table.function_body_len.concat(
-                t.function_body_len
-            ).value,
-            function_exported: in.state.table.function_exported.concat(
-                t.function_exported
-            ).value,
-            function_abi_export: in.state.table.function_abi_export.concat(
-                t.function_abi_export
-            ).value,
-            function_inlined: in.state.table.function_inlined.concat(
-                t.function_inlined
-            ).value,
-            function_no_inline: in.state.table.function_no_inline.concat(
-                t.function_no_inline
-            ).value,
-            function_calling_convention:
-                in.state.table.function_calling_convention.concat(
-                    t.function_calling_convention
-                ).value
+            constant_name: match {
+                t.constant_name.is_not_empty =>
+                    prev.constant_name.concat(t.constant_name).value,
+                _ => prev.constant_name
+            },
+            constant_type_expr: match {
+                t.constant_type_expr.is_not_empty =>
+                    prev.constant_type_expr.concat(t.constant_type_expr).value,
+                _ => prev.constant_type_expr
+            },
+            constant_value: match {
+                t.constant_value.is_not_empty =>
+                    prev.constant_value.concat(t.constant_value).value,
+                _ => prev.constant_value
+            },
+            constant_exported: match {
+                t.constant_exported.is_not_empty =>
+                    prev.constant_exported.concat(t.constant_exported).value,
+                _ => prev.constant_exported
+            },
+            function_name: match {
+                t.function_name.is_not_empty =>
+                    prev.function_name.concat(t.function_name).value,
+                _ => prev.function_name
+            },
+            function_parameters_start: match {
+                t.function_parameters_start.is_not_empty =>
+                    prev.function_parameters_start.concat(
+                        t.function_parameters_start
+                    ).value,
+                _ => prev.function_parameters_start
+            },
+            function_parameters_len: match {
+                t.function_parameters_len.is_not_empty =>
+                    prev.function_parameters_len.concat(
+                        t.function_parameters_len
+                    ).value,
+                _ => prev.function_parameters_len
+            },
+            function_return_type: match {
+                t.function_return_type.is_not_empty =>
+                    prev.function_return_type.concat(t.function_return_type).value,
+                _ => prev.function_return_type
+            },
+            function_body_start: match {
+                t.function_body_start.is_not_empty =>
+                    prev.function_body_start.concat(t.function_body_start).value,
+                _ => prev.function_body_start
+            },
+            function_body_len: match {
+                t.function_body_len.is_not_empty =>
+                    prev.function_body_len.concat(t.function_body_len).value,
+                _ => prev.function_body_len
+            },
+            function_exported: match {
+                t.function_exported.is_not_empty =>
+                    prev.function_exported.concat(t.function_exported).value,
+                _ => prev.function_exported
+            },
+            function_abi_export: match {
+                t.function_abi_export.is_not_empty =>
+                    prev.function_abi_export.concat(t.function_abi_export).value,
+                _ => prev.function_abi_export
+            },
+            function_inlined: match {
+                t.function_inlined.is_not_empty =>
+                    prev.function_inlined.concat(t.function_inlined).value,
+                _ => prev.function_inlined
+            },
+            function_no_inline: match {
+                t.function_no_inline.is_not_empty =>
+                    prev.function_no_inline.concat(t.function_no_inline).value,
+                _ => prev.function_no_inline
+            },
+            function_calling_convention: match {
+                t.function_calling_convention.is_not_empty =>
+                    prev.function_calling_convention.concat(
+                        t.function_calling_convention
+                    ).value,
+                _ => prev.function_calling_convention
+            }
         }
     }
 

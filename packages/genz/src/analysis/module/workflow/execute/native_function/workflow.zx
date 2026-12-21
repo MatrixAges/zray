@@ -1,0 +1,82 @@
+import type { Table as Types } from "core/type_table/model"
+import type { NativeSignatures } from "@/analysis/external"
+import type { AstBundle as Bundle, AstState } from "@/ast/builder/state"
+import type { TypeCache } from "@/ast/builder/types"
+import type { Columns as Fields } from "@/ast/fields"
+
+export type Request = {
+    id: u32,
+    native_modules: string[],
+    native_module: u32,
+    native_signatures: NativeSignatures,
+    types: Types,
+    type_names?: string[],
+    state_selected: bool[],
+    state_borrowed: bool[],
+    state_keys: u8[],
+    store_types: u32[],
+    pending_name: string
+}
+
+export type Output = {
+    valid: bool,
+    bundle?: Bundle
+}
+
+export type Prepared = {
+    ast: AstState,
+    cache: TypeCache,
+    valid: bool
+}
+
+export type Imported = {
+    ast: AstState,
+    aliases: u8[][],
+    valid: bool
+}
+
+export type BodySpan = {
+    start: u32,
+    len: u32
+}
+
+export type CallSpec = {
+    native: u8[],
+    member: u8[][],
+    allocator_argument: bool,
+    io_argument: bool,
+    process_argument: bool,
+    expand_tuple: bool,
+    fallible: bool,
+    input_kind: u8,
+    input_scalar: u32,
+    input_count: u32,
+    opaque_output: bool
+}
+
+export type BodyOutput = {
+    ast: AstState,
+    body_span: BodySpan,
+    uses_allocator: bool,
+    valid: bool
+}
+
+export type SignatureRequest = {
+    ast: AstState,
+    cache: TypeCache,
+    signatures: NativeSignatures,
+    id: u32
+}
+
+export type SignatureOutput = {
+    ast: AstState,
+    cache: TypeCache,
+    parameters: Fields,
+    return_type: u32,
+    valid: bool
+}
+
+export type FunctionOutput = {
+    ast: AstState,
+    valid: bool
+}

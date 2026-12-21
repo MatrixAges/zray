@@ -1,0 +1,162 @@
+import { max_u32 } from "core/const"
+
+import { Mode } from "@/analysis/types/shared"
+
+import type { Entry } from "@/analysis/types/shared"
+import type { TypeCache } from "./model"
+
+export type Input = {
+    cache: TypeCache,
+    entries: Entry[],
+    shared: bool
+}
+
+export type Output = TypeCache
+
+export default function (in: Input): Output {
+    const { cache, entries, shared } = in
+
+    if (entries.is_empty) {
+        return cache
+    }
+
+    if (!shared) {
+        if (cache.abi_types.is_empty && cache.sparse_ids.length + entries.length <= 8) {
+            const added = loop({
+                ids: cache.sparse_ids,
+                values: cache.sparse_abi_types,
+                layouts: cache.sparse_abi_layouts,
+                index: 0
+            }, {
+                while: s => s.index < entries.length,
+                next: s => {
+                    const entry = entries[s.index]
+
+                    s.ids = s.ids.push(entry.request.id).value
+                    s.values = s.values.push(entry.value).value
+                    s.layouts = s.layouts.push(entry.layout).value
+                    s.index += 1
+                },
+                return: s => ({
+                    ids: s.ids,
+                    values: s.values,
+                    layouts: s.layouts
+                })
+            })
+
+            return {
+                ...cache,
+                sparse_ids: added.ids,
+                sparse_abi_types: added.values,
+                sparse_abi_layouts: added.layouts
+            }
+        }
+
+        const dense = promoteAbi(cache)
+
+        const updated = loop({
+            abi_types: dense.abi_types,
+            abi_layouts: dense.abi_layouts,
+            index: 0
+        }, {
+            while: s => s.index < entries.length,
+            next: s => {
+                const entry = entries[s.index]
+                const idx: u64 = entry.request.id
+
+                s.abi_types[idx] = entry.value
+                s.abi_layouts[idx] = entry.layout
+                s.index += 1
+            },
+            return: s => ({
+                abi_types: s.abi_types,
+                abi_layouts: s.abi_layouts
+            })
+        })
+
+        return {
+            ...dense,
+            abi_types: updated.abi_types,
+            abi_layouts: updated.abi_layouts
+        }
+    }
+
+    const updated = loop({
+        abi_types: cache.abi_types,
+        abi_layouts: cache.abi_layouts,
+        state_types: cache.state_types,
+        state_layouts: cache.state_layouts,
+        view_types: cache.view_types,
+        index: 0
+    }, {
+        while: s => s.index < entries.length,
+        next: s => {
+            const entry = entries[s.index]
+            const idx: u64 = entry.request.id
+
+            if (entry.request.mode == Mode.Abi) {
+                s.abi_types[idx] = entry.value
+                s.abi_layouts[idx] = entry.layout
+            } else if (entry.request.mode == Mode.State) {
+                s.state_types[idx] = entry.value
+                s.state_layouts[idx] = entry.layout
+            } else {
+                s.view_types[idx] = entry.value
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            abi_types: s.abi_types,
+            abi_layouts: s.abi_layouts,
+            state_types: s.state_types,
+            state_layouts: s.state_layouts,
+            view_types: s.view_types
+        })
+    })
+
+    return {
+        ...cache,
+        abi_types: updated.abi_types,
+        abi_layouts: updated.abi_layouts,
+        state_types: updated.state_types,
+        state_layouts: updated.state_layouts,
+        view_types: updated.view_types
+    }
+}
+
+function promoteAbi(cache: TypeCache): TypeCache {
+    if (cache.abi_types.is_not_empty) {
+        return cache
+    }
+
+    const count = cache.types.kinds.length
+
+    const seeded = loop({
+        abi_types: Array.filled(count, max_u32),
+        abi_layouts: Array.filled(count, max_u32),
+        index: 0
+    }, {
+        while: s => s.index < cache.sparse_ids.length,
+        next: s => {
+            const idx: u64 = cache.sparse_ids[s.index]
+
+            s.abi_types[idx] = cache.sparse_abi_types[s.index]
+            s.abi_layouts[idx] = cache.sparse_abi_layouts[s.index]
+            s.index += 1
+        },
+        return: s => ({
+            abi_types: s.abi_types,
+            abi_layouts: s.abi_layouts
+        })
+    })
+
+    return {
+        ...cache,
+        abi_types: seeded.abi_types,
+        abi_layouts: seeded.abi_layouts,
+        sparse_ids: [],
+        sparse_abi_types: [],
+        sparse_abi_layouts: []
+    }
+}

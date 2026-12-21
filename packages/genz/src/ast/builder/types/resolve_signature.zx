@@ -1,0 +1,204 @@
+import {
+    mode as planMode,
+    Representation as SignatureRepresentation
+} from "@/analysis/functions/signature"
+
+import { pushPointer, pushThreadPair } from "../commit"
+import materializeType from "./materialize"
+import { Representation } from "./model"
+
+import type { AstState } from "../state"
+import type { TypeCache } from "./model"
+
+export type Input = {
+    ast: AstState,
+    cache: TypeCache,
+    input_id: u32,
+    output_id: u32,
+    value: bool,
+    public_value: bool,
+    thread: bool,
+    abi_state: bool,
+    state_active?: bool,
+    borrow_input: bool,
+    has_atomic?: bool
+}
+
+export type Output = {
+    ast: AstState,
+    cache: TypeCache,
+    input_type: u32,
+    output_type: u32,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const active = in.state_active == true
+
+    if (in.thread) {
+        const layout = materializeType({
+            ast: in.ast,
+            cache: in.cache,
+            type_id: in.input_id,
+            representation: active ? Representation.StateLayout : Representation.Layout,
+            state_active: active
+        })
+
+        if (!layout.valid) {
+            return {
+                ast: layout.ast,
+                cache: layout.cache,
+                input_type: 0,
+                output_type: 0,
+                valid: false
+            }
+        }
+
+        const pair = pushThreadPair({
+            state: layout.ast,
+            layout: layout.id
+        })
+
+        return {
+            ast: pair.state,
+            cache: layout.cache,
+            input_type: pair.input_type,
+            output_type: pair.output_type,
+            valid: true
+        }
+    }
+
+    if (in.abi_state) {
+        const base_input = materializeType({
+            ast: in.ast,
+            cache: in.cache,
+            type_id: in.input_id,
+            representation: Representation.AbiType,
+            state_active: false
+        })
+
+        if (!base_input.valid) {
+            return {
+                ast: base_input.ast,
+                cache: base_input.cache,
+                input_type: 0,
+                output_type: 0,
+                valid: false
+            }
+        }
+
+        const wrapped_input = wrapInput({
+            ast: base_input.ast,
+            value: base_input.id,
+            has_atomic: in.has_atomic == true,
+            borrow_input: in.borrow_input
+        })
+
+        const out = materializeType({
+            ast: wrapped_input.state,
+            cache: base_input.cache,
+            type_id: in.output_id,
+            representation: Representation.AbiType,
+            state_active: false
+        })
+
+        return {
+            ast: out.ast,
+            cache: out.cache,
+            input_type: wrapped_input.id,
+            output_type: out.id,
+            valid: out.valid
+        }
+    }
+
+    const mode = planMode({
+        value: in.value,
+        public_value: in.public_value
+    })
+
+    const input_rep = match mode.input {
+        SignatureRepresentation.View => Representation.ViewType,
+        _ => active ? Representation.StateType : Representation.AbiType
+    }
+
+    const base_input = materializeType({
+        ast: in.ast,
+        cache: in.cache,
+        type_id: in.input_id,
+        representation: input_rep,
+        state_active: active
+    })
+
+    if (!base_input.valid) {
+        return {
+            ast: base_input.ast,
+            cache: base_input.cache,
+            input_type: 0,
+            output_type: 0,
+            valid: false
+        }
+    }
+
+    const can_wrap = mode.input != SignatureRepresentation.View
+
+    const wrapped_input = wrapInput({
+        ast: base_input.ast,
+        value: base_input.id,
+        has_atomic: can_wrap && in.has_atomic == true,
+        borrow_input: can_wrap && in.borrow_input
+    })
+
+    const output_rep = match mode.output {
+        SignatureRepresentation.View => Representation.ViewType,
+        SignatureRepresentation.Layout =>
+            active ? Representation.StateLayout : Representation.Layout,
+        _ => active ? Representation.StateType : Representation.AbiType
+    }
+
+    const out = materializeType({
+        ast: wrapped_input.state,
+        cache: base_input.cache,
+        type_id: in.output_id,
+        representation: output_rep,
+        state_active: active
+    })
+
+    return {
+        ast: out.ast,
+        cache: out.cache,
+        input_type: wrapped_input.id,
+        output_type: out.id,
+        valid: out.valid
+    }
+}
+
+function wrapInput(spec: {
+    ast: AstState,
+    value: u32,
+    has_atomic: bool,
+    borrow_input: bool
+}): {
+    state: AstState,
+    id: u32
+} {
+    if (spec.has_atomic) {
+        return pushPointer({
+            state: spec.ast,
+            value: spec.value,
+            is_const: false
+        })
+    }
+
+    if (spec.borrow_input) {
+        return pushPointer({
+            state: spec.ast,
+            value: spec.value,
+            is_const: true
+        })
+    }
+
+    return {
+        state: spec.ast,
+        id: spec.value
+    }
+}

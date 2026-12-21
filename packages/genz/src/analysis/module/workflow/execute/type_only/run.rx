@@ -1,0 +1,87 @@
+<Module>
+    <Type from="workflow" as="TypeOnly" />
+
+    <Args in={TypeOnly.Request} out={TypeOnly.Output} />
+
+    <Call
+        module="init_prelude"
+        in={{
+            local: $in.local,
+            native_modules: $in.native_modules
+        }}
+    />
+
+    <If on={!$ctx.init_prelude.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="emit_abi_import"
+        in={{
+            ast: $ctx.init_prelude.ast,
+            types: $in.types,
+            type_names: $in.type_names,
+            state_selected: $in.state_selected,
+            state_borrowed: $in.state_borrowed,
+            state_keys: $in.state_keys
+        }}
+    />
+
+    <If on={!$ctx.emit_abi_import.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        module="emit_exports"
+        in={{
+            step: $ctx.emit_abi_import,
+            exports: $in.exports,
+            io: $in.io,
+            process: $in.process
+        }}
+    />
+
+    <If on={!$ctx.emit_exports.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="emit_constants"
+        in={{
+            step: $ctx.emit_exports,
+            constants: $in.constants
+        }}
+    />
+
+    <If on={!$ctx.emit_constants.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        module="emit_public"
+        in={{
+            ast: $ctx.emit_constants.ast,
+            public_exports: $in.public_exports
+        }}
+    />
+
+    <Call fn="finish" />
+
+    <Return value={$ctx.finish} />
+</Module>

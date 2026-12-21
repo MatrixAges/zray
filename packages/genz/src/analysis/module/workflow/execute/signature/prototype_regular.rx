@@ -3,14 +3,21 @@
 
     <Args in={Prototype.VariantInput} out={Prototype.VariantOutput} />
 
-    <If on={!$in.enabled}>
-        <Return value={null} />
+    <If on={!$in.enabled || !$in.valid}>
+        <Return
+            value={{
+                ast: $in.ast,
+                cache: $in.cache,
+                prototype: null,
+                valid: $in.valid
+            }}
+        />
     </If>
 
     <Call
         fn="@/analysis/state/borrowing/eligible_prototype"
         in={{
-            types: $in.cursor.program.types,
+            types: $in.program.types,
             input_id: $in.prepared.input_id,
             state_active: false,
             borrowed: null,
@@ -20,36 +27,87 @@
     />
 
     <Call
-        module="@/analysis/functions/body/execute/signature"
+        fn="@/ast/builder/types.resolveSignatureTypes"
         in={{
-            source: {
-                frame: $in.cursor.frame,
-                writer: $in.cursor.writer,
-                name: $in.prepared.name,
-                input_id: $in.prepared.input_id,
-                output_id: $in.prepared.output_id,
-                store_count: $in.prepared.store_count,
-                tasks: $in.flags.tasks || $in.flags.parallel,
-                exported: false,
-                inlined: $in.flags.inlined,
-                io: $in.flags.io,
-                process: $in.flags.process,
-                value: false,
-                public_value: false,
-                thread: false,
-                state_active: false,
-                abi_state: false,
-                borrow_input: $ctx.eligible_prototype
-            },
-            errors: $in.errors
+            ast: $in.ast,
+            cache: $in.cache,
+            input_id: $in.prepared.input_id,
+            output_id: $in.prepared.output_id,
+            value: false,
+            public_value: false,
+            thread: false,
+            abi_state: false,
+            state_active: false,
+            borrow_input: $ctx.eligible_prototype,
+            has_atomic: false
+        }}
+    />
+
+    <If on={!$ctx.resolveSignatureTypes.valid}>
+        <Return
+            value={{
+                ast: $ctx.resolveSignatureTypes.ast,
+                cache: $ctx.resolveSignatureTypes.cache,
+                prototype: null,
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/ast/builder/state.astOrigin"
+        in={$ctx.resolveSignatureTypes.ast}
+    />
+
+    <Call
+        module="@/analysis/functions/signature/build"
+        in={{
+            name: $in.prepared.name,
+            input_type: $ctx.resolveSignatureTypes.input_type,
+            output_type: $ctx.resolveSignatureTypes.output_type,
+            store_count: $in.prepared.store_count,
+            tasks: $in.flags.tasks || $in.flags.parallel,
+            io: $in.flags.io,
+            process: $in.flags.process,
+            errors: $in.errors,
+            exported: false,
+            inlined: $in.flags.inlined,
+            thread: false,
+            bases: $ctx.astOrigin
+        }}
+    />
+
+    <If on={!$ctx.build.valid}>
+        <Return
+            value={{
+                ast: $ctx.resolveSignatureTypes.ast,
+                cache: $ctx.resolveSignatureTypes.cache,
+                prototype: null,
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/ast/builder/commit.commitSignaturePrototypeExpressions"
+        in={{
+            state: $ctx.resolveSignatureTypes.ast,
+            expressions: $ctx.build.expressions,
+            forms: $ctx.build.forms,
+            extra: $ctx.build.extra
         }}
     />
 
     <Return
         value={{
-            columns: $ctx.signature.parameters,
-            return_type: $ctx.signature.return_type,
-            abi_export: false
+            ast: $ctx.commitSignaturePrototypeExpressions,
+            cache: $ctx.resolveSignatureTypes.cache,
+            prototype: {
+                columns: $ctx.build.parameters,
+                return_type: $ctx.build.return_type,
+                abi_export: false
+            },
+            valid: true
         }}
     />
 </Module>

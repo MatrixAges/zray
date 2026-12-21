@@ -2,7 +2,7 @@
     <Type from="workflow" as="Signature" />
     <Type from="model" as="Model" />
 
-    <Args in={Signature.Cursor} out={Model.Prototypes} />
+    <Args in={Signature.Cursor} out={Model.PrototypeState} />
 
     <Call fn="prototype_input" in={$in} />
 
@@ -13,41 +13,55 @@
     <Call
         module="prototype_regular"
         in={{
-            cursor: $in,
+            program: $in.program,
+            ast: $in.ast,
+            cache: $in.cache,
             prepared: $ctx.prototype_input,
             flags: $ctx.analyze,
             errors: $ctx.query,
-            enabled: $ctx.prototype_input.regular
+            enabled: $ctx.prototype_input.regular,
+            valid: true
         }}
     />
 
     <Call
         module="prototype_value"
         in={{
-            cursor: $in,
+            program: $in.program,
+            ast: $ctx.prototype_regular.ast,
+            cache: $ctx.prototype_regular.cache,
             prepared: $ctx.prototype_input,
             flags: $ctx.analyze,
             errors: $ctx.query,
-            enabled: $ctx.prototype_input.value
+            enabled: $ctx.prototype_input.value,
+            valid: $ctx.prototype_regular.valid
         }}
     />
 
     <Call
         module="prototype_thread"
         in={{
-            cursor: $in,
+            program: $in.program,
+            ast: $ctx.prototype_value.ast,
+            cache: $ctx.prototype_value.cache,
             prepared: $ctx.prototype_input,
             flags: $ctx.analyze,
             errors: $ctx.query,
-            enabled: $ctx.prototype_input.thread
+            enabled: $ctx.prototype_input.thread,
+            valid: $ctx.prototype_value.valid
         }}
     />
 
     <Return
         value={{
-            regular: $ctx.prototype_regular,
-            value: $ctx.prototype_value,
-            thread: $ctx.prototype_thread
+            ast: $ctx.prototype_thread.ast,
+            cache: $ctx.prototype_thread.cache,
+            prototypes: {
+                regular: $ctx.prototype_regular.prototype,
+                value: $ctx.prototype_value.prototype,
+                thread: $ctx.prototype_thread.prototype
+            },
+            valid: $ctx.prototype_thread.valid
         }}
     />
 </Module>

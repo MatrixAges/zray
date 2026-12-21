@@ -1,0 +1,98 @@
+import standardImport from "@/analysis/module/standard"
+import abiImport from "@/analysis/types/definitions/abi_import"
+import {
+    commitModuleDeclarations,
+    commitModuleImportExpressions
+} from "@/ast/builder/commit"
+import { astOrigin, emptyState } from "@/ast/builder/state"
+import { initTypeCache } from "@/ast/builder/types"
+
+import type { NativeSignatures } from "@/analysis/external"
+import type { Signature } from "@/analysis/functions/signature/execute/run"
+import type { Cursor, Program } from "./workflow"
+
+export type Input = {
+    native_signatures: NativeSignatures,
+    program: Program,
+    rows: Signature[],
+    type_names?: string[],
+    state_selected: bool[],
+    state_borrowed: bool[],
+    state_keys: u8[]
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const cache = initTypeCache({
+        types: in.program.types,
+        names: in.type_names,
+        selected: in.state_selected,
+        borrowed: in.state_borrowed,
+        keys: in.state_keys
+    })
+
+    const ast0 = emptyState({})
+    const std_rows = standardImport(astOrigin(ast0))
+
+    if (!std_rows.valid) {
+        return {
+            native_signatures: in.native_signatures,
+            program: in.program,
+            rows: in.rows,
+            ast: ast0,
+            cache,
+            index: 0,
+            running: false,
+            valid: false
+        }
+    }
+
+    const ast0_expr = commitModuleImportExpressions({
+        state: ast0,
+        expressions: std_rows.expressions,
+        forms: std_rows.forms
+    })
+
+    const ast1 = commitModuleDeclarations({
+        state: ast0_expr,
+        constants: std_rows.declarations
+    })
+
+    const abi_rows = abiImport(astOrigin(ast1))
+
+    if (!abi_rows.valid) {
+        return {
+            native_signatures: in.native_signatures,
+            program: in.program,
+            rows: in.rows,
+            ast: ast1,
+            cache,
+            index: 0,
+            running: false,
+            valid: false
+        }
+    }
+
+    const ast1_expr = commitModuleImportExpressions({
+        state: ast1,
+        expressions: abi_rows.expressions.omit("string", "boolean"),
+        forms: abi_rows.expressions.pick("string", "boolean")
+    })
+
+    const ast2 = commitModuleDeclarations({
+        state: ast1_expr,
+        constants: abi_rows.declarations
+    })
+
+    return {
+        native_signatures: in.native_signatures,
+        program: in.program,
+        rows: in.rows,
+        ast: ast2,
+        cache,
+        index: 0,
+        running: in.rows.is_not_empty,
+        valid: true
+    }
+}

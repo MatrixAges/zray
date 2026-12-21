@@ -1,0 +1,66 @@
+import integers from "std:integer"
+
+import { ExpressionsKind } from "@/printer/model"
+
+import rebaseOffsets from "../rebase_offsets"
+
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    value: u32,
+    is_const: bool
+}
+
+export type Output = {
+    state: AstState,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const prev = in.state.expressions.table
+    const id = integers.narrow(prev.tags.length)
+    const tag_idx: u64 = in.is_const ? 34 : 33
+
+    const rebased = rebaseOffsets({
+        indices: [tag_idx],
+        offsets: [0],
+        counts: in.state.expressions.counts
+    })
+
+    const offset = rebased.offsets[0]
+
+    if (in.is_const) {
+        return {
+            state: {
+                ...in.state,
+                expressions: {
+                    table: {
+                        ...prev,
+                        tags: prev.tags.push(ExpressionsKind.ConstPointer).value,
+                        offsets: prev.offsets.push(offset).value,
+                        const_pointer: prev.const_pointer.push(in.value).value
+                    },
+                    counts: rebased.counts
+                }
+            },
+            id
+        }
+    }
+
+    return {
+        state: {
+            ...in.state,
+            expressions: {
+                table: {
+                    ...prev,
+                    tags: prev.tags.push(ExpressionsKind.Pointer).value,
+                    offsets: prev.offsets.push(offset).value,
+                    pointer: prev.pointer.push(in.value).value
+                },
+                counts: rebased.counts
+            }
+        },
+        id
+    }
+}

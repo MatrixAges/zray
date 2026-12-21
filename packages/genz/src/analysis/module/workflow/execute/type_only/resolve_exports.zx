@@ -1,0 +1,79 @@
+import readU32 from "core/column_view/u32"
+import { readTextColumn } from "memory"
+
+import { materializeType, Representation } from "@/ast/builder/types"
+
+import type { Rows as ExportsInput } from "@/analysis/module/exports/rows_model"
+import type { StepState } from "./workflow"
+
+export type Source = {
+    step: StepState,
+    exports: ExportsInput,
+    io: bool,
+    process: bool
+}
+
+export type Input = {
+    step: StepState,
+    exports: ExportsInput
+}
+
+export type Output = {
+    step: StepState,
+    names: u8[][],
+    values: u32[],
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const empty_names: u8[][] = []
+    const empty_values: u32[] = []
+
+    return loop({
+        ast: in.step.ast,
+        cache: in.step.cache,
+        names: empty_names,
+        values: empty_values,
+        row: 0,
+        valid: true
+    }, {
+        while: s => s.valid && s.row < in.exports.count,
+        next: s => {
+            const type_id = readU32({
+                ...in.exports.types,
+                row: s.row
+            })
+
+            const name = readTextColumn(in.exports.names, s.row, false).or_empty.bytes
+
+            const materialized = materializeType({
+                ast: s.ast,
+                cache: s.cache,
+                type_id,
+                representation: Representation.Type
+            })
+
+            if (!materialized.valid) {
+                s.ast = materialized.ast
+                s.cache = materialized.cache
+                s.valid = false
+            } else {
+                s.ast = materialized.ast
+                s.cache = materialized.cache
+                s.names = s.names.push(name).value
+                s.values = s.values.push(materialized.id).value
+                s.row += 1
+            }
+        },
+        return: s => ({
+            step: {
+                ast: s.ast,
+                cache: s.cache,
+                valid: s.valid
+            },
+            names: s.names,
+            values: s.values,
+            valid: s.valid
+        })
+    })
+}

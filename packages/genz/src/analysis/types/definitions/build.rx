@@ -269,6 +269,38 @@
         }}
     />
 
+    <If on={$in.native_namespaces.is_not_null}>
+        <Call
+            module="native"
+            in={{
+                native_namespaces: $in.native_namespaces,
+                types: $ctx.fields.types.values,
+                layouts: $ctx.fields.types.layouts,
+                expression_base: $in.origin.expression_base,
+                declaration_base: $in.declaration_base,
+                bundle: $ctx.mergeBundle
+            }}
+        />
+
+        <If on={$ctx.native.is_null}>
+            <Return value={null} />
+        </If>
+
+        <Return
+            value={{
+                bundle: $ctx.native,
+                workspace: {
+                    abi_types: $ctx.fields.types.values,
+                    abi_layouts: $ctx.fields.types.layouts,
+                    values: $ctx.build.types.values,
+                    layouts: $ctx.build.types.layouts,
+                    views: $ctx.build.types.views
+                },
+                uses_allocator: $ctx.growth.is_not_null && $ctx.growth.uses_allocator
+            }}
+        />
+    </If>
+
     <Return
         value={{
             bundle: $ctx.mergeBundle,

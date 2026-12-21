@@ -1,0 +1,100 @@
+<Module>
+    <Type from="workflow" as="Native" />
+
+    <Args in={Native.SignatureRequest} out={Native.SignatureOutput} />
+
+    <Call
+        fn="@/analysis/external/signature_source"
+        in={{
+            signatures: $in.signatures,
+            id: $in.id
+        }}
+    />
+
+    <Call
+        fn="@/ast/builder/types.resolveSignatureTypes"
+        in={{
+            ast: $in.ast,
+            cache: $in.cache,
+            input_id: $ctx.signature_source.input,
+            output_id: $ctx.signature_source.output,
+            value: false,
+            public_value: false,
+            thread: false,
+            abi_state: false,
+            state_active: false,
+            borrow_input: false,
+            has_atomic: false
+        }}
+    />
+
+    <If on={!$ctx.resolveSignatureTypes.valid}>
+        <Return
+            value={{
+                ast: $ctx.resolveSignatureTypes.ast,
+                cache: $ctx.resolveSignatureTypes.cache,
+                parameters: {
+                    name: [],
+                    value: [],
+                    default_value: [],
+                    comptime_parameter: []
+                },
+                return_type: 0,
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/ast/builder/state.astOrigin"
+        in={$ctx.resolveSignatureTypes.ast}
+    />
+
+    <Call
+        module="@/analysis/external/prototype"
+        in={{
+            ...$ctx.signature_source.omit("input", "output"),
+            index: $in.id,
+            input_type: $ctx.resolveSignatureTypes.input_type,
+            output_type: $ctx.resolveSignatureTypes.output_type,
+            bases: $ctx.astOrigin
+        }}
+    />
+
+    <If on={!$ctx.prototype.valid}>
+        <Return
+            value={{
+                ast: $ctx.resolveSignatureTypes.ast,
+                cache: $ctx.resolveSignatureTypes.cache,
+                parameters: {
+                    name: [],
+                    value: [],
+                    default_value: [],
+                    comptime_parameter: []
+                },
+                return_type: 0,
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/ast/builder/commit.commitSignaturePrototypeExpressions"
+        in={{
+            state: $ctx.resolveSignatureTypes.ast,
+            expressions: $ctx.prototype.expressions,
+            forms: $ctx.prototype.forms,
+            extra: $ctx.prototype.extra
+        }}
+    />
+
+    <Return
+        value={{
+            ast: $ctx.commitSignaturePrototypeExpressions,
+            cache: $ctx.resolveSignatureTypes.cache,
+            parameters: $ctx.prototype.parameters,
+            return_type: $ctx.prototype.return_type,
+            valid: true
+        }}
+    />
+</Module>

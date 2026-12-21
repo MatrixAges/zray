@@ -1,0 +1,218 @@
+import exprTagIndex from "../expression_tag_index"
+import mergeExpressionRows from "../merge_expression_rows"
+import mergeFormsPayload from "../merge_forms_payload"
+import rebaseOffsets from "../rebase_offsets"
+
+import type { ExpressionDetails, ExpressionForms, ExpressionRows } from "ast_rows"
+import type { MergedExpressions } from "../model"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    source: ExpressionRows,
+    forms?: ExpressionForms,
+    details?: ExpressionDetails
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    if (in.source.tags.is_empty) {
+        return in.state
+    }
+
+    const indices = in.source.tags.map(tag => exprTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets: in.source.offsets,
+        counts: in.state.expressions.counts
+    })
+
+    const with_headers: MergedExpressions = {
+        ...in.state.expressions.table,
+        tags: in.state.expressions.table.tags.concat(in.source.tags).value,
+        offsets: in.state.expressions.table.offsets.concat(rebased.offsets).value
+    }
+
+    const with_rows = mergeExpressionRows({
+        table: with_headers,
+        rows: in.source
+    })
+
+    const with_forms = match {
+        in.forms.is_not_null => mergeFormsPayload({
+            table: with_rows,
+            forms: in.forms
+        }),
+        _ => with_rows
+    }
+
+    const table = match {
+        in.details.is_not_null => mergeDetails(with_forms, in.details),
+        _ => with_forms
+    }
+
+    return {
+        ...in.state,
+        expressions: {
+            table,
+            counts: rebased.counts
+        }
+    }
+}
+
+function mergeDetails(
+    acc: MergedExpressions,
+    d: ExpressionDetails
+): MergedExpressions {
+    return {
+        ...acc,
+        catch_scope_value: match {
+            d.catch_scope_value.is_not_empty =>
+                acc.catch_scope_value.concat(d.catch_scope_value).value,
+            _ => acc.catch_scope_value
+        },
+        catch_scope_capture: match {
+            d.catch_scope_capture.is_not_empty =>
+                acc.catch_scope_capture.concat(d.catch_scope_capture).value,
+            _ => acc.catch_scope_capture
+        },
+        catch_scope_body_start: match {
+            d.catch_scope_body_start.is_not_empty =>
+                acc.catch_scope_body_start.concat(d.catch_scope_body_start).value,
+            _ => acc.catch_scope_body_start
+        },
+        catch_scope_body_len: match {
+            d.catch_scope_body_len.is_not_empty =>
+                acc.catch_scope_body_len.concat(d.catch_scope_body_len).value,
+            _ => acc.catch_scope_body_len
+        },
+        mutable_slice: match {
+            d.mutable_slice.is_not_empty =>
+                acc.mutable_slice.concat(d.mutable_slice).value,
+            _ => acc.mutable_slice
+        },
+        error_union_payload: match {
+            d.error_union_payload.is_not_empty =>
+                acc.error_union_payload.concat(d.error_union_payload).value,
+            _ => acc.error_union_payload
+        },
+        error_union_errors: match {
+            d.error_union_errors.is_not_empty =>
+                acc.error_union_errors.concat(d.error_union_errors).value,
+            _ => acc.error_union_errors
+        },
+        error_union_inferred: match {
+            d.error_union_inferred.is_not_empty =>
+                acc.error_union_inferred.concat(d.error_union_inferred).value,
+            _ => acc.error_union_inferred
+        },
+        namespace_type_start: match {
+            d.namespace_type_start.is_not_empty =>
+                acc.namespace_type_start.concat(d.namespace_type_start).value,
+            _ => acc.namespace_type_start
+        },
+        namespace_type_len: match {
+            d.namespace_type_len.is_not_empty =>
+                acc.namespace_type_len.concat(d.namespace_type_len).value,
+            _ => acc.namespace_type_len
+        },
+        error_set: match {
+            d.error_set.is_not_empty => acc.error_set.concat(d.error_set).value,
+            _ => acc.error_set
+        },
+        optional_type: match {
+            d.optional_type.is_not_empty =>
+                acc.optional_type.concat(d.optional_type).value,
+            _ => acc.optional_type
+        },
+        struct_type_start: match {
+            d.struct_type_start.is_not_empty =>
+                acc.struct_type_start.concat(d.struct_type_start).value,
+            _ => acc.struct_type_start
+        },
+        struct_type_len: match {
+            d.struct_type_len.is_not_empty =>
+                acc.struct_type_len.concat(d.struct_type_len).value,
+            _ => acc.struct_type_len
+        },
+        extern_struct_type_start: match {
+            d.extern_struct_type_start.is_not_empty =>
+                acc.extern_struct_type_start.concat(d.extern_struct_type_start).value,
+            _ => acc.extern_struct_type_start
+        },
+        extern_struct_type_len: match {
+            d.extern_struct_type_len.is_not_empty =>
+                acc.extern_struct_type_len.concat(d.extern_struct_type_len).value,
+            _ => acc.extern_struct_type_len
+        },
+        union_type_start: match {
+            d.union_type_start.is_not_empty =>
+                acc.union_type_start.concat(d.union_type_start).value,
+            _ => acc.union_type_start
+        },
+        union_type_len: match {
+            d.union_type_len.is_not_empty =>
+                acc.union_type_len.concat(d.union_type_len).value,
+            _ => acc.union_type_len
+        },
+        container_type_fields_start: match {
+            d.container_type_fields_start.is_not_empty =>
+                acc.container_type_fields_start.concat(
+                    d.container_type_fields_start
+                ).value,
+            _ => acc.container_type_fields_start
+        },
+        container_type_fields_len: match {
+            d.container_type_fields_len.is_not_empty =>
+                acc.container_type_fields_len.concat(
+                    d.container_type_fields_len
+                ).value,
+            _ => acc.container_type_fields_len
+        },
+        container_type_declarations_start: match {
+            d.container_type_declarations_start.is_not_empty =>
+                acc.container_type_declarations_start.concat(
+                    d.container_type_declarations_start
+                ).value,
+            _ => acc.container_type_declarations_start
+        },
+        container_type_declarations_len: match {
+            d.container_type_declarations_len.is_not_empty =>
+                acc.container_type_declarations_len.concat(
+                    d.container_type_declarations_len
+                ).value,
+            _ => acc.container_type_declarations_len
+        },
+        const_pointer: match {
+            d.const_pointer.is_not_empty =>
+                acc.const_pointer.concat(d.const_pointer).value,
+            _ => acc.const_pointer
+        },
+        tuple_type: match {
+            d.tuple_type.is_not_empty => acc.tuple_type.concat(d.tuple_type).value,
+            _ => acc.tuple_type
+        },
+        many_pointer: match {
+            d.many_pointer.is_not_empty =>
+                acc.many_pointer.concat(d.many_pointer).value,
+            _ => acc.many_pointer
+        },
+        selection_subject: match {
+            d.selection_subject.is_not_empty =>
+                acc.selection_subject.concat(d.selection_subject).value,
+            _ => acc.selection_subject
+        },
+        selection_arms_start: match {
+            d.selection_arms_start.is_not_empty =>
+                acc.selection_arms_start.concat(d.selection_arms_start).value,
+            _ => acc.selection_arms_start
+        },
+        selection_arms_len: match {
+            d.selection_arms_len.is_not_empty =>
+                acc.selection_arms_len.concat(d.selection_arms_len).value,
+            _ => acc.selection_arms_len
+        }
+    }
+}

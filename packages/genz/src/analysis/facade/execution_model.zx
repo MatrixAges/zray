@@ -10,9 +10,14 @@ import type {
     FunctionProgramInput as LowerFunctionDeclarationsInput
 } from "../module/workflow/execute"
 import type {
+    Request as LowerNativeFunctionInput
+} from "../module/workflow/execute/native_function/workflow"
+import type {
     Request as LowerModuleSignaturesInput
 } from "../module/workflow/execute/signature/workflow"
-import type { Target as NativeDeclarationsInput } from "../native_namespaces/emit/model"
+import type {
+    Request as LowerTypeOnlyEntryInput
+} from "../module/workflow/execute/type_only/workflow"
 import type { Request as ExecuteSimdInput } from "../simd/execute/model"
 import type {
     Request as StateConversionEmitInput
@@ -21,8 +26,6 @@ import type { Evaluation as LowerParallelInput } from "../tasks/parallel/execute
 import type { Input as SharedStateInput } from "../types/cache/prepare_model"
 
 export type SharedStateRequest = SharedStateInput
-
-export type NativeDeclarationsRequest = NativeDeclarationsInput
 
 export type StateConversionEmitRequest = StateConversionEmitInput
 
@@ -33,6 +36,10 @@ export type AnalysisReentryRequest = AnalysisReentryInput
 export type BasisWorkflowRequest = BasisWorkflowInput
 
 export type LowerModuleSignaturesRequest = LowerModuleSignaturesInput
+
+export type LowerNativeFunctionRequest = LowerNativeFunctionInput
+
+export type LowerTypeOnlyEntryRequest = LowerTypeOnlyEntryInput
 
 export type LowerFunctionBodyRequest = LowerFunctionBodyInput
 
@@ -48,12 +55,13 @@ export type LowerParallelRequest = LowerParallelInput
 
 export enum Request {
     SharedState(SharedStateRequest),
-    NativeDeclarations(NativeDeclarationsRequest),
     StateConversionEmit(StateConversionEmitRequest),
     AnalysisWorkflow(AnalysisWorkflowRequest),
     AnalysisReentry(AnalysisReentryRequest),
     BasisWorkflow(BasisWorkflowRequest),
     LowerModuleSignatures(LowerModuleSignaturesRequest),
+    LowerNativeFunction(LowerNativeFunctionRequest),
+    LowerTypeOnlyEntry(LowerTypeOnlyEntryRequest),
     LowerFunctionBody(LowerFunctionBodyRequest),
     LowerEntryDeclarations(LowerEntryDeclarationsRequest),
     LowerFunctionDeclarations(LowerFunctionDeclarationsRequest),

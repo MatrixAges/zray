@@ -73,7 +73,7 @@ pub const tree = struct {
         dep_starts: []const u64,
         dep_counts: []const u64,
     };
-    pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.AstBundle) (std.mem.Allocator.Error || error{InternalOverflow})!RawSource {
+    pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.PureAstBundle) (std.mem.Allocator.Error || error{InternalOverflow})!RawSource {
         var names: []const []const u8 = undefined;
         var exported: []const bool = undefined;
         var dep_targets: []const u64 = undefined;
@@ -116,7 +116,7 @@ pub const tree = struct {
 
         defer default_backing.free(rows_copy);
 
-        const sources = try @import("genz").zx.modules.renderDeclarationSlices(owned, std.heap.page_allocator, &ast_bundle.nodes, rows_copy);
+        const sources = try @import("genz").zx.modules.renderDeclarationSlices(owned, std.heap.page_allocator, ast_bundle, rows_copy);
 
         if (names.len != sources.len) return error.OutOfMemory;
 

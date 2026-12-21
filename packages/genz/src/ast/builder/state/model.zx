@@ -1,0 +1,24 @@
+import type { Ast as PrinterAst } from "@/printer/model"
+import type { MergedState, Span } from "../model"
+
+export type AstState = MergedState & {
+    root_spans: Span[],
+    serial: u64,
+    uses_allocator: bool,
+    uses_io: bool,
+    uses_process: bool
+}
+
+export type AstCounts = {
+    expressions: u32,
+    statements: u32,
+    declarations: u32,
+    fields: u32,
+    arms: u32
+}
+
+export type AstBundle = {
+    ast: PrinterAst,
+    range_starts: u32[],
+    range_lens: u32[]
+}

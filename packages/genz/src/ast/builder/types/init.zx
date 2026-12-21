@@ -1,0 +1,30 @@
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TypeCache } from "./model"
+
+export type Input = {
+    types: TypeTable,
+    names?: string[],
+    selected: bool[],
+    borrowed: bool[],
+    keys: u8[]
+}
+
+export type Output = TypeCache
+
+export default function (in: Input): Output {
+    return {
+        types: in.types,
+        names: in.names,
+        selected: in.selected,
+        borrowed: in.borrowed,
+        keys: in.keys,
+        abi_types: [],
+        abi_layouts: [],
+        state_types: [],
+        state_layouts: [],
+        view_types: [],
+        sparse_ids: [],
+        sparse_abi_types: [],
+        sparse_abi_layouts: []
+    }
+}

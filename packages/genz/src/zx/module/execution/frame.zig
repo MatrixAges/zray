@@ -192,11 +192,6 @@ fn Delivery(comptime Record: type) type {
                         receipt.adapter_flags = zx.facade.ref(@FieldType(Record, "adapter_flags"), &host.adapter_flags);
                     }
                 },
-                .OpenNative => {
-                    self.local_regular_function = true;
-
-                    scope.installFunction(&self.program, @backingInt(frame.function.?), .Native);
-                },
                 .ReadRequests => {
                     const queue = &frame.requests.?.queue;
                     receipt.queued_ids = zx.columns.listSlice(@FieldType(Record, "queued_ids"), queue.ids);
@@ -219,6 +214,51 @@ fn Delivery(comptime Record: type) type {
 
 pub fn lower(self: *Lower) Lower.Error!Stored {
     return lowerPublic(self, &.{});
+}
+
+pub fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, function_modules: ?[]const []const u8, facts: @import("../../function_analysis.zig"), local: bool, members: []const @import("../../modules.zig").PublicMember) Lower.Error![]u8 {
+    const op = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerTypeOnlyEntry", "lower_type_only_entry");
+    const Input = zx.facade.DerefOne(op.Input);
+    const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
+    const constants = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id", .values = "value" }, program.constant_exports);
+    const exports = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, program.exports);
+    const const_view = constants.bind(zx.facade.DerefField(Input, "constants"));
+    const exp_view = exports.bind(zx.facade.DerefField(Input, "exports"));
+    const PublicExports = zx.facade.DerefOptionalField(Input, "public_exports");
+    const pub_member_names = if (members.len != 0) zx.memory.borrowTextColumn("name", members) else undefined;
+    const pub_functions = if (members.len != 0) zx.memory.borrowReadColumn(ir.FunctionId, "function", members) else undefined;
+    const pub_const_names = if (members.len != 0) zx.memory.borrowTextColumn("name", program.constant_exports) else undefined;
+    const pub_type_names = if (members.len != 0) zx.memory.borrowTextColumn("name", program.exports) else undefined;
+
+    const pub_exports: PublicExports = if (members.len != 0) .{
+        .names = zx.columns.pointer(@FieldType(PublicExports, "names"), &pub_member_names),
+        .functions = zx.columns.pointer(@FieldType(PublicExports, "functions"), &pub_functions),
+        .count = members.len,
+        .paths = function_modules.?,
+        .values = facts.value.values,
+        .type_only = true,
+        .constants = zx.columns.pointer(@FieldType(PublicExports, "constants"), &pub_const_names),
+        .constant_count = program.constant_exports.len,
+        .types = zx.columns.pointer(@FieldType(PublicExports, "types"), &pub_type_names),
+        .type_count = program.exports.len,
+    } else undefined;
+
+    const input: Input = .{
+        .local = local,
+        .native_modules = program.native_modules.import_names,
+        .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
+        .type_names = type_names,
+        .state_selected = facts.value.state.selected,
+        .state_borrowed = facts.value.state.borrowed,
+        .state_keys = std.mem.sliceAsBytes(facts.value.state.keys),
+        .constants = zx.facade.ref(@FieldType(Input, "constants"), &const_view),
+        .exports = zx.facade.ref(@FieldType(Input, "exports"), &exp_view),
+        .io = facts.entry_flags.io,
+        .process = facts.entry_flags.process,
+        .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Input, "public_exports"), &pub_exports) else null,
+    };
+
+    return @import("../../modules.zig").renderPureOp(allocator, backing, op, input);
 }
 
 pub fn lowerPublic(self: *Lower, members: []const @import("../../modules.zig").PublicMember) Lower.Error!Stored {

@@ -1,5 +1,6 @@
-import type { AstWriter } from "ast_rows"
 import type { Source as Prototype } from "@/analysis/functions/signature/module/model"
+import type { AstState } from "@/ast/builder/state"
+import type { TypeCache } from "@/ast/builder/types"
 
 export type Prototypes = {
     regular?: Prototype,
@@ -7,8 +8,20 @@ export type Prototypes = {
     thread?: Prototype
 }
 
+export type PrototypeState = {
+    ast: AstState,
+    cache: TypeCache,
+    prototypes: Prototypes,
+    valid: bool
+}
+
 export type Selected = {
-    writer: AstWriter,
+    ast: AstState,
     name: u8[],
     prototypes: Prototypes
+}
+
+export type Published = {
+    ast: AstState,
+    valid: bool
 }

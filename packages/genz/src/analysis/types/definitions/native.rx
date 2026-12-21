@@ -1,0 +1,24 @@
+<Module>
+    <Type from="native_origin" as="Native" />
+    <Type from="@/ast/builder" as="Ast" />
+
+    <Args in={Native.Input} out={Ast.MergedAst?} />
+
+    <Call fn="native_origin" in={$in} />
+
+    <Call module="../../native_namespaces/emit/build" />
+
+    <If on={!$ctx.build.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="@/ast/builder.mergeNativeBundle"
+        in={{
+            bundle: $in.bundle,
+            native: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.mergeNativeBundle} />
+</Module>

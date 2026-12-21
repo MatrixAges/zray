@@ -1,0 +1,28 @@
+import mergeFields from "../merge_fields"
+import { FieldChunk } from "../merge_fields"
+
+import type { Columns as FieldColumns } from "@/ast/fields"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    fields: FieldColumns
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    if (in.fields.name.is_empty) {
+        return in.state
+    }
+
+    const fields = mergeFields({
+        target: in.state.fields,
+        chunk: FieldChunk.Plain(in.fields)
+    })
+
+    return {
+        ...in.state,
+        fields
+    }
+}

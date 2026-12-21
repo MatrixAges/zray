@@ -1,0 +1,44 @@
+import integers from "std:integer"
+
+import commitFields from "./commit_fields"
+import commitFunctions from "./commit_functions"
+
+import type { FunctionColumns } from "@/ast/declarations"
+import type { Columns as FieldColumns } from "@/ast/fields"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    fields: FieldColumns,
+    functions: FunctionColumns
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    const after_fields = commitFields({
+        state: in.state,
+        fields: in.fields
+    })
+
+    const start: u32 = integers.narrow(after_fields.declarations.table.tags.length)
+    const len: u32 = integers.narrow(in.functions.tags.length)
+
+    const after_functions = commitFunctions({
+        state: after_fields,
+        functions: in.functions
+    })
+
+    const root_spans = match {
+        len.is_not_zero => after_functions.root_spans.push({
+            start,
+            len
+        }).value,
+        _ => after_functions.root_spans
+    }
+
+    return {
+        ...after_functions,
+        root_spans
+    }
+}

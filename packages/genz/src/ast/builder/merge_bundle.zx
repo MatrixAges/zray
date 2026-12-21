@@ -55,7 +55,8 @@ export default function (in: Input): Output {
         fields: mergeFields({
             target: s0.fields,
             chunk: FieldChunk.Aligned(in.abi.fields)
-        })
+        }),
+        arms: s0.arms
     }
 
     const s2: MergedState = {
@@ -71,7 +72,8 @@ export default function (in: Input): Output {
         fields: mergeFields({
             target: s1.fields,
             chunk: FieldChunk.Plain(in.state.fields)
-        })
+        }),
+        arms: s1.arms
     }
 
     const r1 = match {
@@ -137,6 +139,7 @@ export default function (in: Input): Output {
         statements: r7.state.statements.table,
         declarations: wrapped.declarations,
         fields: r7.state.fields,
+        arms: r7.state.arms,
         root_spans: wrapped.root_spans
     }
 }
@@ -187,7 +190,8 @@ function applyGrowth(
             fields: mergeFields({
                 target: acc.state.fields,
                 chunk: FieldChunk.Plain(chunk.fields)
-            })
+            }),
+            arms: acc.state.arms
         },
         spans,
         has_runtime: true
@@ -239,7 +243,8 @@ function applyMap(
             fields: mergeFields({
                 target: acc.state.fields,
                 chunk: FieldChunk.Plain(chunk.fields)
-            })
+            }),
+            arms: acc.state.arms
         },
         spans,
         has_runtime: true
@@ -291,7 +296,8 @@ function applyArena(
             fields: mergeFields({
                 target: acc.state.fields,
                 chunk: FieldChunk.Plain(chunk.fields)
-            })
+            }),
+            arms: acc.state.arms
         },
         spans,
         has_runtime: true

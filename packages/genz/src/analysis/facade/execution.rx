@@ -52,6 +52,24 @@
             />
         </Case>
 
+        <Case value={Facade.Request.LowerNativeFunction}>
+            <Call
+                module="../module/workflow/execute/native_function/run"
+                in={$in.LowerNativeFunction}
+            />
+
+            <Return value={Result.Response.LowerNativeFunction($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.LowerTypeOnlyEntry}>
+            <Call
+                module="../module/workflow/execute/type_only/run"
+                in={$in.LowerTypeOnlyEntry}
+            />
+
+            <Return value={Result.Response.LowerTypeOnlyEntry($ctx.run)} />
+        </Case>
+
         <Case value={Facade.Request.LowerBuffered}>
             <Call
                 module="../expressions/evaluate/buffered"
@@ -89,15 +107,6 @@
             <Return
                 value={Result.Response.SharedState({ value: $ctx.prepare })}
             />
-        </Case>
-
-        <Case value={Facade.Request.NativeDeclarations}>
-            <Call
-                module="../native_namespaces/emit/build"
-                in={$in.NativeDeclarations}
-            />
-
-            <Return value={Result.Response.NativeDeclarations($ctx.build)} />
         </Case>
 
         <Case value={Facade.Request.StateConversionEmit}>

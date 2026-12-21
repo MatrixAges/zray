@@ -1,0 +1,254 @@
+import type { ArenaExtra, GrowthExtra, MapExtra, MergedExpressions } from "./model"
+
+export enum ExtraPayload {
+    Growth(GrowthExtra),
+    Map(MapExtra),
+    Arena(ArenaExtra)
+}
+
+export type Input = {
+    table: MergedExpressions,
+    extra: ExtraPayload
+}
+
+export type Output = MergedExpressions
+
+export default function (in: Input): Output {
+    return match in.extra {
+        ExtraPayload.Growth(g) => mergeGrowth(in.table, g),
+        ExtraPayload.Map(m) => mergeMap(in.table, m),
+        ExtraPayload.Arena(a) => mergeArena(in.table, a)
+    }
+}
+
+function mergeGrowth(acc: MergedExpressions, extra: GrowthExtra): MergedExpressions {
+    return {
+        ...acc,
+        optional_type: match {
+            extra.optional_type.is_not_empty =>
+                acc.optional_type.concat(extra.optional_type).value,
+            _ => acc.optional_type
+        },
+        mutable_slice: match {
+            extra.mutable_slice.is_not_empty =>
+                acc.mutable_slice.concat(extra.mutable_slice).value,
+            _ => acc.mutable_slice
+        },
+        many_pointer: match {
+            extra.many_pointer.is_not_empty =>
+                acc.many_pointer.concat(extra.many_pointer).value,
+            _ => acc.many_pointer
+        },
+        container_type_fields_start: match {
+            extra.container_type_fields_start.is_not_empty =>
+                acc.container_type_fields_start.concat(
+                    extra.container_type_fields_start
+                ).value,
+            _ => acc.container_type_fields_start
+        },
+        container_type_fields_len: match {
+            extra.container_type_fields_len.is_not_empty =>
+                acc.container_type_fields_len.concat(
+                    extra.container_type_fields_len
+                ).value,
+            _ => acc.container_type_fields_len
+        },
+        container_type_declarations_start: match {
+            extra.container_type_declarations_start.is_not_empty =>
+                acc.container_type_declarations_start.concat(
+                    extra.container_type_declarations_start
+                ).value,
+            _ => acc.container_type_declarations_start
+        },
+        container_type_declarations_len: match {
+            extra.container_type_declarations_len.is_not_empty =>
+                acc.container_type_declarations_len.concat(
+                    extra.container_type_declarations_len
+                ).value,
+            _ => acc.container_type_declarations_len
+        },
+        error_union_payload: match {
+            extra.error_union_payload.is_not_empty =>
+                acc.error_union_payload.concat(extra.error_union_payload).value,
+            _ => acc.error_union_payload
+        },
+        error_union_errors: match {
+            extra.error_union_errors.is_not_empty =>
+                acc.error_union_errors.concat(extra.error_union_errors).value,
+            _ => acc.error_union_errors
+        },
+        error_union_inferred: match {
+            extra.error_union_inferred.is_not_empty =>
+                acc.error_union_inferred.concat(extra.error_union_inferred).value,
+            _ => acc.error_union_inferred
+        },
+        catch_scope_value: match {
+            extra.catch_scope_value.is_not_empty =>
+                acc.catch_scope_value.concat(extra.catch_scope_value).value,
+            _ => acc.catch_scope_value
+        },
+        catch_scope_capture: match {
+            extra.catch_scope_capture.is_not_empty =>
+                acc.catch_scope_capture.concat(extra.catch_scope_capture).value,
+            _ => acc.catch_scope_capture
+        },
+        catch_scope_body_start: match {
+            extra.catch_scope_body_start.is_not_empty =>
+                acc.catch_scope_body_start.concat(extra.catch_scope_body_start).value,
+            _ => acc.catch_scope_body_start
+        },
+        catch_scope_body_len: match {
+            extra.catch_scope_body_len.is_not_empty =>
+                acc.catch_scope_body_len.concat(extra.catch_scope_body_len).value,
+            _ => acc.catch_scope_body_len
+        }
+    }
+}
+
+function mergeMap(acc: MergedExpressions, extra: MapExtra): MergedExpressions {
+    return {
+        ...acc,
+        optional_type: match {
+            extra.optional_type.is_not_empty =>
+                acc.optional_type.concat(extra.optional_type).value,
+            _ => acc.optional_type
+        },
+        mutable_slice: match {
+            extra.mutable_slice.is_not_empty =>
+                acc.mutable_slice.concat(extra.mutable_slice).value,
+            _ => acc.mutable_slice
+        },
+        many_pointer: match {
+            extra.many_pointer.is_not_empty =>
+                acc.many_pointer.concat(extra.many_pointer).value,
+            _ => acc.many_pointer
+        },
+        const_pointer: match {
+            extra.const_pointer.is_not_empty =>
+                acc.const_pointer.concat(extra.const_pointer).value,
+            _ => acc.const_pointer
+        },
+        tuple_type: match {
+            extra.tuple_type.is_not_empty =>
+                acc.tuple_type.concat(extra.tuple_type).value,
+            _ => acc.tuple_type
+        },
+        struct_type_start: match {
+            extra.struct_type_start.is_not_empty =>
+                acc.struct_type_start.concat(extra.struct_type_start).value,
+            _ => acc.struct_type_start
+        },
+        struct_type_len: match {
+            extra.struct_type_len.is_not_empty =>
+                acc.struct_type_len.concat(extra.struct_type_len).value,
+            _ => acc.struct_type_len
+        },
+        container_type_fields_start: match {
+            extra.container_type_fields_start.is_not_empty =>
+                acc.container_type_fields_start.concat(
+                    extra.container_type_fields_start
+                ).value,
+            _ => acc.container_type_fields_start
+        },
+        container_type_fields_len: match {
+            extra.container_type_fields_len.is_not_empty =>
+                acc.container_type_fields_len.concat(
+                    extra.container_type_fields_len
+                ).value,
+            _ => acc.container_type_fields_len
+        },
+        container_type_declarations_start: match {
+            extra.container_type_declarations_start.is_not_empty =>
+                acc.container_type_declarations_start.concat(
+                    extra.container_type_declarations_start
+                ).value,
+            _ => acc.container_type_declarations_start
+        },
+        container_type_declarations_len: match {
+            extra.container_type_declarations_len.is_not_empty =>
+                acc.container_type_declarations_len.concat(
+                    extra.container_type_declarations_len
+                ).value,
+            _ => acc.container_type_declarations_len
+        },
+        error_union_payload: match {
+            extra.error_union_payload.is_not_empty =>
+                acc.error_union_payload.concat(extra.error_union_payload).value,
+            _ => acc.error_union_payload
+        },
+        error_union_errors: match {
+            extra.error_union_errors.is_not_empty =>
+                acc.error_union_errors.concat(extra.error_union_errors).value,
+            _ => acc.error_union_errors
+        },
+        error_union_inferred: match {
+            extra.error_union_inferred.is_not_empty =>
+                acc.error_union_inferred.concat(extra.error_union_inferred).value,
+            _ => acc.error_union_inferred
+        }
+    }
+}
+
+function mergeArena(acc: MergedExpressions, extra: ArenaExtra): MergedExpressions {
+    return {
+        ...acc,
+        optional_type: match {
+            extra.optional_type.is_not_empty =>
+                acc.optional_type.concat(extra.optional_type).value,
+            _ => acc.optional_type
+        },
+        mutable_slice: match {
+            extra.mutable_slice.is_not_empty =>
+                acc.mutable_slice.concat(extra.mutable_slice).value,
+            _ => acc.mutable_slice
+        },
+        many_pointer: match {
+            extra.many_pointer.is_not_empty =>
+                acc.many_pointer.concat(extra.many_pointer).value,
+            _ => acc.many_pointer
+        },
+        const_pointer: match {
+            extra.const_pointer.is_not_empty =>
+                acc.const_pointer.concat(extra.const_pointer).value,
+            _ => acc.const_pointer
+        },
+        struct_type_start: match {
+            extra.struct_type_start.is_not_empty =>
+                acc.struct_type_start.concat(extra.struct_type_start).value,
+            _ => acc.struct_type_start
+        },
+        struct_type_len: match {
+            extra.struct_type_len.is_not_empty =>
+                acc.struct_type_len.concat(extra.struct_type_len).value,
+            _ => acc.struct_type_len
+        },
+        container_type_fields_start: match {
+            extra.container_type_fields_start.is_not_empty =>
+                acc.container_type_fields_start.concat(
+                    extra.container_type_fields_start
+                ).value,
+            _ => acc.container_type_fields_start
+        },
+        container_type_fields_len: match {
+            extra.container_type_fields_len.is_not_empty =>
+                acc.container_type_fields_len.concat(
+                    extra.container_type_fields_len
+                ).value,
+            _ => acc.container_type_fields_len
+        },
+        container_type_declarations_start: match {
+            extra.container_type_declarations_start.is_not_empty =>
+                acc.container_type_declarations_start.concat(
+                    extra.container_type_declarations_start
+                ).value,
+            _ => acc.container_type_declarations_start
+        },
+        container_type_declarations_len: match {
+            extra.container_type_declarations_len.is_not_empty =>
+                acc.container_type_declarations_len.concat(
+                    extra.container_type_declarations_len
+                ).value,
+            _ => acc.container_type_declarations_len
+        }
+    }
+}

@@ -1,0 +1,155 @@
+import type { ExpressionRows } from "ast_rows"
+import type { MergedExpressions } from "./model"
+
+export type Input = {
+    table: MergedExpressions,
+    rows: ExpressionRows
+}
+
+export type Output = MergedExpressions
+
+export default function (in: Input): Output {
+    const acc = in.table
+    const e = in.rows
+
+    return {
+        ...acc,
+        unary_operator: match {
+            e.unary_operator.is_not_empty =>
+                acc.unary_operator.concat(e.unary_operator).value,
+            _ => acc.unary_operator
+        },
+        unary_operand: match {
+            e.unary_operand.is_not_empty =>
+                acc.unary_operand.concat(e.unary_operand).value,
+            _ => acc.unary_operand
+        },
+        binary_operator: match {
+            e.binary_operator.is_not_empty =>
+                acc.binary_operator.concat(e.binary_operator).value,
+            _ => acc.binary_operator
+        },
+        binary_left: match {
+            e.binary_left.is_not_empty => acc.binary_left.concat(e.binary_left).value,
+            _ => acc.binary_left
+        },
+        binary_right: match {
+            e.binary_right.is_not_empty =>
+                acc.binary_right.concat(e.binary_right).value,
+            _ => acc.binary_right
+        },
+        builtin_name: match {
+            e.builtin_name.is_not_empty =>
+                acc.builtin_name.concat(e.builtin_name).value,
+            _ => acc.builtin_name
+        },
+        builtin_arguments: match {
+            e.builtin_arguments.is_not_empty =>
+                acc.builtin_arguments.concat(e.builtin_arguments).value,
+            _ => acc.builtin_arguments
+        },
+        identifier: match {
+            e.identifier.is_not_empty => acc.identifier.concat(e.identifier).value,
+            _ => acc.identifier
+        },
+        integer: match {
+            e.integer.is_not_empty => acc.integer.concat(e.integer).value,
+            _ => acc.integer
+        },
+        field_target: match {
+            e.field_target.is_not_empty =>
+                acc.field_target.concat(e.field_target).value,
+            _ => acc.field_target
+        },
+        field_name: match {
+            e.field_name.is_not_empty => acc.field_name.concat(e.field_name).value,
+            _ => acc.field_name
+        },
+        call_callee: match {
+            e.call_callee.is_not_empty => acc.call_callee.concat(e.call_callee).value,
+            _ => acc.call_callee
+        },
+        call_arguments: match {
+            e.call_arguments.is_not_empty =>
+                acc.call_arguments.concat(e.call_arguments).value,
+            _ => acc.call_arguments
+        },
+        try_value: match {
+            e.try_value.is_not_empty => acc.try_value.concat(e.try_value).value,
+            _ => acc.try_value
+        },
+        comptime_value: match {
+            e.comptime_value.is_not_empty =>
+                acc.comptime_value.concat(e.comptime_value).value,
+            _ => acc.comptime_value
+        },
+        dereference: match {
+            e.dereference.is_not_empty => acc.dereference.concat(e.dereference).value,
+            _ => acc.dereference
+        },
+        catch_value_value: match {
+            e.catch_value_value.is_not_empty =>
+                acc.catch_value_value.concat(e.catch_value_value).value,
+            _ => acc.catch_value_value
+        },
+        catch_value_capture: match {
+            e.catch_value_capture.is_not_empty =>
+                acc.catch_value_capture.concat(e.catch_value_capture).value,
+            _ => acc.catch_value_capture
+        },
+        catch_value_label: match {
+            e.catch_value_label.is_not_empty =>
+                acc.catch_value_label.concat(e.catch_value_label).value,
+            _ => acc.catch_value_label
+        },
+        catch_value_result: match {
+            e.catch_value_result.is_not_empty =>
+                acc.catch_value_result.concat(e.catch_value_result).value,
+            _ => acc.catch_value_result
+        },
+        slice_target: match {
+            e.slice_target.is_not_empty =>
+                acc.slice_target.concat(e.slice_target).value,
+            _ => acc.slice_target
+        },
+        slice_start: match {
+            e.slice_start.is_not_empty => acc.slice_start.concat(e.slice_start).value,
+            _ => acc.slice_start
+        },
+        slice_end: match {
+            e.slice_end.is_not_empty => acc.slice_end.concat(e.slice_end).value,
+            _ => acc.slice_end
+        },
+        range_start: match {
+            e.range_start.is_not_empty => acc.range_start.concat(e.range_start).value,
+            _ => acc.range_start
+        },
+        range_end: match {
+            e.range_end.is_not_empty => acc.range_end.concat(e.range_end).value,
+            _ => acc.range_end
+        },
+        index_target: match {
+            e.index_target.is_not_empty =>
+                acc.index_target.concat(e.index_target).value,
+            _ => acc.index_target
+        },
+        index_index: match {
+            e.index_index.is_not_empty => acc.index_index.concat(e.index_index).value,
+            _ => acc.index_index
+        },
+        block_label: match {
+            e.block_label.is_not_empty => acc.block_label.concat(e.block_label).value,
+            _ => acc.block_label
+        },
+        block_statements_start: match {
+            e.block_statements_start.is_not_empty =>
+                acc.block_statements_start.concat(e.block_statements_start).value,
+            _ => acc.block_statements_start
+        },
+        block_statements_len: match {
+            e.block_statements_len.is_not_empty =>
+                acc.block_statements_len.concat(e.block_statements_len).value,
+            _ => acc.block_statements_len
+        }
+    }
+}

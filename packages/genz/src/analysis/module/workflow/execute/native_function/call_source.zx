@@ -1,0 +1,40 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import requireRow from "@/analysis/expressions/require_row"
+
+import type { Table as Types } from "core/type_table/model"
+import type { NativeSignatures } from "@/analysis/external"
+import type { CallSpec as Output } from "./workflow"
+
+export type Input = {
+    id: u32,
+    signatures: NativeSignatures,
+    types: Types,
+    aliases: u8[][]
+}
+
+export default function (in: Input): Output {
+    const { signatures, types, aliases } = in
+
+    const index: u64 = in.id
+    const input: u64 = signatures.input_types[index]
+    const output: u64 = signatures.output_types[index]
+    const ext: u64 = requireRow(signatures.externals[index])
+    const module: u64 = signatures.external.modules[ext]
+
+    return {
+        native: aliases[module],
+        member: signatures.external.members[ext].map(member => member.bytes).value,
+        allocator_argument: signatures.external.allocators[ext],
+        io_argument: signatures.external.io[ext],
+        process_argument: signatures.external.process[ext],
+        expand_tuple: signatures.external.tuples[ext],
+        fallible: signatures.external.fallible[ext],
+        input_kind: types.kinds[input],
+        input_scalar: types.first[input],
+        input_count: types.second[input],
+        opaque_output: kind(types.kinds[output]) == Kind.NativeReference &&
+            types.first[output].is_zero
+    }
+}

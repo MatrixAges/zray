@@ -1,16 +1,16 @@
 <Module>
     <Type from="model" as="Signature" />
 
-    <Args in={Signature.Selected} out={void} />
+    <Args in={Signature.Selected} out={Signature.Published} />
 
-    <Call fn="@/ast/rows/origin" in={$in.writer} />
-    <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="@/ast/builder/state.astOrigin" in={$in.ast} />
+    <Call fn="@/ast/builder/state.astCounts" in={$in.ast} />
 
     <Call
         fn="source"
         in={{
-            origin: $ctx.origin,
-            declaration_base: $ctx.declarations,
+            origin: $ctx.astOrigin,
+            declaration_base: $ctx.astCounts.declarations,
             name: $in.name,
             prototypes: $in.prototypes
         }}
@@ -18,75 +18,67 @@
 
     <Call module="@/analysis/functions/signature/module/build" />
 
-    <Call fn="source.requireAllocation" in={$ctx.build.valid} />
+    <If on={!$ctx.build.valid}>
+        <Return
+            value={{
+                ast: $in.ast,
+                valid: false
+            }}
+        />
+    </If>
 
     <Call
-        fn="source.publishFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call fn="expression_publication" in={$ctx.build.expressions} />
-
-    <Call
-        fn="source.publishExpressions"
-        in={[
-            $in.writer,
-            $ctx.expression_publication
-        ]}
-    />
-
-    <Call fn="statement_publication" in={$ctx.build.statements} />
-
-    <Call
-        fn="source.publishStatements"
-        in={[
-            $in.writer,
-            $ctx.statement_publication
-        ]}
+        fn="@/ast/builder/commit.commitFields"
+        in={{
+            state: $in.ast,
+            fields: $ctx.build.fields
+        }}
     />
 
     <Call
-        fn="source.publishFunctions"
-        in={[
-            $in.writer,
-            {
-                declaration: {
-                    functions: $ctx.build.functions
-                }
-            }
-        ]}
+        fn="@/ast/builder/commit.commitSignatureModuleExpressions"
+        in={{
+            state: $ctx.commitFields,
+            expressions: $ctx.build.expressions
+        }}
     />
 
     <Call
-        fn="source.publishAliases"
-        in={[
-            $in.writer,
-            {
-                declaration: {
-                    module_constants: $ctx.build.aliases
-                }
-            }
-        ]}
+        fn="@/ast/builder/commit.commitMinimalStatements"
+        in={{
+            state: $ctx.commitSignatureModuleExpressions,
+            statements: $ctx.build.statements
+        }}
     />
 
     <Call
-        fn="@/ast/rows/publish"
-        in={[
-            $in.writer,
-            {
-                module_declarations: {
-                    rows: $ctx.build.roots,
-                    borrow_text: true
-                }
-            }
-        ]}
+        fn="@/ast/builder/commit.commitFunctions"
+        in={{
+            state: $ctx.commitMinimalStatements,
+            functions: $ctx.build.functions
+        }}
+    />
+
+    <Call
+        fn="@/ast/builder/commit.commitConstants"
+        in={{
+            state: $ctx.commitFunctions,
+            constants: $ctx.build.aliases
+        }}
+    />
+
+    <Call
+        fn="@/ast/builder/commit.commitModuleDeclarations"
+        in={{
+            state: $ctx.commitConstants,
+            constants: $ctx.build.roots
+        }}
+    />
+
+    <Return
+        value={{
+            ast: $ctx.commitModuleDeclarations,
+            valid: true
+        }}
     />
 </Module>

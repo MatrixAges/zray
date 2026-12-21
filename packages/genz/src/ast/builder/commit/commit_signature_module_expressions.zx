@@ -1,0 +1,74 @@
+import exprTagIndex from "../expression_tag_index"
+import rebaseOffsets from "../rebase_offsets"
+
+import type {
+    Expressions as SignatureModuleExpressions
+} from "@/analysis/functions/signature/module/model"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    expressions: SignatureModuleExpressions
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    const src = in.expressions
+
+    if (src.tags.is_empty) {
+        return in.state
+    }
+
+    const indices = src.tags.map(tag => exprTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets: src.offsets,
+        counts: in.state.expressions.counts
+    })
+
+    const prev = in.state.expressions.table
+
+    return {
+        ...in.state,
+        expressions: {
+            table: {
+                ...prev,
+                tags: prev.tags.concat(src.tags).value,
+                offsets: prev.offsets.concat(rebased.offsets).value,
+                namespace_type_start: match {
+                    src.namespace_type_start.is_not_empty =>
+                        prev.namespace_type_start.concat(src.namespace_type_start).value,
+                    _ => prev.namespace_type_start
+                },
+                namespace_type_len: match {
+                    src.namespace_type_len.is_not_empty =>
+                        prev.namespace_type_len.concat(src.namespace_type_len).value,
+                    _ => prev.namespace_type_len
+                },
+                field_target: match {
+                    src.field_target.is_not_empty =>
+                        prev.field_target.concat(src.field_target).value,
+                    _ => prev.field_target
+                },
+                field_name: match {
+                    src.field_name.is_not_empty =>
+                        prev.field_name.concat(src.field_name).value,
+                    _ => prev.field_name
+                },
+                builtin_name: match {
+                    src.builtin_name.is_not_empty =>
+                        prev.builtin_name.concat(src.builtin_name).value,
+                    _ => prev.builtin_name
+                },
+                builtin_arguments: match {
+                    src.builtin_arguments.is_not_empty =>
+                        prev.builtin_arguments.concat(src.builtin_arguments).value,
+                    _ => prev.builtin_arguments
+                }
+            },
+            counts: rebased.counts
+        }
+    }
+}

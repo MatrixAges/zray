@@ -10,7 +10,7 @@ import type { MergedStatements, StatementState } from "./model"
 export type Input = {
     state: StatementState,
     statements: StatementColumns,
-    variables: StatementVariables,
+    variables?: StatementVariables,
     loops?: ScopeColumns
 }
 
@@ -22,7 +22,6 @@ export default function (in: Input): Output {
     }
 
     const s = in.statements
-    const v = in.variables
     const prev = in.state.table
 
     const indices = s.tags.map(tag => stmtTagIndex(tag)).value
@@ -33,69 +32,189 @@ export default function (in: Input): Output {
         counts: in.state.counts
     })
 
-    const scope_start = match {
-        in.loops.is_not_null => prev.scope_start.concat(in.loops.scope_start).value,
-        _ => prev.scope_start
-    }
-
-    const scope_len = match {
-        in.loops.is_not_null => prev.scope_len.concat(in.loops.scope_len).value,
-        _ => prev.scope_len
-    }
-
-    const table: MergedStatements = {
+    const with_statements: MergedStatements = {
+        ...prev,
         tags: prev.tags.concat(s.tags).value,
         offsets: prev.offsets.concat(rebased.offsets).value,
-        errdefer_expression: prev.errdefer_expression.concat(s.errdefer_expression).value,
-        defer_expression: prev.defer_expression.concat(s.defer_expression).value,
-        defer_scope_start: prev.defer_scope_start.concat(s.defer_scope_start).value,
-        defer_scope_len: prev.defer_scope_len.concat(s.defer_scope_len).value,
-        discard_error: prev.discard_error.concat(s.discard_error).value,
-        expression: prev.expression.concat(s.expression).value,
-        discard: prev.discard.concat(s.discard).value,
-        result: prev.result.concat(s.result).value,
-        constant_name: prev.constant_name.concat(s.constant_name).value,
-        constant_type_expr: prev.constant_type_expr.concat(s.constant_type_expr).value,
-        constant_value: prev.constant_value.concat(s.constant_value).value,
-        constant_exported: prev.constant_exported.concat(s.constant_exported).value,
-        assignment_target: prev.assignment_target.concat(s.assignment_target).value,
-        assignment_value: prev.assignment_value.concat(s.assignment_value).value,
-        for_loop_iterable: prev.for_loop_iterable.concat(s.for_loop_iterable).value,
-        for_loop_capture: prev.for_loop_capture.concat(s.for_loop_capture).value,
-        for_loop_body_start: prev.for_loop_body_start.concat(s.for_loop_body_start).value,
-        for_loop_body_len: prev.for_loop_body_len.concat(s.for_loop_body_len).value,
-        for_loop_capture_reference: prev.for_loop_capture_reference.concat(
-            s.for_loop_capture_reference
-        ).value,
-        for_loop_index_capture: prev.for_loop_index_capture.concat(
-            s.for_loop_index_capture
-        ).value,
-        while_loop_condition:
-            prev.while_loop_condition.concat(s.while_loop_condition).value,
-        while_loop_body_start: prev.while_loop_body_start.concat(
-            s.while_loop_body_start
-        ).value,
-        while_loop_body_len: prev.while_loop_body_len.concat(s.while_loop_body_len).value,
-        while_loop_capture: prev.while_loop_capture.concat(s.while_loop_capture).value,
-        break_value_label: prev.break_value_label.concat(s.break_value_label).value,
-        break_value_value: prev.break_value_value.concat(s.break_value_value).value,
-        branch_condition: prev.branch_condition.concat(s.branch_condition).value,
-        branch_yes_start: prev.branch_yes_start.concat(s.branch_yes_start).value,
-        branch_yes_len: prev.branch_yes_len.concat(s.branch_yes_len).value,
-        branch_no_start: prev.branch_no_start.concat(s.branch_no_start).value,
-        branch_no_len: prev.branch_no_len.concat(s.branch_no_len).value,
-        branch_capture: prev.branch_capture.concat(s.branch_capture).value,
-        branch_capture_reference: prev.branch_capture_reference.concat(
-            s.branch_capture_reference
-        ).value,
-        branch_error_capture:
-            prev.branch_error_capture.concat(s.branch_error_capture).value,
-        variable_name: prev.variable_name.concat(v.variable_name).value,
-        variable_type_expr: prev.variable_type_expr.concat(v.variable_type_expr).value,
-        variable_value: prev.variable_value.concat(v.variable_value).value,
-        variable_exported: prev.variable_exported.concat(v.variable_exported).value,
-        scope_start,
-        scope_len
+        errdefer_expression: match {
+            s.errdefer_expression.is_not_empty =>
+                prev.errdefer_expression.concat(s.errdefer_expression).value,
+            _ => prev.errdefer_expression
+        },
+        defer_expression: match {
+            s.defer_expression.is_not_empty =>
+                prev.defer_expression.concat(s.defer_expression).value,
+            _ => prev.defer_expression
+        },
+        defer_scope_start: match {
+            s.defer_scope_start.is_not_empty =>
+                prev.defer_scope_start.concat(s.defer_scope_start).value,
+            _ => prev.defer_scope_start
+        },
+        defer_scope_len: match {
+            s.defer_scope_len.is_not_empty =>
+                prev.defer_scope_len.concat(s.defer_scope_len).value,
+            _ => prev.defer_scope_len
+        },
+        discard_error: match {
+            s.discard_error.is_not_empty =>
+                prev.discard_error.concat(s.discard_error).value,
+            _ => prev.discard_error
+        },
+        expression: match {
+            s.expression.is_not_empty => prev.expression.concat(s.expression).value,
+            _ => prev.expression
+        },
+        discard: match {
+            s.discard.is_not_empty => prev.discard.concat(s.discard).value,
+            _ => prev.discard
+        },
+        result: match {
+            s.result.is_not_empty => prev.result.concat(s.result).value,
+            _ => prev.result
+        },
+        constant_name: match {
+            s.constant_name.is_not_empty =>
+                prev.constant_name.concat(s.constant_name).value,
+            _ => prev.constant_name
+        },
+        constant_type_expr: match {
+            s.constant_type_expr.is_not_empty =>
+                prev.constant_type_expr.concat(s.constant_type_expr).value,
+            _ => prev.constant_type_expr
+        },
+        constant_value: match {
+            s.constant_value.is_not_empty =>
+                prev.constant_value.concat(s.constant_value).value,
+            _ => prev.constant_value
+        },
+        constant_exported: match {
+            s.constant_exported.is_not_empty =>
+                prev.constant_exported.concat(s.constant_exported).value,
+            _ => prev.constant_exported
+        },
+        assignment_target: match {
+            s.assignment_target.is_not_empty =>
+                prev.assignment_target.concat(s.assignment_target).value,
+            _ => prev.assignment_target
+        },
+        assignment_value: match {
+            s.assignment_value.is_not_empty =>
+                prev.assignment_value.concat(s.assignment_value).value,
+            _ => prev.assignment_value
+        },
+        for_loop_iterable: match {
+            s.for_loop_iterable.is_not_empty =>
+                prev.for_loop_iterable.concat(s.for_loop_iterable).value,
+            _ => prev.for_loop_iterable
+        },
+        for_loop_capture: match {
+            s.for_loop_capture.is_not_empty =>
+                prev.for_loop_capture.concat(s.for_loop_capture).value,
+            _ => prev.for_loop_capture
+        },
+        for_loop_body_start: match {
+            s.for_loop_body_start.is_not_empty =>
+                prev.for_loop_body_start.concat(s.for_loop_body_start).value,
+            _ => prev.for_loop_body_start
+        },
+        for_loop_body_len: match {
+            s.for_loop_body_len.is_not_empty =>
+                prev.for_loop_body_len.concat(s.for_loop_body_len).value,
+            _ => prev.for_loop_body_len
+        },
+        for_loop_capture_reference: match {
+            s.for_loop_capture_reference.is_not_empty =>
+                prev.for_loop_capture_reference.concat(
+                    s.for_loop_capture_reference
+                ).value,
+            _ => prev.for_loop_capture_reference
+        },
+        for_loop_index_capture: match {
+            s.for_loop_index_capture.is_not_empty =>
+                prev.for_loop_index_capture.concat(s.for_loop_index_capture).value,
+            _ => prev.for_loop_index_capture
+        },
+        while_loop_condition: match {
+            s.while_loop_condition.is_not_empty =>
+                prev.while_loop_condition.concat(s.while_loop_condition).value,
+            _ => prev.while_loop_condition
+        },
+        while_loop_body_start: match {
+            s.while_loop_body_start.is_not_empty =>
+                prev.while_loop_body_start.concat(s.while_loop_body_start).value,
+            _ => prev.while_loop_body_start
+        },
+        while_loop_body_len: match {
+            s.while_loop_body_len.is_not_empty =>
+                prev.while_loop_body_len.concat(s.while_loop_body_len).value,
+            _ => prev.while_loop_body_len
+        },
+        while_loop_capture: match {
+            s.while_loop_capture.is_not_empty =>
+                prev.while_loop_capture.concat(s.while_loop_capture).value,
+            _ => prev.while_loop_capture
+        },
+        break_value_label: match {
+            s.break_value_label.is_not_empty =>
+                prev.break_value_label.concat(s.break_value_label).value,
+            _ => prev.break_value_label
+        },
+        break_value_value: match {
+            s.break_value_value.is_not_empty =>
+                prev.break_value_value.concat(s.break_value_value).value,
+            _ => prev.break_value_value
+        },
+        branch_condition: match {
+            s.branch_condition.is_not_empty =>
+                prev.branch_condition.concat(s.branch_condition).value,
+            _ => prev.branch_condition
+        },
+        branch_yes_start: match {
+            s.branch_yes_start.is_not_empty =>
+                prev.branch_yes_start.concat(s.branch_yes_start).value,
+            _ => prev.branch_yes_start
+        },
+        branch_yes_len: match {
+            s.branch_yes_len.is_not_empty =>
+                prev.branch_yes_len.concat(s.branch_yes_len).value,
+            _ => prev.branch_yes_len
+        },
+        branch_no_start: match {
+            s.branch_no_start.is_not_empty =>
+                prev.branch_no_start.concat(s.branch_no_start).value,
+            _ => prev.branch_no_start
+        },
+        branch_no_len: match {
+            s.branch_no_len.is_not_empty =>
+                prev.branch_no_len.concat(s.branch_no_len).value,
+            _ => prev.branch_no_len
+        },
+        branch_capture: match {
+            s.branch_capture.is_not_empty =>
+                prev.branch_capture.concat(s.branch_capture).value,
+            _ => prev.branch_capture
+        },
+        branch_capture_reference: match {
+            s.branch_capture_reference.is_not_empty =>
+                prev.branch_capture_reference.concat(s.branch_capture_reference).value,
+            _ => prev.branch_capture_reference
+        },
+        branch_error_capture: match {
+            s.branch_error_capture.is_not_empty =>
+                prev.branch_error_capture.concat(s.branch_error_capture).value,
+            _ => prev.branch_error_capture
+        }
+    }
+
+    const with_variables = match {
+        in.variables.is_not_null => mergeVariables(with_statements, in.variables),
+        _ => with_statements
+    }
+
+    const table = match {
+        in.loops.is_not_null => mergeLoops(with_variables, in.loops),
+        _ => with_variables
     }
 
     return {
@@ -124,5 +243,53 @@ function stmtTagIndex(kind: StatementsKind): u64 {
         case StatementsKind.Branch: return 15
         case StatementsKind.Discard: return 16
         case StatementsKind.Expression: return 17
+    }
+}
+
+function mergeVariables(
+    acc: MergedStatements,
+    v: StatementVariables
+): MergedStatements {
+    return {
+        ...acc,
+        variable_name: match {
+            v.variable_name.is_not_empty =>
+                acc.variable_name.concat(v.variable_name).value,
+            _ => acc.variable_name
+        },
+        variable_type_expr: match {
+            v.variable_type_expr.is_not_empty =>
+                acc.variable_type_expr.concat(v.variable_type_expr).value,
+            _ => acc.variable_type_expr
+        },
+        variable_value: match {
+            v.variable_value.is_not_empty =>
+                acc.variable_value.concat(v.variable_value).value,
+            _ => acc.variable_value
+        },
+        variable_exported: match {
+            v.variable_exported.is_not_empty =>
+                acc.variable_exported.concat(v.variable_exported).value,
+            _ => acc.variable_exported
+        }
+    }
+}
+
+function mergeLoops(
+    acc: MergedStatements,
+    loops: ScopeColumns
+): MergedStatements {
+    return {
+        ...acc,
+        scope_start: match {
+            loops.scope_start.is_not_empty =>
+                acc.scope_start.concat(loops.scope_start).value,
+            _ => acc.scope_start
+        },
+        scope_len: match {
+            loops.scope_len.is_not_empty =>
+                acc.scope_len.concat(loops.scope_len).value,
+            _ => acc.scope_len
+        }
     }
 }

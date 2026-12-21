@@ -12,8 +12,12 @@ pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Alloc
     return Generated.renderStored(allocator, workspace, nodes, ranges, true);
 }
 
-pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) Error![]const []const u8 {
-    return Generated.renderDeclarationSlices(allocator, workspace, nodes, rows);
+pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle, rows: []const u32) Error![]const []const u8 {
+    return Generated.renderPureSlices(allocator, workspace, bundle, rows);
+}
+
+pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle) Error![]u8 {
+    return Generated.renderPureSpans(allocator, workspace, bundle);
 }
 
 /// The rendered chunks are borrowed until copied to the destination allocator.
@@ -164,47 +168,48 @@ pub const Generated = struct {
         const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = first, .count = count };
         const ast_item = zx.facade.ref(AstElem, ast);
 
-        return (try selectedChunks(allocator, &.{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null })) orelse return error.OutOfMemory;
+        return (try selectedChunks(allocator, &.{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null, .slices = null })) orelse return error.OutOfMemory;
     }
-    pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) Error![]const []const u8 {
-        const Span = struct { start: usize, len: usize };
-        const borrowed = BorrowedAst.init(nodes);
-        const ast = borrowed.bind();
-        const sources = try allocator.alloc([]const u8, rows.len);
-
-        errdefer allocator.free(sources);
-
-        const spans = try workspace.alloc(Span, rows.len);
-
-        defer workspace.free(spans);
-
-        var text_buf: std.ArrayList(u8) = .empty;
-
-        errdefer text_buf.deinit(allocator);
-
+    pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle, rows: []const u32) Error![]const []const u8 {
+        const ast = bundle.asPrinterAst();
+        const ast_item = zx.facade.ref(AstElem, &ast);
         var arena = zx.Arena.init(workspace);
 
         defer arena.deinit();
 
-        for (rows, spans) |row, *span_out| {
-            if (row >= borrowed.declarations.tags.len) return error.OutOfMemory;
+        const batch = (try selectedChunks(arena.allocator(), &.{ .ast = &.{ast_item}, .span = null, .ranges = null, .indices = null, .slices = rows })) orelse return error.OutOfMemory;
+        const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
+        const text = try allocator.alloc(u8, size);
 
-            const batch = try chunksForSpan(arena.allocator(), &ast, row, 1);
-            const start = text_buf.items.len;
-            const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
+        errdefer allocator.free(text);
 
-            try text_buf.ensureUnusedCapacity(allocator, size);
-            for (batch.chunks) |chunk| text_buf.appendSliceAssumeCapacity(chunk);
-            while (text_buf.items.len > start and text_buf.items[text_buf.items.len - 1] == '\n') text_buf.items.len -= 1;
+        const sources = try allocator.alloc([]const u8, batch.chunks.len);
+        var cursor: usize = 0;
 
-            span_out.* = .{ .start = start, .len = text_buf.items.len - start };
+        for (batch.chunks, sources) |chunk, *dst| {
+            @memcpy(text[cursor..][0..chunk.len], chunk);
 
-            arena.reset(64 << 10);
+            dst.* = if (chunk.len == 0) &.{} else text[cursor .. cursor + chunk.len];
+            cursor += chunk.len;
         }
 
-        for (spans, sources) |span, *dst| dst.* = if (span.len == 0) &.{} else text_buf.items[span.start .. span.start + span.len];
-
         return sources;
+    }
+    pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const @import("zx/modules.zig").PureAstBundle) Error![]u8 {
+        const ast = bundle.asPrinterAst();
+        var arena = zx.Arena.init(workspace);
+
+        defer arena.deinit();
+
+        var output: std.ArrayList(u8) = .empty;
+
+        errdefer output.deinit(allocator);
+
+        for (bundle.range_starts, bundle.range_lens) |start, len| {
+            try appendSpan(allocator, &output, &arena, &ast, .{ .start = start, .len = len });
+        }
+
+        return output.toOwnedSlice(allocator);
     }
     fn renderStoredRows(
         allocator: std.mem.Allocator,

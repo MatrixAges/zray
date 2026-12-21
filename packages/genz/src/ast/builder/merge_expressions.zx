@@ -1,4 +1,9 @@
 import exprTagIndex from "./expression_tag_index"
+import mergeExpressionRows from "./merge_expression_rows"
+import mergeExtraPayload from "./merge_extra_payload"
+import { ExtraPayload } from "./merge_extra_payload"
+import mergeFormsPayload from "./merge_forms_payload"
+import mergeTypePayload from "./merge_type_payload"
 import rebaseOffsets from "./rebase_offsets"
 
 import type { ExpressionForms, ExpressionRows } from "ast_rows"
@@ -64,244 +69,44 @@ export default function (in: Input): Output {
     }
 
     const table = match in.chunk {
-        ExpressionChunk.Type(t) => mergeTypePayload(with_headers, t),
-        ExpressionChunk.Growth(g) => mergeGrowthExtra(
-            mergeContextPayload(with_headers, {
-                expressions: g.expressions,
+        ExpressionChunk.Type(t) => mergeTypePayload({
+            table: with_headers,
+            src: t
+        }),
+        ExpressionChunk.Growth(g) => mergeExtraPayload({
+            table: mergeFormsPayload({
+                table: mergeExpressionRows({
+                    table: with_headers,
+                    rows: g.expressions
+                }),
                 forms: g.forms
             }),
-            g.extra
-        ),
-        ExpressionChunk.Map(m) => mergeMapExtra(
-            mergeContextPayload(with_headers, {
-                expressions: m.expressions,
+            extra: ExtraPayload.Growth(g.extra)
+        }),
+        ExpressionChunk.Map(m) => mergeExtraPayload({
+            table: mergeFormsPayload({
+                table: mergeExpressionRows({
+                    table: with_headers,
+                    rows: m.expressions
+                }),
                 forms: m.forms
             }),
-            m.extra
-        ),
-        ExpressionChunk.Arena(a) => mergeArenaExtra(
-            mergeContextPayload(with_headers, {
-                expressions: a.expressions,
+            extra: ExtraPayload.Map(m.extra)
+        }),
+        ExpressionChunk.Arena(a) => mergeExtraPayload({
+            table: mergeFormsPayload({
+                table: mergeExpressionRows({
+                    table: with_headers,
+                    rows: a.expressions
+                }),
                 forms: a.forms
             }),
-            a.extra
-        )
+            extra: ExtraPayload.Arena(a.extra)
+        })
     }
 
     return {
         table,
         counts: rebased.counts
-    }
-}
-
-function mergeTypePayload(
-    acc: MergedExpressions,
-    src: TypeDefinitionsExpressions
-): MergedExpressions {
-    return {
-        ...acc,
-        integer: acc.integer.concat(src.integer).value,
-        identifier: acc.identifier.concat(src.identifier).value,
-        primitive: acc.primitive.concat(src.primitive).value,
-        field_target: acc.field_target.concat(src.field_target).value,
-        field_name: acc.field_name.concat(src.field_name).value,
-        pointer: acc.pointer.concat(src.pointer).value,
-        const_pointer: acc.const_pointer.concat(src.const_pointer).value,
-        optional_type: acc.optional_type.concat(src.optional_type).value,
-        fixed_array_type_length:
-            acc.fixed_array_type_length.concat(src.fixed_array_type_length).value,
-        fixed_array_type_element:
-            acc.fixed_array_type_element.concat(src.fixed_array_type_element).value,
-        const_slice: acc.const_slice.concat(src.const_slice).value,
-        aligned_const_slice_alignment: acc.aligned_const_slice_alignment.concat(
-            src.aligned_const_slice_alignment
-        ).value,
-        aligned_const_slice_element: acc.aligned_const_slice_element.concat(
-            src.aligned_const_slice_element
-        ).value,
-        error_set: acc.error_set.concat(src.error_set).value,
-        error_union_payload:
-            acc.error_union_payload.concat(src.error_union_payload).value,
-        error_union_errors: acc.error_union_errors.concat(src.error_union_errors).value,
-        error_union_inferred:
-            acc.error_union_inferred.concat(src.error_union_inferred).value,
-        call_callee: acc.call_callee.concat(src.call_callee).value,
-        call_arguments: acc.call_arguments.concat(src.call_arguments).value,
-        tuple_type: acc.tuple_type.concat(src.tuple_type).value,
-        enum_type_members: acc.enum_type_members.concat(src.enum_type_members).value,
-        enum_type_base: acc.enum_type_base.concat(src.enum_type_base).value,
-        struct_type_start: acc.struct_type_start.concat(src.struct_type_start).value,
-        struct_type_len: acc.struct_type_len.concat(src.struct_type_len).value,
-        extern_struct_type_start:
-            acc.extern_struct_type_start.concat(src.extern_struct_type_start).value,
-        extern_struct_type_len:
-            acc.extern_struct_type_len.concat(src.extern_struct_type_len).value,
-        union_type_start: acc.union_type_start.concat(src.union_type_start).value,
-        union_type_len: acc.union_type_len.concat(src.union_type_len).value
-    }
-}
-
-function mergeContextPayload(
-    acc: MergedExpressions,
-    src: ContextExpressions
-): MergedExpressions {
-    const e = src.expressions
-    const f = src.forms
-
-    return {
-        ...acc,
-        unary_operator: acc.unary_operator.concat(e.unary_operator).value,
-        unary_operand: acc.unary_operand.concat(e.unary_operand).value,
-        binary_operator: acc.binary_operator.concat(e.binary_operator).value,
-        binary_left: acc.binary_left.concat(e.binary_left).value,
-        binary_right: acc.binary_right.concat(e.binary_right).value,
-        builtin_name: acc.builtin_name.concat(e.builtin_name).value,
-        builtin_arguments: acc.builtin_arguments.concat(e.builtin_arguments).value,
-        identifier: acc.identifier.concat(e.identifier).value,
-        integer: acc.integer.concat(e.integer).value,
-        field_target: acc.field_target.concat(e.field_target).value,
-        field_name: acc.field_name.concat(e.field_name).value,
-        call_callee: acc.call_callee.concat(e.call_callee).value,
-        call_arguments: acc.call_arguments.concat(e.call_arguments).value,
-        try_value: acc.try_value.concat(e.try_value).value,
-        comptime_value: acc.comptime_value.concat(e.comptime_value).value,
-        dereference: acc.dereference.concat(e.dereference).value,
-        catch_value_value: acc.catch_value_value.concat(e.catch_value_value).value,
-        catch_value_capture: acc.catch_value_capture.concat(e.catch_value_capture).value,
-        catch_value_label: acc.catch_value_label.concat(e.catch_value_label).value,
-        catch_value_result: acc.catch_value_result.concat(e.catch_value_result).value,
-        slice_target: acc.slice_target.concat(e.slice_target).value,
-        slice_start: acc.slice_start.concat(e.slice_start).value,
-        slice_end: acc.slice_end.concat(e.slice_end).value,
-        range_start: acc.range_start.concat(e.range_start).value,
-        range_end: acc.range_end.concat(e.range_end).value,
-        index_target: acc.index_target.concat(e.index_target).value,
-        index_index: acc.index_index.concat(e.index_index).value,
-        block_label: acc.block_label.concat(e.block_label).value,
-        block_statements_start:
-            acc.block_statements_start.concat(e.block_statements_start).value,
-        block_statements_len:
-            acc.block_statements_len.concat(e.block_statements_len).value,
-        float: acc.float.concat(f.float).value,
-        boolean: acc.boolean.concat(f.boolean).value,
-        string: acc.string.concat(f.string).value,
-        enum_literal: acc.enum_literal.concat(f.enum_literal).value,
-        error_value: acc.error_value.concat(f.error_value).value,
-        primitive: acc.primitive.concat(f.primitive).value,
-        object_type_expr: acc.object_type_expr.concat(f.object_type_expr).value,
-        object_fields_start: acc.object_fields_start.concat(f.object_fields_start).value,
-        object_fields_len: acc.object_fields_len.concat(f.object_fields_len).value,
-        tuple: acc.tuple.concat(f.tuple).value,
-        array_element_type: acc.array_element_type.concat(f.array_element_type).value,
-        array_values: acc.array_values.concat(f.array_values).value,
-        address_of: acc.address_of.concat(f.address_of).value,
-        optional_unwrap: acc.optional_unwrap.concat(f.optional_unwrap).value,
-        const_slice: acc.const_slice.concat(f.const_slice).value,
-        aligned_const_slice_alignment: acc.aligned_const_slice_alignment.concat(
-            f.aligned_const_slice_alignment
-        ).value,
-        aligned_const_slice_element: acc.aligned_const_slice_element.concat(
-            f.aligned_const_slice_element
-        ).value,
-        pointer: acc.pointer.concat(f.pointer).value,
-        fixed_array_type_length:
-            acc.fixed_array_type_length.concat(f.fixed_array_type_length).value,
-        fixed_array_type_element:
-            acc.fixed_array_type_element.concat(f.fixed_array_type_element).value,
-        conditional_condition:
-            acc.conditional_condition.concat(f.conditional_condition).value,
-        conditional_yes: acc.conditional_yes.concat(f.conditional_yes).value,
-        conditional_no: acc.conditional_no.concat(f.conditional_no).value,
-        conditional_capture: acc.conditional_capture.concat(f.conditional_capture).value,
-        conditional_error_capture: acc.conditional_error_capture.concat(
-            f.conditional_error_capture
-        ).value
-    }
-}
-
-function mergeGrowthExtra(acc: MergedExpressions, extra: GrowthExtra): MergedExpressions {
-    return {
-        ...acc,
-        optional_type: acc.optional_type.concat(extra.optional_type).value,
-        mutable_slice: acc.mutable_slice.concat(extra.mutable_slice).value,
-        many_pointer: acc.many_pointer.concat(extra.many_pointer).value,
-        container_type_fields_start: acc.container_type_fields_start.concat(
-            extra.container_type_fields_start
-        ).value,
-        container_type_fields_len: acc.container_type_fields_len.concat(
-            extra.container_type_fields_len
-        ).value,
-        container_type_declarations_start: acc.container_type_declarations_start.concat(
-            extra.container_type_declarations_start
-        ).value,
-        container_type_declarations_len: acc.container_type_declarations_len.concat(
-            extra.container_type_declarations_len
-        ).value,
-        error_union_payload:
-            acc.error_union_payload.concat(extra.error_union_payload).value,
-        error_union_errors: acc.error_union_errors.concat(extra.error_union_errors).value,
-        error_union_inferred:
-            acc.error_union_inferred.concat(extra.error_union_inferred).value,
-        catch_scope_value: acc.catch_scope_value.concat(extra.catch_scope_value).value,
-        catch_scope_capture:
-            acc.catch_scope_capture.concat(extra.catch_scope_capture).value,
-        catch_scope_body_start:
-            acc.catch_scope_body_start.concat(extra.catch_scope_body_start).value,
-        catch_scope_body_len:
-            acc.catch_scope_body_len.concat(extra.catch_scope_body_len).value
-    }
-}
-
-function mergeMapExtra(acc: MergedExpressions, extra: MapExtra): MergedExpressions {
-    return {
-        ...acc,
-        optional_type: acc.optional_type.concat(extra.optional_type).value,
-        mutable_slice: acc.mutable_slice.concat(extra.mutable_slice).value,
-        many_pointer: acc.many_pointer.concat(extra.many_pointer).value,
-        const_pointer: acc.const_pointer.concat(extra.const_pointer).value,
-        tuple_type: acc.tuple_type.concat(extra.tuple_type).value,
-        struct_type_start: acc.struct_type_start.concat(extra.struct_type_start).value,
-        struct_type_len: acc.struct_type_len.concat(extra.struct_type_len).value,
-        container_type_fields_start: acc.container_type_fields_start.concat(
-            extra.container_type_fields_start
-        ).value,
-        container_type_fields_len: acc.container_type_fields_len.concat(
-            extra.container_type_fields_len
-        ).value,
-        container_type_declarations_start: acc.container_type_declarations_start.concat(
-            extra.container_type_declarations_start
-        ).value,
-        container_type_declarations_len: acc.container_type_declarations_len.concat(
-            extra.container_type_declarations_len
-        ).value,
-        error_union_payload:
-            acc.error_union_payload.concat(extra.error_union_payload).value,
-        error_union_errors: acc.error_union_errors.concat(extra.error_union_errors).value,
-        error_union_inferred:
-            acc.error_union_inferred.concat(extra.error_union_inferred).value
-    }
-}
-
-function mergeArenaExtra(acc: MergedExpressions, extra: ArenaExtra): MergedExpressions {
-    return {
-        ...acc,
-        optional_type: acc.optional_type.concat(extra.optional_type).value,
-        mutable_slice: acc.mutable_slice.concat(extra.mutable_slice).value,
-        many_pointer: acc.many_pointer.concat(extra.many_pointer).value,
-        const_pointer: acc.const_pointer.concat(extra.const_pointer).value,
-        struct_type_start: acc.struct_type_start.concat(extra.struct_type_start).value,
-        struct_type_len: acc.struct_type_len.concat(extra.struct_type_len).value,
-        container_type_fields_start: acc.container_type_fields_start.concat(
-            extra.container_type_fields_start
-        ).value,
-        container_type_fields_len: acc.container_type_fields_len.concat(
-            extra.container_type_fields_len
-        ).value,
-        container_type_declarations_start: acc.container_type_declarations_start.concat(
-            extra.container_type_declarations_start
-        ).value,
-        container_type_declarations_len: acc.container_type_declarations_len.concat(
-            extra.container_type_declarations_len
-        ).value
     }
 }

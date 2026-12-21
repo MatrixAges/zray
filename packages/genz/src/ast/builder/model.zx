@@ -8,7 +8,12 @@ import type { Table as DeclarationTable } from "@/ast/declarations/table"
 import type { Columns as FieldColumns } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
 import type { ScopeColumns } from "@/ast/statements/builder"
-import type { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
+import type {
+    Arms,
+    Declarations as PrinterDeclarations,
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "@/printer/model"
 
 export type Span = {
     start: u32,
@@ -54,6 +59,10 @@ export type TypeDefinitionsExpressions = {
 
 export type MergedExpressions =
     ExpressionRows & ExpressionForms & ExpressionExtensions & {
+        return_value: u32?[],
+        selection_subject: u32[],
+        selection_arms_start: u32[],
+        selection_arms_len: u32[],
         const_pointer: u32[],
         many_pointer: u32[],
         tuple_type: u32[][],
@@ -63,13 +72,14 @@ export type MergedExpressions =
 
 export type MergedStatements = StatementColumns & StatementVariables & ScopeColumns
 
-export type MergedDeclarations = DeclarationTable
+export type MergedDeclarations = PrinterDeclarations
 
 export type MergedAst = {
     expressions: MergedExpressions,
     statements: MergedStatements,
     declarations: MergedDeclarations,
     fields: AlignedFieldColumns,
+    arms: Arms,
     root_spans: Span[]
 }
 
@@ -92,7 +102,8 @@ export type MergedState = {
     expressions: ExpressionState,
     statements: StatementState,
     declarations: DeclarationState,
-    fields: AlignedFieldColumns
+    fields: AlignedFieldColumns,
+    arms: Arms
 }
 
 export type AbiTypeChunk = {

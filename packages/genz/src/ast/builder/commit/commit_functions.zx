@@ -1,0 +1,28 @@
+import mergeDeclarations from "../merge_declarations"
+import { DeclarationChunk } from "../merge_declarations"
+
+import type { FunctionColumns } from "@/ast/declarations"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    functions: FunctionColumns
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    if (in.functions.tags.is_empty) {
+        return in.state
+    }
+
+    const declarations = mergeDeclarations({
+        state: in.state.declarations,
+        chunk: DeclarationChunk.Functions(in.functions)
+    })
+
+    return {
+        ...in.state,
+        declarations
+    }
+}

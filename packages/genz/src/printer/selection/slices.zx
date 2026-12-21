@@ -1,0 +1,111 @@
+import { ascii_line_feed } from "core/ascii/const"
+
+import renderRange from "../expand_chunks"
+
+import type { ChunkBatch, Destination } from "./model"
+
+export type Input = Destination & {
+    slices: u32[]
+}
+
+export type Output = ChunkBatch?
+
+export default function (in: Input): Output {
+    const { ast, slices } = in
+
+    const count = ast[0].declarations.tags.length
+    const zero: u64 = 0
+
+    const valid = loop({
+        position: zero,
+        valid: true
+    }, {
+        while: state => state.position < slices.length && state.valid,
+        next: state => {
+            state.valid = slices[state.position] < count
+            state.position += 1
+        },
+        return: state => state.valid
+    })
+
+    if (!valid) {
+        return null
+    }
+
+    const empty_text: u8[] = []
+
+    const init_spans: {
+        start: u64,
+        len: u64
+    }[] = Array.withCapacity(slices.length)
+
+    const rendered = loop({
+        position: zero,
+        text_buf: empty_text,
+        spans: init_spans,
+        total: zero
+    }, {
+        while: state => state.position < slices.length,
+        next: state => {
+            const start = state.text_buf.length
+
+            const raw_buf = renderRange({
+                ast,
+                first: slices[state.position],
+                count: 1,
+                output: state.text_buf
+            })
+
+            const next_buf = loop({
+                buf: raw_buf
+            }, {
+                while: trim =>
+                    trim.buf.length > start &&
+                    trim.buf[trim.buf.length - 1] == ascii_line_feed,
+                next: trim => {
+                    trim.buf = trim.buf.pop().value
+                },
+                return: trim => trim.buf
+            })
+
+            const len = next_buf.length - start
+
+            state.spans = state.spans.push({
+                start,
+                len
+            }).value
+            state.text_buf = next_buf
+            state.total += len
+            state.position += 1
+        },
+        return: state => state
+    })
+
+    const empty_chunk: u8[] = []
+    const init_chunks: u8[][] = Array.withCapacity(slices.length)
+
+    const chunks = loop({
+        position: zero,
+        chunks: init_chunks,
+        spans: rendered.spans,
+        text_buf: rendered.text_buf
+    }, {
+        while: state => state.position < slices.length,
+        next: state => {
+            const span = state.spans[state.position]
+            const chunk = match {
+                span.len.is_zero => empty_chunk,
+                _ => state.text_buf.slice(span.start, span.start + span.len)
+            }
+
+            state.chunks = state.chunks.push(chunk).value
+            state.position += 1
+        },
+        return: state => state.chunks
+    })
+
+    return {
+        chunks,
+        size: rendered.total
+    }
+}

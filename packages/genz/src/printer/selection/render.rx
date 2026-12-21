@@ -41,6 +41,18 @@
         <Return value={$ctx.indices} />
     </If>
 
+    <If on={$in.slices.is_not_null}>
+        <Call
+            fn="slices"
+            in={{
+                ast: $in.ast,
+                slices: $in.slices
+            }}
+        />
+
+        <Return value={$ctx.slices} />
+    </If>
+
     <Return
         value={{
             chunks: [],

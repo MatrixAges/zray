@@ -1,14 +1,15 @@
-import type { AstWriter } from "ast_rows"
 import type { Table as Functions } from "core/function_table/model"
 import type { Table as Types } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-import type { Rows as NativeSignatures } from "@/analysis/external/declaration_model"
+import type { NativeSignatures } from "@/analysis/external"
 import type {
     Input as Selection,
     Signature
 } from "@/analysis/functions/signature/execute/run"
 import type { Query } from "@/analysis/state/queries"
-import type { State as Operation } from "../kind/operation"
+import type { AstBundle as Bundle, AstState } from "@/ast/builder/state"
+import type { TypeCache } from "@/ast/builder/types"
+
+export type { AstBundle as Bundle } from "@/ast/builder/state"
 
 export type Program = {
     types: Types,
@@ -23,45 +24,31 @@ export type Program = {
     known_errors?: string[]?[]
 }
 
-export type Input = Selection.Omit(
+export type Request = Selection.Omit(
     "input_types",
     "output_types",
     "type_kinds"
 ) & {
-    writer: AstWriter,
-    frame: Lowering,
-    native_signatures: NativeSignatures,
-    program: Program
-}
-
-export type Plan = {
-    writer: AstWriter,
-    frame: Lowering,
     native_signatures: NativeSignatures,
     program: Program,
-    rows: Signature[]
+    type_names?: string[],
+    state_selected: bool[],
+    state_borrowed: bool[],
+    state_keys: u8[]
 }
 
-export type Cursor = Plan & {
+export type Cursor = {
+    native_signatures: NativeSignatures,
+    program: Program,
+    rows: Signature[],
+    ast: AstState,
+    cache: TypeCache,
     index: u64,
-    running: bool
-}
-
-export type Next = {
-    state: Cursor,
-    operation: Operation
-}
-
-export type Resume = {
-    state: Cursor,
-    reply: Operation
-}
-
-export type Request = Input & {
-    resume?: Resume
+    running: bool,
+    valid: bool
 }
 
 export type Output = {
     valid: bool,
-    next?: Next
+    bundle?: Bundle
 }

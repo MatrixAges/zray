@@ -3,49 +3,98 @@
 
     <Args in={Signature.Cursor} out={Signature.Cursor} />
 
-    <If on={$in.rows[$in.index].native}>
-        <Call
-            module="@/analysis/external/function_signature"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                signatures: $in.native_signatures,
-                id: $in.rows[$in.index].id
+    <If on={!$in.valid}>
+        <Return
+            value={{
+                ...$in,
+                running: false
             }}
         />
+    </If>
+
+    <If on={$in.rows[$in.index].native}>
+        <Call module="native_prototype" in={$in} />
+
+        <If on={!$ctx.native_prototype.valid || $ctx.native_prototype.prototype.is_null}>
+            <Call
+                fn="advance"
+                in={{
+                    cursor: {
+                        ...$in,
+                        ast: $ctx.native_prototype.ast,
+                        cache: $ctx.native_prototype.cache
+                    },
+                    valid: false
+                }}
+            />
+
+            <Return value={$ctx.advance} />
+        </If>
 
         <Call
             module="publish"
             in={{
-                writer: $in.writer,
+                ast: $ctx.native_prototype.ast,
                 name: $in.rows[$in.index].name,
                 prototypes: {
-                    regular: {
-                        columns: $ctx.function_signature.parameters,
-                        return_type: $ctx.function_signature.return_type,
-                        abi_export: false
-                    }
+                    regular: $ctx.native_prototype.prototype
                 }
             }}
         />
 
-        <Call fn="advance" in={$in} />
+        <Call
+            fn="advance"
+            in={{
+                cursor: {
+                    ...$in,
+                    ast: $ctx.publish.ast,
+                    cache: $ctx.native_prototype.cache
+                },
+                valid: $ctx.publish.valid
+            }}
+        />
 
         <Return value={$ctx.advance} />
     </If>
 
     <Call module="prototype" in={$in} />
 
+    <If on={!$ctx.prototype.valid}>
+        <Call
+            fn="advance"
+            in={{
+                cursor: {
+                    ...$in,
+                    ast: $ctx.prototype.ast,
+                    cache: $ctx.prototype.cache
+                },
+                valid: false
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
     <Call
         module="publish"
         in={{
-            writer: $in.writer,
+            ast: $ctx.prototype.ast,
             name: $in.rows[$in.index].name,
-            prototypes: $ctx.prototype
+            prototypes: $ctx.prototype.prototypes
         }}
     />
 
-    <Call fn="advance" in={$in} />
+    <Call
+        fn="advance"
+        in={{
+            cursor: {
+                ...$in,
+                ast: $ctx.publish.ast,
+                cache: $ctx.prototype.cache
+            },
+            valid: $ctx.publish.valid
+        }}
+    />
 
     <Return value={$ctx.advance} />
 </Module>

@@ -1,0 +1,101 @@
+import { scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { allocator_name } from "@/analysis/construction"
+import {
+    buildArguments,
+    finishCall,
+    invokeCall,
+    targetFunction
+} from "@/analysis/external"
+import { commitExpressionRows, commitStatementRows } from "@/ast/builder/commit"
+import { astOrigin } from "@/ast/builder/state"
+import { identifier, initialize } from "@/ast/context"
+
+import type { CallState, ExternalInput } from "@/analysis/external"
+import type { AstState } from "@/ast/builder/state"
+import type { BodyOutput as Output, CallSpec } from "./workflow"
+
+export type Input = {
+    ast: AstState,
+    source: CallSpec
+}
+
+export default function (in: Input): Output {
+    const bases = astOrigin(in.ast)
+
+    const definition: ExternalInput = {
+        ...in.source,
+        bases
+    }
+
+    const root = identifier({
+        state: initialize(bases),
+        name: definition.native
+    })
+
+    const target = targetFunction({
+        state: root.state,
+        module: root.id,
+        path: definition.member
+    })
+
+    const allocator = identifier({
+        state: target.state,
+        name: allocator_name.bytes
+    })
+
+    const scalar = kind(definition.input_kind) == Kind.Scalar
+    const empty_tuple = definition.expand_tuple && definition.input_count.is_zero
+    const void_input = scalar && definition.input_scalar == scalar_void
+
+    const callee: CallState = {
+        source: definition,
+        context: allocator.state,
+        callee: target.id,
+        allocator: allocator.id,
+        arguments: [],
+        no_input: empty_tuple || void_input
+    }
+
+    const args = buildArguments(callee)
+    const called = invokeCall(args)
+    const finished = finishCall(called)
+
+    if (!finished.valid) {
+        return {
+            ast: in.ast,
+            body_span: {
+                start: 0,
+                len: 0
+            },
+            uses_allocator: finished.uses_allocator,
+            valid: false
+        }
+    }
+
+    const with_exprs = commitExpressionRows({
+        state: in.ast,
+        source: finished.expressions,
+        forms: finished.forms
+    })
+
+    const committed = commitStatementRows({
+        state: with_exprs,
+        rows: finished.statements,
+        variables: {
+            variable_name: [],
+            variable_type_expr: [],
+            variable_value: [],
+            variable_exported: []
+        }
+    })
+
+    return {
+        ast: committed.state,
+        body_span: committed.span,
+        uses_allocator: finished.uses_allocator,
+        valid: true
+    }
+}

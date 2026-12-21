@@ -1,0 +1,28 @@
+import integers from "std:integer"
+
+import type { MergedAst } from "@/ast/builder"
+import type { Positioned } from "../../native_namespaces/emit/model"
+import type { Input as NativeNamespaceSource } from "../../native_namespaces/model"
+
+export type Input = {
+    native_namespaces: NativeNamespaceSource,
+    types: u32[],
+    layouts: u32[],
+    expression_base: u32,
+    declaration_base: u32,
+    bundle: MergedAst
+}
+
+export type Output = Positioned
+
+export default function (in: Input): Output {
+    return {
+        ...in.native_namespaces,
+        types: in.types,
+        layouts: in.layouts,
+        expression_base:
+            in.expression_base + integers.narrow(in.bundle.expressions.tags.length),
+        declaration_base:
+            in.declaration_base + integers.narrow(in.bundle.declarations.tags.length)
+    }
+}

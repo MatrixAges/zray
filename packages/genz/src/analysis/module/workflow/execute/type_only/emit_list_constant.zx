@@ -1,0 +1,145 @@
+import emitStaticList from "@/analysis/static_list/emit"
+import { commitExpressionRows } from "@/ast/builder/commit"
+import { astCounts } from "@/ast/builder/state"
+import { materializeType, Representation } from "@/ast/builder/types"
+import { empty as emptyExpressions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+
+import emitLiteral from "./emit_literal"
+
+import type { Literal } from "@/analysis/literals"
+import type { AstState } from "@/ast/builder/state"
+import type { TypeCache } from "@/ast/builder/types"
+
+export type Input = {
+    ast: AstState,
+    cache: TypeCache,
+    type_id: u32,
+    elem_type: u32,
+    items: Literal[]
+}
+
+export type Output = {
+    ast: AstState,
+    cache: TypeCache,
+    root: u32,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const empty_values: u32[] = []
+
+    const collected = loop({
+        ast: in.ast,
+        values: empty_values,
+        index: 0,
+        valid: true
+    }, {
+        while: s => s.valid && s.index < in.items.length,
+        next: s => {
+            const emitted = emitLiteral({
+                ast: s.ast,
+                literal: in.items[s.index]
+            })
+
+            s.ast = emitted.ast
+
+            if (!emitted.valid) {
+                s.valid = false
+            } else {
+                s.values = s.values.push(emitted.root).value
+                s.index += 1
+            }
+        },
+        return: s => ({
+            ast: s.ast,
+            values: s.values,
+            valid: s.valid
+        })
+    })
+
+    if (!collected.valid) {
+        return {
+            ast: collected.ast,
+            cache: in.cache,
+            root: 0,
+            valid: false
+        }
+    }
+
+    const elem = materializeType({
+        ast: collected.ast,
+        cache: in.cache,
+        type_id: in.elem_type,
+        representation: Representation.Type
+    })
+
+    if (!elem.valid) {
+        return {
+            ast: elem.ast,
+            cache: elem.cache,
+            root: 0,
+            valid: false
+        }
+    }
+
+    const target = materializeType({
+        ast: elem.ast,
+        cache: elem.cache,
+        type_id: in.type_id,
+        representation: Representation.AbiType
+    })
+
+    if (!target.valid) {
+        return {
+            ast: target.ast,
+            cache: target.cache,
+            root: 0,
+            valid: false
+        }
+    }
+
+    const list = emitStaticList({
+        values: collected.values,
+        element: elem.id,
+        target: target.id,
+        base: astCounts(target.ast).expressions,
+        in_comptime: true
+    })
+
+    if (!list.valid) {
+        return {
+            ast: target.ast,
+            cache: target.cache,
+            root: 0,
+            valid: false
+        }
+    }
+
+    const ast = commitExpressionRows({
+        state: target.ast,
+        source: {
+            ...emptyExpressions({}),
+            ...list.nodes.omit(
+                "array_element_type",
+                "array_values",
+                "address_of"
+            )
+        },
+        forms: {
+            ...emptyForms({}),
+            ...list.nodes.pick(
+                "array_element_type",
+                "array_values",
+                "address_of"
+            )
+        }
+    })
+
+    return {
+        ast,
+        cache: target.cache,
+        root: list.root,
+        valid: true
+    }
+}

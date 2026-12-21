@@ -1,0 +1,56 @@
+import importDeclaration from "@/analysis/module/import_declaration"
+import {
+    commitModuleDeclarations,
+    commitModuleImportExpressions
+} from "@/ast/builder/commit"
+import { astOrigin } from "@/ast/builder/state"
+
+import type { AstState } from "@/ast/builder/state"
+import type { Imported as Output } from "./workflow"
+
+export type Input = {
+    ast: AstState,
+    native_modules: string[],
+    native_module: u32
+}
+
+export default function (in: Input): Output {
+    const index: u64 = in.native_module
+    const name: u8[] = "zx_native"
+    const missing: u8[] = []
+
+    const rows = importDeclaration({
+        origin: astOrigin(in.ast),
+        name,
+        source: in.native_modules[index].bytes
+    })
+
+    if (!rows.valid) {
+        return {
+            ast: in.ast,
+            aliases: [],
+            valid: false
+        }
+    }
+
+    const with_exprs = commitModuleImportExpressions({
+        state: in.ast,
+        expressions: rows.expressions,
+        forms: rows.forms
+    })
+
+    const with_decls = commitModuleDeclarations({
+        state: with_exprs,
+        constants: rows.declarations
+    })
+
+    const aliases = in.native_modules.map(
+        (module, slot) => slot == index ? name : missing
+    ).value
+
+    return {
+        ast: with_decls,
+        aliases,
+        valid: true
+    }
+}

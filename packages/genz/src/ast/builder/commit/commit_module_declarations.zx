@@ -1,0 +1,39 @@
+import integers from "std:integer"
+
+import mergeDeclarations from "../merge_declarations"
+import { DeclarationChunk } from "../merge_declarations"
+
+import type { ModelColumns as DeclarationConstants } from "@/ast/declarations"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    constants: DeclarationConstants
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    if (in.constants.tags.is_empty) {
+        return in.state
+    }
+
+    const start = integers.narrow(in.state.declarations.table.tags.length)
+    const len = integers.narrow(in.constants.tags.length)
+
+    const declarations = mergeDeclarations({
+        state: in.state.declarations,
+        chunk: DeclarationChunk.Constants(in.constants)
+    })
+
+    const root_spans = in.state.root_spans.push({
+        start,
+        len
+    }).value
+
+    return {
+        ...in.state,
+        declarations,
+        root_spans
+    }
+}

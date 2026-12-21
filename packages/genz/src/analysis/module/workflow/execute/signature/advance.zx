@@ -1,15 +1,19 @@
 import type { Cursor } from "./workflow"
 
-export type Input = Cursor
+export type Input = {
+    cursor: Cursor,
+    valid: bool
+}
 
 export type Output = Cursor
 
 export default function (in: Input): Output {
-    const index = in.index + 1
+    const index = in.cursor.index + 1
 
     return {
-        ...in,
+        ...in.cursor,
         index,
-        running: index < in.rows.length
+        running: in.valid && index < in.cursor.rows.length,
+        valid: in.valid
     }
 }

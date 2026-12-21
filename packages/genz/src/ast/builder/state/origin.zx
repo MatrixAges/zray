@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+import type { AstOrigin } from "ast_rows"
+import type { AstState } from "./model"
+
+export type Input = AstState
+
+export type Output = AstOrigin
+
+export default function (in: Input): Output {
+    return {
+        expression_base: integers.narrow(in.expressions.table.tags.length),
+        statement_base: integers.narrow(in.statements.table.tags.length),
+        field_base: integers.narrow(in.fields.name.length),
+        serial: in.serial,
+        capture: null
+    }
+}

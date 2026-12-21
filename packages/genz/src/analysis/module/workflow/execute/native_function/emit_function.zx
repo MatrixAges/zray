@@ -1,0 +1,74 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { commitFunctionDeclaration } from "@/ast/builder/commit"
+import { astCounts, astOrigin } from "@/ast/builder/state"
+import { functionValue as buildFunction } from "@/ast/declarations"
+
+import type { AstState } from "@/ast/builder/state"
+import type { Columns as Fields } from "@/ast/fields"
+import type { BodySpan, FunctionOutput as Output } from "./workflow"
+
+export type Input = {
+    ast: AstState,
+    parameters: Fields,
+    return_type: u32,
+    body_span: BodySpan,
+    uses_allocator: bool,
+    fallible: bool,
+    io_argument: bool,
+    process_argument: bool,
+    opaque_output: bool
+}
+
+export default function (in: Input): Output {
+    const origin = astOrigin(in.ast)
+    const counts = astCounts(in.ast)
+    const count = in.parameters.name.length
+
+    if (origin.field_base + count > max_u32) {
+        return {
+            ast: in.ast,
+            valid: false
+        }
+    }
+
+    const inlined = (
+        - !in.fallible
+        - and !in.uses_allocator
+        - and !in.io_argument
+        - and !in.process_argument
+        - and !in.opaque_output
+    )
+
+    const fn_rows = buildFunction({
+        base: counts.declarations,
+        name: "call".bytes,
+        parameters_start: origin.field_base,
+        parameters_count: integers.narrow(count),
+        return_type: in.return_type,
+        body_start: in.body_span.start,
+        body_count: in.body_span.len,
+        exported: true,
+        abi_export: false,
+        inlined
+    })
+
+    if (!fn_rows.valid) {
+        return {
+            ast: in.ast,
+            valid: false
+        }
+    }
+
+    const next = commitFunctionDeclaration({
+        state: in.ast,
+        fields: in.parameters,
+        functions: fn_rows.table
+    })
+
+    return {
+        ast: next,
+        valid: true
+    }
+}

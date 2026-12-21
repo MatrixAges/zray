@@ -1,0 +1,128 @@
+<Module>
+    <Type from="workflow" as="Native" />
+
+    <Args in={Native.Request} out={Native.Output} />
+
+    <Call
+        fn="initialize"
+        in={$in.pick(
+            "types",
+            "type_names",
+            "state_selected",
+            "state_borrowed",
+            "state_keys"
+        )}
+    />
+
+    <If on={!$ctx.initialize.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="pending_store"
+        in={{
+            ast: $ctx.initialize.ast,
+            cache: $ctx.initialize.cache,
+            ids: $in.store_types,
+            name: $in.pending_name
+        }}
+    />
+
+    <If on={!$ctx.pending_store.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="native_import"
+        in={{
+            ast: $ctx.pending_store.ast,
+            native_modules: $in.native_modules,
+            native_module: $in.native_module
+        }}
+    />
+
+    <If on={!$ctx.native_import.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="call_source"
+        in={{
+            id: $in.id,
+            signatures: $in.native_signatures,
+            types: $in.types,
+            aliases: $ctx.native_import.aliases
+        }}
+    />
+
+    <Call
+        fn="emit_body"
+        in={{
+            ast: $ctx.native_import.ast,
+            source: $ctx.call_source
+        }}
+    />
+
+    <If on={!$ctx.emit_body.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        module="emit_signature"
+        in={{
+            ast: $ctx.emit_body.ast,
+            cache: $ctx.pending_store.cache,
+            signatures: $in.native_signatures,
+            id: $in.id
+        }}
+    />
+
+    <If on={!$ctx.emit_signature.valid}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="emit_function"
+        in={{
+            ast: $ctx.emit_signature.ast,
+            parameters: $ctx.emit_signature.parameters,
+            return_type: $ctx.emit_signature.return_type,
+            body_span: $ctx.emit_body.body_span,
+            uses_allocator: $ctx.emit_body.uses_allocator,
+            fallible: $ctx.call_source.fallible,
+            io_argument: $ctx.call_source.io_argument,
+            process_argument: $ctx.call_source.process_argument,
+            opaque_output: $ctx.call_source.opaque_output
+        }}
+    />
+
+    <Call
+        fn="finish"
+        in={{
+            ast: $ctx.emit_function.ast,
+            valid: $ctx.emit_function.valid
+        }}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

@@ -1,0 +1,35 @@
+<Module>
+    <Type from="resolve_exports" as="Exports" />
+    <Type from="workflow" as="TypeOnly" />
+
+    <Args in={Exports.Source} out={TypeOnly.StepState} />
+
+    <Call fn="resolve_exports" in={$in.pick("step", "exports")} />
+
+    <If on={!$ctx.resolve_exports.valid}>
+        <Return value={$ctx.resolve_exports.step} />
+    </If>
+
+    <Call fn="@/ast/builder/state.astOrigin" in={$ctx.resolve_exports.step.ast} />
+
+    <Call
+        module="@/analysis/module/exports/build"
+        in={{
+            names: $ctx.resolve_exports.names,
+            values: $ctx.resolve_exports.values,
+            io: $in.io,
+            process: $in.process,
+            bases: $ctx.astOrigin
+        }}
+    />
+
+    <Call
+        fn="commit_exports"
+        in={{
+            step: $ctx.resolve_exports.step,
+            built: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.commit_exports} />
+</Module>

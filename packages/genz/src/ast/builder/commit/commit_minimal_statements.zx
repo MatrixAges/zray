@@ -1,0 +1,66 @@
+import { StatementsKind } from "@/printer/model"
+
+import rebaseOffsets from "../rebase_offsets"
+
+import type {
+    Statements as SignatureModuleStatements
+} from "@/analysis/functions/signature/module/model"
+import type { AstState } from "../state"
+
+export type Input = {
+    state: AstState,
+    statements: SignatureModuleStatements
+}
+
+export type Output = AstState
+
+export default function (in: Input): Output {
+    if (in.statements.tags.is_empty) {
+        return in.state
+    }
+
+    const indices = in.statements.tags.map(tag => stmtTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets: in.statements.offsets,
+        counts: in.state.statements.counts
+    })
+
+    const prev = in.state.statements.table
+
+    return {
+        ...in.state,
+        statements: {
+            table: {
+                ...prev,
+                tags: prev.tags.concat(in.statements.tags).value,
+                offsets: prev.offsets.concat(rebased.offsets).value
+            },
+            counts: rebased.counts
+        }
+    }
+}
+
+function stmtTagIndex(kind: StatementsKind): u64 {
+    switch (kind) {
+        case StatementsKind.Scope: return 0
+        case StatementsKind.DeferExpression: return 1
+        case StatementsKind.ErrdeferExpression: return 2
+        case StatementsKind.DeferScope: return 3
+        case StatementsKind.DiscardError: return 4
+        case StatementsKind.Constant: return 5
+        case StatementsKind.Variable: return 6
+        case StatementsKind.Assignment: return 7
+        case StatementsKind.ForLoop: return 8
+        case StatementsKind.WhileLoop: return 9
+        case StatementsKind.BreakLoop: return 10
+        case StatementsKind.ContinueLoop: return 11
+        case StatementsKind.BreakValue: return 12
+        case StatementsKind.UnreachableStmt: return 13
+        case StatementsKind.Result: return 14
+        case StatementsKind.Branch: return 15
+        case StatementsKind.Discard: return 16
+        case StatementsKind.Expression: return 17
+    }
+}

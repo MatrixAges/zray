@@ -1,0 +1,45 @@
+import {
+    commitExpressionRows,
+    commitModuleDeclarations
+} from "@/ast/builder/commit"
+import emptyForms from "@/ast/expressions/forms/empty"
+
+import type { Output as BuiltExports } from "@/analysis/module/model"
+import type { StepState } from "./workflow"
+
+export type Input = {
+    step: StepState,
+    built: BuiltExports
+}
+
+export type Output = StepState
+
+export default function (in: Input): Output {
+    if (!in.built.valid) {
+        return {
+            ast: in.step.ast,
+            cache: in.step.cache,
+            valid: false
+        }
+    }
+
+    const with_expr = commitExpressionRows({
+        state: in.step.ast,
+        source: in.built.expressions,
+        forms: {
+            ...emptyForms({}),
+            ...in.built.forms
+        }
+    })
+
+    const with_decl = commitModuleDeclarations({
+        state: with_expr,
+        constants: in.built.declarations
+    })
+
+    return {
+        ast: with_decl,
+        cache: in.step.cache,
+        valid: true
+    }
+}

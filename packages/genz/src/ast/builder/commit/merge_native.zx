@@ -1,0 +1,103 @@
+import integers from "std:integer"
+
+import type { Output as NativeEmitOutput } from "@/analysis/native_namespaces/emit/model"
+import type { Columns as NativeDeclarationColumns } from "@/ast/declarations/builder"
+import type { NamespaceColumns } from "@/ast/expressions"
+import type { MergedAst, MergedDeclarations, MergedExpressions } from "../model"
+
+export type Input = {
+    bundle: MergedAst,
+    native: NativeEmitOutput
+}
+
+export type Output = MergedAst
+
+export default function (in: Input): Output {
+    const ne = in.native.expressions
+    const nd = in.native.declarations
+
+    const expressions: MergedExpressions = match {
+        ne.tags.is_empty => in.bundle.expressions,
+        _ => mergeNativeExpressions(in.bundle.expressions, ne)
+    }
+
+    const declarations: MergedDeclarations = match {
+        nd.tags.is_empty => in.bundle.declarations,
+        _ => mergeNativeDeclarations(in.bundle.declarations, nd)
+    }
+
+    const root_spans = match {
+        in.native.root_count.is_not_zero => in.bundle.root_spans.push({
+            start: in.native.root_start,
+            len: in.native.root_count
+        }).value,
+        _ => in.bundle.root_spans
+    }
+
+    return {
+        expressions,
+        statements: in.bundle.statements,
+        declarations,
+        fields: in.bundle.fields,
+        arms: in.bundle.arms,
+        root_spans
+    }
+}
+
+function mergeNativeExpressions(
+    dst: MergedExpressions,
+    src: NamespaceColumns
+): MergedExpressions {
+    const ns_base: u32 = integers.narrow(dst.namespace_type_start.length)
+    const rebased = src.offsets.map(off => ns_base + off).value
+
+    return {
+        ...dst,
+        tags: dst.tags.concat(src.tags).value,
+        offsets: dst.offsets.concat(rebased).value,
+        namespace_type_start: match {
+            src.namespace_type_start.is_not_empty =>
+                dst.namespace_type_start.concat(src.namespace_type_start).value,
+            _ => dst.namespace_type_start
+        },
+        namespace_type_len: match {
+            src.namespace_type_len.is_not_empty =>
+                dst.namespace_type_len.concat(src.namespace_type_len).value,
+            _ => dst.namespace_type_len
+        }
+    }
+}
+
+function mergeNativeDeclarations(
+    dst: MergedDeclarations,
+    src: NativeDeclarationColumns
+): MergedDeclarations {
+    const const_base: u32 = integers.narrow(dst.constant_name.length)
+    const rebased = src.offsets.map(off => const_base + off).value
+
+    return {
+        ...dst,
+        tags: dst.tags.concat(src.tags).value,
+        offsets: dst.offsets.concat(rebased).value,
+        constant_name: match {
+            src.constant_name.is_not_empty =>
+                dst.constant_name.concat(src.constant_name).value,
+            _ => dst.constant_name
+        },
+        constant_type_expr: match {
+            src.constant_type_expr.is_not_empty =>
+                dst.constant_type_expr.concat(src.constant_type_expr).value,
+            _ => dst.constant_type_expr
+        },
+        constant_value: match {
+            src.constant_value.is_not_empty =>
+                dst.constant_value.concat(src.constant_value).value,
+            _ => dst.constant_value
+        },
+        constant_exported: match {
+            src.constant_exported.is_not_empty =>
+                dst.constant_exported.concat(src.constant_exported).value,
+            _ => dst.constant_exported
+        }
+    }
+}

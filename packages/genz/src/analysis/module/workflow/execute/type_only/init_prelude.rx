@@ -1,0 +1,47 @@
+<Module>
+    <Type from="emit_standard" as="Standard" />
+    <Type from="workflow" as="TypeOnly" />
+
+    <Args in={Standard.Source} out={TypeOnly.PreludeState} />
+
+    <Call fn="emit_standard" in={{}} />
+
+    <If on={!$ctx.emit_standard.valid}>
+        <Return
+            value={{
+                ast: $ctx.emit_standard.ast,
+                valid: false
+            }}
+        />
+    </If>
+
+    <If on={!$in.local || $in.native_modules.is_empty}>
+        <Return
+            value={{
+                ast: $ctx.emit_standard.ast,
+                valid: true
+            }}
+        />
+    </If>
+
+    <Call
+        fn="prepare_imports"
+        in={{
+            ast: $ctx.emit_standard.ast,
+            standard: $ctx.emit_standard.standard,
+            modules: $in.native_modules
+        }}
+    />
+
+    <Call module="@/analysis/imports/build" />
+
+    <Call
+        fn="commit_imports"
+        in={{
+            ast: $ctx.emit_standard.ast,
+            imports: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.commit_imports} />
+</Module>

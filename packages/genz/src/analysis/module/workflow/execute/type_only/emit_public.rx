@@ -1,0 +1,32 @@
+<Module>
+    <Type from="init_public" as="Public" />
+    <Type from="workflow" as="TypeOnly" />
+
+    <Args in={Public.Source} out={TypeOnly.PreludeState} />
+
+    <Call fn="init_public" in={$in} />
+
+    <If on={$ctx.init_public.is_not_null}>
+        <Call fn="@/analysis/public_exports/members" in={$ctx.init_public} />
+
+        <Call fn="@/analysis/public_exports/constants" />
+        <Call fn="@/analysis/public_exports/publish" />
+
+        <Call
+            fn="commit_public"
+            in={{
+                ast: $in.ast,
+                published: $ctx.publish
+            }}
+        />
+
+        <Return value={$ctx.commit_public} />
+    </If>
+
+    <Return
+        value={{
+            ast: $in.ast,
+            valid: true
+        }}
+    />
+</Module>

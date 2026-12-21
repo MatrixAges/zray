@@ -1,0 +1,36 @@
+import { astCounts } from "@/ast/builder/state"
+import { initialize as initDeclarations } from "@/ast/declarations/builder"
+import { initialize as initExpressions } from "@/ast/expressions/builder"
+
+import type {
+    Source as PublicExportsSource,
+    State as PublicState
+} from "@/analysis/public_exports/types"
+import type { AstState } from "@/ast/builder/state"
+
+export type Source = {
+    ast: AstState,
+    public_exports?: PublicExportsSource
+}
+
+export type Input = Source
+
+export type Output = PublicState?
+
+export default function (in: Input): Output {
+    if (in.public_exports.is_null) {
+        return null
+    }
+
+    const counts = astCounts(in.ast)
+
+    return {
+        source: {
+            ...in.public_exports,
+            expression_base: counts.expressions,
+            declaration_base: counts.declarations
+        },
+        expressions: initExpressions(counts.expressions),
+        declarations: initDeclarations(counts.declarations)
+    }
+}

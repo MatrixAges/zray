@@ -1,53 +1,15 @@
 import type { AstWriter } from "ast_rows"
-import type { ReadColumn, TextColumn } from "memory"
-import type { State as Declarations, Columns } from "../../ast/declarations/builder"
-import type {
-    State as Expressions,
-    Columns as ExpressionColumns
-} from "../../ast/expressions/builder"
+import type { Source } from "./types"
 
 export {
-    publish as publishExpressions,
-    publish as publishDeclarations
+    publish as publishDeclarations,
+    publish as publishExpressions
 } from "../../ast/rows"
 
 export { requireAllocation } from "memory"
 
-export type Source = {
-    names: TextColumn,
-    functions: ReadColumn,
-    count: u64,
-    paths: u8[][],
-    values: bool[],
-    type_only: bool,
-    constants: TextColumn,
-    constant_count: u64,
-    types: TextColumn,
-    type_count: u64
-}
+export type { Item, Output, Positioned, Source, State } from "./types"
 
 export type Input = Source & {
     writer: AstWriter
-}
-
-export type Positioned = Source & {
-    expression_base: u32,
-    declaration_base: u32
-}
-
-export type State = {
-    source: Positioned,
-    expressions: Expressions,
-    declarations: Declarations
-}
-
-export type Item = {
-    state: State,
-    index: u64
-}
-
-export type Output = {
-    expressions: ExpressionColumns,
-    declarations: Columns,
-    valid: bool
 }
