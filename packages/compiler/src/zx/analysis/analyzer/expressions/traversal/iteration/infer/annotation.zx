@@ -1,8 +1,5 @@
-import integers from "std:integer"
-
 import { findList } from "@/zx/analysis/analyzer/expressions/hints"
-import { alias as findAlias, builtin } from "@/zx/analysis/semantic/resolving"
-import { lookup as lookupCache } from "@/zx/analysis/semantic/resolving/publication"
+import { named } from "@/zx/analysis/analyzer/types"
 import { node as readNode, NodeKind } from "@/zx/analysis/semantic/resolving/source"
 import normalize from "@/zx/frontend/type_name/normalize"
 
@@ -18,18 +15,25 @@ export type Input = {
 export type Output = ProbeResult
 
 export default function (in: Input): Output {
+    const type_source = in.state.types.context.source
+
+    const max_steps: u64 = match {
+        type_source.native.is_not_null => type_source.native.nodes.length,
+        _ => type_source.indexed.types.nodes.length
+    }
+
     const zero_depth: u32 = 0
 
     const unwrapped = loop({
         reference: in.reference,
         list_depth: zero_depth,
         steps: 0,
-        failed: false
+        done: false
     }, {
-        while: cur => !cur.failed && cur.steps < 32,
+        while: cur => !cur.done && cur.steps < max_steps,
         next: cur => {
             const node = readNode({
-                source: in.state.types.context.source,
+                source: type_source,
                 reference: cur.reference
             })
 
@@ -38,20 +42,13 @@ export default function (in: Input): Output {
                 cur.list_depth += 1
                 cur.steps += 1
             } else {
-                cur.steps = 32
+                cur.done = true
             }
         }
     })
 
-    if (unwrapped.failed) {
-        return {
-            type_id: null,
-            list_depth: 0
-        }
-    }
-
     const leaf = readNode({
-        source: in.state.types.context.source,
+        source: type_source,
         reference: unwrapped.reference
     })
 
@@ -63,57 +60,24 @@ export default function (in: Input): Output {
     }
 
     const raw_name = leaf.name.text
-    const norm_name = normalize(raw_name)
-    const aliases = in.state.types.context.aliases
-    const alias_end = aliases.row_count + aliases.names.length
 
-    const missing: u32? = null
-
-    const resolved = loop({
-        attempt: 0,
-        id: missing
-    }, {
-        while: cur => cur.id.is_null && cur.attempt < 2,
-        next: cur => {
-            const name = cur.attempt.is_zero ? raw_name : norm_name
-
-            if (cur.attempt.is_zero || norm_name != raw_name) {
-                const scalar = builtin(name)
-
-                if (scalar.is_not_zero) {
-                    cur.id = integers.narrow(scalar - 1)
-                } else {
-                    const cached = lookupCache({
-                        cache: in.state.types.cache,
-                        name
-                    })
-
-                    if (cached.is_not_null) {
-                        cur.id = cached
-                    } else {
-                        const published = lookupCache({
-                            cache: in.state.types.context.resolved,
-                            name
-                        })
-
-                        if (published.is_not_null) {
-                            cur.id = published
-                        } else {
-                            cur.id = findAlias({
-                                aliases,
-                                name,
-                                end: alias_end
-                            })
-                        }
-                    }
-                }
-            }
-
-            cur.attempt += 1
-        }
+    const direct = named({
+        types: in.state.types,
+        name: raw_name
     })
 
-    if (resolved.id.is_null) {
+    const norm_name = direct.found ? raw_name : normalize(raw_name)
+
+    const resolved = match {
+        direct.found => direct,
+        norm_name != raw_name => named({
+            types: in.state.types,
+            name: norm_name
+        }),
+        _ => direct
+    }
+
+    if (!resolved.found) {
         return {
             type_id: null,
             list_depth: 0

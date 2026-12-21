@@ -1,10 +1,10 @@
 import type { Expressions } from "core/expression_table/model"
 
-export const capacity_slice_field: u8 = 0
-
-export const capacity_scalar_field: u8 = 1
-
-export const capacity_outer_length: u8 = 2
+export enum CapacityKind {
+    SliceField,
+    ScalarField,
+    OuterLength
+}
 
 export type Input = {
     expressions: Expressions,
@@ -34,7 +34,7 @@ export type Proof = {
 export type Capacity = {
     operation: u32,
     source: u32,
-    kind: u8
+    kind: CapacityKind
 }
 
 export type Plan = {

@@ -7,11 +7,7 @@ import {
 
 import invariant from "@/analysis/bounds/invariant"
 
-import {
-    capacity_outer_length,
-    capacity_scalar_field,
-    capacity_slice_field
-} from "../model"
+import { CapacityKind } from "../model"
 import field from "./field"
 import member from "./member"
 import isOuterSlice from "./outer_slice"
@@ -30,7 +26,7 @@ export type Input = {
 
 export type Bound = {
     source: u32,
-    kind: u8,
+    kind: CapacityKind,
     initial: u32,
     body: u32,
     body_aliases: Alias[],
@@ -241,7 +237,7 @@ export default function (in: Input): Output {
 
             return {
                 source,
-                kind: capacity_slice_field,
+                kind: CapacityKind.SliceField,
                 initial,
                 body,
                 body_aliases: body_unwrapped.aliases,
@@ -260,7 +256,7 @@ export default function (in: Input): Output {
         ) {
             return {
                 source: operand,
-                kind: capacity_outer_length,
+                kind: CapacityKind.OuterLength,
                 initial,
                 body,
                 body_aliases: body_unwrapped.aliases,
@@ -320,7 +316,7 @@ export default function (in: Input): Output {
 
     return {
         source: limit,
-        kind: capacity_scalar_field,
+        kind: CapacityKind.ScalarField,
         initial,
         body,
         body_aliases: body_unwrapped.aliases,

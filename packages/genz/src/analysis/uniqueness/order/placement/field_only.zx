@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     const { uses, aliases, crosses, roots } = in
 
     const seeded = loop({
-        eligible: expressions.kinds.map(kind => false).value,
+        eligible: Array.filled(expressions.kinds.length, false),
         any: false,
         row: 0
     }, {
@@ -155,8 +155,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const member_head = expressions.kinds.map(kind => max_u32).value
-    const member_next = edges.child.map(child => max_u32).value
+    const member_head = Array.filled(expressions.kinds.length, max_u32)
+    const member_next = Array.filled(edges.child.length, max_u32)
 
     const linked = loop({
         head: member_head,

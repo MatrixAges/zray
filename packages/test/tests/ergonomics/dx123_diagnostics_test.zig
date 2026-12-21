@@ -605,3 +605,258 @@ test "DX-19: bidirectional empty array inference in loop, conditional, match, an
         \\}
     , .type_mismatch, "an empty list requires a declared element type");
 }
+
+test "DX-20: loop empty-list inference removes step, frame, unwrap, and annotation truncation caps" {
+    const allocator = testing.allocator;
+    // 1. > 32 nested if branches before s.out = s.out.push(in.x).value
+    {
+        var buf: std.ArrayList(u8) = .empty;
+
+        defer buf.deinit(allocator);
+
+        try buf.appendSlice(allocator,
+            \\export type Input = { flag: bool, x: u32 }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return loop({ i: 0, out: [] }, {
+            \\        while: s => s.i < 2,
+            \\        next: s => {
+            \\
+        );
+
+        var depth: usize = 0;
+
+        while (depth < 40) : (depth += 1) {
+            try buf.appendSlice(allocator, "            if (in.flag) {\n");
+        }
+
+        try buf.appendSlice(allocator, "                s.out = s.out.push(in.x).value\n");
+
+        depth = 0;
+
+        while (depth < 40) : (depth += 1) {
+            try buf.appendSlice(allocator, "            }\n");
+        }
+
+        try buf.appendSlice(allocator,
+            \\            s.i += 1
+            \\        },
+            \\        return: s => s.out.length
+            \\    })
+            \\}
+        );
+
+        try expectCompilesVerified(buf.items);
+    }
+    // 2. > 32 switch cases & > 512 statements (35 * 18 = 630 statements) before s.out = s.out.push(last).value
+    {
+        var buf: std.ArrayList(u8) = .empty;
+
+        defer buf.deinit(allocator);
+
+        try buf.appendSlice(allocator,
+            \\export type Input = { k: u32, x: u32 }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return loop({ i: 0, out: [] }, {
+            \\        while: s => s.i < 600,
+            \\        next: s => {
+            \\            switch (in.k) {
+            \\
+        );
+
+        var k: usize = 0;
+
+        while (k < 35) : (k += 1) {
+            try buf.print(allocator, "                case {d}:\n", .{k});
+
+            var idx: usize = 0;
+
+            while (idx < 18) : (idx += 1) {
+                try buf.appendSlice(allocator, "                    s.i += 1\n");
+            }
+        }
+
+        try buf.appendSlice(allocator,
+            \\                default:
+            \\                    const last = in.x
+            \\                    s.out = s.out.push(last).value
+            \\            }
+            \\            s.i += 1
+            \\        },
+            \\        return: s => s.out.length
+            \\    })
+            \\}
+        );
+
+        try expectCompilesVerified(buf.items);
+    }
+    // 3a. Field named `.value` on non-self RHS (`in.box.value`) & > 16-deep self-prefix chain
+    try expectCompilesVerified(
+        \\export type Input = { box: { value: u32[] } }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.out = in.box.value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\}
+    );
+
+    try expectCompilesVerified(
+        \\export type Input = { x: u32, flag: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            if (in.flag) {
+        \\                s.out = s.out.concat([]).value.concat([]).value.concat([]).value.concat([]).value.concat([]).value.concat([]).value.concat([]).value.concat([]).value.concat([]).value
+        \\            }
+        \\            s.out = s.out.push(in.x).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\}
+    );
+
+    // 3b. Nested multi-dimensional list annotation (> 32 levels deep)
+    {
+        var buf: std.ArrayList(u8) = .empty;
+
+        defer buf.deinit(allocator);
+
+        var ty_buf: std.ArrayList(u8) = .empty;
+
+        defer ty_buf.deinit(allocator);
+
+        try ty_buf.appendSlice(allocator, "u32");
+
+        var level: usize = 0;
+
+        while (level < 35) : (level += 1) {
+            try ty_buf.appendSlice(allocator, "[]");
+        }
+
+        try buf.print(allocator,
+            \\export type Input = {{ v: {s} }}
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {{
+            \\    return loop({{ i: 0, out: [] }}, {{
+            \\        while: s => s.i < 1,
+            \\        next: s => {{
+            \\            const v: {s} = in.v
+            \\            s.out = v
+            \\            s.i += 1
+            \\        }},
+            \\        return: s => s.out.length
+            \\    }})
+            \\}}
+        , .{ ty_buf.items, ty_buf.items });
+
+        try expectCompilesVerified(buf.items);
+    }
+
+    // 4a. Negative: conflicting push types inside > 32 nested branches
+    {
+        var buf: std.ArrayList(u8) = .empty;
+
+        defer buf.deinit(allocator);
+
+        try buf.appendSlice(allocator,
+            \\export type Input = { flag: bool, a: u32, b: string }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return loop({ i: 0, out: [] }, {
+            \\        while: s => s.i < 2,
+            \\        next: s => {
+            \\            s.out = s.out.push(in.a).value
+            \\
+        );
+
+        var depth: usize = 0;
+
+        while (depth < 40) : (depth += 1) {
+            try buf.appendSlice(allocator, "            if (in.flag) {\n");
+        }
+
+        try buf.appendSlice(allocator, "                s.out = s.out.push(in.b).value\n");
+
+        depth = 0;
+
+        while (depth < 40) : (depth += 1) {
+            try buf.appendSlice(allocator, "            }\n");
+        }
+
+        try buf.appendSlice(allocator,
+            \\            s.i += 1
+            \\        },
+            \\        return: s => s.out.length
+            \\    })
+            \\}
+        );
+
+        try expectDiagContains(buf.items, .type_mismatch, "an empty list requires a declared element type");
+    }
+
+    // 4b. Negative: unused empty [] inside > 32 switch cases & > 512-statement next: block
+    {
+        var buf: std.ArrayList(u8) = .empty;
+
+        defer buf.deinit(allocator);
+
+        try buf.appendSlice(allocator,
+            \\export type Input = { k: u32 }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return loop({ i: 0, out: [] }, {
+            \\        while: s => s.i < 600,
+            \\        next: s => {
+            \\            switch (in.k) {
+            \\
+        );
+
+        var k: usize = 0;
+
+        while (k < 35) : (k += 1) {
+            try buf.print(allocator, "                case {d}:\n", .{k});
+
+            var idx: usize = 0;
+
+            while (idx < 18) : (idx += 1) {
+                try buf.appendSlice(allocator, "                    s.i += 1\n");
+            }
+        }
+
+        try buf.appendSlice(allocator,
+            \\                default:
+            \\                    s.i += 1
+            \\            }
+            \\        },
+            \\        return: s => s.out.length
+            \\    })
+            \\}
+        );
+
+        try expectDiagContains(buf.items, .type_mismatch, "an empty list requires a declared element type");
+    }
+}

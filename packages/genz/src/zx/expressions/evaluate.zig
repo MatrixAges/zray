@@ -137,7 +137,7 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
         var last_outer: ?struct { source: u32, expr: u32 } = null;
 
         for (caps.entries, entries) |src, *dst| {
-            const minimum: ?u32 = if (src.kind == 2) blk: {
+            const minimum: ?u32 = if (src.kind == .OuterLength) blk: {
                 if (last_outer) |prev| if (prev.source == src.source) break :blk prev.expr;
 
                 const lowered = @backingInt(try value(self, @fromBackingInt(src.source)));

@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-20 21:59–22:59（无新提交，显示最近 1 波）</span
+                            >本周期 12-21 16:06–17:06（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-20 22:59 · HEAD <code class="text-blue-300">a1370b58a</code> · 历史共 280 波 ·
+                        生成于 12-21 17:06 · HEAD <code class="text-blue-300">c2309f697</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -164,35 +164,30 @@ docs/自举执行计划/waves/wave-*.md"
                             >⚠ 跑偏，已纠偏</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-20 22:59</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 17:06</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 完成三阶段一致但子代理 grep 扫缓存卡 55 分钟，已终止并纠偏。
+                        11aa87e1 收尾 DX-20，存在工作树污染和跳过失败测试风险，需纠偏。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                子代理 259bcca2 因无 rg 改跑无排除 grep 扫缓存，占 99.6% CPU/642MB 卡 55 分。
+                                误跑 node --test 遍历全仓旧脚本，污染 127 个文件（96+4 改写、19+8 新增），提交前须清理。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w547 三阶段一致 13.10MB，仅余 1 条 RX 循环测试待改并待补隔离冒烟。
+                                分层测试 Batch A 的 compile-rx-io 失败，后续仅补跑命令行检查便准备提交。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                main/ 命中 138 处循环复用、112 处浅拷贝；ABI 共享目录 reset/inline_buf 待确认。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                DX-13 待合并：empty_*.push 12 处/7 文件，kinds.map 44 文件，genz 297.9kL。
+                                loop 内 400 条顺序 s.i+=1 触发栈溢出崩溃（300 条正常），测试改用 switch 绕过。
                             </li>
                         </ul>
                     </div>
@@ -202,27 +197,17 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                终止卡死进程 30148/30149，释放 CPU 并解除子代理 259bcca2 阻塞。
+                                覆写诊断文档并刷新 AGENTS.md 更新日期至 2026-12-21 17:07，要求先清理并重跑失败套件
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                更新行为健康诊断与 AGENTS.md 日期至 2026-12-20 23:00，保留 DX-13 精确增补。
+                                将 DX-21 栈溢出待办写入诊断文档，待活跃会话提交后安全合入任务清单
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                固化检索须排除 .zig-cache 且套 20s 超时要求，防同类停摆再发。
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">用户新指令</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                21:05 用户要求主控分析、具体改动交子代理执行，且不要再停摆。
+                                追加本周期异常巡检记录至 .zig-cache/hourly_monitor.log
                             </li>
                         </ul>
                     </div>

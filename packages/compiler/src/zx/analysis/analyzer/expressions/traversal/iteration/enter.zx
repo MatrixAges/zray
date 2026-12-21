@@ -61,8 +61,6 @@ export default function (in: Input): Output {
     }
 
     const needs_materialize = inferred.depths.some(depth => depth.is_not_zero)
-    const empty_names: string[] = []
-    const empty_types: u32[] = []
     const span = in.source.tree.nodes[prepared.step].span
 
     const materialized = match {
@@ -76,8 +74,8 @@ export default function (in: Input): Output {
         _ => loop({
             state: in.state,
             index: 0,
-            names: empty_names,
-            types: empty_types
+            names: [],
+            types: []
         }, {
             while: cur => cur.index < inferred.names.length,
             next: cur => {
@@ -91,8 +89,10 @@ export default function (in: Input): Output {
                 cur.state = built.state
 
                 if (built.type_id.is_not_null) {
+                    const built_id: u32 = built.type_id
+
                     cur.names = cur.names.push(inferred.names[cur.index]).value
-                    cur.types = cur.types.push(built.type_id).value
+                    cur.types = cur.types.push(built_id).value
                 }
 
                 cur.index += 1

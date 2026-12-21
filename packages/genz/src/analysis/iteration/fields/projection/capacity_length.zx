@@ -6,7 +6,7 @@ import { builtin, field, identifier, initialize } from "@/ast/context"
 import { publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
-import { capacity_outer_length, capacity_scalar_field } from "../model"
+import { CapacityKind } from "../model"
 
 import type { LoopCapacity, Minimum } from "./model"
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    if (in.capacity.kind == capacity_outer_length) {
+    if (in.capacity.kind == CapacityKind.OuterLength) {
         const minimum = in.capacity.minimum
 
         if (minimum.is_null) {
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     })
 
     const result = match {
-        in.capacity.kind == capacity_scalar_field => builtin({
+        in.capacity.kind == CapacityKind.ScalarField => builtin({
             state: member.state,
             name: ExpressionsBuiltinName.IntCast,
             arguments: [member.id]

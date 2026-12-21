@@ -2,12 +2,10 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { findList, probe } from "@/zx/analysis/analyzer/expressions/hints"
-import { name as readName } from "@/zx/analysis/analyzer/source"
+import { literal, name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import parseInteger from "@/zx/analysis/integer/parse"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-
-import selfField from "./self_field"
-import unwrapRhs from "./unwrap_rhs"
 
 import type { FunctionImports } from "@/zx/analysis/analyzer/context"
 import type { Source } from "@/zx/analysis/analyzer/expressions"
@@ -28,14 +26,17 @@ export type Input = {
 
 export type Output = ProbeResult
 
+export type SelfFieldQuery = {
+    source: Source,
+    node_id: u64,
+    param_name: string,
+    field_name: string,
+    allow_prefix: bool
+}
+
 export default function (in: Input): Output {
     const tree = in.source.tree
-
-    const rhs_id = unwrapRhs({
-        source: in.source,
-        rhs: in.rhs
-    })
-
+    const rhs_id = unwrapRhs(in.source, in.rhs)
     const rhs_node = tree.nodes[rhs_id]
 
     const context = {
@@ -51,7 +52,7 @@ export default function (in: Input): Output {
 
         if (
             callee.kind == ExprKind.Field &&
-                selfField({
+                isSelfField({
                     source: in.source,
                     node_id: callee.first,
                     param_name: in.param_name,
@@ -139,19 +140,7 @@ export default function (in: Input): Output {
                     node: arg
                 })
 
-                const is_list =
-                    list_res.type_id.is_not_null && (
-                        list_res.list_depth.is_not_zero ||
-                            row({
-                                tables: {
-                                    base: in.state.types.context.base,
-                                    delta: in.state.types.delta
-                                },
-                                id: list_res.type_id
-                            }).kind == Kind.List
-                    )
-
-                if (is_list) {
+                if (isListResult(in.state, list_res)) {
                     return list_res
                 }
 
@@ -168,13 +157,15 @@ export default function (in: Input): Output {
         }
     }
 
-    if (selfField({
-        source: in.source,
-        node_id: rhs_id,
-        param_name: in.param_name,
-        field_name: in.field_name,
-        allow_prefix: true
-    })) {
+    if (
+        isSelfField({
+            source: in.source,
+            node_id: in.rhs,
+            param_name: in.param_name,
+            field_name: in.field_name,
+            allow_prefix: true
+        })
+    ) {
         return {
             type_id: null,
             list_depth: 0
@@ -183,22 +174,10 @@ export default function (in: Input): Output {
 
     const res = probe({
         context,
-        node: rhs_id
+        node: in.rhs
     })
 
-    const is_list =
-        res.type_id.is_not_null && (
-            res.list_depth.is_not_zero ||
-                row({
-                    tables: {
-                        base: in.state.types.context.base,
-                        delta: in.state.types.delta
-                    },
-                    id: res.type_id
-                }).kind == Kind.List
-        )
-
-    if (is_list) {
+    if (isListResult(in.state, res)) {
         return res
     }
 
@@ -206,4 +185,132 @@ export default function (in: Input): Output {
         type_id: null,
         list_depth: 0
     }
+}
+
+function isListResult(state: Prepared, res: ProbeResult): bool {
+    if (res.type_id.is_null) {
+        return false
+    }
+
+    if (res.list_depth.is_not_zero) {
+        return true
+    }
+
+    return row({
+        tables: {
+            base: state.types.context.base,
+            delta: state.types.delta
+        },
+        id: res.type_id
+    }).kind == Kind.List
+}
+
+function unwrapRhs(source: Source, rhs: u64): u64 {
+    const limit = source.tree.nodes.length
+
+    return loop({
+        node_id: rhs,
+        steps: 0,
+        done: false
+    }, {
+        while: cur => !cur.done && cur.steps < limit,
+        next: cur => {
+            const node = source.tree.nodes[cur.node_id]
+
+            if (node.kind == ExprKind.Field) {
+                const text = readName({
+                    source,
+                    kind: NameKind.Expression,
+                    index: cur.node_id
+                }).text
+
+                if (text == "value") {
+                    cur.node_id = node.first
+                    cur.steps += 1
+                } else {
+                    cur.done = true
+                }
+            } else if (node.kind == ExprKind.Index) {
+                const idx_node = source.tree.nodes[node.second]
+
+                if (idx_node.kind == ExprKind.Number) {
+                    const parsed = parseInteger(literal({
+                        source,
+                        index: node.second,
+                        template: false
+                    }))
+
+                    if (parsed.is_not_null && parsed.is_zero) {
+                        cur.node_id = node.first
+                        cur.steps += 1
+                    } else {
+                        cur.done = true
+                    }
+                } else {
+                    cur.done = true
+                }
+            } else {
+                cur.done = true
+            }
+        },
+        return: cur => cur.node_id
+    })
+}
+
+function isSelfField(query: SelfFieldQuery): bool {
+    const limit: u64 = query.allow_prefix ? query.source.tree.nodes.length : 1
+
+    return loop({
+        current: query.node_id,
+        steps: 0,
+        matched: false,
+        done: false
+    }, {
+        while: cur => !cur.done && cur.steps < limit && !cur.matched,
+        next: cur => {
+            const node = query.source.tree.nodes[cur.current]
+            const is_field = node.kind == ExprKind.Field
+
+            const is_ident_base =
+                is_field &&
+                query.source.tree.nodes[node.first].kind == ExprKind.Identifier
+
+            const matches_param =
+                is_ident_base &&
+                readName({
+                    source: query.source,
+                    kind: NameKind.Expression,
+                    index: node.first
+                }).text == query.param_name
+
+            const is_direct =
+                matches_param &&
+                readName({
+                    source: query.source,
+                    kind: NameKind.Expression,
+                    index: cur.current
+                }).text == query.field_name
+
+            if (is_direct) {
+                cur.matched = true
+            } else if (query.allow_prefix) {
+                const has_base = match node.kind {
+                    ExprKind.Field => true,
+                    ExprKind.Call => true,
+                    ExprKind.Index => true,
+                    _ => false
+                }
+
+                if (has_base) {
+                    cur.current = node.first
+                    cur.steps += 1
+                } else {
+                    cur.done = true
+                }
+            } else {
+                cur.done = true
+            }
+        },
+        return: cur => cur.matched
+    })
 }

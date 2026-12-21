@@ -93,8 +93,9 @@ effective_store_mode: ?ir.StoreMode = null,
 function_requests: *@FieldType(@typeInfo(@TypeOf(@import("generated_requests_facade").executeState)).@"fn".param_types[1].?, "state") = undefined,
 comparisons: *std.ArrayList(ir.TypeId) = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
-pub const LoopCapacityEntry = struct { operation: u32, source: u32, kind: u8, minimum: ?u32 = null };
+pub const LoopCapacityKind = @FieldType(std.meta.Elem(@FieldType(zx.facade.DerefOptionalField(zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerParallel", "lower_parallel").Input), "loop_capacities"), "entries")), "kind");
 
+pub const LoopCapacityEntry = struct { operation: u32, source: u32, kind: LoopCapacityKind, minimum: ?u32 = null };
 pub const LoopCapacities = struct { state_symbol: u32, type_id: u32, seed_name: ?[]const u8 = null, entries: []const LoopCapacityEntry };
 pub const StringAppendMatch = struct { template_expr: u32, field_index: u32, buf_slot: u32, first_non_empty: u32 };
 

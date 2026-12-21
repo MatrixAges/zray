@@ -15,7 +15,7 @@ import type { FunctionImports } from "@/zx/analysis/analyzer/context"
 import type { Source } from "@/zx/analysis/analyzer/expressions"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Frame as Pipeline } from "../../pipeline/state/model"
-import type { HintState, ScanFrame } from "./model"
+import type { HintState } from "./merge_hint"
 
 export type Input = {
     state: Prepared,
@@ -32,6 +32,14 @@ export type Input = {
 }
 
 export type Output = HintState
+
+export type ScanFrame = {
+    pos: u64,
+    end: u64,
+    head: u64,
+    saved_locals: u64,
+    s_shadowed: bool
+}
 
 export default function (in: Input): Output {
     const tree = in.source.tree
@@ -62,9 +70,9 @@ export default function (in: Input): Output {
     })
 
     const blocks = in.source.blocks
+    const max_steps = blocks.statements.length
+    const max_frames = blocks.blocks.length
     const root_blk = blocks.blocks[body.first]
-    const empty_str: string[] = []
-    const empty_u32: u32[] = []
 
     const frames: ScanFrame[] = [{
         pos: 0,
@@ -88,7 +96,7 @@ export default function (in: Input): Output {
         depths: in.depths,
         conflicted: in.conflicted
     }, {
-        while: cur => cur.frames.is_not_empty && cur.steps < 512,
+        while: cur => cur.frames.is_not_empty && cur.steps < max_steps,
         next: cur => {
             const top_idx = cur.frames.length - 1
             const frame = cur.frames[top_idx]
@@ -98,17 +106,17 @@ export default function (in: Input): Output {
                     cur.local_names = cur.local_names.splice(
                         0,
                         frame.saved_locals,
-                        empty_str
+                        []
                     ).part
                     cur.local_types = cur.local_types.splice(
                         0,
                         frame.saved_locals,
-                        empty_u32
+                        []
                     ).part
                     cur.local_depths = cur.local_depths.splice(
                         0,
                         frame.saved_locals,
-                        empty_u32
+                        []
                     ).part
                 }
 
@@ -181,7 +189,7 @@ export default function (in: Input): Output {
                     }
                 } else if (
                     stmt.kind == StatementKind.Branch &&
-                        cur.frames.length < 32
+                        cur.frames.length < max_frames
                 ) {
                     const saved_locals = cur.local_names.length
 
@@ -197,18 +205,20 @@ export default function (in: Input): Output {
                         }).value
                     }
 
-                    const then_blk = blocks.blocks[stmt.second]
+                    if (cur.frames.length < max_frames) {
+                        const then_blk = blocks.blocks[stmt.second]
 
-                    cur.frames = cur.frames.push({
-                        pos: 0,
-                        end: then_blk.count,
-                        head: then_blk.head,
-                        saved_locals,
-                        s_shadowed: frame.s_shadowed
-                    }).value
+                        cur.frames = cur.frames.push({
+                            pos: 0,
+                            end: then_blk.count,
+                            head: then_blk.head,
+                            saved_locals,
+                            s_shadowed: frame.s_shadowed
+                        }).value
+                    }
                 } else if (
                     stmt.kind == StatementKind.Switch &&
-                        cur.frames.length < 32
+                        cur.frames.length < max_frames
                 ) {
                     const saved_locals = cur.local_names.length
 
@@ -216,7 +226,7 @@ export default function (in: Input): Output {
                         pos: stmt.count,
                         fs: cur.frames
                     }, {
-                        while: sc => sc.pos.is_not_zero && sc.fs.length < 32,
+                        while: sc => sc.pos.is_not_zero && sc.fs.length < max_frames,
                         next: sc => {
                             sc.pos -= 1
 
