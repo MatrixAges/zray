@@ -3,6 +3,7 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import field from "./field"
 import member from "./member"
+import resolveValue from "./resolve_value"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Capacity } from "../model"
@@ -13,37 +14,47 @@ export type Input = {
     bound: Bound
 }
 
-export type Output = Capacity?
+export type Output = Capacity[]
 
 export default function (in: Input): Output {
     const expressions = in.expressions
     const body = in.bound.body
     const initial = in.bound.initial
     const source = in.bound.source
+    const kind = in.bound.kind
 
     const first: u64 = expressions.lhs[body] + 1
-
     const count: u64 = expressions.rhs[body]
-
-    const found: Capacity? = null
+    const found: Capacity[] = []
 
     return loop({
         expressions,
+        aliases: in.bound.body_aliases,
         initial,
         parameter: in.bound.parameter,
         source,
+        kind,
         first,
         count,
         position: 0,
         found
     }, {
-        while: current => current.found.is_null && current.position < current.count,
+        while: current => current.position < current.count,
         next: current => {
             const slot = current.first + current.position
-            const value: u64 = current.expressions.extra[slot + count]
+            const resolved_value = resolveValue({
+                expressions: current.expressions,
+                aliases: current.aliases,
+                id: current.expressions.extra[slot + current.count]
+            })
+            const value: u64 = resolved_value
 
             if (current.expressions.kinds[value] == ExpressionKind.TupleField) {
-                const operation = current.expressions.lhs[value]
+                const operation = resolveValue({
+                    expressions: current.expressions,
+                    aliases: current.aliases,
+                    id: current.expressions.lhs[value]
+                })
                 const operation_index: u64 = operation
 
                 if (
@@ -52,22 +63,26 @@ export default function (in: Input): Output {
                         ExpressionKind.ListOperation
                 ) {
                     const op_lhs: u64 = current.expressions.lhs[operation_index]
+                    const target_value = resolveValue({
+                        expressions: current.expressions,
+                        aliases: current.aliases,
+                        id: current.expressions.extra[op_lhs + 1]
+                    })
                     const target = field({
                         expressions: current.expressions,
-                        value: current.expressions.extra[op_lhs + 1],
+                        value: target_value,
                         parameter: current.parameter
                     })
-                    const initial = member({
+                    const init_field = member({
                         expressions: current.expressions,
                         value: current.initial,
                         field: current.expressions.extra[slot]
                     })
 
-                    const expressions = current.expressions
-                    const same_field = target == expressions.extra[slot]
+                    const exprs = current.expressions
+                    const same_field = target == exprs.extra[slot]
                     const op_kind = decodeCollectionKind(
-                        expressions
-                            .extra[expressions.lhs[operation_index]]
+                        exprs.extra[exprs.lhs[operation_index]]
                     )
 
                     const pushed = match {
@@ -77,20 +92,19 @@ export default function (in: Input): Output {
                         _ => false
                     }
 
-                    if (pushed && initial.is_not_null) {
-                        const initial_index: u64 = initial
+                    if (pushed && init_field.is_not_null) {
+                        const initial_index: u64 = init_field
+                        const init_kind = exprs.kinds[initial_index]
+                        const empty_list =
+                            init_kind == ExpressionKind.List &&
+                            exprs.rhs[initial_index].is_zero
 
-                        if (
-                            expressions.kinds[initial_index] == ExpressionKind.List
-                        ) {
-                            if (
-                                expressions.rhs[initial_index].is_zero
-                            ) {
-                                current.found = {
-                                    operation,
-                                    source: current.source
-                                }
-                            }
+                        if (empty_list || init_kind == ExpressionKind.Reference) {
+                            current.found = current.found.push({
+                                operation,
+                                source: current.source,
+                                kind: current.kind
+                            }).value
                         }
                     }
                 }

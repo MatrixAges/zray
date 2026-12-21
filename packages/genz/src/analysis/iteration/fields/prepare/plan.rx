@@ -75,10 +75,20 @@
         }}
     />
 
+    <If on={$in.postcondition}>
+        <Return
+            value={{
+                ...$ctx.validate.pick("states", "symbols", "borrowed"),
+                capacities: [],
+                layout: $ctx.build
+            }}
+        />
+    </If>
+
     <Return
         value={{
             ...$ctx.validate.pick("states", "symbols", "borrowed"),
-            capacity: $in.postcondition ? null : $ctx.validate.capacity,
+            capacities: $ctx.validate.capacities,
             layout: $ctx.build
         }}
     />

@@ -1,9 +1,6 @@
-import enter from "./enter"
-import matchLiteral from "./match_literal"
-import { Operation } from "./model"
-import project from "./project"
+import probe from "./probe"
 
-import type { Context, Work, Frame } from "./model"
+import type { Context } from "./model"
 
 export type Input = {
     context: Context,
@@ -14,68 +11,11 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const frames: Frame[] = [{
-        operation: in.declared == true ? Operation.Declared : Operation.Probe,
-        node: in.node
-    }]
-
-    const initial: Work = {
-        frames,
-        result: null
-    }
-
-    const result = loop(initial, {
-        while: current => current.frames.is_not_empty,
-        next: current => {
-            const frame = current.frames[current.frames.length - 1]
-
-            current.frames = current.frames.pop().value
-
-            const is_probe = frame.operation == Operation.Probe
-
-            const is_declared = frame.operation == Operation.Declared
-
-            const valid_operation = frame.operation == Operation.Fallback &&
-                current.result.is_null
-
-            const condition = (
-                - is_probe
-                - or is_declared
-                - or (
-                    valid_operation
-                )
-            )
-
-            if (condition) {
-                const result = enter({
-                    context: in.context,
-                    work: current,
-                    node: frame.node,
-                    declared: frame.operation == Operation.Declared
-                })
-
-                current.frames = result.frames
-                current.result = result.result
-            } else if (frame.operation == Operation.MatchLiteral) {
-                if (current.result.is_null) {
-                    current.result = matchLiteral({
-                        source: in.context.source,
-                        node: frame.node
-                    })
-                }
-            } else if (frame.operation != Operation.Fallback) {
-                const type_id = current.result
-
-                if (type_id.is_not_null) {
-                    current.result = project({
-                        context: in.context,
-                        frame,
-                        type_id
-                    })
-                }
-            }
-        }
+    const result = probe({
+        context: in.context,
+        node: in.node,
+        declared: in.declared
     })
 
-    return result.result
+    return result.list_depth.is_zero ? result.type_id : null
 }

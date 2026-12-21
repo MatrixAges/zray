@@ -1,0 +1,16 @@
+import resolveSource from "@/analysis/bounds/source"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./unwrap_aliases"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    id: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return resolveSource(in).value
+}

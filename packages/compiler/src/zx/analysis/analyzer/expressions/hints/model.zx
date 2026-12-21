@@ -12,6 +12,7 @@ export enum Operation {
     Index,
     Task,
     Optional,
+    List,
     MatchLiteral
 }
 
@@ -20,14 +21,27 @@ export type Frame = {
     node: u64
 }
 
+export type ExtraLocals = {
+    names: string[],
+    types: u32[],
+    depths: u32[]
+}
+
+export type ProbeResult = {
+    type_id?: u32,
+    list_depth: u32
+}
+
 export type Context = {
     state: Prepared,
     source: Source,
     imports: FunctionImports,
-    pipeline?: Pipeline
+    pipeline?: Pipeline,
+    extra_locals?: ExtraLocals
 }
 
 export type Work = {
     frames: Frame[],
-    result?: u32
+    result?: u32,
+    list_depth: u32
 }

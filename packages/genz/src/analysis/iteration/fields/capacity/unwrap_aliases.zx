@@ -1,0 +1,64 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "@/analysis/bounds/model"
+
+export type { Alias } from "@/analysis/bounds/model"
+
+export type Input = {
+    expressions: Expressions,
+    value: u32
+}
+
+export type Output = {
+    value: u32,
+    aliases: Alias[]
+}
+
+export default function (in: Input): Output {
+    const initial_aliases: Alias[] = []
+
+    return loop({
+        expressions: in.expressions,
+        value: in.value,
+        aliases: initial_aliases
+    }, {
+        while: current => current.expressions.kinds[current.value] ==
+            ExpressionKind.Scope,
+        next: current => {
+            const row: u64 = current.value
+            const first: u64 = current.expressions.lhs[row]
+            const count: u64 = current.expressions.rhs[row]
+
+            current.aliases = loop({
+                list: current.aliases,
+                i: 0
+            }, {
+                while: a => a.i < count,
+                next: a => {
+                    const sym = decodeOptional(
+                        current.expressions.extra[first + 1 + a.i]
+                    )
+
+                    if (sym.is_not_null) {
+                        a.list = a.list.push({
+                            symbol: sym,
+                            value: current.expressions.extra[first + 1 + count +
+                                a.i]
+                        }).value
+                    }
+
+                    a.i += 1
+                },
+                return: a => a.list
+            })
+
+            current.value = current.expressions.extra[first]
+        },
+        return: state => ({
+            value: state.value,
+            aliases: state.aliases
+        })
+    })
+}

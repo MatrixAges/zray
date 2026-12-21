@@ -1,0 +1,209 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { findList, probe } from "@/zx/analysis/analyzer/expressions/hints"
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import selfField from "./self_field"
+import unwrapRhs from "./unwrap_rhs"
+
+import type { FunctionImports } from "@/zx/analysis/analyzer/context"
+import type { Source } from "@/zx/analysis/analyzer/expressions"
+import type { ExtraLocals, ProbeResult } from "@/zx/analysis/analyzer/expressions/hints"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Frame as Pipeline } from "../../pipeline/state/model"
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    imports: FunctionImports,
+    pipeline?: Pipeline,
+    extra_locals?: ExtraLocals,
+    param_name: string,
+    field_name: string,
+    rhs: u64
+}
+
+export type Output = ProbeResult
+
+export default function (in: Input): Output {
+    const tree = in.source.tree
+
+    const rhs_id = unwrapRhs({
+        source: in.source,
+        rhs: in.rhs
+    })
+
+    const rhs_node = tree.nodes[rhs_id]
+
+    const context = {
+        state: in.state,
+        source: in.source,
+        imports: in.imports,
+        pipeline: in.pipeline,
+        extra_locals: in.extra_locals
+    }
+
+    if (rhs_node.kind == ExprKind.Call) {
+        const callee = tree.nodes[rhs_node.first]
+
+        if (
+            callee.kind == ExprKind.Field &&
+                selfField({
+                    source: in.source,
+                    node_id: callee.first,
+                    param_name: in.param_name,
+                    field_name: in.field_name,
+                    allow_prefix: false
+                })
+        ) {
+            const method = readName({
+                source: in.source,
+                kind: NameKind.Expression,
+                index: rhs_node.first
+            }).text
+
+            const is_push =
+                method == "push" ||
+                method == "append" ||
+                method == "appendAssumeCapacity"
+
+            if (is_push) {
+                if (rhs_node.count != 1) {
+                    return {
+                        type_id: null,
+                        list_depth: 0
+                    }
+                }
+
+                const arg: u64 = tree.extra_data[rhs_node.head]
+
+                const elem = probe({
+                    context,
+                    node: arg
+                })
+
+                if (elem.type_id.is_null) {
+                    return {
+                        type_id: null,
+                        list_depth: 0
+                    }
+                }
+
+                if (elem.list_depth.is_zero) {
+                    const existing = findList({
+                        state: in.state,
+                        element: elem.type_id
+                    })
+
+                    if (existing.is_not_null) {
+                        return {
+                            type_id: existing,
+                            list_depth: 0
+                        }
+                    }
+
+                    return {
+                        type_id: elem.type_id,
+                        list_depth: 1
+                    }
+                }
+
+                return {
+                    type_id: elem.type_id,
+                    list_depth: elem.list_depth + 1
+                }
+            }
+
+            const is_concat =
+                method == "concat" ||
+                method == "appendSliceAssumeCapacity"
+
+            if (is_concat || method == "splice") {
+                const need: u64 = method == "splice" ? 3 : 1
+                const arg_idx: u64 = method == "splice" ? 2 : 0
+
+                if (rhs_node.count != need) {
+                    return {
+                        type_id: null,
+                        list_depth: 0
+                    }
+                }
+
+                const arg: u64 = tree.extra_data[rhs_node.head + arg_idx]
+
+                const list_res = probe({
+                    context,
+                    node: arg
+                })
+
+                const is_list =
+                    list_res.type_id.is_not_null && (
+                        list_res.list_depth.is_not_zero ||
+                            row({
+                                tables: {
+                                    base: in.state.types.context.base,
+                                    delta: in.state.types.delta
+                                },
+                                id: list_res.type_id
+                            }).kind == Kind.List
+                    )
+
+                if (is_list) {
+                    return list_res
+                }
+
+                return {
+                    type_id: null,
+                    list_depth: 0
+                }
+            }
+
+            return {
+                type_id: null,
+                list_depth: 0
+            }
+        }
+    }
+
+    if (selfField({
+        source: in.source,
+        node_id: rhs_id,
+        param_name: in.param_name,
+        field_name: in.field_name,
+        allow_prefix: true
+    })) {
+        return {
+            type_id: null,
+            list_depth: 0
+        }
+    }
+
+    const res = probe({
+        context,
+        node: rhs_id
+    })
+
+    const is_list =
+        res.type_id.is_not_null && (
+            res.list_depth.is_not_zero ||
+                row({
+                    tables: {
+                        base: in.state.types.context.base,
+                        delta: in.state.types.delta
+                    },
+                    id: res.type_id
+                }).kind == Kind.List
+        )
+
+    if (is_list) {
+        return res
+    }
+
+    return {
+        type_id: null,
+        list_depth: 0
+    }
+}

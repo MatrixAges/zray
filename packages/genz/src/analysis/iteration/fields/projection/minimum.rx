@@ -11,9 +11,10 @@
                 fn="capacity_length"
                 in={{
                     ...$in.pick(
+                        "writer",
                         "types",
                         "type_id",
-                        "value",
+                        "target_name",
                         "active",
                         "selected"
                     ),
@@ -22,15 +23,7 @@
                 }}
             />
 
-            <Call
-                fn="publish"
-                in={{
-                    writer: $in.writer,
-                    result: $ctx.capacity_length
-                }}
-            />
-
-            <Return value={$ctx.publish} />
+            <Return value={$ctx.capacity_length} />
         </If>
     </If>
 

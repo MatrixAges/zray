@@ -1,20 +1,28 @@
-import { length_member } from "@/analysis/intrinsics/index"
-import { field, initialize } from "@/ast/context"
-import { empty as emptyFields } from "@/ast/fields"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
 
-import type { Capacity } from "../model"
-import type { Minimum, Result as Output } from "./model"
+import { length_member } from "@/analysis/intrinsics/index"
+import { builtin, field, identifier, initialize } from "@/ast/context"
+import { publish as publishAstRows } from "@/ast/rows"
+import { ExpressionsBuiltinName } from "@/printer/model"
+
+import { capacity_outer_length, capacity_scalar_field } from "../model"
+
+import type { LoopCapacity, Minimum } from "./model"
 
 export type Input = Minimum.Pick(
+    "writer",
     "types",
     "type_id",
-    "value",
+    "target_name",
     "active",
     "selected"
 ) & {
-    capacity: Capacity,
+    capacity: LoopCapacity,
     expression_base: u32
 }
+
+export type Output = u32?
 
 export default function (in: Input): Output {
     const state = initialize({
@@ -24,40 +32,75 @@ export default function (in: Input): Output {
         serial: 0
     })
 
+    if (in.capacity.kind == capacity_outer_length) {
+        const minimum = in.capacity.minimum
+
+        if (minimum.is_null) {
+            return null
+        }
+
+        const result = field({
+            state,
+            target: minimum,
+            name: length_member.bytes
+        })
+
+        requireAllocation(result.state.valid)
+
+        const published = publishAstRows([
+            in.writer,
+            {
+                expression: {
+                    source: result.state.expressions,
+                    forms: result.state.forms,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
+        ])
+
+        return result.id
+    }
+
+    const target = identifier({
+        state,
+        name: in.target_name
+    })
+
     const type_index: u64 = in.type_id
     const first: u64 = in.types.first[type_index]
     const index = first + in.capacity.source
 
     const member = field({
-        state,
-        target: in.value,
+        state: target.state,
+        target: target.id,
         name: in.types.field_names[index].bytes
     })
 
-    const length = field({
-        state: member.state,
-        target: member.id,
-        name: length_member.bytes
-    })
-
-    return {
-        expressions: {
-            ...length.state.expressions.pick(
-                "tags",
-                "offsets",
-                "field_target",
-                "field_name",
-                "dereference"
-            ),
-            ...length.state.forms.pick(
-                "address_of",
-                "object_type_expr",
-                "object_fields_start",
-                "object_fields_len"
-            )
-        },
-        fields: emptyFields({}),
-        root: length.id,
-        valid: length.state.valid
+    const result = match {
+        in.capacity.kind == capacity_scalar_field => builtin({
+            state: member.state,
+            name: ExpressionsBuiltinName.IntCast,
+            arguments: [member.id]
+        }),
+        _ => field({
+            state: member.state,
+            target: member.id,
+            name: length_member.bytes
+        })
     }
+
+    requireAllocation(result.state.valid)
+
+    const published = publishAstRows([
+        in.writer,
+        {
+            expression: {
+                source: result.state.expressions,
+                forms: result.state.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    return result.id
 }

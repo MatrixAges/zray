@@ -1,4 +1,6 @@
-import { known } from "../../hints"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { materialize, probe } from "../../hints"
 import next from "./next"
 
 import type { Work } from "../model"
@@ -12,31 +14,60 @@ export default function (in: Input): Output {
     const index = in.frames.selections.length - 1
     const frame = in.frames.selections[index]
 
+    if (frame.expected.is_not_null) {
+        return next(in)
+    }
+
     const pipeline: Pipeline? = match {
         in.context.pipelines.is_empty => null,
         _ => in.context.pipelines[in.context.pipelines.length - 1]
     }
 
-    const expected = match {
-        frame.expected.is_not_null => frame.expected,
-        _ => known({
-            context: {
-                state: in.state,
-                source: in.source,
-                imports: in.imports,
-                pipeline
-            },
-            node: frame.node
-        })
+    const tree = in.source.tree
+    const match_node = tree.nodes[frame.node]
+
+    const first_arm_idx: u64 = match {
+        match_node.count.is_zero => 0,
+        _ => tree.extra_data[match_node.head]
     }
+
+    const first_res_idx: u64 = match {
+        match_node.count.is_zero => 0,
+        _ => tree.arms[first_arm_idx].result
+    }
+
+    const first_res = tree.nodes[first_res_idx]
+
+    const first_is_empty_list =
+        match_node.count.is_not_zero && first_res.kind == ExprKind.List &&
+        first_res.count.is_zero
+
+    const probed = probe({
+        context: {
+            state: in.state,
+            source: in.source,
+            imports: in.imports,
+            pipeline
+        },
+        node: frame.node,
+        skip_list: !first_is_empty_list
+    })
+
+    const resolved = materialize({
+        state: in.state,
+        type_id: probed.type_id,
+        list_depth: probed.list_depth,
+        span: in.source.tree.nodes[frame.node].span
+    })
 
     const selections = in.frames.selections.with(index, {
         ...frame,
-        expected: expected
+        expected: resolved.type_id
     })
 
     return next({
         ...in,
+        state: resolved.state,
         frames.selections: selections
     })
 }

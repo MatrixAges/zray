@@ -6,16 +6,18 @@
     <If on={$in.mode == Projection.Mode.Minimum}>
         <Call
             module="minimum"
-            in={$in.pick(
-                "writer",
-                "types",
-                "type_id",
-                "value",
-                "capacity",
-                "operation",
-                "active",
-                "selected"
-            )}
+            in={{
+                ...$in.pick(
+                    "writer",
+                    "types",
+                    "type_id",
+                    "capacity",
+                    "operation",
+                    "active",
+                    "selected"
+                ),
+                target_name: []
+            }}
         />
 
         <Return value={$ctx.minimum} />

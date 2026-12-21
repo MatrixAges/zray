@@ -13,7 +13,7 @@ import {
     path,
     slice
 } from "@/ast/context"
-import { binding, evaluate, guard, result } from "@/ast/statements/builder"
+import { binding, branch, evaluate, guard, open, result } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
@@ -147,14 +147,31 @@ export default function (in: Input): Output {
         fallible: false
     })
 
+    const live = binary({
+        state: copy.state,
+        operator: B.NotEqual,
+        left: length.id,
+        right: symbols.zero
+    })
+
+    const copying = open(allocated)
+
     const copied = evaluate({
-        state: allocated,
+        state: copying.state,
         value: copy.id,
         discard: false
     })
 
+    const copied_prefix = branch({
+        scope: {
+            ...copying,
+            state: copied
+        },
+        condition: live.id
+    })
+
     const items = slice({
-        state: copy.state,
+        state: live.state,
         target: buffer.id,
         end: symbols.count
     })
@@ -164,7 +181,7 @@ export default function (in: Input): Output {
             ...in,
             context: items.state,
             statements: result({
-                state: copied,
+                state: copied_prefix,
                 value: items.id
             })
         },

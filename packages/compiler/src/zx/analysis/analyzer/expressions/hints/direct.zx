@@ -27,13 +27,57 @@ export type Input = {
 
 export type Output = {
     handled: bool,
-    type_id?: u32
+    type_id?: u32,
+    list_depth: u32
 }
 
 export default function (in: Input): Output {
     const state = in.context.state
     const source = in.context.source
     const node = source.tree.nodes[in.node]
+
+    if (
+        node.kind == ExprKind.Identifier &&
+            in.context.extra_locals.is_not_null
+    ) {
+        const extra = in.context.extra_locals
+
+        const target_name = readName({
+            source,
+            kind: NameKind.Expression,
+            index: in.node
+        }).text
+
+        const zero_depth: u32 = 0
+
+        const extra_found = loop({
+            index: extra.names.length,
+            matched: false,
+            type_id: scalar_void,
+            list_depth: zero_depth
+        }, {
+            while: cur => !cur.matched && cur.index.is_not_zero,
+            next: cur => {
+                cur.index -= 1
+
+                if (extra.names[cur.index] == target_name) {
+                    cur.matched = true
+                    cur.type_id = extra.types[cur.index]
+                    cur.list_depth = extra.depths[cur.index]
+                }
+            }
+        })
+
+        if (extra_found.matched) {
+            const shadowed = extra_found.type_id == scalar_void
+
+            return {
+                handled: true,
+                type_id: shadowed ? null : extra_found.type_id,
+                list_depth: shadowed ? 0 : extra_found.list_depth
+            }
+        }
+    }
 
     const binding = injected({
         local: state.local,
@@ -44,9 +88,12 @@ export default function (in: Input): Output {
     if (binding.unit) {
         return {
             handled: true,
-            type_id: scalar_void
+            type_id: scalar_void,
+            list_depth: 0
         }
     }
+
+    const floor: u64 = in.context.extra_locals.is_not_null ? 0 : state.local.scope_floor
 
     const symbol = match {
         in.context.pipeline.is_not_null && node.kind == ExprKind.Identifier =>
@@ -59,7 +106,7 @@ export default function (in: Input): Output {
             node.kind == ExprKind.Identifier => lookup({
                 active: state.local.active,
                 names: state.local.symbols.names,
-                scope_floor: state.local.scope_floor,
+                scope_floor: floor,
                 name: readName({
                     source,
                     kind: NameKind.Expression,
@@ -84,7 +131,8 @@ export default function (in: Input): Output {
                     type_id: state.local.symbols.types[symbol],
                     symbol
                 })
-            }
+            },
+            list_depth: 0
         }
     }
 
@@ -105,21 +153,24 @@ export default function (in: Input): Output {
 
         return {
             handled: true,
-            type_id: literal.is_not_null ? literal.type_id : null
+            type_id: literal.is_not_null ? literal.type_id : null,
+            list_depth: 0
         }
     }
 
     if (node.kind == ExprKind.Boolean || node.kind == ExprKind.String) {
         return {
             handled: true,
-            type_id: node.kind == ExprKind.Boolean ? scalar_bool : scalar_string
+            type_id: node.kind == ExprKind.Boolean ? scalar_bool : scalar_string,
+            list_depth: 0
         }
     }
 
     if (node.kind == ExprKind.Char) {
         return {
             handled: true,
-            type_id: scalar_u8
+            type_id: scalar_u8,
+            list_depth: 0
         }
     }
 
@@ -129,7 +180,8 @@ export default function (in: Input): Output {
             type_id: call({
                 context: in.context,
                 callee: node.first
-            })
+            }),
+            list_depth: 0
         }
     }
 
@@ -155,7 +207,8 @@ export default function (in: Input): Output {
         if (type_id.found) {
             return {
                 handled: true,
-                type_id: type_id.id
+                type_id: type_id.id,
+                list_depth: 0
             }
         }
     }
@@ -203,13 +256,15 @@ export default function (in: Input): Output {
         if (found.type_id.is_not_null) {
             return {
                 handled: true,
-                type_id: found.type_id
+                type_id: found.type_id,
+                list_depth: 0
             }
         }
     }
 
     return {
         handled: false,
-        type_id: null
+        type_id: null,
+        list_depth: 0
     }
 }

@@ -1,0 +1,46 @@
+import type { HintState } from "./model"
+
+export type Input = {
+    resolved: u32?[],
+    depths: u32[],
+    conflicted: bool[],
+    idx: u64,
+    ty: u32,
+    depth: u32
+}
+
+export type Output = HintState
+
+export default function (in: Input): Output {
+    if (in.conflicted[in.idx]) {
+        return {
+            resolved: in.resolved,
+            depths: in.depths,
+            conflicted: in.conflicted
+        }
+    }
+
+    if (in.resolved[in.idx].is_null) {
+        return {
+            resolved: in.resolved.with(in.idx, in.ty),
+            depths: in.depths.with(in.idx, in.depth),
+            conflicted: in.conflicted
+        }
+    }
+
+    if (in.resolved[in.idx] != in.ty || in.depths[in.idx] != in.depth) {
+        const missing: u32? = null
+
+        return {
+            resolved: in.resolved.with(in.idx, missing),
+            depths: in.depths.with(in.idx, 0),
+            conflicted: in.conflicted.with(in.idx, true)
+        }
+    }
+
+    return {
+        resolved: in.resolved,
+        depths: in.depths,
+        conflicted: in.conflicted
+    }
+}

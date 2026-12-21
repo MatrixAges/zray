@@ -1,0 +1,86 @@
+import enter from "./enter"
+import matchLiteral from "./match_literal"
+import { Operation } from "./model"
+import project from "./project"
+
+import type { Context, Frame, ProbeResult, Work } from "./model"
+
+export type Input = {
+    context: Context,
+    node: u64,
+    declared?: bool,
+    skip_list?: bool
+}
+
+export type Output = ProbeResult
+
+export default function (in: Input): Output {
+    const frames: Frame[] = [{
+        operation: in.declared == true ? Operation.Declared : Operation.Probe,
+        node: in.node
+    }]
+
+    const initial: Work = {
+        frames,
+        result: null,
+        list_depth: 0
+    }
+
+    const result = loop(initial, {
+        while: current => current.frames.is_not_empty,
+        next: current => {
+            const frame = current.frames[current.frames.length - 1]
+
+            current.frames = current.frames.pop().value
+
+            const is_probe = frame.operation == Operation.Probe
+            const is_declared = frame.operation == Operation.Declared
+
+            const valid_operation =
+                frame.operation == Operation.Fallback && current.result.is_null
+
+            const should_enter = is_probe || is_declared || valid_operation
+
+            if (should_enter) {
+                const entered = enter({
+                    context: in.context,
+                    work: current,
+                    node: frame.node,
+                    declared: is_declared,
+                    skip_list: in.skip_list
+                })
+
+                current.frames = entered.frames
+                current.result = entered.result
+                current.list_depth = entered.list_depth
+            } else if (frame.operation == Operation.MatchLiteral) {
+                if (current.result.is_null) {
+                    current.result = matchLiteral({
+                        source: in.context.source,
+                        node: frame.node
+                    })
+                    current.list_depth = 0
+                }
+            } else if (frame.operation != Operation.Fallback) {
+                const type_id = current.result
+
+                if (type_id.is_not_null) {
+                    const projected = project({
+                        context: in.context,
+                        frame,
+                        type_id,
+                        list_depth: current.list_depth
+                    })
+
+                    current.result = projected.type_id
+                    current.list_depth = projected.list_depth
+                }
+            }
+        }
+    })
+
+    return {
+        type_id: result.result,
+        list_depth: result.result.is_null ? 0 : result.list_depth
+    }
+}

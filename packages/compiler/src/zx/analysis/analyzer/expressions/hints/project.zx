@@ -8,22 +8,82 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 import { literal, name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
 import fieldFact from "./field_fact"
+import findList from "./find_list"
 import { Operation } from "./model"
 
-import type { Context, Frame } from "./model"
+import type { Context, Frame, ProbeResult } from "./model"
 
 export type Input = {
     context: Context,
     frame: Frame,
-    type_id: u32
+    type_id: u32,
+    list_depth: u32
 }
 
-export type Output = u32?
+export type Output = ProbeResult
 
 export default function (in: Input): Output {
     const state = in.context.state
+
+    if (in.frame.operation == Operation.List) {
+        if (in.list_depth.is_zero) {
+            const existing = findList({
+                state,
+                element: in.type_id
+            })
+
+            return match {
+                existing.is_not_null => {
+                    type_id: existing,
+                    list_depth: 0
+                },
+                _ => {
+                    type_id: in.type_id,
+                    list_depth: 1
+                }
+            }
+        }
+
+        return {
+            type_id: in.type_id,
+            list_depth: in.list_depth + 1
+        }
+    }
+
     const source = in.context.source
     const node = source.tree.nodes[in.frame.node]
+
+    if (in.list_depth.is_not_zero) {
+        if (in.frame.operation == Operation.Index) {
+            return {
+                type_id: in.type_id,
+                list_depth: in.list_depth - 1
+            }
+        }
+
+        if (
+            in.frame.operation == Operation.Field ||
+                in.frame.operation == Operation.DeclaredField
+        ) {
+            const prop = readName({
+                source,
+                kind: NameKind.Expression,
+                index: in.frame.node
+            }).text
+
+            if (prop == "length") {
+                return {
+                    type_id: scalar_u64,
+                    list_depth: 0
+                }
+            }
+        }
+
+        return {
+            type_id: null,
+            list_depth: 0
+        }
+    }
 
     const tables = {
         base: state.types.context.base,
@@ -38,11 +98,17 @@ export default function (in: Input): Output {
     const table = target.delta ? tables.delta : tables.base
 
     if (in.frame.operation == Operation.Task) {
-        return target.kind == Kind.Task ? target.first : null
+        return {
+            type_id: target.kind == Kind.Task ? target.first : null,
+            list_depth: 0
+        }
     }
 
     if (in.frame.operation == Operation.Optional) {
-        return target.kind == Kind.Optional ? target.first : null
+        return {
+            type_id: target.kind == Kind.Optional ? target.first : null,
+            list_depth: 0
+        }
     }
 
     if (in.frame.operation == Operation.Index) {
@@ -55,13 +121,19 @@ export default function (in: Input): Output {
         }
 
         if (in.type_id == scalar_string || sequence) {
-            return in.type_id == scalar_string ? scalar_u8 : target.first
+            return {
+                type_id: in.type_id == scalar_string ? scalar_u8 : target.first,
+                list_depth: 0
+            }
         }
 
         const index = source.tree.nodes[node.second]
 
         if (target.kind != Kind.Tuple || index.kind != ExprKind.Number) {
-            return null
+            return {
+                type_id: null,
+                list_depth: 0
+            }
         }
 
         const value = parseInteger(literal({
@@ -70,12 +142,15 @@ export default function (in: Input): Output {
             template: false
         }))
 
-        return match {
-            value.is_not_null &&
-                value <
-                target.second => table
-                .children[target.first + value],
-            _ => null
+        return {
+            type_id: match {
+                value.is_not_null &&
+                    value <
+                    target.second => table
+                    .children[target.first + value],
+                _ => null
+            },
+            list_depth: 0
         }
     }
 
@@ -84,6 +159,24 @@ export default function (in: Input): Output {
         kind: NameKind.Expression,
         index: in.frame.node
     }).text
+
+    if (in.type_id == scalar_string && name == "bytes") {
+        const existing = findList({
+            state,
+            element: scalar_u8
+        })
+
+        return match {
+            existing.is_not_null => {
+                type_id: existing,
+                list_depth: 0
+            },
+            _ => {
+                type_id: scalar_u8,
+                list_depth: 1
+            }
+        }
+    }
 
     const has_length = match target.kind {
         Kind.List => true,
@@ -97,22 +190,31 @@ export default function (in: Input): Output {
     const is_size = has_size && name == "size"
 
     if (is_length || is_size) {
-        return scalar_u64
+        return {
+            type_id: scalar_u64,
+            list_depth: 0
+        }
     }
 
     if (target.kind == Kind.Vector) {
-        return match name {
-            "reduce_max" => target.first,
-            "reduce_min" => target.first,
-            "reduce_add" => target.first,
-            "reduce_or" => target.first,
-            "reduce_and" => target.first,
-            _ => null
+        return {
+            type_id: match name {
+                "reduce_max" => target.first,
+                "reduce_min" => target.first,
+                "reduce_add" => target.first,
+                "reduce_or" => target.first,
+                "reduce_and" => target.first,
+                _ => null
+            },
+            list_depth: 0
         }
     }
 
     if (target.kind != Kind.Object) {
-        return null
+        return {
+            type_id: null,
+            list_depth: 0
+        }
     }
 
     const first: u64 = target.first
@@ -132,7 +234,10 @@ export default function (in: Input): Output {
     })
 
     if (found.index == count) {
-        return null
+        return {
+            type_id: null,
+            list_depth: 0
+        }
     }
 
     const type_id = table.field_types[first + found.index]
@@ -142,12 +247,15 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    return match {
-        in.frame.operation == Operation.Field && field.kind == Kind.Optional &&
-            fieldFact({
-                context: in.context,
-                node: in.frame.node
-            }) => field.first,
-        _ => type_id
+    return {
+        type_id: match {
+            in.frame.operation == Operation.Field && field.kind == Kind.Optional &&
+                fieldFact({
+                    context: in.context,
+                    node: in.frame.node
+                }) => field.first,
+            _ => type_id
+        },
+        list_depth: 0
     }
 }

@@ -286,3 +286,48 @@ test "DX-18(1): allocate short-circuits required == 0 and Array.concat guards em
     try testing.expect(std.mem.count(u8, exec_body, ".view()).len == 0))") >= 4);
     try testing.expect(std.mem.count(u8, exec_body, "reserveExclusive(u8, allocator,") >= 4);
 }
+
+test "DX-19(2): allocate guards empty mem.copy and Array.concat moves math.add into else without inner != 0" {
+    const result = try compileVerified(
+        \\export type Input = {
+        \\    a: u8[],
+        \\    b: u8[]
+        \\}
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = copy(in.a)
+        \\
+        \\    return a.concat(in.b).value
+        \\}
+    );
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
+
+    errdefer std.debug.print("--- DX-19(2) source ---\n{s}\n", .{result.source});
+
+    const alloc_start = std.mem.indexOf(u8, result.source, "pub fn allocate(") orelse return error.TestUnexpectedResult;
+    const alloc_tail = result.source[alloc_start..];
+    const alloc_end = std.mem.indexOf(u8, alloc_tail, "\n    }\n") orelse return error.TestUnexpectedResult;
+    const alloc_body = alloc_tail[0..alloc_end];
+    const call_alloc_pos = std.mem.indexOf(u8, alloc_body, "(allocator).alloc(") orelse return error.TestUnexpectedResult;
+    const copy_guard_pos = std.mem.indexOf(u8, alloc_body, "if (((items).len != 0))") orelse return error.TestUnexpectedResult;
+    const mem_copy_pos = std.mem.indexOf(u8, alloc_body, "(mem).copy(") orelse return error.TestUnexpectedResult;
+
+    try testing.expect(call_alloc_pos < copy_guard_pos);
+    try testing.expect(copy_guard_pos < mem_copy_pos);
+
+    const exec_start = std.mem.indexOf(u8, result.source, "pub fn executeState(") orelse return error.TestUnexpectedResult;
+    const exec_tail = result.source[exec_start..];
+    const exec_end = std.mem.indexOf(u8, exec_tail, "\n}\n") orelse exec_tail.len;
+    const exec_body = exec_tail[0..exec_end];
+    const empty_guard_pos = std.mem.indexOf(u8, exec_body, ".len == 0))") orelse return error.TestUnexpectedResult;
+    const else_pos = std.mem.indexOfPos(u8, exec_body, empty_guard_pos, " else ") orelse return error.TestUnexpectedResult;
+    const add_pos = std.mem.indexOf(u8, exec_body, "((std).math).add(usize,") orelse return error.TestUnexpectedResult;
+
+    try testing.expect(add_pos > else_pos);
+    try testing.expect(std.mem.indexOf(u8, exec_body[else_pos..], "!= 0") == null);
+}

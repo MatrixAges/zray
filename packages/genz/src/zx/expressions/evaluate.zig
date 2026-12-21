@@ -108,7 +108,13 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
     const state_scope = @import("../state_value/root.zig").Scope;
 
     if (op.begin) |plan| {
-        guard.param_kind = switch (plan.parameters) { .Plain => .Plain, .Stack => .Stack, .State => .State, .Deep => .Deep };
+        guard.param_kind = switch (plan.parameters) {
+            .Plain => .Plain,
+            .Stack => .Stack,
+            .State => .State,
+            .Deep => .Deep,
+        };
+
         guard.context = .{ .lowering = self, .declarations = &guard.body, .inline_lists = plan.buffered, .symbols = .{}, .cache = .{ .allocator = self.allocator } };
         guard.resources.push(&guard.context);
         guard.resources_open = true;
@@ -126,11 +132,38 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
 
     if (op.fields) |fields| guard.fields = zx.facade.val(fields);
 
+    if (op.capacities) |caps| {
+        const entries = try self.allocator.alloc(Lower.LoopCapacityEntry, caps.entries.len);
+        var last_outer: ?struct { source: u32, expr: u32 } = null;
+
+        for (caps.entries, entries) |src, *dst| {
+            const minimum: ?u32 = if (src.kind == 2) blk: {
+                if (last_outer) |prev| if (prev.source == src.source) break :blk prev.expr;
+
+                const lowered = @backingInt(try value(self, @fromBackingInt(src.source)));
+
+                last_outer = .{ .source = src.source, .expr = lowered };
+
+                break :blk lowered;
+            } else null;
+
+            dst.* = .{ .operation = src.operation, .source = src.source, .kind = src.kind, .minimum = minimum };
+        }
+
+        guard.capacities = .{ .state_symbol = guard.s_id, .type_id = caps.type_id, .seed_name = caps.seed_name, .entries = entries };
+    }
+
     if (op.parameters) |b| {
         guard.params.bind(self, guard.c_id, guard.s_id, b, guard.param_kind == .Deep, &guard.context);
 
         if (guard.param_kind != .Plain) {
-            const syms = switch (guard.param_kind) { .State => &self.state_symbols, .Stack => &self.stack_symbols, .Deep => &guard.context.symbols, .Plain => unreachable };
+            const syms = switch (guard.param_kind) {
+                .State => &self.state_symbols,
+                .Stack => &self.stack_symbols,
+                .Deep => &guard.context.symbols,
+                .Plain => unreachable,
+            };
+
             const ids = [_]ir.SymbolId{ @fromBackingInt(guard.c_id), @fromBackingInt(guard.s_id) };
 
             try syms.addMany(self.allocator, ids[@intFromBool(!b.add_condition) .. ids.len - @intFromBool(!b.add_step)]);
@@ -162,22 +195,37 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
         const prev_sym = self.loop_state_symbol;
         const prev_ip = self.loop_state_in_place;
         const prev_sa = self.string_appends;
+        const prev_caps = self.loop_capacities;
 
-        defer { self.loop_state_symbol = prev_sym; self.loop_state_in_place = prev_ip; self.string_appends = prev_sa; }
+        defer {
+            self.loop_state_symbol = prev_sym;
+            self.loop_state_in_place = prev_ip;
+            self.string_appends = prev_sa;
+            self.loop_capacities = prev_caps;
+        }
+
         self.loop_state_symbol = if (eligible) guard.s_id else null;
         self.loop_state_in_place = false;
         self.string_appends = if (eligible and guard.string_appends != null) &guard.string_appends.? else prev_sa;
+        self.loop_capacities = if (child.id == guard.body_id and guard.capacities != null) &guard.capacities.? else prev_caps;
         reply.expression = @backingInt(try @import("operand.zig").lower(self, child));
         reply.in_place = if (eligible) self.loop_state_in_place else null;
     }
 
-    if (op.restore_name) |name| { self.names[guard.c_id] = name; self.names[guard.s_id] = name; }
+    if (op.restore_name) |name| {
+        self.names[guard.c_id] = name;
+        self.names[guard.s_id] = name;
+    }
 
     if (op.restore_initial orelse false) {
         if (guard.initial_scope) |s| s.restore();
         guard.initial_scope = null;
 
-        if (guard.params.guard_name) |prev| { self.names[guard.c_id] = prev; guard.params.guard_name = null; }
+        if (guard.params.guard_name) |prev| {
+            self.names[guard.c_id] = prev;
+
+            guard.params.guard_name = null;
+        }
     }
 
     if (op.activate orelse false) guard.representation = try @import("../state_value/root.zig").enter(self);
@@ -278,7 +326,10 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
     const previous_state = self.state_symbols.current().*;
     var restore_state = false;
 
-    defer if (restore_state) { self.state_symbols.current().* = previous_state; };
+    defer if (restore_state) {
+        self.state_symbols.current().* = previous_state;
+    };
+
     defer if (owns_loop_guard) loop_guard_storage.deinit();
 
     var outcome = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
@@ -299,13 +350,23 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
                 self.loop_state_symbol = outcome.forward_loop_state;
             } else if (outcome.forward_loop_state) |sym| self.loop_state_symbol = sym;
 
-            if (work.expression) |we| if (we.id != input.id) { self.thread_return = false; };
+            if (work.expression) |we| if (we.id != input.id) {
+                self.thread_return = false;
+            };
 
-            defer { self.loop_state_symbol = prev_loop_sym; self.thread_return = prev_thread; }
+            defer {
+                self.loop_state_symbol = prev_loop_sym;
+                self.thread_return = prev_thread;
+            }
+
             receipts[slot] = try @import("requests.zig").resolve(self, allocator, work, Receipt);
         } else if (outcome.action) |act| switch (act) {
             .Continue => action_reply = .Continue,
-            .TransformScope => |members| { restore_state = true; self.state_symbols.current().* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets); },
+            .TransformScope => |members| {
+                restore_state = true;
+
+                self.state_symbols.current().* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets);
+            },
             .SortWorker => |sw| {
                 const res = try @import("../functions/scope.zig").runSortWorker(self, sort_worker.?, sw, @FieldType(TaskBody, "state"));
 
@@ -317,8 +378,16 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
 
                 action_reply = .{ .TaskBody = .{ .value = res.value, .state = res.state } };
             },
-            .ScopeSetup => |setup| { try guard.enter(self, allocator, setup); action_reply = .Continue; },
-            .ScopeLocals => |locals| { try active.?.symbols.addMany(self.allocator, @ptrCast(locals)); action_reply = .Continue; },
+            .ScopeSetup => |setup| {
+                try guard.enter(self, allocator, setup);
+
+                action_reply = .Continue;
+            },
+            .ScopeLocals => |locals| {
+                try active.?.symbols.addMany(self.allocator, @ptrCast(locals));
+
+                action_reply = .Continue;
+            },
             .LoopStep => |op| {
                 if (!owns_loop_guard) {
                     loop_guard_storage = Iteration.LoopGuard.init(self, self.program.expressions.extra[self.program.expressions.lhs[input.id]..]);
@@ -567,9 +636,20 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         var conversion_tables: Conversion.Tables = undefined;
         const conversion = Conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
         const CollectionLoop = zx.facade.DerefOptionalField(Input, "collection_loop");
-        const CapVal: zx.facade.DerefOptionalField(CollectionLoop, "capacity") = if (self.loop_fields) |f| (if (f.capacity) |limit| .{ .operation = limit.operation, .source = limit.source } else undefined) else undefined;
-        const has_cap = if (self.loop_fields) |f| f.capacity != null else false;
-        const collection_loop: CollectionLoop = if (self.loop_fields) |f| .{ .type_id = f.type_id, .seed = f.seed, .capacity = if (has_cap) zx.facade.ref(@FieldType(CollectionLoop, "capacity"), &CapVal) else null } else undefined;
+        const collection_loop: CollectionLoop = if (self.loop_fields) |f| .{ .type_id = f.type_id, .seed = f.seed } else undefined;
+        const LoopCapScope = zx.facade.DerefOptionalField(Input, "loop_capacities");
+        const LoopCapEntry = std.meta.Elem(@FieldType(LoopCapScope, "entries"));
+        var loop_cap_scope: LoopCapScope = undefined;
+        var cap_buf: [8]LoopCapEntry = undefined;
+
+        if (self.loop_capacities) |caps| {
+            const entries = if (caps.entries.len <= cap_buf.len) cap_buf[0..caps.entries.len] else try allocator.alloc(LoopCapEntry, caps.entries.len);
+
+            for (caps.entries, entries) |src, *dst| dst.* = .{ .operation = src.operation, .source = src.source, .kind = src.kind, .minimum = src.minimum };
+
+            loop_cap_scope = .{ .type_id = caps.type_id, .target_name = if (caps.seed_name) |sn| sn else self.names[caps.state_symbol], .entries = entries };
+        }
+
         const store_val: Store = .{ .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries), .active = self.state_active, .count = self.program.stores.count(), .ephemeral_getters = self.placement.ephemeral_getters, .raw_mode = @fromBackingInt(@backingInt(self.program.store_mode)), .handles = self.program.stores.handles, .paths = self.program.stores.paths, .writable = self.program.stores.writable };
         const loop_fields_val: zx.facade.DerefOptionalField(Projection, "loop_fields") = if (self.loop_fields) |f| .{ .states = f.states, .borrowed = f.borrowed } else undefined;
         const projection_val: Projection = .{ .field_names = self.program.types.field_names, .selected = self.state_plan.selected, .unboxed = self.state_plan.unboxed, .element_storage = self.state_plan.element_storage, .value_functions = self.value_functions, .flags = std.mem.sliceAsBytes(self.plan.flags), .iteration = self.iteration_value != null, .proven_bounds = self.placement.proven_bounds, .loop_fields = if (self.loop_fields != null) zx.facade.ref(@FieldType(Projection, "loop_fields"), &loop_fields_val) else null };
@@ -592,6 +672,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.native_names = self.program.native_modules.import_names;
         input.update = zx.facade.ref(@FieldType(Input, "update"), &update_val);
         input.collection_loop = if (self.loop_fields != null) zx.facade.ref(@FieldType(Input, "collection_loop"), &collection_loop) else null;
+        input.loop_capacities = if (self.loop_capacities != null) zx.facade.ref(@FieldType(Input, "loop_capacities"), &loop_cap_scope) else null;
         input.collection_layout = if (mode.collection_layout) |target| @backingInt(target) else null;
         input.collection_removed = mode.collection_removed;
         input.named = self.type_names != null;
@@ -708,11 +789,25 @@ pub fn startTask(self: *Lower, source: anytype, comptime Started: type) Lower.Er
     return .{ .expression = started.expression, .span = started.span };
 }
 
-pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Normal); }
-pub fn capture(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Capture); }
-pub fn tuple(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Tuple); }
-pub fn objectValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return (try regularMode(self, id, .{ .object_layout = true })).ready; }
-pub fn lowerTransformPass(self: *Lower, id: ir.ExprId, pass: *const TransformPass) Lower.Error!node.ExpressionId { return (try regularMode(self, id, .{ .transform = pass })).ready; }
+pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .Normal);
+}
+
+pub fn capture(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .Capture);
+}
+
+pub fn tuple(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .Tuple);
+}
+
+pub fn objectValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return (try regularMode(self, id, .{ .object_layout = true })).ready;
+}
+
+pub fn lowerTransformPass(self: *Lower, id: ir.ExprId, pass: *const TransformPass) Lower.Error!node.ExpressionId {
+    return (try regularMode(self, id, .{ .transform = pass })).ready;
+}
 
 pub fn finishGrowth(self: *Lower, id: ir.ExprId, value_expr: node.ExpressionId) Lower.Error!node.ExpressionId {
     const kind = self.program.expressions.kinds[@backingInt(id)];

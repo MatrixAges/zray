@@ -1,5 +1,11 @@
 import type { Expressions } from "core/expression_table/model"
 
+export const capacity_slice_field: u8 = 0
+
+export const capacity_scalar_field: u8 = 1
+
+export const capacity_outer_length: u8 = 2
+
 export type Input = {
     expressions: Expressions,
     symbol_types: u32[],
@@ -25,16 +31,17 @@ export type Proof = {
     origins: u32[]
 }
 
+export type Capacity = {
+    operation: u32,
+    source: u32,
+    kind: u8
+}
+
 export type Plan = {
     states: bool[],
     symbols: bool[],
     mutable: bool[],
     origins: u32[],
-    valid: bool
-    capacity?: Capacity
-}
-
-export type Capacity = {
-    operation: u32,
-    source: u32
+    valid: bool,
+    capacities: Capacity[]
 }

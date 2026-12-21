@@ -1,0 +1,200 @@
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { isEmptyCall, inferReturn, inferStep } from "./infer"
+
+import type { FunctionImports } from "@/zx/analysis/analyzer/context"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Source } from "../.."
+import type { Frame as Pipeline } from "../pipeline/state/model"
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    imports: FunctionImports,
+    pipeline?: Pipeline,
+    initial_node: u64,
+    step_node: u64,
+    result_node?: u64,
+    expected?: u32
+}
+
+export type Output = {
+    names: string[],
+    types: u32[],
+    depths: u32[]
+}
+
+export default function (in: Input): Output {
+    const empty_names: string[] = []
+    const empty_types: u32[] = []
+    const empty_depths: u32[] = []
+
+    const empty_result: Output = {
+        names: empty_names,
+        types: empty_types,
+        depths: empty_depths
+    }
+
+    if (in.result_node.is_null && in.expected.is_not_null) {
+        return empty_result
+    }
+
+    const tree = in.source.tree
+    const init_node = tree.nodes[in.initial_node]
+
+    if (init_node.kind != ExprKind.Object || init_node.count.is_zero) {
+        return empty_result
+    }
+
+    const empty_flags: bool[] = []
+
+    const collected = loop({
+        pos: 0,
+        names: empty_names,
+        is_list: empty_flags
+    }, {
+        while: cur => cur.pos < init_node.count,
+        next: cur => {
+            const fid: u64 = tree.extra_data[init_node.head + cur.pos]
+            const field = tree.fields[fid]
+
+            if (!field.spread) {
+                const val = tree.nodes[field.value]
+                const is_empty_list =
+                    val.kind == ExprKind.List && val.count.is_zero
+
+                const is_empty_col =
+                    is_empty_list ||
+                    isEmptyCall({
+                        source: in.source,
+                        value_id: field.value
+                    })
+
+                if (is_empty_col) {
+                    const fname = readName({
+                        source: in.source,
+                        kind: NameKind.Field,
+                        index: fid
+                    }).text
+
+                    cur.names = cur.names.push(fname).value
+                    cur.is_list = cur.is_list.push(is_empty_list).value
+                }
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (collected.names.is_empty) {
+        return empty_result
+    }
+
+    const count = collected.names.length
+    const missing: u32? = null
+    const empty_resolved: u32?[] = []
+    const empty_conflicted: bool[] = []
+
+    const init_arrays = loop({
+        index: 0,
+        resolved: empty_resolved,
+        depths: empty_depths,
+        conflicted: empty_conflicted
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            cur.resolved = cur.resolved.push(missing).value
+            cur.depths = cur.depths.push(0).value
+            cur.conflicted = cur.conflicted.push(false).value
+            cur.index += 1
+        }
+    })
+
+    const pass_a = match {
+        in.result_node.is_not_null && in.expected.is_not_null => inferReturn({
+            state: in.state,
+            source: in.source,
+            result_node: in.result_node,
+            expected: in.expected,
+            names: collected.names,
+            resolved: init_arrays.resolved,
+            depths: init_arrays.depths,
+            conflicted: init_arrays.conflicted
+        }),
+        _ => {
+            resolved: init_arrays.resolved,
+            depths: init_arrays.depths,
+            conflicted: init_arrays.conflicted
+        }
+    }
+
+    const pass_a_flags = loop({
+        index: 0,
+        flags: empty_flags,
+        need_pass_b: false
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            const has_a =
+                pass_a.resolved[cur.index].is_not_null ||
+                pass_a.conflicted[cur.index]
+
+            cur.flags = cur.flags.push(has_a).value
+
+            if (!has_a && collected.is_list[cur.index]) {
+                cur.need_pass_b = true
+            }
+
+            cur.index += 1
+        }
+    })
+
+    const pass_b = match {
+        pass_a_flags.need_pass_b => inferStep({
+            state: in.state,
+            source: in.source,
+            imports: in.imports,
+            pipeline: in.pipeline,
+            step_node: in.step_node,
+            names: collected.names,
+            is_list: collected.is_list,
+            pass_a: pass_a_flags.flags,
+            resolved: pass_a.resolved,
+            depths: pass_a.depths,
+            conflicted: pass_a.conflicted
+        }),
+        _ => pass_a
+    }
+
+    const packed = loop({
+        index: 0,
+        names: empty_names,
+        types: empty_types,
+        depths: empty_depths
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            const ty = pass_b.resolved[cur.index]
+
+            if (ty.is_not_null && !pass_b.conflicted[cur.index]) {
+                cur.names = cur.names.push(collected.names[cur.index]).value
+                cur.types = cur.types.push(ty).value
+                cur.depths = cur.depths.push(pass_b.depths[cur.index]).value
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (packed.names.is_empty) {
+        return empty_result
+    }
+
+    return {
+        names: packed.names,
+        types: packed.types,
+        depths: packed.depths
+    }
+}

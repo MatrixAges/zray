@@ -1,0 +1,55 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "@/analysis/bounds/model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    value: u32,
+    condition_parameter: u32,
+    step_parameter: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const {
+        expressions,
+        aliases,
+        value,
+        condition_parameter,
+        step_parameter
+    } = in
+
+    return loop({
+        id: value,
+        steps: 0,
+        done: false,
+        valid: false
+    }, {
+        while: cur => !cur.done && cur.steps < 64,
+        next: cur => {
+            const kind = expressions.kinds[cur.id]
+
+            if (kind == ExpressionKind.Reference) {
+                const sym = expressions.lhs[cur.id]
+                const bound_in_scope = aliases.some(alias => alias.symbol == sym)
+
+                cur.valid = !bound_in_scope &&
+                    sym != condition_parameter &&
+                    sym != step_parameter
+                cur.done = true
+            } else if (
+                kind == ExpressionKind.Field ||
+                    kind == ExpressionKind.TupleField
+            ) {
+                cur.id = expressions.lhs[cur.id]
+                cur.steps += 1
+            } else {
+                cur.done = true
+            }
+        },
+        return: cur => cur.valid
+    })
+}

@@ -156,124 +156,33 @@ export default function (in: Input): Output {
     return {
         tags: d.tags.concat(copied.tags).value,
         offsets: d.offsets.concat(copied.offsets).value,
-        constant_name: match {
-            copied.c_name.is_not_empty => d.constant_name.concat(copied.c_name).value,
-            _ => d.constant_name
-        },
-        constant_type_expr: match {
-            copied.c_type.is_not_empty =>
-                d.constant_type_expr.concat(copied.c_type).value,
-            _ => d.constant_type_expr
-        },
-        constant_value: match {
-            copied.c_val.is_not_empty => d.constant_value.concat(copied.c_val).value,
-            _ => d.constant_value
-        },
-        constant_exported: match {
-            copied.c_exp.is_not_empty => d.constant_exported.concat(copied.c_exp).value,
-            _ => d.constant_exported
-        },
-        variable_name: match {
-            copied.v_name.is_not_empty => d.variable_name.concat(copied.v_name).value,
-            _ => d.variable_name
-        },
-        variable_type_expr: match {
-            copied.v_type.is_not_empty =>
-                d.variable_type_expr.concat(copied.v_type).value,
-            _ => d.variable_type_expr
-        },
-        variable_value: match {
-            copied.v_val.is_not_empty => d.variable_value.concat(copied.v_val).value,
-            _ => d.variable_value
-        },
-        variable_exported: match {
-            copied.v_exp.is_not_empty => d.variable_exported.concat(copied.v_exp).value,
-            _ => d.variable_exported
-        },
-        function_name: match {
-            copied.f_name.is_not_empty => d.function_name.concat(copied.f_name).value,
-            _ => d.function_name
-        },
-        function_parameters_start: match {
-            copied.f_pstart.is_not_empty =>
-                d.function_parameters_start.concat(copied.f_pstart).value,
-            _ => d.function_parameters_start
-        },
-        function_parameters_len: match {
-            copied.f_plen.is_not_empty =>
-                d.function_parameters_len.concat(copied.f_plen).value,
-            _ => d.function_parameters_len
-        },
-        function_return_type: match {
-            copied.f_ret.is_not_empty =>
-                d.function_return_type.concat(copied.f_ret).value,
-            _ => d.function_return_type
-        },
-        function_body_start: match {
-            copied.f_bstart.is_not_empty =>
-                d.function_body_start.concat(copied.f_bstart).value,
-            _ => d.function_body_start
-        },
-        function_body_len: match {
-            copied.f_blen.is_not_empty =>
-                d.function_body_len.concat(copied.f_blen).value,
-            _ => d.function_body_len
-        },
-        function_exported: match {
-            copied.f_exp.is_not_empty => d.function_exported.concat(copied.f_exp).value,
-            _ => d.function_exported
-        },
-        function_abi_export: match {
-            copied.f_abi.is_not_empty =>
-                d.function_abi_export.concat(copied.f_abi).value,
-            _ => d.function_abi_export
-        },
-        function_inlined: match {
-            copied.f_inl.is_not_empty => d.function_inlined.concat(copied.f_inl).value,
-            _ => d.function_inlined
-        },
-        function_no_inline: match {
-            copied.f_noinl.is_not_empty =>
-                d.function_no_inline.concat(copied.f_noinl).value,
-            _ => d.function_no_inline
-        },
-        function_calling_convention: match {
-            copied.f_cc.is_not_empty =>
-                d.function_calling_convention.concat(copied.f_cc).value,
-            _ => d.function_calling_convention
-        },
-        field_name: match {
-            copied.fld_name.is_not_empty => d.field_name.concat(copied.fld_name).value,
-            _ => d.field_name
-        },
-        field_value: match {
-            copied.fld_val.is_not_empty => d.field_value.concat(copied.fld_val).value,
-            _ => d.field_value
-        },
-        field_default_value: match {
-            copied.fld_def.is_not_empty =>
-                d.field_default_value.concat(copied.fld_def).value,
-            _ => d.field_default_value
-        },
-        field_comptime_parameter: match {
-            copied.fld_ct.is_not_empty =>
-                d.field_comptime_parameter.concat(copied.fld_ct).value,
-            _ => d.field_comptime_parameter
-        },
-        field_alignment: match {
-            copied.fld_align.is_not_empty =>
-                d.field_alignment.concat(copied.fld_align).value,
-            _ => d.field_alignment
-        },
-        comptime_scope_start: match {
-            copied.cs_start.is_not_empty =>
-                d.comptime_scope_start.concat(copied.cs_start).value,
-            _ => d.comptime_scope_start
-        },
-        comptime_scope_len: match {
-            copied.cs_len.is_not_empty =>
-                d.comptime_scope_len.concat(copied.cs_len).value,
-            _ => d.comptime_scope_len
-        }
+        constant_name: d.constant_name.concat(copied.c_name).value,
+        constant_type_expr: d.constant_type_expr.concat(copied.c_type).value,
+        constant_value: d.constant_value.concat(copied.c_val).value,
+        constant_exported: d.constant_exported.concat(copied.c_exp).value,
+        variable_name: d.variable_name.concat(copied.v_name).value,
+        variable_type_expr: d.variable_type_expr.concat(copied.v_type).value,
+        variable_value: d.variable_value.concat(copied.v_val).value,
+        variable_exported: d.variable_exported.concat(copied.v_exp).value,
+        function_name: d.function_name.concat(copied.f_name).value,
+        function_parameters_start:
+            d.function_parameters_start.concat(copied.f_pstart).value,
+        function_parameters_len: d.function_parameters_len.concat(copied.f_plen).value,
+        function_return_type: d.function_return_type.concat(copied.f_ret).value,
+        function_body_start: d.function_body_start.concat(copied.f_bstart).value,
+        function_body_len: d.function_body_len.concat(copied.f_blen).value,
+        function_exported: d.function_exported.concat(copied.f_exp).value,
+        function_abi_export: d.function_abi_export.concat(copied.f_abi).value,
+        function_inlined: d.function_inlined.concat(copied.f_inl).value,
+        function_no_inline: d.function_no_inline.concat(copied.f_noinl).value,
+        function_calling_convention:
+            d.function_calling_convention.concat(copied.f_cc).value,
+        field_name: d.field_name.concat(copied.fld_name).value,
+        field_value: d.field_value.concat(copied.fld_val).value,
+        field_default_value: d.field_default_value.concat(copied.fld_def).value,
+        field_comptime_parameter: d.field_comptime_parameter.concat(copied.fld_ct).value,
+        field_alignment: d.field_alignment.concat(copied.fld_align).value,
+        comptime_scope_start: d.comptime_scope_start.concat(copied.cs_start).value,
+        comptime_scope_len: d.comptime_scope_len.concat(copied.cs_len).value
     }
 }

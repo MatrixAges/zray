@@ -6,7 +6,7 @@ import { assume } from "@/zx/ir/canonical/refinement"
 import { mark, restore } from "@/zx/ir/canonical/refinement/facts"
 
 import { isDiverging, retypeDiverging } from "../divergence"
-import { conditional as hint } from "../hints"
+import { conditional as hint, materialize } from "../hints"
 import { Phase, Action } from "./model"
 import { throwExpr } from "./scopes/divergence"
 
@@ -48,7 +48,10 @@ export default function (in: Input): Output {
             _ => work.context.pipelines[work.context.pipelines.length - 1]
         }
 
-        const expected = hint({
+        const yes_node = work.source.tree.nodes[node.second]
+        const yes_is_empty_list = yes_node.kind == ExprKind.List && yes_node.count.is_zero
+
+        const probed = hint({
             context: {
                 state: work.state,
                 source: work.source,
@@ -56,23 +59,34 @@ export default function (in: Input): Output {
                 pipeline
             },
             node: frame.node,
-            expected: frame.expected
+            expected: frame.expected,
+            skip_list: !yes_is_empty_list
         })
 
-        const before = mark(work.state.local.refinement.facts)
+        const expected = materialize({
+            state: work.state,
+            type_id: probed.type_id,
+            list_depth: probed.list_depth,
+            span: node.span
+        })
+
+        const before = mark(expected.state.local.refinement.facts)
 
         const refinement = assume({
-            state: work.state.local.refinement,
-            expressions: work.state.local.expressions,
+            state: expected.state.local.refinement,
+            expressions: expected.state.local.expressions,
             condition: work.value,
             truth: true
         })
 
         return {
             ...work,
-            state.local.refinement: refinement,
+            state: {
+                ...expected.state,
+                local.refinement: refinement
+            },
             node: node.second,
-            expected,
+            expected: expected.type_id,
             phase: Phase.Evaluate,
             frames.actions: work.frames.actions.push(Action.Yes).value,
             frames.conditionals: work.frames.conditionals.with(position, {

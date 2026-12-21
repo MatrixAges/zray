@@ -344,3 +344,264 @@ test "DX-10: structural summaries and cross-module nominal origin disambiguation
         try testing.expect(std.mem.indexOf(u8, msg, "a.zx)") != null and std.mem.indexOf(u8, msg, "b.zx)") != null);
     }
 }
+
+fn expectAnalyzesOk(source: []const u8) !void {
+    var result = try analyzeSingle(source);
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("unexpected diagnostic ({t}): {s}\n", .{ result.value.diagnostic.code, result.value.diagnostic.message });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+}
+
+fn expectCompilesVerified(source: []const u8) !void {
+    const owned = try compileVerified(source);
+
+    defer owned.deinit(testing.allocator);
+
+    if (owned == .diagnostic) {
+        std.debug.print("unexpected compile diagnostic ({t}): {s}\nsource: {s}\n", .{ owned.diagnostic.code, owned.diagnostic.message, source[0..@min(source.len, 120)] });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+}
+
+test "DX-19: bidirectional empty array inference in loop, conditional, match, and .bytes" {
+    try expectCompilesVerified(
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.out = s.out.push(in.xs[s.i]).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+    );
+
+    try expectCompilesVerified(
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res = loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.out = s.out.push(in.xs[s.i]).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\
+        \\    return res
+        \\}
+    );
+
+    try expectCompilesVerified(
+        \\export type Input = { xs: u32[], extra: u32[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            const item = in.xs[s.i]
+        \\            s.out = s.out.push(item).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\
+        \\    const b = loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 1,
+        \\        next: s => {
+        \\            s.out = s.out.concat(in.extra).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\
+        \\    return a + b
+        \\}
+    );
+
+    try expectCompilesVerified(
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = { items: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.out = s.out.push(in.xs[s.i]).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ items: s.out })
+        \\    })
+        \\}
+    );
+
+    try expectCompilesVerified(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, chunks: [] }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            s.chunks = s.chunks.push("hi".bytes).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.chunks.length
+        \\    })
+        \\}
+    );
+
+    try expectCompilesVerified(
+        \\export type Input = { xs: u32[], ys: string[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, outer: [] }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            const inner_len = loop({ j: 0, inner: [] }, {
+        \\                while: t => t.j < in.ys.length,
+        \\                next: t => {
+        \\                    t.inner = t.inner.push(in.ys[t.j]).value
+        \\                    t.j += 1
+        \\                },
+        \\                return: t => t.inner.length
+        \\            })
+        \\            if (inner_len > 0) {
+        \\                s.outer = s.outer.push(in.xs[s.i]).value
+        \\            }
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.outer.length
+        \\    })
+        \\}
+    );
+
+    try expectAnalyzesOk(
+        \\export type Item = { code: u32, tag: u8 }
+        \\
+        \\export type Input = { flag: bool, a: Item, b: Item }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs = in.flag ? [] : [in.a, in.b]
+        \\
+        \\    return xs.length
+        \\}
+    );
+
+    try expectCompilesVerified(
+        \\export type Item = { code: u32, tag: u8 }
+        \\
+        \\export type Input = { flag: bool, a: Item, b: Item }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const ys = match {
+        \\        in.flag => [],
+        \\        _ => [in.a, in.b]
+        \\    }
+        \\
+        \\    return ys.length
+        \\}
+    );
+
+    try expectAnalyzesOk(
+        \\export type Input = u64
+        \\
+        \\export type Output = Map<string, u64>
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, m: Map.empty() }, {
+        \\        while: s => s.i < in,
+        \\        next: s => { s.i += 1 },
+        \\        return: s => s.m
+        \\    })
+        \\}
+    );
+
+    try expectDiagContains(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => { s.i += 1 },
+        \\        return: s => s.out.length
+        \\    })
+        \\}
+    , .type_mismatch, "an empty list requires a declared element type");
+
+    try expectDiagContains(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => {
+        \\            s.out = s.out.push(1).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\}
+    , .type_mismatch, "an empty list requires a declared element type");
+
+    try expectDiagContains(
+        \\export type Input = { flag: bool, a: u32, b: string }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => {
+        \\            if (in.flag) {
+        \\                s.out = s.out.push(in.a).value
+        \\            } else {
+        \\                s.out = s.out.push(in.b).value
+        \\            }
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out.length
+        \\    })
+        \\}
+    , .type_mismatch, "an empty list requires a declared element type");
+
+    try expectDiagContains(
+        \\export type Input = { flag: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs = in.flag ? [] : [1, 2]
+        \\
+        \\    return xs.length
+        \\}
+    , .type_mismatch, "an empty list requires a declared element type");
+}

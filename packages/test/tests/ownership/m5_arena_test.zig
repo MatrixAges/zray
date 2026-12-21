@@ -531,3 +531,493 @@ test "DX-12(1): genz ExpressionMap and Members rollbacks survive every allocatio
 
     try std.testing.checkAllAllocationFailures(backing, Check.emitOnce, .{analyzed.value.ir});
 }
+
+test "DX-19(3): object field-level escape keeps unreturned sibling field in iteration scratch arena" {
+    const helper_src =
+        \\export type Input = {
+        \\  base: u64,
+        \\  len: u64
+        \\}
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ items: empty, k: 0 }, {
+        \\    while: s => s.k < in.len,
+        \\    next: s => {
+        \\      s.items = s.items.push(in.base + s.k)[0]
+        \\      s.k += 1
+        \\    },
+        \\    return: s => s.items
+        \\  })
+        \\}
+    ;
+    const make_pair_src =
+        \\import makeBuf from "./helper"
+        \\
+        \\export type Input = u64
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const tmp = {
+        \\    keep: makeBuf({ base: in, len: 4 }),
+        \\    scratch: makeBuf({ base: in + 100, len: 40 })
+        \\  }
+        \\  const n = tmp.scratch.length
+        \\  return tmp.keep.push(n)[0]
+        \\}
+    ;
+    const main_src =
+        \\import makePair from "./make_pair"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 8,
+        \\    next: s => {
+        \\      const out = makePair(s.i)
+        \\      s.total += out[0] + out[out.length - 1]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    const Check = struct {
+        fn check(bundle: *const compiler.zig.ModuleBundle) !void {
+            errdefer std.debug.print("--- entry ---\n{s}\n", .{bundle.entry.source});
+
+            // `make_pair` returns `tmp.keep` and only reads `tmp.scratch.length`:
+            // `scratch` stays in the caller's scratch/iteration arena when lowered inside the loop.
+            try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
+        }
+    };
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "make_pair.zx", .source = make_pair_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, Check.check, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "field-level escape produces valid result and frees all heap memory" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    // sum_{i=0..7} (i + 40) = 28 + 320 = 348
+        \\    try std.testing.expectEqual(@as(u64, 348), out);
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+test "DX-19(3): inline object, tuple, and nested field-only literals keep scratch siblings off outer allocator" {
+    const helper_src =
+        \\export type Input = {
+        \\  base: u64,
+        \\  len: u64
+        \\}
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ items: empty, k: 0 }, {
+        \\    while: s => s.k < in.len,
+        \\    next: s => {
+        \\      s.items = s.items.push(in.base + s.k)[0]
+        \\      s.k += 1
+        \\    },
+        \\    return: s => s.items
+        \\  })
+        \\}
+    ;
+    const obj_src =
+        \\import makeBuf from "./helper"
+        \\
+        \\export type Input = u64
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const tmp = {
+        \\    keep: makeBuf({ base: in, len: 4 }),
+        \\    scratch: makeBuf({ base: in + 10, len: 4 })
+        \\  }
+        \\  return tmp.keep
+        \\}
+    ;
+    const tuple_src =
+        \\import makeBuf from "./helper"
+        \\
+        \\export type Input = u64
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const pair: [u64[], u64[]] = [makeBuf({ base: in, len: 4 }), makeBuf({ base: in + 20, len: 4 })]
+        \\  return pair[0]
+        \\}
+    ;
+    const nested_src =
+        \\import makeBuf from "./helper"
+        \\
+        \\export type Input = u64
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const inner = {
+        \\    k: makeBuf({ base: in, len: 4 }),
+        \\    t: makeBuf({ base: in + 30, len: 4 })
+        \\  }
+        \\  const outer = {
+        \\    keep: inner.k,
+        \\    scratch: makeBuf({ base: in + 40, len: 4 })
+        \\  }
+        \\  return outer.keep
+        \\}
+    ;
+    const main_src =
+        \\import fromObj from "./obj"
+        \\import fromTuple from "./tuple"
+        \\import fromNested from "./nested"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 6,
+        \\    next: s => {
+        \\      const a = fromObj(s.i)
+        \\      const b = fromTuple(s.i)
+        \\      const c = fromNested(s.i)
+        \\      s.total += a[0] + b[0] + c[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    const Check = struct {
+        fn check(bundle: *const compiler.zig.ModuleBundle) !void {
+            errdefer std.debug.print("--- entry ---\n{s}\n", .{bundle.entry.source});
+
+            try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
+        }
+    };
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "obj.zx", .source = obj_src },
+        .{ .path = "tuple.zx", .source = tuple_src },
+        .{ .path = "nested.zx", .source = nested_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, Check.check, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "object, tuple, and nested field-only literals free all heap memory via iteration arena" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    // sum_{i=0..5} (3 * i) = 45
+        \\    try std.testing.expectEqual(@as(u64, 45), out);
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+test "DX-19(3): whole-object escape retains all fields safely with no use-after-free" {
+    const helper_src =
+        \\export type Input = {
+        \\  base: u64,
+        \\  len: u64
+        \\}
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ items: empty, k: 0 }, {
+        \\    while: s => s.k < in.len,
+        \\    next: s => {
+        \\      s.items = s.items.push(in.base + s.k)[0]
+        \\      s.k += 1
+        \\    },
+        \\    return: s => s.items
+        \\  })
+        \\}
+    ;
+    const make_both_src =
+        \\import makeBuf from "./helper"
+        \\
+        \\export type Input = u64
+        \\export type Output = {
+        \\  keep: u64[],
+        \\  scratch: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\  const tmp = {
+        \\    keep: makeBuf({ base: in, len: 4 }),
+        \\    scratch: makeBuf({ base: in + 50, len: 4 })
+        \\  }
+        \\  return tmp
+        \\}
+    ;
+    const main_src =
+        \\import makeBoth from "./make_both"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const both = makeBoth(7)
+        \\  return both.keep[0] + both.keep[3] + both.scratch[0] + both.scratch[3]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "make_both.zx", .source = make_both_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, null, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "whole-object escape keeps both fields valid on outer allocator" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    var counting: CountingAllocator = .{ .child = arena.allocator() };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    // 7 + 10 + 57 + 60 = 134
+        \\    try std.testing.expectEqual(@as(u64, 134), out);
+        \\    try std.testing.expectEqual(@as(usize, 2), counting.alloc_count);
+        \\}
+    );
+}
+
+test "DX-19(3): auto loop capacity reservation for invariant scalar s.n = xs.length (no borrowed fields)" {
+    const helper_src =
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ i: 0, n: in.length, out: empty }, {
+        \\    while: s => s.i < s.n,
+        \\    next: s => {
+        \\      s.out = s.out.push(s.i * 2)[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.out
+        \\  })
+        \\}
+    ;
+    const main_src =
+        \\import build from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [
+        \\    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+        \\    10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+        \\    20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+        \\    30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+        \\    40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+        \\    50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+        \\    60, 61, 62, 63
+        \\  ]
+        \\  const ys = build(xs)
+        \\  return ys.length + ys[63]
+        \\}
+    ;
+
+    const Check = struct {
+        fn check(bundle: *const compiler.zig.ModuleBundle) !void {
+            var found = std.mem.indexOf(u8, bundle.entry.source, "intCast(") != null;
+
+            if (!found) {
+                for (bundle.modules) |mod| {
+                    if (std.mem.eql(u8, mod.name, "helper") and
+                        std.mem.indexOf(u8, mod.source, "intCast(") != null)
+                    {
+                        found = true;
+                    }
+                }
+            }
+
+            if (!found) {
+                std.debug.print("--- entry ---\n{s}\n", .{bundle.entry.source});
+
+                for (bundle.modules) |mod| {
+                    if (std.mem.eql(u8, mod.name, "helper")) {
+                        std.debug.print("--- helper ---\n{s}\n", .{mod.source});
+                    }
+                }
+
+                return error.TestExpectedResult;
+            }
+        }
+    };
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, Check.check, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "scalar n=xs.length loop pre-reserves once with zero reallocations" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    var counting: CountingAllocator = .{ .child = arena.allocator() };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 190), out);
+        \\    try std.testing.expectEqual(@as(usize, 1), counting.alloc_count);
+        \\    try std.testing.expectEqual(@as(usize, 64 * 8), counting.peak_live_bytes);
+        \\}
+    );
+}
+
+test "DX-19(3): auto loop capacity reservation for outer xs.length and multi-accumulator lockstep loop" {
+    const outer_src =
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ i: 0, out: empty }, {
+        \\    while: s => s.i < in.length,
+        \\    next: s => {
+        \\      s.out = s.out.push(in[s.i] + 1)[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.out
+        \\  })
+        \\}
+    ;
+    const multi_src =
+        \\export type Input = u64[]
+        \\export type Output = {
+        \\  a: u64[],
+        \\  b: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_a: u64[] = []
+        \\  const empty_b: u64[] = []
+        \\  return loop({ i: 0, a: empty_a, b: empty_b }, {
+        \\    while: s => s.i < in.length,
+        \\    next: s => {
+        \\      const v = in[s.i]
+        \\      s.a = s.a.push(v + 1)[0]
+        \\      s.b = s.b.push(v * 2)[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => ({ a: s.a, b: s.b })
+        \\  })
+        \\}
+    ;
+    const main_src =
+        \\import single from "./outer"
+        \\import multi from "./multi"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [
+        \\    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+        \\    10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+        \\    20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+        \\    30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+        \\  ]
+        \\  const s = single(xs)
+        \\  const m = multi(xs)
+        \\  return s.length + s[39] + m.a[39] + m.b[39]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "outer.zx", .source = outer_src },
+        .{ .path = "multi.zx", .source = multi_src },
+    }, null, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "outer xs.length and multi-accumulator lockstep reserve once per output (3 allocs total)" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    var counting: CountingAllocator = .{ .child = arena.allocator() };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    // 40 + 40 + 40 + 78 = 198
+        \\    try std.testing.expectEqual(@as(u64, 198), out);
+        \\    // 1 alloc for single + 2 allocs for multi = 3 total, 0 reallocations!
+        \\    try std.testing.expectEqual(@as(usize, 3), counting.alloc_count);
+        \\    try std.testing.expectEqual(@as(usize, 3 * 40 * 8), counting.peak_live_bytes);
+        \\}
+    );
+}
+
+test "DX-19(3): OOM safety negative and FailingAllocator zero-leak on auto-reserved loop" {
+    const filter_src =
+        \\export type Input = void
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ i: 0, limit: 1000000000, out: empty }, {
+        \\    while: s => s.i < s.limit,
+        \\    next: s => {
+        \\      s.out = s.i == 1000000001 ? s.out.push(s.i)[0] : s.out
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.out
+        \\  })
+        \\}
+    ;
+    const reserve_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [
+        \\    1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+        \\    11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+        \\  ]
+        \\  const empty: u64[] = []
+        \\  const out = loop({ i: 0, out: empty }, {
+        \\    while: s => s.i < xs.length,
+        \\    next: s => {
+        \\      s.out = s.out.push(xs[s.i])[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.out
+        \\  })
+        \\  return out.length + out[19]
+        \\}
+    ;
+
+    var parsed_filter = try compiler.parse(std.testing.allocator, filter_src, "filter.zx");
+
+    defer parsed_filter.deinit();
+
+    try std.testing.expect(parsed_filter.value == .parsed);
+
+    var analyzed_filter = try compiler.analyze(std.testing.allocator, parsed_filter.value.parsed);
+
+    defer analyzed_filter.deinit();
+
+    try std.testing.expect(analyzed_filter.value == .ir);
+
+    const emitted_filter = try compiler.zig.emit(std.testing.allocator, analyzed_filter.value.ir);
+
+    defer std.testing.allocator.free(emitted_filter);
+
+    // Conditional push over large integer literal must NOT emit `minimum = limit` pre-reservation.
+    try std.testing.expect(std.mem.indexOf(u8, emitted_filter, "intCast(") == null);
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = reserve_src },
+    }, null, "const std = @import(\"std\");\n" ++
+        \\test "FailingAllocator on auto-reserved loop returns OutOfMemory with zero leaks" {
+        \\    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+        \\    try std.testing.expectError(error.OutOfMemory, entry.callRawValue(failing.allocator()));
+        \\    try std.testing.expectEqual(@as(usize, 0), failing.allocated_bytes);
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const ok = try entry.callRawValue(arena.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 40), ok);
+        \\}
+    );
+}

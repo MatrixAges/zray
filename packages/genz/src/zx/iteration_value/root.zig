@@ -67,6 +67,7 @@ pub const LoopGuard = struct {
     initial_scope: ?state_scope.Frame(.Iteration) = null,
     representation: Repr = null,
     fields: ?@import("../expressions/evaluate.zig").LoopProjection = null,
+    capacities: ?Lower.LoopCapacities = null,
     step_scope: union(enum) { None, Projected: state_scope.Frame(.Projected), Ordinary: state_scope.Frame(.Deferred) } = .None,
     params: @import("../functions/context.zig").LoopParams = .{},
     previous_spans: ?*Statements,

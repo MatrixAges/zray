@@ -41,6 +41,7 @@ import type {
 import type {
     Input as InvocationPlan
 } from "@/analysis/invocation/execution/model"
+import type { LoopCapacity } from "@/analysis/iteration/fields/projection/model"
 import type { Pending as MatchPending } from "@/analysis/match/workflow"
 import type { Sequence } from "@/analysis/node_headers/block/sequence"
 import type { Work as ObjectWork } from "@/analysis/object_update/emit/request"
@@ -162,6 +163,12 @@ export type Source = {
     object_names?: string[]
 }
 
+export type LoopCapacityScope = {
+    type_id: u32,
+    target_name: u8[],
+    entries: LoopCapacity[]
+}
+
 export type Evaluation = RegularInput.Omit(
     "kind",
     "type_id",
@@ -188,6 +195,7 @@ export type Evaluation = RegularInput.Omit(
         shared: bool
     },
     collection_loop?: CollectionLoopFields,
+    loop_capacities?: LoopCapacityScope,
     collection_layout?: u32,
     collection_removed?: bool,
     named: bool,

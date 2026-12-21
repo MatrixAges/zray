@@ -6,7 +6,7 @@ import { CollectionKind } from "./model"
 import sourceFlags from "./source_flags"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Capacity as Limit } from "../../iteration/fields/model"
+import type { LoopCapacity } from "../../iteration/fields/projection/model"
 import type { Capacity, Input as Operation } from "./model"
 
 export type Rows = Expressions.Pick(
@@ -18,8 +18,13 @@ export type Rows = Expressions.Pick(
 
 export type LoopFields = {
     type_id: u32,
-    seed: u32,
-    capacity?: Limit
+    seed: u32
+}
+
+export type LoopCapacityScope = {
+    type_id: u32,
+    target_name: u8[],
+    entries: LoopCapacity[]
 }
 
 export type Input = Operation.Omit(
@@ -44,7 +49,8 @@ export type Input = Operation.Omit(
     proven_bounds?: bool[],
     rows: Rows,
     flags: u8[],
-    loop_fields?: LoopFields
+    loop_fields?: LoopFields,
+    loop_capacities?: LoopCapacityScope
 }
 
 export type Output = Operation
@@ -69,18 +75,26 @@ export default function (in: Input): Output {
         flags: in.flags
     })
 
-    const fields = in.loop_fields
-
     const needs_capacity =
         kind == CollectionKind.Push || kind == CollectionKind.Append ||
         kind == CollectionKind.Concat
 
+    const cap_scope = in.loop_capacities
+
+    const matched: LoopCapacity? = match {
+        cap_scope.is_not_null && needs_capacity => findCapacity(
+            cap_scope.entries,
+            in.id
+        ),
+        _ => null
+    }
+
     const capacity: Capacity? = match {
-        fields.is_not_null && needs_capacity => {
+        cap_scope.is_not_null && matched.is_not_null => {
             types: elements.types,
-            type_id: fields.type_id,
-            value: fields.seed,
-            capacity: fields.capacity,
+            type_id: cap_scope.type_id,
+            target_name: cap_scope.target_name,
+            capacity: matched,
             active: elements.active,
             selected: elements.selected
         },
@@ -92,6 +106,7 @@ export default function (in: Input): Output {
             "rows",
             "flags",
             "loop_fields",
+            "loop_capacities",
             "proven_bounds"
         ),
         proven,
@@ -133,4 +148,26 @@ export default function (in: Input): Output {
         result_selected: elements.active &&
             elements.selected[result_type]
     }
+}
+
+function findCapacity(
+    entries: LoopCapacity[],
+    operation: u32
+): LoopCapacity? {
+    const found: LoopCapacity? = null
+
+    return loop({
+        index: 0,
+        found
+    }, {
+        while: cur => cur.found.is_null && cur.index < entries.length,
+        next: cur => {
+            if (entries[cur.index].operation == operation) {
+                cur.found = entries[cur.index]
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.found
+    })
 }

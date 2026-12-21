@@ -1,0 +1,83 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import unwrap from "./unwrap"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+
+    return loop({
+        cur: in.value,
+        steps: 0,
+        done: false
+    }, {
+        while: state => !state.done && state.steps < 8 &&
+            expressions.kinds[state.cur] == ExpressionKind.Reference,
+        next: state => {
+            const sym = expressions.lhs[state.cur]
+
+            const scan = loop({
+                id: expressions.kinds.length,
+                found: false,
+                target: state.cur
+            }, {
+                while: sc => !sc.found && sc.id.is_positive,
+                next: sc => {
+                    sc.id -= 1
+
+                    if (expressions.kinds[sc.id] == ExpressionKind.Scope) {
+                        const row: u64 = sc.id
+                        const first: u64 = expressions.lhs[row]
+                        const count: u64 = expressions.rhs[row]
+
+                        const hit = loop({
+                            i: 0,
+                            found: false,
+                            target: sc.target
+                        }, {
+                            while: h => !h.found && h.i < count,
+                            next: h => {
+                                const bound = decodeOptional(
+                                    expressions.extra[first + 1 + h.i]
+                                )
+
+                                if (bound.is_not_null && bound == sym) {
+                                    h.found = true
+                                    h.target = unwrap({
+                                        expressions,
+                                        value: expressions.extra[first + 1 +
+                                            count + h.i]
+                                    })
+                                }
+
+                                h.i += 1
+                            }
+                        })
+
+                        if (hit.found) {
+                            sc.found = true
+                            sc.target = hit.target
+                        }
+                    }
+                }
+            })
+
+            if (scan.found) {
+                state.cur = scan.target
+                state.steps += 1
+            } else {
+                state.done = true
+            }
+        },
+        return: state => state.cur
+    })
+}

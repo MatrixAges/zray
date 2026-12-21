@@ -6,6 +6,7 @@ import { payload } from "@/zx/analysis/analyzer/types"
 import items from "../../items"
 import next from "./next"
 
+import type { FieldHints } from "@/zx/analysis/analyzer/iteration"
 import type { Work, Object } from "../model"
 
 export type Input = Work
@@ -38,10 +39,26 @@ export default function (in: Input): Output {
         }
     }
 
+    const empty_names: string[] = []
+    const empty_types: u32[] = []
+
+    const field_hints: FieldHints = match {
+        hint.is_null &&
+            in.frames.iterations.is_not_empty &&
+            in.frames.iterations[in.frames.iterations.length - 1].initial_node ==
+            in.node =>
+            in.frames.iterations[in.frames.iterations.length - 1].initial_field_hints,
+        _ => {
+            names: empty_names,
+            types: empty_types
+        }
+    }
+
     const frame: Object = {
         node: in.node,
         hint,
         spread_hint: null,
+        field_hints,
         fields: items({
             extra_data: in.source.tree.extra_data,
             head: node.head,

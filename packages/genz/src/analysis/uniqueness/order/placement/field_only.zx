@@ -1,0 +1,216 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Role } from "../model"
+import { Use } from "../placement_observes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as Placement } from "../placement_model"
+
+export type Input = {
+    placement: Placement,
+    uses: Use[],
+    aliases: u32[],
+    crosses: bool[],
+    roots: bool[]
+}
+
+export type Output = {
+    field_only: bool[],
+    any: bool,
+    member_head: u32[],
+    member_next: u32[]
+}
+
+export type ProjectionCheck = {
+    expressions: Expressions,
+    repeated: u32[],
+    parent: u32,
+    target: u64,
+    owner: u64
+}
+
+export default function (in: Input): Output {
+    const { source, order } = in.placement
+    const { expressions } = source
+    const { edges } = order.graph
+    const { repeated, time } = order.nodes
+    const { uses, aliases, crosses, roots } = in
+
+    const seeded = loop({
+        eligible: expressions.kinds.map(kind => false).value,
+        any: false,
+        row: 0
+    }, {
+        while: state => state.row < expressions.kinds.length,
+        next: state => {
+            const row = state.row
+            const is_literal = isObjectOrTuple(expressions.kinds[row])
+
+            const live_unrooted = is_literal && time[row] != max_u32
+            const eligible_literal = live_unrooted && !roots[row]
+
+            if (eligible_literal) {
+                state.eligible[row] = true
+                state.any = true
+            }
+
+            state.row += 1
+        }
+    })
+
+    if (!seeded.any) {
+        return {
+            field_only: seeded.eligible,
+            any: false,
+            member_head: [],
+            member_next: []
+        }
+    }
+
+    const edge_checked = loop({
+        eligible: seeded.eligible,
+        edge: 0
+    }, {
+        while: state => state.edge < edges.child.length,
+        next: state => {
+            const edge = state.edge
+            const child: u64 = edges.child[edge]
+            const parent = edges.parent[edge]
+            const role = edges.role[edge]
+
+            if (state.eligible[child]) {
+                const same_bind = role == Role.bind && uses[edge] == Use.Read
+                const projected = isDirectProjection({
+                    expressions,
+                    repeated,
+                    parent,
+                    target: child,
+                    owner: child
+                })
+
+                if (!same_bind && !projected) {
+                    state.eligible[child] = false
+                }
+            }
+
+            const alias = aliases[child]
+
+            if (alias != max_u32) {
+                const owner: u64 = alias
+
+                if (state.eligible[owner]) {
+                    const projected = isDirectProjection({
+                        expressions,
+                        repeated,
+                        parent,
+                        target: child,
+                        owner
+                    })
+
+                    if (!projected) {
+                        state.eligible[owner] = false
+                    }
+                }
+            }
+
+            state.edge += 1
+        },
+        return: state => state.eligible
+    })
+
+    const alias_checked = loop({
+        eligible: edge_checked,
+        row: 0
+    }, {
+        while: state => state.row < aliases.length,
+        next: state => {
+            const row = state.row
+            const alias = aliases[row]
+
+            if (alias != max_u32) {
+                const owner: u64 = alias
+
+                const escaping_alias = crosses[row] || roots[row]
+
+                if (state.eligible[owner] && escaping_alias) {
+                    state.eligible[owner] = false
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.eligible
+    })
+
+    const any_remaining = alias_checked.some(flag => flag)
+
+    if (!any_remaining) {
+        return {
+            field_only: alias_checked,
+            any: false,
+            member_head: [],
+            member_next: []
+        }
+    }
+
+    const member_head = expressions.kinds.map(kind => max_u32).value
+    const member_next = edges.child.map(child => max_u32).value
+
+    const linked = loop({
+        head: member_head,
+        next: member_next,
+        edge: 0
+    }, {
+        while: state => state.edge < edges.child.length,
+        next: state => {
+            const edge = state.edge
+            const parent = edges.parent[edge]
+
+            if (edges.role[edge] == Role.member && parent != max_u32) {
+                const owner: u64 = parent
+
+                if (alias_checked[owner]) {
+                    state.next[edge] = state.head[owner]
+                    state.head[owner] = integers.narrow(edge)
+                }
+            }
+
+            state.edge += 1
+        }
+    })
+
+    return {
+        field_only: alias_checked,
+        any: true,
+        member_head: linked.head,
+        member_next: linked.next
+    }
+}
+
+function isObjectOrTuple(kind: ExpressionKind): bool {
+    return kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
+}
+
+function isDirectProjection(check: ProjectionCheck): bool {
+    const { expressions, repeated, parent, target, owner } = check
+
+    if (parent == max_u32) {
+        return false
+    }
+
+    const parent_row: u64 = parent
+    const owner_kind = expressions.kinds[owner]
+    const parent_kind = expressions.kinds[parent_row]
+
+    const kind_match = match owner_kind {
+        ExpressionKind.Object => parent_kind == ExpressionKind.Field,
+        ExpressionKind.Tuple => parent_kind == ExpressionKind.TupleField,
+        _ => false
+    }
+
+    return kind_match &&
+        repeated[parent_row] == repeated[owner] &&
+        expressions.lhs[parent_row] == target
+}

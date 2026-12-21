@@ -39,10 +39,28 @@ export default function (in: Input): Output {
         fallible: true
     })
 
+    if (in.source.push) {
+        const count = bind({
+            state: {
+                context: sum.state,
+                body: copy(in.outer)
+            },
+            value: sum.id
+        })
+
+        return {
+            ...in,
+            context: count.state.context,
+            outer: count.state.body,
+            added: added.id,
+            count: count.id
+        }
+    }
+
     const count = bind({
         state: {
             context: sum.state,
-            body: copy(in.outer)
+            body: copy(in.body)
         },
         value: sum.id
     })
@@ -50,7 +68,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: count.state.context,
-        outer: count.state.body,
+        body: count.state.body,
         added: added.id,
         count: count.id
     }

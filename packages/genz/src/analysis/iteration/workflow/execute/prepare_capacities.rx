@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Loop" />
+    <Type from="../../fields/model" as="Fields" />
+
+    <Args
+        in={Loop.PrepareFields & {
+            skip: bool
+        }}
+        out={Fields.Capacity[]}
+    />
+
+    <If on={$in.postcondition || $in.skip}>
+        <Return value={[]} />
+    </If>
+
+    <Call
+        fn="field_input"
+        in={[
+            $in.omit("skip"),
+            $in.cache
+        ]}
+    />
+
+    <Call
+        module="../../fields/capacity/plan"
+        in={{
+            input: $ctx.field_input.loop,
+            mutable: []
+        }}
+    />
+
+    <Return value={$ctx.plan} />
+</Module>

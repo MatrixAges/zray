@@ -52,36 +52,14 @@ export default function (in: Input): Output {
         expressions: {
             table: {
                 ...with_rows,
-                pointer: match {
-                    f.pointer.is_not_empty => with_rows.pointer.concat(f.pointer).value,
-                    _ => with_rows.pointer
-                },
-                primitive: match {
-                    f.primitive.is_not_empty =>
-                        with_rows.primitive.concat(f.primitive).value,
-                    _ => with_rows.primitive
-                },
-                error_union_payload: match {
-                    x.error_union_payload.is_not_empty =>
-                        with_rows.error_union_payload.concat(
-                            x.error_union_payload
-                        ).value,
-                    _ => with_rows.error_union_payload
-                },
-                error_union_errors: match {
-                    x.error_union_errors.is_not_empty =>
-                        with_rows.error_union_errors.concat(
-                            x.error_union_errors
-                        ).value,
-                    _ => with_rows.error_union_errors
-                },
-                error_union_inferred: match {
-                    x.error_union_inferred.is_not_empty =>
-                        with_rows.error_union_inferred.concat(
-                            x.error_union_inferred
-                        ).value,
-                    _ => with_rows.error_union_inferred
-                }
+                pointer: with_rows.pointer.concat(f.pointer).value,
+                primitive: with_rows.primitive.concat(f.primitive).value,
+                error_union_payload:
+                    with_rows.error_union_payload.concat(x.error_union_payload).value,
+                error_union_errors:
+                    with_rows.error_union_errors.concat(x.error_union_errors).value,
+                error_union_inferred:
+                    with_rows.error_union_inferred.concat(x.error_union_inferred).value
             },
             counts: rebased.counts
         }

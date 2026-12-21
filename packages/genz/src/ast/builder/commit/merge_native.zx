@@ -55,16 +55,11 @@ function mergeNativeExpressions(
         ...dst,
         tags: dst.tags.concat(src.tags).value,
         offsets: dst.offsets.concat(rebased).value,
-        namespace_type_start: match {
-            src.namespace_type_start.is_not_empty =>
-                dst.namespace_type_start.concat(src.namespace_type_start).value,
-            _ => dst.namespace_type_start
-        },
-        namespace_type_len: match {
-            src.namespace_type_len.is_not_empty =>
-                dst.namespace_type_len.concat(src.namespace_type_len).value,
-            _ => dst.namespace_type_len
-        }
+        namespace_type_start:
+            dst.namespace_type_start.concat(src.namespace_type_start).value,
+        namespace_type_len: dst.namespace_type_len.concat(
+            src.namespace_type_len
+        ).value
     }
 }
 
@@ -79,25 +74,9 @@ function mergeNativeDeclarations(
         ...dst,
         tags: dst.tags.concat(src.tags).value,
         offsets: dst.offsets.concat(rebased).value,
-        constant_name: match {
-            src.constant_name.is_not_empty =>
-                dst.constant_name.concat(src.constant_name).value,
-            _ => dst.constant_name
-        },
-        constant_type_expr: match {
-            src.constant_type_expr.is_not_empty =>
-                dst.constant_type_expr.concat(src.constant_type_expr).value,
-            _ => dst.constant_type_expr
-        },
-        constant_value: match {
-            src.constant_value.is_not_empty =>
-                dst.constant_value.concat(src.constant_value).value,
-            _ => dst.constant_value
-        },
-        constant_exported: match {
-            src.constant_exported.is_not_empty =>
-                dst.constant_exported.concat(src.constant_exported).value,
-            _ => dst.constant_exported
-        }
+        constant_name: dst.constant_name.concat(src.constant_name).value,
+        constant_type_expr: dst.constant_type_expr.concat(src.constant_type_expr).value,
+        constant_value: dst.constant_value.concat(src.constant_value).value,
+        constant_exported: dst.constant_exported.concat(src.constant_exported).value
     }
 }

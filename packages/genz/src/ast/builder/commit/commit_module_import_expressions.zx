@@ -47,14 +47,8 @@ export default function (in: Input): Output {
         expressions: {
             table: {
                 ...with_rows,
-                string: match {
-                    f.string.is_not_empty => with_rows.string.concat(f.string).value,
-                    _ => with_rows.string
-                },
-                boolean: match {
-                    f.boolean.is_not_empty => with_rows.boolean.concat(f.boolean).value,
-                    _ => with_rows.boolean
-                }
+                string: with_rows.string.concat(f.string).value,
+                boolean: with_rows.boolean.concat(f.boolean).value
             },
             counts: rebased.counts
         }

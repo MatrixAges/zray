@@ -1,0 +1,40 @@
+import { Kind } from "core/type_table/model"
+
+import find from "@/zx/analysis/semantic/types/lookup/find"
+
+import type { Prepared } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    element: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+    const empty_str: string[] = []
+
+    const found = find({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        candidate: {
+            kind: Kind.List,
+            first: in.element,
+            second: 0,
+            label: "",
+            children: empty_u32,
+            fields: {
+                names: empty_str,
+                types: empty_u32
+            },
+            names: empty_str
+        },
+        base_index: in.state.types.context.base_index,
+        delta_index: in.state.types.delta_index
+    })
+
+    return found.found ? found.id : null
+}

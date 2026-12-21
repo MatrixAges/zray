@@ -20,6 +20,15 @@
     />
 
     <Call
+        module="prepare_capacities"
+        in={{
+            ...$in.omit("name", "membership"),
+            seed: $ctx.create_identifier.expression,
+            skip: $ctx.prepare_fields.is_not_null
+        }}
+    />
+
+    <Call
         fn="track_change"
         in={{
             writer: $in.writer,
@@ -41,13 +50,32 @@
         in={$in.parameters.pick("names", "condition", "step")}
     />
 
+    <If on={$ctx.prepare_fields.is_not_null}>
+        <Return
+            value={{
+                seed: $ctx.create_identifier.expression,
+                seed_name: $ctx.create_identifier.name,
+                changed_name: $ctx.track_change,
+                fields: $ctx.prepare_fields.projection,
+                plan: $ctx.prepare_fields.plan,
+                capacities: $ctx.prepare_fields.plan.capacities,
+                binding: {
+                    name: $in.name,
+                    ...$ctx.capture,
+                    ...$ctx.plan
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             seed: $ctx.create_identifier.expression,
             seed_name: $ctx.create_identifier.name,
             changed_name: $ctx.track_change,
-            fields: $ctx.prepare_fields.is_null ? null : $ctx.prepare_fields.projection,
-            plan: $ctx.prepare_fields.is_null ? null : $ctx.prepare_fields.plan,
+            fields: null,
+            plan: null,
+            capacities: $ctx.prepare_capacities,
             binding: {
                 name: $in.name,
                 ...$ctx.capture,

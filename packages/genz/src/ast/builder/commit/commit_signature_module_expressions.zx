@@ -37,36 +37,15 @@ export default function (in: Input): Output {
                 ...prev,
                 tags: prev.tags.concat(src.tags).value,
                 offsets: prev.offsets.concat(rebased.offsets).value,
-                namespace_type_start: match {
-                    src.namespace_type_start.is_not_empty =>
-                        prev.namespace_type_start.concat(src.namespace_type_start).value,
-                    _ => prev.namespace_type_start
-                },
-                namespace_type_len: match {
-                    src.namespace_type_len.is_not_empty =>
-                        prev.namespace_type_len.concat(src.namespace_type_len).value,
-                    _ => prev.namespace_type_len
-                },
-                field_target: match {
-                    src.field_target.is_not_empty =>
-                        prev.field_target.concat(src.field_target).value,
-                    _ => prev.field_target
-                },
-                field_name: match {
-                    src.field_name.is_not_empty =>
-                        prev.field_name.concat(src.field_name).value,
-                    _ => prev.field_name
-                },
-                builtin_name: match {
-                    src.builtin_name.is_not_empty =>
-                        prev.builtin_name.concat(src.builtin_name).value,
-                    _ => prev.builtin_name
-                },
-                builtin_arguments: match {
-                    src.builtin_arguments.is_not_empty =>
-                        prev.builtin_arguments.concat(src.builtin_arguments).value,
-                    _ => prev.builtin_arguments
-                }
+                namespace_type_start:
+                    prev.namespace_type_start.concat(src.namespace_type_start).value,
+                namespace_type_len:
+                    prev.namespace_type_len.concat(src.namespace_type_len).value,
+                field_target: prev.field_target.concat(src.field_target).value,
+                field_name: prev.field_name.concat(src.field_name).value,
+                builtin_name: prev.builtin_name.concat(src.builtin_name).value,
+                builtin_arguments:
+                    prev.builtin_arguments.concat(src.builtin_arguments).value
             },
             counts: rebased.counts
         }

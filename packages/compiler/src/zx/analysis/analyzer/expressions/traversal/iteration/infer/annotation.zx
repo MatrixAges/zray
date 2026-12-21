@@ -1,0 +1,148 @@
+import integers from "std:integer"
+
+import { findList } from "@/zx/analysis/analyzer/expressions/hints"
+import { alias as findAlias, builtin } from "@/zx/analysis/semantic/resolving"
+import { lookup as lookupCache } from "@/zx/analysis/semantic/resolving/publication"
+import { node as readNode, NodeKind } from "@/zx/analysis/semantic/resolving/source"
+import normalize from "@/zx/frontend/type_name/normalize"
+
+import type { ProbeResult } from "@/zx/analysis/analyzer/expressions/hints"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Reference } from "@/zx/analysis/semantic/resolving/source"
+
+export type Input = {
+    state: Prepared,
+    reference: Reference
+}
+
+export type Output = ProbeResult
+
+export default function (in: Input): Output {
+    const zero_depth: u32 = 0
+
+    const unwrapped = loop({
+        reference: in.reference,
+        list_depth: zero_depth,
+        steps: 0,
+        failed: false
+    }, {
+        while: cur => !cur.failed && cur.steps < 32,
+        next: cur => {
+            const node = readNode({
+                source: in.state.types.context.source,
+                reference: cur.reference
+            })
+
+            if (node.kind == NodeKind.List) {
+                cur.reference = node.child
+                cur.list_depth += 1
+                cur.steps += 1
+            } else {
+                cur.steps = 32
+            }
+        }
+    })
+
+    if (unwrapped.failed) {
+        return {
+            type_id: null,
+            list_depth: 0
+        }
+    }
+
+    const leaf = readNode({
+        source: in.state.types.context.source,
+        reference: unwrapped.reference
+    })
+
+    if (leaf.kind != NodeKind.Named) {
+        return {
+            type_id: null,
+            list_depth: 0
+        }
+    }
+
+    const raw_name = leaf.name.text
+    const norm_name = normalize(raw_name)
+    const aliases = in.state.types.context.aliases
+    const alias_end = aliases.row_count + aliases.names.length
+
+    const missing: u32? = null
+
+    const resolved = loop({
+        attempt: 0,
+        id: missing
+    }, {
+        while: cur => cur.id.is_null && cur.attempt < 2,
+        next: cur => {
+            const name = cur.attempt.is_zero ? raw_name : norm_name
+
+            if (cur.attempt.is_zero || norm_name != raw_name) {
+                const scalar = builtin(name)
+
+                if (scalar.is_not_zero) {
+                    cur.id = integers.narrow(scalar - 1)
+                } else {
+                    const cached = lookupCache({
+                        cache: in.state.types.cache,
+                        name
+                    })
+
+                    if (cached.is_not_null) {
+                        cur.id = cached
+                    } else {
+                        const published = lookupCache({
+                            cache: in.state.types.context.resolved,
+                            name
+                        })
+
+                        if (published.is_not_null) {
+                            cur.id = published
+                        } else {
+                            cur.id = findAlias({
+                                aliases,
+                                name,
+                                end: alias_end
+                            })
+                        }
+                    }
+                }
+            }
+
+            cur.attempt += 1
+        }
+    })
+
+    if (resolved.id.is_null) {
+        return {
+            type_id: null,
+            list_depth: 0
+        }
+    }
+
+    const collapsed = loop({
+        type_id: resolved.id,
+        list_depth: unwrapped.list_depth,
+        done: false
+    }, {
+        while: cur => cur.list_depth.is_not_zero && !cur.done,
+        next: cur => {
+            const existing = findList({
+                state: in.state,
+                element: cur.type_id
+            })
+
+            if (existing.is_not_null) {
+                cur.type_id = existing
+                cur.list_depth -= 1
+            } else {
+                cur.done = true
+            }
+        }
+    })
+
+    return {
+        type_id: collapsed.type_id,
+        list_depth: collapsed.list_depth
+    }
+}

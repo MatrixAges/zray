@@ -14,127 +14,38 @@ export default function (in: Input): Output {
 
     return {
         ...acc,
-        float: match {
-            f.float.is_not_empty => acc.float.concat(f.float).value,
-            _ => acc.float
-        },
-        boolean: match {
-            f.boolean.is_not_empty => acc.boolean.concat(f.boolean).value,
-            _ => acc.boolean
-        },
-        string: match {
-            f.string.is_not_empty => acc.string.concat(f.string).value,
-            _ => acc.string
-        },
-        enum_literal: match {
-            f.enum_literal.is_not_empty =>
-                acc.enum_literal.concat(f.enum_literal).value,
-            _ => acc.enum_literal
-        },
-        error_value: match {
-            f.error_value.is_not_empty => acc.error_value.concat(f.error_value).value,
-            _ => acc.error_value
-        },
-        primitive: match {
-            f.primitive.is_not_empty => acc.primitive.concat(f.primitive).value,
-            _ => acc.primitive
-        },
-        object_type_expr: match {
-            f.object_type_expr.is_not_empty =>
-                acc.object_type_expr.concat(f.object_type_expr).value,
-            _ => acc.object_type_expr
-        },
-        object_fields_start: match {
-            f.object_fields_start.is_not_empty =>
-                acc.object_fields_start.concat(f.object_fields_start).value,
-            _ => acc.object_fields_start
-        },
-        object_fields_len: match {
-            f.object_fields_len.is_not_empty =>
-                acc.object_fields_len.concat(f.object_fields_len).value,
-            _ => acc.object_fields_len
-        },
-        tuple: match {
-            f.tuple.is_not_empty => acc.tuple.concat(f.tuple).value,
-            _ => acc.tuple
-        },
-        array_element_type: match {
-            f.array_element_type.is_not_empty =>
-                acc.array_element_type.concat(f.array_element_type).value,
-            _ => acc.array_element_type
-        },
-        array_values: match {
-            f.array_values.is_not_empty =>
-                acc.array_values.concat(f.array_values).value,
-            _ => acc.array_values
-        },
-        address_of: match {
-            f.address_of.is_not_empty => acc.address_of.concat(f.address_of).value,
-            _ => acc.address_of
-        },
-        optional_unwrap: match {
-            f.optional_unwrap.is_not_empty =>
-                acc.optional_unwrap.concat(f.optional_unwrap).value,
-            _ => acc.optional_unwrap
-        },
-        const_slice: match {
-            f.const_slice.is_not_empty => acc.const_slice.concat(f.const_slice).value,
-            _ => acc.const_slice
-        },
-        aligned_const_slice_alignment: match {
-            f.aligned_const_slice_alignment.is_not_empty =>
-                acc.aligned_const_slice_alignment.concat(
-                    f.aligned_const_slice_alignment
-                ).value,
-            _ => acc.aligned_const_slice_alignment
-        },
-        aligned_const_slice_element: match {
-            f.aligned_const_slice_element.is_not_empty =>
-                acc.aligned_const_slice_element.concat(
-                    f.aligned_const_slice_element
-                ).value,
-            _ => acc.aligned_const_slice_element
-        },
-        pointer: match {
-            f.pointer.is_not_empty => acc.pointer.concat(f.pointer).value,
-            _ => acc.pointer
-        },
-        fixed_array_type_length: match {
-            f.fixed_array_type_length.is_not_empty =>
-                acc.fixed_array_type_length.concat(f.fixed_array_type_length).value,
-            _ => acc.fixed_array_type_length
-        },
-        fixed_array_type_element: match {
-            f.fixed_array_type_element.is_not_empty =>
-                acc.fixed_array_type_element.concat(f.fixed_array_type_element).value,
-            _ => acc.fixed_array_type_element
-        },
-        conditional_condition: match {
-            f.conditional_condition.is_not_empty =>
-                acc.conditional_condition.concat(f.conditional_condition).value,
-            _ => acc.conditional_condition
-        },
-        conditional_yes: match {
-            f.conditional_yes.is_not_empty =>
-                acc.conditional_yes.concat(f.conditional_yes).value,
-            _ => acc.conditional_yes
-        },
-        conditional_no: match {
-            f.conditional_no.is_not_empty =>
-                acc.conditional_no.concat(f.conditional_no).value,
-            _ => acc.conditional_no
-        },
-        conditional_capture: match {
-            f.conditional_capture.is_not_empty =>
-                acc.conditional_capture.concat(f.conditional_capture).value,
-            _ => acc.conditional_capture
-        },
-        conditional_error_capture: match {
-            f.conditional_error_capture.is_not_empty =>
-                acc.conditional_error_capture.concat(
-                    f.conditional_error_capture
-                ).value,
-            _ => acc.conditional_error_capture
-        }
+        float: acc.float.concat(f.float).value,
+        boolean: acc.boolean.concat(f.boolean).value,
+        string: acc.string.concat(f.string).value,
+        enum_literal: acc.enum_literal.concat(f.enum_literal).value,
+        error_value: acc.error_value.concat(f.error_value).value,
+        primitive: acc.primitive.concat(f.primitive).value,
+        object_type_expr: acc.object_type_expr.concat(f.object_type_expr).value,
+        object_fields_start: acc.object_fields_start.concat(f.object_fields_start).value,
+        object_fields_len: acc.object_fields_len.concat(f.object_fields_len).value,
+        tuple: acc.tuple.concat(f.tuple).value,
+        array_element_type: acc.array_element_type.concat(f.array_element_type).value,
+        array_values: acc.array_values.concat(f.array_values).value,
+        address_of: acc.address_of.concat(f.address_of).value,
+        optional_unwrap: acc.optional_unwrap.concat(f.optional_unwrap).value,
+        const_slice: acc.const_slice.concat(f.const_slice).value,
+        aligned_const_slice_alignment:
+            acc.aligned_const_slice_alignment.concat(
+                f.aligned_const_slice_alignment
+            ).value,
+        aligned_const_slice_element:
+            acc.aligned_const_slice_element.concat(f.aligned_const_slice_element).value,
+        pointer: acc.pointer.concat(f.pointer).value,
+        fixed_array_type_length:
+            acc.fixed_array_type_length.concat(f.fixed_array_type_length).value,
+        fixed_array_type_element:
+            acc.fixed_array_type_element.concat(f.fixed_array_type_element).value,
+        conditional_condition:
+            acc.conditional_condition.concat(f.conditional_condition).value,
+        conditional_yes: acc.conditional_yes.concat(f.conditional_yes).value,
+        conditional_no: acc.conditional_no.concat(f.conditional_no).value,
+        conditional_capture: acc.conditional_capture.concat(f.conditional_capture).value,
+        conditional_error_capture:
+            acc.conditional_error_capture.concat(f.conditional_error_capture).value
     }
 }

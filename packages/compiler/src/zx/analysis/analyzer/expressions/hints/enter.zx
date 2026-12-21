@@ -10,7 +10,8 @@ export type Input = {
     context: Context,
     work: Work,
     node: u64,
-    declared: bool
+    declared: bool,
+    skip_list?: bool
 }
 
 export type Output = Work
@@ -25,7 +26,8 @@ export default function (in: Input): Output {
     if (known.handled) {
         return {
             ...in.work,
-            result: known.type_id
+            result: known.type_id,
+            list_depth: known.list_depth
         }
     }
 
@@ -34,7 +36,8 @@ export default function (in: Input): Output {
 
     const work = {
         ...in.work,
-        result: known.type_id
+        result: known.type_id,
+        list_depth: known.list_depth
     }
 
     const child: Frame = {
@@ -125,7 +128,8 @@ export default function (in: Input): Output {
         return match {
             boolean => {
                 ...work,
-                result: 1
+                result: 1,
+                list_depth: 0
             },
             _ => {
                 ...work,
@@ -134,6 +138,23 @@ export default function (in: Input): Output {
                     node: node.second
                 }).value.push(child).value
             }
+        }
+    }
+
+    const probe_list = node.kind == ExprKind.List && node.count.is_not_zero
+
+    if (probe_list && in.skip_list != true) {
+        const first_item: u64 = tree.extra_data[node.head]
+
+        return {
+            ...work,
+            frames: work.frames.push({
+                operation: Operation.List,
+                node: in.node
+            }).value.push({
+                operation: Operation.Probe,
+                node: first_item
+            }).value
         }
     }
 

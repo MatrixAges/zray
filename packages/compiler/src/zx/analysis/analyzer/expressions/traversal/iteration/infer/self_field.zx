@@ -1,0 +1,72 @@
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { Source } from "@/zx/analysis/analyzer/expressions"
+
+export type Input = {
+    source: Source,
+    node_id: u64,
+    param_name: string,
+    field_name: string,
+    allow_prefix: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const limit: u64 = in.allow_prefix ? 16 : 1
+
+    return loop({
+        current: in.node_id,
+        steps: 0,
+        matched: false
+    }, {
+        while: cur => cur.steps < limit && !cur.matched,
+        next: cur => {
+            const node = in.source.tree.nodes[cur.current]
+            const is_field = node.kind == ExprKind.Field
+
+            const is_ident_base =
+                is_field &&
+                in.source.tree.nodes[node.first].kind == ExprKind.Identifier
+
+            const matches_param =
+                is_ident_base &&
+                readName({
+                    source: in.source,
+                    kind: NameKind.Expression,
+                    index: node.first
+                }).text == in.param_name
+
+            const is_direct =
+                matches_param &&
+                readName({
+                    source: in.source,
+                    kind: NameKind.Expression,
+                    index: cur.current
+                }).text == in.field_name
+
+            if (is_direct) {
+                cur.matched = true
+            } else if (in.allow_prefix) {
+                const has_base = match node.kind {
+                    ExprKind.Field => true,
+                    ExprKind.Call => true,
+                    ExprKind.Index => true,
+                    _ => false
+                }
+
+                if (has_base) {
+                    cur.current = node.first
+                    cur.steps += 1
+                } else {
+                    cur.steps = limit
+                }
+            } else {
+                cur.steps = limit
+            }
+        },
+        return: cur => cur.matched
+    })
+}

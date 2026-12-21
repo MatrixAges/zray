@@ -1,0 +1,266 @@
+import member from "core/type_table/member"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { payload } from "@/zx/analysis/analyzer/types"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import mergeHint from "./merge_hint"
+
+import type { Source } from "@/zx/analysis/analyzer/expressions"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { HintState } from "./model"
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    result_node: u64,
+    expected: u32,
+    names: string[],
+    resolved: u32?[],
+    depths: u32[],
+    conflicted: bool[]
+}
+
+export type Output = HintState
+
+export default function (in: Input): Output {
+    const tree = in.source.tree
+    const lambda = tree.nodes[in.result_node]
+
+    if (lambda.kind != ExprKind.Lambda || lambda.count != 1) {
+        return {
+            resolved: in.resolved,
+            depths: in.depths,
+            conflicted: in.conflicted
+        }
+    }
+
+    const expected_id = payload({
+        types: in.state.types,
+        expected: in.expected
+    })
+
+    if (expected_id.is_null) {
+        return {
+            resolved: in.resolved,
+            depths: in.depths,
+            conflicted: in.conflicted
+        }
+    }
+
+    const param_name = readName({
+        source: in.source,
+        kind: NameKind.Parameter,
+        index: tree.extra_data[lambda.head]
+    }).text
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const expected_row = row({
+        tables,
+        id: expected_id
+    })
+
+    const table = expected_row.delta ? tables.delta : tables.base
+    const body = tree.nodes[lambda.first]
+
+    if (body.kind == ExprKind.Identifier) {
+        const body_name = readName({
+            source: in.source,
+            kind: NameKind.Expression,
+            index: lambda.first
+        }).text
+
+        if (body_name != param_name || expected_row.kind != Kind.Object) {
+            return {
+                resolved: in.resolved,
+                depths: in.depths,
+                conflicted: in.conflicted
+            }
+        }
+
+        const first: u64 = expected_row.first
+
+        return loop({
+            index: 0,
+            resolved: in.resolved,
+            depths: in.depths,
+            conflicted: in.conflicted
+        }, {
+            while: cur => cur.index < in.names.length,
+            next: cur => {
+                const found = member({
+                    names: table.field_names,
+                    first,
+                    count: expected_row.second,
+                    name: in.names[cur.index]
+                })
+
+                if (found.is_not_null) {
+                    const merged = mergeHint({
+                        resolved: cur.resolved,
+                        depths: cur.depths,
+                        conflicted: cur.conflicted,
+                        idx: cur.index,
+                        ty: table.field_types[first + found],
+                        depth: 0
+                    })
+
+                    cur.resolved = merged.resolved
+                    cur.depths = merged.depths
+                    cur.conflicted = merged.conflicted
+                }
+
+                cur.index += 1
+            },
+            return: cur => {
+                resolved: cur.resolved,
+                depths: cur.depths,
+                conflicted: cur.conflicted
+            }
+        })
+    }
+
+    if (body.kind == ExprKind.Field) {
+        const base = tree.nodes[body.first]
+
+        if (base.kind != ExprKind.Identifier) {
+            return {
+                resolved: in.resolved,
+                depths: in.depths,
+                conflicted: in.conflicted
+            }
+        }
+
+        const base_name = readName({
+            source: in.source,
+            kind: NameKind.Expression,
+            index: body.first
+        }).text
+
+        if (base_name != param_name) {
+            return {
+                resolved: in.resolved,
+                depths: in.depths,
+                conflicted: in.conflicted
+            }
+        }
+
+        const field_name = readName({
+            source: in.source,
+            kind: NameKind.Expression,
+            index: lambda.first
+        }).text
+
+        const idx = in.names.findIndex(name => name == field_name)
+
+        if (idx.is_null) {
+            return {
+                resolved: in.resolved,
+                depths: in.depths,
+                conflicted: in.conflicted
+            }
+        }
+
+        return mergeHint({
+            resolved: in.resolved,
+            depths: in.depths,
+            conflicted: in.conflicted,
+            idx,
+            ty: expected_id,
+            depth: 0
+        })
+    }
+
+    if (body.kind == ExprKind.Object && expected_row.kind == Kind.Object) {
+        const first: u64 = expected_row.first
+
+        return loop({
+            pos: 0,
+            resolved: in.resolved,
+            depths: in.depths,
+            conflicted: in.conflicted
+        }, {
+            while: cur => cur.pos < body.count,
+            next: cur => {
+                const fid: u64 = tree.extra_data[body.head + cur.pos]
+                const field = tree.fields[fid]
+
+                if (!field.spread) {
+                    const val = tree.nodes[field.value]
+
+                    if (
+                        val.kind == ExprKind.Field &&
+                            tree.nodes[val.first].kind == ExprKind.Identifier
+                    ) {
+                        const base_name = readName({
+                            source: in.source,
+                            kind: NameKind.Expression,
+                            index: val.first
+                        }).text
+
+                        if (base_name == param_name) {
+                            const src_name = readName({
+                                source: in.source,
+                                kind: NameKind.Expression,
+                                index: field.value
+                            }).text
+
+                            const idx = in.names.findIndex(name =>
+                                name == src_name)
+
+                            if (idx.is_not_null) {
+                                const dst_name = readName({
+                                    source: in.source,
+                                    kind: NameKind.Field,
+                                    index: fid
+                                }).text
+
+                                const found = member({
+                                    names: table.field_names,
+                                    first,
+                                    count: expected_row.second,
+                                    name: dst_name
+                                })
+
+                                if (found.is_not_null) {
+                                    const merged = mergeHint({
+                                        resolved: cur.resolved,
+                                        depths: cur.depths,
+                                        conflicted: cur.conflicted,
+                                        idx,
+                                        ty: table.field_types[first + found],
+                                        depth: 0
+                                    })
+
+                                    cur.resolved = merged.resolved
+                                    cur.depths = merged.depths
+                                    cur.conflicted = merged.conflicted
+                                }
+                            }
+                        }
+                    }
+                }
+
+                cur.pos += 1
+            },
+            return: cur => {
+                resolved: cur.resolved,
+                depths: cur.depths,
+                conflicted: cur.conflicted
+            }
+        })
+    }
+
+    return {
+        resolved: in.resolved,
+        depths: in.depths,
+        conflicted: in.conflicted
+    }
+}

@@ -77,6 +77,7 @@ reference_storage: std.ArrayList(u64) = .empty,
 iteration_resources: ?*const @import("iteration_value/root.zig").Resources = null,
 iteration_value: ?*@import("iteration_value/root.zig") = null,
 loop_fields: ?*const @import("expressions/evaluate.zig").LoopProjection = null,
+loop_capacities: ?*const LoopCapacities = null,
 layout_types: []const @import("function_analysis.zig").LayoutType = &.{},
 slot_counts: []const u32 = &.{},
 growth_functions: []const bool = &.{},
@@ -92,6 +93,9 @@ effective_store_mode: ?ir.StoreMode = null,
 function_requests: *@FieldType(@typeInfo(@TypeOf(@import("generated_requests_facade").executeState)).@"fn".param_types[1].?, "state") = undefined,
 comparisons: *std.ArrayList(ir.TypeId) = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
+pub const LoopCapacityEntry = struct { operation: u32, source: u32, kind: u8, minimum: ?u32 = null };
+
+pub const LoopCapacities = struct { state_symbol: u32, type_id: u32, seed_name: ?[]const u8 = null, entries: []const LoopCapacityEntry };
 pub const StringAppendMatch = struct { template_expr: u32, field_index: u32, buf_slot: u32, first_non_empty: u32 };
 
 pub const StringAppendLoop = struct {

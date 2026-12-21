@@ -1,7 +1,9 @@
+import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { Definition } from "./model"
+import { Definition, Role } from "./model"
+import analyzeFieldOnly from "./placement/field_only"
 import classify from "./placement_observes"
 import { Use } from "./placement_observes"
 
@@ -73,6 +75,19 @@ export default function (in: Input): Output {
         return: state => state.retained
     })
 
+    const narrowed = analyzeFieldOnly({
+        placement: in,
+        uses,
+        aliases,
+        crosses,
+        roots
+    })
+
+    const field_only = narrowed.field_only
+    const has_field_only = narrowed.any
+    const member_head = narrowed.member_head
+    const member_next = narrowed.member_next
+
     return loop({
         retained: roots,
         changed: true
@@ -90,18 +105,69 @@ export default function (in: Input): Output {
                     if (pass.edge < uses.length) {
                         const position = pass.edge
                         const child: u64 = edges.child[position]
+                        const parent = edges.parent[position]
+                        const role = edges.role[position]
                         const use = uses[position]
 
-                        const escapes = use == Use.Escape ||
-                            (
-                                use == Use.Borrow &&
-                                    pass
-                                    .retained[edges.parent[position]]
-                            )
+                        const skip_member = has_field_only &&
+                            role == Role.member &&
+                            parent != max_u32
+                        const is_narrowed_member =
+                            skip_member && field_only[parent]
 
-                        if (escapes && !pass.retained[child]) {
-                            pass.retained[child] = true
-                            pass.changed = true
+                        if (!is_narrowed_member) {
+                            const escapes = use == Use.Escape ||
+                                (
+                                    use == Use.Borrow &&
+                                        pass
+                                        .retained[parent]
+                                )
+
+                            if (escapes) {
+                                const owner = match {
+                                    has_field_only && use == Use.Borrow &&
+                                        parent != max_u32 => resolveFieldOnlyOwner(
+                                            child,
+                                            aliases,
+                                            field_only
+                                        ),
+                                    _ => max_u32
+                                }
+
+                                if (owner != max_u32) {
+                                    const field_id = expressions.rhs[parent]
+
+                                    const marked = loop({
+                                        retained: pass.retained,
+                                        member: member_head[owner],
+                                        changed: pass.changed
+                                    }, {
+                                        while: cur => cur.member != max_u32,
+                                        next: cur => {
+                                            const m: u64 = cur.member
+
+                                            if (edges.index[m] == field_id) {
+                                                const member_child: u64 = edges.child[m]
+
+                                                if (
+                                                    !cur.retained[member_child]
+                                                ) {
+                                                    cur.retained[member_child] = true
+                                                    cur.changed = true
+                                                }
+                                            }
+
+                                            cur.member = member_next[m]
+                                        }
+                                    })
+
+                                    pass.retained = marked.retained
+                                    pass.changed = marked.changed
+                                } else if (!pass.retained[child]) {
+                                    pass.retained[child] = true
+                                    pass.changed = true
+                                }
+                            }
                         }
 
                         pass.edge += 1
@@ -111,7 +177,11 @@ export default function (in: Input): Output {
 
                         const outlives_alias = crosses[row] || pass.retained[row]
 
-                        if (alias != max_u32 && outlives_alias) {
+                        const live_alias = alias != max_u32 && outlives_alias
+                        const narrowed_alias =
+                            live_alias && has_field_only && field_only[alias]
+
+                        if (live_alias && !narrowed_alias) {
                             const value: u64 = alias
 
                             if (!pass.retained[value]) {
@@ -130,4 +200,22 @@ export default function (in: Input): Output {
         },
         return: state => state.retained
     })
+}
+
+function resolveFieldOnlyOwner(
+    target: u64,
+    aliases: u32[],
+    field_only: bool[]
+): u32 {
+    if (field_only[target]) {
+        return integers.narrow(target)
+    }
+
+    const alias = aliases[target]
+
+    if (alias != max_u32 && field_only[alias]) {
+        return alias
+    }
+
+    return max_u32
 }

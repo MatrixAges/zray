@@ -1,10 +1,13 @@
+import { materialize } from "@/zx/analysis/analyzer/expressions/hints"
 import { rules } from "@/zx/analysis/analyzer/iteration"
 import { payload } from "@/zx/analysis/analyzer/types"
 
 import { Phase, Action } from "../model"
+import inferInitial from "./infer_initial"
 
 import type { IterationFrame } from "@/zx/analysis/analyzer/iteration"
 import type { Work } from "../model"
+import type { Frame as Pipeline } from "../pipeline/state/model"
 
 export type Input = Work
 
@@ -33,9 +36,81 @@ export default function (in: Input): Output {
 
     const gen_wrapped = active_gen && scope_has_gen
 
+    const pipeline: Pipeline? = match {
+        in.context.pipelines.is_empty => null,
+        _ => in.context.pipelines[in.context.pipelines.length - 1]
+    }
+
+    const inferred = inferInitial({
+        state: in.state,
+        source: in.source,
+        imports: in.imports,
+        pipeline,
+        initial_node: prepared.initial,
+        step_node: prepared.step,
+        result_node: prepared.result_node,
+        expected: in.expected
+    })
+
+    const initial_expected: u32? = match {
+        prepared.result_node.is_not_null => null,
+        _ => payload({
+            types: in.state.types,
+            expected: in.expected
+        })
+    }
+
+    const needs_materialize = inferred.depths.some(depth => depth.is_not_zero)
+    const empty_names: string[] = []
+    const empty_types: u32[] = []
+    const span = in.source.tree.nodes[prepared.step].span
+
+    const materialized = match {
+        !needs_materialize => {
+            state: in.state,
+            hints: {
+                names: inferred.names,
+                types: inferred.types
+            }
+        },
+        _ => loop({
+            state: in.state,
+            index: 0,
+            names: empty_names,
+            types: empty_types
+        }, {
+            while: cur => cur.index < inferred.names.length,
+            next: cur => {
+                const built = materialize({
+                    state: cur.state,
+                    type_id: inferred.types[cur.index],
+                    list_depth: inferred.depths[cur.index],
+                    span
+                })
+
+                cur.state = built.state
+
+                if (built.type_id.is_not_null) {
+                    cur.names = cur.names.push(inferred.names[cur.index]).value
+                    cur.types = cur.types.push(built.type_id).value
+                }
+
+                cur.index += 1
+            },
+            return: cur => {
+                state: cur.state,
+                hints: {
+                    names: cur.names,
+                    types: cur.types
+                }
+            }
+        })
+    }
+
     const frame: IterationFrame = {
         node: in.node,
         initial_node: prepared.initial,
+        initial_field_hints: materialized.hints,
         readonly: null,
         condition_captures: {
             sources: [],
@@ -73,14 +148,9 @@ export default function (in: Input): Output {
 
     return {
         ...in,
+        state: materialized.state,
         node: prepared.initial,
-        expected: match {
-            prepared.result_node.is_not_null => null,
-            _ => payload({
-                types: in.state.types,
-                expected: in.expected
-            })
-        },
+        expected: initial_expected,
         phase: Phase.Evaluate,
         frames.iterations: in.frames.iterations.push(frame).value,
         frames.actions: in.frames.actions.push(Action.IterationInitial).value

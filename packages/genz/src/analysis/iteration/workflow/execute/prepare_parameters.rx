@@ -38,11 +38,46 @@
         ]}
     />
 
+    <If on={$ctx.parameters.capacities.is_empty}>
+        <Return
+            value={{
+                next: {
+                    parameters: $ctx.parameters.binding,
+                    fields: $ctx.parameters.plan,
+                    capacities: null,
+                    continuation: $ctx.make_body_run
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.parameters.fields.is_null}>
+        <Return
+            value={{
+                next: {
+                    parameters: $ctx.parameters.binding,
+                    fields: $ctx.parameters.plan,
+                    capacities: {
+                        type_id: $in[0].type_id,
+                        seed_name: null,
+                        entries: $ctx.parameters.capacities
+                    },
+                    continuation: $ctx.make_body_run
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             next: {
                 parameters: $ctx.parameters.binding,
                 fields: $ctx.parameters.plan,
+                capacities: {
+                    type_id: $in[0].type_id,
+                    seed_name: $ctx.parameters.seed_name,
+                    entries: $ctx.parameters.capacities
+                },
                 continuation: $ctx.make_body_run
             }
         }}

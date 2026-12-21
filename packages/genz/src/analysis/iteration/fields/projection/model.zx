@@ -5,6 +5,10 @@ import type { Columns as Fields } from "@/ast/fields"
 import type { ExpressionsKind } from "@/printer/model"
 import type { Capacity } from "../model"
 
+export type LoopCapacity = Capacity & {
+    minimum?: u32
+}
+
 export enum Mode {
     Initial,
     Restore,
@@ -21,7 +25,7 @@ export type Input = {
     value: u32,
     layout: u32,
     mode: Mode,
-    capacity?: Capacity,
+    capacity?: LoopCapacity,
     operation: u32,
     active: bool,
     selected: bool[],
@@ -48,12 +52,13 @@ export type Minimum = Input.Pick(
     "writer",
     "types",
     "type_id",
-    "value",
     "capacity",
     "operation",
     "active",
     "selected"
-)
+) & {
+    target_name: u8[]
+}
 
 export { astExpressionCount } from "@/ast/rows"
 

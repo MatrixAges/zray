@@ -1,0 +1,86 @@
+import { Kind } from "core/type_table/model"
+
+import { construct } from "../../types"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Prepared } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    type_id?: u32,
+    list_depth: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    type_id?: u32
+}
+
+export default function (in: Input): Output {
+    if (in.type_id.is_null || in.list_depth.is_zero) {
+        return {
+            state: in.state,
+            type_id: in.type_id
+        }
+    }
+
+    if (in.state.diagnostic.message.is_not_empty) {
+        return {
+            state: in.state,
+            type_id: null
+        }
+    }
+
+    const empty_u32: u32[] = []
+    const empty_str: string[] = []
+
+    const result = loop({
+        state: in.state,
+        type_id: in.type_id,
+        remaining: in.list_depth,
+        failed: false
+    }, {
+        while: cur => cur.remaining.is_not_zero && !cur.failed,
+        next: cur => {
+            const constructed = construct({
+                state: cur.state,
+                candidate: {
+                    kind: Kind.List,
+                    first: cur.type_id,
+                    second: 0,
+                    label: "",
+                    children: empty_u32,
+                    fields: {
+                        names: empty_str,
+                        types: empty_u32
+                    },
+                    names: empty_str
+                },
+                span: in.span
+            })
+
+            if (constructed.state.diagnostic.message.is_not_empty) {
+                cur.state = {
+                    ...constructed.state,
+                    diagnostic: {
+                        code: "",
+                        message: "",
+                        start: 0,
+                        end: 0
+                    }
+                }
+                cur.failed = true
+            } else {
+                cur.state = constructed.state
+                cur.type_id = constructed.id
+                cur.remaining -= 1
+            }
+        }
+    })
+
+    return {
+        state: result.state,
+        type_id: result.failed ? null : result.type_id
+    }
+}

@@ -2,18 +2,18 @@
 
 ## Pinned Stage0
 
-- **Binary**: `.zig-cache/verification-tmp/w559-stage3/bin/zxc-bootstrap` (`13.78 MB`, `14,448,736 B`, `-Dgenerated-partitions=4` 默认; `DX-17`/`DX-18`: `@min` `: usize` + 精准 `ownership-conflict` 字段路径/被调文件 + `allocate` `required == 0` 零分配快路径)
-- **SHA-256**: `1220fce405e8dad9aa60df61cdd560a860fff723201e353933602bd5f43b97cb`
+- **Binary**: `.zig-cache/verification-tmp/w560-stage3/bin/zxc-bootstrap` (`13.80 MB`, `14,465,568 B`, `-Dgenerated-partitions=4` 默认; `DX-19`: 空数组双向推导 + 283 处 `.concat` 判空清零 + 字段级逃逸分析 + `Scope` 别名/内联循环自动容量预留)
+- **SHA-256**: `a6402ec7b236a8ea645fb99b62b839384f6d8f8b7f9eeec9de5724443298627d`
 - **Mode**: 手动 `/goal` 会话（不调 `relay_goal_session.py`）；`CODEX_DELEGATION=off`（默认经内置 `invoke_subagent` 2–3 路严格互斥 `--owns` 并发推进，显式传 `Model="Gemini Helium (High)"`，未显式 `/swarm` 不调 `swarm`；`run_bounded.py` 防停摆与防 `script`/防孤儿护栏已全落地，严禁裸跑 `rg`/`grep -rn`/`lldb`/`script`）；遵循先做计划再执行、第一性原理完善 `genz`/编译器（降低开发者写高性能代码的心智负担）、全仓 ≥94%（≤6% 误差）单独隔离性能对齐与 `--wave-gate` `>= 3,000` 生产 `.rx`/`.zx` 新增行按里程碑提交原则；所有新写 ZX/RX 内建属性必须使用 `snake_case`；严禁连跑挑低值硬过 `smoke_stage1.py` `12.0s` 红线。
 
 ## Latest Completed Wave
 
-- [wave-559.md](waves/wave-559.md)：完成 `DX-17`（`verify_tier1.py` `ReleaseSafe` `zxc` 构建与 `std:* >16 roots` `zxc check` 回归、4 处 `@min` `: usize` 标注、`extract_memo_deps` `Set<string>` 与 `input_effects` 位图去重）与 `DX-18`（`loop_copy` `Optional`/`TaggedUnion` 嵌套真实字段路径与跨调用被调文件透传、`allocate.zx` `required == 0` 零分配快路径及对应回归测试）；晋升三阶段不动点 `w559-stage3`（`14,448,736 B` / `13.78 MB`），连续 3 次空闲隔离 `smoke_stage1.py` 稳态 `11.08s / 10.95s / 10.98s`（均值 `11.00s`，峰值 RSS `426–427 MB`），`AUDIT=PASS`、`REPO_RULES=PASS`、`unref_repo=0f/0e`。
+- [wave-560.md](waves/wave-560.md)：完成 `DX-19`——补齐 `compiler` 空数组 `[]` 双向推导（`loop` 初始对象、`cond ? [] : [...]`、`match`、`.bytes`），精炼 `genz` `collections/append`/`allocate` 零分配快路径并清除 `ast/builder/` 283 处冗余 `.concat` 判空，落地 `Object`/`Tuple` 字段级精准逃逸分析与 `Scope` 别名/内联循环自动容量预留；晋升三阶段不动点 `w560-stage3`（`14,465,568 B` / `13.80 MB`），连续 3 次空闲隔离 `smoke_stage1.py` **`10.97s / 10.91s / 10.94s`**（均值 **`10.94s`**，峰值 RSS `432–436 MB`），18 组 `packages/test` + `compiler`/`cli` 单测 + `TIER1_VERIFY=PASS` + `AUDIT=PASS` + `REPO_RULES=PASS` + `unref_repo=0f/0e`。
 
 ## Next Queue
 
-1. **编译器与 `genz` 降心智负担专项（`DX-19`，独立修复/增强波，先建 `plan-560.md`）**：
-    - `compiler` 为 `loop` 初始对象字段与局部/条件分支补齐空数组 `[]` 双向类型推导（消除 `1,193` 处 `const empty_*: T[] = []` 样板）；清理 `genz/src/ast/builder/` 冗余手工 `.is_not_empty ? acc.concat(e).value : acc` 判空样板（验证性能等价）；在 `genz` 落地对象字面量字段级精准逃逸分析（`placement_observes.zx`）并评估/落地已知长度单调推进 `loop` 自动容量预留。
+1. **工具链收口（`DX-20`，独立修复/精简波，先建 `plan-561.md`）**：
+    - 评估并在单函数分析 `TypeState` 内部引入无逃逸局部空容器占位类型收敛（替代/瘦身 `traversal/iteration/infer_initial.zx` + `infer/*.zx` 1,375L 独立预扫描器并消除 `steps < 512/32/4` 静默截断，同时利用 `w560-stage3` 新能力清掉残留 `const empty_*`）；统一 `infer_initial.zx`/`field_only.zx` 改为 `Array.filled`，并在 `evaluate.zig` 与 `iteration/fields/model.zx` 建立容量类型单一事实源常量/枚举映射。
 2. **自举主线里程碑 A（`SH-0` + `SH-2` 彻底清零，先建计划，`--wave-gate` `>= 3,000` 生产 `.rx`/`.zx` 新增行，2–3 轨互斥并发）**：
     - 基于纯 ZX `AstState` + `TypeCache` + `LowerState` 将剩余 `LowerEntryDeclarations`、`LowerFunctionDeclarations`、`LowerFunctionBody`、`LowerParallel`、`LowerBuffered`、`ExecuteSimd`、`StateConversionEmit` 切离 `AstSink`/`Lowering`（全仓非 `std` `mutable_opaque == 0`，完结 `SH-0` `[x]`）并物理删除 `execution_host.zig`/`execution_hooks.zig`/`publication.zig`/`conversion.zig`/`frame.zig`/`body.zig`/`evaluate.zig`/`node/*.zig` 与 `uniqueness`（完结 `SH-2` `[x]`）。
 3. **自举主线里程碑 B–D（`SH-3` / `SH-4` / `SH-5` + `FS-4` + `SH-6`）与全栈终局**：

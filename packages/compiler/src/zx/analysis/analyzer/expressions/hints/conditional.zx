@@ -3,54 +3,66 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { payload } from "../../types"
-import known from "./known"
 import literal from "./literal"
+import probe from "./probe"
 
-import type { Context } from "./model"
+import type { Context, ProbeResult } from "./model"
 
 export type Input = {
     context: Context,
     node: u64,
-    expected?: u32
+    expected?: u32,
+    skip_list?: bool
 }
 
-export type Output = u32?
+export type Output = ProbeResult
 
 export default function (in: Input): Output {
     if (in.expected.is_not_null) {
-        return in.expected
+        return {
+            type_id: in.expected,
+            list_depth: 0
+        }
     }
 
     const node = in.context.source.tree.nodes[in.node]
 
-    const yes = known({
+    const yes = probe({
         context: in.context,
-        node: node.second
+        node: node.second,
+        skip_list: in.skip_list
     })
 
-    const no = known({
+    const no = probe({
         context: in.context,
-        node: node.third
+        node: node.third,
+        skip_list: in.skip_list
     })
 
-    if (yes.is_not_null) {
-        if (yes == scalar_string) {
-            const inner = payload({
-                types: in.context.state.types,
-                expected: no
-            })
+    if (yes.type_id.is_not_null) {
+        if (yes.list_depth.is_zero && yes.type_id == scalar_string) {
+            if (no.list_depth == 1 && no.type_id == scalar_u8) {
+                return no
+            }
 
-            if (inner.is_not_null) {
-                const target = row({
-                    tables: {
-                        base: in.context.state.types.context.base,
-                        delta: in.context.state.types.delta
-                    },
-                    id: inner
+            if (no.list_depth.is_zero) {
+                const inner = payload({
+                    types: in.context.state.types,
+                    expected: no.type_id
                 })
 
-                if (target.kind == Kind.List && target.first == scalar_u8) {
-                    return no
+                if (inner.is_not_null) {
+                    const target = row({
+                        tables: {
+                            base: in.context.state.types.context.base,
+                            delta: in.context.state.types.delta
+                        },
+                        id: inner
+                    })
+
+                    if (target.kind == Kind.List && target.first == scalar_u8) {
+                        return no
+                    }
                 }
             }
         }
@@ -58,12 +70,16 @@ export default function (in: Input): Output {
         return yes
     }
 
-    return match {
-        no.is_not_null => no,
-        _ => literal({
+    if (no.type_id.is_not_null) {
+        return no
+    }
+
+    return {
+        type_id: literal({
             source: in.context.source,
             left: node.second,
             right: node.third
-        })
+        }),
+        list_depth: 0
     }
 }

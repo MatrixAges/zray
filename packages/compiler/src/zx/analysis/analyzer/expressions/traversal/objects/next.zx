@@ -80,6 +80,26 @@ export default function (in: Input): Output {
     }
 
     if (hint.is_null) {
+        if (frame.field_hints.names.is_not_empty) {
+            const found_hint = loop({
+                names: frame.field_hints.names,
+                name: name.text,
+                index: 0
+            }, {
+                while: current =>
+                    current.index < current.names.length &&
+                    current.names[current.index] != current.name,
+                next: current => { current.index += 1 }
+            })
+
+            if (found_hint.index < frame.field_hints.names.length) {
+                return {
+                    ...work,
+                    expected: frame.field_hints.types[found_hint.index]
+                }
+            }
+        }
+
         return work
     }
 

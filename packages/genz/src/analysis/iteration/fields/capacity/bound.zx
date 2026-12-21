@@ -5,11 +5,23 @@ import {
     ExpressionKind
 } from "core/expression_table/kinds"
 
+import invariant from "@/analysis/bounds/invariant"
+
+import {
+    capacity_outer_length,
+    capacity_scalar_field,
+    capacity_slice_field
+} from "../model"
 import field from "./field"
 import member from "./member"
+import isOuterSlice from "./outer_slice"
+import resolveSymbol from "./resolve_symbol"
+import resolveValue from "./resolve_value"
 import unwrap from "./unwrap"
+import unwrapAliases from "./unwrap_aliases"
 
 import type { Input as Loop } from "../model"
+import type { Alias } from "./unwrap_aliases"
 
 export type Input = {
     input: Loop,
@@ -18,8 +30,10 @@ export type Input = {
 
 export type Bound = {
     source: u32,
+    kind: u8,
     initial: u32,
     body: u32,
+    body_aliases: Alias[],
     parameter: u32
 }
 
@@ -27,58 +41,89 @@ export type Output = Bound?
 
 export default function (in: Input): Output {
     const expressions = in.input.expressions
-    const condition: u64 = in.input.condition
 
-    if (expressions.kinds[condition] != ExpressionKind.Binary) {
+    const cond_unwrapped = unwrapAliases({
+        expressions,
+        value: in.input.condition
+    })
+
+    const cond_expr: u64 = resolveValue({
+        expressions,
+        aliases: cond_unwrapped.aliases,
+        id: cond_unwrapped.value
+    })
+
+    if (expressions.kinds[cond_expr] != ExpressionKind.Binary) {
         return null
     }
 
-    const predicate = condition
-
-    if (decodeBinaryOperator(expressions.rhs[condition]) != BinaryOperator.Less) {
+    if (decodeBinaryOperator(expressions.rhs[cond_expr]) != BinaryOperator.Less) {
         return null
     }
 
-    const cond_lhs: u64 = expressions.lhs[condition]
+    const cond_lhs: u64 = expressions.lhs[cond_expr]
+
+    const lhs_operand = resolveValue({
+        expressions,
+        aliases: cond_unwrapped.aliases,
+        id: expressions.extra[cond_lhs]
+    })
 
     const index = field({
         expressions,
-        value: expressions.extra[cond_lhs],
+        value: lhs_operand,
         parameter: in.input.condition_parameter
     })
 
-    const length: u64 = expressions.extra[cond_lhs + 1]
-
-    if (index.is_null || expressions.kinds[length] != ExpressionKind.Length) {
+    if (index.is_null) {
         return null
     }
 
-    const source = field({
+    const rhs = resolveValue({
         expressions,
-        value:
-            expressions.lhs[length],
-        parameter: in.input.condition_parameter
+        aliases: cond_unwrapped.aliases,
+        id: expressions.extra[cond_lhs + 1]
     })
 
-    if (source.is_null || in.mutable[source]) {
-        return null
-    }
+    const rhs_index: u64 = rhs
 
-    const initial = unwrap({
+    const init_unwrapped = unwrapAliases({
         expressions,
         value: in.input.initial
     })
 
-    const start = member({
+    const init_resolved = resolveValue({
+        expressions,
+        aliases: init_unwrapped.aliases,
+        id: init_unwrapped.value
+    })
+
+    const initial = match {
+        expressions.kinds[init_resolved] == ExpressionKind.Reference =>
+            resolveSymbol({
+                expressions,
+                value: init_resolved
+            }),
+        _ => init_resolved
+    }
+
+    const start_member = member({
         expressions,
         value: initial,
         field: index
     })
 
-    if (
-        start.is_null ||
-            expressions.kinds[start] != ExpressionKind.Integer
-    ) {
+    if (start_member.is_null) {
+        return null
+    }
+
+    const start = resolveValue({
+        expressions,
+        aliases: init_unwrapped.aliases,
+        id: start_member
+    })
+
+    if (expressions.kinds[start] != ExpressionKind.Integer) {
         return null
     }
 
@@ -91,28 +136,46 @@ export default function (in: Input): Output {
         return null
     }
 
-    const body = unwrap({
+    const body_unwrapped = unwrapAliases({
         expressions,
         value: in.input.body
     })
 
-    const next = member({
+    const body = resolveValue({
+        expressions,
+        aliases: body_unwrapped.aliases,
+        id: body_unwrapped.value
+    })
+
+    const next_member = member({
         expressions,
         value: body,
         field: index
     })
 
-    if (
-        next.is_null ||
-            expressions.kinds[next] != ExpressionKind.Binary
-    ) {
+    if (next_member.is_null) {
         return null
     }
 
-    const increment: u64 = next
+    const next = resolveValue({
+        expressions,
+        aliases: body_unwrapped.aliases,
+        id: next_member
+    })
+
+    if (expressions.kinds[next] != ExpressionKind.Binary) {
+        return null
+    }
+
     const next_lhs: u64 = expressions.lhs[next]
 
-    const step: u64 = expressions.extra[next_lhs + 1]
+    const step_id = resolveValue({
+        expressions,
+        aliases: body_unwrapped.aliases,
+        id: expressions.extra[next_lhs + 1]
+    })
+
+    const step: u64 = step_id
 
     if (
         decodeBinaryOperator(expressions.rhs[next]) !=
@@ -132,20 +195,135 @@ export default function (in: Input): Output {
         return null
     }
 
+    const next_target = resolveValue({
+        expressions,
+        aliases: body_unwrapped.aliases,
+        id: expressions.extra[next_lhs]
+    })
+
     if (field({
         expressions,
-        value:
-            expressions
-            .extra[expressions.lhs[next]],
+        value: next_target,
         parameter: in.input.parameter
     }) != index) {
         return null
     }
 
+    if (expressions.kinds[rhs_index] == ExpressionKind.Length) {
+        const operand = resolveValue({
+            expressions,
+            aliases: cond_unwrapped.aliases,
+            id: expressions.lhs[rhs_index]
+        })
+
+        const source = field({
+            expressions,
+            value: operand,
+            parameter: in.input.condition_parameter
+        })
+
+        if (source.is_not_null) {
+            const stable = match {
+                in.mutable.is_not_empty =>
+                    source < in.mutable.length && !in.mutable[source],
+                _ => invariant({
+                    expressions,
+                    body: in.input.body,
+                    param: in.input.parameter,
+                    field: source,
+                    length_only: true
+                })
+            }
+
+            if (!stable) {
+                return null
+            }
+
+            return {
+                source,
+                kind: capacity_slice_field,
+                initial,
+                body,
+                body_aliases: body_unwrapped.aliases,
+                parameter: in.input.parameter
+            }
+        }
+
+        if (
+            isOuterSlice({
+                expressions,
+                aliases: cond_unwrapped.aliases,
+                value: operand,
+                condition_parameter: in.input.condition_parameter,
+                step_parameter: in.input.parameter
+            })
+        ) {
+            return {
+                source: operand,
+                kind: capacity_outer_length,
+                initial,
+                body,
+                body_aliases: body_unwrapped.aliases,
+                parameter: in.input.parameter
+            }
+        }
+
+        return null
+    }
+
+    const limit = field({
+        expressions,
+        value: rhs,
+        parameter: in.input.condition_parameter
+    })
+
+    if (limit.is_null) {
+        return null
+    }
+
+    const limit_init = member({
+        expressions,
+        value: initial,
+        field: limit
+    })
+
+    if (limit_init.is_null) {
+        return null
+    }
+
+    const limit_resolved = resolveValue({
+        expressions,
+        aliases: init_unwrapped.aliases,
+        id: limit_init
+    })
+
+    const init_expr = unwrap({
+        expressions,
+        value: limit_resolved
+    })
+
+    if (expressions.kinds[init_expr] != ExpressionKind.Length) {
+        return null
+    }
+
+    if (
+        !invariant({
+            expressions,
+            body: in.input.body,
+            param: in.input.parameter,
+            field: limit,
+            length_only: false
+        })
+    ) {
+        return null
+    }
+
     return {
-        source,
+        source: limit,
+        kind: capacity_scalar_field,
         initial,
         body,
+        body_aliases: body_unwrapped.aliases,
         parameter: in.input.parameter
     }
 }

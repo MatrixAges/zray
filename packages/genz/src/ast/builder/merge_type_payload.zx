@@ -13,142 +13,43 @@ export default function (in: Input): Output {
 
     return {
         ...acc,
-        integer: match {
-            src.integer.is_not_empty => acc.integer.concat(src.integer).value,
-            _ => acc.integer
-        },
-        identifier: match {
-            src.identifier.is_not_empty => acc.identifier.concat(src.identifier).value,
-            _ => acc.identifier
-        },
-        primitive: match {
-            src.primitive.is_not_empty => acc.primitive.concat(src.primitive).value,
-            _ => acc.primitive
-        },
-        field_target: match {
-            src.field_target.is_not_empty =>
-                acc.field_target.concat(src.field_target).value,
-            _ => acc.field_target
-        },
-        field_name: match {
-            src.field_name.is_not_empty => acc.field_name.concat(src.field_name).value,
-            _ => acc.field_name
-        },
-        pointer: match {
-            src.pointer.is_not_empty => acc.pointer.concat(src.pointer).value,
-            _ => acc.pointer
-        },
-        const_pointer: match {
-            src.const_pointer.is_not_empty =>
-                acc.const_pointer.concat(src.const_pointer).value,
-            _ => acc.const_pointer
-        },
-        optional_type: match {
-            src.optional_type.is_not_empty =>
-                acc.optional_type.concat(src.optional_type).value,
-            _ => acc.optional_type
-        },
-        fixed_array_type_length: match {
-            src.fixed_array_type_length.is_not_empty =>
-                acc.fixed_array_type_length.concat(src.fixed_array_type_length).value,
-            _ => acc.fixed_array_type_length
-        },
-        fixed_array_type_element: match {
-            src.fixed_array_type_element.is_not_empty =>
-                acc.fixed_array_type_element.concat(src.fixed_array_type_element).value,
-            _ => acc.fixed_array_type_element
-        },
-        const_slice: match {
-            src.const_slice.is_not_empty =>
-                acc.const_slice.concat(src.const_slice).value,
-            _ => acc.const_slice
-        },
-        aligned_const_slice_alignment: match {
-            src.aligned_const_slice_alignment.is_not_empty =>
-                acc.aligned_const_slice_alignment.concat(
-                    src.aligned_const_slice_alignment
-                ).value,
-            _ => acc.aligned_const_slice_alignment
-        },
-        aligned_const_slice_element: match {
-            src.aligned_const_slice_element.is_not_empty =>
-                acc.aligned_const_slice_element.concat(
-                    src.aligned_const_slice_element
-                ).value,
-            _ => acc.aligned_const_slice_element
-        },
-        error_set: match {
-            src.error_set.is_not_empty => acc.error_set.concat(src.error_set).value,
-            _ => acc.error_set
-        },
-        error_union_payload: match {
-            src.error_union_payload.is_not_empty =>
-                acc.error_union_payload.concat(src.error_union_payload).value,
-            _ => acc.error_union_payload
-        },
-        error_union_errors: match {
-            src.error_union_errors.is_not_empty =>
-                acc.error_union_errors.concat(src.error_union_errors).value,
-            _ => acc.error_union_errors
-        },
-        error_union_inferred: match {
-            src.error_union_inferred.is_not_empty =>
-                acc.error_union_inferred.concat(src.error_union_inferred).value,
-            _ => acc.error_union_inferred
-        },
-        call_callee: match {
-            src.call_callee.is_not_empty =>
-                acc.call_callee.concat(src.call_callee).value,
-            _ => acc.call_callee
-        },
-        call_arguments: match {
-            src.call_arguments.is_not_empty =>
-                acc.call_arguments.concat(src.call_arguments).value,
-            _ => acc.call_arguments
-        },
-        tuple_type: match {
-            src.tuple_type.is_not_empty => acc.tuple_type.concat(src.tuple_type).value,
-            _ => acc.tuple_type
-        },
-        enum_type_members: match {
-            src.enum_type_members.is_not_empty =>
-                acc.enum_type_members.concat(src.enum_type_members).value,
-            _ => acc.enum_type_members
-        },
-        enum_type_base: match {
-            src.enum_type_base.is_not_empty =>
-                acc.enum_type_base.concat(src.enum_type_base).value,
-            _ => acc.enum_type_base
-        },
-        struct_type_start: match {
-            src.struct_type_start.is_not_empty =>
-                acc.struct_type_start.concat(src.struct_type_start).value,
-            _ => acc.struct_type_start
-        },
-        struct_type_len: match {
-            src.struct_type_len.is_not_empty =>
-                acc.struct_type_len.concat(src.struct_type_len).value,
-            _ => acc.struct_type_len
-        },
-        extern_struct_type_start: match {
-            src.extern_struct_type_start.is_not_empty =>
-                acc.extern_struct_type_start.concat(src.extern_struct_type_start).value,
-            _ => acc.extern_struct_type_start
-        },
-        extern_struct_type_len: match {
-            src.extern_struct_type_len.is_not_empty =>
-                acc.extern_struct_type_len.concat(src.extern_struct_type_len).value,
-            _ => acc.extern_struct_type_len
-        },
-        union_type_start: match {
-            src.union_type_start.is_not_empty =>
-                acc.union_type_start.concat(src.union_type_start).value,
-            _ => acc.union_type_start
-        },
-        union_type_len: match {
-            src.union_type_len.is_not_empty =>
-                acc.union_type_len.concat(src.union_type_len).value,
-            _ => acc.union_type_len
-        }
+        integer: acc.integer.concat(src.integer).value,
+        identifier: acc.identifier.concat(src.identifier).value,
+        primitive: acc.primitive.concat(src.primitive).value,
+        field_target: acc.field_target.concat(src.field_target).value,
+        field_name: acc.field_name.concat(src.field_name).value,
+        pointer: acc.pointer.concat(src.pointer).value,
+        const_pointer: acc.const_pointer.concat(src.const_pointer).value,
+        optional_type: acc.optional_type.concat(src.optional_type).value,
+        fixed_array_type_length:
+            acc.fixed_array_type_length.concat(src.fixed_array_type_length).value,
+        fixed_array_type_element:
+            acc.fixed_array_type_element.concat(src.fixed_array_type_element).value,
+        const_slice: acc.const_slice.concat(src.const_slice).value,
+        aligned_const_slice_alignment:
+            acc.aligned_const_slice_alignment.concat(
+                src.aligned_const_slice_alignment
+            ).value,
+        aligned_const_slice_element:
+            acc.aligned_const_slice_element.concat(src.aligned_const_slice_element).value,
+        error_set: acc.error_set.concat(src.error_set).value,
+        error_union_payload:
+            acc.error_union_payload.concat(src.error_union_payload).value,
+        error_union_errors: acc.error_union_errors.concat(src.error_union_errors).value,
+        error_union_inferred:
+            acc.error_union_inferred.concat(src.error_union_inferred).value,
+        call_callee: acc.call_callee.concat(src.call_callee).value,
+        call_arguments: acc.call_arguments.concat(src.call_arguments).value,
+        tuple_type: acc.tuple_type.concat(src.tuple_type).value,
+        enum_type_members: acc.enum_type_members.concat(src.enum_type_members).value,
+        enum_type_base: acc.enum_type_base.concat(src.enum_type_base).value,
+        struct_type_start: acc.struct_type_start.concat(src.struct_type_start).value,
+        struct_type_len: acc.struct_type_len.concat(src.struct_type_len).value,
+        extern_struct_type_start:
+            acc.extern_struct_type_start.concat(src.extern_struct_type_start).value,
+        extern_struct_type_len:
+            acc.extern_struct_type_len.concat(src.extern_struct_type_len).value,
+        union_type_start: acc.union_type_start.concat(src.union_type_start).value,
+        union_type_len: acc.union_type_len.concat(src.union_type_len).value
     }
 }
