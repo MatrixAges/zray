@@ -726,7 +726,10 @@ const Terms = struct {
             .Collection, .CollectionLayout => try collection(self, expression, if (operation == .CollectionLayout) try self.layoutExpr(row.type_id) else null, false),
             .BufferedCollection => try collection(self, expression, @fromBackingInt(try @import("../types.zig").materializeType(self, @backingInt(row.type_id), .ActiveIterationType)), false),
             .RemovedCollection => try collection(self, expression, null, true),
-            .Transform => try @import("../functions/scope.zig").lowerSortTransform(self, expression, row.value.transform),
+            .Transform => if (row.value.transform.kind == .parallel_map)
+                try @import("parallel_map.zig").lower(self, expression, row.value.transform)
+            else
+                try @import("../functions/scope.zig").lowerSortTransform(self, expression, row.value.transform),
             .ValueScope => (try regularMode(self, expression, .{ .scope_layout = true })).ready,
             .BufferedScope => (try evaluate(regular_entry, self, expression, self.iteration_value, .{}, .{ .scope_iteration = true })).ready,
             .Iteration => (try regularMode(self, expression, .{ .loop_mode = .{ .mode = .Reference } })).ready,

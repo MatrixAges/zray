@@ -1,0 +1,281 @@
+import {
+    boolean,
+    call,
+    constSlice,
+    emptyObject,
+    identifier,
+    initialize,
+    integer,
+    nullValue,
+    pointer,
+    primitive,
+    unit
+} from "@/ast/context"
+import { create as makeDeclarations } from "@/ast/declarations/table"
+import { empty as makeFields } from "@/ast/fields"
+import { ExpressionsKind, ExpressionsPrimitive as P } from "@/printer/model"
+
+import { stdPath, wrapper } from "../map_runtime/declarations/ast"
+
+import type { Input, State } from "../map_runtime/declarations/model"
+
+export type Prepared = {
+    state: State,
+    alloc_type: u32,
+    align_type: u32,
+    atomic_bool_type: u32,
+    atomic_usize_type: u32,
+    thread_type: u32,
+    opt_thread_type: u32,
+    in_type: u32,
+    out_type: u32,
+    ctx_type: u32,
+    in_const_slice: u32,
+    out_slice: u32,
+    anyopaque_ptr: u32,
+    u8_mut_slice: u32,
+    opt_u8_many_ptr: u32,
+    synced_id: u32,
+    synced_ptr: u32,
+    state_type_id: u32,
+    state_ptr: u32,
+    allocator_id: u32,
+    items_id: u32,
+    ctx_id: u32,
+    work_id: u32,
+    out_id: u32,
+    state_id: u32,
+    wid_id: u32,
+    i_id: u32,
+    j_id: u32,
+    k_id: u32,
+    scratch_id: u32,
+    synced_var_id: u32,
+    shared_alloc_id: u32,
+    chunk_id: u32,
+    worker_count_id: u32,
+    cpu_count_id: u32,
+    threads_id: u32,
+    err_type_id: u32,
+    empty_obj: u32,
+    max_workers_val: u32,
+    chunk_max_val: u32,
+    reset_limit_val: u32,
+    four: u32,
+    sa_decls_start: u32,
+    rw_decls_start: u32
+}
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    const start = initialize(in.bases)
+    const u8_p = primitive({ state: start, value: P.U8 })
+    const u64_p = primitive({ state: u8_p.state, value: P.U64 })
+    const usize_p = primitive({ state: u64_p.state, value: P.Usize })
+    const bool_p = primitive({ state: usize_p.state, value: P.Bool })
+    const type_p = primitive({ state: bool_p.state, value: P.Type })
+    const void_p = primitive({ state: type_p.state, value: P.Void })
+    const anytype_p = primitive({ state: void_p.state, value: P.Anytype })
+    const anyopaque_p = primitive({ state: anytype_p.state, value: P.Anyopaque })
+    const anyopaque_ptr = pointer({ state: anyopaque_p.state, value: anyopaque_p.id })
+    const zero = integer({ state: anyopaque_ptr.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const four = integer({ state: one.state, value: 4 })
+    const max_w = integer({ state: four.state, value: 32 })
+    const chunk_max = integer({ state: max_w.state, value: 64 })
+    const reset_lim = integer({ state: chunk_max.state, value: 65536 })
+    const yes = boolean({ state: reset_lim.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
+    const null_v = nullValue(no.state)
+    const unit_v = unit(null_v.state)
+    const empty_obj = emptyObject(unit_v.state)
+
+    const in_t = identifier({ state: empty_obj.state, name: "In".bytes })
+    const out_t = identifier({ state: in_t.state, name: "Out".bytes })
+    const ctx_t = identifier({ state: out_t.state, name: "Ctx".bytes })
+    const err_t = identifier({ state: ctx_t.state, name: "Err".bytes })
+    const in_cs = constSlice({ state: err_t.state, value: in_t.id })
+    const synced_id = identifier({ state: in_cs.state, name: "SyncedAllocator".bytes })
+    const synced_ptr = pointer({ state: synced_id.state, value: synced_id.id })
+    const state_type_id = identifier({ state: synced_ptr.state, name: "State".bytes })
+    const state_ptr = pointer({ state: state_type_id.state, value: state_type_id.id })
+    const self_id = identifier({ state: state_ptr.state, name: "self".bytes })
+    const allocator_id = identifier({ state: self_id.state, name: "allocator".bytes })
+    const items_id = identifier({ state: allocator_id.state, name: "items".bytes })
+    const ctx_id = identifier({ state: items_id.state, name: "ctx".bytes })
+    const work_id = identifier({ state: ctx_id.state, name: "work".bytes })
+    const out_id = identifier({ state: work_id.state, name: "out".bytes })
+    const state_id = identifier({ state: out_id.state, name: "state".bytes })
+    const wid_id = identifier({ state: state_id.state, name: "wid".bytes })
+    const i_id = identifier({ state: wid_id.state, name: "i".bytes })
+    const j_id = identifier({ state: i_id.state, name: "j".bytes })
+    const k_id = identifier({ state: j_id.state, name: "k".bytes })
+    const scratch_id = identifier({ state: k_id.state, name: "scratch".bytes })
+    const synced_var = identifier({ state: scratch_id.state, name: "synced".bytes })
+
+    const shared_alloc = identifier(
+        { state: synced_var.state, name: "shared_alloc".bytes }
+    )
+
+    const chunk_id = identifier({ state: shared_alloc.state, name: "chunk".bytes })
+    const wc_id = identifier({ state: chunk_id.state, name: "worker_count".bytes })
+    const cc_id = identifier({ state: wc_id.state, name: "cpu_count".bytes })
+    const threads_id = identifier({ state: cc_id.state, name: "threads".bytes })
+
+    const base_state: State = {
+        source: in,
+        context: threads_id.state,
+        fields: makeFields({}),
+        declarations: makeDeclarations({}),
+        extra: {
+            optional_type: [],
+            mutable_slice: [],
+            many_pointer: [],
+            const_pointer: [],
+            tuple_type: [],
+            struct_type_start: [],
+            struct_type_len: [],
+            container_type_fields_start: [],
+            container_type_fields_len: [],
+            container_type_declarations_start: [],
+            container_type_declarations_len: [],
+            error_union_payload: [],
+            error_union_errors: [],
+            error_union_inferred: []
+        },
+        symbols: {
+            k: 0,
+            v: 0,
+            entry: 0,
+            u8_prim: u8_p.id,
+            u32_prim: 0,
+            u64_prim: u64_p.id,
+            usize_prim: usize_p.id,
+            bool_prim: bool_p.id,
+            type_prim: type_p.id,
+            void_prim: void_p.id,
+            anytype_prim: anytype_p.id,
+            zero: zero.id,
+            one: one.id,
+            two: 0,
+            three: 0,
+            yes: yes.id,
+            no: no.id,
+            null_val: null_v.id,
+            unit_val: unit_v.id,
+            allocator: allocator_id.id,
+            self_id: self_id.id,
+            this_type: anyopaque_p.id
+        },
+        map_decls_start: 0,
+        map_decls_count: 0,
+        map_container: 0,
+        set_container: 0,
+        valid: threads_id.state.valid
+    }
+
+    const u8_mut = wrapper(
+        {
+            state: base_state,
+            kind: ExpressionsKind.MutableSlice,
+            value: u8_p.id
+        }
+    )
+
+    const u8_many = wrapper(
+        {
+            state: u8_mut.state,
+            kind: ExpressionsKind.ManyPointer,
+            value: u8_p.id
+        }
+    )
+
+    const opt_u8_many = wrapper(
+        {
+            state: u8_many.state,
+            kind: ExpressionsKind.OptionalType,
+            value: u8_many.id
+        }
+    )
+
+    const out_slice = wrapper(
+        {
+            state: opt_u8_many.state,
+            kind: ExpressionsKind.MutableSlice,
+            value: out_t.id
+        }
+    )
+
+    const alloc_t = stdPath({ state: out_slice.state, parts: ["mem", "Allocator"] })
+    const align_t = stdPath({ state: alloc_t.state, parts: ["mem", "Alignment"] })
+    const atomic_val = stdPath({ state: align_t.state, parts: ["atomic", "Value"] })
+    const thread_t = stdPath({ state: atomic_val.state, parts: ["Thread"] })
+
+    const ab_call = call({
+        state: thread_t.state.context,
+        callee: atomic_val.id,
+        arguments: [bool_p.id],
+        fallible: false
+    })
+
+    const au_call = call({
+        state: ab_call.state,
+        callee: atomic_val.id,
+        arguments: [usize_p.id],
+        fallible: false
+    })
+
+    const opt_thread = wrapper({
+        state: { ...thread_t.state, context: au_call.state },
+        kind: ExpressionsKind.OptionalType,
+        value: thread_t.id
+    })
+
+    return {
+        state: opt_thread.state,
+        alloc_type: alloc_t.id,
+        align_type: align_t.id,
+        atomic_bool_type: ab_call.id,
+        atomic_usize_type: au_call.id,
+        thread_type: thread_t.id,
+        opt_thread_type: opt_thread.id,
+        in_type: in_t.id,
+        out_type: out_t.id,
+        ctx_type: ctx_t.id,
+        in_const_slice: in_cs.id,
+        out_slice: out_slice.id,
+        anyopaque_ptr: anyopaque_ptr.id,
+        u8_mut_slice: u8_mut.id,
+        opt_u8_many_ptr: opt_u8_many.id,
+        synced_id: synced_id.id,
+        synced_ptr: synced_ptr.id,
+        state_type_id: state_type_id.id,
+        state_ptr: state_ptr.id,
+        allocator_id: allocator_id.id,
+        items_id: items_id.id,
+        ctx_id: ctx_id.id,
+        work_id: work_id.id,
+        out_id: out_id.id,
+        state_id: state_id.id,
+        wid_id: wid_id.id,
+        i_id: i_id.id,
+        j_id: j_id.id,
+        k_id: k_id.id,
+        scratch_id: scratch_id.id,
+        synced_var_id: synced_var.id,
+        shared_alloc_id: shared_alloc.id,
+        chunk_id: chunk_id.id,
+        worker_count_id: wc_id.id,
+        cpu_count_id: cc_id.id,
+        threads_id: threads_id.id,
+        err_type_id: err_t.id,
+        empty_obj: empty_obj.id,
+        max_workers_val: max_w.id,
+        chunk_max_val: chunk_max.id,
+        reset_limit_val: reset_lim.id,
+        four: four.id,
+        sa_decls_start: in.declaration_base,
+        rw_decls_start: 0
+    }
+}

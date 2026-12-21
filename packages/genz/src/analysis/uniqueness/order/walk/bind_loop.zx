@@ -29,7 +29,8 @@ export default function (in: Input): Output {
     const kind = decodeTransformKind(table.extra[lhs])
 
     const context: u32? = match {
-        kind == TransformKind.Sort => decodeOptional(table.extra[lhs + 3]),
+        kind == TransformKind.Sort || kind == TransformKind.ParallelMap =>
+            decodeOptional(table.extra[lhs + 3]),
         _ => null
     }
 

@@ -169,7 +169,7 @@ pub const SystemOpKind = enum {
 };
 
 pub const MapEntry = struct { key: ExprId, value: ExprId };
-pub const Transform = struct { kind: enum { map, filter, reduce, every, some, sort }, target: ExprId, parameters: []const SymbolId, body: ExprId, initial: ?ExprId = null };
+pub const Transform = struct { kind: enum { map, filter, reduce, every, some, sort, parallel_map }, target: ExprId, parameters: []const SymbolId, body: ExprId, initial: ?ExprId = null };
 pub const Projection = struct { target: ExprId, index: u32 };
 pub const Match = struct { subject: ?ExprId, arms: []const MatchArm, fallback: ExprId };
 pub const MatchArm = struct { condition: ExprId, result: ExprId };

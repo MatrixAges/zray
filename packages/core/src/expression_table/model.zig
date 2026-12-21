@@ -101,6 +101,7 @@ pub const TransformKind = if (Layouts != void) Layouts.TransformKind else enum {
     Every,
     Some,
     Sort,
+    ParallelMap,
 };
 
 pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
@@ -331,7 +332,7 @@ pub const Validation = struct {
                 .Binary => if (rhs > @backingInt(BinaryOperator.SameStorage)) return false,
                 .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.AssumeCapacitySlice)) return false,
                 .SystemOp => if (table.extra[extra_cursor] > @backingInt(SystemOpKind.FixedArrayToArray)) return false,
-                .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
+                .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.ParallelMap)) return false,
                 .Iteration => if (rhs > 1) return false,
                 .Scope => for (table.extra[end - rhs .. end]) |borrow| {
                     if (borrow > 1) return false;

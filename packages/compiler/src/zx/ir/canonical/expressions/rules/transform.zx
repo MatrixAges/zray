@@ -5,6 +5,7 @@ import { scalar_bool } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import parallelMap from "./parallel_map"
 import sorting from "./sorting"
 import typed from "./typed"
 
@@ -57,6 +58,10 @@ export default function (in: Input): Output {
 
     if (operation == TransformKind.Sort) {
         return sorting(in)
+    }
+
+    if (operation == TransformKind.ParallelMap) {
+        return parallelMap(in)
     }
 
     if (operation == TransformKind.Reduce && initial.isNull) {

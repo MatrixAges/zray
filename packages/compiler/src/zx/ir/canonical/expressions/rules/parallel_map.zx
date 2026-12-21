@@ -1,0 +1,78 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { scalar_u64, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import typed from "./typed"
+
+import type { Check } from "./model"
+
+export type Input = Check
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const context = in.context
+    const expressions = context.expressions
+    const row = in.payload
+
+    const first: u64 = expressions.lhs[row]
+    const target = expressions.extra[first + 1]
+    const body = expressions.extra[first + 2]
+    const initial = decodeOptional(expressions.extra[first + 3])
+    const source = expressions.types[target]
+    const source_kind = kind(context.table.kinds[source])
+
+    const valid = (
+        - source_kind == Kind.List
+        - and initial.isNotNull
+        - and expressions.rhs[row] == 3
+        - and in.target == Kind.List
+    )
+
+    if (!valid) {
+        return false
+    }
+
+    const env_type = expressions.types[initial]
+
+    if (kind(context.table.kinds[env_type]) != Kind.Tuple) {
+        return false
+    }
+
+    const element = context.table.first[source]
+    const first_param = first + 4
+
+    const parameters = loop({
+        index: 0,
+        valid: true
+    }, {
+        while: current => current.valid && current.index < 3,
+        next: current => {
+            const symbol: u64 = expressions.extra[first_param + current.index]
+            const expected = match current.index {
+                0 => element,
+                1 => scalar_u64,
+                _ => env_type
+            }
+
+            current.valid = symbol < context.symbols.types.length &&
+                context.symbols.types[symbol] == expected
+            current.index += 1
+        },
+        return: current => current.valid
+    })
+
+    if (!parameters) {
+        return false
+    }
+
+    const output_elem = context.table.first[in.type_id]
+
+    return output_elem != scalar_void && typed({
+        expressions,
+        index: context.index,
+        id: body,
+        type_id: output_elem
+    })
+}

@@ -397,6 +397,58 @@ pub fn build(b: *std.Build) void {
     m2a_step.dependOn(&b.addRunArtifact(m2a_test).step);
     test_step.dependOn(m2a_step);
 
+    const m2b_step = b.step("test-m2b", "Run M2-b items.parallelMap compiler, runtime, and safety tests");
+
+    const m2b_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/m2b_parallel_map_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const m2b_test = b.addTest(.{
+        .name = "m2b-tests",
+        .root_module = m2b_mod,
+    });
+
+    m2b_step.dependOn(&b.addRunArtifact(m2b_test).step);
+    test_step.dependOn(m2b_step);
+
+    const m3_step = b.step("test-m3", "Run M3 Plan B C header translate-c E2E tests");
+    const m3_run = b.addSystemCommand(&.{"node"});
+
+    m3_run.addFileArg(b.path("tests/ergonomics/m3_c_translate_test.ts"));
+    m3_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    m3_step.dependOn(&m3_run.step);
+    test_step.dependOn(m3_step);
+
+    const m4_step = b.step("test-m4", "Run M4-light generalized capability Provider static monomorphization tests");
+
+    const m4_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/m4_provider_monomorphization_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const m4_test = b.addTest(.{
+        .name = "m4-tests",
+        .root_module = m4_mod,
+    });
+
+    m4_step.dependOn(&b.addRunArtifact(m4_test).step);
+    test_step.dependOn(m4_step);
+
     const fs2c_step = b.step("test-fs2c", "Run FS-2c C-ABI export declaration tests");
 
     const fs2c_mod = b.createModule(.{

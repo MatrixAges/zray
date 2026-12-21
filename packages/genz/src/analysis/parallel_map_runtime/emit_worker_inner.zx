@@ -1,0 +1,259 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    call,
+    expressionStatement,
+    field,
+    identifier,
+    subscript,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind
+} from "@/printer/model"
+
+import { methodCall, stmtPos } from "../map_runtime/declarations/ast"
+import { branchStmt, breakStmt } from "./ast"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = Prepared
+
+export type Output = {
+    state: State,
+    this_t: u32,
+    start_id: u32,
+    end_id: u32,
+    s_next_id: u32,
+    s_chunk_id: u32,
+    s_items_len_id: u32,
+    failed_load_id: u32,
+    mono_lit_id: u32,
+    brk_start: u32,
+    inner_start: u32,
+    inner_count: u32,
+    i_lt_end_id: u32
+}
+
+export default function (in: Input): Output {
+    const p = in
+    const s = p.state
+    const syms = s.symbols
+
+    const this_t = builtin({ state: s.context, name: B.This, arguments: [] })
+    const start_id = identifier({ state: this_t.state, name: "start".bytes })
+    const end_id = identifier({ state: start_id.state, name: "end".bytes })
+    const res_id = identifier({ state: end_id.state, name: "res".bytes })
+    const e_id = identifier({ state: res_id.state, name: "e".bytes })
+
+    const acq_lit = text(
+        {
+            state: e_id.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "acquire".bytes
+        }
+    )
+
+    const mono_lit = text(
+        {
+            state: acq_lit.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "monotonic".bytes
+        }
+    )
+
+    const rel_lit = text(
+        {
+            state: mono_lit.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "release".bytes
+        }
+    )
+
+    const s_fld = field(
+        { state: rel_lit.state, target: p.state_id, name: "failed".bytes }
+    )
+
+    const s_next = field(
+        { state: s_fld.state, target: p.state_id, name: "next".bytes }
+    )
+
+    const s_chunk = field(
+        { state: s_next.state, target: p.state_id, name: "chunk".bytes }
+    )
+
+    const s_items = field(
+        { state: s_chunk.state, target: p.state_id, name: "items".bytes }
+    )
+
+    const s_items_len = field(
+        { state: s_items.state, target: s_items.id, name: "len".bytes }
+    )
+
+    const s_out = field(
+        { state: s_items_len.state, target: p.state_id, name: "out".bytes }
+    )
+
+    const s_errs = field(
+        { state: s_out.state, target: p.state_id, name: "errors".bytes }
+    )
+
+    const s_alloc = field(
+        { state: s_errs.state, target: p.state_id, name: "shared_alloc".bytes }
+    )
+
+    const s_ctx = field(
+        { state: s_alloc.state, target: p.state_id, name: "ctx".bytes }
+    )
+
+    const failed_load = methodCall({
+        state: { ...s, context: s_ctx.state },
+        target: s_fld.id,
+        member: "load",
+        arguments: [acq_lit.id]
+    })
+
+    const brk_start = stmtPos(failed_load.state)
+    const after_brk = breakStmt(failed_load.state)
+
+    const ok_start = stmtPos(after_brk)
+
+    const out_slot = subscript(
+        { state: after_brk.context, target: s_out.id, index: p.i_id }
+    )
+
+    const ok_assign = assignment(
+        { state: out_slot.state, target: out_slot.id, value: res_id.id }
+    )
+
+    const reset_m = methodCall({
+        state: { ...after_brk, context: ok_assign },
+        target: p.scratch_id,
+        member: "reset",
+        arguments: [p.reset_limit_val]
+    })
+
+    const reset_stmt = expressionStatement(
+        { state: reset_m.state.context, value: reset_m.id }
+    )
+
+    const ok_end = { ...reset_m.state, context: reset_stmt }
+    const ok_count = stmtPos(ok_end) - ok_start
+
+    const err_start = stmtPos(ok_end)
+
+    const err_slot = subscript(
+        { state: ok_end.context, target: s_errs.id, index: p.wid_id }
+    )
+
+    const err_assign = assignment(
+        { state: err_slot.state, target: err_slot.id, value: e_id.id }
+    )
+
+    const fail_store = methodCall({
+        state: { ...ok_end, context: err_assign },
+        target: s_fld.id,
+        member: "store",
+        arguments: [syms.yes, rel_lit.id]
+    })
+
+    const fail_stmt = expressionStatement(
+        { state: fail_store.state.context, value: fail_store.id }
+    )
+
+    const after_err = breakStmt({ ...fail_store.state, context: fail_stmt })
+    const err_count = stmtPos(after_err) - err_start
+
+    const inner_start = stmtPos(after_err)
+
+    const after_inner_brk = branchStmt({
+        state: after_err,
+        condition: failed_load.id,
+        yes_start: brk_start,
+        yes_count: 1,
+        no_start: brk_start,
+        no_count: 0
+    })
+
+    const scr_alloc = methodCall({
+        state: after_inner_brk,
+        target: p.scratch_id,
+        member: "allocator",
+        arguments: []
+    })
+
+    const item_at = subscript(
+        {
+            state: scr_alloc.state.context,
+            target: s_items.id,
+            index: p.i_id
+        }
+    )
+
+    const idx_cast = builtin(
+        { state: item_at.state, name: B.IntCast, arguments: [p.i_id] }
+    )
+
+    const work_call = call({
+        state: idx_cast.state,
+        callee: p.work_id,
+        arguments: [
+            s_alloc.id,
+            scr_alloc.id,
+            s_ctx.id,
+            item_at.id,
+            idx_cast.id
+        ],
+        fallible: false
+    })
+
+    const after_work_if = branchStmt({
+        state: { ...scr_alloc.state, context: work_call.state },
+        condition: work_call.id,
+        yes_start: ok_start,
+        yes_count: ok_count,
+        no_start: err_start,
+        no_count: err_count,
+        capture: "res".bytes,
+        error_capture: "e".bytes
+    })
+
+    const next_i = binary({
+        state: after_work_if.context,
+        operator: Op.Add,
+        left: p.i_id,
+        right: syms.one
+    })
+
+    const inc_i = assignment({ state: next_i.state, target: p.i_id, value: next_i.id })
+
+    const i_lt_end = binary({
+        state: inc_i,
+        operator: Op.Less,
+        left: p.i_id,
+        right: end_id.id
+    })
+
+    const final_state = { ...after_work_if, context: i_lt_end.state }
+    const inner_count = stmtPos(final_state) - inner_start
+
+    return {
+        state: final_state,
+        this_t: this_t.id,
+        start_id: start_id.id,
+        end_id: end_id.id,
+        s_next_id: s_next.id,
+        s_chunk_id: s_chunk.id,
+        s_items_len_id: s_items_len.id,
+        failed_load_id: failed_load.id,
+        mono_lit_id: mono_lit.id,
+        brk_start,
+        inner_start,
+        inner_count,
+        i_lt_end_id: i_lt_end.id
+    }
+}

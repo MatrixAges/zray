@@ -1,0 +1,311 @@
+import { child, ExpressionKind, SystemOpKind } from "core/expression_table"
+import { systemOpKind as decodeSystemOpKind } from "core/expression_table/decode"
+import { scalar_void } from "core/type_table/const"
+import row from "core/type_table/row"
+
+import { hasEffect, isCapability } from "../../capability"
+import {
+    purity_error_code,
+    purity_error_message,
+    shareable_error_message,
+    void_return_error_message
+} from "./const"
+import shareable from "./shareable"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Tables } from "core/type_table/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Functions } from "../../functions"
+import type { Prepared } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    body: u32,
+    captures: u32[],
+    functions: Functions,
+    fn_files: string[],
+    extra_functions?: Complete,
+    span: Span
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const expressions = in.state.local.expressions
+    const body_type = expressions.types[in.body]
+
+    if (body_type == scalar_void) {
+        return {
+            code: "type_mismatch",
+            message: void_return_error_message,
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    const tables: Tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const target_type = expressions.types[in.target]
+
+    const element_type = row({
+        tables,
+        id: target_type
+    }).first
+
+    const check_types = collectCaptureTypes(
+        [
+            element_type,
+            body_type
+        ],
+        expressions.types,
+        in.captures
+    )
+
+    if (!shareable({
+        tables,
+        ids: check_types
+    })) {
+        return {
+            code: purity_error_code,
+            message: shareable_error_message,
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    const empty_seen: u32[] = []
+
+    const walked = loop({
+        stack: [in.body],
+        seen: empty_seen,
+        steps: 0,
+        impure: false
+    }, {
+        while: st => !st.impure && st.stack.isNotEmpty && st.steps < 8192,
+        next: st => {
+            const popped = st.stack.pop()
+
+            st.stack = popped[0]
+            st.steps += 1
+            const expr_opt = popped[1]
+
+            if (expr_opt.isNotNull && !st.seen.includes(expr_opt)) {
+                const expr_id: u64 = expr_opt
+
+                st.seen = st.seen.push(expr_opt).value
+
+                if (expr_id < expressions.kinds.length) {
+                    const expr_kind = expressions.kinds[expr_id]
+
+                    if (isImpureNode({
+                        ctx: in,
+                        tables,
+                        expressions,
+                        expr_id,
+                        expr_kind
+                    })) {
+                        st.impure = true
+                    } else {
+                        st.stack = pushChildren(st.stack, expressions, expr_id)
+                    }
+                }
+            }
+        },
+        return: st => st.impure
+    })
+
+    if (walked) {
+        return {
+            code: purity_error_code,
+            message: purity_error_message,
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    return {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+}
+
+function collectCaptureTypes(
+    initial: u32[],
+    expr_types: u32[],
+    captures: u32[]
+): u32[] {
+    return loop({
+        types: initial,
+        pos: 0
+    }, {
+        while: cur => cur.pos < captures.length,
+        next: cur => {
+            cur.types = cur.types.push(expr_types[captures[cur.pos]]).value
+            cur.pos += 1
+        },
+        return: cur => cur.types
+    })
+}
+
+function isImpureNode(req: {
+    ctx: Input,
+    tables: Tables,
+    expressions: Expressions,
+    expr_id: u64,
+    expr_kind: ExpressionKind
+}): bool {
+    const { ctx, tables, expressions, expr_id, expr_kind } = req
+
+    const forbidden_expr = match expr_kind {
+        ExpressionKind.StoreGet => true,
+        ExpressionKind.Task => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.CancelTask => true,
+        ExpressionKind.Parallel => true,
+        _ => false
+    }
+
+    if (forbidden_expr) {
+        return true
+    }
+
+    if (expr_kind == ExpressionKind.SystemOp) {
+        const op = decodeSystemOpKind(expressions.extra[expressions.lhs[expr_id]])
+
+        return isForbiddenSystemOp(op)
+    }
+
+    if (expr_kind == ExpressionKind.EnumValue) {
+        return isCapability({
+            tables,
+            id: expressions.types[expr_id]
+        })
+    }
+
+    if (expr_kind == ExpressionKind.Call) {
+        return isImpureCall({
+            ctx,
+            tables,
+            expressions,
+            expr_id
+        })
+    }
+
+    return false
+}
+
+function isForbiddenSystemOp(op: SystemOpKind): bool {
+    return match op {
+        SystemOpKind.AtomicInit => true,
+        SystemOpKind.AtomicLoad => true,
+        SystemOpKind.AtomicStore => true,
+        SystemOpKind.AtomicFetchAdd => true,
+        SystemOpKind.AtomicFetchSub => true,
+        SystemOpKind.AtomicFetchOr => true,
+        SystemOpKind.AtomicFetchAnd => true,
+        SystemOpKind.AtomicFetchXor => true,
+        SystemOpKind.AtomicCmpXchgWeak => true,
+        SystemOpKind.AtomicCmpXchgStrong => true,
+        SystemOpKind.PageRegionMap => true,
+        SystemOpKind.PageRegionCommit => true,
+        SystemOpKind.PageRegionRelease => true,
+        SystemOpKind.PageRegionAsAlignedSlice => true,
+        SystemOpKind.PageRegionWrite => true,
+        SystemOpKind.PageRegionSetByte => true,
+        SystemOpKind.PageRegionIntoAlignedSlice => true,
+        _ => false
+    }
+}
+
+function isImpureCall(req: {
+    ctx: Input,
+    tables: Tables,
+    expressions: Expressions,
+    expr_id: u64
+}): bool {
+    const { ctx, tables, expressions, expr_id } = req
+
+    const callee: u64 = expressions.extra[expressions.lhs[expr_id]]
+    const raw_self = ctx.state.local.self_function
+    const none_u64: u64? = null
+    const self_u64: u64? = raw_self.isNull ? none_u64 : raw_self
+    const is_self = self_u64.isNotNull && callee == self_u64
+    const base_len = ctx.functions.stores.length
+    const extra = ctx.extra_functions
+
+    const has_stores = match {
+        is_self => ctx.state.local.stores.paths.isNotEmpty ||
+            ctx.state.local.stores.types.isNotEmpty,
+        callee < base_len => ctx.functions.stores[callee].paths.isNotEmpty ||
+            ctx.functions.stores[callee].types.isNotEmpty,
+        extra.isNotNull && callee - base_len < extra.stores.length =>
+            extra.stores[callee - base_len].paths.isNotEmpty ||
+            extra.stores[callee - base_len].types.isNotEmpty,
+        _ => false
+    }
+
+    if (has_stores) {
+        return true
+    }
+
+    if (is_self) {
+        return hasEffect({
+            functions: ctx.functions,
+            fn_files: ctx.fn_files,
+            extra: ctx.extra_functions,
+            tables,
+            initial_fn: null,
+            body: ctx.state.local.expressions,
+            body_stores: ctx.state.local.stores,
+            self_fn: self_u64
+        })
+    }
+
+    return hasEffect({
+        functions: ctx.functions,
+        fn_files: ctx.fn_files,
+        extra: ctx.extra_functions,
+        tables,
+        initial_fn: callee,
+        body: null,
+        body_stores: null,
+        self_fn: self_u64
+    })
+}
+
+function pushChildren(
+    stack: u32[],
+    expressions: Expressions,
+    expr_id: u64
+): u32[] {
+    return loop({
+        stack,
+        index: 0,
+        done: false
+    }, {
+        while: cur => !cur.done,
+        next: cur => {
+            const item = child({
+                table: expressions,
+                id: expr_id,
+                index: cur.index
+            })
+
+            if (item.isNull) {
+                cur.done = true
+            } else {
+                cur.stack = cur.stack.push(item).value
+                cur.index += 1
+            }
+        },
+        return: cur => cur.stack
+    })
+}

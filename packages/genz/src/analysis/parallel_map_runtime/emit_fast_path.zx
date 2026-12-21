@@ -1,0 +1,167 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    call,
+    deferExpression,
+    expressionStatement,
+    field,
+    identifier,
+    result,
+    subscript,
+    tryValue,
+    variable
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { methodCall, stdPath, stmtPos, whileLoop } from "../map_runtime/declarations/ast"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    state: State,
+    prepared: Prepared
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+export default function (in: Input): Output {
+    const s = in.state
+    const p = in.prepared
+    const syms = s.symbols
+
+    const items_len = field(
+        { state: s.context, target: p.items_id, name: "len".bytes }
+    )
+
+    const i_lt = binary({
+        state: items_len.state,
+        operator: Op.Less,
+        left: p.i_id,
+        right: items_len.id
+    })
+
+    const out_at = subscript({ state: i_lt.state, target: p.out_id, index: p.i_id })
+
+    const item_at = subscript(
+        { state: out_at.state, target: p.items_id, index: p.i_id }
+    )
+
+    const idx_cast = builtin(
+        { state: item_at.state, name: B.IntCast, arguments: [p.i_id] }
+    )
+
+    const next_i = binary({
+        state: idx_cast.state,
+        operator: Op.Add,
+        left: p.i_id,
+        right: syms.one
+    })
+
+    const scr_alloc = methodCall({
+        state: { ...s, context: next_i.state },
+        target: p.scratch_id,
+        member: "allocator",
+        arguments: []
+    })
+
+    const work_call = call({
+        state: scr_alloc.state.context,
+        callee: p.work_id,
+        arguments: [
+            p.allocator_id,
+            scr_alloc.id,
+            p.ctx_id,
+            item_at.id,
+            idx_cast.id
+        ],
+        fallible: false
+    })
+
+    const try_work = tryValue({ state: work_call.state, value: work_call.id })
+
+    const loop_start = stmtPos({ ...scr_alloc.state, context: try_work.state })
+
+    const assign_out = assignment(
+        { state: try_work.state, target: out_at.id, value: try_work.id }
+    )
+
+    const reset_m = methodCall({
+        state: { ...scr_alloc.state, context: assign_out },
+        target: p.scratch_id,
+        member: "reset",
+        arguments: [p.reset_limit_val]
+    })
+
+    const reset_stmt = expressionStatement(
+        { state: reset_m.state.context, value: reset_m.id }
+    )
+
+    const inc_i = assignment({ state: reset_stmt, target: p.i_id, value: next_i.id })
+    const loop_end = { ...reset_m.state, context: inc_i }
+    const loop_count = stmtPos(loop_end) - loop_start
+
+    const start = stmtPos(loop_end)
+    const page_alloc = stdPath({ state: loop_end, parts: ["heap", "page_allocator"] })
+
+    const arena_id = identifier(
+        { state: page_alloc.state.context, name: "Arena".bytes }
+    )
+
+    const arena_init = methodCall({
+        state: { ...page_alloc.state, context: arena_id.state },
+        target: arena_id.id,
+        member: "init",
+        arguments: [page_alloc.id]
+    })
+
+    const var_scr = variable(
+        {
+            state: arena_init.state.context,
+            name: "scratch".bytes,
+            value: arena_init.id
+        }
+    )
+
+    const scr_deinit = methodCall({
+        state: { ...arena_init.state, context: var_scr },
+        target: p.scratch_id,
+        member: "deinit",
+        arguments: []
+    })
+
+    const defer_scr = deferExpression(
+        { state: scr_deinit.state.context, value: scr_deinit.id }
+    )
+
+    const var_i = variable({
+        state: defer_scr,
+        name: "i".bytes,
+        type_expr: syms.usize_prim,
+        value: syms.zero
+    })
+
+    const after_loop = whileLoop({
+        state: { ...scr_deinit.state, context: var_i },
+        condition: i_lt.id,
+        body_start: loop_start,
+        body_count: loop_count
+    })
+
+    const ret_out = result({ state: after_loop.context, value: p.out_id })
+    const fin = { ...after_loop, context: ret_out }
+
+    return {
+        state: fin,
+        start,
+        count: stmtPos(fin) - start
+    }
+}

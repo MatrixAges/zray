@@ -1,0 +1,223 @@
+import {
+    binary,
+    binding,
+    builtin,
+    call,
+    expressionStatement,
+    field,
+    identifier,
+    optionalUnwrap,
+    result,
+    tryValue
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import {
+    addFn,
+    errorUnion,
+    methodCall,
+    stdPath,
+    stmtPos
+} from "../map_runtime/declarations/ast"
+import { branchStmt, errCatch } from "./ast"
+import emitFastPath from "./emit_fast_path"
+import emitParallelPath from "./emit_parallel_path"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    prepared: Prepared,
+    state: State,
+    state_struct_expr: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const p = in.prepared
+    const s = in.state
+    const syms = s.symbols
+
+    const empty_alloc = methodCall({
+        state: s,
+        target: p.allocator_id,
+        member: "alloc",
+        arguments: [p.out_type, syms.zero]
+    })
+
+    const ret_empty_try = tryValue(
+        { state: empty_alloc.state.context, value: empty_alloc.id }
+    )
+
+    const ret_empty_start = stmtPos(
+        { ...empty_alloc.state, context: ret_empty_try.state }
+    )
+
+    const ret_empty = result({ state: ret_empty_try.state, value: ret_empty_try.id })
+
+    const err_var = identifier({ state: ret_empty, name: "err".bytes })
+    const ret_err_start = stmtPos({ ...empty_alloc.state, context: err_var.state })
+    const ret_err = result({ state: err_var.state, value: err_var.id })
+
+    const th_var = identifier({ state: ret_err, name: "th".bytes })
+    const join_start = stmtPos({ ...empty_alloc.state, context: th_var.state })
+
+    const join_m = methodCall({
+        state: { ...empty_alloc.state, context: th_var.state },
+        target: th_var.id,
+        member: "join",
+        arguments: []
+    })
+
+    const join_stmt = expressionStatement(
+        { state: join_m.state.context, value: join_m.id }
+    )
+
+    const s_post_join = { ...join_m.state, context: join_stmt }
+
+    const fast_ctx = emitFastPath({ state: s_post_join, prepared: p })
+
+    const par_ctx = emitParallelPath({
+        state: fast_ctx.state,
+        prepared: p,
+        state_struct_expr: in.state_struct_expr,
+        join_start,
+        ret_err_start
+    })
+
+    const items_len = field(
+        { state: par_ctx.state.context, target: p.items_id, name: "len".bytes }
+    )
+
+    const is_empty = binary({
+        state: items_len.state,
+        operator: Op.Equal,
+        left: items_len.id,
+        right: syms.zero
+    })
+
+    const alloc_m = methodCall({
+        state: { ...par_ctx.state, context: is_empty.state },
+        target: p.allocator_id,
+        member: "alloc",
+        arguments: [p.out_type, items_len.id]
+    })
+
+    const try_alloc = tryValue({ state: alloc_m.state.context, value: alloc_m.id })
+
+    const get_cpu = stdPath({
+        state: { ...alloc_m.state, context: try_alloc.state },
+        parts: ["Thread", "getCpuCount"]
+    })
+
+    const get_cpu_call = call({
+        state: get_cpu.state.context,
+        callee: get_cpu.id,
+        arguments: [],
+        fallible: false
+    })
+
+    const cpu_catch = errCatch({
+        state: { ...get_cpu.state, context: get_cpu_call.state },
+        value: get_cpu_call.id,
+        fallback: syms.one
+    })
+
+    const le_1 = binary({
+        state: cpu_catch.state.context,
+        operator: Op.LessEqual,
+        left: items_len.id,
+        right: syms.one
+    })
+
+    const cpu_le_1 = binary({
+        state: le_1.state,
+        operator: Op.LessEqual,
+        left: p.cpu_count_id,
+        right: syms.one
+    })
+
+    const fast_cond = binary({
+        state: cpu_le_1.state,
+        operator: Op.LogicalOr,
+        left: le_1.id,
+        right: cpu_le_1.id
+    })
+
+    const t0 = builtin(
+        { state: fast_cond.state, name: B.TypeOf, arguments: [p.work_id] }
+    )
+
+    const t1 = builtin({ state: t0.state, name: B.TypeInfo, arguments: [t0.id] })
+    const t2 = field({ state: t1.state, target: t1.id, name: "fn".bytes })
+    const t3 = field({ state: t2.state, target: t2.id, name: "return_type".bytes })
+    const t4 = optionalUnwrap({ state: t3.state, value: t3.id })
+    const t5 = builtin({ state: t4.state, name: B.TypeInfo, arguments: [t4.id] })
+    const t6 = field({ state: t5.state, target: t5.id, name: "error_union".bytes })
+    const t7 = field({ state: t6.state, target: t6.id, name: "error_set".bytes })
+
+    const fn_start = stmtPos({ ...cpu_catch.state, context: t7.state })
+
+    const after_empty = branchStmt({
+        state: { ...cpu_catch.state, context: t7.state },
+        condition: is_empty.id,
+        yes_start: ret_empty_start,
+        yes_count: 1,
+        no_start: ret_empty_start,
+        no_count: 0
+    })
+
+    const bind_out = binding(
+        {
+            state: after_empty.context,
+            name: "out".bytes,
+            value: try_alloc.id
+        }
+    )
+
+    const bind_cpu = binding({
+        state: bind_out,
+        name: "cpu_count".bytes,
+        type_expr: syms.usize_prim,
+        value: cpu_catch.id
+    })
+
+    const bind_err = binding({ state: bind_cpu, name: "Err".bytes, value: t7.id })
+
+    const after_fast_if = branchStmt({
+        state: { ...after_empty, context: bind_err },
+        condition: fast_cond.id,
+        yes_start: fast_ctx.start,
+        yes_count: fast_ctx.count,
+        no_start: par_ctx.start,
+        no_count: par_ctx.count
+    })
+
+    const ret_type = errorUnion({
+        state: after_fast_if,
+        payload: p.out_slice,
+        inferred: true
+    })
+
+    return addFn({
+        state: ret_type.state,
+        name: "parallelMap",
+        params: [
+            { name: "In", value: syms.type_prim, comptime_parameter: true },
+            { name: "Out", value: syms.type_prim, comptime_parameter: true },
+            { name: "Ctx", value: syms.type_prim, comptime_parameter: true },
+            { name: "allocator", value: p.alloc_type },
+            { name: "items", value: p.in_const_slice },
+            { name: "ctx", value: p.ctx_type },
+            { name: "work", value: syms.anytype_prim, comptime_parameter: true }
+        ],
+        return_type: ret_type.id,
+        body_start: fn_start,
+        body_count: stmtPos(ret_type.state) - fn_start,
+        exported: true
+    })
+}

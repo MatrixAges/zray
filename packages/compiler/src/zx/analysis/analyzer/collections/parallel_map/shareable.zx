@@ -1,0 +1,114 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Tables } from "core/type_table/model"
+
+export type Input = {
+    tables: Tables,
+    ids: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const base_count = in.tables.base.kinds.length
+    const total = base_count + in.tables.delta.kinds.length
+    const empty_seen: u32[] = []
+
+    return loop({
+        stack: in.ids,
+        seen: empty_seen,
+        steps: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.stack.isNotEmpty && state.steps < 8192,
+        next: state => {
+            const popped = state.stack.pop()
+
+            state.stack = popped[0]
+            state.steps += 1
+            const item = popped[1]
+
+            if (item.isNotNull && !state.seen.includes(item)) {
+                state.seen = state.seen.push(item).value
+                const idx: u64 = item
+
+                if (idx < total) {
+                    const delta = idx >= base_count
+                    const tbl = delta ? in.tables.delta : in.tables.base
+                    const local = delta ? idx - base_count : idx
+                    const tag = kind(tbl.kinds[local])
+
+                    const forbidden = match tag {
+                        Kind.PageRegion => true,
+                        Kind.Task => true,
+                        Kind.Atomic => true,
+                        Kind.NativeReference => true,
+                        _ => false
+                    }
+
+                    if (forbidden) {
+                        state.ok = false
+                    } else {
+                        const is_single = match tag {
+                            Kind.Optional => true,
+                            Kind.List => true,
+                            Kind.Set => true,
+                            Kind.FixedArray => true,
+                            Kind.AlignedSlice => true,
+                            _ => false
+                        }
+
+                        if (is_single) {
+                            state.stack = state.stack.push(tbl.first[local]).value
+                        } else if (tag == Kind.Map) {
+                            const with_first = state.stack.push(tbl.first[local]).value
+
+                            state.stack = with_first.push(tbl.second[local]).value
+                        } else if (tag == Kind.Tuple) {
+                            const start: u64 = tbl.first[local]
+                            const end = start + tbl.second[local]
+
+                            state.stack = pushSlice({
+                                stack: state.stack,
+                                items: tbl.children,
+                                start,
+                                end
+                            })
+                        } else if (tag == Kind.Object || tag == Kind.TaggedUnion) {
+                            const start: u64 = tbl.first[local]
+                            const end = start + tbl.second[local]
+
+                            state.stack = pushSlice({
+                                stack: state.stack,
+                                items: tbl.field_types,
+                                start,
+                                end
+                            })
+                        }
+                    }
+                }
+            }
+        },
+        return: state => state.ok
+    })
+}
+
+function pushSlice(req: {
+    stack: u32[],
+    items: u32[],
+    start: u64,
+    end: u64
+}): u32[] {
+    return loop({
+        stack: req.stack,
+        pos: req.start
+    }, {
+        while: cur => cur.pos < req.end,
+        next: cur => {
+            cur.stack = cur.stack.push(req.items[cur.pos]).value
+            cur.pos += 1
+        },
+        return: cur => cur.stack
+    })
+}

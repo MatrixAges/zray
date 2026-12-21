@@ -191,7 +191,7 @@ const TypeDefinitions = struct {
         self.abi_types = self.types;
         self.abi_layouts = self.layouts;
 
-        if (result.growth != null or result.maps != null or result.arena != null or result.vectors != null or result.mem != null or result.page_region != null) {
+        if (result.growth != null or result.maps != null or result.arena != null or result.vectors != null or result.mem != null or result.page_region != null or result.parallel_map != null) {
             var zx_spans = @import("../node/blocks.zig").DeclarationSpans{ .storage = self.builder.nodes, .scratch = abi_scratch.allocator() };
 
             defer zx_spans.deinit();
@@ -202,6 +202,7 @@ const TypeDefinitions = struct {
             if (result.vectors) |vectors| try appendRuntimeRows(self, &zx_spans, vectors);
             if (result.mem) |mem| try appendRuntimeRows(self, &zx_spans, mem);
             if (result.page_region) |page_region| try appendRuntimeRows(self, &zx_spans, page_region);
+            if (result.parallel_map) |parallel_map| try appendRuntimeRows(self, &zx_spans, parallel_map);
             try publishZxNamespace(self, declarations, &zx_spans, exported);
         }
 

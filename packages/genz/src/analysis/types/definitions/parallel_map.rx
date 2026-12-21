@@ -1,0 +1,21 @@
+<Module>
+    <Type from="../../map_runtime/declarations/model" as="Rows" />
+    <Type from="parallel_map_origin" as="ParallelMap" />
+
+    <Args in={ParallelMap.Input} out={Rows.Output?} />
+
+    <Call
+        fn="../../parallel_map_runtime/program_needs_parallel_map"
+        in={$in.layout.growth_scan}
+    />
+
+    <If on={!$ctx.program_needs_parallel_map}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="parallel_map_origin" in={$in} />
+
+    <Call fn="../../parallel_map_runtime/build" />
+
+    <Return value={$ctx.build} />
+</Module>

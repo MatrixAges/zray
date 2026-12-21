@@ -1,5 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { programNeedsParallelMap } from "../parallel_map_runtime"
+
 import type { GrowthInput } from "../string_append"
 
 export type Input = {
@@ -30,7 +32,11 @@ export default function (in: Input): Output {
         return true
     }
 
-    return scan.functions.expressions.some(
+    if (scan.functions.expressions.some(
         table => table.kinds.some(kind => kind == ExpressionKind.Iteration)
-    )
+    )) {
+        return true
+    }
+
+    return programNeedsParallelMap(scan)
 }

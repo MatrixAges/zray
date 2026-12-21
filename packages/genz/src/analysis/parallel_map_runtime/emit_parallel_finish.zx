@@ -1,0 +1,122 @@
+import { assignment, binary, field, subscript } from "@/ast/context"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { stmtPos } from "../map_runtime/declarations/ast"
+import { branchStmt } from "./ast"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    state: State,
+    prepared: Prepared,
+    join_start: u32,
+    ret_err_start: u32
+}
+
+export type Output = {
+    state: State,
+    j_lt_id: u32,
+    join_body_start: u32,
+    join_body_count: u32,
+    k_lt_id: u32,
+    err_body_start: u32,
+    err_body_count: u32
+}
+
+export default function (in: Input): Output {
+    const s = in.state
+    const p = in.prepared
+    const syms = s.symbols
+
+    const th_at_j = subscript(
+        { state: s.context, target: p.threads_id, index: p.j_id }
+    )
+
+    const next_j = binary({
+        state: th_at_j.state,
+        operator: Op.Add,
+        left: p.j_id,
+        right: syms.one
+    })
+
+    const j_lt = binary({
+        state: next_j.state,
+        operator: Op.Less,
+        left: p.j_id,
+        right: p.worker_count_id
+    })
+
+    const join_body_start = stmtPos({ ...s, context: j_lt.state })
+
+    const after_join_if = branchStmt({
+        state: { ...s, context: j_lt.state },
+        condition: th_at_j.id,
+        yes_start: in.join_start,
+        yes_count: 1,
+        no_start: in.join_start,
+        no_count: 0,
+        capture: "th".bytes
+    })
+
+    const join_inc = assignment(
+        { state: after_join_if.context, target: p.j_id, value: next_j.id }
+    )
+
+    const join_body_end = { ...after_join_if, context: join_inc }
+    const join_body_count = stmtPos(join_body_end) - join_body_start
+
+    const st_errs = field(
+        {
+            state: join_body_end.context,
+            target: p.state_id,
+            name: "errors".bytes
+        }
+    )
+
+    const err_at_k = subscript(
+        { state: st_errs.state, target: st_errs.id, index: p.k_id }
+    )
+
+    const next_k = binary({
+        state: err_at_k.state,
+        operator: Op.Add,
+        left: p.k_id,
+        right: syms.one
+    })
+
+    const k_lt = binary({
+        state: next_k.state,
+        operator: Op.Less,
+        left: p.k_id,
+        right: p.worker_count_id
+    })
+
+    const err_body_start = stmtPos({ ...join_body_end, context: k_lt.state })
+
+    const after_err_if = branchStmt({
+        state: { ...join_body_end, context: k_lt.state },
+        condition: err_at_k.id,
+        yes_start: in.ret_err_start,
+        yes_count: 1,
+        no_start: in.ret_err_start,
+        no_count: 0,
+        capture: "err".bytes
+    })
+
+    const err_inc = assignment(
+        { state: after_err_if.context, target: p.k_id, value: next_k.id }
+    )
+
+    const err_body_end = { ...after_err_if, context: err_inc }
+
+    return {
+        state: err_body_end,
+        j_lt_id: j_lt.id,
+        join_body_start,
+        join_body_count,
+        k_lt_id: k_lt.id,
+        err_body_start,
+        err_body_count: stmtPos(err_body_end) - err_body_start
+    }
+}

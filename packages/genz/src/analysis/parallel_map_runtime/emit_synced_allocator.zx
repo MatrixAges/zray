@@ -1,0 +1,155 @@
+import integers from "std:integer"
+
+import { binary, call, expressionStatement, field, text } from "@/ast/context"
+import { ExpressionsBinaryOperator as Op, ExpressionsKind } from "@/printer/model"
+
+import {
+    addFn,
+    methodCall,
+    stdPath,
+    stmtPos,
+    whileLoop
+} from "../map_runtime/declarations/ast"
+import emitSyncedVtable from "./emit_synced_vtable"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = Prepared
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    const after_acq = emitAcquire(in)
+    const after_rel = emitRelease(after_acq, in)
+    const after_ctor = emitSyncedVtable({ state: after_rel, prepared: in })
+
+    return {
+        ...in,
+        state: after_ctor,
+        rw_decls_start:
+            in.state.source.declaration_base +
+            integers.narrow(after_ctor.declarations.tags.length)
+    }
+}
+
+function emitAcquire(p: Prepared): State {
+    const s = p.state
+    const syms = s.symbols
+
+    const lock_f = field(
+        { state: s.context, target: syms.self_id, name: "lock".bytes }
+    )
+
+    const acq_lit = text(
+        {
+            state: lock_f.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "acquire".bytes
+        }
+    )
+
+    const mono_lit = text(
+        {
+            state: acq_lit.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "monotonic".bytes
+        }
+    )
+
+    const cmpx_m = methodCall({
+        state: { ...s, context: mono_lit.state },
+        target: lock_f.id,
+        member: "cmpxchgWeak",
+        arguments: [
+            syms.no,
+            syms.yes,
+            acq_lit.id,
+            mono_lit.id
+        ]
+    })
+
+    const cond = binary({
+        state: cmpx_m.state.context,
+        operator: Op.NotEqual,
+        left: cmpx_m.id,
+        right: syms.null_val
+    })
+
+    const pre = { ...cmpx_m.state, context: cond.state }
+    const loop_start = stmtPos(pre)
+
+    const spin_fn = stdPath({ state: pre, parts: ["atomic", "spinLoopHint"] })
+
+    const spin_call = call({
+        state: spin_fn.state.context,
+        callee: spin_fn.id,
+        arguments: [],
+        fallible: false
+    })
+
+    const spin_stmt = expressionStatement(
+        { state: spin_call.state, value: spin_call.id }
+    )
+
+    const after_spin = { ...spin_fn.state, context: spin_stmt }
+    const fn_start = stmtPos(after_spin)
+
+    const after_loop = whileLoop({
+        state: after_spin,
+        condition: cond.id,
+        body_start: loop_start,
+        body_count: 1
+    })
+
+    return addFn({
+        state: after_loop,
+        name: "acquire",
+        params: [{ name: "self", value: p.synced_ptr }],
+        return_type: syms.void_prim,
+        body_start: fn_start,
+        body_count: stmtPos(after_loop) - fn_start,
+        exported: false
+    })
+}
+
+function emitRelease(s: State, p: Prepared): State {
+    const syms = s.symbols
+
+    const lock_f = field(
+        { state: s.context, target: syms.self_id, name: "lock".bytes }
+    )
+
+    const rel_lit = text(
+        {
+            state: lock_f.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: "release".bytes
+        }
+    )
+
+    const store_m = methodCall({
+        state: { ...s, context: rel_lit.state },
+        target: lock_f.id,
+        member: "store",
+        arguments: [syms.no, rel_lit.id]
+    })
+
+    const start = stmtPos(store_m.state)
+
+    const stmt = expressionStatement(
+        { state: store_m.state.context, value: store_m.id }
+    )
+
+    const after = { ...store_m.state, context: stmt }
+
+    return addFn({
+        state: after,
+        name: "release",
+        params: [{ name: "self", value: p.synced_ptr }],
+        return_type: syms.void_prim,
+        body_start: start,
+        body_count: 1,
+        exported: false
+    })
+}

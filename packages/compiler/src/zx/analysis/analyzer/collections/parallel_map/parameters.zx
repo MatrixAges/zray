@@ -1,0 +1,119 @@
+import { type_id_u64 } from "core/const"
+import { Ownership } from "core/symbol_table/model"
+import row from "core/type_table/row"
+
+import { reference, symbol } from "../building"
+import { item_name, index_name, context_name } from "./const"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Prepared } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    environment: u32,
+    parameters: u32[],
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    parameters: u32[],
+    context: u32
+}
+
+export default function (in: Input): Output {
+    const element = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: in.state.local.expressions.types[in.target]
+    }).first
+
+    const with_elem = ensureElement({
+        state: in.state,
+        parameters: in.parameters,
+        element,
+        span: in.span
+    })
+
+    const with_index = ensureIndex({
+        state: with_elem.state,
+        parameters: with_elem.parameters,
+        span: in.span
+    })
+
+    const context = symbol({
+        state: with_index.state,
+        name: context_name,
+        type_id: with_index.state.local.expressions.types[in.environment],
+        ownership: Ownership.Borrowed,
+        span: in.span
+    })
+
+    const value = reference({
+        state: context.state,
+        symbol: context.symbol,
+        span: in.span
+    })
+
+    return {
+        state: value.state,
+        parameters: with_index.parameters.push(context.symbol).value,
+        context: value.value
+    }
+}
+
+function ensureElement(req: {
+    state: Prepared,
+    parameters: u32[],
+    element: u32,
+    span: Span
+}): { state: Prepared, parameters: u32[] } {
+    if (req.parameters.isNotEmpty) {
+        return {
+            state: req.state,
+            parameters: req.parameters
+        }
+    }
+
+    const added = symbol({
+        state: req.state,
+        name: item_name,
+        type_id: req.element,
+        ownership: Ownership.Borrowed,
+        span: req.span
+    })
+
+    return {
+        state: added.state,
+        parameters: [added.symbol]
+    }
+}
+
+function ensureIndex(req: {
+    state: Prepared,
+    parameters: u32[],
+    span: Span
+}): { state: Prepared, parameters: u32[] } {
+    if (req.parameters.length >= 2) {
+        return {
+            state: req.state,
+            parameters: req.parameters
+        }
+    }
+
+    const added = symbol({
+        state: req.state,
+        name: index_name,
+        type_id: type_id_u64,
+        ownership: Ownership.Copy,
+        span: req.span
+    })
+
+    return {
+        state: added.state,
+        parameters: req.parameters.push(added.symbol).value
+    }
+}

@@ -1,0 +1,79 @@
+import { builtin, call, fixedArray, text } from "@/ast/context"
+import { ExpressionsBuiltinName as B, ExpressionsKind } from "@/printer/model"
+
+import { containerType, wrapper } from "../map_runtime/declarations/ast"
+import emitRunWorker from "./emit_run_worker"
+
+import type { Node } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = Prepared
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const after_rw = emitRunWorker(in)
+    const s = after_rw.symbols
+
+    const init_enum = text({
+        state: after_rw.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "init".bytes
+    })
+
+    const init_zero = call({
+        state: init_enum.state,
+        callee: init_enum.id,
+        arguments: [s.zero],
+        fallible: false
+    })
+
+    const init_false = call({
+        state: init_zero.state,
+        callee: init_enum.id,
+        arguments: [s.no],
+        fallible: false
+    })
+
+    const splat_null = builtin({
+        state: init_false.state,
+        name: B.Splat,
+        arguments: [s.null_val]
+    })
+
+    const opt_err = wrapper({
+        state: { ...after_rw, context: splat_null.state },
+        kind: ExpressionsKind.OptionalType,
+        value: in.err_type_id
+    })
+
+    const err_arr = fixedArray({
+        state: opt_err.state.context,
+        length: in.max_workers_val,
+        element: opt_err.id
+    })
+
+    return containerType({
+        state: { ...opt_err.state, context: err_arr.state },
+        fields: [
+            { name: "items", value: in.in_const_slice },
+            { name: "out", value: in.out_slice },
+            { name: "ctx", value: in.ctx_type },
+            { name: "shared_alloc", value: in.alloc_type },
+            { name: "chunk", value: s.usize_prim },
+            {
+                name: "next",
+                value: in.atomic_usize_type,
+                default_value: init_zero.id
+            },
+            {
+                name: "failed",
+                value: in.atomic_bool_type,
+                default_value: init_false.id
+            },
+            { name: "errors", value: err_arr.id, default_value: splat_null.id }
+        ],
+        decls_start: in.rw_decls_start,
+        decls_count: 1
+    })
+}

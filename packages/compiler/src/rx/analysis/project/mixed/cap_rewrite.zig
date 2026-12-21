@@ -1,10 +1,11 @@
 const std = @import("std");
 const zx = @import("zx");
+const frontend = @import("frontend");
 const State = @import("state.zig");
 const Prepare = @import("../prepare.zig");
 const Ahead = @import("ahead.zig");
 
-pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module, ids: []zx.ir.FunctionId) State.Error!void {
+pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module, ids: []zx.ir.FunctionId, sources: []const frontend.project.Source) State.Error!void {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPlanCapRewrite", "rx_plan_cap_rewrite");
     const Decl = std.meta.Elem(@FieldType(rule.ValueInput, "provider_decls"));
     const Unit = std.meta.Elem(@FieldType(rule.ValueInput, "task_bodies"));
@@ -15,6 +16,10 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
 
     const a = arena.allocator();
     const cap_in = try Ahead.Preparation.buildCapDecls(state, a, module, Decl, Member);
+
+    if (cap_in.decls.len == 0) return;
+
+    const known_caps = try Ahead.Preparation.collectKnownCapabilities(state, a, sources);
     const edges = try Ahead.Preparation.collectCallEdges(state, a);
     const views = try Ahead.Preparation.packPlanViews(a, module.plan, Unit);
 
@@ -30,6 +35,7 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
         .call_fn_ids = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(ids)),
         .call_rewritable = cap_in.rewritable,
         .provider_decls = cap_in.decls,
+        .known_capabilities = known_caps,
         .fn_inputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.input_types.items)),
         .fn_outputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.output_types.items)),
         .fn_files = state.functions.files.items,

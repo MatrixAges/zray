@@ -259,6 +259,70 @@ pub const Preparation = struct {
 
         return .{ .rewritable = rewritable, .decls = decls.items };
     }
+    pub fn collectKnownCapabilities(state: *const State, a: std.mem.Allocator, sources: []const frontend.project.Source) rx.HostError![]const []const u8 {
+        var caps: std.ArrayList([]const u8) = .empty;
+        const cap_prefix = "__zx_cap_";
+        const tag_prefix = "#__zx_cap_";
+
+        for (0..state.finished.present.len) |i| {
+            if (state.finished.get(i)) |surface| {
+                for (surface.exports) |exp| {
+                    if (isCapabilityType(&state.types.items, exp.type_id)) try appendUniqueCap(&caps, a, exp.name);
+                }
+            }
+        }
+
+        for (0..state.native_modules.count()) |m| {
+            for (state.native_modules.type_names.items[m], state.native_modules.type_ids.items[m]) |name, tid| {
+                if (isCapabilityType(&state.types.items, @fromBackingInt(tid))) try appendUniqueCap(&caps, a, name);
+            }
+        }
+
+        for (state.functions.externals.items) |ext_opt| {
+            const ext_idx = ext_opt orelse continue;
+            const exp = state.functions.external.exports.items[ext_idx] orelse continue;
+
+            if (std.mem.startsWith(u8, exp, cap_prefix)) {
+                if (std.mem.indexOfPos(u8, exp, cap_prefix.len, "__")) |sep| {
+                    if (sep > cap_prefix.len) try appendUniqueCap(&caps, a, exp[cap_prefix.len..sep]);
+                }
+            }
+        }
+
+        for (state.functions.files.items) |file| {
+            if (std.mem.indexOf(u8, file, tag_prefix)) |pos| {
+                const start = pos + tag_prefix.len;
+
+                if (std.mem.indexOfPos(u8, file, start, "__")) |sep| {
+                    if (sep > start) try appendUniqueCap(&caps, a, file[start..sep]);
+                }
+            }
+        }
+
+        for (frontend.project.standard) |iface| try scanDeclareCapabilities(&caps, a, iface.source);
+        for (state.options.native_interfaces) |iface| try scanDeclareCapabilities(&caps, a, iface.source);
+        for (state.options.internal_modules) |iface| try scanDeclareCapabilities(&caps, a, iface.source);
+
+        for (sources) |src| {
+            if (std.mem.endsWith(u8, src.path, ".d.zx")) {
+                try scanDeclareCapabilities(&caps, a, src.source);
+            } else if (std.mem.endsWith(u8, src.path, ".zx") and (std.mem.indexOf(u8, src.source, "export capability") != null or std.mem.indexOf(u8, src.source, "declare capability") != null)) {
+                var parsed = try frontend.parseAnalysisModule(a, src.source, src.path);
+
+                defer parsed.deinit();
+
+                if (parsed.diagnostic() == null) {
+                    for (parsed.programOutput().declarations) |decl| {
+                        if (decl.capability) {
+                            try appendUniqueCap(&caps, a, try a.dupe(u8, src.source[decl.name.start..decl.name.end]));
+                        }
+                    }
+                }
+            }
+        }
+
+        return caps.items;
+    }
     pub fn collectCallEdges(state: *const State, a: std.mem.Allocator) std.mem.Allocator.Error!struct { starts: []u32, counts: []u32, ids: []u32 } {
         const fn_count = state.functions.count();
         const starts, const counts = .{ try a.alloc(u32, fn_count), try a.alloc(u32, fn_count) };
@@ -345,7 +409,7 @@ pub const Preparation = struct {
             return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, true);
         }
 
-        if (!is_ahead and any_cap_provider) try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids);
+        if (!is_ahead and any_cap_provider) try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, self.sources);
         if (!is_ahead and any_root_rewrite) try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
 
         if (self.state.fn_contexts.count() == 0 and !any_ctx_provider) {
@@ -661,4 +725,120 @@ pub fn linkRX(self: *Self, state: *State, row: usize, index: usize) State.Error!
     _ = state.scratch.reset(.{ .retain_with_limit = 256 << 10 });
 
     return Body.publishFlow(state, index, &item.options, item.value.?.body);
+}
+
+fn isCapabilityType(types: anytype, id: zx.ir.TypeId) bool {
+    const idx = @backingInt(id);
+
+    if (idx >= types.kinds.items.len) return false;
+    if (types.kinds.items[idx] != @backingInt(zx.ir.TypeTable.Rows.Kind.enumeration)) return false;
+    if (types.second.items[idx] != 1) return false;
+
+    const first = types.first.items[idx];
+
+    return first < types.names.items.len and std.mem.eql(u8, types.names.items[first], "#capability");
+}
+
+fn appendUniqueCap(caps: *std.ArrayList([]const u8), a: std.mem.Allocator, name: []const u8) std.mem.Allocator.Error!void {
+    if (name.len == 0) return;
+
+    for (caps.items) |existing| {
+        if (std.mem.eql(u8, existing, name)) return;
+    }
+
+    try caps.append(a, name);
+}
+
+fn isIdentStart(c: u8) bool {
+    return std.ascii.isAlphabetic(c) or c == '_';
+}
+
+fn isIdentCont(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '_';
+}
+
+fn scanDeclareCapabilities(caps: *std.ArrayList([]const u8), a: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!void {
+    if (std.mem.indexOf(u8, source, "capability") == null) return;
+
+    var i: usize = 0;
+    var prev2: []const u8 = "";
+    var prev1: []const u8 = "";
+
+    while (i < source.len) {
+        const ch = source[i];
+
+        if (std.ascii.isWhitespace(ch)) {
+            i += 1;
+
+            continue;
+        }
+
+        if (ch == '/' and i + 1 < source.len and source[i + 1] == '/') {
+            i += 2;
+
+            while (i < source.len and source[i] != '\n') i += 1;
+
+            continue;
+        }
+
+        if (ch == '/' and i + 1 < source.len and source[i + 1] == '*') {
+            i += 2;
+
+            while (i + 1 < source.len and !(source[i] == '*' and source[i + 1] == '/')) i += 1;
+
+            i = @min(i + 2, source.len);
+
+            continue;
+        }
+
+        if (ch == '"' or ch == '\'' or ch == '`') {
+            const quote = ch;
+
+            i += 1;
+
+            while (i < source.len) {
+                if (source[i] == '\\' and i + 1 < source.len) {
+                    i += 2;
+
+                    continue;
+                }
+
+                if (source[i] == quote) {
+                    i += 1;
+
+                    break;
+                }
+
+                i += 1;
+            }
+
+            prev2 = "";
+            prev1 = "";
+
+            continue;
+        }
+
+        if (isIdentStart(ch)) {
+            const start = i;
+
+            i += 1;
+
+            while (i < source.len and isIdentCont(source[i])) i += 1;
+
+            const word = source[start..i];
+
+            if (std.mem.eql(u8, prev2, "declare") and std.mem.eql(u8, prev1, "capability")) {
+                try appendUniqueCap(caps, a, word);
+            }
+
+            prev2 = prev1;
+            prev1 = word;
+
+            continue;
+        }
+
+        prev2 = "";
+        prev1 = "";
+        i += 1;
+    }
 }

@@ -207,11 +207,41 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="parallel_map"
+        in={{
+            layout: {
+                ...$in.pick(
+                    "origin",
+                    "declaration_base",
+                    "exported",
+                    "growth_scan",
+                    "has_stores"
+                ),
+                abi: $ctx.fields,
+                state: $ctx.build,
+                growth: $ctx.growth,
+                maps: $ctx.map
+            },
+            arena: $ctx.arena,
+            vectors: $ctx.vector,
+            mem: $ctx.mem,
+            page_region: $ctx.page_region,
+            kinds: $in.types.kinds,
+            first: $in.types.first
+        }}
+    />
+
+    <If on={$ctx.parallel_map.isNotNull && !$ctx.parallel_map.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
             vectors: $ctx.vector,
             mem: $ctx.mem,
             page_region: $ctx.page_region,
+            parallel_map: $ctx.parallel_map,
             abi: {
                 ...$ctx.fields.types,
                 fields: $ctx.fields.fields

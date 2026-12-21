@@ -68,6 +68,7 @@ export default function (in: Input): Output {
         const role = match transform_kind {
             TransformKind.Sort => Role.use,
             TransformKind.Filter => Role.use,
+            TransformKind.ParallelMap => Role.observe,
             TransformKind.Map => match {
                 table.types[source_expr] == table.types[payload] =>
                     Role.use,

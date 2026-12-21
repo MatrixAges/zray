@@ -1,0 +1,85 @@
+import integers from "std:integer"
+
+import { call, text } from "@/ast/context"
+import { ExpressionsKind } from "@/printer/model"
+
+import { addConst, containerType } from "../map_runtime/declarations/ast"
+import emitParallelMap from "./emit_parallel_map"
+import emitSyncedAllocator from "./emit_synced_allocator"
+import emitWorkerState from "./emit_worker_state"
+import prepare from "./prepare"
+
+import type { Input, Output } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export default function (in: Input): Output {
+    const p = prepare(in)
+    const after_sa = emitSyncedAllocator(p)
+
+    const sa_decls_count =
+        after_sa.state.source.declaration_base +
+        integers.narrow(after_sa.state.declarations.tags.length) -
+        after_sa.sa_decls_start
+
+    const init_enum = text({
+        state: after_sa.state.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "init".bytes
+    })
+
+    const init_false = call({
+        state: init_enum.state,
+        callee: init_enum.id,
+        arguments: [after_sa.state.symbols.no],
+        fallible: false
+    })
+
+    const sa_container = containerType({
+        state: { ...after_sa.state, context: init_false.state },
+        fields: [
+            { name: "child", value: after_sa.alloc_type },
+            {
+                name: "lock",
+                value: after_sa.atomic_bool_type,
+                default_value: init_false.id
+            }
+        ],
+        decls_start: after_sa.sa_decls_start,
+        decls_count: sa_decls_count
+    })
+
+    const after_sa_prep: Prepared = {
+        ...after_sa,
+        state: sa_container.state
+    }
+
+    const state_node = emitWorkerState(after_sa_prep)
+    const decl_start = integers.narrow(state_node.state.declarations.tags.length)
+
+    const with_sa_const = addConst({
+        state: state_node.state,
+        name: "SyncedAllocator",
+        value: sa_container.id,
+        exported: false
+    })
+
+    const with_pm = emitParallelMap({
+        prepared: after_sa_prep,
+        state: with_sa_const,
+        state_struct_expr: state_node.id
+    })
+
+    return {
+        ...with_pm.pick(
+            "context",
+            "fields",
+            "declarations",
+            "extra"
+        ),
+        statements: with_pm.context.statements,
+        variables: with_pm.context.variables,
+        declaration_start: decl_start,
+        uses_allocator: false,
+        valid: with_pm.valid && with_pm.context.valid
+    }
+}

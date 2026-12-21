@@ -180,9 +180,13 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Transform) {
         const operation = decodeTransformKind(expressions.extra[first])
 
-        const allocates =
-            operation == TransformKind.Map ||
-            operation == TransformKind.Filter || operation == TransformKind.Sort
+        const allocates = match operation {
+            TransformKind.Map => true,
+            TransformKind.Filter => true,
+            TransformKind.Sort => true,
+            TransformKind.ParallelMap => true,
+            _ => false
+        }
 
         return {
             bits: allocates ? integers.orBits(in.bits, bit_out_of_memory) : in.bits,

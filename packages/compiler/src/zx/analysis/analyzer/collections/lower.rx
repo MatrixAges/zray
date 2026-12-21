@@ -10,6 +10,12 @@
         <Return value={$ctx.sorting} />
     </If>
 
+    <If on={$in.kind == Model.TransformOp.ParallelMap}>
+        <Call module="parallel_map" in={$in} />
+
+        <Return value={$ctx.parallel_map} />
+    </If>
+
     <Call fn="lowering/source" in={$in} />
 
     <Call

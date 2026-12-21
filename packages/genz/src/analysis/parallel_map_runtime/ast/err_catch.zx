@@ -1,0 +1,77 @@
+import { block, builtin, conditional, identifier } from "@/ast/context"
+import { header } from "@/ast/statements"
+import { ExpressionsBuiltinName as B, StatementsKind } from "@/printer/model"
+
+import type { Node, State } from "../../map_runtime/declarations/model"
+
+export type Input = {
+    state: State,
+    value: u32,
+    fallback: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const val_id = identifier({
+        state: in.state.context,
+        name: "v".bytes
+    })
+
+    const err_id = identifier({
+        state: val_id.state,
+        name: "err_unused".bytes
+    })
+
+    const err_name = builtin({
+        state: err_id.state,
+        name: B.ErrorName,
+        arguments: [err_id.id]
+    })
+
+    const st = err_name.state.statements
+    const first = st.tags.length
+
+    const disc = header({
+        ...st.pick("tags", "offsets"),
+        base: err_name.state.source.statement_base,
+        kind: StatementsKind.Discard,
+        offset: st.discard.length
+    })
+
+    const after_discard = {
+        ...err_name.state,
+        statements: {
+            ...st,
+            tags: disc.tags,
+            offsets: disc.offsets,
+            discard: st.discard.push(err_name.id).value
+        },
+        valid: err_name.state.valid && disc.valid
+    }
+
+    const fallback_blk = block({
+        state: after_discard,
+        label: "err_catch".bytes,
+        first,
+        value: in.fallback
+    })
+
+    const cond = conditional({
+        state: fallback_blk.state,
+        condition: in.value,
+        yes: val_id.id,
+        no: fallback_blk.id,
+        capture: "v".bytes,
+        error_capture: "err_unused".bytes
+    })
+
+    return {
+        id: cond.id,
+        state: {
+            ...in.state,
+            context: cond.state,
+            valid: in.state.valid && cond.state.valid
+        }
+    }
+}

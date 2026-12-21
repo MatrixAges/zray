@@ -11,6 +11,7 @@ import type { MatchSpec } from "./collect_cap_methods"
 
 export type Input = {
     decl: CapProviderDecl,
+    known_capabilities: string[],
     fn_inputs: u32[],
     fn_outputs: u32[],
     fn_files: string[],
@@ -43,7 +44,11 @@ export default function (in: Input): Output {
     })
 
     if (matched.isEmpty) {
-        if (!isKnownCapability(norm_cap)) {
+        if (!isKnownCapability(
+            in.known_capabilities,
+            in.decl.capability,
+            norm_cap
+        )) {
             return fail(
                 norm_cap,
                 "capability",
@@ -75,29 +80,14 @@ function fail(norm_cap: string, code: string, message: string): Output {
     }
 }
 
-function isKnownCapability(norm_cap: string): bool {
-    return match norm_cap {
-        "clock" => true,
-        "fs" => true,
-        "http" => true,
-        "process" => true,
-        "env" => true,
-        "child_process" => true,
-        "random" => true,
-        "log" => true,
-        "blake3" => true,
-        "request" => true,
-        "signal" => true,
-        "deadline" => true,
-        "sys_io" => true,
-        "sys_http" => true,
-        "sys_crypto" => true,
-        "sys_process" => true,
-        "sys_request" => true,
-        "sys_signal" => true,
-        "sys_deadline" => true,
-        _ => false
-    }
+function isKnownCapability(
+    known: string[],
+    raw_cap: string,
+    norm_cap: string
+): bool {
+    return known.some(item =>
+        item == raw_cap || pascalToSnake(item) == norm_cap
+    )
 }
 
 function findMember(

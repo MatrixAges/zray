@@ -1,0 +1,339 @@
+import {
+    address,
+    assignment,
+    binary,
+    binding,
+    builtin,
+    call,
+    expressionStatement,
+    field,
+    fixedArray,
+    identifier,
+    result,
+    subscript,
+    tuple,
+    variable
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { methodCall, stdPath, stmtPos, whileLoop } from "../map_runtime/declarations/ast"
+import { errCatch, minExpr, objectValues } from "./ast"
+import emitParallelFinish from "./emit_parallel_finish"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    state: State,
+    prepared: Prepared,
+    state_struct_expr: u32,
+    join_start: u32,
+    ret_err_start: u32
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+export default function (in: Input): Output {
+    const s = in.state
+    const p = in.prepared
+    const syms = s.symbols
+
+    const items_len = field(
+        { state: s.context, target: p.items_id, name: "len".bytes }
+    )
+
+    const min_cpu = minExpr(
+        {
+            state: { ...s, context: items_len.state },
+            left: p.cpu_count_id,
+            right: p.max_workers_val
+        }
+    )
+
+    const min_items = minExpr(
+        { state: min_cpu.state, left: items_len.id, right: min_cpu.id }
+    )
+
+    const wc_4 = binary({
+        state: min_items.state.context,
+        operator: Op.Multiply,
+        left: p.worker_count_id,
+        right: p.four
+    })
+
+    const chunk_raw = binary({
+        state: wc_4.state,
+        operator: Op.Divide,
+        left: items_len.id,
+        right: wc_4.id
+    })
+
+    const as_one = builtin(
+        {
+            state: chunk_raw.state,
+            name: B.As,
+            arguments: [syms.usize_prim, syms.one]
+        }
+    )
+
+    const as_64 = builtin(
+        {
+            state: as_one.state,
+            name: B.As,
+            arguments: [syms.usize_prim, p.chunk_max_val]
+        }
+    )
+
+    const min_chunk = minExpr(
+        {
+            state: { ...min_items.state, context: as_64.state },
+            left: chunk_raw.id,
+            right: as_64.id
+        }
+    )
+
+    const chunk_val = builtin(
+        {
+            state: min_chunk.state.context,
+            name: B.Max,
+            arguments: [as_one.id, min_chunk.id]
+        }
+    )
+
+    const synced_obj = objectValues({
+        state: { ...min_chunk.state, context: chunk_val.state },
+        type_expr: p.synced_id,
+        names: ["child"],
+        values: [p.allocator_id]
+    })
+
+    const state_addr = address({ state: synced_obj.state.context, value: p.state_id })
+
+    const run_fn = field(
+        {
+            state: state_addr.state,
+            target: p.state_type_id,
+            name: "runWorker".bytes
+        }
+    )
+
+    const spawn_args = tuple({ state: run_fn.state, values: [state_addr.id, p.wid_id] })
+
+    const spawn_fn = stdPath({
+        state: { ...synced_obj.state, context: spawn_args.state },
+        parts: ["Thread", "spawn"]
+    })
+
+    const spawn_call = call({
+        state: spawn_fn.state.context,
+        callee: spawn_fn.id,
+        arguments: [p.empty_obj, run_fn.id, spawn_args.id],
+        fallible: false
+    })
+
+    const spawn_catch = errCatch({
+        state: { ...spawn_fn.state, context: spawn_call.state },
+        value: spawn_call.id,
+        fallback: syms.null_val
+    })
+
+    const th_at_w = subscript(
+        {
+            state: spawn_catch.state.context,
+            target: p.threads_id,
+            index: p.wid_id
+        }
+    )
+
+    const next_w = binary({
+        state: th_at_w.state,
+        operator: Op.Add,
+        left: p.wid_id,
+        right: syms.one
+    })
+
+    const w_lt = binary({
+        state: next_w.state,
+        operator: Op.Less,
+        left: p.wid_id,
+        right: p.worker_count_id
+    })
+
+    const spawn_body_start = stmtPos({ ...spawn_catch.state, context: w_lt.state })
+
+    const spawn_assign = assignment(
+        { state: w_lt.state, target: th_at_w.id, value: spawn_catch.id }
+    )
+
+    const spawn_inc = assignment(
+        { state: spawn_assign, target: p.wid_id, value: next_w.id }
+    )
+
+    const fin_loops = emitParallelFinish({
+        state: { ...spawn_catch.state, context: spawn_inc },
+        prepared: p,
+        join_start: in.join_start,
+        ret_err_start: in.ret_err_start
+    })
+
+    const par_start = stmtPos(fin_loops.state)
+
+    const b_mw = binding({
+        state: fin_loops.state.context,
+        name: "max_workers".bytes,
+        type_expr: syms.usize_prim,
+        value: p.max_workers_val
+    })
+
+    const b_wc = binding({
+        state: b_mw,
+        name: "worker_count".bytes,
+        type_expr: syms.usize_prim,
+        value: min_items.id
+    })
+
+    const b_ch = binding({
+        state: b_wc,
+        name: "chunk".bytes,
+        type_expr: syms.usize_prim,
+        value: chunk_val.id
+    })
+
+    const v_sy = variable({ state: b_ch, name: "synced".bytes, value: synced_obj.id })
+
+    const s_sh = methodCall({
+        state: { ...fin_loops.state, context: v_sy },
+        target: p.synced_var_id,
+        member: "allocator",
+        arguments: []
+    })
+
+    const b_sh = binding(
+        {
+            state: s_sh.state.context,
+            name: "shared_alloc".bytes,
+            value: s_sh.id
+        }
+    )
+
+    const b_st = binding(
+        { state: b_sh, name: "State".bytes, value: in.state_struct_expr }
+    )
+
+    const st_obj = objectValues({
+        state: { ...s_sh.state, context: b_st },
+        type_expr: p.state_type_id,
+        names: [
+            "items",
+            "out",
+            "ctx",
+            "shared_alloc",
+            "chunk"
+        ],
+        values: [
+            p.items_id,
+            p.out_id,
+            p.ctx_id,
+            p.shared_alloc_id,
+            p.chunk_id
+        ]
+    })
+
+    const v_st = variable(
+        {
+            state: st_obj.state.context,
+            name: "state".bytes,
+            value: st_obj.id
+        }
+    )
+
+    const mw_id = identifier({ state: v_st, name: "max_workers".bytes })
+
+    const th_arr = fixedArray(
+        {
+            state: mw_id.state,
+            length: mw_id.id,
+            element: p.opt_thread_type
+        }
+    )
+
+    const splat_null = builtin(
+        { state: th_arr.state, name: B.Splat, arguments: [syms.null_val] }
+    )
+
+    const v_th = variable({
+        state: splat_null.state,
+        name: "threads".bytes,
+        type_expr: th_arr.id,
+        value: splat_null.id
+    })
+
+    const v_wid = variable({
+        state: v_th,
+        name: "wid".bytes,
+        type_expr: syms.usize_prim,
+        value: syms.one
+    })
+
+    const after_spawn_loop = whileLoop({
+        state: { ...st_obj.state, context: v_wid },
+        condition: w_lt.id,
+        body_start: spawn_body_start,
+        body_count: 2
+    })
+
+    const main_call = call({
+        state: after_spawn_loop.context,
+        callee: run_fn.id,
+        arguments: [state_addr.id, syms.zero],
+        fallible: false
+    })
+
+    const main_stmt = expressionStatement(
+        { state: main_call.state, value: main_call.id }
+    )
+
+    const v_j = variable({
+        state: main_stmt,
+        name: "j".bytes,
+        type_expr: syms.usize_prim,
+        value: syms.one
+    })
+
+    const after_join_loop = whileLoop({
+        state: { ...after_spawn_loop, context: v_j },
+        condition: fin_loops.j_lt_id,
+        body_start: fin_loops.join_body_start,
+        body_count: fin_loops.join_body_count
+    })
+
+    const v_k = variable({
+        state: after_join_loop.context,
+        name: "k".bytes,
+        type_expr: syms.usize_prim,
+        value: syms.zero
+    })
+
+    const after_err_loop = whileLoop({
+        state: { ...after_join_loop, context: v_k },
+        condition: fin_loops.k_lt_id,
+        body_start: fin_loops.err_body_start,
+        body_count: fin_loops.err_body_count
+    })
+
+    const ret_out = result({ state: after_err_loop.context, value: p.out_id })
+    const fin = { ...after_err_loop, context: ret_out }
+
+    return {
+        state: fin,
+        start: par_start,
+        count: stmtPos(fin) - par_start
+    }
+}

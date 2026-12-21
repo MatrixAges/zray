@@ -1,0 +1,30 @@
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { GrowthInput } from "../string_append"
+
+export type Input = GrowthInput?
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.isNull) {
+        return false
+    }
+
+    if (hasParallelMap(in.body_expressions)) {
+        return true
+    }
+
+    return in.functions.expressions.some(table => hasParallelMap(table))
+}
+
+function hasParallelMap(table: Expressions): bool {
+    return table.kinds.some(
+        (kind, row) =>
+            kind == ExpressionKind.Transform &&
+            decodeTransformKind(table.extra[table.lhs[row]]) ==
+            TransformKind.ParallelMap
+    )
+}

@@ -4,9 +4,12 @@ import { Kind } from "core/type_table/model"
 import { gather, leave } from "../../captures"
 import { construct } from "../../types"
 import { TransformOp } from "../model"
+import checkParallelMap from "../parallel_map/purity"
 import { comparison_type_error } from "../sorting/const"
 
+import type { Complete } from "core/function_table/complete"
 import type { Span } from "@/zx/frontend/lexer"
+import type { Functions } from "../../functions"
 import type { Prepared } from "../../model"
 import type { Callback } from "../model"
 
@@ -16,7 +19,11 @@ export type Input = {
     parameters: u32[],
     body: u32,
     kind: TransformOp,
+    target: u32,
     result_type: u32,
+    functions: Functions,
+    fn_files: string[],
+    extra_functions?: Complete,
     span: Span
 }
 
@@ -69,8 +76,36 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.kind == TransformOp.ParallelMap) {
+        const parallel_diag = checkParallelMap({
+            state,
+            target: in.target,
+            body: in.body,
+            captures: captures.values,
+            functions: in.functions,
+            fn_files: in.fn_files,
+            extra_functions: in.extra_functions,
+            span: in.span
+        })
+
+        if (parallel_diag.message.isNotEmpty) {
+            return {
+                state: {
+                    ...state,
+                    diagnostic: parallel_diag
+                },
+                callback: {
+                    parameters: in.parameters,
+                    captures,
+                    body: in.body
+                },
+                result_type: in.result_type
+            }
+        }
+    }
+
     const result = match {
-        in.kind == TransformOp.Map => construct({
+        in.kind == TransformOp.Map || in.kind == TransformOp.ParallelMap => construct({
             state,
             candidate: {
                 kind: Kind.List,

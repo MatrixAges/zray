@@ -1,0 +1,51 @@
+import integers from "std:integer"
+
+import pageRegionOrigin from "./page_region_origin"
+
+import type { Input as Output } from "../../map_runtime/declarations/model"
+import type { ArenaLayout, Rows } from "./bundle_model"
+
+export type Input = Rows.Pick(
+    "arena",
+    "vectors",
+    "mem",
+    "page_region"
+) & {
+    layout: ArenaLayout,
+    kinds: u8[],
+    first: u32[]
+}
+
+export default function (in: Input): Output {
+    const base = pageRegionOrigin({
+        layout: in.layout,
+        arena: in.arena,
+        vectors: in.vectors,
+        mem: in.mem,
+        kinds: in.kinds,
+        first: in.first
+    })
+
+    const pr = in.page_region
+
+    if (pr.isNull) {
+        return base
+    }
+
+    return {
+        bases: {
+            ...base.bases,
+            expression_base:
+                base.bases.expression_base +
+                integers.narrow(pr.context.expressions.tags.length),
+            statement_base:
+                base.bases.statement_base +
+                integers.narrow(pr.statements.tags.length),
+            field_base:
+                base.bases.field_base + integers.narrow(pr.fields.name.length)
+        },
+        exported: base.exported,
+        declaration_base:
+            base.declaration_base + integers.narrow(pr.declarations.tags.length)
+    }
+}

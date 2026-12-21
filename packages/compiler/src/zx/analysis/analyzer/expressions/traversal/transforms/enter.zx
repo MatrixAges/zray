@@ -25,9 +25,13 @@ export default function (in: Input): Output {
     const arguments = in.arguments
     const kind = in.kind
 
-    const single_arg =
-        kind == TransformOp.Sort || kind == TransformOp.Find ||
-        kind == TransformOp.FindIndex
+    const single_arg = match kind {
+        TransformOp.Sort => true,
+        TransformOp.Find => true,
+        TransformOp.FindIndex => true,
+        TransformOp.ParallelMap => true,
+        _ => false
+    }
 
     const valid_kind = single_arg && arguments.length != 1
 

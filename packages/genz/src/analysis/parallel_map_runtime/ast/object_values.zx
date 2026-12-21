@@ -1,0 +1,54 @@
+import { object } from "@/ast/context"
+
+import { appendFields } from "../../map_runtime/declarations/ast"
+
+import type { FieldSpec, Node, State } from "../../map_runtime/declarations/model"
+
+export type Input = {
+    state: State,
+    type_expr?: u32,
+    names: string[],
+    values: u32[]
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const empty: FieldSpec[] = []
+
+    const specs = loop({
+        items: empty,
+        pos: 0
+    }, {
+        while: cur => cur.pos < in.names.length,
+        next: cur => {
+            cur.items = cur.items.push({
+                name: in.names[cur.pos],
+                value: in.values[cur.pos]
+            }).value
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
+
+    const appended = appendFields({
+        state: in.state,
+        fields: specs
+    })
+
+    const obj = object({
+        state: appended.state.context,
+        type_expr: in.type_expr,
+        first: appended.start,
+        count: appended.count
+    })
+
+    return {
+        id: obj.id,
+        state: {
+            ...appended.state,
+            context: obj.state,
+            valid: appended.state.valid && obj.state.valid
+        }
+    }
+}
