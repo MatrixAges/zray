@@ -13,27 +13,25 @@ export type Output = bool
 export default function (in: Input): Output {
     const base_count = in.tables.base.kinds.length
     const total = base_count + in.tables.delta.kinds.length
-    const empty_seen: u32[] = []
+    const visited: bool[] = Array.filled(total, false)
 
     return loop({
         stack: in.ids,
-        seen: empty_seen,
-        steps: 0,
+        visited,
         ok: true
     }, {
-        while: state => state.ok && state.stack.is_not_empty && state.steps < 8192,
+        while: state => state.ok && state.stack.is_not_empty,
         next: state => {
             const popped = state.stack.pop()
 
             state.stack = popped[0]
-            state.steps += 1
             const item = popped[1]
 
-            if (item.is_not_null && !state.seen.includes(item)) {
-                state.seen = state.seen.push(item).value
+            if (item.is_not_null) {
                 const idx: u64 = item
 
-                if (idx < total) {
+                if (idx < total && !state.visited[idx]) {
+                    state.visited[idx] = true
                     const delta = idx >= base_count
                     const tbl = delta ? in.tables.delta : in.tables.base
                     const local = delta ? idx - base_count : idx

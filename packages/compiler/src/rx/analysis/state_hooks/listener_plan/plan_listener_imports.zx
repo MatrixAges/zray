@@ -60,6 +60,7 @@ export default function (in: Input): Output {
     const empty_mix: MixImportEntry[] = []
     const empty_hf: HookFunc[] = []
     const empty_m: MemberMatch[] = []
+    const edge_index = buildEdgeIndex(in.edge_offsets)
 
     const scanned = loop({
         pos: 0,
@@ -81,7 +82,7 @@ export default function (in: Input): Output {
             const imp = in.imports[st.pos]
 
             if (imp.kind != ImportKind.TypeOnly) {
-                const edge_idx = in.edge_offsets.findIndex(off => off == imp.span.start)
+                const edge_idx = edge_index.get(imp.span.start)
 
                 if (edge_idx.is_not_null) {
                     st = processEdge(in, st, edge_idx)
@@ -252,19 +253,48 @@ function bindStateDefImport(req: Input, st: PlanState, edge_idx: u64): PlanState
     })
 }
 
+function buildEdgeIndex(offsets: u64[]): Map<u64, u64> {
+    const empty: Map<u64, u64> = Map.empty()
+
+    return loop({ pos: 0, map: empty }, {
+        while: st => st.pos < offsets.length,
+        next: st => {
+            const off = offsets[st.pos]
+
+            if (st.map.get(off).is_null) {
+                st.map = st.map.set(off, st.pos).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.map
+    })
+}
+
 function mergeLocals(
     names: string[],
     def_idx: u64,
     existing: MemberMatch[]
 ): MemberMatch[] {
     const no_off: u64? = null
+    const empty_seen: Set<string> = Set.empty()
 
-    return loop({ pos: 0, items: copy(existing) }, {
+    const initial_seen = loop({ pos: 0, seen: empty_seen }, {
+        while: c => c.pos < existing.length,
+        next: c => {
+            c.seen = c.seen.add(existing[c.pos].local_name).value
+            c.pos += 1
+        },
+        return: c => c.seen
+    })
+
+    return loop({ pos: 0, items: copy(existing), seen: initial_seen }, {
         while: c => c.pos < names.length,
         next: c => {
             const nm = names[c.pos]
 
-            if (!c.items.some(it => it.local_name == nm)) {
+            if (!c.seen.has(nm)) {
+                c.seen = c.seen.add(nm).value
                 c.items = c.items.push({
                     def_idx,
                     member_idx: c.pos,

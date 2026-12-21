@@ -1,5 +1,9 @@
 import strings from "std:string"
-import { ExpressionKind, isEffectfulSystemOp } from "core/expression_table"
+import {
+    ExpressionKind,
+    isAlignedSliceMutation,
+    isEffectfulSystemOp
+} from "core/expression_table"
 import { systemOpKind as decodeSystemOpKind } from "core/expression_table/decode"
 
 import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
@@ -14,8 +18,7 @@ import type { Functions } from "../functions"
 
 export type DfsState = {
     hit: bool,
-    worklist: u64[],
-    seen: u64[]
+    worklist: u64[]
 }
 
 export type Input = {
@@ -26,7 +29,8 @@ export type Input = {
     initial_fn?: u64,
     body?: Expressions,
     body_stores?: Stores,
-    self_fn?: u64
+    self_fn?: u64,
+    forbid_aligned_write?: bool
 }
 
 export type Output = bool
@@ -41,6 +45,12 @@ export default function (in: Input): Output {
     const empty_u: u64[] = []
     const initial_fn = in.initial_fn
     const self_fn = in.self_fn
+    const base_len = in.functions.externals.length
+    const extra = in.extra
+    const extra_len = extra.is_not_null ? extra.expressions.length : 0
+    const fn_count = in.functions.expressions.length + extra_len
+    const visited_init: bool[] = Array.filled(fn_count, false)
+    const forbid_aligned_write = in.forbid_aligned_write.or_false
 
     const seed_ok =
         initial_fn.is_not_null && (self_fn.is_null || initial_fn != self_fn)
@@ -50,24 +60,25 @@ export default function (in: Input): Output {
         _ => empty_u
     }
 
-    const init_seen: u64[] = match {
-        seed_ok => [initial_fn],
-        _ => empty_u
-    }
-
     const body = in.body
 
     const after_body = match {
-        body.is_not_null => scanExprs(body, in.tables, {
-            hit: false,
-            worklist: init_work,
-            seen: init_seen,
-            self_fn
-        }),
+        body.is_not_null => scanExprs(
+            body,
+            {
+                tables: in.tables,
+                visited: visited_init,
+                self_fn,
+                forbid_aligned_write
+            },
+            {
+                hit: false,
+                worklist: init_work
+            }
+        ),
         _ => {
             hit: false,
-            worklist: init_work,
-            seen: init_seen
+            worklist: init_work
         }
     }
 
@@ -75,13 +86,10 @@ export default function (in: Input): Output {
         return after_body.hit
     }
 
-    const base_len = in.functions.externals.length
-    const extra = in.extra
-
     return loop({
         hit: false,
         worklist: after_body.worklist,
-        seen: after_body.seen
+        visited: visited_init
     }, {
         while: st => !st.hit && st.worklist.is_not_empty,
         next: st => {
@@ -91,75 +99,87 @@ export default function (in: Input): Output {
 
             if (fn_opt.is_not_null) {
                 const fn_id: u64 = fn_opt
-                const none_ext: u32? = null
-                const ext =
-                    fn_id < base_len ? in.functions.externals[fn_id] : none_ext
 
-                if (ext.is_not_null) {
-                    const ext_idx: u64 = ext
-                    const ext_info = in.functions.external
-                    const exp = ext_info.exports[ext_idx]
-                    const io_or_proc = (
-                        - ext_info.io[ext_idx]
-                        - or ext_info.process[ext_idx]
-                    )
-                    const cap_exp =
-                        exp.is_not_null &&
-                        strings.startsWith(exp, capability_method_prefix)
+                if (fn_id < fn_count && !st.visited[fn_id]) {
+                    st.visited[fn_id] = true
+                    const none_ext: u32? = null
+                    const ext =
+                        fn_id < base_len ? in.functions.externals[fn_id] : none_ext
 
-                    if (io_or_proc || cap_exp) {
-                        st.hit = true
-                    }
-                } else if (fn_id < base_len) {
-                    const cap_tagged =
-                        fn_id < in.fn_files.length &&
-                        parseCapTag(in.fn_files[fn_id]).is_not_null
-
-                    if (
-                        cap_tagged || in.functions.stores[fn_id].paths.is_not_empty
-                    ) {
-                        st.hit = true
-                    } else {
-                        const scanned = scanExprs(
-                            in.functions.expressions[fn_id],
-                            in.tables,
-                            {
-                                hit: false,
-                                worklist: st.worklist,
-                                seen: st.seen,
-                                self_fn: fn_id
-                            }
+                    if (ext.is_not_null) {
+                        const ext_idx: u64 = ext
+                        const ext_info = in.functions.external
+                        const exp = ext_info.exports[ext_idx]
+                        const io_or_proc = (
+                            - ext_info.io[ext_idx]
+                            - or ext_info.process[ext_idx]
                         )
+                        const cap_exp =
+                            exp.is_not_null &&
+                            strings.startsWith(exp, capability_method_prefix)
 
-                        st.hit = scanned.hit
-                        st.worklist = scanned.worklist
-                        st.seen = scanned.seen
-                    }
-                } else if (extra.is_not_null) {
-                    const rel = fn_id - base_len
+                        if (io_or_proc || cap_exp) {
+                            st.hit = true
+                        }
+                    } else if (fn_id < base_len) {
+                        const cap_tagged =
+                            fn_id < in.fn_files.length &&
+                            parseCapTag(in.fn_files[fn_id]).is_not_null
 
-                    if (rel < extra.stores.length) {
-                        const extra_cap =
-                            rel < extra.files.length &&
-                            parseCapTag(extra.files[rel]).is_not_null
-
-                        if (extra_cap || extra.stores[rel].paths.is_not_empty) {
+                        if (
+                            cap_tagged ||
+                                in.functions.stores[fn_id].paths.is_not_empty
+                        ) {
                             st.hit = true
                         } else {
                             const scanned = scanExprs(
-                                extra.expressions[rel],
-                                in.tables,
+                                in.functions.expressions[fn_id],
+                                {
+                                    tables: in.tables,
+                                    visited: st.visited,
+                                    self_fn: fn_id,
+                                    forbid_aligned_write
+                                },
                                 {
                                     hit: false,
-                                    worklist: st.worklist,
-                                    seen: st.seen,
-                                    self_fn: fn_id
+                                    worklist: st.worklist
                                 }
                             )
 
                             st.hit = scanned.hit
                             st.worklist = scanned.worklist
-                            st.seen = scanned.seen
+                        }
+                    } else if (extra.is_not_null) {
+                        const rel = fn_id - base_len
+
+                        if (rel < extra.stores.length) {
+                            const extra_cap =
+                                rel < extra.files.length &&
+                                parseCapTag(extra.files[rel]).is_not_null
+
+                            if (
+                                extra_cap ||
+                                    extra.stores[rel].paths.is_not_empty
+                            ) {
+                                st.hit = true
+                            } else {
+                                const scanned = scanExprs(
+                                    extra.expressions[rel],
+                                    {
+                                        tables: in.tables,
+                                        visited: st.visited,
+                                        self_fn: fn_id,
+                                        forbid_aligned_write
+                                    },
+                                    {
+                                        hit: false,
+                                        worklist: st.worklist
+                                    }
+                                )
+
+                                st.hit = scanned.hit
+                                st.worklist = scanned.worklist
+                            }
                         }
                     }
                 }
@@ -171,16 +191,20 @@ export default function (in: Input): Output {
 
 function scanExprs(
     exprs: Expressions,
-    tables: Tables,
-    init: DfsState & { self_fn?: u64 }
+    ctx: {
+        tables: Tables,
+        visited: bool[],
+        self_fn?: u64,
+        forbid_aligned_write: bool
+    },
+    init: DfsState
 ): DfsState {
-    const self_fn = init.self_fn
+    const { tables, visited, self_fn, forbid_aligned_write } = ctx
 
     return loop({
         pos: 0,
         hit: init.hit,
-        worklist: init.worklist,
-        seen: init.seen
+        worklist: init.worklist
     }, {
         while: cur => !cur.hit && cur.pos < exprs.kinds.length,
         next: cur => {
@@ -197,13 +221,14 @@ function scanExprs(
             if (direct_effect) {
                 cur.hit = true
             } else if (k == ExpressionKind.SystemOp) {
-                if (
-                    isEffectfulSystemOp(
-                        decodeSystemOpKind(
-                            exprs.extra[exprs.lhs[cur.pos]]
-                        )
-                    )
-                ) {
+                const op = decodeSystemOpKind(
+                    exprs.extra[exprs.lhs[cur.pos]]
+                )
+                const forbidden_op =
+                    isEffectfulSystemOp(op) ||
+                    (forbid_aligned_write && isAlignedSliceMutation(op))
+
+                if (forbidden_op) {
                     cur.hit = true
                 }
             } else if (k == ExpressionKind.EnumValue) {
@@ -217,19 +242,19 @@ function scanExprs(
 
                 const inner = loop({
                     j: 0,
-                    worklist: cur.worklist,
-                    seen: cur.seen
+                    worklist: cur.worklist
                 }, {
                     while: p => p.j < count,
                     next: p => {
                         const target: u64 = exprs.extra[first + p.j]
+                        const not_self = self_fn.is_null || target != self_fn
                         const is_new =
-                            (self_fn.is_null || target != self_fn) &&
-                            !p.seen.includes(target)
+                            not_self &&
+                            target < visited.length &&
+                            !visited[target]
 
                         if (is_new) {
                             p.worklist = p.worklist.push(target).value
-                            p.seen = p.seen.push(target).value
                         }
 
                         p.j += 1
@@ -237,15 +262,13 @@ function scanExprs(
                 })
 
                 cur.worklist = inner.worklist
-                cur.seen = inner.seen
             }
 
             cur.pos += 1
         },
         return: cur => ({
             hit: cur.hit,
-            worklist: cur.worklist,
-            seen: cur.seen
+            worklist: cur.worklist
         })
     })
 }

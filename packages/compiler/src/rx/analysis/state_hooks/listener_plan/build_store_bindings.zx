@@ -75,8 +75,32 @@ export default function (in: Input): Output {
         return: st => st.rows
     })
 
+    if (in.extra_paths.is_empty) {
+        return with_locals
+    }
+
+    const empty_index: Map<string, u64> = Map.empty()
+
+    const initial_index = loop({
+        index: empty_index,
+        pos: 0
+    }, {
+        while: st => st.pos < with_locals.length,
+        next: st => {
+            const path = with_locals[st.pos].path
+
+            if (st.index.get(path).is_null) {
+                st.index = st.index.set(path, st.pos).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.index
+    })
+
     return loop({
         rows: with_locals,
+        index: initial_index,
         pos: 0,
         extra_count: 0
     }, {
@@ -86,9 +110,12 @@ export default function (in: Input): Output {
             const path = in.extra_paths[i]
             const readable = in.extra_readable[i]
             const writable = in.extra_writable[i]
-            const found = st.rows.findIndex(row => row.path == path)
+            const found = st.index.get(path)
 
             if (found.is_null) {
+                const slot: u64 = st.rows.length
+
+                st.index = st.index.set(path, slot).value
                 st.rows = st.rows.push({
                     handle: `$__zx_listener_slot_${st.extra_count}`,
                     path,

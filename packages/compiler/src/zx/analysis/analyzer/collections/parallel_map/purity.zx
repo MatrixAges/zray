@@ -1,4 +1,9 @@
-import { child, ExpressionKind, isEffectfulSystemOp } from "core/expression_table"
+import {
+    child,
+    ExpressionKind,
+    isAlignedSliceMutation,
+    isEffectfulSystemOp
+} from "core/expression_table"
 import { systemOpKind as decodeSystemOpKind } from "core/expression_table/decode"
 import { scalar_void } from "core/type_table/const"
 import row from "core/type_table/row"
@@ -180,7 +185,7 @@ function isImpureNode(req: {
     if (expr_kind == ExpressionKind.SystemOp) {
         const op = decodeSystemOpKind(expressions.extra[expressions.lhs[expr_id]])
 
-        return isEffectfulSystemOp(op)
+        return isEffectfulSystemOp(op) || isAlignedSliceMutation(op)
     }
 
     if (expr_kind == ExpressionKind.EnumValue) {
@@ -242,7 +247,8 @@ function isImpureCall(req: {
             initial_fn: null,
             body: ctx.state.local.expressions,
             body_stores: ctx.state.local.stores,
-            self_fn: self_u64
+            self_fn: self_u64,
+            forbid_aligned_write: true
         })
     }
 
@@ -254,7 +260,8 @@ function isImpureCall(req: {
         initial_fn: callee,
         body: null,
         body_stores: null,
-        self_fn: self_u64
+        self_fn: self_u64,
+        forbid_aligned_write: true
     })
 }
 

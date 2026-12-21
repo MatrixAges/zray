@@ -259,24 +259,36 @@ pub const State = struct {
 };
 
 fn collectListenerPaths(io: std.Io, allocator: std.mem.Allocator, root_dir: []const u8) ![]const []const u8 {
-    var directory = std.Io.Dir.cwd().openDir(io, root_dir, .{ .iterate = true }) catch |err| switch (err) {
-        error.FileNotFound, error.NotDir => return &.{},
-        else => return err,
-    };
+    var scratch = std.heap.ArenaAllocator.init(allocator);
 
-    defer directory.close(io);
+    defer scratch.deinit();
 
-    var walker = try directory.walk(allocator);
+    const tmp = scratch.allocator();
+    var pending: std.ArrayList([]const u8) = .empty;
 
-    defer walker.deinit();
+    try pending.append(tmp, root_dir);
 
     var paths: std.ArrayList([]const u8) = .empty;
 
-    while (try walker.next(io)) |entry| {
-        if (entry.kind != .file) continue;
-        if (@import("../loop_copy.zig").isIgnoredProjectSubpath(entry.path)) continue;
-        if (!std.mem.endsWith(u8, entry.path, ".listener.zx")) continue;
-        try paths.append(allocator, try std.fs.path.resolve(allocator, &.{ root_dir, entry.path }));
+    while (pending.pop()) |dir_path| {
+        var directory = std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true }) catch |err| switch (err) {
+            error.FileNotFound, error.NotDir, error.AccessDenied => continue,
+            else => return err,
+        };
+
+        defer directory.close(io);
+
+        var it = directory.iterate();
+
+        while (try it.next(io)) |entry| {
+            if (@import("../loop_copy.zig").isIgnoredProjectSubpath(entry.name)) continue;
+
+            if (entry.kind == .directory) {
+                try pending.append(tmp, try std.fs.path.resolve(tmp, &.{ dir_path, entry.name }));
+            } else if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".listener.zx")) {
+                try paths.append(allocator, try std.fs.path.resolve(allocator, &.{ dir_path, entry.name }));
+            }
+        }
     }
 
     std.mem.sort([]const u8, paths.items, {}, struct {

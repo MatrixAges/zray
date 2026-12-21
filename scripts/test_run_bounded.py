@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -324,6 +326,101 @@ class RunBoundedTests(unittest.TestCase):
         if run_bounded._is_darwin_arm64():
             self.assertEqual(res.returncode, 2)
             self.assertIn("BLOCKED", res.stderr)
+
+    def test_rejects_script_wrapper_direct_and_via_shell_without_false_positives(self) -> None:
+        direct = self._run("--timeout", "5", "--", "script", "-q", "/dev/null", "echo", "hi")
+        self.assertEqual(direct.returncode, 2)
+        self.assertIn("BLOCKED", direct.stderr)
+        self.assertIn("setsid", direct.stderr)
+
+        abs_path = self._run("--timeout", "5", "--", "/usr/bin/script", "-q", "/dev/null", "zig", "build")
+        self.assertEqual(abs_path.returncode, 2)
+        self.assertIn("BLOCKED", abs_path.stderr)
+
+        via_shell = self._run(
+            "--timeout",
+            "5",
+            "--",
+            "bash",
+            "-c",
+            "cd packages/test && script -q /dev/null zig build",
+        )
+        self.assertEqual(via_shell.returncode, 2)
+        self.assertIn("BLOCKED", via_shell.stderr)
+
+        self.assertIsNotNone(
+            run_bounded.validate_command(["env", "FOO=1", "command", "/usr/bin/script", "-q", "/dev/null", "true"])
+        )
+        self.assertIsNotNone(
+            run_bounded.validate_command(["bash", "-c", "echo ok | script -q /dev/null cat"])
+        )
+        self.assertIsNotNone(
+            run_bounded.validate_command(["bash", "-c", "echo ok\nscript -q /dev/null true"])
+        )
+        self.assertIsNotNone(
+            run_bounded.validate_command(["bash", "-c", "(script -q /dev/null true)"])
+        )
+
+        # Safe non-blocked cases
+        self.assertIsNone(run_bounded.validate_command(["python3", "scripts/check_repo_rules.py"]))
+        self.assertIsNone(run_bounded.validate_command(["./scripts/foo.sh"]))
+        self.assertIsNone(run_bounded.validate_command(["echo", "script"]))
+        self.assertIsNone(run_bounded.validate_command(["git", "grep", "script"]))
+        self.assertIsNone(
+            run_bounded.validate_command(["bash", "-c", "echo typescript && python3 scripts/foo.py"])
+        )
+
+    def test_timeout_kills_setsid_grandchild_and_returns_124(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pid_file = Path(td) / "grandchild.pid"
+            child_code = (
+                "import subprocess, sys, time\n"
+                "pid_path = sys.argv[1]\n"
+                "subprocess.Popen(\n"
+                "    [sys.executable, '-c', "
+                "'import os, sys, time; "
+                "f = open(sys.argv[1], \"w\", encoding=\"utf-8\"); f.write(str(os.getpid())); f.close(); "
+                "time.sleep(30)', pid_path],\n"
+                "    start_new_session=True,\n"
+                ")\n"
+                "time.sleep(30)\n"
+            )
+            gpid: int | None = None
+            try:
+                res = self._run(
+                    "--timeout",
+                    "1.0",
+                    "--",
+                    sys.executable,
+                    "-c",
+                    child_code,
+                    str(pid_file),
+                )
+                self.assertEqual(res.returncode, 124, res.stderr)
+                self.assertIn("TIMEOUT", res.stderr)
+                self.assertTrue(pid_file.exists(), "grandchild did not write its PID before timeout")
+                gpid = int(pid_file.read_text(encoding="utf-8").strip())
+                deadline = time.monotonic() + 0.5
+                dead = False
+                while time.monotonic() < deadline:
+                    try:
+                        os.kill(gpid, 0)
+                    except ProcessLookupError:
+                        dead = True
+                        break
+                    time.sleep(0.02)
+                self.assertTrue(dead, f"setsid grandchild PID {gpid} is still alive after timeout")
+            finally:
+                if gpid is None and pid_file.exists():
+                    try:
+                        gpid = int(pid_file.read_text(encoding="utf-8").strip())
+                    except ValueError:
+                        gpid = None
+                if gpid is not None and gpid > 1:
+                    try:
+                        os.kill(gpid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
 
 
 if __name__ == "__main__":

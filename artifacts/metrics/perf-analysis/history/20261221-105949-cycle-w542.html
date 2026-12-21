@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-20 14:00–15:00（无新提交，显示最近 1 波）</span
+                            >本周期 12-21 09:59–10:59（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-20 15:00 · HEAD <code class="text-blue-300">b71c832ae</code> · 历史共 280 波 ·
+                        生成于 12-21 10:59 · HEAD <code class="text-blue-300">4f9056df6</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -164,10 +164,10 @@ docs/自举执行计划/waves/wave-*.md"
                             >✓ 正常</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-20 15:00</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 10:59</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        主会话11aa87e1推进M6-1..5，三阶段已一致，尾测正常
+                        11aa87e1 已完成 BP-1..5 并推进 DX-16，运行正常，发现发布态溢出盲区。
                     </div>
                 </div>
                 <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
@@ -177,17 +177,22 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w546-stage3体积13.04MB(+66KB)，尚待跑隔离smoke确认耗时与RSS
+                                verify_tier1 默认 ReleaseSmall 漏检 render.zig:57 u4 溢出，CLI 发布态刚暴露修复。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                members.zig回滚路径调copy堆分配且catch unreachable，OOM下可崩
+                                compiler 残留 2 处线性去重（extract_memo_deps 与 input_effects 4096 截断）。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                mixed多处手写types.invalidate，仅zx.zig递增type_epoch
+                                仓库根目录留有 10:50 调试生成的未跟踪 --out/（19 项），提交前需清理。
+                            </li>
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                parse_docs.ts 仅解析到 W542，漏掉 W543..W556 新格式记录。
                             </li>
                         </ul>
                     </div>
@@ -197,7 +202,12 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                核实源码根因并向todos_self_hosted.md新增DX-12待办（无波次号）
+                                在 docs/todos_self_hosted.md 新增 DX-17：补 ReleaseSafe 回归、:usize 与线性去重。
+                            </li>
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                核实 Map.set/Set.add 的 .value 为正常持久返回值，未重复新增语法项。
                             </li>
                         </ul>
                     </div>
@@ -207,7 +217,12 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                手动/goal不切新会话，13MB仅作记录不再作硬限
+                                10:11 质疑保留旧驼峰兼容：后续提交已删 normalize_name.zx 并锁死报错。
+                            </li>
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                09:53 要求中文回复：会话已恢复中文答复。
                             </li>
                         </ul>
                     </div>

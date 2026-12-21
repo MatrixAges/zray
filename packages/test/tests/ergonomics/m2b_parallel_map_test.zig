@@ -705,3 +705,167 @@ test "M2-b(7): indirect helper calls to Atomic.init, PageRegion.write/intoAligne
     ,
     );
 }
+
+test "M2-b(8): AlignedSlice mutations are rejected directly and indirectly inside parallelMap while read-only access succeeds" {
+    const allocator = std.testing.allocator;
+
+    // 1. Direct AlignedSlice.write on captured AlignedSlice inside parallelMap
+    try expectCompileError(allocator,
+        \\export type Input = {
+        \\    items: u64[],
+        \\    buf: AlignedSlice<u8, 64>
+        \\}
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf = in.buf
+        \\
+        \\    return in.items.parallelMap(x => {
+        \\        buf.write(x % buf.length, 1)
+        \\
+        \\        return buf[x % buf.length]
+        \\    })
+        \\}
+    , &.{"parallelMap callback must be pure"});
+
+    // 2. Direct AlignedSlice.fill on captured AlignedSlice inside parallelMap
+    try expectCompileError(allocator,
+        \\export type Input = {
+        \\    items: u64[],
+        \\    buf: AlignedSlice<u8, 64>
+        \\}
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf = in.buf
+        \\
+        \\    return in.items.parallelMap(x => {
+        \\        buf.fill(9)
+        \\
+        \\        return buf[x % buf.length]
+        \\    })
+        \\}
+    , &.{"parallelMap callback must be pure"});
+
+    // 3. Direct AlignedSlice.copyFrom on captured AlignedSlice inside parallelMap
+    try expectCompileError(allocator,
+        \\export type Input = {
+        \\    items: u64[],
+        \\    buf: AlignedSlice<u8, 64>
+        \\}
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf = in.buf
+        \\
+        \\    return in.items.parallelMap(x => {
+        \\        buf.copyFrom(0, [1, 2])
+        \\
+        \\        return buf[x % buf.length]
+        \\    })
+        \\}
+    , &.{"parallelMap callback must be pure"});
+
+    // 4. Indirect call to a private helper performing AlignedSlice.write
+    try expectCompileError(allocator,
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.parallelMap(x => writeScratch(x))
+        \\}
+        \\
+        \\function writeScratch(x: u64): u8 {
+        \\    const buf: AlignedSlice<u8, 64> = AlignedSlice.alloc(8)
+        \\
+        \\    buf.write(x % buf.length, 7)
+        \\
+        \\    return buf[x % buf.length]
+        \\}
+    , &.{"parallelMap callback must be pure"});
+
+    // 5. Indirect call to an imported helper performing AlignedSlice.write
+    try expectProjectPurityError(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: AlignedSlice<u8, 64> = AlignedSlice.alloc(8)
+        \\
+        \\    buf.write(in % buf.length, 7)
+        \\
+        \\    return buf[in % buf.length]
+        \\}
+    ,
+        \\import helper from "./helper"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.parallelMap(x => helper(x))
+        \\}
+    ,
+    );
+
+    // 6. Read-only access (indexing and .length) on a captured AlignedSlice succeeds
+    const read_only_src =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: AlignedSlice<u8, 64> = AlignedSlice.alloc(16)
+        \\
+        \\    buf.fill(7)
+        \\    buf.write(0, 42)
+        \\    buf.write(3, 99)
+        \\
+        \\    return in.parallelMap(x => buf[x % buf.length])
+        \\}
+    ;
+
+    const verified = try compileVerified(allocator, read_only_src);
+
+    defer verified.deinit(allocator);
+
+    if (verified == .diagnostic) {
+        std.debug.print("M2-b(8) read-only AlignedSlice unexpected diagnostic ({s}): {s}\n", .{ @tagName(verified.diagnostic.code), verified.diagnostic.message });
+    }
+
+    try std.testing.expect(verified == .source);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "M2-b read-only AlignedSlice capture" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\
+        \\    const items = try alloc.alloc(u64, 512);
+        \\    for (items, 0..) |*slot, idx| slot.* = @intCast(idx);
+        \\
+        \\    const out = try gen.executeIn(alloc, items);
+        \\    try std.testing.expectEqual(@as(usize, 512), out.len);
+        \\    for (out, 0..) |byte, idx| {
+        \\        const expected: u8 = switch (idx % 16) {
+        \\            0 => 42,
+        \\            3 => 99,
+        \\            else => 7,
+        \\        };
+        \\        try std.testing.expectEqual(expected, byte);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, verified.source, runner_code);
+}

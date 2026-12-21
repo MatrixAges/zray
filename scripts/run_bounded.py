@@ -46,6 +46,11 @@ WORKTREE_BLOCK_MSG = (
     "(causes duplicate .zig-cache and memory exhaustion). Work directly in the shared workspace "
     "with disjoint file ownership."
 )
+SCRIPT_WRAPPER_BLOCK_MSG = (
+    "Blocked PTY wrapper 'script': it allocates a new session (setsid) that detaches child processes "
+    "from process-group kills and causes orphan processes. "
+    "Run the command directly under run_bounded.py without 'script'."
+)
 
 
 def _basename(token: str) -> str:
@@ -534,6 +539,8 @@ def _check_command_segment(cmd: list[str]) -> str | None:
             f"Blocked interactive/blocking command '{exe}' in non-interactive runner: "
             "do not invoke pagers, editors, or live monitors."
         )
+    if exe == "script":
+        return SCRIPT_WRAPPER_BLOCK_MSG
     for check in (_check_recursive_grep, _check_find, _check_tail, _check_curl):
         err = check(cmd)
         if err:
@@ -703,33 +710,164 @@ def _evaluate_memory_guard(
     return None
 
 
-def _kill_process_group(proc: subprocess.Popen[bytes], *, immediate: bool = False) -> None:
+def _safe_target_pids(pids: set[int]) -> set[int]:
+    excluded = {0, 1, os.getpid(), os.getppid()}
+    return {pid for pid in pids if pid > 1 and pid not in excluded}
+
+
+def _collect_descendant_pids(root_pid: int, root_pgid: int) -> set[int]:
     try:
-        pgid = os.getpgid(proc.pid)
+        out = subprocess.check_output(
+            ["ps", "-eo", "pid=,ppid=,pgid="],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+    except Exception:
+        return set()
+
+    children: dict[int, list[int]] = {}
+    pgid_pids: dict[int, list[int]] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) != 3:
+            continue
+        try:
+            pid = int(parts[0])
+            ppid = int(parts[1])
+            pgid = int(parts[2])
+        except ValueError:
+            continue
+        children.setdefault(ppid, []).append(pid)
+        pgid_pids.setdefault(pgid, []).append(pid)
+
+    excluded = {0, 1, os.getpid(), os.getppid()}
+    found: set[int] = set()
+    stack: list[int] = []
+
+    if root_pid > 1 and root_pid not in excluded:
+        found.add(root_pid)
+        stack.append(root_pid)
+    for pid in pgid_pids.get(root_pgid, ()):
+        if pid > 1 and pid not in excluded and pid not in found:
+            found.add(pid)
+            stack.append(pid)
+
+    while stack:
+        cur = stack.pop()
+        for child in children.get(cur, ()):
+            if child > 1 and child not in excluded and child not in found:
+                found.add(child)
+                stack.append(child)
+
+    return found
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
     except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _signal_pid(pid: int, sig: int) -> None:
+    try:
+        os.kill(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _signal_pgid(pgid: int, sig: int) -> None:
+    if pgid <= 1:
+        return
+    try:
+        os.killpg(pgid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _kill_process_group(
+    proc: subprocess.Popen[bytes],
+    *,
+    immediate: bool = False,
+    known_pids: set[int] | None = None,
+    known_pids_lock: threading.Lock | None = None,
+) -> None:
+    proc_alive = proc.poll() is None
+    if proc_alive:
+        try:
+            pgid = os.getpgid(proc.pid)
+        except ProcessLookupError:
+            pgid = proc.pid
+            proc_alive = False
+    else:
+        pgid = proc.pid
+
+    def _snapshot_known() -> set[int]:
+        if known_pids is None:
+            return set()
+        if known_pids_lock is not None:
+            with known_pids_lock:
+                return set(known_pids)
+        return set(known_pids)
+
+    targets = _safe_target_pids(_snapshot_known() | _collect_descendant_pids(proc.pid, pgid))
+    if not proc_alive:
+        targets.discard(proc.pid)
+
+    if not proc_alive and not targets:
         return
 
     if not immediate:
-        try:
-            os.killpg(pgid, signal.SIGTERM)
-        except ProcessLookupError:
-            return
+        if proc_alive:
+            _signal_pgid(pgid, signal.SIGTERM)
+        for pid in targets:
+            _signal_pid(pid, signal.SIGTERM)
 
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                pass
+
+        # Collect any descendants spawned just before SIGTERM landed.
+        post_term = _collect_descendant_pids(proc.pid, pgid)
+        targets = _safe_target_pids(targets | _snapshot_known() | post_term)
+        if proc.poll() is not None:
+            targets.discard(proc.pid)
+
+        # Wait briefly if direct child exited but escaped descendants are shutting down.
+        if proc.poll() is not None:
+            grace_deadline = time.monotonic() + 0.5
+            while True:
+                alive = {pid for pid in targets if _pid_alive(pid)}
+                if not alive:
+                    return
+                if time.monotonic() >= grace_deadline:
+                    targets = alive
+                    break
+                time.sleep(0.05)
+
+    # Final escalation to SIGKILL for both process group and tracked descendants.
+    final_desc = _collect_descendant_pids(proc.pid, pgid)
+    targets = _safe_target_pids(targets | _snapshot_known() | final_desc)
+    proc_alive = proc.poll() is None
+    if not proc_alive:
+        targets.discard(proc.pid)
+
+    if proc_alive or final_desc:
+        _signal_pgid(pgid, signal.SIGKILL)
+    for pid in targets:
+        _signal_pid(pid, signal.SIGKILL)
+
+    if proc.poll() is None:
         try:
-            proc.wait(timeout=3.0)
-            return
+            proc.wait(timeout=2.0)
         except subprocess.TimeoutExpired:
             pass
-
-    try:
-        os.killpg(pgid, signal.SIGKILL)
-    except ProcessLookupError:
-        return
-
-    try:
-        proc.wait(timeout=2.0)
-    except subprocess.TimeoutExpired:
-        pass
 
 
 def _acquire_build_lock(lock_path: str, lock_timeout: float) -> TextIO | None:
@@ -904,6 +1042,8 @@ def main(argv: list[str] | None = None) -> int:
     rendered = " ".join(shlex.quote(part) for part in args.command)
     stop_event = threading.Event()
     oom_state: dict[str, str | None] = {"reason": None}
+    seen_pids: set[int] = set()
+    seen_pids_lock = threading.Lock()
     watchdog_thread: threading.Thread | None = None
     baseline_swap_mb = _darwin_swap_used_mb() if args.max_swap_growth_mb > 0 else None
 
@@ -918,7 +1058,11 @@ def main(argv: list[str] | None = None) -> int:
 
         def _handle_signal(signum: int, _frame: object) -> None:
             stop_event.set()
-            _kill_process_group(proc)
+            _kill_process_group(
+                proc,
+                known_pids=seen_pids,
+                known_pids_lock=seen_pids_lock,
+            )
             sys.exit(128 + signum)
 
         prev_int = signal.signal(signal.SIGINT, _handle_signal)
@@ -933,6 +1077,10 @@ def main(argv: list[str] | None = None) -> int:
                 while not stop_event.wait(poll_interval):
                     if proc.poll() is not None:
                         return
+                    descendants = _collect_descendant_pids(proc.pid, pgid)
+                    if descendants:
+                        with seen_pids_lock:
+                            seen_pids.update(descendants)
                     rss_mb = _pgid_rss_kb(pgid) / 1024.0
                     current_swap_mb = _darwin_swap_used_mb() if baseline_swap_mb is not None else None
                     reason = _evaluate_memory_guard(
@@ -945,7 +1093,12 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     if reason is not None:
                         oom_state["reason"] = reason
-                        _kill_process_group(proc, immediate=True)
+                        _kill_process_group(
+                            proc,
+                            immediate=True,
+                            known_pids=seen_pids,
+                            known_pids_lock=seen_pids_lock,
+                        )
                         return
 
             watchdog_thread = threading.Thread(target=_watch_memory, name="memory-watchdog", daemon=True)
@@ -963,7 +1116,11 @@ def main(argv: list[str] | None = None) -> int:
         except subprocess.TimeoutExpired:
             pgid = proc.pid
             stop_event.set()
-            _kill_process_group(proc)
+            _kill_process_group(
+                proc,
+                known_pids=seen_pids,
+                known_pids_lock=seen_pids_lock,
+            )
             if oom_state["reason"] is not None:
                 sys.stderr.write(
                     f"[run_bounded] OOM_GUARD: {oom_state['reason']}; "
