@@ -121,8 +121,14 @@ function rebaseTypes(tree: TypeTree, delta: u64): TypeTree {
         fields: tree.fields.map(
             f => ({
                 ...f,
-                name: shiftSpan(f.name, delta)
+                name: shiftSpan(f.name, delta),
+                align_keyword: shiftOptionalSpan(f.align_keyword, delta),
+                align_value: shiftOptionalSpan(f.align_value, delta)
             })
         ).value
     }
+}
+
+function shiftOptionalSpan(span: Span, delta: u64): Span {
+    return span.end.isZero ? span : shiftSpan(span, delta)
 }

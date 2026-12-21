@@ -13,6 +13,7 @@ import {
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { kind_aligned_slice, kind_fixed_array } from "core/type_table/const"
 
 import allocates from "../../functions/adapter/allocates"
 import staticCandidate from "../../static_list/candidate"
@@ -209,6 +210,7 @@ function expressionAllocates(
             _ => false
         },
         ExpressionKind.List => match {
+            source.types.kinds[exprs.types[row]] == kind_fixed_array => false,
             exprs.rhs[row].isZero => false,
             _ => !staticCandidate({
                 type_id: exprs.types[row],
@@ -219,7 +221,9 @@ function expressionAllocates(
                 kinds: exprs.kinds
             })
         },
-        ExpressionKind.ListUpdate => true,
+        ExpressionKind.ListUpdate =>
+            source.types.kinds[exprs.types[row]] != kind_fixed_array &&
+            source.types.kinds[exprs.types[row]] != kind_aligned_slice,
         ExpressionKind.Map => exprs.rhs[row].isPositive,
         ExpressionKind.StoreGet => true,
         ExpressionKind.Task => true,
@@ -237,6 +241,7 @@ function expressionAllocates(
         ) {
             SystemOpKind.AlignedSliceAlloc => true,
             SystemOpKind.PageRegionMap => true,
+            SystemOpKind.FixedArrayToArray => true,
             _ => false
         },
         _ => false

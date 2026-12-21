@@ -32,10 +32,17 @@ export default function (in: Input): Output {
                 ExpressionKind.Call => expressions.extra[lhs + 1],
                 ExpressionKind.ListUpdate => expressions.rhs[node],
                 ExpressionKind.Transform => expressions.extra[lhs + 1],
+                ExpressionKind.SystemOp => expressions.extra[lhs + 2],
                 _ => expressions.extra[lhs + 1]
             }
 
-            state.selected[target] = true
+            const is_fixed_update =
+                expressions.kinds[node] == ExpressionKind.ListUpdate &&
+                source.context.body.counts[expressions.types[target]].isZero
+
+            if (!is_fixed_update) {
+                state.selected[target] = true
+            }
 
             state.index += 1
         },

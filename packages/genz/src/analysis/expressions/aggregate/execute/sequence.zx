@@ -45,6 +45,27 @@ export default function (in: Input): Output {
         spans: in.spans
     }
 
+    if (source.fixed_array) {
+        const target = lowerType([source.frame, source.type_id, false])
+
+        const literal = tuple({
+            state: initialize(origin(writer)),
+            values: expressions
+        })
+
+        const cast = builtin({
+            state: literal.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [target, literal.id]
+        })
+
+        return {
+            result: Result.Tuple,
+            root: publish([writer, cast]),
+            ...evaluated
+        }
+    }
+
     if (plan.result == Result.Tuple || plan.result == Result.LayoutTuple) {
         if (source.vector) {
             const target = lowerType([source.frame, source.type_id, false])

@@ -70,8 +70,12 @@ export default function (in: Input): Output {
             return vectorStatic(collection.work)
         }
 
-        const is_system =
-            owner == "Atomic" || owner == "AlignedSlice" || owner == "PageRegion"
+        const is_system = (
+            - owner == "Atomic"
+            - or owner == "AlignedSlice"
+            - or owner == "PageRegion"
+            - or owner == "FixedArray"
+        )
 
         if (is_system) {
             return systemStatic({ work: collection.work, owner })

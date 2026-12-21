@@ -78,10 +78,19 @@ export default function (in: Input): Output {
                 const parent =
                     current.expressions.lhs[payload]
 
-                if (row({
+                const parent_kind = row({
                     tables: current.tables,
                     id: current.expressions.types[parent]
-                }).kind != Kind.List) {
+                }).kind
+
+                const updatable = match parent_kind {
+                    Kind.List => true,
+                    Kind.FixedArray => true,
+                    Kind.AlignedSlice => true,
+                    _ => false
+                }
+
+                if (!updatable) {
                     current.diagnostic = {
                         code: "ownership",
                         message: "string bytes are immutable",

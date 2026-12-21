@@ -4,6 +4,7 @@ import { Kind } from "core/type_table/model"
 
 import { scalarWrapper, vectorWords } from "../../types"
 import { list_words, minimum_words, string_words } from "./const"
+import fixedArrayWords from "./fixed_array_words"
 
 import type { Table } from "core/type_table/model"
 
@@ -87,6 +88,10 @@ export default function (in: Input): Output {
                 current_kind == Kind.Vector => vectorWords(
                     { scalar: in.types.first[first], lanes: count }
                 ),
+                current_kind == Kind.FixedArray => fixedArrayWords({
+                    elem_words: first < index ? fields.words[first] : 1,
+                    count
+                }),
                 current_kind == Kind.List => list_words,
                 current_kind == Kind.Map || current_kind == Kind.Set => 6,
                 current_kind == Kind.AlignedSlice => string_words,

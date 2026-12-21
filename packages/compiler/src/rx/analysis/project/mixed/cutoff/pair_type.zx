@@ -52,6 +52,15 @@ export default function pairType(in: Input): Output {
         }
     }
 
+    if (kind == Kind.FixedArray) {
+        const same_second = new_types.second[new_idx] == old_types.second[old_idx]
+        const same_kind = new_types.kinds[new_idx] == old_code
+
+        if (!same_kind || !same_second) {
+            return in.state
+        }
+    }
+
     const updated = loop({
         done: false,
         map: in.state.type_map
@@ -86,6 +95,7 @@ export default function pairType(in: Input): Output {
         Kind.Vector => true,
         Kind.Atomic => true,
         Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
         _ => false
     }
 

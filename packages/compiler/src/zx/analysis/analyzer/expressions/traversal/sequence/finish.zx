@@ -1,6 +1,7 @@
 import { SequenceKind } from "core/expression_table/append/model"
 import append from "core/expression_table/append/sequence"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { construct } from "@/zx/analysis/analyzer/types"
 
@@ -47,6 +48,19 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_fixed_array =
+        fixed.isNotNull &&
+        row({
+            tables: {
+                base: type_id.state.types.context.base,
+                delta: type_id.state.types.delta
+            },
+            id: fixed
+        }).kind == Kind.FixedArray
+
+    const sequence_kind =
+        fixed.isNotNull && !is_fixed_array ? SequenceKind.Tuple : SequenceKind.List
+
     const result = append({
         table: type_id.state.local.expressions,
         metadata: {
@@ -54,7 +68,7 @@ export default function (in: Input): Output {
             span_start: span.start,
             span_end: span.end
         },
-        kind: fixed.isNotNull ? SequenceKind.Tuple : SequenceKind.List,
+        kind: sequence_kind,
         values: frame.values
     })
 

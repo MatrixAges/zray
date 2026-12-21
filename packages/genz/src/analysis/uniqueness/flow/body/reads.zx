@@ -64,12 +64,18 @@ export default function (in: Input): Output {
                         _ => lhs
                     }
 
-                    state.roots = readsPush({
-                        roots: state.roots,
-                        first: prepared_first,
-                        node: target,
-                        whole
-                    })
+                    const push_target =
+                        kind != ExpressionKind.ListUpdate ||
+                        body.counts[expressions.types[target]].isNotZero
+
+                    if (push_target) {
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: target,
+                            whole
+                        })
+                    }
 
                     if (kind == ExpressionKind.Index) {
                         state.roots = readsPush({

@@ -190,6 +190,7 @@ fn publishBodyDecl(self: *Lower, frame: *Frame, body: Body.Result) Lower.Error!v
         nodes.field_columns.fields.value.values.appendAssumeCapacity(src.value[i]);
         nodes.field_columns.fields.default_value.values.appendAssumeCapacity(src.default_value[i]);
         nodes.field_columns.fields.comptime_parameter.values.appendAssumeCapacity(src.comptime_parameter[i]);
+        nodes.field_columns.fields.alignment.values.appendAssumeCapacity(if (@hasField(@TypeOf(src), "alignment")) src.alignment[i] else 0);
     }
 
     const decls = &nodes.declaration_rows;
@@ -268,6 +269,7 @@ fn emitWrapper(self: *Lower, frame: *Frame, c_export: ir.CExport, sig: FnSigInfo
         nodes.field_columns.fields.value.values.appendAssumeCapacity(ptype_expr);
         nodes.field_columns.fields.default_value.values.appendAssumeCapacity(null);
         nodes.field_columns.fields.comptime_parameter.values.appendAssumeCapacity(false);
+        nodes.field_columns.fields.alignment.values.appendAssumeCapacity(0);
     }
 
     const ret_expr = @backingInt(try types_mod.get(self, self.types, c_export.return_type));

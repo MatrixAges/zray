@@ -13,7 +13,7 @@ import {
     type_name_string
 } from "core/const"
 import { isStructuralUnion } from "core/type_table"
-import { c_abi_label_prefix } from "core/type_table/const"
+import { align_label_prefix, c_abi_label_prefix } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -69,6 +69,7 @@ export default function (in: Input): Output {
         Kind.Atomic => "atomic",
         Kind.AlignedSlice => "aligned_slice",
         Kind.PageRegion => "page_region",
+        Kind.FixedArray => "fixed_array",
         Kind.Set => set_kind_tag,
         _ => native_reference_kind_tag
     }
@@ -113,7 +114,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (tag == Kind.Vector || tag == Kind.AlignedSlice) {
+    const sized_unary = match tag {
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
+
+    if (sized_unary) {
         return {
             fields: fields.concat([
                 in.digests[first],
@@ -153,6 +161,9 @@ export default function (in: Input): Output {
     const is_c_object = tag == Kind.Object &&
         bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
 
+    const is_aligned_object = tag == Kind.Object &&
+        bytes.startsWithText(label.bytes, 0, align_label_prefix)
+
     const is_nominal = match tag {
         Kind.Enumeration => true,
         Kind.NativeReference => true,
@@ -170,7 +181,7 @@ export default function (in: Input): Output {
         tag == Kind.TaggedUnion => fields.push(
             label.bytes
         ).value,
-        is_c_object => fields.push(
+        is_c_object || is_aligned_object => fields.push(
             label.bytes
         ).value,
         _ => fields

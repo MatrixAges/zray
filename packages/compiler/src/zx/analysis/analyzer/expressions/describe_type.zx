@@ -141,6 +141,7 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
         Kind.Task => ">",
         Kind.Vector => `, ${target.second}>`,
         Kind.AlignedSlice => `, ${target.second}>`,
+        Kind.FixedArray => `, ${target.second}>`,
         _ => ""
     }
 
@@ -151,6 +152,7 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
             Kind.Task => "Task<",
             Kind.Vector => "Vec<",
             Kind.AlignedSlice => "AlignedSlice<",
+            Kind.FixedArray => "FixedArray<",
             _ => ""
         }
 
@@ -292,6 +294,7 @@ function formatLeaf(req: {
         Kind.Vector => "Vec",
         Kind.Atomic => "Atomic",
         Kind.AlignedSlice => "AlignedSlice",
+        Kind.FixedArray => "FixedArray",
         Kind.Task => "Task",
         Kind.PageRegion => "PageRegion",
         Kind.Tuple => target.second.isZero ? "[]" : "Tuple",

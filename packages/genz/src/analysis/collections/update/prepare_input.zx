@@ -9,6 +9,8 @@ import type { BufferPlan, Evaluated, Evaluation } from "./workflow"
 export type Input = Evaluation.Pick(
     "ast",
     "represented",
+    "fixed_array",
+    "aligned_slice",
     "source_type",
     "exact",
     "shared"
@@ -33,6 +35,8 @@ export default function (in: Input): Output {
         ...in.evaluated,
         layout,
         selected: in.represented,
+        fixed_array: in.fixed_array,
+        aligned_slice: in.aligned_slice,
         deferred: in.deferred,
         in_place: in.in_place,
         transfer: in.transfer,

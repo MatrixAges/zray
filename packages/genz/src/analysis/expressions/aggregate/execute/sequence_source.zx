@@ -1,5 +1,5 @@
 import { ExpressionKind } from "core/expression_table/kinds"
-import { kind_vector } from "core/type_table/const"
+import { kind_fixed_array, kind_vector } from "core/type_table/const"
 
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
@@ -17,6 +17,7 @@ export type Sequence = {
     types: Table,
     kind: ExpressionKind,
     vector: bool,
+    fixed_array: bool,
     layout: bool,
     state_active: bool,
     selected: bool,
@@ -62,6 +63,10 @@ export default function (in: Input): Output {
     const vector =
         in.kind == ExpressionKind.Tuple && in.types.kinds[in.type_id] == kind_vector
 
+    const fixed_array =
+        in.kind == ExpressionKind.List &&
+        in.types.kinds[in.type_id] == kind_fixed_array
+
     const selected = in.kind == ExpressionKind.Tuple &&
         in.active && in.selected[in.type_id]
 
@@ -80,10 +85,11 @@ export default function (in: Input): Output {
         expression_types: expressions.types,
         expression_kinds: expressions.kinds,
         vector,
-        state_active: in.active && !vector,
+        fixed_array,
+        state_active: in.active && !vector && !fixed_array,
         layout: false,
         selected,
-        unboxed: unboxed && !vector,
+        unboxed: unboxed && !vector && !fixed_array,
         items: expressions.extra,
         first_item: first,
         item_count: count

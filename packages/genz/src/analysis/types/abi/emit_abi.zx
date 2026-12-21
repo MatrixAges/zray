@@ -6,6 +6,7 @@ import { ExpressionsKind } from "@/printer/model"
 import {
     alignedSlice,
     atomic,
+    fixedArray,
     mapSet,
     named,
     pageRegion,
@@ -104,6 +105,12 @@ export default function (in: Input): Output {
             table,
             child,
             alignment: second
+        }),
+        Kind.FixedArray => fixedArray({
+            table,
+            start,
+            child,
+            length: second
         }),
         Kind.PageRegion => pageRegion({
             table,

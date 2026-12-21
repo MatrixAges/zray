@@ -1,5 +1,6 @@
 import {
     kind_aligned_slice,
+    kind_fixed_array,
     kind_list,
     kind_map,
     kind_object,
@@ -50,6 +51,7 @@ export default function (in: Input): Output {
             in.type_kind == kind_vector => Route.Length,
             in.type_kind == kind_aligned_slice => Route.Length,
             in.type_kind == kind_page_region => Route.Length,
+            in.type_kind == kind_fixed_array => Route.Length,
             in.type_kind == kind_scalar && in.type_argument == scalar_string =>
                 Route.Length,
             _ => Route.InvalidDeclared

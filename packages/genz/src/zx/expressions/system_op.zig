@@ -34,6 +34,14 @@ pub fn lower(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .page_region_commit => try lowerPageRegionCommit(self, @fromBackingInt(args[0]), @fromBackingInt(args[1]), @fromBackingInt(args[2])),
         .page_region_release => try lowerPageRegionRelease(self, @fromBackingInt(args[0])),
         .page_region_as_aligned_slice => try lowerPageRegionAsAlignedSlice(self, @fromBackingInt(args[0])),
+        .aligned_slice_write => try lowerAlignedSliceWrite(self, id, @fromBackingInt(args[0]), @fromBackingInt(args[1]), @fromBackingInt(args[2])),
+        .aligned_slice_copy_from => try lowerAlignedSliceCopyFrom(self, id, @fromBackingInt(args[0]), @fromBackingInt(args[1]), @fromBackingInt(args[2])),
+        .aligned_slice_fill => try lowerAlignedSliceFill(self, id, @fromBackingInt(args[0]), @fromBackingInt(args[1])),
+        .page_region_write => try lowerPageRegionWrite(self, @fromBackingInt(args[0]), @fromBackingInt(args[1]), @fromBackingInt(args[2])),
+        .page_region_set_byte => try lowerPageRegionSetByte(self, @fromBackingInt(args[0]), @fromBackingInt(args[1]), @fromBackingInt(args[2])),
+        .page_region_into_aligned_slice => try lowerPageRegionIntoAlignedSlice(self, @fromBackingInt(args[0])),
+        .fixed_array_filled => try lowerFixedArrayFilled(self, result_type, @fromBackingInt(args[0])),
+        .fixed_array_to_array => try lowerFixedArrayToArray(self, @fromBackingInt(args[0])),
     };
 }
 
@@ -188,7 +196,222 @@ fn lowerPageRegionAsAlignedSlice(self: *Lower, target_id: ir.ExprId) Lower.Error
     return emitCall(self, as_fn, &.{});
 }
 
+fn lowerAlignedSliceWrite(
+    self: *Lower,
+    op_id: ir.ExprId,
+    target_id: ir.ExprId,
+    index_id: ir.ExprId,
+    value_id: ir.ExprId,
+) Lower.Error!node.ExpressionId {
+    if (!self.plan.get(op_id).in_place) {
+        return emitCompileError(self, "error[ownership-conflict]: cannot mutate non-unique AlignedSlice");
+    }
+
+    const target_expr = try self.expr(target_id);
+    const index_expr = try self.expr(index_id);
+    const value_expr = try self.expr(value_id);
+
+    self.serial += 1;
+
+    const label = try std.fmt.allocPrint(self.allocator, "zx_aligned_w_{d}", .{self.serial});
+    const slice_name = try std.fmt.allocPrint(self.allocator, "__zx_as_slice_{d}", .{self.serial});
+    const idx_name = try std.fmt.allocPrint(self.allocator, "__zx_as_idx_{d}", .{self.serial});
+    const slice_ref = try emitIdentifier(self, slice_name);
+    const idx_ref = try emitIdentifier(self, idx_name);
+    const slice_len = try emitField(self, slice_ref, "len");
+    const oob_cond = try emitBinary(self, .GreaterEqual, idx_ref, slice_len);
+    const err_val = try emitErrorValue(self, "IndexOutOfBounds");
+    const mutable_slice = try emitBuiltin(self, .ConstCast, &.{slice_ref});
+    const cast_idx = try emitBuiltin(self, .IntCast, &.{idx_ref});
+    const slot = try emitIndex(self, mutable_slice, cast_idx);
+    const unit_val = try emitUnit(self);
+    const stmts = &self.builder.nodes.statements;
+    const yes_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitResultStmt(self, err_val);
+
+    const block_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitConstantStmt(self, slice_name, target_expr);
+    try emitConstantStmt(self, idx_name, index_expr);
+    try emitBranchStmt(self, oob_cond, yes_start, 1);
+    try emitAssignmentStmt(self, slot, value_expr);
+    try emitBreakValueStmt(self, label, unit_val);
+
+    return emitBlock(self, label, block_start, 5);
+}
+
+fn lowerAlignedSliceCopyFrom(
+    self: *Lower,
+    op_id: ir.ExprId,
+    target_id: ir.ExprId,
+    offset_id: ir.ExprId,
+    src_id: ir.ExprId,
+) Lower.Error!node.ExpressionId {
+    if (!self.plan.get(op_id).in_place) {
+        return emitCompileError(self, "error[ownership-conflict]: cannot mutate non-unique AlignedSlice");
+    }
+
+    const target_expr = try self.expr(target_id);
+    const offset_expr = try self.expr(offset_id);
+    const src_expr = try self.expr(src_id);
+    self.serial += 1;
+
+    const label = try std.fmt.allocPrint(self.allocator, "zx_aligned_c_{d}", .{self.serial});
+    const slice_name = try std.fmt.allocPrint(self.allocator, "__zx_as_slice_{d}", .{self.serial});
+    const off_name = try std.fmt.allocPrint(self.allocator, "__zx_as_off_{d}", .{self.serial});
+    const src_name = try std.fmt.allocPrint(self.allocator, "__zx_as_src_{d}", .{self.serial});
+    const slice_ref = try emitIdentifier(self, slice_name);
+    const off_ref = try emitIdentifier(self, off_name);
+    const src_ref = try emitIdentifier(self, src_name);
+    const slice_len = try emitField(self, slice_ref, "len");
+    const src_len = try emitField(self, src_ref, "len");
+    const off_gt_len = try emitBinary(self, .Greater, off_ref, slice_len);
+    const usize_type = try emitPrimitive(self, .Usize);
+    const cast_off = try emitBuiltin(self, .IntCast, &.{off_ref});
+    const off_usize = try emitBuiltin(self, .As, &.{ usize_type, cast_off });
+    const remaining = try emitBinary(self, .Subtract, slice_len, off_usize);
+    const src_gt_rem = try emitBinary(self, .Greater, src_len, remaining);
+    const oob_cond = try emitBinary(self, .LogicalOr, off_gt_len, src_gt_rem);
+    const err_val = try emitErrorValue(self, "IndexOutOfBounds");
+    const mutable_slice = try emitBuiltin(self, .ConstCast, &.{slice_ref});
+    const tail_slice = try emitSlice(self, mutable_slice, cast_off, null);
+    const zero_lit = try emitInteger(self, 0);
+    const dst_slice = try emitSlice(self, tail_slice, zero_lit, src_len);
+    const memcpy_call = try emitBuiltin(self, .Memcpy, &.{ dst_slice, src_ref });
+    const unit_val = try emitUnit(self);
+    const stmts = &self.builder.nodes.statements;
+    const yes_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitResultStmt(self, err_val);
+
+    const block_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitConstantStmt(self, slice_name, target_expr);
+    try emitConstantStmt(self, off_name, offset_expr);
+    try emitConstantStmt(self, src_name, src_expr);
+    try emitBranchStmt(self, oob_cond, yes_start, 1);
+    try emitExpressionStmt(self, memcpy_call);
+    try emitBreakValueStmt(self, label, unit_val);
+
+    return emitBlock(self, label, block_start, 6);
+}
+
+fn lowerAlignedSliceFill(
+    self: *Lower,
+    op_id: ir.ExprId,
+    target_id: ir.ExprId,
+    value_id: ir.ExprId,
+) Lower.Error!node.ExpressionId {
+    if (!self.plan.get(op_id).in_place) {
+        return emitCompileError(self, "error[ownership-conflict]: cannot mutate non-unique AlignedSlice");
+    }
+
+    const target_expr = try self.expr(target_id);
+    const value_expr = try self.expr(value_id);
+    const mutable_slice = try emitBuiltin(self, .ConstCast, &.{target_expr});
+
+    return emitBuiltin(self, .Memset, &.{ mutable_slice, value_expr });
+}
+
+fn lowerPageRegionWrite(
+    self: *Lower,
+    target_id: ir.ExprId,
+    offset_id: ir.ExprId,
+    src_id: ir.ExprId,
+) Lower.Error!node.ExpressionId {
+    const target_expr = try self.expr(target_id);
+    const offset_expr = try self.expr(offset_id);
+    const src_expr = try self.expr(src_id);
+    const write_fn = try emitField(self, target_expr, "write");
+    const call_expr = try emitCall(self, write_fn, &.{ offset_expr, src_expr });
+
+    return emitTryValue(self, call_expr);
+}
+
+fn lowerPageRegionSetByte(
+    self: *Lower,
+    target_id: ir.ExprId,
+    offset_id: ir.ExprId,
+    value_id: ir.ExprId,
+) Lower.Error!node.ExpressionId {
+    const target_expr = try self.expr(target_id);
+    const offset_expr = try self.expr(offset_id);
+    const value_expr = try self.expr(value_id);
+    const set_fn = try emitField(self, target_expr, "setByte");
+    const call_expr = try emitCall(self, set_fn, &.{ offset_expr, value_expr });
+
+    return emitTryValue(self, call_expr);
+}
+
+fn lowerPageRegionIntoAlignedSlice(self: *Lower, target_id: ir.ExprId) Lower.Error!node.ExpressionId {
+    const target_expr = try self.expr(target_id);
+    const into_fn = try emitField(self, target_expr, "intoAlignedSlice");
+
+    return emitCall(self, into_fn, &.{});
+}
+
+fn lowerFixedArrayFilled(
+    self: *Lower,
+    result_type_id: ir.TypeId,
+    value_id: ir.ExprId,
+) Lower.Error!node.ExpressionId {
+    const arr_type = try types.get(self, self.abi_types, result_type_id);
+    const value_expr = try self.expr(value_id);
+    const undef_val = try emitUndefined(self);
+    self.serial += 1;
+
+    const label = try std.fmt.allocPrint(self.allocator, "zx_fixed_{d}", .{self.serial});
+    const arr_name = try std.fmt.allocPrint(self.allocator, "__zx_fa_{d}", .{self.serial});
+    const arr_ref = try emitIdentifier(self, arr_name);
+    const arr_ptr = try emitAddressOf(self, arr_ref);
+    const memset_call = try emitBuiltin(self, .Memset, &.{ arr_ptr, value_expr });
+    const stmts = &self.builder.nodes.statements;
+    const block_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitVariableStmt(self, arr_name, arr_type, undef_val);
+    try emitExpressionStmt(self, memset_call);
+    try emitBreakValueStmt(self, label, arr_ref);
+
+    return emitBlock(self, label, block_start, 3);
+}
+
+fn lowerFixedArrayToArray(self: *Lower, target_id: ir.ExprId) Lower.Error!node.ExpressionId {
+    self.uses_allocator = true;
+
+    const target_expr = try self.expr(target_id);
+    const target_type_row = self.program.expressions.types[@backingInt(target_id)];
+    const elem_id: ir.TypeId = @fromBackingInt(self.program.types.first[target_type_row]);
+    const elem_type = try types.get(self, self.abi_types, elem_id);
+
+    self.serial += 1;
+
+    const label = try std.fmt.allocPrint(self.allocator, "zx_fixed_arr_{d}", .{self.serial});
+    const tmp_name = try std.fmt.allocPrint(self.allocator, "__zx_fa_tmp_{d}", .{self.serial});
+    const tmp_ref = try emitIdentifier(self, tmp_name);
+    const tmp_ptr = try emitAddressOf(self, tmp_ref);
+    const alloc_id = try emitIdentifier(self, "allocator");
+    const dupe_fn = try emitField(self, alloc_id, "dupe");
+    const dupe_call = try emitCall(self, dupe_fn, &.{ elem_type, tmp_ptr });
+    const try_dupe = try emitTryValue(self, dupe_call);
+    const stmts = &self.builder.nodes.statements;
+    const block_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitConstantStmt(self, tmp_name, target_expr);
+    try emitBreakValueStmt(self, label, try_dupe);
+
+    return emitBlock(self, label, block_start, 2);
+}
+
 const BuiltinTag = @import("../../node/columns.zig").Schema.element(@import("../../node/columns.zig").Schema.Expressions, "builtin_name");
+const BinaryOperator = @import("../../node/columns.zig").Schema.element(@import("../../node/columns.zig").Schema.Expressions, "binary_operator");
+const PrimitiveTag = @import("../../node/columns.zig").Schema.element(@import("../../node/columns.zig").Schema.Expressions, "primitive");
+
+fn emitCompileError(self: *Lower, msg: []const u8) Lower.Error!node.ExpressionId {
+    const str_id = try emitString(self, msg);
+
+    return emitBuiltin(self, .CompileError, &.{str_id});
+}
 
 fn emitStd(self: *Lower) Lower.Error!node.ExpressionId {
     const str_id = try emitString(self, "std");
@@ -342,5 +565,129 @@ fn emitBreakValueStmt(self: *Lower, label: []const u8, value: node.ExpressionId)
     try fields.label.values.append(self.allocator, label);
     try fields.value.values.append(self.allocator, @backingInt(value));
     try stmts.tags.append(self.allocator, .BreakValue);
+    try stmts.offsets.append(self.allocator, @intCast(off));
+}
+
+fn emitUnit(self: *Lower) Lower.Error!node.ExpressionId {
+    return pushExprHeader(self, .Unit, 0);
+}
+
+fn emitUndefined(self: *Lower) Lower.Error!node.ExpressionId {
+    return pushExprHeader(self, .UndefinedValue, 0);
+}
+
+fn emitErrorValue(self: *Lower, name: []const u8) Lower.Error!node.ExpressionId {
+    const col = &self.builder.nodes.expressions.payloads.error_value.values;
+    const off = col.items.len;
+
+    try col.append(self.allocator, name);
+
+    return pushExprHeader(self, .ErrorValue, off);
+}
+
+fn emitPrimitive(self: *Lower, prim: PrimitiveTag) Lower.Error!node.ExpressionId {
+    const col = &self.builder.nodes.expressions.payloads.primitive.values;
+    const off = col.items.len;
+
+    try col.append(self.allocator, prim);
+
+    return pushExprHeader(self, .Primitive, off);
+}
+
+fn emitBinary(
+    self: *Lower,
+    op: BinaryOperator,
+    left: node.ExpressionId,
+    right: node.ExpressionId,
+) Lower.Error!node.ExpressionId {
+    const fields = &self.builder.nodes.expressions.payloads.binary.fields;
+    const off = fields.operator.values.items.len;
+
+    try fields.operator.values.append(self.allocator, op);
+    try fields.left.values.append(self.allocator, @backingInt(left));
+    try fields.right.values.append(self.allocator, @backingInt(right));
+
+    return pushExprHeader(self, .Binary, off);
+}
+
+fn emitIndex(self: *Lower, target: node.ExpressionId, index: node.ExpressionId) Lower.Error!node.ExpressionId {
+    const fields = &self.builder.nodes.expressions.payloads.index.fields;
+    const off = fields.target.values.items.len;
+
+    try fields.target.values.append(self.allocator, @backingInt(target));
+    try fields.index.values.append(self.allocator, @backingInt(index));
+
+    return pushExprHeader(self, .Index, off);
+}
+
+fn emitSlice(
+    self: *Lower,
+    target: node.ExpressionId,
+    start: ?node.ExpressionId,
+    end: ?node.ExpressionId,
+) Lower.Error!node.ExpressionId {
+    const fields = &self.builder.nodes.expressions.payloads.slice.fields;
+    const off = fields.target.values.items.len;
+
+    try fields.target.values.append(self.allocator, @backingInt(target));
+    try fields.start.values.append(self.allocator, if (start) |s| @backingInt(s) else null);
+    try fields.end.values.append(self.allocator, if (end) |e| @backingInt(e) else null);
+
+    return pushExprHeader(self, .Slice, off);
+}
+
+fn emitVariableStmt(
+    self: *Lower,
+    name: []const u8,
+    type_expr: node.ExpressionId,
+    value: node.ExpressionId,
+) Lower.Error!void {
+    const stmts = &self.builder.nodes.statements;
+    const fields = &stmts.payloads.variable.fields;
+    const off = fields.name.values.items.len;
+
+    try fields.name.values.append(self.allocator, name);
+    try fields.type_expr.values.append(self.allocator, @backingInt(type_expr));
+    try fields.value.values.append(self.allocator, @backingInt(value));
+    try fields.exported.values.append(self.allocator, false);
+    try stmts.tags.append(self.allocator, .Variable);
+    try stmts.offsets.append(self.allocator, @intCast(off));
+}
+
+fn emitAssignmentStmt(self: *Lower, target: node.ExpressionId, value: node.ExpressionId) Lower.Error!void {
+    const stmts = &self.builder.nodes.statements;
+    const fields = &stmts.payloads.assignment.fields;
+    const off = fields.target.values.items.len;
+
+    try fields.target.values.append(self.allocator, @backingInt(target));
+    try fields.value.values.append(self.allocator, @backingInt(value));
+    try stmts.tags.append(self.allocator, .Assignment);
+    try stmts.offsets.append(self.allocator, @intCast(off));
+}
+
+fn emitResultStmt(self: *Lower, value: node.ExpressionId) Lower.Error!void {
+    const stmts = &self.builder.nodes.statements;
+    const col = &stmts.payloads.result.values;
+    const off = col.items.len;
+
+    try col.append(self.allocator, @backingInt(value));
+    try stmts.tags.append(self.allocator, .Result);
+    try stmts.offsets.append(self.allocator, @intCast(off));
+}
+
+fn emitBranchStmt(self: *Lower, condition: node.ExpressionId, yes_start: u32, yes_len: u32) Lower.Error!void {
+    const stmts = &self.builder.nodes.statements;
+    const fields = &stmts.payloads.branch.fields;
+    const off = fields.condition.values.items.len;
+
+    try fields.condition.values.append(self.allocator, @backingInt(condition));
+    try fields.yes.fields.start.values.append(self.allocator, yes_start);
+    try fields.yes.fields.len.values.append(self.allocator, yes_len);
+    try fields.no.fields.start.values.append(self.allocator, 0);
+    try fields.no.fields.len.values.append(self.allocator, 0);
+    try fields.capture.values.append(self.allocator, null);
+    try fields.capture_reference.values.append(self.allocator, false);
+    try fields.error_capture.values.append(self.allocator, null);
+    try stmts.tags.append(self.allocator, .Branch);
     try stmts.offsets.append(self.allocator, @intCast(off));
 }

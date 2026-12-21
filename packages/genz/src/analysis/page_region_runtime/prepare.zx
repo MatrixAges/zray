@@ -1,5 +1,6 @@
 import {
     alignedConstSlice,
+    constSlice,
     identifier,
     initialize,
     integer,
@@ -17,10 +18,13 @@ import type { Input, State } from "../map_runtime/declarations/model"
 export type Prepared = {
     state: State,
     u8_many: u32,
+    u8_const_slice: u32,
     u8_aligned_slice: u32,
     self_id: u32,
     size_id: u32,
     offset_id: u32,
+    src_id: u32,
+    value_id: u32,
     byte_len_id: u32,
     off_id: u32,
     count_id: u32,
@@ -39,8 +43,13 @@ export default function (in: Input): Output {
     const void_prim = primitive({ state: usize_prim.state, value: P.Void })
     const zero = integer({ state: void_prim.state, value: 0 })
 
-    const u8_aligned_slice = alignedConstSlice({
+    const u8_const_slice = constSlice({
         state: zero.state,
+        value: u8_prim.id
+    })
+
+    const u8_aligned_slice = alignedConstSlice({
+        state: u8_const_slice.state,
         alignment: 4096,
         element: u8_prim.id
     })
@@ -48,7 +57,9 @@ export default function (in: Input): Output {
     const self_id = identifier({ state: u8_aligned_slice.state, name: "self".bytes })
     const size_id = identifier({ state: self_id.state, name: "size".bytes })
     const offset_id = identifier({ state: size_id.state, name: "offset".bytes })
-    const byte_len_id = identifier({ state: offset_id.state, name: "byte_len".bytes })
+    const src_id = identifier({ state: offset_id.state, name: "src".bytes })
+    const value_id = identifier({ state: src_id.state, name: "value".bytes })
+    const byte_len_id = identifier({ state: value_id.state, name: "byte_len".bytes })
     const off_id = identifier({ state: byte_len_id.state, name: "off".bytes })
     const count_id = identifier({ state: off_id.state, name: "count".bytes })
     const raw_id = identifier({ state: count_id.state, name: "raw".bytes })
@@ -117,10 +128,13 @@ export default function (in: Input): Output {
     return {
         state: u8_many.state,
         u8_many: u8_many.id,
+        u8_const_slice: u8_const_slice.id,
         u8_aligned_slice: u8_aligned_slice.id,
         self_id: self_id.id,
         size_id: size_id.id,
         offset_id: offset_id.id,
+        src_id: src_id.id,
+        value_id: value_id.id,
         byte_len_id: byte_len_id.id,
         off_id: off_id.id,
         count_id: count_id.id,

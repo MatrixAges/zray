@@ -23,6 +23,7 @@ export default function (in: Input): Output {
         Kind.Vector => true,
         Kind.Atomic => true,
         Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
         Kind.Map => true,
         _ => false
     }
@@ -41,6 +42,7 @@ export default function (in: Input): Output {
         second: match {
             type_kind == Kind.Vector => in.source.second[in.index],
             type_kind == Kind.AlignedSlice => in.source.second[in.index],
+            type_kind == Kind.FixedArray => in.source.second[in.index],
             two_children => in.references[1],
             _ => 0
         },

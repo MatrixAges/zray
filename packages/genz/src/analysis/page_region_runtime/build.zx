@@ -12,21 +12,26 @@ import {
 import emitCommit from "./emit_commit"
 import emitMap from "./emit_map"
 import emitRelease from "./emit_release"
+import emitSetByte from "./emit_set_byte"
+import emitWrite from "./emit_write"
 import prepare from "./prepare"
 
-import type { Input, Output } from "../map_runtime/declarations/model"
+import type { Input, Output, State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
 
 export default function (in: Input): Output {
     const p = prepare(in)
     const after_map = emitMap({ state: p.state, syms: p })
     const after_commit = emitCommit({ state: after_map, syms: p })
     const after_release = emitRelease({ state: after_commit, syms: p })
+    const after_write = emitWrite({ state: after_release, syms: p })
+    const after_set_byte = emitSetByte({ state: after_write, syms: p })
 
-    const syms = after_release.symbols
-    const len_start = stmtPos(after_release)
+    const syms = after_set_byte.symbols
+    const len_start = stmtPos(after_set_byte)
 
     const len_fld = field({
-        state: after_release.context,
+        state: after_set_byte.context,
         target: p.self_id,
         name: "length".bytes
     })
@@ -40,7 +45,7 @@ export default function (in: Input): Output {
     const len_ret = result({ state: len_cast.state, value: len_cast.id })
 
     const after_len = addFn({
-        state: { ...after_release, context: len_ret },
+        state: { ...after_set_byte, context: len_ret },
         name: "len",
         params: [{ name: "self", value: p.page_region_id }],
         return_type: syms.u64_prim,
@@ -49,54 +54,18 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    const as_start = stmtPos(after_len)
+    const after_as = emitAlignedSlice(after_len, p, "asAlignedSlice")
+    const after_into = emitAlignedSlice(after_as, p, "intoAlignedSlice")
 
-    const ptr_fld = field({
-        state: after_len.context,
-        target: p.self_id,
-        name: "ptr".bytes
-    })
-
-    const as_len_fld = field({
-        state: ptr_fld.state,
-        target: p.self_id,
-        name: "length".bytes
-    })
-
-    const full_slice = slice({
-        state: as_len_fld.state,
-        target: ptr_fld.id,
-        start: syms.zero,
-        end: as_len_fld.id
-    })
-
-    const aligned = builtin({
-        state: full_slice.state,
-        name: B.AlignCast,
-        arguments: [full_slice.id]
-    })
-
-    const as_ret = result({ state: aligned.state, value: aligned.id })
-
-    const after_as = addFn({
-        state: { ...after_len, context: as_ret },
-        name: "asAlignedSlice",
-        params: [{ name: "self", value: p.page_region_id }],
-        return_type: p.u8_aligned_slice,
-        body_start: as_start,
-        body_count: 1,
-        exported: true
-    })
-
-    const declaration_start = integers.narrow(after_as.declarations.tags.length)
+    const declaration_start = integers.narrow(after_into.declarations.tags.length)
 
     const container = containerType({
-        state: after_as,
+        state: after_into,
         fields: [
             { name: "ptr", value: p.u8_many },
             { name: "length", value: syms.usize_prim }
         ],
-        decls_start: after_as.source.declaration_base,
+        decls_start: after_into.source.declaration_base,
         decls_count: declaration_start
     })
 
@@ -120,4 +89,45 @@ export default function (in: Input): Output {
         uses_allocator: false,
         valid: done.valid && done.context.valid
     }
+}
+
+function emitAlignedSlice(state: State, p: Prepared, name: string): State {
+    const start = stmtPos(state)
+
+    const ptr_fld = field({
+        state: state.context,
+        target: p.self_id,
+        name: "ptr".bytes
+    })
+
+    const len_fld = field({
+        state: ptr_fld.state,
+        target: p.self_id,
+        name: "length".bytes
+    })
+
+    const full_slice = slice({
+        state: len_fld.state,
+        target: ptr_fld.id,
+        start: state.symbols.zero,
+        end: len_fld.id
+    })
+
+    const aligned = builtin({
+        state: full_slice.state,
+        name: B.AlignCast,
+        arguments: [full_slice.id]
+    })
+
+    const ret = result({ state: aligned.state, value: aligned.id })
+
+    return addFn({
+        state: { ...state, context: ret },
+        name,
+        params: [{ name: "self", value: p.page_region_id }],
+        return_type: p.u8_aligned_slice,
+        body_start: start,
+        body_count: 1,
+        exported: true
+    })
 }

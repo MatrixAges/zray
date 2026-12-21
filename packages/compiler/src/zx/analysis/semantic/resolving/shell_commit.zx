@@ -79,10 +79,16 @@ export default function (in: Input): Output {
         return: s => s.first
     })
 
+    const updated_labels = match in.candidate.label.isNotEmpty {
+        true => in.state.delta.labels.with(local, in.candidate.label),
+        _ => in.state.delta.labels
+    }
+
     const updated_delta = {
         ...in.state.delta,
         first: updated_first,
         second: in.state.delta.second.with(local, field_count),
+        labels: updated_labels,
         field_types: in.state.delta.field_types.splice(
             insert_offset,
             0,

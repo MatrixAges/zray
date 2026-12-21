@@ -4,6 +4,7 @@ import {
     kind_atomic,
     kind_enumeration,
     kind_error_set,
+    kind_fixed_array,
     kind_list,
     kind_map,
     kind_native_reference,
@@ -124,6 +125,7 @@ export default function (in: Input): Output {
                 kind_vector => true,
                 kind_atomic => true,
                 kind_aligned_slice => true,
+                kind_fixed_array => true,
                 _ => false
             }
 
@@ -140,7 +142,10 @@ export default function (in: Input): Output {
                 it.second = it.second.push(zero).value
                 it.labels = it.labels.push(source.labels[gid]).value
             } else if (single_ref) {
-                const keep_second = kind == kind_vector || kind == kind_aligned_slice
+                const keep_second =
+                    kind == kind_vector ||
+                    kind == kind_aligned_slice ||
+                    kind == kind_fixed_array
 
                 it.first = it.first.push(type_map[src_first]).value
                 it.second = it.second.push(keep_second ? src_second : zero).value

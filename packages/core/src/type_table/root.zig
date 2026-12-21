@@ -2,8 +2,9 @@ const std = @import("std");
 const Layouts = @import("../ir.zig").Layouts;
 const model = @import("root.zig").Rows;
 const Self = @This();
-
 pub const c_abi_label_prefix = "extern:c:";
+pub const align_label_prefix = "align:";
+pub const align_label_separator = "|align:";
 
 kinds: []const u8 = &.{},
 first: []const u32 = &.{},
@@ -95,6 +96,7 @@ pub fn at(self: Self, index: usize) model.Type {
         .atomic => .{ .atomic = @fromBackingInt(@intCast(first)) },
         .aligned_slice => .{ .aligned_slice = .{ .element = @fromBackingInt(@intCast(first)), .alignment = @intCast(second) } },
         .page_region => .page_region,
+        .fixed_array => .{ .fixed_array = .{ .element = @fromBackingInt(@intCast(first)), .length = @intCast(second) } },
     };
 }
 
@@ -113,8 +115,9 @@ pub fn validStructure(table: Self) bool {
     for (table.kinds, table.first, table.second, table.labels) |code, first, second, label| {
         const kind = std.enums.fromInt(model.Kind, code) orelse return false;
         const has_c_abi_label = kind == .object and std.mem.startsWith(u8, label, c_abi_label_prefix);
+        const has_align_label = kind == .object and std.mem.startsWith(u8, label, align_label_prefix);
 
-        if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and !has_c_abi_label and label.len != 0) return false;
+        if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and !has_c_abi_label and !has_align_label and label.len != 0) return false;
 
         switch (kind) {
             .object, .tagged_union => {
@@ -151,6 +154,9 @@ pub fn validStructure(table: Self) bool {
                 if (second < 1 or (second & (second - 1)) != 0 or second > 536_870_912) return false;
             },
             .page_region => if (first != 0 or second != 0) return false,
+            .fixed_array => {
+                if (first >= rows or second < 1 or second > 1_048_576) return false;
+            },
             .task, .map => {},
         }
     }
@@ -229,6 +235,7 @@ pub const Rows = struct {
         atomic = 13,
         aligned_slice = 14,
         page_region = 15,
+        fixed_array = 16,
     };
 
     pub const Field = struct { name: []const u8, type_id: TypeId };
@@ -266,6 +273,7 @@ pub const Rows = struct {
         atomic: TypeId,
         aligned_slice: struct { element: TypeId, alignment: u32 },
         page_region,
+        fixed_array: struct { element: TypeId, length: u32 },
         pub fn nominalName(self: Type) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,
@@ -293,6 +301,7 @@ pub const Rows = struct {
         atomic: TypeId,
         aligned_slice: struct { element: TypeId, alignment: u32 },
         page_region,
+        fixed_array: struct { element: TypeId, length: u32 },
         pub fn nominalName(self: Value) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,

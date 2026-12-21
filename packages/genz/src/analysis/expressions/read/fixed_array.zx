@@ -1,0 +1,150 @@
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { builtin, initialize, integer, subscript } from "@/ast/context"
+import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+import { ExpressionsBuiltinName } from "@/printer/model"
+
+import { failure } from "../../intrinsics/guard"
+import {
+    bind,
+    check,
+    complete
+} from "../../intrinsics/index"
+import { publish } from "../../vector_runtime"
+import requireRow from "../require_row"
+import { ReadAction } from "./model"
+
+import type { Input, Outcome as Output } from "./progress"
+
+export default function (in: Input): Output {
+    const { cursor, value } = in
+    const { source, index_target } = cursor
+    const { action, writer, members, target_type } = source
+
+    if (value.isNull) {
+        return {
+            work: {
+                cursor,
+                operand: { id: source.operand, layout: false }
+            }
+        }
+    }
+
+    if (action == ReadAction.Index && index_target.isNull) {
+        return {
+            work: {
+                cursor: { ...cursor, index_target: value },
+                operand: { id: requireRow(source.detail), layout: false }
+            }
+        }
+    }
+
+    const current = readAstOrigin(writer)
+
+    if (index_target.isNotNull && source.proven) {
+        const index = builtin({
+            state: initialize(current),
+            name: ExpressionsBuiltinName.IntCast,
+            arguments: [value]
+        })
+
+        return {
+            expression: publish([
+                writer,
+                subscript({
+                    state: index.state,
+                    target: index_target,
+                    index: index.id
+                })
+            ])
+        }
+    }
+
+    if (index_target.isNotNull) {
+        const bound = bind({
+            values: index_target,
+            position: value,
+            capture: current.capture,
+            expression_base: current.expression_base,
+            statement_base: current.statement_base,
+            serial: current.serial
+        })
+
+        const checked = check(bound)
+
+        const failed = failure({
+            context: checked.context,
+            name: checked.error_name
+        })
+
+        const cast = builtin({
+            state: failed.context,
+            name: ExpressionsBuiltinName.IntCast,
+            arguments: [checked.position]
+        })
+
+        const indexed = subscript({
+            state: cast.state,
+            target: checked.values,
+            index: cast.id
+        })
+
+        const out = complete({
+            ...checked,
+            context: indexed.state,
+            failure_first: failed.first,
+            failure_count: failed.count,
+            root: indexed.id
+        })
+
+        const valid = out.state.valid
+
+        requireAllocation(valid)
+
+        const published_exprs = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: out.state.expressions,
+                    forms: out.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        const published_stmts = publishAstRows([
+            writer,
+            {
+                effects: effects([
+                    out.state.serial,
+                    false
+                ]),
+                statement: {
+                    source: out.state.statements,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        return {
+            expression: out.id
+        }
+    }
+
+    const state = initialize(current)
+    const count = integer({ state, value: members.type_second[target_type] })
+
+    return {
+        expression: publish([
+            writer,
+            builtin({
+                state: count.state,
+                name: ExpressionsBuiltinName.As,
+                arguments: [requireRow(source.result_type), count.id]
+            })
+        ])
+    }
+}

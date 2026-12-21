@@ -6,6 +6,7 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import {
     kind_enumeration,
     kind_error_set,
+    kind_fixed_array,
     kind_list,
     kind_map,
     kind_object,
@@ -122,6 +123,12 @@ function classifyElementType(types: Table, root: u32): {
 
                 const k = types.kinds[top]
 
+                const recurse_unary = (
+                    - k == kind_optional
+                    - or k == kind_vector
+                    - or k == kind_fixed_array
+                )
+
                 if (k == kind_scalar) {
                     if (types.first[top] == scalar_string) {
                         s.plain = false
@@ -132,7 +139,7 @@ function classifyElementType(types: Table, root: u32): {
                 } else if (k == kind_list) {
                     s.plain = false
                     s.work = s.work.push(types.first[top]).value
-                } else if (k == kind_optional || k == kind_vector) {
+                } else if (recurse_unary) {
                     s.work = s.work.push(types.first[top]).value
                 } else if (k == kind_tuple) {
                     const first: u64 = types.first[top]

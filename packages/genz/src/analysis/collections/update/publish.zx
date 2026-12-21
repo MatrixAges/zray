@@ -2,16 +2,20 @@ import type { Written as Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const fallback = in.source.selected && !in.source.direct
+    const needs_copy = !in.source.aligned_slice && !in.source.in_place
+    const alloc_needed = in.source.deferred || needs_copy || fallback
+    const uses_allocator = !in.source.fixed_array && alloc_needed
 
     return {
         expressions: in.context.expressions,
         forms: in.context.forms,
         statements: in.context.statements,
+        variables: in.context.variables,
         body: in.body,
         fields: in.fields,
         root: in.root,
         serial: in.context.serial,
-        uses_allocator: in.source.deferred || !in.source.in_place || fallback,
+        uses_allocator,
         valid: in.context.valid
     }
 }

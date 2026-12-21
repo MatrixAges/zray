@@ -60,25 +60,34 @@ export default function (in: Input): Output {
                         return: child => child.stack
                     })
                 }
-            } else if (kind == Kind.List || kind == Kind.Optional) {
-                if (kind == Kind.List) {
-                    state.allocates = in.is_iteration || row({
-                        tables: in.tables,
-                        id: target.first
-                    }).kind == Kind.List
+            } else {
+                const has_child = match kind {
+                    Kind.List => true,
+                    Kind.Optional => true,
+                    Kind.FixedArray => true,
+                    _ => false
                 }
 
-                if (!state.allocates) {
-                    state.stack = state.stack.push(target.first).value
-                }
-            } else {
-                state.allocates = match kind {
-                    Kind.Scalar => false,
-                    Kind.Enumeration => false,
-                    Kind.ErrorSet => false,
-                    Kind.Vector => false,
-                    Kind.NativeReference => false,
-                    _ => true
+                if (has_child) {
+                    if (kind == Kind.List) {
+                        state.allocates = in.is_iteration || row({
+                            tables: in.tables,
+                            id: target.first
+                        }).kind == Kind.List
+                    }
+
+                    if (!state.allocates) {
+                        state.stack = state.stack.push(target.first).value
+                    }
+                } else {
+                    state.allocates = match kind {
+                        Kind.Scalar => false,
+                        Kind.Enumeration => false,
+                        Kind.ErrorSet => false,
+                        Kind.Vector => false,
+                        Kind.NativeReference => false,
+                        _ => true
+                    }
                 }
             }
         },

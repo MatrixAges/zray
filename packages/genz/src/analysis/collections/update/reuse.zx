@@ -1,5 +1,8 @@
-import { builtin, field } from "@/ast/context"
-import { ExpressionsBuiltinName } from "@/printer/model"
+import integers from "std:integer"
+
+import { fresh } from "@/ast"
+import { builtin, field, identifier, operand_prefix, text } from "@/ast/context"
+import { ExpressionsBuiltinName, ExpressionsKind, StatementsKind } from "@/printer/model"
 
 import { ptr_field } from "../../types/state"
 import candidate from "./candidate"
@@ -7,6 +10,72 @@ import candidate from "./candidate"
 import type { Candidate as Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
+    if (in.source.fixed_array) {
+        const name = fresh({
+            serial: in.context.serial,
+            prefix: operand_prefix
+        })
+
+        const offset = integers.narrow(
+            in.context.variables.variable_name.length
+        )
+
+        const none: u32? = null
+
+        const variables = {
+            variable_name:
+                in.context.variables.variable_name.push(name.name).value,
+            variable_type_expr:
+                in.context.variables.variable_type_expr.push(none).value,
+            variable_value:
+                in.context.variables.variable_value.push(in.source.items).value,
+            variable_exported:
+                in.context.variables.variable_exported.push(false).value
+        }
+
+        const value = identifier({
+            state: {
+                ...in.context,
+                serial: name.serial,
+                variables
+            },
+            name: name.name
+        })
+
+        return {
+            context: value.state,
+            body: {
+                tags: [StatementsKind.Variable],
+                offsets: [offset]
+            },
+            id: value.id
+        }
+    }
+
+    if (in.source.aligned_slice && !in.source.in_place) {
+        const msg = text({
+            state: in.context,
+            kind: ExpressionsKind.String,
+            value:
+                "error[ownership-conflict]: cannot mutate non-unique AlignedSlice".bytes
+        })
+
+        const err = builtin({
+            state: msg.state,
+            name: ExpressionsBuiltinName.CompileError,
+            arguments: [msg.id]
+        })
+
+        return {
+            context: err.state,
+            body: {
+                tags: [],
+                offsets: []
+            },
+            id: err.id
+        }
+    }
+
     if (in.source.direct) {
         return candidate(field({
             state: in.context,

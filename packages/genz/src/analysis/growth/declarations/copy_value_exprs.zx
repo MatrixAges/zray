@@ -1,12 +1,21 @@
 import {
     address,
+    binary,
     builtin,
     call,
+    comptime as comptimeExpr,
+    field,
     identifier,
+    subscript,
+    text,
     tryValue,
     undefined as undef
 } from "@/ast/context"
-import { ExpressionsBuiltinName as F } from "@/printer/model"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
 
 import { copy_fields_name, copy_map_name, copy_union_name } from "../const"
 import { out_name } from "./const"
@@ -49,7 +58,15 @@ export type Output = {
     out_id: u32,
     call_fields: u32,
     call_union: u32,
-    fallback_as: u32
+    fallback_as: u32,
+    c_arr: u32,
+    size_type: u32,
+    zero: u32,
+    arr_idx_id: u32,
+    arr_lt_len: u32,
+    arr_out_elem: u32,
+    arr_try_copy: u32,
+    arr_next_idx: u32
 }
 
 export default function (in: Input): Output {
@@ -153,10 +170,100 @@ export default function (in: Input): Output {
         ]
     })
 
+    const dst_ti = builtin({
+        state: fallback_as.state,
+        name: F.TypeInfo,
+        arguments: [p.dst]
+    })
+
+    const arr_lit = text({
+        state: dst_ti.state,
+        kind: K.EnumLiteral,
+        value: "array"
+    })
+
+    const is_arr = binary({
+        state: arr_lit.state,
+        operator: B.Equal,
+        left: dst_ti.id,
+        right: arr_lit.id
+    })
+
+    const c_arr = comptimeExpr({
+        state: is_arr.state,
+        value: is_arr.id
+    })
+
+    const arr_info = field({
+        state: c_arr.state,
+        target: dst_ti.id,
+        name: "array"
+    })
+
+    const arr_len = field({
+        state: arr_info.state,
+        target: arr_info.id,
+        name: "len"
+    })
+
+    const arr_child = field({
+        state: arr_len.state,
+        target: arr_info.id,
+        name: "child"
+    })
+
+    const arr_idx_id = identifier({
+        state: arr_child.state,
+        name: "arr_idx"
+    })
+
+    const arr_lt_len = binary({
+        state: arr_idx_id.state,
+        operator: B.Less,
+        left: arr_idx_id.id,
+        right: arr_len.id
+    })
+
+    const arr_out_elem = subscript({
+        state: arr_lt_len.state,
+        target: out_id.id,
+        index: arr_idx_id.id
+    })
+
+    const arr_src_elem = subscript({
+        state: arr_out_elem.state,
+        target: p.src,
+        index: arr_idx_id.id
+    })
+
+    const arr_copy_c = call({
+        state: arr_src_elem.state,
+        callee: s.copy_fn,
+        arguments: [
+            arr_child.id,
+            symbols.allocator,
+            arr_src_elem.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const arr_try_copy = tryValue({
+        state: arr_copy_c.state,
+        value: arr_copy_c.id
+    })
+
+    const arr_next_idx = binary({
+        state: arr_try_copy.state,
+        operator: B.Add,
+        left: arr_idx_id.id,
+        right: symbols.one
+    })
+
     return {
         state: {
             ...p.state,
-            context: fallback_as.state
+            context: arr_next_idx.state
         },
         dst: p.dst,
         src: p.src,
@@ -189,6 +296,14 @@ export default function (in: Input): Output {
         out_id: out_id.id,
         call_fields: call_fields.id,
         call_union: call_union.id,
-        fallback_as: fallback_as.id
+        fallback_as: fallback_as.id,
+        c_arr: c_arr.id,
+        size_type: symbols.size,
+        zero: symbols.zero,
+        arr_idx_id: arr_idx_id.id,
+        arr_lt_len: arr_lt_len.id,
+        arr_out_elem: arr_out_elem.id,
+        arr_try_copy: arr_try_copy.id,
+        arr_next_idx: arr_next_idx.id
     }
 }

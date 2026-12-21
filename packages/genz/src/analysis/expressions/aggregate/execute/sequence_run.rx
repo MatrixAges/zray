@@ -8,7 +8,9 @@
         in={$in.omit("conversion", "element_storage")}
     />
 
-    <If on={$in.kind == Sequence.ExpressionKind.List}>
+    <If
+        on={$in.kind == Sequence.ExpressionKind.List && !$ctx.sequence_source.fixed_array}
+    >
         <Call
             fn="sequence_run_model.staticCandidate"
             in={{

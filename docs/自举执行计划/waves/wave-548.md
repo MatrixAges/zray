@@ -1,0 +1,12 @@
+# Wave 548: M2-a Exclusive Writable AlignedSlice/PageRegion + FixedArray<T, N> + Struct Field align(N)
+
+结论：**PASS** — 完成 `M2-a` 全部三项核心语言与编译器能力（独占可写 `AlignedSlice<T, A>` / `PageRegion`、零堆分配栈定长数组 `FixedArray<T, N>`、结构体字段 `align(N)` 缓存行对齐），晋升三阶段逐字节不动点 `w548-stage3`。
+
+- **指标**：`stage0=w548-stage3` (`13.18 MB`, `13,819,600 B`, SHA-256 `272bc0d7980735f5d0de0bf97ca4b71d3a8eb7b15680428e98fcc4a22b04cf9d`, `r1 == r2 == stage3`) · 隔离 `smoke_stage1.py`：`11.61s / 409MB / 13.18MB`（`STAGE1_SMOKE=PASS`）· `unref_repo=0f/0e` · `format.mjs --check` PASS · `REPO_RULES=PASS` · `AUDIT=PASS POW=PASS`（`--diagnosis-gate`, `PROD_ZIG=+397 -9 NET=+388`, `EFF_RX_ZX=+2457` / `prod_add=+4062`, `DEL_FILES=0`, `entries=+0`, `op_switch=+0`, `SEED_NET=+0`）
+- **验证**：`packages/cli` (`-j2`) · `test-m2a` (`6/6`：`align(N)` 布局/偏移/格式往返与负例、`FixedArray` `failing_allocator` 零堆分配与 OOB/负例、`AlignedSlice` 写入/循环原地改与 6 项 `ownership-conflict` 拦截、`PageRegion` 写入/`intoAlignedSlice` 与 `use-after-move` 拦截) · `test-fs2b` (`10/10`) · `test-fs2c` · `test-ergonomics` · `test-m5-dx11` · `test-ownership-contracts` · `test-loop-string-copy` · `test-generators-cursor` · `test-dx46` · `test-state` · `test-throw` · `packages/compiler zig build test -j2 -Dgenerated-partitions=0` · `doc_examples_drift_test` (`28/28`) 全绿。
+- **核心改动**：
+    - `Core IR`：`TypeTable` 新增 `Kind.FixedArray = 16` 与 `align:` / `|align:` 标签编码，`SystemOpKind` 追加 8 项原语（`AlignedSlice{Write,CopyFrom,Fill}`、`PageRegion{Write,SetByte,IntoAlignedSlice}`、`FixedArray{Filled,ToArray}`），同步更新 `error_effects`、`TypeField.alignment` 与 `ir_version = 45`。
+    - 结构体字段 `align(N)`：零词法改动支持上下文 `align(N) field: T` 与 `extern "c"` 组合编码，`genz` 经 `Field.alignment`（`import_payloads` 零扰动缺省 0）与 `printer/member.zx` 结构化发射 `field: Type align(N),`。
+    - `FixedArray<T, N>`：全链路支持期望类型数组字面量、`FixedArray.filled(v)`、`.length`、`arr[i]`、`loop` 原地栈修改（跳过唯一性堆槽位）与 `.toArray()`，结构化复用 `ExpressionsKind.FixedArrayType` 输出 `[N]T`，`failing_allocator` 实证零堆分配。
+    - 独占可写 `AlignedSlice` 与 `PageRegion`：`PageRegion` 运行时结构化新增 `write`/`setByte`/`intoAlignedSlice`（仿射移动交付唯一所有权）；`uniqueness`/`loop_copy` 将 `AlignedSlice` 写入纳入独占性校验，对入参（含循环状态对象字段穿透）、别名绑定与只读 `asAlignedSlice()` 视图均在编译期报 `ownership-conflict`，绝不静默拷贝。
+- **Plan**：[plan-548.md](../plans/plan-548.md) · **Diff**：`PROD_ZIG=+397 -9 NET=+388` · `EFF_RX_ZX=+2457 (prod_add=+4062, new_files=11)` · `DEL_FILES=0` · `entries=+0` · `op_switch=+0` · `SEED_NET=+0` · `unref_repo=0f/0e`

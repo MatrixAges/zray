@@ -11,6 +11,16 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
+    if (in.source.aligned_slice && !in.source.in_place) {
+        return {
+            source: in.source,
+            context: in.buffer.context,
+            body: in.buffer.body,
+            root: in.buffer.id,
+            fields: emptyFields({})
+        }
+    }
+
     const offset = builtin({
         state: in.buffer.context,
         name: ExpressionsBuiltinName.IntCast,

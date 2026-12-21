@@ -129,15 +129,19 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.ListUpdate) {
         const lhs: u64 = expressions.lhs[node]
+        const target = expressions.rhs[node]
 
-        const queue = push({
-            queue: in.state.queue,
-            first: body.prepared.first,
-            point: {
-                node: expressions.rhs[node],
-                slot: buffer_slot
-            }
-        })
+        const queue = match {
+            body.counts[expressions.types[target]].isNotZero => push({
+                queue: in.state.queue,
+                first: body.prepared.first,
+                point: {
+                    node: target,
+                    slot: buffer_slot
+                }
+            }),
+            _ => in.state.queue
+        }
 
         return {
             ...in.state,

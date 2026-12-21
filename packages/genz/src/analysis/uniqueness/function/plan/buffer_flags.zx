@@ -47,7 +47,9 @@ export default function (in: Input): Output {
             const collection = kind == ExpressionKind.ListOperation
 
             const writable = match kind {
-                ExpressionKind.ListUpdate => true,
+                ExpressionKind.ListUpdate =>
+                    in.context.body.counts[expressions.types[expressions.rhs[node]]]
+                    .isNotZero,
                 ExpressionKind.ListOperation =>
                     match decodeCollectionKind(
                         expressions.extra[expressions.lhs[node]]

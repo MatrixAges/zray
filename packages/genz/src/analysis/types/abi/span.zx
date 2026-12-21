@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     return match {
         in.named && in.target == Kind.NativeReference => pointer_nodes,
         in.target == Kind.Map || in.target == Kind.Set => map_set_nodes,
-        in.named || in.string => wrapped_nodes,
+        in.named || in.string || in.target == Kind.FixedArray => wrapped_nodes,
         in.target == Kind.Vector => vector_nodes,
         in.target == Kind.Atomic => atomic_nodes,
         in.target == Kind.PageRegion => page_region_nodes,

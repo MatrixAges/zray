@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import contains from "./contains"
 import current from "./current"
 import fail from "./fail"
@@ -31,12 +33,15 @@ export default function (in: Input): Output {
                 ...in,
                 scratch: {
                     types: in.scratch.types.push(in.result).value,
-                    names: in.scratch.names.push(previous.name.text).value
+                    names: in.scratch.names.push(previous.name.text).value,
+                    alignments:
+                        in.scratch.alignments.push(previous.pending_align).value
                 }
             },
             frame: {
                 ...previous,
                 index: previous.index + 1,
+                pending_align: 0,
                 waiting: false
             }
         }),
@@ -68,12 +73,57 @@ export default function (in: Input): Output {
         })
     }
 
+    const align_kw = selected.align_keyword
+    const align_val_name = selected.align_value
+    const raw_align = selected.alignment
+
+    if (align_val_name.isNotNull) {
+        const kw_ok = align_kw.isNotNull && align_kw.text == "align"
+
+        if (!kw_ok) {
+            return fail({
+                state,
+                code: "syntax",
+                message: "expected 'align(N)' field modifier",
+                name: align_kw ?? selected.name
+            })
+        }
+
+        if (parseFieldAlignment(align_val_name.text).isZero) {
+            return fail({
+                state,
+                code: "type_mismatch",
+                message:
+                    "field alignment must be a power of two between 1 and 536870912",
+                name: align_val_name
+            })
+        }
+    } else if (raw_align.isNotZero) {
+        const pow2 = raw_align <= 536870912 && (raw_align & (raw_align - 1)).isZero
+
+        if (!pow2) {
+            return fail({
+                state,
+                code: "type_mismatch",
+                message:
+                    "field alignment must be a power of two between 1 and 536870912",
+                name: selected.name
+            })
+        }
+    }
+
+    const field_align: u32 = match {
+        align_val_name.isNotNull => parseFieldAlignment(align_val_name.text),
+        _ => raw_align
+    }
+
     const waiting = replace({
         state,
         frame: {
             ...head,
             name: selected.name,
             position: selected.next,
+            pending_align: field_align,
             waiting: true
         }
     })
@@ -92,4 +142,44 @@ export default function (in: Input): Output {
         ...waiting,
         frames: waiting.frames.push(child).value
     }
+}
+
+function parseFieldAlignment(text: string): u32 {
+    if (text.isEmpty || text.length > 9) {
+        return 0
+    }
+
+    const parsed = loop({
+        pos: 0,
+        value: 0,
+        ok: true
+    }, {
+        while: cur => cur.ok && cur.pos < text.length,
+        next: cur => {
+            const ch = text[cur.pos]
+
+            if (ch < '0' || ch > '9') {
+                cur.ok = false
+            } else {
+                const digit: u32 = ch - '0'
+                const next_val = cur.value * 10 + digit
+
+                if (next_val > 536870912) {
+                    cur.ok = false
+                } else {
+                    cur.value = next_val
+                }
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (!parsed.ok || parsed.value.isZero) {
+        return 0
+    }
+
+    const pow2 = (parsed.value & (parsed.value - 1)).isZero
+
+    return pow2 ? integers.narrow(parsed.value) : 0
 }

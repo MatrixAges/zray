@@ -24,6 +24,17 @@ export default function (in: Input): Output {
     const { types } = in.source.indexed
 
     const field = types.fields[types.extra_data[in.position]]
+    const has_align = field.align_value.end > field.align_value.start
+
+    const align_keyword = text({
+        source: in.source.indexed.bytes,
+        span: field.align_keyword
+    })
+
+    const align_value = text({
+        source: in.source.indexed.bytes,
+        span: field.align_value
+    })
 
     return {
         name: text({
@@ -34,6 +45,9 @@ export default function (in: Input): Output {
             enumeration: false,
             index: field.value
         },
+        align_keyword: has_align ? align_keyword : null,
+        align_value: has_align ? align_value : null,
+        alignment: 0,
         next: in.position + 1
     }
 }

@@ -223,6 +223,9 @@ const NativeInput = struct {
                 for (fields, rows) |field, *slot| slot.* = .{
                     .name = sourceName(field.name),
                     .value = try self.reference(field.value),
+                    .align_keyword = null,
+                    .align_value = null,
+                    .alignment = field.alignment,
                 };
 
                 result.fields = rows;

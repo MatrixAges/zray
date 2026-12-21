@@ -85,6 +85,7 @@ export default function (in: Input): Output {
     }
 
     const classified = classifyExpr({
+        types: in.types,
         expressions: in.expressions,
         expr_id: in.expr_id,
         raw_flags
@@ -212,7 +213,7 @@ export default function (in: Input): Output {
     }
 
     const missing_capacity =
-        classified.requires_unique &&
+        classified.requires_capacity &&
         !classified.in_place &&
         transferred
 

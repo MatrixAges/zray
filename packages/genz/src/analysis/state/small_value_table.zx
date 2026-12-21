@@ -110,6 +110,23 @@ export default function (in: Input): Output {
                     current.small = current.small.push(true).value
                     current.words = current.words.push(2).value
                     current.index += 1
+                } else if (target == Kind.FixedArray) {
+                    if (first >= current.small.length) {
+                        current.forward = true
+                        current.small = current.small.push(false).value
+                        current.words = current.words.push(0).value
+                    } else {
+                        const ok =
+                            count <= 4 &&
+                            current.small[first] &&
+                            current.words[first] * count <= 4
+                        const width = ok ? current.words[first] * count : 0
+
+                        current.small = current.small.push(ok).value
+                        current.words = current.words.push(width).value
+                    }
+
+                    current.index += 1
                 } else if (target == Kind.Atomic) {
                     current.small = current.small.push(false).value
                     current.words = current.words.push(0).value
@@ -204,6 +221,21 @@ export default function (in: Input): Output {
                         cur.end = first + count
                         cur.sum = 0
                         cur.ok = true
+                    } else if (target == Kind.FixedArray) {
+                        const first: u64 = cur.types.first[index]
+                        const count: u64 = cur.types.second[index]
+                        const ok =
+                            count <= 4 &&
+                            cur.small[first] &&
+                            cur.words[first] * count <= 4
+
+                        if (ok) {
+                            cur.small[index] = true
+                            cur.words[index] = cur.words[first] * count
+                            cur.changed = true
+                        }
+
+                        cur.index += 1
                     } else if (target == Kind.Atomic) {
                         cur.index += 1
                     } else if (

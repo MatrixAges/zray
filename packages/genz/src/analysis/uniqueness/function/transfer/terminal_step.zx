@@ -1,9 +1,11 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     ExpressionKind,
+    SystemOpKind,
     UnaryOperator
 } from "core/expression_table/kinds"
 
@@ -65,6 +67,17 @@ export default function (in: Input): Output {
                 valid:
                     decodeBinaryOperator(expressions.rhs[in.node]) ==
                     BinaryOperator.ArrayFilled
+            },
+            ExpressionKind.SystemOp => {
+                next_node: null,
+                done: true,
+                valid: match decodeSystemOpKind(
+                    expressions.extra[expressions.lhs[in.node]]
+                ) {
+                    SystemOpKind.AlignedSliceAlloc => true,
+                    SystemOpKind.PageRegionIntoAlignedSlice => true,
+                    _ => false
+                }
             },
             _ => {
                 next_node: null,

@@ -1,4 +1,5 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
 
 import { TypeKind } from "../../types"
 
@@ -13,7 +14,8 @@ export type Input = {
 
 export type Field = {
     name: Name,
-    value: u64
+    value: u64,
+    alignment: u32
 }
 
 export enum Kind {
@@ -85,7 +87,12 @@ export default function (in: Input): Output {
                                 span.end
                             )
                         },
-                        value: field.value
+                        value: field.value,
+                        alignment: decodeAlignment(
+                            source,
+                            field.align_keyword,
+                            field.align_value
+                        )
                     }).value
                 } else if (node.kind == TypeKind.Selection) {
                     const span = types.nodes[target].name
@@ -168,4 +175,54 @@ export default function (in: Input): Output {
 
         return row
     }).value
+}
+
+function decodeAlignment(source: string, kw: Span, val: Span): u32 {
+    if (val.end <= val.start || kw.end <= kw.start) {
+        return 0
+    }
+
+    if (encoding.sliceBytes(source, kw.start, kw.end) != "align") {
+        return 0
+    }
+
+    const digits = encoding.sliceBytes(source, val.start, val.end)
+
+    if (digits.isEmpty || digits.length > 9) {
+        return 536870913
+    }
+
+    const parsed = loop({
+        pos: 0,
+        value: 0,
+        ok: true
+    }, {
+        while: cur => cur.ok && cur.pos < digits.length,
+        next: cur => {
+            const ch = digits[cur.pos]
+
+            if (ch < '0' || ch > '9') {
+                cur.ok = false
+            } else {
+                const digit: u32 = ch - '0'
+                const next_val = cur.value * 10 + digit
+
+                if (next_val > 536870912) {
+                    cur.ok = false
+                } else {
+                    cur.value = next_val
+                }
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (!parsed.ok || parsed.value.isZero) {
+        return 536870913
+    }
+
+    const pow2 = (parsed.value & (parsed.value - 1)).isZero
+
+    return pow2 ? integers.narrow(parsed.value) : 536870913
 }

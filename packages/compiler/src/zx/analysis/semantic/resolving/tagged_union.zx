@@ -49,13 +49,16 @@ export default function (in: Input): Output {
         }
     }
 
+    const zero_align: u32 = 0
+
     const initial_state = match {
         previous.waiting => replace({
             state: {
                 ...in,
                 scratch: {
                     types: in.scratch.types.push(in.result).value,
-                    names: in.scratch.names.push(previous.name.text).value
+                    names: in.scratch.names.push(previous.name.text).value,
+                    alignments: in.scratch.alignments.push(zero_align).value
                 }
             },
             frame: {
@@ -111,6 +114,8 @@ export default function (in: Input): Output {
                     })
                     item.done = true
                 } else if (selected.value.isNull) {
+                    const zero_u32: u32 = 0
+
                     item.state = replace({
                         state: {
                             ...item.state,
@@ -119,6 +124,10 @@ export default function (in: Input): Output {
                                 names:
                                     item.state.scratch.names.push(
                                         selected.name.text
+                                    ).value,
+                                alignments:
+                                    item.state.scratch.alignments.push(
+                                        zero_u32
                                     ).value
                             }
                         },
@@ -205,7 +214,8 @@ export default function (in: Input): Output {
         ...constructed,
         scratch: {
             types: resolved_state.scratch.types.slice(0, done_head.children),
-            names: resolved_state.scratch.names.slice(0, done_head.fields)
+            names: resolved_state.scratch.names.slice(0, done_head.fields),
+            alignments: resolved_state.scratch.alignments.slice(0, done_head.fields)
         },
         frames: constructed.frames.pop().value
     }

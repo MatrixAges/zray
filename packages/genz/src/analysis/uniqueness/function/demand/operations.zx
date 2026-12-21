@@ -1,6 +1,11 @@
 import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import {
+    ExpressionKind,
+    CollectionKind,
+    SystemOpKind
+} from "core/expression_table/kinds"
 import memory from "memory"
 
 import { Knowledge, Table } from "../levels"
@@ -98,20 +103,38 @@ export default function (in: Input): Output {
                     _ => false
                 }
                 const append = kind == ExpressionKind.ListOperation && grows
-                const is_list_update = kind == ExpressionKind.ListUpdate
+                const is_list_update =
+                    kind == ExpressionKind.ListUpdate &&
+                    state.working.context.body
+                    .counts[expressions.types[expressions.rhs[node]]].isNotZero
 
-                const write = is_list_update || match operation {
+                const is_sys_write =
+                    kind == ExpressionKind.SystemOp &&
+                    match decodeSystemOpKind(
+                        expressions.extra[expressions.lhs[node]]
+                    ) {
+                        SystemOpKind.AlignedSliceWrite => true,
+                        SystemOpKind.AlignedSliceCopyFrom => true,
+                        SystemOpKind.AlignedSliceFill => true,
+                        _ => false
+                    }
+
+                const op_write = match operation {
                     CollectionKind.AssumeCapacitySlice => true,
                     CollectionKind.Sort => true,
                     CollectionKind.Reverse => true,
                     _ => false
                 }
 
+                const write = is_list_update || is_sys_write || op_write
+
                 if (append || write) {
                     const lhs: u64 = expressions.lhs[node]
                     const target = match {
                         kind == ExpressionKind.ListUpdate =>
                             expressions.rhs[node],
+                        kind == ExpressionKind.SystemOp =>
+                            expressions.extra[lhs + 2],
                         _ => expressions.extra[lhs + 1]
                     }
 

@@ -83,7 +83,7 @@ pub const BinaryOperator = enum {
 };
 
 pub const SelectionArm = struct { value: ?ExpressionId = null, capture: ?[]const u8 = null, result: ExpressionId };
-pub const Field = struct { name: []const u8, value: ExpressionId, default_value: ?ExpressionId = null, comptime_parameter: bool = false };
+pub const Field = struct { name: []const u8, value: ExpressionId, default_value: ?ExpressionId = null, comptime_parameter: bool = false, alignment: u32 = 0 };
 pub const Constant = struct { name: []const u8, type_expr: ?ExpressionId = null, value: ExpressionId, exported: bool = false };
 
 pub const Statement = union(enum) {

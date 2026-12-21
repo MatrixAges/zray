@@ -1,6 +1,11 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
-import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    SystemOpKind
+} from "core/expression_table/kinds"
 
 import { collections, control } from "./expression"
 import { Action, Role } from "./model"
@@ -112,6 +117,49 @@ export default function (in: Input): Output {
                 second: table.rhs[payload],
                 role: Role.use
             })
+        })
+    }
+
+    if (kind == ExpressionKind.SystemOp) {
+        const op_kind = decodeSystemOpKind(table.extra[lhs])
+        const count = table.rhs[payload]
+
+        if (count.isZero) {
+            return batch({})
+        }
+
+        const first_role = match op_kind {
+            SystemOpKind.AlignedSliceWrite => Role.use,
+            SystemOpKind.AlignedSliceCopyFrom => Role.use,
+            SystemOpKind.AlignedSliceFill => Role.use,
+            _ => Role.observe
+        }
+
+        return batch({
+            first: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.extra[lhs + 2],
+                role: first_role
+            }),
+            second: match {
+                count > 1 => push({
+                    action: Action.Operand,
+                    first: in.id,
+                    second: table.extra[lhs + 3],
+                    role: Role.observe
+                }),
+                _ => null
+            },
+            third: match {
+                count > 2 => push({
+                    action: Action.Operand,
+                    first: in.id,
+                    second: table.extra[lhs + 4],
+                    role: Role.observe
+                }),
+                _ => null
+            }
         })
     }
 

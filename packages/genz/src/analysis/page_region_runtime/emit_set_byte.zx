@@ -1,0 +1,123 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    field,
+    result,
+    subscript,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind
+} from "@/printer/model"
+
+import {
+    addFn,
+    branchStmt,
+    errorUnion,
+    stmtPos
+} from "../map_runtime/declarations/ast"
+
+import type { State } from "../map_runtime/declarations/model"
+import type { Prepared } from "./prepare"
+
+export type Input = {
+    state: State,
+    syms: Prepared
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const s = in.state
+    const p = in.syms
+    const syms = s.symbols
+
+    const oob_err = text({
+        state: s.context,
+        kind: ExpressionsKind.ErrorValue,
+        value: "IndexOutOfBounds".bytes
+    })
+
+    const ret_state = { ...s, context: oob_err.state }
+    const ret_start = stmtPos(ret_state)
+    const ret_oob = result({ state: oob_err.state, value: oob_err.id })
+
+    const pre = { ...ret_state, context: ret_oob }
+    const body_start = stmtPos(pre)
+
+    const len_fld = field({
+        state: pre.context,
+        target: p.self_id,
+        name: "length".bytes
+    })
+
+    const len_u64 = builtin({
+        state: len_fld.state,
+        name: B.As,
+        arguments: [syms.u64_prim, len_fld.id]
+    })
+
+    const off_ge = binary({
+        state: len_u64.state,
+        operator: Op.GreaterEqual,
+        left: p.offset_id,
+        right: len_u64.id
+    })
+
+    const if_oob = branchStmt({
+        state: { ...pre, context: off_ge.state },
+        condition: off_ge.id,
+        yes_start: ret_start,
+        yes_count: 1,
+        no_start: ret_start,
+        no_count: 0
+    })
+
+    const off_cast = builtin({
+        state: if_oob.context,
+        name: B.IntCast,
+        arguments: [p.offset_id]
+    })
+
+    const ptr_fld = field({
+        state: off_cast.state,
+        target: p.self_id,
+        name: "ptr".bytes
+    })
+
+    const elem = subscript({
+        state: ptr_fld.state,
+        target: ptr_fld.id,
+        index: off_cast.id
+    })
+
+    const assign_stmt = assignment({
+        state: elem.state,
+        target: elem.id,
+        value: p.value_id
+    })
+
+    const ret_type = errorUnion({
+        state: { ...if_oob, context: assign_stmt },
+        payload: syms.void_prim,
+        errors: ["IndexOutOfBounds"],
+        inferred: false
+    })
+
+    return addFn({
+        state: ret_type.state,
+        name: "setByte",
+        params: [
+            { name: "self", value: p.page_region_id },
+            { name: "offset", value: syms.u64_prim },
+            { name: "value", value: syms.u8_prim }
+        ],
+        return_type: ret_type.id,
+        body_start,
+        body_count: stmtPos(ret_type.state) - body_start,
+        exported: true
+    })
+}

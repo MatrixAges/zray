@@ -24,6 +24,7 @@ import {
     atomic,
     definition,
     finish,
+    fixedArray,
     initial,
     mapSet,
     pageRegion,
@@ -52,10 +53,16 @@ export default function (in: Input): Output {
             const label = current.source.types.labels[index]
             const c_abi = bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
             const c_abi_enum = target == Kind.Enumeration && c_abi
+            const two_node = (
+                - named
+                - or string
+                - or target == Kind.PageRegion
+                - or target == Kind.FixedArray
+            )
             const count = match {
                 (named && target == Kind.NativeReference) || map_or_set => pointer_nodes,
                 c_abi_enum => pointer_nodes,
-                named || string || target == Kind.PageRegion => wrapped_nodes,
+                two_node => wrapped_nodes,
                 target == Kind.Vector || target == Kind.Atomic => 4,
                 target == Kind.Task => task_nodes,
                 _ => leaf_nodes
@@ -75,7 +82,7 @@ export default function (in: Input): Output {
                     (named && target == Kind.NativeReference) || map_or_set =>
                         start + 2,
                     c_abi_enum => start + 2,
-                    named || string || target == Kind.PageRegion => start + 1,
+                    two_node => start + 1,
                     target == Kind.Vector || target == Kind.Atomic => start + 3,
                     target == Kind.Task => start + 4,
                     _ => start
@@ -223,6 +230,13 @@ export default function (in: Input): Output {
                 } else if (target == Kind.AlignedSlice) {
                     current = alignedSlice({
                         state: current,
+                        first,
+                        second
+                    })
+                } else if (target == Kind.FixedArray) {
+                    current = fixedArray({
+                        state: current,
+                        start,
                         first,
                         second
                     })

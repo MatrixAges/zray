@@ -4,6 +4,7 @@ import { Kind } from "core/type_table/model"
 
 import { vectorWords } from "../../types"
 import { minimum_words, list_words, string_words } from "./const"
+import fixedArrayWords from "./fixed_array_words"
 import fixpoint from "./select_fixpoint"
 
 import type { Table } from "core/type_table/model"
@@ -81,11 +82,19 @@ export default function (in: Input): Output {
                 )
             })
 
+            const fixed_forward =
+                target == Kind.FixedArray && first >= fields.words.length
+
             const width = match {
+                fixed_forward => 0,
                 target == Kind.Optional => fields.words[first] + 1,
                 target == Kind.Vector => vectorWords(
                     { scalar: in.types.first[first], lanes: count }
                 ),
+                target == Kind.FixedArray => fixedArrayWords({
+                    elem_words: fields.words[first],
+                    count
+                }),
                 target == Kind.List => list_words,
                 target == Kind.Map || target == Kind.Set => 6,
                 target == Kind.AlignedSlice => string_words,
@@ -99,7 +108,9 @@ export default function (in: Input): Output {
             }
 
             const nested = match {
+                fixed_forward => false,
                 target == Kind.Optional => fields.managed[first],
+                target == Kind.FixedArray => fields.managed[first],
                 target == Kind.List => true,
                 target == Kind.Map || target == Kind.Set => true,
                 target == Kind.Atomic => false,
@@ -122,7 +133,7 @@ export default function (in: Input): Output {
             state.chosen = state.chosen.push(borrowed).value
             state.words = fields.words.push(borrowed ? 1 : width).value
             state.managed = fields.managed.push(nested).value
-            state.forward = fields.forward
+            state.forward = fields.forward || fixed_forward
             state.index += 1
         }
     })

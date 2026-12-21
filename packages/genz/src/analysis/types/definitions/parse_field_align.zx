@@ -1,0 +1,111 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { align_label_prefix, align_label_separator } from "core/type_table/const"
+
+export type Input = {
+    label: u8[],
+    count: u64
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+
+    const zeros = loop({
+        values: empty,
+        count: in.count
+    }, {
+        while: cur => cur.values.length < cur.count,
+        next: cur => { cur.values = cur.values.push(0).value },
+        return: cur => cur.values
+    })
+
+    if (in.count.isZero || in.label.isEmpty) {
+        return zeros
+    }
+
+    const sep_pos = bytes.indexOfText(in.label, 0, align_label_separator)
+
+    const start_pos: u64? = match {
+        bytes.startsWithText(in.label, 0, align_label_prefix) =>
+            align_label_prefix.length,
+        sep_pos.isNotNull => sep_pos + align_label_separator.length,
+        _ => null
+    }
+
+    if (start_pos.isNull) {
+        return zeros
+    }
+
+    return loop({
+        label: in.label,
+        pos: start_pos,
+        values: zeros
+    }, {
+        while: cur => cur.pos < cur.label.length,
+        next: cur => {
+            const [idx_val, eq_pos, has_idx] = scanDigits(cur.label, cur.pos)
+            const valid_eq = (
+                - has_idx
+                - and eq_pos < cur.label.length
+                - and cur.label[eq_pos] == 61
+            )
+
+            if (!valid_eq) {
+                cur.pos = cur.label.length
+            } else {
+                const [align_val, after_pos, has_val] = scanDigits(cur.label, eq_pos + 1)
+                const valid_val = (
+                    - has_val
+                    - and idx_val < cur.values.length
+                    - and align_val <= max_u32
+                )
+
+                if (valid_val) {
+                    cur.values[idx_val] = integers.narrow(align_val)
+                }
+
+                cur.pos = match {
+                    after_pos < cur.label.length && cur.label[after_pos] == 44 =>
+                        after_pos + 1,
+                    _ => cur.label.length
+                }
+            }
+        },
+        return: cur => cur.values
+    })
+}
+
+function scanDigits(raw: u8[], start: u64): [u64, u64, bool] {
+    return loop({
+        raw,
+        pos: start,
+        value: 0,
+        has_digits: false,
+        overflow: false
+    }, {
+        while: cur =>
+            cur.pos < cur.raw.length &&
+            cur.raw[cur.pos] >= 48 &&
+            cur.raw[cur.pos] <= 57,
+        next: cur => {
+            const digit: u64 = cur.raw[cur.pos] - 48
+
+            if (cur.value > max_u32) {
+                cur.overflow = true
+            } else {
+                cur.value = cur.value * 10 + digit
+            }
+
+            cur.has_digits = true
+            cur.pos += 1
+        },
+        return: cur => [
+            cur.value,
+            cur.pos,
+            cur.has_digits && !cur.overflow
+        ]
+    })
+}

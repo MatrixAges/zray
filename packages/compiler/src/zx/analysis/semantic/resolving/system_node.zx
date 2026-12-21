@@ -8,7 +8,7 @@ import replace from "./replace"
 import { item, NodeKind, node } from "./source"
 
 import type { State } from "./model"
-import type { Node } from "./source/model"
+import type { Node } from "./source"
 
 export type Input = {
     state: State,
@@ -58,6 +58,63 @@ export default function (in: Input): Output {
                 operation: Operation.Node,
                 name: { text: "", start: 0, end: 0 },
                 reference: arg
+            })).value
+        }
+    }
+
+    if (name == "FixedArray") {
+        if (value.count != 2) {
+            return fail({
+                state,
+                code: "type_mismatch",
+                message: "FixedArray<T, N> requires 2 type arguments",
+                name: value.name
+            })
+        }
+
+        const element = item({
+            source: state.context.source,
+            position: value.position,
+            reference: head.reference
+        })
+
+        const len_node = node({
+            source: state.context.source,
+            reference: item({
+                source: state.context.source,
+                position: element.next,
+                reference: head.reference
+            }).value
+        })
+
+        const parsed_len = parseBoundedUint(len_node.name.text, 1048576)
+
+        if (len_node.kind != NodeKind.Named || parsed_len.isZero) {
+            return fail({
+                state,
+                code: "type_mismatch",
+                message:
+                    "FixedArray length must be an integer between 1 and 1048576",
+                name: value.name
+            })
+        }
+
+        const updated = replace({
+            state,
+            frame: {
+                ...head,
+                operation: Operation.Wrap,
+                name: value.name,
+                fixed_array_len: parsed_len
+            }
+        })
+
+        return {
+            ...updated,
+            frames: updated.frames.push(frame({
+                operation: Operation.Node,
+                name: { text: "", start: 0, end: 0 },
+                reference: element.value
             })).value
         }
     }
@@ -118,7 +175,7 @@ export default function (in: Input): Output {
     }
 }
 
-function parseAlignment(text: string): u32 {
+function parseBoundedUint(text: string, limit: u64): u32 {
     if (text.isEmpty || text.length > 9) {
         return 0
     }
@@ -135,10 +192,10 @@ function parseAlignment(text: string): u32 {
             if (ch < '0' || ch > '9') {
                 cur.ok = false
             } else {
-                const digit: u32 = ch - '0'
+                const digit: u64 = ch - '0'
                 const next_val = cur.value * 10 + digit
 
-                if (next_val > 536870912) {
+                if (next_val > limit) {
                     cur.ok = false
                 } else {
                     cur.value = next_val
@@ -153,7 +210,17 @@ function parseAlignment(text: string): u32 {
         return 0
     }
 
-    const pow2 = (parsed.value & (parsed.value - 1)).isZero
+    return integers.narrow(parsed.value)
+}
 
-    return pow2 ? integers.narrow(parsed.value) : 0
+function parseAlignment(text: string): u32 {
+    const val = parseBoundedUint(text, 536870912)
+
+    if (val.isZero) {
+        return 0
+    }
+
+    const pow2 = (val & (val - 1)).isZero
+
+    return pow2 ? val : 0
 }

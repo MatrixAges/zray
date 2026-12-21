@@ -1,0 +1,20 @@
+import { minimum_words } from "./const"
+
+export type Input = {
+    elem_words: u64,
+    count: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.elem_words.isZero || in.count.isZero) {
+        return 0
+    }
+
+    if (in.count >= minimum_words || in.elem_words >= minimum_words) {
+        return minimum_words
+    }
+
+    return in.elem_words * in.count
+}

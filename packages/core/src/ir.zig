@@ -158,6 +158,14 @@ pub const SystemOpKind = enum {
     page_region_commit,
     page_region_release,
     page_region_as_aligned_slice,
+    aligned_slice_write,
+    aligned_slice_copy_from,
+    aligned_slice_fill,
+    page_region_write,
+    page_region_set_byte,
+    page_region_into_aligned_slice,
+    fixed_array_filled,
+    fixed_array_to_array,
 };
 
 pub const MapEntry = struct { key: ExprId, value: ExprId };

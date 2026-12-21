@@ -49,6 +49,26 @@ export default function hashType(in: Input): Output {
         ])
     }
 
+    if (kind == Kind.FixedArray) {
+        const child = hashType({
+            types,
+            tid: types.first[index],
+            depth: depth + 1
+        })
+
+        return crypto.blake3FinalHex(
+            crypto.blake3Init(
+                bytes.concatAll([
+                    [
+                        code
+                    ],
+                    child,
+                    bytes.encodeU64Le(second)
+                ])
+            )
+        )
+    }
+
     const single_child = match kind {
         Kind.Optional => true,
         Kind.List => true,

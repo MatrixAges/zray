@@ -1,3 +1,4 @@
+import { kind_fixed_array } from "core/type_table/const"
 import { materializeType, StoredType } from "lowering_host"
 
 import { Mode } from "./model"
@@ -17,7 +18,10 @@ export type Input = Literal.Pick(
 )
 
 export default function (in: Input): Output {
-    if (in.mode == Mode.List) {
+    if (
+        in.mode == Mode.List &&
+            in.types.kinds[in.type_id] != kind_fixed_array
+    ) {
         const item = in.types.first[in.type_id]
 
         return {

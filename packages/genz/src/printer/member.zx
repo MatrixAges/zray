@@ -134,11 +134,32 @@ export default function (in: Input): Output {
         return typed
     }
 
+    const field_align: u32 = row < fields.alignment.length ? fields.alignment[row] : 0
+
+    const aligned = match {
+        field_align.isZero => typed,
+        _ => typed.concat([
+            {
+                ...frame,
+                token: Token.AlignOpen
+            },
+            {
+                ...frame,
+                action: Action.Integer,
+                number: field_align
+            },
+            {
+                ...frame,
+                token: Token.Close
+            }
+        ]).value
+    }
+
     const initial = fields.default_value[row]
 
     const initialized = match {
-        initial.isNull => typed,
-        _ => typed.concat([
+        initial.isNull => aligned,
+        _ => aligned.concat([
             {
                 ...frame,
                 token: Token.Assignment

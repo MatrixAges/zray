@@ -5,12 +5,24 @@ import type { Buffer, BufferPlan } from "./workflow"
 
 export type Input = Buffer & {
     target: u32,
-    represented: bool
+    represented: bool,
+    fixed_array: bool,
+    aligned_slice: bool
 }
 
 export type Output = BufferPlan
 
 export default function (in: Input): Output {
+    if (in.fixed_array || in.aligned_slice) {
+        return {
+            deferred: false,
+            in_place: in.in_place,
+            transfer: false,
+            direct: false,
+            grow: false
+        }
+    }
+
     if (
         in.store_backed.isNotEmpty && in.store_backed[in.target]
     ) {

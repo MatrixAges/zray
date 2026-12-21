@@ -32,7 +32,8 @@ export default function (in: Input): Output {
     const table = target.delta ? tables.delta : tables.base
 
     const expected = match {
-        fixed.isNull || target.kind == Kind.Vector => frame.element,
+        fixed.isNull || target.kind == Kind.Vector ||
+            target.kind == Kind.FixedArray => frame.element,
         _ => table.children[target.first + frame.index]
     }
 

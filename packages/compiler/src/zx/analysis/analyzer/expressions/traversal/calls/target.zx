@@ -74,9 +74,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const is_system_target = target.kind == Kind.Atomic ||
-        target.kind == Kind.AlignedSlice ||
-        target.kind == Kind.PageRegion
+    const is_system_target = match target.kind {
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        Kind.PageRegion => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
 
     if (is_system_target) {
         return systemTarget({

@@ -1,0 +1,43 @@
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Build } from "../model"
+
+export type Input = {
+    state: Build,
+    start: u32,
+    first: u32,
+    second: u32
+}
+
+export type Output = Build
+
+export default function (in: Input): Output {
+    const { state, start, first, second } = in
+
+    const len: u64 = second
+
+    const [integer, len_off] = state.integer.append(len)
+
+    const [fixed_array_type_length, arr_off] =
+        state.fixed_array_type_length.append(start)
+
+    const tags = state.tags.concat([
+        ExpressionsKind.Integer,
+        ExpressionsKind.FixedArrayType
+    ]).value
+
+    const offsets = state.offsets.concat([
+        len_off,
+        arr_off
+    ]).value
+
+    return {
+        ...state,
+        tags,
+        offsets,
+        integer,
+        fixed_array_type_length,
+        fixed_array_type_element:
+            state.fixed_array_type_element.push(state.values[first]).value
+    }
+}

@@ -2,10 +2,12 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     ExpressionKind,
+    SystemOpKind,
     UnaryOperator
 } from "core/expression_table/kinds"
 import memory from "memory"
@@ -186,10 +188,16 @@ export default function (in: Input): Output {
             })
 
         case ExpressionKind.ListUpdate:
+            const update_target = expressions.rhs[node]
+
+            if (body.counts[expressions.types[update_target]].isZero) {
+                return current
+            }
+
             return {
                 ...current,
                 operation: Operation.Written,
-                child_node: expressions.rhs[node],
+                child_node: update_target,
                 child_slot: buffer_slot
             }
 
@@ -240,6 +248,20 @@ export default function (in: Input): Output {
                 ...base,
                 empty: true,
                 value: Knowledge.All
+            }
+
+        case ExpressionKind.SystemOp:
+            const sys_op = decodeSystemOpKind(
+                expressions.extra[expressions.lhs[node]]
+            )
+
+            const unique_sys =
+                sys_op == SystemOpKind.AlignedSliceAlloc ||
+                sys_op == SystemOpKind.PageRegionIntoAlignedSlice
+
+            return {
+                ...current,
+                value: unique_sys ? Knowledge.Unique : Knowledge.None
             }
 
         default:

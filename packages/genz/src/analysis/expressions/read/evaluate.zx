@@ -1,11 +1,13 @@
 import {
     kind_aligned_slice,
+    kind_fixed_array,
     kind_page_region,
     kind_vector
 } from "core/type_table/const"
 
 import anchor from "./anchor"
 import complete from "./complete"
+import fixedArray from "./fixed_array"
 import list from "./list"
 import { ReadAction } from "./model"
 import pageRegion from "./page_region"
@@ -36,6 +38,12 @@ export default function (in: Input): Output {
 
         if (read) {
             return vector(in)
+        }
+    }
+
+    if (target_kind == kind_fixed_array) {
+        if (action == ReadAction.Index || action == ReadAction.Length) {
+            return fixedArray(in)
         }
     }
 

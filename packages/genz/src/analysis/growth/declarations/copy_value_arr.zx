@@ -1,0 +1,107 @@
+import {
+    assignment,
+    binding,
+    close,
+    elseBranch,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+
+import { out_name } from "./const"
+
+import type { State as Statements } from "@/ast/statements/builder"
+import type { Output as Exprs } from "./copy_value_exprs"
+import type { Loops } from "./model"
+
+export type Input = {
+    stmts: Statements,
+    scopes: Loops,
+    e: Exprs
+}
+
+export type Output = {
+    stmts: Statements,
+    scopes: Loops
+}
+
+export default function (in: Input): Output {
+    const { e } = in
+
+    const yes_scope = open(in.stmts)
+
+    const bind_out = binding({
+        state: yes_scope.state,
+        name: out_name.bytes,
+        type_expr: e.dst,
+        value: e.undef_val,
+        mutable: true
+    })
+
+    const bind_idx = binding({
+        state: bind_out,
+        name: "arr_idx",
+        type_expr: e.size_type,
+        value: e.zero,
+        mutable: true
+    })
+
+    const loop_scope = open(bind_idx)
+
+    const assign_elem = assignment({
+        state: loop_scope.state,
+        target: e.arr_out_elem,
+        value: e.arr_try_copy
+    })
+
+    const step_idx = assignment({
+        state: assign_elem,
+        target: e.arr_idx_id,
+        value: e.arr_next_idx
+    })
+
+    const built_loop = whileLoop({
+        scope: {
+            ...loop_scope,
+            state: step_idx
+        },
+        columns: in.scopes.pick(
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ),
+        condition: e.arr_lt_len
+    })
+
+    const yes_closed = close(result({
+        state: built_loop.state,
+        value: e.out_id
+    }))
+
+    const no_scope = {
+        ...yes_scope,
+        state: yes_closed.state
+    }
+
+    const stmts = elseBranch({
+        scope: {
+            ...no_scope,
+            state: result({
+                state: no_scope.state,
+                value: e.fallback_as
+            })
+        },
+        condition: e.c_arr,
+        yes_first: yes_closed.first,
+        yes_count: yes_closed.count
+    })
+
+    return {
+        stmts,
+        scopes: {
+            ...in.scopes,
+            ...built_loop.columns
+        }
+    }
+}

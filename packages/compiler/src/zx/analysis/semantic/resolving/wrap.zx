@@ -1,5 +1,6 @@
 import { scalar_bool, scalar_f64, scalar_i64, scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import hashableKey from "../types/validation/hashable_key"
 import construct from "./construct"
@@ -47,6 +48,34 @@ export default function (in: Input): Output {
         })
     }
 
+    if (head.fixed_array_len.isNotZero) {
+        if (in.result == scalar_void) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: "FixedArray element type cannot be void",
+                name: head.name
+            })
+        }
+
+        const elem_kind = row({
+            tables: {
+                base: in.context.base,
+                delta: in.delta
+            },
+            id: in.result
+        }).kind
+
+        if (elem_kind == Kind.Task || elem_kind == Kind.PageRegion) {
+            return fail({
+                state: in,
+                code: "ownership",
+                message: "FixedArray cannot contain Task or PageRegion",
+                name: head.name
+            })
+        }
+    }
+
     if (head.set) {
         const valid_key = hashableKey({
             tables: {
@@ -71,6 +100,7 @@ export default function (in: Input): Output {
         head.vector_lanes.isNotZero => Kind.Vector,
         head.atomic => Kind.Atomic,
         head.aligned_slice_align.isNotZero => Kind.AlignedSlice,
+        head.fixed_array_len.isNotZero => Kind.FixedArray,
         head.set => Kind.Set,
         head.list => Kind.List,
         _ => Kind.Optional
@@ -79,6 +109,7 @@ export default function (in: Input): Output {
     const wrapped_second = match {
         head.vector_lanes.isNotZero => head.vector_lanes,
         head.aligned_slice_align.isNotZero => head.aligned_slice_align,
+        head.fixed_array_len.isNotZero => head.fixed_array_len,
         _ => 0
     }
 

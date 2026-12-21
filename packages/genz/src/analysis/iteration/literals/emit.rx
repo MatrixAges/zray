@@ -27,6 +27,15 @@
         </Case>
 
         <Case value={Literal.Mode.List}>
+            <If on={$ctx.bindings.fixed_array}>
+                <Call fn="tuple" in={$ctx.bindings} />
+
+                <Call fn="cast" />
+                <Call fn="finish" />
+
+                <Return value={$ctx.finish} />
+            </If>
+
             <Call fn="array" in={$ctx.bindings} />
 
             <If on={$in.bindings.references.isNotEmpty}>

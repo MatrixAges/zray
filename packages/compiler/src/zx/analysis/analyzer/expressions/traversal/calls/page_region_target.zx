@@ -1,0 +1,250 @@
+import append from "core/expression_table/append/system_op"
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_u64, scalar_u8, scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+
+import { Action, Phase } from "../model"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    call_node: u64,
+    name: string,
+    args: u64[],
+    span: Span
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, call_node, name, args, span } = in
+
+    if (name == "release") {
+        return emitZeroArgPageOp({
+            work,
+            op: SystemOpKind.PageRegionRelease,
+            type_id: scalar_void,
+            arg_msg: "PageRegion.release expects no arguments",
+            args,
+            span
+        })
+    }
+
+    if (name == "asAlignedSlice" || name == "intoAlignedSlice") {
+        const is_into = name == "intoAlignedSlice"
+
+        if (args.isNotEmpty) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: match is_into {
+                    true => "PageRegion.intoAlignedSlice expects no arguments",
+                    _ => "PageRegion.asAlignedSlice expects no arguments"
+                },
+                span
+            })
+        }
+
+        const slice_type = construct({
+            state: work.state,
+            candidate: {
+                kind: Kind.AlignedSlice,
+                first: scalar_u8,
+                second: 4096,
+                label: "",
+                children: [],
+                fields: { names: [], types: [] },
+                names: []
+            },
+            span
+        })
+
+        if (slice_type.state.diagnostic.message.isNotEmpty) {
+            return { ...work, state: slice_type.state }
+        }
+
+        return emitZeroArgPageOp({
+            work: { ...work, state: slice_type.state },
+            op: match is_into {
+                true => SystemOpKind.PageRegionIntoAlignedSlice,
+                _ => SystemOpKind.PageRegionAsAlignedSlice
+            },
+            type_id: slice_type.id,
+            arg_msg: "",
+            args: [],
+            span
+        })
+    }
+
+    if (name == "commit") {
+        if (args.length != 2) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "PageRegion.commit requires two arguments",
+                span
+            })
+        }
+
+        return startMultiArg({
+            work,
+            call_node,
+            op: SystemOpKind.PageRegionCommit,
+            expected_args: [scalar_u64, scalar_u64],
+            args
+        })
+    }
+
+    if (name == "setByte") {
+        if (args.length != 2) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "PageRegion.setByte requires two arguments",
+                span
+            })
+        }
+
+        return startMultiArg({
+            work,
+            call_node,
+            op: SystemOpKind.PageRegionSetByte,
+            expected_args: [scalar_u64, scalar_u8],
+            args
+        })
+    }
+
+    if (name != "write") {
+        return fail({
+            work,
+            code: "name",
+            message: "unknown PageRegion method",
+            span
+        })
+    }
+
+    if (args.length != 2) {
+        return fail({
+            work,
+            code: "type_mismatch",
+            message: "PageRegion.write requires two arguments",
+            span
+        })
+    }
+
+    const slice_type = construct({
+        state: work.state,
+        candidate: {
+            kind: Kind.List,
+            first: scalar_u8,
+            second: 0,
+            label: "",
+            children: [],
+            fields: { names: [], types: [] },
+            names: []
+        },
+        span
+    })
+
+    if (slice_type.state.diagnostic.message.isNotEmpty) {
+        return { ...work, state: slice_type.state }
+    }
+
+    return startMultiArg({
+        work: { ...work, state: slice_type.state },
+        call_node,
+        op: SystemOpKind.PageRegionWrite,
+        expected_args: [scalar_u64, slice_type.id],
+        args
+    })
+}
+
+function emitZeroArgPageOp(req: {
+    work: Work,
+    op: SystemOpKind,
+    type_id: u32,
+    arg_msg: string,
+    args: u64[],
+    span: Span
+}): Work {
+    if (req.args.isNotEmpty) {
+        return fail({
+            work: req.work,
+            code: "type_mismatch",
+            message: req.arg_msg,
+            span: req.span
+        })
+    }
+
+    const emitted = append({
+        table: req.work.state.local.expressions,
+        metadata: {
+            type_id: req.type_id,
+            span_start: req.span.start,
+            span_end: req.span.end
+        },
+        kind: req.op,
+        flags: 0,
+        arguments: [req.work.value]
+    })
+
+    return {
+        ...req.work,
+        state.local.expressions: emitted.table,
+        value: emitted.id,
+        frames.methods: req.work.frames.methods.pop().value
+    }
+}
+
+function startMultiArg(req: {
+    work: Work,
+    call_node: u64,
+    op: SystemOpKind,
+    expected_args: u32[],
+    args: u64[]
+}): Work {
+    return {
+        ...req.work,
+        node: req.args[0],
+        expected: req.expected_args[0],
+        phase: Phase.Evaluate,
+        frames.methods: req.work.frames.methods.pop().value,
+        frames.actions: req.work.frames.actions.push(Action.SystemOp).value,
+        frames.system_ops: req.work.frames.system_ops.push({
+            node: req.call_node,
+            kind: req.op,
+            target: req.work.value,
+            result_type: scalar_void,
+            elem_type: 0,
+            flags: 0,
+            expected_args: req.expected_args,
+            arguments: req.args,
+            index: 0,
+            values: [],
+            atomic_init: false,
+            cmpxchg: false,
+            order_count: 0
+        }).value
+    }
+}
+
+function fail(req: {
+    work: Work,
+    code: string,
+    message: string,
+    span: Span
+}): Work {
+    return {
+        ...req.work,
+        state.diagnostic: {
+            code: req.code,
+            message: req.message,
+            start: req.span.start,
+            end: req.span.end
+        }
+    }
+}

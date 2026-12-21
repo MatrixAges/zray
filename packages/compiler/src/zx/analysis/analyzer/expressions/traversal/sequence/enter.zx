@@ -31,16 +31,19 @@ export default function (in: Input): Output {
 
     const tuple = hint.isNotNull && target.kind == Kind.Tuple
     const vector = hint.isNotNull && target.kind == Kind.Vector
+    const fixed_array = hint.isNotNull && target.kind == Kind.FixedArray
 
-    const fixed = tuple || vector
+    const fixed = tuple || vector || fixed_array
 
     const message = match {
         vector && target.second != node.count =>
             "vector literal length does not match the declared lane count",
+        fixed_array && target.second != node.count =>
+            "FixedArray literal length does not match expected length",
         tuple && target.second != node.count =>
             "tuple arity does not match the declared type",
         hint.isNotNull && !fixed && target.kind != Kind.List =>
-            "a list literal requires a list, tuple or vector type",
+            "a list literal requires a list, fixed array, tuple or vector type",
         hint.isNull && node.count.isZero =>
             "an empty list requires a declared element type",
         _ => "",

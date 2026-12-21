@@ -1,0 +1,43 @@
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Expressions } from "../model"
+
+export type Input = {
+    table: Expressions,
+    start: u32,
+    child: u32,
+    length: u32
+}
+
+export type Output = Expressions
+
+export default function (in: Input): Output {
+    const { table, start, child, length } = in
+
+    const len: u64 = length
+
+    const [integer, len_off] = table.integer.append(len)
+
+    const [fixed_array_type_length, arr_off] =
+        table.fixed_array_type_length.append(start)
+
+    const tags = table.tags.concat([
+        ExpressionsKind.Integer,
+        ExpressionsKind.FixedArrayType
+    ]).value
+
+    const offsets = table.offsets.concat([
+        len_off,
+        arr_off
+    ]).value
+
+    return {
+        ...table,
+        tags,
+        offsets,
+        integer,
+        fixed_array_type_length,
+        fixed_array_type_element:
+            table.fixed_array_type_element.push(child).value
+    }
+}

@@ -4,12 +4,12 @@ import {
     scalar_bool,
     scalar_i64,
     scalar_u64,
-    scalar_u8,
     scalar_void
 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import systemMemoryOp from "./system_memory_op"
 import typed from "./typed"
 
 import type { Check } from "./model"
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
     const op_code = expressions.extra[lhs]
 
-    if (op_code > 16) {
+    if (op_code > 24) {
         return false
     }
 
@@ -87,6 +87,19 @@ export default function (in: Input): Output {
             })
     }
 
+    if (op == SystemOpKind.FixedArrayFilled) {
+        const header_ok = count == 1 && flags.isZero
+
+        return header_ok &&
+            in.target == Kind.FixedArray &&
+            typed({
+                expressions,
+                index: context.index,
+                id: expressions.extra[first],
+                type_id: table.first[in.type_id]
+            })
+    }
+
     if (count.isZero) {
         return false
     }
@@ -100,55 +113,22 @@ export default function (in: Input): Output {
     const target_type = expressions.types[target_id]
     const target_kind = kind(table.kinds[target_type])
 
-    if (op == SystemOpKind.AlignedSliceAsSlice) {
-        const header_ok = count == 1 && flags.isZero
-        const kinds_ok = target_kind == Kind.AlignedSlice && in.target == Kind.List
+    const memory_res = systemMemoryOp({
+        op,
+        expressions,
+        table,
+        index: context.index,
+        first,
+        count,
+        flags,
+        type_id: in.type_id,
+        target: in.target,
+        target_type,
+        target_kind
+    })
 
-        return header_ok && kinds_ok &&
-            table.first[in.type_id] == table.first[target_type]
-    }
-
-    if (op == SystemOpKind.PageRegionRelease) {
-        const header_ok = count == 1 && flags.isZero
-
-        return header_ok &&
-            target_kind == Kind.PageRegion &&
-            in.type_id == scalar_void
-    }
-
-    if (op == SystemOpKind.PageRegionAsAlignedSlice) {
-        const header_ok = count == 1 && flags.isZero
-
-        const kinds_ok =
-            target_kind == Kind.PageRegion && in.target == Kind.AlignedSlice
-
-        const shape_ok =
-            table.first[in.type_id] == scalar_u8 &&
-            table.second[in.type_id] == 4096
-
-        return header_ok && kinds_ok && shape_ok
-    }
-
-    if (op == SystemOpKind.PageRegionCommit) {
-        const header_ok = count == 3 && flags.isZero
-
-        if (!header_ok || target_kind != Kind.PageRegion) {
-            return false
-        }
-
-        return in.type_id == scalar_void &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first + 1],
-                type_id: scalar_u64
-            }) &&
-            typed({
-                expressions,
-                index: context.index,
-                id: expressions.extra[first + 2],
-                type_id: scalar_u64
-            })
+    if (memory_res.isNotNull) {
+        return memory_res
     }
 
     if (target_kind != Kind.Atomic) {

@@ -19,13 +19,14 @@ export type Input = {
     entries: Entries,
     evaluation: u32[],
     hint?: u32,
+    spread_hint?: u32,
     span: Span
 }
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const checked = conform(in)
+    const checked = conform(in.omit("spread_hint"))
 
     if (checked.state.diagnostic.message.isNotEmpty) {
         return {
@@ -58,9 +59,26 @@ export default function (in: Input): Output {
     }
 
     const hint_id = in.hint
+    const spread_hint = in.spread_hint
+
+    const use_spread_hint =
+        hint_id.isNull &&
+        spread_hint.isNotNull &&
+        matchesSpreadHint({
+            tables: checked_tables,
+            hint_id: spread_hint,
+            names: checked.entries.names,
+            types: fields.output
+        })
+
+    const effective_hint: u32? = match {
+        hint_id.isNotNull => hint_id,
+        use_spread_hint => spread_hint,
+        _ => null
+    }
 
     const ordered = match {
-        hint_id.isNull => {
+        effective_hint.isNull => {
             names: checked.entries.names,
             values: checked.entries.values,
             types: fields.output,
@@ -68,7 +86,7 @@ export default function (in: Input): Output {
         },
         _ => reorderForHint({
             tables: checked_tables,
-            hint_id,
+            hint_id: effective_hint,
             names: checked.entries.names,
             values: checked.entries.values,
             types: fields.output
@@ -241,5 +259,53 @@ function reorderForHint(args: {
             types: s.types,
             label: h_row.label
         })
+    })
+}
+
+function matchesSpreadHint(args: {
+    tables: Tables,
+    hint_id: u32,
+    names: string[],
+    types: u32[]
+}): bool {
+    const h_row = row({
+        tables: args.tables,
+        id: args.hint_id
+    })
+
+    if (h_row.kind != Kind.Object || h_row.label.isEmpty) {
+        return false
+    }
+
+    const h_count: u64 = h_row.second
+
+    if (args.names.length != h_count) {
+        return false
+    }
+
+    const h_tbl = h_row.delta ? args.tables.delta : args.tables.base
+    const h_first: u64 = h_row.first
+
+    return loop({
+        pos: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.pos < h_count,
+        next: s => {
+            const want = h_tbl.field_names[h_first + s.pos]
+            const want_type = h_tbl.field_types[h_first + s.pos]
+
+            const src_idx = loop(0, {
+                while: k => k < args.names.length && args.names[k] != want,
+                next: k => { k += 1 }
+            })
+
+            if (src_idx == args.names.length || args.types[src_idx] != want_type) {
+                s.ok = false
+            }
+
+            s.pos += 1
+        },
+        return: s => s.ok
     })
 }

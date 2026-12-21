@@ -13,6 +13,74 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    if (in.control.phase == Phase.FieldAlignValue) {
+        if (in.control.token.kind != Kind.Number) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected alignment value"
+            })
+        }
+
+        const frame = copyFrame(in.frames[in.frames.length - 1])
+
+        const state = replaceFrame({
+            state: in,
+            frame: {
+                ...frame,
+                align_value: {
+                    start: in.control.token.span.start,
+                    end: in.control.token.span.end
+                }
+            }
+        })
+
+        return consume({
+            state: state,
+            phase: Phase.FieldAlignClose
+        })
+    }
+
+    if (in.control.phase == Phase.FieldAlignClose) {
+        if (in.control.token.symbol != Symbol.CloseParen) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected )"
+            })
+        }
+
+        return consume({
+            state: in,
+            phase: Phase.Field
+        })
+    }
+
+    if (
+        in.control.phase == Phase.FieldOptional &&
+            in.control.token.symbol == Symbol.OpenParen
+    ) {
+        const frame = copyFrame(in.frames[in.frames.length - 1])
+
+        if (frame.align_value.end.isZero) {
+            const state = replaceFrame({
+                state: in,
+                frame: {
+                    ...frame,
+                    align_keyword: {
+                        start: frame.field.start,
+                        end: frame.field.end
+                    }
+                }
+            })
+
+            return consume({
+                state: state,
+                phase: Phase.FieldAlignValue
+            })
+        }
+    }
+
     if (
         in.control.phase == Phase.FieldOptional &&
             in.control.token.symbol == Symbol.Question
@@ -51,6 +119,16 @@ export default function (in: Input): Output {
     }
 
     if (in.control.token.symbol == Symbol.CloseBrace) {
+        const frame = in.frames[in.frames.length - 1]
+
+        if (frame.align_value.end.isNotZero) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected an identifier"
+            })
+        }
+
         return close(in)
     }
 

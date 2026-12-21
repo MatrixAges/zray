@@ -34,8 +34,12 @@ export default function (in: Input): Output {
 
     const collection = owner_name == "Map" || owner_name == "Set"
 
-    const system = owner_name == "Atomic" || owner_name == "AlignedSlice" ||
-        owner_name == "PageRegion"
+    const system = (
+        - owner_name == "Atomic"
+        - or owner_name == "AlignedSlice"
+        - or owner_name == "PageRegion"
+        - or owner_name == "FixedArray"
+    )
 
     const builtin = match {
         collection => true,

@@ -1,0 +1,276 @@
+import { SystemOpKind } from "core/expression_table/kinds"
+import { scalar_u64, scalar_u8, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import typed from "./typed"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    op: SystemOpKind,
+    expressions: Expressions,
+    table: Table,
+    index: u64,
+    first: u64,
+    count: u64,
+    flags: u32,
+    type_id: u32,
+    target: Kind,
+    target_type: u32,
+    target_kind: Kind
+}
+
+export type Output = bool?
+
+export default function (in: Input): Output {
+    const {
+        op,
+        expressions,
+        table,
+        index,
+        first,
+        count,
+        flags,
+        type_id,
+        target,
+        target_type,
+        target_kind
+    } = in
+
+    if (op == SystemOpKind.AlignedSliceAsSlice) {
+        const header_ok = count == 1 && flags.isZero
+        const kinds_ok = target_kind == Kind.AlignedSlice && target == Kind.List
+
+        return header_ok && kinds_ok &&
+            table.first[type_id] == table.first[target_type]
+    }
+
+    if (op == SystemOpKind.FixedArrayToArray) {
+        const header_ok = count == 1 && flags.isZero
+        const kinds_ok = target_kind == Kind.FixedArray && target == Kind.List
+
+        return header_ok && kinds_ok &&
+            table.first[type_id] == table.first[target_type]
+    }
+
+    if (op == SystemOpKind.AlignedSliceWrite) {
+        const header_ok = voidHeader({
+            count,
+            flags,
+            target_kind,
+            type_id,
+            want_count: 3,
+            want_kind: Kind.AlignedSlice
+        })
+
+        return header_ok &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 1],
+                type_id: scalar_u64
+            }) &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 2],
+                type_id: table.first[target_type]
+            })
+    }
+
+    if (op == SystemOpKind.AlignedSliceCopyFrom) {
+        const header_ok = voidHeader({
+            count,
+            flags,
+            target_kind,
+            type_id,
+            want_count: 3,
+            want_kind: Kind.AlignedSlice
+        })
+
+        return header_ok &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 1],
+                type_id: scalar_u64
+            }) &&
+            typedListOf({
+                expressions,
+                table,
+                index,
+                id: expressions.extra[first + 2],
+                elem_type: table.first[target_type]
+            })
+    }
+
+    if (op == SystemOpKind.AlignedSliceFill) {
+        const header_ok = voidHeader({
+            count,
+            flags,
+            target_kind,
+            type_id,
+            want_count: 2,
+            want_kind: Kind.AlignedSlice
+        })
+
+        return header_ok &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 1],
+                type_id: table.first[target_type]
+            })
+    }
+
+    if (op == SystemOpKind.PageRegionRelease) {
+        return voidHeader({
+            count,
+            flags,
+            target_kind,
+            type_id,
+            want_count: 1,
+            want_kind: Kind.PageRegion
+        })
+    }
+
+    if (
+        op == SystemOpKind.PageRegionAsAlignedSlice ||
+            op == SystemOpKind.PageRegionIntoAlignedSlice
+    ) {
+        const header_ok = count == 1 && flags.isZero
+
+        const kinds_ok =
+            target_kind == Kind.PageRegion && target == Kind.AlignedSlice
+
+        const shape_ok =
+            table.first[type_id] == scalar_u8 &&
+            table.second[type_id] == 4096
+
+        return header_ok && kinds_ok && shape_ok
+    }
+
+    if (op == SystemOpKind.PageRegionCommit) {
+        const header_ok = voidHeader({
+            count,
+            flags,
+            target_kind,
+            type_id,
+            want_count: 3,
+            want_kind: Kind.PageRegion
+        })
+
+        return header_ok &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 1],
+                type_id: scalar_u64
+            }) &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 2],
+                type_id: scalar_u64
+            })
+    }
+
+    if (op == SystemOpKind.PageRegionWrite) {
+        const header_ok = voidHeader({
+            count,
+            flags,
+            target_kind,
+            type_id,
+            want_count: 3,
+            want_kind: Kind.PageRegion
+        })
+
+        return header_ok &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 1],
+                type_id: scalar_u64
+            }) &&
+            typedListOf({
+                expressions,
+                table,
+                index,
+                id: expressions.extra[first + 2],
+                elem_type: scalar_u8
+            })
+    }
+
+    if (op == SystemOpKind.PageRegionSetByte) {
+        const header_ok = voidHeader({
+            count,
+            flags,
+            target_kind,
+            type_id,
+            want_count: 3,
+            want_kind: Kind.PageRegion
+        })
+
+        return header_ok &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 1],
+                type_id: scalar_u64
+            }) &&
+            typed({
+                expressions,
+                index,
+                id: expressions.extra[first + 2],
+                type_id: scalar_u8
+            })
+    }
+
+    return null
+}
+
+function voidHeader(req: {
+    count: u64,
+    flags: u32,
+    target_kind: Kind,
+    type_id: u32,
+    want_count: u64,
+    want_kind: Kind
+}): bool {
+    const count_ok = req.count == req.want_count
+    const flags_ok = req.flags.isZero
+    const kind_ok = req.target_kind == req.want_kind
+    const void_ok = req.type_id == scalar_void
+
+    return (
+        - count_ok
+        - and flags_ok
+        - and kind_ok
+        - and void_ok
+    )
+}
+
+function typedListOf(req: {
+    expressions: Expressions,
+    table: Table,
+    index: u64,
+    id: u32,
+    elem_type: u32
+}): bool {
+    const id_u64: u64 = req.id
+
+    if (id_u64 >= req.index) {
+        return false
+    }
+
+    const type_id: u64 = req.expressions.types[id_u64]
+
+    if (type_id >= req.table.kinds.length) {
+        return false
+    }
+
+    return kind(req.table.kinds[type_id]) == Kind.List &&
+        req.table.first[type_id] == req.elem_type
+}

@@ -10,6 +10,7 @@ import {
 
 import complete from "./complete"
 import { out_name } from "./const"
+import arrBranch from "./copy_value_arr"
 import exprs from "./copy_value_exprs"
 import ptrBranch from "./copy_value_ptr"
 import zsliceBranch from "./copy_value_slices"
@@ -122,13 +123,16 @@ export default function (in: Input): Output {
 
     const s5_no_scope = open(s5_yes.state)
 
+    const s_arr = arrBranch({
+        stmts: s5_no_scope.state,
+        scopes: st.scopes,
+        e
+    })
+
     const s5_branch = elseBranch({
         scope: {
             ...s5_no_scope,
-            state: result({
-                state: s5_no_scope.state,
-                value: e.fallback_as
-            })
+            state: s_arr.stmts
         },
         condition: e.c_union,
         yes_first: s5_yes.first,
@@ -178,7 +182,8 @@ export default function (in: Input): Output {
     return complete({
         state: {
             ...st,
-            statements: stmts
+            statements: stmts,
+            scopes: s_arr.scopes
         },
         method: Method.Copy
     })

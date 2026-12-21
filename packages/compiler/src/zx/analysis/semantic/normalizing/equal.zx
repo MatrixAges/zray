@@ -39,6 +39,7 @@ export default function (in: Input): Output {
             Kind.Vector => true,
             Kind.Atomic => true,
             Kind.AlignedSlice => true,
+            Kind.FixedArray => true,
             _ => false
         }
     )
@@ -49,7 +50,12 @@ export default function (in: Input): Output {
             id: source.first
         }) == target.first
 
-        if (source.kind == Kind.Vector || source.kind == Kind.AlignedSlice) {
+        const has_second =
+            source.kind == Kind.Vector ||
+            source.kind == Kind.AlignedSlice ||
+            source.kind == Kind.FixedArray
+
+        if (has_second) {
             return first && source.second == target.second
         }
 

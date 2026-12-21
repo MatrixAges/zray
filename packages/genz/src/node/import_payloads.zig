@@ -52,6 +52,7 @@ pub const Dense = struct {
 pub const Plain = struct {
     const default_value: ?node.ExpressionId = null;
     const comptime_parameter = false;
+    const alignment: u32 = 0;
 
     pub fn append(allocator: std.mem.Allocator, columns: anytype, count: usize, existing: usize, borrowed: bool) Error!void {
         const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodePlainAppend", "node_plain_append");
@@ -71,10 +72,11 @@ pub const Plain = struct {
 
         return .{ .start = @intCast(existing), .len = @intCast(count) };
     }
-
-    pub fn bindFields(target: anytype, source: anytype, comptime borrow_text: bool) [4]transfer.Column {
+    pub fn bindFields(target: anytype, source: anytype, comptime borrow_text: bool) [5]transfer.Column {
+        const Source = zx.facade.DerefOne(@TypeOf(source));
         const defaults = &target.fields.default_value.values;
         const parameters = &target.fields.comptime_parameter.values;
+        const alignments = &target.fields.alignment.values;
 
         return .{
             transfer.bind(&target.fields.name.values, source.name, true, borrow_text),
@@ -87,6 +89,13 @@ pub const Plain = struct {
                 transfer.repeat(parameters, &comptime_parameter)
             else
                 transfer.bind(parameters, source.comptime_parameter, false, true),
+            if (comptime @hasField(Source, "alignment"))
+                (if (source.alignment.len == 0 and source.name.len != 0)
+                    transfer.repeat(alignments, &alignment)
+                else
+                    transfer.bind(alignments, source.alignment, false, true))
+            else
+                transfer.repeat(alignments, &alignment),
         };
     }
     pub fn appendArms(allocator: std.mem.Allocator, target: anytype, source: anytype) Error!void {

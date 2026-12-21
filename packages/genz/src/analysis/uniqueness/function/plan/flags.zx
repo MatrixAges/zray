@@ -1,10 +1,20 @@
 import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    SystemOpKind
+} from "core/expression_table/kinds"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
-import { prefix, query, value } from "../levels"
+import { Definition } from "../../order"
+import { objectMember, prefix, query, value } from "../levels"
+import { no_flags } from "./const"
 import updateFlags from "./update_flags"
 
+import type { Body } from "../levels"
 import type { Stage as Input, Working as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -18,21 +28,32 @@ export default function (in: Input): Output {
             const expressions = source.context.body.expressions
             const node: u64 = source.operations[state.index]
             const kind = expressions.kinds[node]
-            const writable = (
+            const lhs: u64 = expressions.lhs[node]
+
+            const is_sys_write = kind == ExpressionKind.SystemOp &&
+                match decodeSystemOpKind(expressions.extra[lhs]) {
+                    SystemOpKind.AlignedSliceWrite => true,
+                    SystemOpKind.AlignedSliceCopyFrom => true,
+                    SystemOpKind.AlignedSliceFill => true,
+                    _ => false
+                }
+
+            const writable = is_sys_write || (
                 match kind {
                     ExpressionKind.ListOperation => true,
-                    ExpressionKind.ListUpdate => true,
+                    ExpressionKind.ListUpdate =>
+                        source.context.body
+                        .counts[expressions.types[expressions.rhs[node]]].isNotZero,
                     ExpressionKind.Transform => true,
                     _ => false
                 }
             )
 
             if (writable) {
-                const lhs: u64 = expressions.lhs[node]
-
                 const target = match kind {
                     ExpressionKind.ListUpdate => expressions.rhs[node],
                     ExpressionKind.Transform => expressions.extra[lhs + 1],
+                    ExpressionKind.SystemOp => expressions.extra[lhs + 2],
                     _ => expressions.extra[lhs + 1]
                 }
 
@@ -50,11 +71,22 @@ export default function (in: Input): Output {
                     }
                 })
 
-                const flag = updateFlags({
+                const target_idx: u64 = target
+
+                const is_aligned =
+                    kindOf(source.types.kinds[expressions.types[target_idx]]) ==
+                    Kind.AlignedSlice
+
+                const input_aligned = is_aligned &&
+                    derivedFromInput(source.context.body, target)
+
+                const raw_flag = updateFlags({
                     kind,
                     operation: match kind {
                         ExpressionKind.ListUpdate => CollectionKind.Push,
                         ExpressionKind.Transform => CollectionKind.Sort,
+                        ExpressionKind.SystemOp =>
+                            CollectionKind.AssumeCapacitySlice,
                         _ =>
                             decodeCollectionKind(
                                 expressions
@@ -67,6 +99,19 @@ export default function (in: Input): Output {
                         payload: integers.narrow(node)
                     })
                 })
+
+                const input_blocked =
+                    (is_aligned || is_sys_write) && input_aligned
+
+                const non_unique_aligned =
+                    is_aligned &&
+                    kind == ExpressionKind.ListUpdate &&
+                    !value(result.value).unique
+
+                const flag = match {
+                    input_blocked || non_unique_aligned => no_flags,
+                    _ => raw_flag
+                }
 
                 const previous = state.working.flags[node]
 
@@ -81,5 +126,130 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => state.working
+    })
+}
+
+function derivedFromInput(body: Body, start: u32): bool {
+    const expressions = body.expressions
+    const defs = body.facts.definitions
+    const empty_fields: u32[] = []
+
+    return loop({
+        cur: start,
+        fields: empty_fields,
+        steps: 0,
+        done: false,
+        result: false
+    }, {
+        while: st => !st.done && st.steps < 32,
+        next: st => {
+            const idx: u64 = st.cur
+
+            if (idx >= expressions.kinds.length) {
+                st.done = true
+            } else {
+                const k = expressions.kinds[idx]
+
+                if (
+                    k == ExpressionKind.Field ||
+                        k == ExpressionKind.TupleField
+                ) {
+                    st.fields = st.fields.push(expressions.rhs[idx]).value
+                    st.cur = expressions.lhs[idx]
+                    st.steps += 1
+                } else if (
+                    k == ExpressionKind.OptionalValue ||
+                        k == ExpressionKind.Some
+                ) {
+                    st.cur = expressions.lhs[idx]
+                    st.steps += 1
+                } else if (k == ExpressionKind.Scope) {
+                    st.cur = expressions.extra[expressions.lhs[idx]]
+                    st.steps += 1
+                } else if (
+                    k == ExpressionKind.Object || k == ExpressionKind.Tuple
+                ) {
+                    if (st.fields.isEmpty) {
+                        st.done = true
+                    } else {
+                        const popped = st.fields.pop()
+                        const field_idx_opt = popped[1]
+
+                        st.fields = popped[0]
+
+                        if (field_idx_opt.isNull) {
+                            st.done = true
+                        } else if (k == ExpressionKind.Object) {
+                            const member_expr = objectMember({
+                                expressions,
+                                first: expressions.lhs[idx] + 1,
+                                count: expressions.rhs[idx],
+                                index: field_idx_opt
+                            })
+
+                            if (member_expr.isNull) {
+                                st.done = true
+                            } else {
+                                st.cur = member_expr
+                                st.steps += 1
+                            }
+                        } else {
+                            const fi: u64 = field_idx_opt
+                            const start_off: u64 = expressions.lhs[idx]
+                            const count: u64 = expressions.rhs[idx]
+
+                            if (
+                                fi >= count ||
+                                    start_off + fi >= expressions.extra.length
+                            ) {
+                                st.done = true
+                            } else {
+                                st.cur = expressions.extra[start_off + fi]
+                                st.steps += 1
+                            }
+                        }
+                    }
+                } else if (k == ExpressionKind.Reference) {
+                    const sym: u64 = expressions.lhs[idx]
+
+                    if (sym >= defs.kind.length) {
+                        st.done = true
+                    } else {
+                        const def = defs.kind[sym]
+
+                        if (def == Definition.Input) {
+                            st.result = true
+                            st.done = true
+                        } else if (def == Definition.Value) {
+                            st.cur = defs.value[sym]
+                            st.steps += 1
+                        } else if (def == Definition.Part) {
+                            st.fields = st.fields.push(defs.index[sym]).value
+                            st.cur = defs.value[sym]
+                            st.steps += 1
+                        } else if (def == Definition.Carried) {
+                            const iter: u64 = defs.value[sym]
+
+                            if (
+                                iter < expressions.kinds.length &&
+                                    expressions.kinds[iter] ==
+                                    ExpressionKind.Iteration
+                            ) {
+                                st.cur =
+                                    expressions.extra[expressions.lhs[iter]]
+                                st.steps += 1
+                            } else {
+                                st.done = true
+                            }
+                        } else {
+                            st.done = true
+                        }
+                    }
+                } else {
+                    st.done = true
+                }
+            }
+        },
+        return: st => st.result
     })
 }

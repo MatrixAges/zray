@@ -1,6 +1,6 @@
 import append from "core/expression_table/append/system_op"
 import { SystemOpKind } from "core/expression_table/kinds"
-import { scalar_u64, scalar_u8, scalar_void } from "core/type_table/const"
+import { scalar_u64, scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import { construct } from "@/zx/analysis/analyzer/types"
@@ -8,6 +8,7 @@ import { construct } from "@/zx/analysis/analyzer/types"
 import items from "../../items"
 import { Action, Phase } from "../model"
 import atomicTarget from "./atomic_target"
+import pageRegionTarget from "./page_region_target"
 
 import type { TypeRow } from "core/type_table/model"
 import type { Span } from "@/zx/frontend/lexer"
@@ -34,6 +35,17 @@ export default function (in: Input): Output {
 
     if (in.target.kind == Kind.AlignedSlice) {
         return alignedSliceTarget({
+            work,
+            call_node: in.frame.node,
+            name: in.name,
+            target: in.target,
+            args,
+            span: node.span
+        })
+    }
+
+    if (in.target.kind == Kind.FixedArray) {
+        return fixedArrayTarget({
             work,
             name: in.name,
             target: in.target,
@@ -64,14 +76,73 @@ export default function (in: Input): Output {
 
 function alignedSliceTarget(req: {
     work: Work,
+    call_node: u64,
     name: string,
     target: TypeRow,
     args: u64[],
     span: Span
 }): Work {
-    const { work, name, target, args, span } = req
+    const { work, call_node, name, target, args, span } = req
 
-    if (name != "asSlice") {
+    if (name == "asSlice") {
+        if (args.isNotEmpty) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "AlignedSlice.asSlice expects no arguments",
+                span
+            })
+        }
+
+        return emitToList({
+            work,
+            elem_type: target.first,
+            op: SystemOpKind.AlignedSliceAsSlice,
+            span
+        })
+    }
+
+    if (name == "write") {
+        if (args.length != 2) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "AlignedSlice.write requires two arguments",
+                span
+            })
+        }
+
+        return startOp({
+            work,
+            call_node,
+            op: SystemOpKind.AlignedSliceWrite,
+            elem_type: target.first,
+            expected_args: [scalar_u64, target.first],
+            args
+        })
+    }
+
+    if (name == "fill") {
+        if (args.length != 1) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "AlignedSlice.fill requires one argument",
+                span
+            })
+        }
+
+        return startOp({
+            work,
+            call_node,
+            op: SystemOpKind.AlignedSliceFill,
+            elem_type: target.first,
+            expected_args: [target.first],
+            args
+        })
+    }
+
+    if (name != "copyFrom") {
         return fail({
             work,
             code: "name",
@@ -80,11 +151,11 @@ function alignedSliceTarget(req: {
         })
     }
 
-    if (args.isNotEmpty) {
+    if (args.length != 2) {
         return fail({
             work,
             code: "type_mismatch",
-            message: "AlignedSlice.asSlice expects no arguments",
+            message: "AlignedSlice.copyFrom requires two arguments",
             span
         })
     }
@@ -97,178 +168,130 @@ function alignedSliceTarget(req: {
             second: 0,
             label: "",
             children: [],
-            fields: {
-                names: [],
-                types: []
-            },
+            fields: { names: [], types: [] },
             names: []
         },
         span
     })
 
     if (slice_type.state.diagnostic.message.isNotEmpty) {
-        return {
-            ...work,
-            state: slice_type.state
-        }
+        return { ...work, state: slice_type.state }
+    }
+
+    return startOp({
+        work: { ...work, state: slice_type.state },
+        call_node,
+        op: SystemOpKind.AlignedSliceCopyFrom,
+        elem_type: target.first,
+        expected_args: [scalar_u64, slice_type.id],
+        args
+    })
+}
+
+function fixedArrayTarget(req: {
+    work: Work,
+    name: string,
+    target: TypeRow,
+    args: u64[],
+    span: Span
+}): Work {
+    if (req.name != "toArray") {
+        return fail({
+            work: req.work,
+            code: "name",
+            message: "unknown FixedArray method",
+            span: req.span
+        })
+    }
+
+    if (req.args.isNotEmpty) {
+        return fail({
+            work: req.work,
+            code: "type_mismatch",
+            message: "FixedArray.toArray expects no arguments",
+            span: req.span
+        })
+    }
+
+    return emitToList({
+        work: req.work,
+        elem_type: req.target.first,
+        op: SystemOpKind.FixedArrayToArray,
+        span: req.span
+    })
+}
+
+function emitToList(req: {
+    work: Work,
+    elem_type: u32,
+    op: SystemOpKind,
+    span: Span
+}): Work {
+    const slice_type = construct({
+        state: req.work.state,
+        candidate: {
+            kind: Kind.List,
+            first: req.elem_type,
+            second: 0,
+            label: "",
+            children: [],
+            fields: { names: [], types: [] },
+            names: []
+        },
+        span: req.span
+    })
+
+    if (slice_type.state.diagnostic.message.isNotEmpty) {
+        return { ...req.work, state: slice_type.state }
     }
 
     const emitted = append({
         table: slice_type.state.local.expressions,
         metadata: {
             type_id: slice_type.id,
-            span_start: span.start,
-            span_end: span.end
+            span_start: req.span.start,
+            span_end: req.span.end
         },
-        kind: SystemOpKind.AlignedSliceAsSlice,
+        kind: req.op,
         flags: 0,
-        arguments: [work.value]
+        arguments: [req.work.value]
     })
 
     return {
-        ...work,
+        ...req.work,
         state: {
             ...slice_type.state,
             local.expressions: emitted.table
         },
         value: emitted.id,
-        frames.methods: work.frames.methods.pop().value
+        frames.methods: req.work.frames.methods.pop().value
     }
 }
 
-function pageRegionTarget(req: {
+function startOp(req: {
     work: Work,
     call_node: u64,
-    name: string,
-    args: u64[],
-    span: Span
+    op: SystemOpKind,
+    elem_type: u32,
+    expected_args: u32[],
+    args: u64[]
 }): Work {
-    const { work, call_node, name, args, span } = req
-
-    if (name == "release") {
-        if (args.isNotEmpty) {
-            return fail({
-                work,
-                code: "type_mismatch",
-                message: "PageRegion.release expects no arguments",
-                span
-            })
-        }
-
-        const emitted = append({
-            table: work.state.local.expressions,
-            metadata: {
-                type_id: scalar_void,
-                span_start: span.start,
-                span_end: span.end
-            },
-            kind: SystemOpKind.PageRegionRelease,
-            flags: 0,
-            arguments: [work.value]
-        })
-
-        return {
-            ...work,
-            state: {
-                ...work.state,
-                local.expressions: emitted.table
-            },
-            value: emitted.id,
-            frames.methods: work.frames.methods.pop().value
-        }
-    }
-
-    if (name == "asAlignedSlice") {
-        if (args.isNotEmpty) {
-            return fail({
-                work,
-                code: "type_mismatch",
-                message: "PageRegion.asAlignedSlice expects no arguments",
-                span
-            })
-        }
-
-        const slice_type = construct({
-            state: work.state,
-            candidate: {
-                kind: Kind.AlignedSlice,
-                first: scalar_u8,
-                second: 4096,
-                label: "",
-                children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
-                names: []
-            },
-            span
-        })
-
-        if (slice_type.state.diagnostic.message.isNotEmpty) {
-            return {
-                ...work,
-                state: slice_type.state
-            }
-        }
-
-        const emitted = append({
-            table: slice_type.state.local.expressions,
-            metadata: {
-                type_id: slice_type.id,
-                span_start: span.start,
-                span_end: span.end
-            },
-            kind: SystemOpKind.PageRegionAsAlignedSlice,
-            flags: 0,
-            arguments: [work.value]
-        })
-
-        return {
-            ...work,
-            state: {
-                ...slice_type.state,
-                local.expressions: emitted.table
-            },
-            value: emitted.id,
-            frames.methods: work.frames.methods.pop().value
-        }
-    }
-
-    if (name != "commit") {
-        return fail({
-            work,
-            code: "name",
-            message: "unknown PageRegion method",
-            span
-        })
-    }
-
-    if (args.length != 2) {
-        return fail({
-            work,
-            code: "type_mismatch",
-            message: "PageRegion.commit requires two arguments",
-            span
-        })
-    }
-
     return {
-        ...work,
-        node: args[0],
-        expected: scalar_u64,
+        ...req.work,
+        node: req.args[0],
+        expected: req.expected_args[0],
         phase: Phase.Evaluate,
-        frames.methods: work.frames.methods.pop().value,
-        frames.actions: work.frames.actions.push(Action.SystemOp).value,
-        frames.system_ops: work.frames.system_ops.push({
-            node: call_node,
-            kind: SystemOpKind.PageRegionCommit,
-            target: work.value,
+        frames.methods: req.work.frames.methods.pop().value,
+        frames.actions: req.work.frames.actions.push(Action.SystemOp).value,
+        frames.system_ops: req.work.frames.system_ops.push({
+            node: req.call_node,
+            kind: req.op,
+            target: req.work.value,
             result_type: scalar_void,
-            elem_type: 0,
+            elem_type: req.elem_type,
             flags: 0,
-            expected_args: [scalar_u64, scalar_u64],
-            arguments: args,
+            expected_args: req.expected_args,
+            arguments: req.args,
             index: 0,
             values: [],
             atomic_init: false,

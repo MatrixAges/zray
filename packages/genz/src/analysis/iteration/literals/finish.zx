@@ -1,3 +1,5 @@
+import { kind_fixed_array } from "core/type_table/const"
+
 import { Mode } from "./model"
 
 import type { State as Input, Value as Output } from "./model"
@@ -10,6 +12,7 @@ export default function (in: Input): Output {
         fields: in.fields,
         root: in.root,
         uses_allocator: in.source.mode == Mode.List &&
+            in.source.types.kinds[in.source.type_id] != kind_fixed_array &&
             in.source.bindings.references.isNotEmpty,
         valid: in.context.valid
     }

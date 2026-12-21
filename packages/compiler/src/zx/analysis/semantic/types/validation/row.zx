@@ -57,6 +57,21 @@ export default function (in: Input): Output {
         return valid_elem && valid_align
     }
 
+    if (type_kind == Kind.FixedArray) {
+        const valid_len = second >= 1 && second <= 1048576
+
+        const elem_kind = kind(in.table.kinds[first])
+
+        const valid_elem = (
+            - first.isNotZero
+            - and first < in.index
+            - and elem_kind != Kind.Task
+            - and elem_kind != Kind.PageRegion
+        )
+
+        return valid_elem && valid_len
+    }
+
     if (type_kind == Kind.PageRegion) {
         return first.isZero && second.isZero
     }

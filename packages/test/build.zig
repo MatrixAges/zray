@@ -377,6 +377,26 @@ pub fn build(b: *std.Build) void {
     fs2b_step.dependOn(&b.addRunArtifact(fs2b_test).step);
     test_step.dependOn(fs2b_step);
 
+    const m2a_step = b.step("test-m2a", "Run M2-a writable AlignedSlice/PageRegion, FixedArray, and field align(N) tests");
+
+    const m2a_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/m2a_system_memory_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const m2a_test = b.addTest(.{
+        .name = "m2a-tests",
+        .root_module = m2a_mod,
+    });
+
+    m2a_step.dependOn(&b.addRunArtifact(m2a_test).step);
+    test_step.dependOn(m2a_step);
+
     const fs2c_step = b.step("test-fs2c", "Run FS-2c C-ABI export declaration tests");
 
     const fs2c_mod = b.createModule(.{

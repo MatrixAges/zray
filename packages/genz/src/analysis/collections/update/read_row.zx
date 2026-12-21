@@ -1,3 +1,5 @@
+import { kind_aligned_slice, kind_fixed_array } from "core/type_table/const"
+
 import { selected as represented } from "../../state/list"
 import { sourceFlags } from "../workflow"
 
@@ -19,7 +21,14 @@ export default function (in: Input): Output {
     const source_type = expressions.types[target]
     const source_index: u64 = source_type
     const elements = in.ast.elements
-    const chosen = elements.active && elements.selected[source_index]
+    const source_kind = elements.types.kinds[source_index]
+    const fixed_array = source_kind == kind_fixed_array
+    const aligned_slice = source_kind == kind_aligned_slice
+
+    const list_candidate = !fixed_array && !aligned_slice
+    const selected_el = elements.selected[source_index]
+
+    const chosen = list_candidate && elements.active && selected_el
 
     const flags = sourceFlags({
         id: in.id,
@@ -35,8 +44,10 @@ export default function (in: Input): Output {
         represented: chosen && represented({
             active: true,
             chosen,
-            kind: elements.types.kinds[source_index]
+            kind: source_kind
         }),
+        fixed_array,
+        aligned_slice,
         exact: !in.may_grow,
         shared: in.shared,
         proven,

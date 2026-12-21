@@ -46,6 +46,7 @@ export default function (in: Input): Output {
 
             const edge_count: u64 = match target {
                 Kind.Optional => 1,
+                Kind.FixedArray => 1,
                 Kind.Tuple => tbl.second[local],
                 Kind.Object => tbl.second[local],
                 Kind.TaggedUnion => tbl.second[local],
@@ -62,6 +63,7 @@ export default function (in: Input): Output {
                 const first: u64 = tbl.first[local]
                 const child: u64 = match target {
                     Kind.Optional => first,
+                    Kind.FixedArray => first,
                     Kind.Tuple => tbl.children[first + edge],
                     _ => tbl.field_types[first + edge]
                 }

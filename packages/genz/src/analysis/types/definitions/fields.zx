@@ -3,6 +3,8 @@ import { Kind } from "core/type_table/model"
 
 import { empty as emptyFields } from "@/ast/fields"
 
+import parseFieldAlign from "./parse_field_align"
+
 import type { Input as Source, Output, Types } from "./model"
 
 export type Input = {
@@ -11,6 +13,8 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
+    const empty_align: u32[] = []
+
     const result = loop({
         source: in.source.types,
         values: in.types.values,
@@ -18,7 +22,12 @@ export default function (in: Input): Output {
         type_index: 0,
         field_index: 0,
         field_end: 0,
-        fields: emptyFields({})
+        field_base: 0,
+        field_aligns: empty_align,
+        fields: {
+            ...emptyFields({}),
+            alignment: empty_align
+        }
     }, {
         while: current => current.valid &&
             (
@@ -31,6 +40,12 @@ export default function (in: Input): Output {
 
                 const name = current.source.field_names[field].bytes
                 const field_type: u64 = current.source.field_types[field]
+                const local_idx = field - current.field_base
+                const alignment: u32 = match {
+                    local_idx < current.field_aligns.length =>
+                        current.field_aligns[local_idx],
+                    _ => 0
+                }
 
                 current.fields.name = current.fields.name.push(name).value
                 current.fields.value =
@@ -39,6 +54,8 @@ export default function (in: Input): Output {
                     current.fields.default_value.push(null).value
                 current.fields.comptime_parameter =
                     current.fields.comptime_parameter.push(false).value
+                current.fields.alignment =
+                    current.fields.alignment.push(alignment).value
                 current.field_index += 1
             } else {
                 const index = current.type_index
@@ -51,6 +68,14 @@ export default function (in: Input): Output {
 
                     current.field_index = first
                     current.field_end = first + count
+                    current.field_base = first
+                    current.field_aligns = match {
+                        type_kind == Kind.Object => parseFieldAlign({
+                            label: current.source.labels[index].bytes,
+                            count
+                        }),
+                        _ => []
+                    }
                 }
 
                 current.type_index += 1

@@ -1,3 +1,5 @@
+import { kind_fixed_array } from "core/type_table/const"
+
 import { initialize } from "@/ast/context"
 
 import type { Input, State as Output } from "./model"
@@ -5,6 +7,7 @@ import type { Input, State as Output } from "./model"
 export default function (in: Input): Output {
     return {
         source: in,
+        fixed_array: in.types.kinds[in.type_id] == kind_fixed_array,
         context: initialize(in.bases),
         statements: {
             tags: [],

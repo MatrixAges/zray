@@ -1,5 +1,6 @@
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
 
 import { layoutRepresented as represented } from "../../types"
 
@@ -34,6 +35,10 @@ export default function (in: Input): Output {
 
     if (update) {
         const list_type = in.expressions.types[in.expressions.rhs[in.index]]
+
+        if (in.types.kinds[list_type] != kind_list) {
+            return false
+        }
 
         return represented({
             types: in.types,

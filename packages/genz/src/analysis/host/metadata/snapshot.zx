@@ -9,7 +9,11 @@ export default function (in: Input): Output {
             ...expressions(in.context),
             ...in.expression_forms
         },
-        ...in.pick("statements", "declarations", "fields"),
+        ...in.pick("statements", "declarations"),
+        fields: {
+            ...in.fields,
+            alignment: []
+        },
         arms: {
             value: [],
             capture: [],

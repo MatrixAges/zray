@@ -46,7 +46,7 @@
         />
     </If>
 
-    <If on={$in.source.kind == Sequence.ExpressionKind.List}>
+    <If on={$in.source.kind == Sequence.ExpressionKind.List && !$in.source.fixed_array}>
         <Call module="sequence_list" in={$in} />
 
         <Return
@@ -96,7 +96,7 @@
             writer: $in.source.writer,
             type_id: $in.source.type_id,
             value: $ctx.sequence.root,
-            unboxed: $in.source.vector || $in.source.unboxed
+            unboxed: $in.source.vector || $in.source.fixed_array || $in.source.unboxed
         }}
     />
 

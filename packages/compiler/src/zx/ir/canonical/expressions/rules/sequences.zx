@@ -16,8 +16,14 @@ export default function (in: Input): Output {
     const table = in.context.table
     const count: u64 = expressions.rhs[in.payload]
 
-    if (in.kind == ExpressionKind.List && in.target != Kind.List) {
-        return false
+    if (in.kind == ExpressionKind.List) {
+        if (in.target != Kind.List && in.target != Kind.FixedArray) {
+            return false
+        }
+
+        if (in.target == Kind.FixedArray && table.second[in.type_id] != count) {
+            return false
+        }
     }
 
     if (in.kind == ExpressionKind.Map) {

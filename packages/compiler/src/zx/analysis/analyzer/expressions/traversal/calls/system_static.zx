@@ -4,6 +4,7 @@ import { scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { contains as containsCapability } from "@/zx/analysis/analyzer/capability"
 import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { construct, payload } from "@/zx/analysis/analyzer/types"
@@ -160,6 +161,87 @@ export default function (in: Input): Output {
                 elem_type: target.first,
                 flags: 0,
                 expected_args: [scalar_u64],
+                arguments: args,
+                index: 0,
+                values: [],
+                atomic_init: false,
+                cmpxchg: false,
+                order_count: 0
+            }).value
+        }
+    }
+
+    if (owner == "FixedArray") {
+        if (method.text != "filled") {
+            return fail({
+                work,
+                code: "name",
+                message: "unknown FixedArray operation",
+                start: method.start,
+                end: method.end
+            })
+        }
+
+        if (node.count != 1) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "FixedArray.filled requires one argument",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
+
+        const hint = payload({
+            types: work.state.types,
+            expected: work.expected
+        })
+
+        const tables = {
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
+        }
+
+        const target = row({
+            tables,
+            id: hint.orZero
+        })
+
+        if (hint.isNull || target.kind != Kind.FixedArray) {
+            return fail({
+                work,
+                code: "type_mismatch",
+                message: "FixedArray.filled requires a FixedArray target type",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
+
+        if (containsCapability({ tables, id: hint }).has_capability) {
+            return fail({
+                work,
+                code: "capability",
+                message:
+                    "capability handles cannot be stored in collections, optionals, or tagged unions",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
+
+        return {
+            ...work,
+            node: args[0],
+            expected: target.first,
+            phase: Phase.Evaluate,
+            frames.actions: work.frames.actions.push(Action.SystemOp).value,
+            frames.system_ops: work.frames.system_ops.push({
+                node: work.node,
+                kind: SystemOpKind.FixedArrayFilled,
+                target: null,
+                result_type: hint,
+                elem_type: target.first,
+                flags: 0,
+                expected_args: [target.first],
                 arguments: args,
                 index: 0,
                 values: [],

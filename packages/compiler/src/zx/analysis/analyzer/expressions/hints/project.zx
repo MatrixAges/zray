@@ -46,7 +46,13 @@ export default function (in: Input): Output {
     }
 
     if (in.frame.operation == Operation.Index) {
-        const sequence = target.kind == Kind.List || target.kind == Kind.Vector
+        const sequence = match target.kind {
+            Kind.List => true,
+            Kind.Vector => true,
+            Kind.AlignedSlice => true,
+            Kind.FixedArray => true,
+            _ => false
+        }
 
         if (in.type_id == scalar_string || sequence) {
             return in.type_id == scalar_string ? scalar_u8 : target.first
@@ -79,9 +85,12 @@ export default function (in: Input): Output {
         index: in.frame.node
     }).text
 
-    const has_length =
-        target.kind == Kind.List || target.kind == Kind.Vector ||
-        in.type_id == scalar_string
+    const has_length = match target.kind {
+        Kind.List => true,
+        Kind.Vector => true,
+        Kind.FixedArray => true,
+        _ => in.type_id == scalar_string
+    }
 
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
     const is_length = has_length && name == "length"

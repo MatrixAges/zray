@@ -1,9 +1,11 @@
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeOptional from "core/expression_table/decode/optional"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     CollectionKind,
     ExpressionKind,
+    SystemOpKind,
     UnaryOperator
 } from "core/expression_table/kinds"
 
@@ -173,6 +175,19 @@ export default function (in: Input): Output {
                         s.cur = in.expressions.extra[off + 1]
                         s.pending_field = null
                         s.steps += 1
+                    } else {
+                        s.done = true
+                    }
+                } else if (kind == ExpressionKind.SystemOp) {
+                    const off: u64 = in.expressions.lhs[id]
+
+                    if (
+                        off < in.expressions.extra.length &&
+                            decodeSystemOpKind(in.expressions.extra[off]) ==
+                            SystemOpKind.PageRegionAsAlignedSlice
+                    ) {
+                        s.reason = ConflictReason.ReadonlyConstant
+                        s.done = true
                     } else {
                         s.done = true
                     }

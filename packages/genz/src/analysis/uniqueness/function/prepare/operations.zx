@@ -1,10 +1,12 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     CollectionKind,
     ExpressionKind,
+    SystemOpKind,
     TransformKind
 } from "core/expression_table/kinds"
 
@@ -12,6 +14,7 @@ import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
     expressions: Expressions,
+    counts: u32[],
     time: u32[]
 }
 
@@ -40,7 +43,9 @@ export default function (in: Input): Output {
                         CollectionKind.SetHas => false,
                         _ => true
                     },
-                    ExpressionKind.ListUpdate => true,
+                    ExpressionKind.ListUpdate =>
+                        in.counts[in.expressions.types[in.expressions.rhs[state.index]]]
+                        .isNotZero,
                     ExpressionKind.Transform => match decodeTransformKind(
                         in.expressions.extra[lhs]
                     ) {
@@ -49,6 +54,14 @@ export default function (in: Input): Output {
                         TransformKind.Map =>
                             in.expressions.types[in.expressions.extra[lhs + 1]] ==
                             in.expressions.types[state.index],
+                        _ => false
+                    },
+                    ExpressionKind.SystemOp => match decodeSystemOpKind(
+                        in.expressions.extra[lhs]
+                    ) {
+                        SystemOpKind.AlignedSliceWrite => true,
+                        SystemOpKind.AlignedSliceCopyFrom => true,
+                        SystemOpKind.AlignedSliceFill => true,
                         _ => false
                     },
                     _ => false

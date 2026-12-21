@@ -1,9 +1,11 @@
 import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     CollectionKind,
     ExpressionKind,
+    SystemOpKind,
     TransformKind
 } from "core/expression_table/kinds"
 
@@ -32,10 +34,14 @@ export default function (in: Input): Output {
                 const kind = expressions.kinds[index]
 
                 if (kind == ExpressionKind.ListUpdate) {
-                    state.roots = state.roots.push({
-                        node: expressions.rhs[index],
-                        slot: buffer_slot
-                    }).value
+                    const target = expressions.rhs[index]
+
+                    if (in.body.counts[expressions.types[target]].isNotZero) {
+                        state.roots = state.roots.push({
+                            node: target,
+                            slot: buffer_slot
+                        }).value
+                    }
                 } else if (kind == ExpressionKind.ListOperation) {
                     const writes =
                         match decodeCollectionKind(
@@ -84,6 +90,26 @@ export default function (in: Input): Output {
 
                         state.roots = state.roots.push({
                             node: expressions.extra[lhs + 1],
+                            slot: buffer_slot
+                        }).value
+                    }
+                } else if (kind == ExpressionKind.SystemOp) {
+                    const op = decodeSystemOpKind(
+                        expressions.extra[expressions.lhs[index]]
+                    )
+
+                    const aligned_write = match op {
+                        SystemOpKind.AlignedSliceWrite => true,
+                        SystemOpKind.AlignedSliceCopyFrom => true,
+                        SystemOpKind.AlignedSliceFill => true,
+                        _ => false
+                    }
+
+                    if (aligned_write) {
+                        const lhs: u64 = expressions.lhs[index]
+
+                        state.roots = state.roots.push({
+                            node: expressions.extra[lhs + 2],
                             slot: buffer_slot
                         }).value
                     }

@@ -1,5 +1,7 @@
 import bytes from "std:bytes"
 import { ascii_dot } from "core/ascii/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
@@ -33,8 +35,31 @@ export default function (in: Input): Output {
             }
         }
 
+        const spread_type = spreaded.state.local.expressions.types[in.value]
+
+        const spread_row = row({
+            tables: {
+                base: spreaded.state.types.context.base,
+                delta: spreaded.state.types.delta
+            },
+            id: spread_type
+        })
+
+        const can_preserve = (
+            - frame.hint.isNull
+            - and frame.entries.names.isEmpty
+            - and spread_row.kind == Kind.Object
+            - and spread_row.label.isNotEmpty
+        )
+
+        const next_spread_hint: u32? = match {
+            can_preserve => spread_type,
+            _ => null
+        }
+
         const spread_objects = in.frames.objects.with(position, {
             ...frame,
+            spread_hint: next_spread_hint,
             index: frame.index + 1,
             entries: spreaded.entries,
             evaluation: frame.evaluation.push(in.value).value

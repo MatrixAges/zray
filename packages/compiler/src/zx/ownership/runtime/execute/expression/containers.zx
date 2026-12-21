@@ -184,10 +184,19 @@ export default function (in: Input): Output {
         const lhs: u64 = expressions.lhs[in.payload]
         const count: u64 = expressions.rhs[in.payload]
         const op = decodeSystemOpKind(expressions.extra[lhs])
-        const is_release = op == SystemOpKind.PageRegionRelease
 
-        const is_owned_result =
-            op == SystemOpKind.PageRegionMap || op == SystemOpKind.AlignedSliceAlloc
+        const is_release =
+            op == SystemOpKind.PageRegionRelease ||
+            op == SystemOpKind.PageRegionIntoAlignedSlice
+
+        const is_owned_result = match op {
+            SystemOpKind.PageRegionMap => true,
+            SystemOpKind.AlignedSliceAlloc => true,
+            SystemOpKind.PageRegionIntoAlignedSlice => true,
+            SystemOpKind.FixedArrayFilled => true,
+            SystemOpKind.FixedArrayToArray => true,
+            _ => false
+        }
 
         const result_state = is_owned_result ? State.Owned : State.Copy
 

@@ -1,11 +1,15 @@
 import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     CollectionKind,
     ExpressionKind,
+    SystemOpKind,
     TransformKind
 } from "core/expression_table/kinds"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import {
     buffered_flag,
@@ -16,8 +20,10 @@ import {
 import { WarningKind } from "./model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
 
 export type Input = {
+    types: TypeTable,
     expressions: Expressions,
     expr_id: u32,
     raw_flags: u64
@@ -28,6 +34,7 @@ export type Output = {
     warn_kind: WarningKind,
     target: u32,
     requires_unique: bool,
+    requires_capacity: bool,
     in_place: bool
 }
 
@@ -35,6 +42,7 @@ export default function (in: Input): Output {
     const empty: Output = {
         matched: false,
         requires_unique: false,
+        requires_capacity: false,
         warn_kind: WarningKind.ListPush,
         target: in.expr_id,
         in_place: false
@@ -99,31 +107,79 @@ export default function (in: Input): Output {
             _ => WarningKind.SetDelete
         }
 
+        const req_cap = match op {
+            CollectionKind.AppendAssumeCapacity => true,
+            CollectionKind.AppendSliceAssumeCapacity => true,
+            CollectionKind.AssumeCapacitySlice => true,
+            _ => false
+        }
+
         return {
             ...empty,
             matched: true,
-            requires_unique: match op {
-                CollectionKind.AppendAssumeCapacity => true,
-                CollectionKind.AppendSliceAssumeCapacity => true,
-                CollectionKind.AssumeCapacitySlice => true,
-                _ => false
-            },
+            requires_unique: req_cap,
+            requires_capacity: req_cap,
             warn_kind,
             target: in.expressions.extra[first + 1],
             in_place
         }
     }
 
+    if (kind == ExpressionKind.SystemOp) {
+        const first: u64 = in.expressions.lhs[id]
+        const op = decodeSystemOpKind(in.expressions.extra[first])
+
+        const is_aligned_mut =
+            op == SystemOpKind.AlignedSliceWrite ||
+            op == SystemOpKind.AlignedSliceCopyFrom ||
+            op == SystemOpKind.AlignedSliceFill
+
+        if (is_aligned_mut) {
+            const warn_kind = match op {
+                SystemOpKind.AlignedSliceWrite =>
+                    WarningKind.AlignedSliceWrite,
+                SystemOpKind.AlignedSliceCopyFrom =>
+                    WarningKind.AlignedSliceCopyFrom,
+                _ => WarningKind.AlignedSliceFill
+            }
+
+            return {
+                ...empty,
+                matched: true,
+                requires_unique: true,
+                warn_kind,
+                target: in.expressions.extra[first + 2],
+                in_place:
+                    integers.andBits(in.raw_flags, in_place_flag).isNotZero
+            }
+        }
+
+        return empty
+    }
+
     if (kind == ExpressionKind.ListUpdate) {
+        const target = in.expressions.rhs[id]
+        const t_idx: u64 = target
+
+        const target_kind = kindOf(in.types.kinds[in.expressions.types[t_idx]])
+
+        if (target_kind == Kind.FixedArray) {
+            return empty
+        }
+
+        const is_aligned = target_kind == Kind.AlignedSlice
+
         const in_place =
             integers.andBits(in.raw_flags, in_place_flag).isNotZero ||
-            integers.andBits(in.raw_flags, buffered_flag).isNotZero
+            (!is_aligned &&
+                integers.andBits(in.raw_flags, buffered_flag).isNotZero)
 
         return {
             ...empty,
             matched: true,
+            requires_unique: is_aligned,
             warn_kind: WarningKind.ListUpdate,
-            target: in.expressions.rhs[id],
+            target,
             in_place
         }
     }
