@@ -186,8 +186,8 @@ pub fn analyzedWithThread(allocator: std.mem.Allocator, backing: std.mem.Allocat
     return switch (unit) {
         .entry => entryPrepared(allocator, backing, program, names, facts),
         .types => typesPrepared(allocator, backing, program, names, facts),
-        .function => |id| functionPrepared(allocator, backing, program, id, names, facts, false, threadNeededFor(program, facts, id, thread_needed_list), scratch),
-        .regular => |id| functionPrepared(allocator, backing, program, id, names, facts, true, threadNeededFor(program, facts, id, thread_needed_list), scratch),
+        .function => |id| functionPrepared(allocator, backing, program, id, names, facts, false, thread_needed_list, scratch),
+        .regular => |id| functionPrepared(allocator, backing, program, id, names, facts, true, thread_needed_list, scratch),
     };
 }
 
@@ -231,7 +231,7 @@ fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
     return TypeBundle.render(allocator, &lower);
 }
 
-fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, thread: bool, scratch: ?*TypeScratch) Error![]u8 {
+fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, thread_needed: []const bool, scratch: ?*TypeScratch) Error![]u8 {
     if (@backingInt(id) >= program.functions.count()) return error.InvalidFunction;
 
     var arena = std.heap.ArenaAllocator.init(backing);
@@ -240,7 +240,7 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
     defer if (scratch) |storage| storage.reset();
 
     var lower = try initialize(arena.allocator(), backing, program, names, facts, scratch, false);
-    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular, thread);
+    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular, thread_needed);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
 }

@@ -1,0 +1,41 @@
+<Module>
+    <Type from="wrap_arg_op_model" as="Model" />
+
+    <Args in={Model.WrapArgRequest} out={Model.WrapArgResponse} />
+
+    <Switch on={$in}>
+        <Case value={Model.WrapArgRequest.BuildIr}>
+            <Call fn="wrap_arg_ir" in={$in.BuildIr} />
+
+            <Return value={Model.WrapArgResponse.BuildIr($ctx.wrap_arg_ir)} />
+        </Case>
+
+        <Case value={Model.WrapArgRequest.PlanEntry}>
+            <Call fn="plan_entry_contexts" in={$in.PlanEntry} />
+
+            <Return
+                value={Model.WrapArgResponse.PlanEntry($ctx.plan_entry_contexts)}
+            />
+        </Case>
+
+        <Case value={Model.WrapArgRequest.ResolveScope}>
+            <Call fn="resolve_scope_contexts" in={$in.ResolveScope} />
+
+            <Return
+                value={Model.WrapArgResponse.ResolveScope(
+                    $ctx.resolve_scope_contexts
+                )}
+            />
+        </Case>
+
+        <Case value={Model.WrapArgRequest.ShrinkScope}>
+            <Call fn="shrink_context_scope" in={$in.ShrinkScope} />
+
+            <Return
+                value={Model.WrapArgResponse.ShrinkScope(
+                    $ctx.shrink_context_scope
+                )}
+            />
+        </Case>
+    </Switch>
+</Module>

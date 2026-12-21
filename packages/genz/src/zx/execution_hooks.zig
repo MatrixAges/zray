@@ -8,7 +8,6 @@ const LoweringFrame = @FieldType(Lowering.materializeType.Input, "0");
 pub const Hooks = struct {
     pub const publishAstRows = publication.publishAstRows;
     pub const readAstProjectionRows = publication.readAstProjectionRows;
-    pub const readAstAddressRows = publication.readAstAddressRows;
     pub const convertStateValue = conversion.convertStateValue;
 
     pub fn materializeType(frame: LoweringFrame, id: u32, representation: Lowering.StoredType) std.mem.Allocator.Error!u32 {

@@ -6,6 +6,14 @@ const Verified = @import("../../validate.zig").Verified;
 const Rows = @import("../../../analysis/constants/input.zig").Rows;
 const names = ir.Export;
 
+const c_export_fields = .{
+    .symbol_names = "symbol_name",
+    .function_ids = "function_id",
+    .param_names = "param_names",
+    .param_types = "param_types",
+    .return_types = "return_type",
+};
+
 pub fn Storage(comptime Input: type) type {
     const Context = @FieldType(Input, "context");
     const Unit = @FieldType(Input, "unit");
@@ -13,6 +21,7 @@ pub fn Storage(comptime Input: type) type {
     const Prefix = @typeInfo(@FieldType(Context, "verified_types")).optional.child;
     const Functions = @FieldType(Context, "functions");
     const ExternalFunctions = @FieldType(Functions, "external");
+    const CExports = @typeInfo(@FieldType(Input, "c_exports")).optional.child;
 
     return struct {
         const Self = @This();
@@ -28,6 +37,8 @@ pub fn Storage(comptime Input: type) type {
         exports: @FieldType(Input, "exports"),
         constant_rows: Rows,
         constants: @typeInfo(@FieldType(Input, "constant_exports")).optional.child,
+        c_export_rows: zx.memory.ReadFields(c_export_fields),
+        c_exports: CExports,
         input: Input,
         pub fn init(self: *Self, allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified) std.mem.Allocator.Error!void {
             _ = allocator;
@@ -79,6 +90,11 @@ pub fn Storage(comptime Input: type) type {
                 self.constants = self.constant_rows.view(@TypeOf(self.constants));
             }
 
+            if (program.c_exports.len != 0) {
+                self.c_export_rows = zx.memory.borrowReadFields(c_export_fields, program.c_exports);
+                self.c_exports = self.c_export_rows.bind(CExports);
+            }
+
             self.input = .{
                 .version = program.version,
                 .expected_version = zx.ir_version,
@@ -86,6 +102,7 @@ pub fn Storage(comptime Input: type) type {
                 .unit = self.unit,
                 .exports = self.exports,
                 .constant_exports = if (program.constant_exports.len != 0) self.constants else null,
+                .c_exports = if (program.c_exports.len != 0) self.c_exports else null,
             };
         }
     };

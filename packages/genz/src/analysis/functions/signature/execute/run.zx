@@ -5,6 +5,7 @@ import readBool from "core/column_view/bool"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
+import { threadNeeded } from "@/analysis/module/workflow/execute"
 import { FunctionForm } from "@/analysis/module/workflow/model"
 
 import select from "../module/select"
@@ -23,7 +24,10 @@ export type Input = {
     names: string[],
     externals: u32?[],
     value_functions: bool[],
-    thread_needed: bool[]
+    thread_needed: bool[],
+    input_types: u32[],
+    output_types: u32[],
+    type_kinds: u8[]
 }
 
 export type Signature = {
@@ -94,10 +98,14 @@ export default function (in: Input): Output {
                         form == FunctionForm.RegularAndValue ||
                         form == FunctionForm.Value
 
-                    const thread =
-                        has_value &&
-                        index < in.thread_needed.length &&
-                        in.thread_needed[index]
+                    const thread = has_value && threadNeeded({
+                        id,
+                        thread_needed: in.thread_needed,
+                        value_function: in.value_functions[index],
+                        input_types: in.input_types,
+                        output_types: in.output_types,
+                        type_kinds: in.type_kinds
+                    })
 
                     state.signatures = state.signatures.push({
                         id,

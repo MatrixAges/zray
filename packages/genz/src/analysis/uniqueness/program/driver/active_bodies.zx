@@ -1,0 +1,22 @@
+export type Input = bool[]
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const empty: u64[] = []
+
+    return loop({
+        index: 0,
+        bodies: empty
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            if (in[state.index]) {
+                state.bodies = state.bodies.push(state.index).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.bodies
+    })
+}

@@ -1,0 +1,32 @@
+import bytes from "std:bytes"
+import { StoreMode } from "core/function_table/complete"
+
+import { atomicMask, effectiveMode } from "@/analysis/functions/body"
+
+import type {
+    StoreContext,
+    StoreFacts
+} from "@/analysis/expressions/evaluate/state/model"
+
+export type Input = StoreFacts
+
+export type Output = StoreContext
+
+export default function (in: Input): Output {
+    const base = effectiveMode(in.pick("raw_mode", "paths", "writable"))
+
+    const apply_mode = base == StoreMode.transaction &&
+        in.handles.isNotEmpty &&
+        bytes.startsWithText(in.handles[0], 0, "__zx_apply:")
+
+    const mode = apply_mode ? StoreMode.orchestration : base
+
+    return {
+        queries: in.queries,
+        active: in.active,
+        count: in.count,
+        mode,
+        ephemeral_getters: in.ephemeral_getters,
+        atomic_slots: atomicMask(in.paths)
+    }
+}

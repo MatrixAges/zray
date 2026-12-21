@@ -9,6 +9,7 @@ export type Output = ExtraOutput
 export default function (in: Input): Output {
     const empty_names: string[] = []
     const empty_u32: u32[] = []
+    const empty_seen: Map<string, u64> = Map.empty()
 
     const seed_names = match {
         in.base.isNotNull => in.base.names,
@@ -29,7 +30,8 @@ export default function (in: Input): Output {
         i: 0,
         names: empty_names,
         types: empty_u32,
-        positions: empty_u32
+        positions: empty_u32,
+        seen: empty_seen
     }, {
         while: s => s.i < seed_names.length,
         next: s => {
@@ -37,8 +39,13 @@ export default function (in: Input): Output {
                 seed_positions.isNotNull => seed_positions[s.i],
                 _ => integers.narrow(s.i)
             }
+            const name = seed_names[s.i]
 
-            s.names = s.names.push(seed_names[s.i]).value
+            if (s.seen.get(name).isNull) {
+                s.seen = s.seen.set(name, s.i).value
+            }
+
+            s.names = s.names.push(name).value
             s.types = s.types.push(seed_types[s.i]).value
             s.positions = s.positions.push(pos).value
             s.i += 1
@@ -51,16 +58,20 @@ export default function (in: Input): Output {
         names: copied.names,
         types: copied.types,
         positions: copied.positions,
+        seen: copied.seen,
         sym_ids: empty_u32
     }, {
         while: s => s.k < in.extra_names.length,
         next: s => {
             const name = in.extra_names[s.k]
-            const existing = findExisting(s.names, name)
+            const existing = s.seen.get(name)
 
             if (existing.isNotNull) {
                 s.sym_ids = s.sym_ids.push(integers.narrow(existing + 1)).value
             } else {
+                const index = s.names.length
+
+                s.seen = s.seen.set(name, index).value
                 s.names = s.names.push(name).value
                 s.types = s.types.push(in.extra_types[s.k]).value
                 s.positions = s.positions.push(in.extra_positions[s.k]).value
@@ -78,20 +89,4 @@ export default function (in: Input): Output {
         positions: merged.positions,
         sym_ids: merged.sym_ids
     }
-}
-
-function findExisting(names: string[], target: string): u64? {
-    const found: u64? = null
-
-    return loop({ i: 0, found }, {
-        while: s => s.i < names.length && s.found.isNull,
-        next: s => {
-            if (names[s.i] == target) {
-                s.found = s.i
-            }
-
-            s.i += 1
-        },
-        return: s => s.found
-    })
 }

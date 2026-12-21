@@ -1,0 +1,73 @@
+import type { Columns as FieldColumns } from "@/ast/fields"
+import type { AlignedFieldColumns } from "./model"
+
+export enum FieldChunk {
+    Aligned(AlignedFieldColumns),
+    Plain(FieldColumns)
+}
+
+export type Input = {
+    target: AlignedFieldColumns,
+    chunk: FieldChunk
+}
+
+export type Output = AlignedFieldColumns
+
+export default function (in: Input): Output {
+    const src = match in.chunk {
+        FieldChunk.Aligned(v) => v.pick(
+            "name",
+            "value",
+            "default_value",
+            "comptime_parameter"
+        ),
+        FieldChunk.Plain(v) => v
+    }
+
+    if (src.name.isEmpty) {
+        return in.target
+    }
+
+    const zero: u32 = 0
+    const empty_id: u32? = null
+
+    const default_value = match {
+        src.default_value.isEmpty => in.target.default_value.concat(
+            Array.filled(
+                src.name.length,
+                empty_id
+            )
+        ).value,
+        _ => in.target.default_value.concat(src.default_value).value
+    }
+
+    const comptime_parameter = match {
+        src.comptime_parameter.isEmpty => in.target.comptime_parameter.concat(
+            Array.filled(
+                src.name.length,
+                false
+            )
+        ).value,
+        _ => in.target.comptime_parameter.concat(src.comptime_parameter).value
+    }
+
+    const alignment = match in.chunk {
+        FieldChunk.Aligned(v) => match {
+            v.alignment.isEmpty => in.target.alignment.concat(
+                Array.filled(v.name.length, zero)
+            ).value,
+            _ => in.target.alignment.concat(v.alignment).value
+        },
+        FieldChunk.Plain(v) => in.target.alignment.concat(
+            Array.filled(v.name.length, zero)
+        ).value
+    }
+
+    return {
+        name: in.target.name.concat(src.name).value,
+        value: in.target.value.concat(src.value).value,
+        default_value,
+        comptime_parameter,
+        alignment
+    }
+}

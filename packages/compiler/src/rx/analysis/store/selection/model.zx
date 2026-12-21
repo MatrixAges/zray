@@ -20,16 +20,26 @@ export type Selected = {
     identity: string
 }
 
+export type SelectedRef = {
+    definition: u64,
+    ref_index: u64
+}
+
 export type Collection = {
     entry: string[],
     members: Members,
     identities: ListColumn,
+    ref_identities: ListColumn,
     count: u64
 }
 
-export type Result = {
+export type SelectionItems = {
     valid: bool,
     items: Selected[]
+}
+
+export type Result = SelectionItems & {
+    refs: SelectedRef[]
 }
 
 export type MatchResult = {

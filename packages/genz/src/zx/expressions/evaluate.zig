@@ -21,24 +21,21 @@ pub const TransformPass = struct { input: TransformVal, worker: ?*Lower = null }
 pub const Api = @import("execution_abi").layouts.@"zig:lowering_host";
 const TaskSource = @FieldType(zx.facade.DerefOptionalField(RegIn, "task_start"), "source");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
-const CallIn = zx.facade.DerefOptionalField(RegIn, "call");
+const CallIn = zx.facade.DerefField(RegIn, "call");
 pub const CallMode = struct { borrowed: bool = false, pointer: ?bool = null, local: ?zx.facade.DerefOptionalField(CallIn, "local") = null, op: ?zx.facade.DerefOptionalField(CallIn, "operation") = null };
 
 const Mode = struct {
     collection_layout: ?node.ExpressionId = null,
     collection_removed: bool = false,
-    union_layout: bool = false,
     object_layout: bool = false,
     value_mode: ?ValueMode = null,
     match_layout: ?bool = null,
     transform: ?*const TransformPass = null,
-    scope_layout: bool = false,
     scope_iteration: bool = false,
     task_start: ?*const TaskSource = null,
     call: ?CallMode = null,
     materialize: ?struct { evaluation: ?[]const ir.ExprId = null } = null,
-    growth: ?struct { value: node.ExpressionId, normalize: bool } = null,
-    string_append: ?struct { active: *Lower.StringAppendLoop, entry: Lower.StringAppendMatch } = null,
+    growth: ?node.ExpressionId = null,
     loop_mode: ?LoopModeOpt = null,
 };
 
@@ -54,18 +51,6 @@ const Outcome = union(enum) {
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
-    if (active == null) {
-        if (self.string_appends) |appends| {
-            if (self.program.expressions.kinds[@backingInt(id)] == .Template) {
-                if (appends.findMatch(@backingInt(id))) |found| {
-                    found.active.used = true;
-
-                    return (try evaluate(regular_entry, self, id, null, .{}, .{ .string_append = .{ .active = found.active, .entry = found.entry } })).ready;
-                }
-            }
-        }
-    }
-
     var outcome = if (active != null and self.program.expressions.kinds[@backingInt(id)] != .SystemOp)
         try evaluate(buffered_entry, self, id, active.?, probe, .{})
     else
@@ -267,7 +252,14 @@ fn runParallelMapWorker(self: *Lower, allocator: std.mem.Allocator, req: anytype
     };
 }
 
-fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype, sort_worker: ?*Lower, active: ?*Iteration, guard: anytype, loop_guard: ?*Iteration.LoopGuard) Lower.Error!entry.ValueOutput {
+fn markStringAppendUsed(head: ?*Lower.StringAppendLoop, depth: u32) void {
+    var cursor: ?*const Lower.StringAppendLoop = head;
+
+    for (0..depth) |_| cursor = cursor.?.parent;
+    if (cursor) |item| @constCast(item).used = true;
+}
+
+fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype, sort_worker: ?*Lower, active: ?*Iteration, guard: anytype) Lower.Error!entry.ValueOutput {
     const Req = zx.facade.DerefOne(entry.Input);
     const Resume = zx.facade.DerefOptionalField(Req, "resume");
     const Receipt = zx.facade.DerefField(Resume, "receipt");
@@ -281,32 +273,45 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
     var action_reply: ?HostReply = null;
     var loop_spans: zx.facade.DerefOptionalField(LoopReply, "spans") = undefined;
     var loop_cache: zx.facade.DerefField(LoopReply, "cache") = undefined;
+    var loop_guard_storage: Iteration.LoopGuard = undefined;
+    var owns_loop_guard = false;
+    const previous_state = self.state_symbols.current().*;
+    var restore_state = false;
+
+    defer if (restore_state) { self.state_symbols.current().* = previous_state; };
+    defer if (owns_loop_guard) loop_guard_storage.deinit();
+
     var outcome = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
 
     while (outcome.work != null or outcome.action != null) {
         if (outcome.used_symbol) |sym| self.used[sym] = true;
+        if (outcome.used_scratch) |iter| self.placement.used |= if (iter) 2 else 1;
+        if (outcome.used_string_append) |depth| markStringAppendUsed(self.string_appends, depth);
 
         action_reply = null;
         receipts[slot] = empty_receipt;
 
         if (outcome.work) |work| {
             const prev_loop_sym = self.loop_state_symbol;
+            const prev_thread = self.thread_return;
 
-            if (outcome.forward_loop_state) |sym| self.loop_state_symbol = sym;
+            if (outcome.pending != null and outcome.pending.? == .Scope) {
+                self.loop_state_symbol = outcome.forward_loop_state;
+            } else if (outcome.forward_loop_state) |sym| self.loop_state_symbol = sym;
 
-            defer self.loop_state_symbol = prev_loop_sym;
+            if (work.expression) |we| if (we.id != input.id) { self.thread_return = false; };
+
+            defer { self.loop_state_symbol = prev_loop_sym; self.thread_return = prev_thread; }
             receipts[slot] = try @import("requests.zig").resolve(self, allocator, work, Receipt);
         } else if (outcome.action) |act| switch (act) {
             .Continue => action_reply = .Continue,
-            .TransformScope => |members| self.state_symbols.current().* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets),
+            .TransformScope => |members| { restore_state = true; self.state_symbols.current().* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets); },
             .SortWorker => |sw| {
                 const res = try @import("../functions/scope.zig").runSortWorker(self, sort_worker.?, sw, @FieldType(TaskBody, "state"));
 
                 action_reply = .{ .SortBody = .{ .value = res.value, .state = res.state } };
             },
-            .ParallelMapWorker => |pm| {
-                action_reply = .{ .ParallelMapBody = try runParallelMapWorker(self, allocator, pm, ParallelMapBody) };
-            },
+            .ParallelMapWorker => |pm| action_reply = .{ .ParallelMapBody = try runParallelMapWorker(self, allocator, pm, ParallelMapBody) },
             .TaskWorker => |tw| {
                 const res = try @import("requests.zig").runTaskWorker(self, allocator, tw, @FieldType(TaskBody, "state"));
 
@@ -315,7 +320,14 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
             .ScopeSetup => |setup| { try guard.enter(self, allocator, setup); action_reply = .Continue; },
             .ScopeLocals => |locals| { try active.?.symbols.addMany(self.allocator, @ptrCast(locals)); action_reply = .Continue; },
             .LoopStep => |op| {
-                const step_res = try runLoopStep(self, loop_guard.?, op, LoopReply, &loop_spans, &loop_cache);
+                if (!owns_loop_guard) {
+                    loop_guard_storage = Iteration.LoopGuard.init(self, self.program.expressions.extra[self.program.expressions.lhs[input.id]..]);
+                    self.iteration_spans = &loop_guard_storage.body;
+                    self.scoped_bindings = &loop_guard_storage.scoped_bindings;
+                    owns_loop_guard = true;
+                }
+
+                const step_res = try runLoopStep(self, &loop_guard_storage, op, LoopReply, &loop_spans, &loop_cache);
 
                 action_reply = .{ .Loop = .{ .reply = step_res.reply, .string_append_used = step_res.string_append_used } };
             },
@@ -331,6 +343,9 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
         outcome = next_outcome;
         slot ^= 1;
     }
+
+    if (outcome.used_scratch) |iter| self.placement.used |= if (iter) 2 else 1;
+    if (outcome.used_string_append) |depth| markStringAppendUsed(self.string_appends, depth);
 
     return outcome;
 }
@@ -525,14 +540,12 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         return .{ .ready = @fromBackingInt(ready.expression) };
     } else {
         const row = self.program.expression(id);
-        const plain_eval = mode.growth == null and mode.string_append == null and mode.loop_mode == null and mode.value_mode == null and mode.match_layout == null and mode.call == null and mode.materialize == null and mode.task_start == null;
-        const is_object = plain_eval and row.value == .object;
-        const eval_keys = if (is_object) row.value.object.evaluation else &.{};
-        const saved_cache = if (is_object) try self.cache.snapshot(allocator, eval_keys) else &.{};
+        const eval_keys = if (row.value == .object and mode.growth == null and mode.materialize == null) row.value.object.evaluation else &.{};
+        const saved_cache = if (eval_keys.len != 0) try self.cache.snapshot(allocator, eval_keys) else &.{};
 
-        defer if (is_object) self.cache.restore(self.allocator, eval_keys, saved_cache);
+        defer if (eval_keys.len != 0) self.cache.restore(self.allocator, eval_keys, saved_cache);
 
-        const match_subject = if (mode.match_layout != null) row.value.match_expr.subject else null;
+        const match_subject = if (row.value == .match_expr and mode.growth == null and mode.materialize == null) row.value.match_expr.subject else null;
         const previous_match = if (match_subject) |key| self.cache.get(key) else null;
 
         defer if (match_subject) |key| {
@@ -541,7 +554,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
         const allow_thread_return = self.thread_return;
 
-        if (is_object) self.thread_return = false;
+        if (row.value == .object and mode.value_mode == null and mode.growth == null and mode.materialize == null) self.thread_return = false;
 
         defer self.thread_return = allow_thread_return;
 
@@ -557,11 +570,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         const CapVal: zx.facade.DerefOptionalField(CollectionLoop, "capacity") = if (self.loop_fields) |f| (if (f.capacity) |limit| .{ .operation = limit.operation, .source = limit.source } else undefined) else undefined;
         const has_cap = if (self.loop_fields) |f| f.capacity != null else false;
         const collection_loop: CollectionLoop = if (self.loop_fields) |f| .{ .type_id = f.type_id, .seed = f.seed, .capacity = if (has_cap) zx.facade.ref(@FieldType(CollectionLoop, "capacity"), &CapVal) else null } else undefined;
-        const body_mod = @import("../functions/body.zig");
-        const mode_base = body_mod.effectiveMode(&self.program);
-        const store_mode: ir.StoreMode = if (mode_base == .transaction and self.program.stores.handles.len > 0 and std.mem.startsWith(u8, self.program.stores.handles[0], "__zx_apply:")) .orchestration else mode_base;
-        const atomic_slots = if (self.program.stores.paths.len == 0) &.{} else try body_mod.atomicMask(allocator, self.program.stores.paths);
-        const store_val: Store = .{ .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries), .active = self.state_active, .count = self.program.stores.count(), .mode = zx.columns.view(@FieldType(Store, "mode"), store_mode), .ephemeral_getters = self.placement.ephemeral_getters, .atomic_slots = atomic_slots };
+        const store_val: Store = .{ .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries), .active = self.state_active, .count = self.program.stores.count(), .ephemeral_getters = self.placement.ephemeral_getters, .raw_mode = @fromBackingInt(@backingInt(self.program.store_mode)), .handles = self.program.stores.handles, .paths = self.program.stores.paths, .writable = self.program.stores.writable };
         const loop_fields_val: zx.facade.DerefOptionalField(Projection, "loop_fields") = if (self.loop_fields) |f| .{ .states = f.states, .borrowed = f.borrowed } else undefined;
         const projection_val: Projection = .{ .field_names = self.program.types.field_names, .selected = self.state_plan.selected, .unboxed = self.state_plan.unboxed, .element_storage = self.state_plan.element_storage, .value_functions = self.value_functions, .flags = std.mem.sliceAsBytes(self.plan.flags), .iteration = self.iteration_value != null, .proven_bounds = self.placement.proven_bounds, .loop_fields = if (self.loop_fields != null) zx.facade.ref(@FieldType(Projection, "loop_fields"), &loop_fields_val) else null };
 
@@ -585,19 +594,12 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.collection_loop = if (self.loop_fields != null) zx.facade.ref(@FieldType(Input, "collection_loop"), &collection_loop) else null;
         input.collection_layout = if (mode.collection_layout) |target| @backingInt(target) else null;
         input.collection_removed = mode.collection_removed;
-        input.union_layout = mode.union_layout;
         input.named = self.type_names != null;
         input.comparisons = @ptrCast(self.comparisons.items);
         input.object = zx.facade.ref(@FieldType(Input, "object"), &object_val);
         input.value_mode = mode.value_mode;
         input.match_layout = mode.match_layout;
         input.transform = if (mode.transform) |t| zx.facade.ref(@FieldType(Input, "transform"), &t.input) else null;
-
-        const is_scope = plain_eval and row.value == .scope;
-        const is_loop = mode.loop_mode != null or (plain_eval and !mode.object_layout and !mode.union_layout and mode.collection_layout == null and row.value == .iteration);
-        const incoming_loop = if (is_scope) self.loop_state_symbol else null;
-
-        if (is_scope) self.loop_state_symbol = null;
 
         var scope_guard: @import("../functions/context.zig").ScopeGuard(@FieldType(HostAction, "ScopeSetup")) = .{};
 
@@ -607,76 +609,66 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
         defer if (mode.scope_iteration) active.?.symbols.restore(iter_mark);
 
-        const ScopeSource = zx.facade.DerefOptionalField(Input, "scope");
+        const ScopeSource = zx.facade.DerefField(Input, "scope");
         const ScopeIter = zx.facade.DerefOptionalField(ScopeSource, "iteration_locals");
         const iter_idx = if (mode.scope_iteration) active.?.symbols.view(@FieldType(ScopeIter, "index")) else undefined;
         const iter_locals_val: ScopeIter = if (mode.scope_iteration) .{ .layouts = zx.columns.slice(@FieldType(ScopeIter, "layouts"), self.layout_types), .inline_lists = active.?.inline_lists, .index = zx.facade.ref(@FieldType(ScopeIter, "index"), &iter_idx) } else undefined;
-        var scope_val = if (is_scope) @import("requests.zig").scopeInput(self, ScopeSource, incoming_loop, mode.scope_layout) else undefined;
+        var scope_val = @import("requests.zig").scopeInput(self, ScopeSource, self.loop_state_symbol, false);
 
         if (mode.scope_iteration) scope_val.iteration_locals = zx.facade.ref(@FieldType(ScopeSource, "iteration_locals"), &iter_locals_val);
 
-        input.scope = if (is_scope) zx.facade.ref(@FieldType(Input, "scope"), &scope_val) else null;
+        input.scope = zx.facade.ref(@FieldType(Input, "scope"), &scope_val);
 
         const TaskStart = zx.facade.DerefOptionalField(Input, "task_start");
         const task_val: TaskStart = if (mode.task_start) |ts| .{ .source = zx.facade.val(ts), .auxiliary_base = self.task_declarations.count(), .process = self.entry_flags.body_process, .borrow_input = self.borrow_input } else undefined;
 
         input.task_start = if (mode.task_start != null) zx.facade.ref(@FieldType(Input, "task_start"), &task_val) else null;
 
-        const need_call = mode.growth == null and mode.string_append == null and mode.loop_mode == null and mode.materialize == null and mode.transform == null and mode.task_start == null and (mode.call != null or (mode.match_layout == null and !mode.object_layout and !mode.union_layout and mode.collection_layout == null and row.value == .call));
-        const call_val = if (need_call) @import("requests.zig").callInput(self, CallIn, id, mode.call orelse CallMode{}, mode.call != null) else undefined;
+        const call_val = @import("requests.zig").callInput(self, CallIn, id, mode.call orelse CallMode{}, mode.call != null);
 
-        input.call = if (need_call) zx.facade.ref(@FieldType(Input, "call"), &call_val) else null;
+        input.call = zx.facade.ref(@FieldType(Input, "call"), &call_val);
 
         const MatIn = zx.facade.DerefOptionalField(Input, "materialize");
         const mat_val: MatIn = if (mode.materialize) |m| .{ .constructed_outputs = self.constructed_outputs, .evaluation = if (m.evaluation) |ev| @ptrCast(ev) else null } else undefined;
 
         input.materialize = if (mode.materialize != null) zx.facade.ref(@FieldType(Input, "materialize"), &mat_val) else null;
-
-        const GrowthIn = zx.facade.DerefOptionalField(Input, "growth");
-        const growth_val: GrowthIn = if (mode.growth) |g| .{ .value = @backingInt(g.value), .normalize = g.normalize } else undefined;
-
         input.core_expressions = zx.columns.pointer(@FieldType(Input, "core_expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
-
         const renewals_view = zx.columns.view(@FieldType(Input, "renewals"), self.plan.renewals);
 
         input.renewals = zx.facade.ref(@FieldType(Input, "renewals"), &renewals_view);
         input.used = self.used;
         input.inline_lists = if (self.iteration_value) |context| context.inline_lists else false;
-        input.scratch = if (plain_eval and !mode.object_layout and !mode.union_layout and ((mode.collection_layout == null and (row.value == .transform or row.value == .template or row.value == .list or (row.value == .unary and row.value.unary.operator == .copy))) or (!mode.collection_removed and row.value == .list_operation))) self.scratchFor(id) else null;
+        input.scratch = if (self.placement.scratch_sites.len != 0) self.placement.scratch_sites[@backingInt(id)] else null;
 
-        const SaIn = zx.facade.DerefOptionalField(Input, "string_append");
-        const sa_val: SaIn = if (mode.string_append) |sa| .{ .buf_name = sa.active.buf_names[sa.entry.buf_slot], .init_name = sa.active.init_names[sa.entry.buf_slot], .state_name = self.names[sa.active.state_symbol], .field_name = self.program.types.get(@fromBackingInt(self.program.symbols.types[sa.active.state_symbol])).object.at(sa.entry.field_index).name, .first_non_empty = sa.entry.first_non_empty } else undefined;
+        const SaLoopIn = std.meta.Elem(@FieldType(Input, "string_append_loops"));
+        const SaMatchIn = std.meta.Elem(@FieldType(SaLoopIn, "matches"));
+        var sa_loops: std.ArrayList(SaLoopIn) = .empty;
 
-        input.string_append = if (mode.string_append != null) zx.facade.ref(@FieldType(Input, "string_append"), &sa_val) else null;
+        if (active == null and row.value == .template) {
+            var cur: ?*const Lower.StringAppendLoop = self.string_appends;
 
-        const LoopModeIn = zx.facade.DerefOptionalField(Input, "loop_mode");
-        const EnvField = @FieldType(LoopModeIn, "environment");
-        const ConsumerField = zx.facade.DerefOptionalField(LoopModeIn, "consumer");
-        const lm: LoopModeOpt = mode.loop_mode orelse .{};
-        const loop_consumer_val: ConsumerField = if (lm.consumer) |c| .{ .symbol = @backingInt(c.symbol), .result = @backingInt(c.result), .result_type = self.program.expressions.types[@backingInt(c.result)], .layout = c.layout } else undefined;
-        const loop_env_val: EnvField = if (is_loop) .{ .modules = self.function_modules, .self_function = if (self.self_function) |sid| @backingInt(sid) else null, .local_regular = self.local_regular_function } else undefined;
-        const loop_mode_val: LoopModeIn = if (is_loop) .{ .mode = lm.mode, .consumer = if (lm.consumer != null) zx.facade.ref(@FieldType(LoopModeIn, "consumer"), &loop_consumer_val) else null, .scratch = std.mem.indexOfScalar(u32, self.placement.scratch_loops, @backingInt(id)) != null, .layouts = zx.columns.slice(@FieldType(LoopModeIn, "layouts"), self.layout_types), .slot_counts = self.slot_counts, .symbol_count = self.program.symbols.count(), .fields_allowed = self.loop_fields == null and self.iteration_value == null and self.capture == null, .pure_functions = self.pure_functions, .local_functions = self.local_functions, .identity_free_functions = self.identity_free_functions, .function_inputs = self.program.functions.input_types, .function_outputs = self.program.functions.output_types, .environment = zx.facade.ref(EnvField, &loop_env_val) } else undefined;
+            while (cur) |item| : (cur = item.parent) {
+                const matches = try allocator.alloc(SaMatchIn, item.matches.len);
 
-        input.loop_mode = if (is_loop) zx.facade.ref(@FieldType(Input, "loop_mode"), &loop_mode_val) else null;
-        input.growth = if (mode.growth != null) zx.facade.ref(@FieldType(Input, "growth"), &growth_val) else null;
-        input.@"resume" = null;
-        const previous_state = self.state_symbols.current().*;
-        const restore_transform_state = mode.transform != null or (plain_eval and row.value == .transform);
-
-        defer if (restore_transform_state) {
-            self.state_symbols.current().* = previous_state;
-        };
-
-        var loop_guard = if (is_loop) Iteration.LoopGuard.init(self, self.program.expressions.extra[self.program.expressions.lhs[@backingInt(id)]..]) else undefined;
-
-        if (is_loop) {
-            self.iteration_spans = &loop_guard.body;
-            self.scoped_bindings = &loop_guard.scoped_bindings;
+                for (item.matches, matches) |src_m, *dst_m| dst_m.* = .{ .template_expr = src_m.template_expr, .field_index = src_m.field_index, .buf_slot = src_m.buf_slot, .first_non_empty = src_m.first_non_empty };
+                try sa_loops.append(allocator, .{ .buf_names = item.buf_names, .init_names = item.init_names, .state_name = self.names[item.state_symbol], .state_type_id = self.program.symbols.types[item.state_symbol], .matches = matches });
+            }
         }
 
-        defer if (is_loop) loop_guard.deinit();
+        input.string_append_loops = sa_loops.items;
 
-        const output = try runResume(entry, self, allocator, &input, &state_view, &stack_view, &regular_cache, if (mode.transform) |t| t.worker else null, active, &scope_guard, if (is_loop) &loop_guard else null);
+        const LoopModeIn = zx.facade.DerefOptionalField(Input, "loop_mode");
+        const ConsumerField = zx.facade.DerefOptionalField(LoopModeIn, "consumer");
+        const LoopCtxIn = zx.facade.DerefField(Input, "loop_context");
+        const loop_consumer_val: ConsumerField = if (mode.loop_mode) |lm| (if (lm.consumer) |c| .{ .symbol = @backingInt(c.symbol), .result = @backingInt(c.result), .result_type = self.program.expressions.types[@backingInt(c.result)], .layout = c.layout } else undefined) else undefined;
+        const loop_mode_val: LoopModeIn = if (mode.loop_mode) |lm| .{ .mode = lm.mode, .consumer = if (lm.consumer != null) zx.facade.ref(@FieldType(LoopModeIn, "consumer"), &loop_consumer_val) else null } else undefined;
+        const loop_ctx_val: LoopCtxIn = .{ .scratch_loops = self.placement.scratch_loops, .slot_counts = self.slot_counts, .symbol_count = self.program.symbols.count(), .fields_allowed = self.loop_fields == null and self.iteration_value == null and self.capture == null, .identity_free_functions = self.identity_free_functions };
+
+        input.loop_mode = if (mode.loop_mode != null) zx.facade.ref(@FieldType(Input, "loop_mode"), &loop_mode_val) else null;
+        input.loop_context = zx.facade.ref(@FieldType(Input, "loop_context"), &loop_ctx_val);
+        input.growth = if (mode.growth) |g| @backingInt(g) else null;
+        input.@"resume" = null;
+        const output = try runResume(entry, self, allocator, &input, &state_view, &stack_view, &regular_cache, if (mode.transform) |t| t.worker else null, active, &scope_guard);
 
         self.uses_context = self.uses_context or output.uses_context;
         self.uses_io = self.uses_io or output.uses_io;
@@ -686,7 +678,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         if (output.task_started) |started| return .{ .task_started = started };
         if (mode.materialize != null or (mode.call != null and mode.call.?.borrowed)) return .{ .converted = if (output.converted) |c| zx.columns.view(Ast.StateConversion, c) else null };
         if (output.term) |term| return .{ .term = .{ .operation = term.operation, .id = @fromBackingInt(term.id) } };
-        if (is_loop and output.expression == null) return .empty_loop;
+        if (output.expression == null) return .empty_loop;
 
         return .{ .ready = @fromBackingInt(output.expression.?) };
     }
@@ -732,7 +724,7 @@ pub fn finishGrowth(self: *Lower, id: ir.ExprId, value_expr: node.ExpressionId) 
 
     if ((getters.len != 0 and getters[@backingInt(id)]) or (!flags.normalize and !flags.renew)) return value_expr;
 
-    return (try regularMode(self, id, .{ .growth = .{ .value = value_expr, .normalize = flags.normalize } })).ready;
+    return (try regularMode(self, id, .{ .growth = value_expr })).ready;
 }
 
 fn regularMode(self: *Lower, id: ir.ExprId, mode: Mode) Lower.Error!Outcome {
@@ -769,19 +761,12 @@ const Terms = struct {
         const row = self.program.expression(expression);
 
         return switch (operation) {
-            .Match, .ValueMatch => (try regularMode(self, expression, .{ .match_layout = operation == .ValueMatch })).ready,
-            .UnionValue, .ValueUnionValue, .UnionMatch, .ValueUnionMatch => (try regularMode(self, expression, .{ .union_layout = operation == .ValueUnionValue or operation == .ValueUnionMatch })).ready,
-            .Object, .ValueObject => (try regularMode(self, expression, .{ .object_layout = operation == .ValueObject })).ready,
-            .BufferedList, .BufferedAggregate, .Scope, .Call, .ValueCall => unreachable,
-            .Collection, .CollectionLayout => try collection(self, expression, if (operation == .CollectionLayout) try self.layoutExpr(row.type_id) else null, false),
+            .Match => (try regularMode(self, expression, .{ .match_layout = false })).ready,
             .BufferedCollection => try collection(self, expression, @fromBackingInt(try @import("../types.zig").materializeType(self, @backingInt(row.type_id), .ActiveIterationType)), false),
             .RemovedCollection => try collection(self, expression, null, true),
             .Transform => try @import("../functions/scope.zig").lowerSortTransform(self, expression, row.value.transform),
-            .ValueScope => (try regularMode(self, expression, .{ .scope_layout = true })).ready,
             .BufferedScope => (try evaluate(regular_entry, self, expression, self.iteration_value, .{}, .{ .scope_iteration = true })).ready,
-            .Iteration => (try regularMode(self, expression, .{ .loop_mode = .{ .mode = .Reference } })).ready,
-            .ValueIteration => (try regularMode(self, expression, .{ .loop_mode = .{ .mode = .Value } })).ready,
-            .DiscardIteration => try discard(self, expression),
+            .ValueMatch, .UnionValue, .ValueUnionValue, .UnionMatch, .ValueUnionMatch, .Object, .ValueObject, .BufferedList, .BufferedAggregate, .Collection, .CollectionLayout, .Scope, .ValueScope, .Iteration, .ValueIteration, .DiscardIteration, .Call, .ValueCall => unreachable,
         };
     }
 };

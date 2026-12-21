@@ -64,7 +64,8 @@
             fn="function_result"
             in={[
                 $ctx.signature,
-                null
+                null,
+                false
             ]}
         />
 
@@ -100,7 +101,6 @@
         fn="resolve_tx_plan"
         in={{
             plan: $in.tx_plan,
-            dispatch: null,
             names: $ctx.prepare.names
         }}
     />
@@ -126,6 +126,7 @@
                     contract_spans: [],
                     guards: 0,
                     prelude: 0,
+                    uses_allocator: false,
                     fmv: null,
                     tx_plan: $ctx.resolve_tx_plan
                 },
@@ -137,7 +138,8 @@
                     used_fill: $ctx.prepare.used_fill,
                     read_fill: $ctx.prepare.read_fill,
                     borrow_input: $in.borrow_input,
-                    txn_sym: $ctx.resolve_tx_plan.txn_sym
+                    txn_sym: $ctx.resolve_tx_plan.txn_sym,
+                    store_mode: $ctx.resolve_tx_plan.mode
                 }
             }}
         />
@@ -167,6 +169,7 @@
                         contract_spans: [],
                         guards: 0,
                         prelude: 0,
+                        uses_allocator: false,
                         fmv: $ctx.recognize,
                         tx_plan: $ctx.resolve_tx_plan
                     },
@@ -178,7 +181,8 @@
                         used_fill: $ctx.prepare.used_fill,
                         read_fill: $ctx.prepare.read_fill,
                         borrow_input: $in.borrow_input,
-                        txn_sym: $ctx.resolve_tx_plan.txn_sym
+                        txn_sym: $ctx.resolve_tx_plan.txn_sym,
+                        store_mode: $ctx.resolve_tx_plan.mode
                     }
                 }}
             />
@@ -205,6 +209,7 @@
                 contract_spans: [],
                 guards: 0,
                 prelude: 0,
+                uses_allocator: false,
                 fmv: null,
                 tx_plan: $ctx.resolve_tx_plan
             },
@@ -216,7 +221,8 @@
                 used_fill: $ctx.prepare.used_fill,
                 read_fill: $ctx.prepare.read_fill,
                 borrow_input: $in.borrow_input,
-                txn_sym: $ctx.resolve_tx_plan.txn_sym
+                txn_sym: $ctx.resolve_tx_plan.txn_sym,
+                store_mode: $ctx.resolve_tx_plan.mode
             }
         }}
     />

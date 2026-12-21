@@ -124,35 +124,6 @@ pub fn applyNames(lowering: *Lower, updates: anytype) void {
     for (updates) |update| lowering.names[@intCast(update.symbol)] = update.name;
 }
 
-pub fn toggleMutable(mutable: []bool, allocator: std.mem.Allocator, sources: []const u32) ![]bool {
-    const saved = try allocator.alloc(bool, sources.len);
-
-    for (sources, 0..) |src, i| {
-        saved[i] = src < mutable.len and mutable[src];
-
-        if (src < mutable.len) mutable[src] = true;
-    }
-
-    return saved;
-}
-
-pub fn restoreScope(l: *Lower, sources: []const u32, saved_mutable: []const bool, borrows: anytype, names: anytype) void {
-    var i = sources.len;
-
-    while (i > 0) : (i -= 1) if (sources[i - 1] < l.mutable_symbols.len) {
-        l.mutable_symbols[sources[i - 1]] = saved_mutable[i - 1];
-    };
-
-    if (borrows) |items| for (items) |it| {
-        if (l.used[@intCast(it.symbol)]) l.used[@intCast(it.source)] = true;
-
-        l.names[@intCast(it.symbol)] = it.name;
-        l.borrowed_symbols[@intCast(it.symbol)] = it.borrowed;
-    };
-
-    if (names) |items| applyNames(l, items);
-}
-
 pub fn runSortWorker(self: *Lower, worker: *Lower, sw: anytype, comptime BodyState: type) Lower.Error!struct { value: u32, state: BodyState } {
     const bindings = sw.worker.bindings;
 

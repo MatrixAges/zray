@@ -1,16 +1,9 @@
-import bytes from "std:bytes"
+import path from "std:path"
 import strings from "std:string"
 import memory from "memory"
 
-import {
-    app_listener_suffix,
-    app_state_suffix,
-    parent_directory
-} from "@/const"
+import { app_listener_suffix, app_state_suffix } from "@/const"
 
-import { segments } from "../source_graph/resolve_path"
-
-import type { Segments } from "../source_graph/resolve_path"
 import type { PartitionInput, PartitionOutput } from "./model"
 
 export type Input = PartitionInput
@@ -37,7 +30,7 @@ export default function (in: Input): Output {
                 strings.endsWith(raw, app_state_suffix)
 
             if (is_state) {
-                const norm = normalizeStatePath(raw, in.root_dir, in.is_windows)
+                const norm = normalizeStatePath(raw, in.root_dir)
 
                 s.state_indices = s.state_indices.push(s.i).value
                 s.state_paths = s.state_paths.push(norm.path).value
@@ -59,96 +52,30 @@ export default function (in: Input): Output {
 
 function normalizeStatePath(
     item: string,
-    root_dir: string,
-    is_windows: bool
+    root_dir: string
 ): { path: string, needs_rel: bool } {
-    if (root_dir.isEmpty || !isAbs(item, is_windows)) {
+    if (root_dir.isEmpty || !path.isAbsolute(item)) {
         return { path: item, needs_rel: false }
     }
 
-    if (is_windows || !isAbs(root_dir, is_windows)) {
+    if (!path.isAbsolute(root_dir)) {
         return { path: item, needs_rel: true }
     }
 
-    const empty_seg: Segments = { parts: [], parents: 0 }
-    const base_rev = segments({ path: root_dir, initial: empty_seg }).parts
-    const item_rev = segments({ path: item, initial: empty_seg }).parts
-    const base = reverseParts(base_rev)
-    const target = reverseParts(item_rev)
-    const limit = base.length < target.length ? base.length : target.length
-
-    const common = loop({ i: 0, same: true }, {
-        while: s => s.same && s.i < limit,
-        next: s => {
-            if (base[s.i] == target[s.i]) {
-                s.i += 1
-            } else {
-                s.same = false
-            }
-        },
-        return: s => s.i
+    const rel = path.relative({
+        cwd: root_dir,
+        from: root_dir,
+        to: item
     })
 
-    const empty_str: string[] = []
-    const up_count = base.length - common
+    if (path.isAbsolute(rel)) {
+        return { path: item, needs_rel: true }
+    }
 
-    const with_ups = loop({ i: 0, out: empty_str }, {
-        while: s => s.i < up_count,
-        next: s => {
-            s.out = s.out.push(parent_directory).value
-            s.i += 1
-        },
-        return: s => s.out
-    })
-
-    const full = loop({ i: common, out: with_ups }, {
-        while: s => s.i < target.length,
-        next: s => {
-            s.out = s.out.push(target[s.i]).value
-            s.i += 1
-        },
-        return: s => s.out
-    })
+    const normalized = strings.replaceAll(rel, "\\", "/")
 
     return {
-        path: full.isEmpty ? "." : strings.join("/", full),
+        path: normalized.isEmpty ? "." : normalized,
         needs_rel: false
     }
-}
-
-function isAbs(path: string, is_windows: bool): bool {
-    const raw = path.bytes
-
-    if (raw.isEmpty) {
-        return false
-    }
-
-    if (bytes.startsWithText(raw, 0, "/")) {
-        return true
-    }
-
-    if (!is_windows) {
-        return false
-    }
-
-    const first = raw[0]
-    const is_upper = first >= 65 && first <= 90
-    const is_lower = first >= 97 && first <= 122
-    const is_letter = is_upper || is_lower
-    const is_sep = raw.length >= 3 && (raw[2] == 92 || raw[2] == 47)
-
-    return is_letter && is_sep && raw[1] == 58
-}
-
-function reverseParts(parts: string[]): string[] {
-    const empty: string[] = []
-
-    return loop({ i: parts.length, out: empty }, {
-        while: s => s.i.isNotZero,
-        next: s => {
-            s.i -= 1
-            s.out = s.out.push(parts[s.i]).value
-        },
-        return: s => s.out
-    })
 }

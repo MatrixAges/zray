@@ -1,0 +1,299 @@
+import integers from "std:integer"
+
+import emptyAst from "./empty_ast"
+import mergeDeclarations from "./merge_declarations"
+import { DeclarationChunk } from "./merge_declarations"
+import mergeExpressions from "./merge_expressions"
+import { ExpressionChunk } from "./merge_expressions"
+import mergeFields from "./merge_fields"
+import { FieldChunk } from "./merge_fields"
+import mergeStatements from "./merge_statements"
+import wrapNamespace from "./wrap_namespace"
+
+import type {
+    ArenaChunk,
+    BundleInput,
+    GrowthChunk,
+    MapChunk,
+    MergedAst,
+    MergedState,
+    Span
+} from "./model"
+
+export type Input = BundleInput
+
+export type Output = MergedAst
+
+export default function (in: Input): Output {
+    const empty_spans: Span[] = []
+
+    const abi_decl_len = integers.narrow(in.abi.declarations.tags.length)
+    const state_decl_len = integers.narrow(in.state.declarations.tags.length)
+
+    const abi_span: Span = {
+        start: in.declaration_base,
+        len: abi_decl_len
+    }
+
+    const state_span: Span = {
+        start: in.declaration_base + abi_decl_len,
+        len: state_decl_len
+    }
+
+    const s0 = emptyAst({})
+
+    const s1: MergedState = {
+        expressions: mergeExpressions({
+            state: s0.expressions,
+            chunk: ExpressionChunk.Type(in.abi.expressions)
+        }),
+        statements: s0.statements,
+        declarations: mergeDeclarations({
+            state: s0.declarations,
+            chunk: DeclarationChunk.Constants(in.abi.declarations)
+        }),
+        fields: mergeFields({
+            target: s0.fields,
+            chunk: FieldChunk.Aligned(in.abi.fields)
+        })
+    }
+
+    const s2: MergedState = {
+        expressions: mergeExpressions({
+            state: s1.expressions,
+            chunk: ExpressionChunk.Type(in.state.expressions)
+        }),
+        statements: s1.statements,
+        declarations: mergeDeclarations({
+            state: s1.declarations,
+            chunk: DeclarationChunk.Constants(in.state.declarations)
+        }),
+        fields: mergeFields({
+            target: s1.fields,
+            chunk: FieldChunk.Plain(in.state.fields)
+        })
+    }
+
+    const r1 = match {
+        in.growth.isNotNull => applyGrowth(
+            {
+                state: s2,
+                spans: empty_spans,
+                has_runtime: false
+            },
+            in.growth
+        ),
+        _ => {
+            state: s2,
+            spans: empty_spans,
+            has_runtime: false
+        }
+    }
+
+    const r2 = match {
+        in.maps.isNotNull => applyMap(r1, in.maps),
+        _ => r1
+    }
+
+    const r3 = match {
+        in.arena.isNotNull => applyArena(r2, in.arena),
+        _ => r2
+    }
+
+    const r4 = match {
+        in.vectors.isNotNull => applyMap(r3, in.vectors),
+        _ => r3
+    }
+
+    const r5 = match {
+        in.mem.isNotNull => applyMap(r4, in.mem),
+        _ => r4
+    }
+
+    const r6 = match {
+        in.page_region.isNotNull => applyMap(r5, in.page_region),
+        _ => r5
+    }
+
+    const r7 = match {
+        in.parallel_map.isNotNull => applyMap(r6, in.parallel_map),
+        _ => r6
+    }
+
+    const wrapped = wrapNamespace({
+        expressions: r7.state.expressions.table,
+        declarations: r7.state.declarations.table,
+        runtime_spans: r7.spans,
+        has_runtime: r7.has_runtime,
+        expression_base: in.expression_base,
+        declaration_base: in.declaration_base,
+        abi_span,
+        state_span,
+        exported: in.exported
+    })
+
+    return {
+        expressions: wrapped.expressions,
+        statements: r7.state.statements.table,
+        declarations: wrapped.declarations,
+        fields: r7.state.fields,
+        root_spans: wrapped.root_spans
+    }
+}
+
+function applyGrowth(
+    acc: {
+        state: MergedState,
+        spans: Span[],
+        has_runtime: bool
+    },
+    chunk: GrowthChunk
+): {
+    state: MergedState,
+    spans: Span[],
+    has_runtime: bool
+} {
+    const start = acc.state.declarations.table.tags.length + chunk.declaration_start
+    const len = chunk.declarations.tags.length - chunk.declaration_start
+
+    const spans = match {
+        len.isNotZero => acc.spans.push({
+            start: integers.narrow(start),
+            len: integers.narrow(len)
+        }).value,
+        _ => acc.spans
+    }
+
+    return {
+        state: {
+            expressions: mergeExpressions({
+                state: acc.state.expressions,
+                chunk: ExpressionChunk.Growth({
+                    expressions: chunk.context.expressions,
+                    forms: chunk.context.forms,
+                    extra: chunk.extra
+                })
+            }),
+            statements: mergeStatements({
+                state: acc.state.statements,
+                statements: chunk.statements,
+                variables: chunk.variables,
+                loops: chunk.loops
+            }),
+            declarations: mergeDeclarations({
+                state: acc.state.declarations,
+                chunk: DeclarationChunk.Table(chunk.declarations)
+            }),
+            fields: mergeFields({
+                target: acc.state.fields,
+                chunk: FieldChunk.Plain(chunk.fields)
+            })
+        },
+        spans,
+        has_runtime: true
+    }
+}
+
+function applyMap(
+    acc: {
+        state: MergedState,
+        spans: Span[],
+        has_runtime: bool
+    },
+    chunk: MapChunk
+): {
+    state: MergedState,
+    spans: Span[],
+    has_runtime: bool
+} {
+    const start = acc.state.declarations.table.tags.length + chunk.declaration_start
+    const len = chunk.declarations.tags.length - chunk.declaration_start
+
+    const spans = match {
+        len.isNotZero => acc.spans.push({
+            start: integers.narrow(start),
+            len: integers.narrow(len)
+        }).value,
+        _ => acc.spans
+    }
+
+    return {
+        state: {
+            expressions: mergeExpressions({
+                state: acc.state.expressions,
+                chunk: ExpressionChunk.Map({
+                    expressions: chunk.context.expressions,
+                    forms: chunk.context.forms,
+                    extra: chunk.extra
+                })
+            }),
+            statements: mergeStatements({
+                state: acc.state.statements,
+                statements: chunk.statements,
+                variables: chunk.variables
+            }),
+            declarations: mergeDeclarations({
+                state: acc.state.declarations,
+                chunk: DeclarationChunk.Table(chunk.declarations)
+            }),
+            fields: mergeFields({
+                target: acc.state.fields,
+                chunk: FieldChunk.Plain(chunk.fields)
+            })
+        },
+        spans,
+        has_runtime: true
+    }
+}
+
+function applyArena(
+    acc: {
+        state: MergedState,
+        spans: Span[],
+        has_runtime: bool
+    },
+    chunk: ArenaChunk
+): {
+    state: MergedState,
+    spans: Span[],
+    has_runtime: bool
+} {
+    const start = acc.state.declarations.table.tags.length + chunk.declaration_start
+    const len = chunk.declarations.tags.length - chunk.declaration_start
+
+    const spans = match {
+        len.isNotZero => acc.spans.push({
+            start: integers.narrow(start),
+            len: integers.narrow(len)
+        }).value,
+        _ => acc.spans
+    }
+
+    return {
+        state: {
+            expressions: mergeExpressions({
+                state: acc.state.expressions,
+                chunk: ExpressionChunk.Arena({
+                    expressions: chunk.context.expressions,
+                    forms: chunk.context.forms,
+                    extra: chunk.extra
+                })
+            }),
+            statements: mergeStatements({
+                state: acc.state.statements,
+                statements: chunk.statements,
+                variables: chunk.variables
+            }),
+            declarations: mergeDeclarations({
+                state: acc.state.declarations,
+                chunk: DeclarationChunk.Table(chunk.declarations)
+            }),
+            fields: mergeFields({
+                target: acc.state.fields,
+                chunk: FieldChunk.Plain(chunk.fields)
+            })
+        },
+        spans,
+        has_runtime: true
+    }
+}

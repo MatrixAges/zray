@@ -26,6 +26,7 @@ export default function (in: Input): Output {
             updates: empty_updates,
             plan_writes: empty_plans,
             grew: false,
+            has_rev_write: false,
             rev_write: {
                 next_epoch: in.epoch,
                 visit_epoch: in.epoch,
@@ -161,6 +162,10 @@ export default function (in: Input): Output {
                 updates: st.updates,
                 plan_writes: st.plan_writes,
                 grew: st.grew,
+                has_rev_write:
+                    epoch_bumped ||
+                    st.rev_visited.isNotEmpty ||
+                    st.rev_reset_visited.isNotEmpty,
                 rev_write: {
                     next_epoch: epoch_bumped ? scope.epoch + 1 : scope.epoch,
                     visit_epoch: scope.epoch,

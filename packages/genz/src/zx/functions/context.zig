@@ -83,11 +83,10 @@ pub fn ScopeGuard(comptime Setup: type) type {
         has_symbols: bool = false,
         saved_state: @FieldType(@FieldType(Lower, "state_symbols"), "state") = undefined,
         saved_stack: @FieldType(@FieldType(Lower, "stack_symbols"), "state") = undefined,
-        saved_mutable: []bool = &.{},
-        alias_sources: []const u32 = &.{},
+        mutable_restore: @FieldType(Setup, "mutable_restore") = &.{},
         names_restore: ?@FieldType(@typeInfo(@FieldType(Setup, "names")).optional.child, "restore") = null,
         borrows_restore: ?@FieldType(@typeInfo(@FieldType(Setup, "borrow_aliases")).optional.child, "restore") = null,
-        pub fn enter(self: *@This(), l: *Lower, a: std.mem.Allocator, s: Setup) !void {
+        pub fn enter(self: *@This(), l: *Lower, _: std.mem.Allocator, s: Setup) !void {
             if (!self.has_symbols) {
                 self.saved_state = l.state_symbols.current().*;
                 self.saved_stack = l.stack_symbols.current().*;
@@ -105,11 +104,11 @@ pub fn ScopeGuard(comptime Setup: type) type {
                 self.names_restore = n.restore;
 
                 scope.applyNames(l, n.updates);
-
-                self.alias_sources = n.alias_sources;
-
-                if (n.alias_sources.len != 0) self.saved_mutable = try scope.toggleMutable(l.mutable_symbols, a, n.alias_sources);
             }
+
+            for (s.mutable_apply) |src| l.mutable_symbols[src] = true;
+
+            self.mutable_restore = s.mutable_restore;
 
             if (s.borrow_aliases) |b| {
                 self.borrows_restore = b.restore;
@@ -120,8 +119,18 @@ pub fn ScopeGuard(comptime Setup: type) type {
                 }
             }
         }
+
         pub fn restore(self: *const @This(), l: *Lower) void {
-            scope.restoreScope(l, self.alias_sources, self.saved_mutable, self.borrows_restore, self.names_restore);
+            for (self.mutable_restore) |entry| l.mutable_symbols[entry.symbol] = entry.value;
+
+            if (self.borrows_restore) |items| for (items) |it| {
+                if (l.used[@intCast(it.symbol)]) l.used[@intCast(it.source)] = true;
+
+                l.names[@intCast(it.symbol)] = it.name;
+                l.borrowed_symbols[@intCast(it.symbol)] = it.borrowed;
+            };
+
+            if (self.names_restore) |items| scope.applyNames(l, items);
 
             if (self.has_symbols) {
                 l.state_symbols.current().* = self.saved_state;

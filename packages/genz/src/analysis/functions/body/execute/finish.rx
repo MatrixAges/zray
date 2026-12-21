@@ -66,7 +66,8 @@
             fn="function_result"
             in={[
                 $ctx.signature,
-                $ctx.join
+                $ctx.join,
+                false
             ]}
         />
 
@@ -118,7 +119,8 @@
                 fn="function_result"
                 in={[
                     $ctx.signature,
-                    $ctx.emit
+                    $ctx.emit,
+                    $in.state.fmv.uses_allocator || $in.state.effects.uses_parallel
                 ]}
             />
 
@@ -139,7 +141,8 @@
             fn="function_result"
             in={[
                 $ctx.signature,
-                $ctx.emit_fallback
+                $ctx.emit_fallback,
+                $in.state.fmv.uses_allocator || $in.state.effects.uses_parallel
             ]}
         />
 
@@ -181,7 +184,8 @@
         fn="function_result"
         in={[
             $ctx.signature,
-            $ctx.sections
+            $ctx.sections,
+            $in.state.uses_allocator || $in.state.effects.uses_parallel
         ]}
     />
 

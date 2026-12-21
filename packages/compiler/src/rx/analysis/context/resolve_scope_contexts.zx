@@ -1,0 +1,144 @@
+import { mergeExtra, resolveContexts } from "../expression/scope"
+
+export type Input = {
+    context_identities: string[],
+    context_names: string[],
+    req_identities: string[],
+    binding_names: string[],
+    binding_types: u32[],
+    need_select_extra: bool
+}
+
+export type Output = {
+    ok: bool,
+    extra_names: string[],
+    extra_types: u32[],
+    extra_positions: u32[],
+    sym_ids: u32[],
+    fresh_names: string[],
+    fresh_types: u32[],
+    fresh_positions: u32[]
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+    const empty_u: u32[] = []
+
+    const fail_res: Output = {
+        ok: false,
+        extra_names: empty_s,
+        extra_types: empty_u,
+        extra_positions: empty_u,
+        sym_ids: empty_u,
+        fresh_names: empty_s,
+        fresh_types: empty_u,
+        fresh_positions: empty_u
+    }
+
+    const bound = loop({
+        k: 0,
+        ok: true,
+        resolved: empty_s
+    }, {
+        while: st => st.ok && st.k < in.req_identities.length,
+        next: st => {
+            const name = findContextBinding(
+                in.context_identities,
+                in.context_names,
+                in.req_identities[st.k]
+            )
+
+            if (name.isNull) {
+                st.ok = false
+            } else {
+                st.resolved = st.resolved.push(name).value
+            }
+
+            st.k += 1
+        },
+        return: st => st
+    })
+
+    if (!bound.ok) {
+        return fail_res
+    }
+
+    const ctx_res = resolveContexts({
+        resolved: bound.resolved,
+        names: in.binding_names,
+        types: in.binding_types
+    })
+
+    if (!ctx_res.ok) {
+        return fail_res
+    }
+
+    if (!in.need_select_extra) {
+        const empty_fs: string[] = []
+        const empty_fu: u32[] = []
+        const empty_fp: u32[] = []
+        const empty_sym: u32[] = []
+
+        return {
+            ok: true,
+            extra_names: ctx_res.names,
+            extra_types: ctx_res.types,
+            extra_positions: ctx_res.positions,
+            sym_ids: empty_sym,
+            fresh_names: empty_fs,
+            fresh_types: empty_fu,
+            fresh_positions: empty_fp
+        }
+    }
+
+    const empty_fb_names: string[] = []
+    const empty_fb_types: u32[] = []
+
+    const selected = mergeExtra({
+        base: null,
+        fallback_names: empty_fb_names,
+        fallback_types: empty_fb_types,
+        extra_names: ctx_res.names,
+        extra_types: ctx_res.types,
+        extra_positions: ctx_res.positions
+    })
+
+    const fresh_positions: u32[] = match {
+        selected.positions.isNotNull => selected.positions,
+        _ => empty_u
+    }
+
+    return {
+        ok: true,
+        extra_names: ctx_res.names,
+        extra_types: ctx_res.types,
+        extra_positions: ctx_res.positions,
+        sym_ids: selected.sym_ids,
+        fresh_names: selected.names,
+        fresh_types: selected.types,
+        fresh_positions
+    }
+}
+
+function findContextBinding(
+    identities: string[],
+    names: string[],
+    target: string
+): string? {
+    const none: string? = null
+
+    return loop({
+        i: identities.length,
+        found: none
+    }, {
+        while: st => st.found.isNull && st.i.isNotZero,
+        next: st => {
+            st.i -= 1
+
+            if (identities[st.i] == target) {
+                st.found = names[st.i]
+            }
+        },
+        return: st => st.found
+    })
+}

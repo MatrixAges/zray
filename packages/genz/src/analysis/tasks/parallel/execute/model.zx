@@ -27,7 +27,10 @@ import type {
     Request as Work,
     ValueModelOutput as ValueOutput
 } from "@/analysis/expressions/evaluate"
-import type { Expressions } from "@/analysis/expressions/evaluate/state/model"
+import type {
+    Expressions,
+    StoreFacts
+} from "@/analysis/expressions/evaluate/state/model"
 import type { Cursor as ReadCursor } from "@/analysis/expressions/read"
 import type {
     Cursor as SystemOpCursor
@@ -60,13 +63,13 @@ import type {
 import type {
     HostOp as LoopHostOp,
     HostReply as LoopHostReply,
-    ModeInput as LoopModeInput,
+    LoopContext,
+    LoopOverride,
     Pending as LoopPending
 } from "./loop/model"
 import type { Cursor as MapCursor } from "./map/model"
 import type {
     CallInput,
-    GrowthInput,
     MaterializeInput,
     ScopePending,
     ScopeSetup,
@@ -76,7 +79,7 @@ import type {
 } from "./stage_model"
 import type {
     Cursor as StringAppendCursor,
-    MatchInput as StringAppendMatchInput
+    StringAppendLoop
 } from "./string_append/model"
 import type {
     TransformInput,
@@ -84,13 +87,9 @@ import type {
     TransformSortReply
 } from "./transform/model"
 
-export type {
-    Pending as LoopPending,
-    ModeInput as LoopModeInput
-} from "./loop/model"
+export type { Pending as LoopPending } from "./loop/model"
 export type {
     CallInput,
-    GrowthInput,
     MaterializeInput,
     ScopePending,
     ScopeSetup,
@@ -98,10 +97,7 @@ export type {
     TaskStartInput,
     TaskStarted
 } from "./stage_model"
-export type {
-    Cursor as StringAppendCursor,
-    MatchInput as StringAppendMatchInput
-} from "./string_append/model"
+export type { Cursor as StringAppendCursor } from "./string_append/model"
 export type {
     TransformInput,
     TransformSort,
@@ -170,8 +166,10 @@ export type Evaluation = RegularInput.Omit(
     "kind",
     "type_id",
     "result_type",
-    "expressions"
+    "expressions",
+    "store"
 ) & {
+    store: StoreFacts,
     expressions: Expressions & ParallelColumns & Updates,
     core_expressions: CoreExpressions,
     renewals: Renewals,
@@ -192,20 +190,20 @@ export type Evaluation = RegularInput.Omit(
     collection_loop?: CollectionLoopFields,
     collection_layout?: u32,
     collection_removed?: bool,
-    union_layout?: bool,
     named: bool,
     comparisons: u32[],
     object: ObjectContext,
     value_mode?: ValueMode,
     match_layout?: bool,
     transform?: TransformInput,
-    scope?: ScopeSource,
+    scope: ScopeSource,
     task_start?: TaskStartInput,
-    call?: CallInput,
+    call: CallInput,
     materialize?: MaterializeInput,
-    growth?: GrowthInput,
-    string_append?: StringAppendMatchInput,
-    loop_mode?: LoopModeInput
+    growth?: u32,
+    string_append_loops: StringAppendLoop[],
+    loop_mode?: LoopOverride,
+    loop_context: LoopContext
 }
 
 export enum HostAction {
@@ -296,6 +294,8 @@ export enum PendingState {
 
 export type Dispatch = {
     used_symbol?: u32,
+    used_scratch?: bool,
+    used_string_append?: u32,
     expression?: u32,
     converted?: StateConversion,
     term?: LoweringTermRequest,

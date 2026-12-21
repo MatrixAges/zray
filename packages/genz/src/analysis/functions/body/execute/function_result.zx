@@ -1,13 +1,14 @@
-import type { Block, Output, Signature } from "./model"
+import type { Block, Output, Signature } from "./result_model"
 
-export type Input = [Signature, Block?]
+export type Input = [Signature, Block?, bool]
 
 export default function (in: Input): Output {
-    const [signature, block] = in
+    const [signature, block, uses_allocator] = in
 
     return {
         ...signature,
         start: block.isNull ? 0 : block.start,
-        count: block.isNull ? 0 : block.count
+        count: block.isNull ? 0 : block.count,
+        uses_allocator
     }
 }

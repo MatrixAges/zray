@@ -1,0 +1,15 @@
+import { materializeType, StoredType } from "lowering_host"
+
+import type { Lowering } from "lowering_host"
+
+export type Input = [Lowering, u32, bool]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [frame, type_id, state_active] = in
+
+    const representation = state_active ? StoredType.StateLayout : StoredType.Layout
+
+    return materializeType(frame, type_id, representation)
+}

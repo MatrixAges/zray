@@ -101,7 +101,6 @@ fn Delivery(comptime Record: type) type {
         view_scope: ?state_value.Scope.Frame(.Represented) = null,
         view: zx.facade.DerefOptionalField(Record, "view") = undefined,
         adapter_flags: zx.facade.DerefOptionalField(Record, "adapter_flags") = undefined,
-        body_signature: zx.facade.DerefOptionalField(Record, "body_signature") = undefined,
         fn perform(host: *@This(), operation: anytype) Lower.Error!Record {
             const frame = host.frame;
             const self = frame.lowering;
@@ -152,21 +151,6 @@ fn Delivery(comptime Record: type) type {
                     } else try Body.run(lowering, host.body_scratch.allocator(), .{ .name = req.name, .exported = req.exported, .internal = req.internal, .aggregate = req.aggregate });
 
                     receipt.body = zx.columns.pointer(@typeInfo(@FieldType(Record, "body")).optional.child, body);
-
-                    if (req.requested and !req.aggregate) {
-                        const nodes = self.builder.nodes;
-                        const returns_error = nodes.expressions.tags.items[body.return_type] == .ErrorUnion;
-                        const takes_ptr = body.parameters.value.len >= 2 and nodes.expressions.tags.items[body.parameters.value[1]] == .ConstPointer;
-
-                        host.body_signature = .{
-                            .uses_allocator = lowering.uses_allocator,
-                            .takes_ptr = takes_ptr,
-                            .returns_error = returns_error,
-                            .param_count = @intCast(body.parameters.name.len),
-                        };
-
-                        receipt.body_signature = zx.facade.ref(@FieldType(Record, "body_signature"), &host.body_signature);
-                    }
                 },
                 .OpenView => {
                     host.view_scope = try state_value.enter(self);
@@ -356,7 +340,7 @@ pub fn lowerPublic(self: *Lower, members: []const @import("../../modules.zig").P
     return frame.output.spans.finish(self.allocator);
 }
 
-pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool, thread: bool) Lower.Error!Stored {
+pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool, thread_needed: []const bool) Lower.Error!Stored {
     var frame = Self.init(self);
 
     defer frame.deinit();
@@ -391,7 +375,7 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool, thread: boo
         .@"resume" = null,
         .value_function = self.value_functions[index],
         .pointer_variant = regular,
-        .thread_needed = thread,
+        .thread_needed = thread_needed,
         .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
         .frame = @ptrCast(self),
         .native_modules = self.program.native_modules.import_names,

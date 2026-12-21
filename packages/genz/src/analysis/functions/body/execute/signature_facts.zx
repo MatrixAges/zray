@@ -1,0 +1,32 @@
+import integers from "std:integer"
+import { readAstProjectionRows } from "ast_rows"
+
+import { ExpressionsKind } from "@/printer/model"
+
+import type { AstWriter, FieldRows } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    parameters: FieldRows,
+    return_type: u32
+}
+
+export type Output = {
+    takes_ptr: bool,
+    returns_error: bool,
+    param_count: u32
+}
+
+export default function (in: Input): Output {
+    const rows = readAstProjectionRows(in.writer)
+    const values = in.parameters.value
+
+    const takes_ptr = values.length >= 2 &&
+        rows.tags[values[1]] == ExpressionsKind.ConstPointer
+
+    return {
+        takes_ptr,
+        returns_error: rows.tags[in.return_type] == ExpressionsKind.ErrorUnion,
+        param_count: integers.narrow(in.parameters.name.length)
+    }
+}

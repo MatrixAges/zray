@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-20 12:00–13:00（无新提交，显示最近 1 波）</span
+                            >本周期 12-21 06:00–07:00（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-20 13:00 · HEAD <code class="text-blue-300">d44a4a23a</code> · 历史共 280 波 ·
+                        生成于 12-21 07:00 · HEAD <code class="text-blue-300">5617ad5d2</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -162,39 +162,37 @@ docs/自举执行计划/waves/wave-*.md"
                         <span
                             class="inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-[13px] font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
                             >✓ 正常</span
-                        ><span class="text-[13px] text-zinc-400" title="11aa87e1"
+                        ><span class="text-[13px] text-zinc-400" title="11aa87e1-3710-49b5-ba56-3bbfc5b59495"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-20 13:00</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 07:00</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 在跑 DX-9+DX-10 标准库回归测试，w545 三阶段产物一致，运行正常。
+                        目标会话正常推进，已修掉上轮全部问题并完成第一阶段自举；冷启动压至11.06s，发现过渡桥胶水与少量遗漏。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                copy(x) 仅对 4 类标量走 dupe，纯标量结构与外层切片均递归深拷，残留 20 处 empty_*.concat
-                                绕写。
+                                mixed/zx.zig用11个临时切片拼SoA调107L规划文件换掉20行Zig，产生明显过渡桥税。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                cli/build/source.zig 硬编码 17 个 compiler 子目录文件，新增 unscope.zx
-                                时曾触发构建缺失。
+                                compact目录2个ZX接收is_windows并手写isAbs，违背std:path平台无关统一原则。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                copy_bytes.rx 冷构建由 13.84s 升至 18.26–18.97s（+37%），已列 CB-cold-copy 待查。
+                                shareable.zx与has_effect.zx残留O(n²)去重；需核查parallelMap捕获可写对齐切片写入。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                perf-analysis 看板数据源目前停在 W542，W543/W544 独立波次档暂未被解析展示。
+                                新增ZX出现手写popFrame/zeroList/findExisting及47处empty_*: T[]=[]绕写。
                             </li>
                         </ul>
                     </div>
@@ -204,18 +202,17 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                源码核实后在 docs/todos_self_hosted.md 新增 DX-11（copy 浅拷贝快路径与 source.zig
-                                收口）。
+                                已在docs/todos_self_hosted.md新增DX-16，排入过渡桥收敛、去重与AlignedSlice核查。
                             </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">用户新指令</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                手动 /goal 会话严禁自动开新会话、禁调 relay_goal_session.py 或建议切会话。
+                                已刷新docs/behavior_health_diagnosis.md并清除03:00旧告警，更新AGENTS诊断日期。
+                            </li>
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                已向.zig-cache/hourly_monitor.log追加本轮巡检记录（无止损，继续推进）。
                             </li>
                         </ul>
                     </div>

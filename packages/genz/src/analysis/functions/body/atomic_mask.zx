@@ -1,0 +1,26 @@
+import bytes from "std:bytes"
+
+export type Input = u8[][]
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const empty: bool[] = []
+
+    if (in.isEmpty) {
+        return empty
+    }
+
+    return loop({
+        idx: 0,
+        out: empty
+    }, {
+        while: s => s.idx < in.length,
+        next: s => {
+            const is_atomic = bytes.startsWithText(in[s.idx], 0, "$lref.")
+            s.out = s.out.push(is_atomic).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

@@ -1,10 +1,11 @@
-import type { Reply } from "../operation"
+import type { CaseRefineInput, Reply } from "../operation"
 
 export type Input = Reply?
 
 export type Output = {
     present: bool,
-    truth?: bool
+    truth?: bool,
+    union_case?: CaseRefineInput
 }
 
 export default function (in: Input): Output {
@@ -16,6 +17,7 @@ export default function (in: Input): Output {
 
     return {
         present: true,
-        truth: in.label.truth
+        truth: in.label.truth,
+        union_case: in.label.union_case
     }
 }

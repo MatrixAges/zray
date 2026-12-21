@@ -1,0 +1,80 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions, Stores } from "memory/columns"
+import type { RejectCall, Reply } from "../operation"
+
+export type Input = Reply?
+
+export type Output = RejectCall?
+
+export default function (in: Input): Output {
+    const has_reply = in.isNotNull && in.call_committed.isNotNull
+
+    if (!has_reply || in.call_committed.parallel_check.isNull) {
+        return null
+    }
+
+    const check = in.call_committed.parallel_check
+
+    const { purity, root_parallel_values, fn_controls } = check
+
+    if (!purity.stores.writable.some(w => w)) {
+        return null
+    }
+
+    const fns = purity.functions
+
+    if (
+        controlHasWritableParallel(
+            root_parallel_values,
+            purity.expressions,
+            fns.stores
+        )
+    ) {
+        return {
+            item: check.item,
+            message: "Parallel branches cannot write State inside <Transaction>"
+        }
+    }
+
+    const hit = loop({
+        pos: 0,
+        found: false
+    }, {
+        while: st => !st.found && st.pos < fn_controls.length,
+        next: st => {
+            st.found = controlHasWritableParallel(
+                fn_controls[st.pos].parallel_values,
+                fns.expressions[st.pos],
+                fns.stores
+            )
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+
+    if (!hit) {
+        return null
+    }
+
+    return {
+        item: check.item,
+        message: "Parallel branches cannot write State inside <Transaction>"
+    }
+}
+
+function controlHasWritableParallel(
+    parallel_values: u32[],
+    exprs: Expressions,
+    stores: Stores[]
+): bool {
+    return parallel_values.some(eid => {
+        if (exprs.kinds[eid] == ExpressionKind.Call) {
+            const fid = exprs.extra[exprs.lhs[eid]]
+
+            return fid < stores.length && stores[fid].writable.some(w => w)
+        } else {
+            return false
+        }
+    })
+}

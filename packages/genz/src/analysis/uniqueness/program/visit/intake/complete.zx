@@ -1,13 +1,15 @@
+import { Origin } from "../model"
 import choose from "../select"
 
 import type { Found, Output, Record } from "./model"
 
 export type Input = Found & {
-    ahead: bool
+    ahead: bool,
+    following_trace: bool
 }
 
 export default function (in: Input): Output {
-    const { trace_row, memo_row, ahead } = in
+    const { trace_row, memo_row, ahead, following_trace } = in
 
     const record: Record? = match {
         trace_row.isNotNull => {
@@ -21,12 +23,26 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const origin = choose({
+        cached: record.isNotNull,
+        ahead
+    })
+
+    const cached_row: u32? = match {
+        !following_trace && origin == Origin.Cached => memo_row,
+        _ => null
+    }
+
+    const follow_record: Record? = match {
+        following_trace => record,
+        _ => null
+    }
+
     return {
-        ...in.omit("ahead", "trace_row"),
+        ...in.omit("ahead", "trace_row", "following_trace"),
         record,
-        origin: choose({
-            cached: record.isNotNull,
-            ahead
-        })
+        origin,
+        cached_row,
+        follow_record
     }
 }

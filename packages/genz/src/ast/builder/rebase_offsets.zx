@@ -1,0 +1,35 @@
+export type Input = {
+    indices: u64[],
+    offsets: u32[],
+    counts: u32[]
+}
+
+export type Output = {
+    offsets: u32[],
+    counts: u32[]
+}
+
+export default function (in: Input): Output {
+    const rebased: u32[] = Array.withCapacity(in.offsets.length)
+    const counts: u32[] = copy(in.counts)
+
+    return loop({
+        index: 0,
+        offsets: rebased,
+        counts
+    }, {
+        while: s => s.index < in.indices.length,
+        next: s => {
+            const tag = in.indices[s.index]
+            const offset = in.counts[tag] + in.offsets[s.index]
+
+            s.offsets = s.offsets.appendAssumeCapacity(offset)
+            s.counts[tag] += 1
+            s.index += 1
+        },
+        return: s => ({
+            offsets: s.offsets,
+            counts: s.counts
+        })
+    })
+}

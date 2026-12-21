@@ -43,6 +43,7 @@ export type ShortcutConfig = {
 export type Input = {
     following: bool,
     recording: bool,
+    prebuild: bool,
     graph: CallGraph,
     dispatch: Source.Omit(
         "callers",
@@ -56,6 +57,8 @@ export type Input = {
 }
 
 export type Opening = Input.Pick("graph", "dispatch")
+
+export type Start = Input.Pick("graph", "dispatch", "prebuild")
 
 export type Round = {
     kind: Kind,

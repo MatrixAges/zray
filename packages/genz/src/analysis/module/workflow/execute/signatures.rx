@@ -12,13 +12,18 @@
 
     <Call
         fn="@/analysis/functions/signature/execute/run"
-        in={$in.omit(
-            "writer",
-            "frame",
-            "native_signatures",
-            "program",
-            "resume"
-        )}
+        in={{
+            ...$in.omit(
+                "writer",
+                "frame",
+                "native_signatures",
+                "program",
+                "resume"
+            ),
+            input_types: $in.program.functions.input_types,
+            output_types: $in.program.functions.output_types,
+            type_kinds: $in.program.types.kinds
+        }}
     />
 
     <If on={$ctx.run.isNotNull}>

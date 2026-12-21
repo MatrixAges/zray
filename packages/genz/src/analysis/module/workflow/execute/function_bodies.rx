@@ -63,28 +63,42 @@
         />
     </If>
 
-    <If on={$in.state.phase == Program.Phase.Value && $in.source.thread_needed}>
+    <If on={$in.state.phase == Program.Phase.Value}>
         <Call
-            fn="local_body"
-            in={[
-                true,
-                true,
-                null,
-                false
-            ]}
-        />
-
-        <Call fn="body_request" />
-
-        <Return
-            value={{
-                operation: $ctx.body_request,
-                state: {
-                    ...$in.state,
-                    phase: Program.Phase.Thread
-                }
+            fn="thread_needed"
+            in={{
+                id: $in.source.id,
+                thread_needed: $in.source.thread_needed,
+                value_function: $in.source.value_function,
+                input_types: $in.source.native_signatures.input_types,
+                output_types: $in.source.native_signatures.output_types,
+                type_kinds: $in.source.native_types.kinds
             }}
         />
+
+        <If on={$ctx.thread_needed}>
+            <Call
+                fn="local_body"
+                in={[
+                    true,
+                    true,
+                    null,
+                    false
+                ]}
+            />
+
+            <Call fn="body_request" />
+
+            <Return
+                value={{
+                    operation: $ctx.body_request,
+                    state: {
+                        ...$in.state,
+                        phase: Program.Phase.Thread
+                    }
+                }}
+            />
+        </If>
     </If>
 
     <Call fn="submit" in={Workflow.Step.Suffix} />

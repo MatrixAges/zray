@@ -1,0 +1,53 @@
+import { Mode } from "@/analysis/iteration/layout/model"
+
+import type { Evaluation } from "../model"
+import type { LoopOverride, ModeInput } from "./model"
+
+export type Input = {
+    eval: Evaluation.Omit("loop_mode", "resume"),
+    override?: LoopOverride
+}
+
+export type Output = ModeInput
+
+export default function (in: Input): Output {
+    const { eval, override } = in
+
+    const ctx = eval.loop_context
+
+    const mode = match {
+        override.isNotNull => override.mode,
+        eval.value_mode.isNotNull => Mode.Value,
+        _ => Mode.Reference
+    }
+
+    const consumer = override.isNotNull ? override.consumer : null
+
+    const scratch = loop({
+        idx: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.idx < ctx.scratch_loops.length,
+        next: s => {
+            s.found = ctx.scratch_loops[s.idx] == eval.id
+            s.idx += 1
+        },
+        return: s => s.found
+    })
+
+    return {
+        mode,
+        consumer,
+        scratch,
+        layouts: eval.scope.layouts,
+        slot_counts: ctx.slot_counts,
+        symbol_count: ctx.symbol_count,
+        fields_allowed: ctx.fields_allowed,
+        pure_functions: eval.call.pure_functions,
+        local_functions: eval.call.local_functions,
+        identity_free_functions: ctx.identity_free_functions,
+        function_inputs: eval.call.input_types,
+        function_outputs: eval.call.output_types,
+        environment: eval.call.environment
+    }
+}

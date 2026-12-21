@@ -18,7 +18,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const init_sources = zeroList(compact.selected_count)
+    const zero: u64 = 0
+    const init_sources: u64[] = Array.filled(compact.selected_count, zero)
 
     const source_rows = loop({
         i: 0,
@@ -43,7 +44,7 @@ export default function (in: Input): Output {
         in.zx_count + compact.selected_count + (in.old_len - in.old_rx_end)
 
     const invalid: u64 = 18446744073709551615
-    const init_kept = zeroList(new_len)
+    const init_kept: u64[] = Array.filled(new_len, zero)
 
     const kept_rows = loop({
         old_row: 0,
@@ -67,17 +68,4 @@ export default function (in: Input): Output {
         source_rows,
         kept_rows
     }
-}
-
-function zeroList(count: u64): u64[] {
-    const empty: u64[] = []
-
-    return loop({ i: 0, items: empty }, {
-        while: s => s.i < count,
-        next: s => {
-            s.items = s.items.push(0).value
-            s.i += 1
-        },
-        return: s => s.items
-    })
 }

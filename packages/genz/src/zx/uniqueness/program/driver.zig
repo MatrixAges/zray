@@ -81,6 +81,7 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     const input: ProgramInput = .{
         .following = ctx.replay.trace != null,
         .recording = ctx.replay.recording != null,
+        .prebuild = ctx.replay.trace == null and ctx.memo.settled.values.items.len == 0,
         .graph = zx.facade.ref(@FieldType(ProgramInput, "graph"), &graph_val),
         .dispatch = zx.facade.ref(@FieldType(ProgramInput, "dispatch"), &dispatch_val),
         .shortcut = if (ctx.replay.trace) |trace| blk: {
@@ -239,32 +240,22 @@ const Host = struct {
                     .demand_guarantees = try memory.dupe(u8, ctx.summaries.storage.?.guarantees),
                 };
 
-                if (ctx.replay.trace == null and ctx.memo.settled.values.items.len == 0) {
-                    const active = try host.temporary.alloc(usize, count);
-                    var active_len: usize = 0;
-
-                    for (ctx.calls.active, 0..) |is_active, idx| {
-                        if (is_active) {
-                            active[active_len] = idx;
-                            active_len += 1;
-                        }
-                    }
-
-                    if (active_len != 0) {
+                if (effect.bodies) |active| {
+                    if (active.len != 0) {
                         var empty_peaks: [0]usize = .{};
-                        const peaks: []usize = if (zx.profile.isEnabled()) try ctx.temporary.alloc(usize, active_len) else &empty_peaks;
+                        const peaks: []usize = if (zx.profile.isEnabled()) try ctx.temporary.alloc(usize, active.len) else &empty_peaks;
 
                         if (peaks.len != 0) @memset(peaks, 0);
 
                         const PrebuildCtx = struct {
                             ctx: *Context,
-                            active: []const usize,
+                            active: []const u64,
                             peaks: []usize,
                             failed: std.atomic.Value(bool) = .init(false),
                             fn run(self: *@This(), worker: *Analysis.Worker, i: u32) void {
                                 if (self.failed.load(.monotonic)) return;
 
-                                const body_idx = self.active[i];
+                                const body_idx: usize = @intCast(self.active[i]);
                                 const peak_out = if (self.peaks.len != 0) &self.peaks[i] else null;
 
                                 _ = self.ctx.bodies.units[body_idx].factsWithPeak(worker.lasting.allocator(), &worker.prepare_scratch, Bodies.View.at(self.ctx.bodies.program, body_idx), self.ctx.slots, self.ctx.summaries, peak_out) catch {
@@ -273,18 +264,18 @@ const Host = struct {
                             }
                         };
 
-                        var pctx: PrebuildCtx = .{ .ctx = ctx, .active = active[0..active_len], .peaks = peaks };
+                        var pctx: PrebuildCtx = .{ .ctx = ctx, .active = active, .peaks = peaks };
 
-                        ctx.workers.?.runBatch(PrebuildCtx, PrebuildCtx.run, &pctx, @intCast(active_len));
+                        ctx.workers.?.runBatch(PrebuildCtx, PrebuildCtx.run, &pctx, @intCast(active.len));
 
                         if (pctx.failed.load(.acquire)) return error.OutOfMemory;
 
                         if (peaks.len != 0) {
                             var prebuild_peaks: @import("visits.zig").ProfilePeaks = .{};
 
-                            for (pctx.active, peaks) |body_idx, peak| prebuild_peaks.record(body_idx, peak, 0);
+                            for (pctx.active, peaks) |body_raw, peak| prebuild_peaks.record(@intCast(body_raw), peak, 0);
 
-                            prebuild_peaks.print("prebuild", ctx.bodies.program.functions.files, active_len);
+                            prebuild_peaks.print("prebuild", ctx.bodies.program.functions.files, active.len);
                         }
                     }
                 }
@@ -384,49 +375,7 @@ const Host = struct {
                 _ = host.batch_arenas[host.step_slot].reset(.{ .retain_with_limit = 64 << 10 });
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
                 const batch_arena = &host.batch_arenas[host.step_slot];
-                const batch_alloc = batch_arena.allocator();
-                const batch_out = try round.visitBatch(ctx, effect.kind.?, batch_arena, bodies);
-
-                switch (batch_out) {
-                    .plans => |plans| {
-                        const feedbacks = try batch_alloc.alloc(Feedback, plans.len);
-
-                        for (plans, 0..) |item, idx| {
-                            const stored = try batch_alloc.create(Round.Function.Plan);
-                            stored.* = item.plan;
-
-                            feedbacks[idx] = .{
-                                .body = item.body,
-                                .changed = &.{},
-                                .changed_inputs = &.{},
-                                .changed_outputs = &.{},
-                                .levels = &.{},
-                                .grew = false,
-                                .plan = std.mem.asBytes(stored),
-                            };
-                        }
-
-                        next.feedbacks = feedbacks;
-                    },
-                    .items => |items| {
-                        const feedbacks = try batch_alloc.alloc(Feedback, items.len);
-
-                        for (items, 0..) |item, idx| {
-                            feedbacks[idx] = .{
-                                .body = item.body,
-                                .changed = item.changed,
-                                .changed_inputs = item.changed_inputs,
-                                .changed_outputs = item.changed_outputs,
-                                .levels = std.mem.sliceAsBytes(item.levels),
-                                .grew = item.grew,
-                                .plan = null,
-                            };
-                        }
-
-                        next.feedbacks = feedbacks;
-                    },
-                }
-
+                next.feedbacks = try round.visitBatch(ctx, effect.kind.?, batch_arena, bodies);
                 next.following = ctx.replay.trace != null;
             },
             .FinishRound => {
@@ -552,9 +501,9 @@ const Round = struct {
         self.reuse_scratch.deinit();
     }
 
-    pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, batch_arena: *std.heap.ArenaAllocator, bodies: []const u64) Error!visits.BatchResult {
+    pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, batch_arena: *std.heap.ArenaAllocator, bodies: []const u64) Error![]const Feedback {
         return switch (kind) {
-            inline else => |phase| visits.batch(memoKind(phase), ctx, ctx.memo, batch_arena, &self.work_scratch, &self.reuse_scratch, bodies),
+            inline else => |phase| visits.batch(memoKind(phase), Feedback, ctx, ctx.memo, batch_arena, &self.work_scratch, &self.reuse_scratch, bodies),
         };
     }
     fn memoKind(comptime kind: RoundKind) Memo.Kind {
@@ -603,21 +552,9 @@ const Replay = struct {
     fn copyPlans(allocator: std.mem.Allocator, ready: anytype) Error!Result {
         const functions = try allocator.alloc(Function.Plan, ready.functions.len);
 
-        for (functions, ready.functions) |*target, raw| target.* = try copyPlan(allocator, raw);
+        for (functions, ready.functions) |*target, raw| target.* = try Function.Plan.fromColumns(raw).copy(allocator);
 
-        return .{ .functions = functions, .entry = try copyPlan(allocator, ready.entry) };
-    }
-    fn copyPlan(allocator: std.mem.Allocator, raw: anytype) Error!Function.Plan {
-        const paths = try allocator.alloc([]const u32, raw.renewals.paths.len);
-
-        for (paths, raw.renewals.paths) |*dst, src| dst.* = try allocator.dupe(u32, src);
-
-        return .{
-            .flags = try allocator.dupe(Function.Flags, std.mem.bytesAsSlice(Function.Flags, raw.flags)),
-            .renewals = .{ .keys = try allocator.dupe(u64, raw.renewals.keys), .paths = paths },
-            .transfers = try allocator.dupe(u64, raw.transfers),
-            .slot_first = try allocator.dupe(u32, raw.slot_first),
-        };
+        return .{ .functions = functions, .entry = try Function.Plan.fromColumns(ready.entry).copy(allocator) };
     }
 };
 

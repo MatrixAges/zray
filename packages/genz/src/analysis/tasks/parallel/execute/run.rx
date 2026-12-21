@@ -14,6 +14,26 @@
         />
 
         <Call
+            fn="growth_check"
+            in={{
+                id: $in.id,
+                kind: $ctx.header.kind,
+                ephemeral_getters: $in.store.ephemeral_getters,
+                flags: $in.projection.flags
+            }}
+        />
+
+        <If on={!$ctx.growth_check.apply}>
+            <Return
+                value={{
+                    expression: $in.growth,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+
+        <Call
             module="@/analysis/iteration_value/growth/finish"
             in={{
                 frame: $in.frame,
@@ -24,8 +44,8 @@
                 element_storage: $in.projection.element_storage,
                 owner: $in.id,
                 type_id: $ctx.header.type_id,
-                value: $in.growth.value,
-                normalize: $in.growth.normalize,
+                value: $in.growth,
+                normalize: $ctx.growth_check.normalize,
                 inline_lists: $in.inline_lists,
                 may_grow: $in.update.may_grow,
                 state_active: $in.store.active,
@@ -54,22 +74,6 @@
         <Return value={$ctx.run} />
     </If>
 
-    <If on={$in.string_append.isNotNull && $in.resume.isNull}>
-        <Call
-            module="string_append/run"
-            in={{
-                eval: $in.omit("string_append", "resume"),
-                cursor: {
-                    ...$in.string_append,
-                    pos: 0,
-                    items: []
-                }
-            }}
-        />
-
-        <Return value={$ctx.run} />
-    </If>
-
     <If on={$in.loop_mode.isNotNull}>
         <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
             <Switch on={$in.resume.state.pending}>
@@ -78,7 +82,7 @@
                         module="loop/run"
                         in={{
                             eval: $in.omit("loop_mode", "resume"),
-                            mode: $in.loop_mode,
+                            override: $in.loop_mode,
                             pending: $in.resume.state.pending.Loop,
                             reply: $in.resume.action
                         }}
@@ -93,7 +97,7 @@
             module="loop/run"
             in={{
                 eval: $in.omit("loop_mode", "resume"),
-                mode: $in.loop_mode
+                override: $in.loop_mode
             }}
         />
 
@@ -136,7 +140,7 @@
         <Return value={$ctx.mat} />
     </If>
 
-    <If on={$in.call.isNotNull}>
+    <If on={$in.call.direct}>
         <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
             <Switch on={$in.resume.state.pending}>
                 <Case value={Parallel.PendingState.Invocation}>
@@ -156,169 +160,127 @@
             </Switch>
         </If>
 
-        <If on={$in.call.direct}>
-            <Call
-                module="call/run"
-                in={{
-                    eval: $in.omit("call", "resume"),
-                    call: $in.call,
-                    use_override: false
-                }}
-            />
-
-            <Return value={$ctx.run} />
-        </If>
-    </If>
-
-    <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
-        <Switch on={$in.resume.state.pending}>
-            <Case value={Parallel.PendingState.Scope}>
-                <Call module="scope/run" in={$in} />
-
-                <Return value={$ctx.run} />
-            </Case>
-
-            <Case value={Parallel.PendingState.SystemOp}>
-                <Call
-                    module="system_op/run"
-                    in={{
-                        eval: $in.omit("resume"),
-                        cursor: $in.resume.state.pending.SystemOp,
-                        receipt: $in.resume.receipt.expression
-                    }}
-                />
-
-                <Return value={$ctx.run} />
-            </Case>
-
-            <Case value={Parallel.PendingState.ParallelMap}>
-                <Call
-                    module="parallel_map/run"
-                    in={{
-                        eval: $in.omit("resume"),
-                        cursor: $in.resume.state.pending.ParallelMap,
-                        receipt: $in.resume.receipt.expression,
-                        action: $in.resume.action
-                    }}
-                />
-
-                <Return value={$ctx.run} />
-            </Case>
-        </Switch>
-    </If>
-
-    <If on={$in.resume.isNull}>
         <Call
-            fn="model.header"
+            module="call/run"
             in={{
-                ...$in.expressions.pick("kinds", "types"),
-                id: $in.id
+                eval: $in.omit("call", "resume"),
+                call: $in.call,
+                use_override: false
             }}
         />
 
-        <If on={$ctx.header.kind == Parallel.ExpressionKind.SystemOp}>
+        <If on={$in.call.operation.isNull && $in.call.local.isNull}>
             <Call
-                module="system_op/run"
-                in={{
-                    eval: $in.omit("resume")
-                }}
+                fn="with_scratch"
+                in={[
+                    $ctx.run,
+                    $in.scratch
+                ]}
             />
 
-            <Return value={$ctx.run} />
+            <Return value={$ctx.with_scratch} />
         </If>
-    </If>
-
-    <If on={$in.value_mode.isNotNull}>
-        <Call fn="value_run" in={$in} />
-
-        <If on={$ctx.value_run.term.isNotNull && $in.call.isNotNull}>
-            <If on={$ctx.value_run.term.operation == Parallel.LowerTerm.ValueCall}>
-                <Call
-                    module="call/run"
-                    in={{
-                        eval: $in.omit("call", "resume"),
-                        call: $in.call,
-                        use_override: true,
-                        override_pointer: false,
-                        target_id: $ctx.value_run.term.id
-                    }}
-                />
-
-                <Return value={$ctx.run} />
-            </If>
-
-            <If on={$ctx.value_run.term.operation == Parallel.LowerTerm.Call}>
-                <Call
-                    module="call/run"
-                    in={{
-                        eval: $in.omit("call", "resume"),
-                        call: $in.call,
-                        use_override: true,
-                        target_id: $ctx.value_run.term.id
-                    }}
-                />
-
-                <Return value={$ctx.run} />
-            </If>
-        </If>
-
-        <If
-            on={$ctx.value_run.term.isNotNull &&
-                $ctx.value_run.term.operation == Parallel.LowerTerm.Transform}
-        >
-            <Call
-                fn="@/analysis/parallel_map/prepare"
-                in={{
-                    id: $ctx.value_run.term.id,
-                    expr_types: $in.expressions.types,
-                    lhs: $in.expressions.lhs,
-                    rhs: $in.expressions.rhs,
-                    extra: $in.expressions.extra,
-                    type_first: $in.types.first
-                }}
-            />
-
-            <If on={$ctx.prepare.cursor.isNotNull}>
-                <If on={$ctx.prepare.next_expression.isNotNull}>
-                    <Return
-                        value={{
-                            uses_context: false,
-                            uses_io: false,
-                            pending: Parallel.PendingState.ParallelMap(
-                                $ctx.prepare.cursor
-                            ),
-                            work: {
-                                expression: {
-                                    id: $ctx.prepare.next_expression,
-                                    layout: false
-                                }
-                            }
-                        }}
-                    />
-                </If>
-            </If>
-        </If>
-
-        <Return value={$ctx.value_run} />
-    </If>
-
-    <If on={$in.scope.isNotNull}>
-        <Call module="scope/run" in={$in} />
 
         <Return value={$ctx.run} />
-    </If>
-
-    <If on={$in.match_layout.isNotNull}>
-        <Call module="match_run" in={$in} />
-
-        <Return value={$ctx.match_run} />
     </If>
 
     <If on={$in.resume.isNotNull}>
         <If on={$in.resume.state.pending.isNotNull}>
             <Switch on={$in.resume.state.pending}>
+                <Case value={Parallel.PendingState.Invocation}>
+                    <Call
+                        module="call/run"
+                        in={{
+                            eval: $in.omit("call", "resume"),
+                            call: $in.call,
+                            use_override: false,
+                            plan: $in.resume.state.pending.Invocation,
+                            receipt: $in.resume.receipt
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Scope}>
+                    <Call
+                        module="scope/run"
+                        in={{
+                            ...$in,
+                            scope: {
+                                ...$in.scope,
+                                layout: $in.scope.layout || $in.value_mode.isNotNull
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.PendingState.SystemOp}>
+                    <Call
+                        module="system_op/run"
+                        in={{
+                            eval: $in.omit("resume"),
+                            cursor: $in.resume.state.pending.SystemOp,
+                            receipt: $in.resume.receipt.expression
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.PendingState.ParallelMap}>
+                    <Call
+                        module="parallel_map/run"
+                        in={{
+                            eval: $in.omit("resume"),
+                            cursor: $in.resume.state.pending.ParallelMap,
+                            receipt: $in.resume.receipt.expression,
+                            action: $in.resume.action
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Loop}>
+                    <Call
+                        module="loop/run"
+                        in={{
+                            eval: $in.omit("loop_mode", "resume"),
+                            pending: $in.resume.state.pending.Loop,
+                            reply: $in.resume.action
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.PendingState.Match}>
+                    <Call
+                        module="match_run"
+                        in={{
+                            ...$in,
+                            match_layout: $in.resume.state.pending.Match.layout
+                        }}
+                    />
+
+                    <Return value={$ctx.match_run} />
+                </Case>
+
                 <Case value={Parallel.PendingState.Object}>
-                    <Call module="object_run" in={$in} />
+                    <Call
+                        module="object_run"
+                        in={{
+                            ...$in,
+                            object: {
+                                ...$in.object,
+                                layout_only:
+                                    $in.object.layout_only || $in.value_mode.isNotNull
+                            }
+                        }}
+                    />
 
                     <Return value={$ctx.object_run} />
                 </Case>
@@ -498,7 +460,7 @@
                         <Call
                             module="string_append/run"
                             in={{
-                                eval: $in.omit("string_append", "resume"),
+                                eval: $in.omit("resume"),
                                 cursor: $in.resume.state.pending.StringAppend,
                                 receipt: $in.resume.receipt.expression
                             }}
@@ -554,6 +516,321 @@
         </If>
     </If>
 
+    <If on={$in.value_mode.isNotNull}>
+        <Call fn="value_run" in={$in} />
+
+        <If on={$ctx.value_run.term.isNotNull}>
+            <Switch on={$ctx.value_run.term.operation}>
+                <Case value={Parallel.LowerTerm.ValueCall}>
+                    <Call
+                        module="call/run"
+                        in={{
+                            eval: $in.omit("call", "resume"),
+                            call: $in.call,
+                            use_override: true,
+                            override_pointer: false,
+                            target_id: $ctx.value_run.term.id
+                        }}
+                    />
+
+                    <If on={$in.call.operation.isNull && $in.call.local.isNull}>
+                        <Call
+                            fn="with_scratch"
+                            in={[
+                                $ctx.run,
+                                $in.scratch
+                            ]}
+                        />
+
+                        <Return value={$ctx.with_scratch} />
+                    </If>
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.Call}>
+                    <Call
+                        module="call/run"
+                        in={{
+                            eval: $in.omit("call", "resume"),
+                            call: $in.call,
+                            use_override: true,
+                            target_id: $ctx.value_run.term.id
+                        }}
+                    />
+
+                    <If on={$in.call.operation.isNull && $in.call.local.isNull}>
+                        <Call
+                            fn="with_scratch"
+                            in={[
+                                $ctx.run,
+                                $in.scratch
+                            ]}
+                        />
+
+                        <Return value={$ctx.with_scratch} />
+                    </If>
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.Transform}>
+                    <Call
+                        fn="@/analysis/parallel_map/prepare"
+                        in={{
+                            id: $ctx.value_run.term.id,
+                            expr_types: $in.expressions.types,
+                            lhs: $in.expressions.lhs,
+                            rhs: $in.expressions.rhs,
+                            extra: $in.expressions.extra,
+                            type_first: $in.types.first
+                        }}
+                    />
+
+                    <If on={$ctx.prepare.cursor.isNotNull}>
+                        <If on={$ctx.prepare.next_expression.isNotNull}>
+                            <Return
+                                value={{
+                                    uses_context: false,
+                                    uses_io: false,
+                                    pending: Parallel.PendingState.ParallelMap(
+                                        $ctx.prepare.cursor
+                                    ),
+                                    work: {
+                                        expression: {
+                                            id: $ctx.prepare.next_expression,
+                                            layout: false
+                                        }
+                                    }
+                                }}
+                            />
+                        </If>
+                    </If>
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueMatch}>
+                    <Call
+                        module="match_run"
+                        in={{
+                            ...$in,
+                            match_layout: true
+                        }}
+                    />
+
+                    <Return value={$ctx.match_run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueUnionValue}>
+                    <Call
+                        fn="@/analysis/expressions/tagged_union/start"
+                        in={{
+                            frame: $in.frame,
+                            writer: $in.writer,
+                            expressions: $in.expressions.pick(
+                                "kinds",
+                                "types",
+                                "lhs",
+                                "rhs",
+                                "extra"
+                            ),
+                            types: $in.types,
+                            names: $in.references.names,
+                            id: $ctx.value_run.term.id,
+                            state_active: $in.store.active,
+                            layout: true
+                        }}
+                    />
+
+                    <Return value={$ctx.start} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueUnionMatch}>
+                    <Call
+                        fn="@/analysis/expressions/tagged_union/start"
+                        in={{
+                            frame: $in.frame,
+                            writer: $in.writer,
+                            expressions: $in.expressions.pick(
+                                "kinds",
+                                "types",
+                                "lhs",
+                                "rhs",
+                                "extra"
+                            ),
+                            types: $in.types,
+                            names: $in.references.names,
+                            id: $ctx.value_run.term.id,
+                            state_active: $in.store.active,
+                            layout: true
+                        }}
+                    />
+
+                    <Return value={$ctx.start} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueObject}>
+                    <Call
+                        module="object_run"
+                        in={{
+                            ...$in,
+                            object: {
+                                ...$in.object,
+                                layout_only: true
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.object_run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.CollectionLayout}>
+                    <Call
+                        fn="map/check"
+                        in={{
+                            kinds: $in.expressions.kinds,
+                            expr_types: $in.expressions.types,
+                            lhs: $in.expressions.lhs,
+                            rhs: $in.expressions.rhs,
+                            extra: $in.expressions.extra,
+                            type_kinds: $in.types.kinds,
+                            id: $ctx.value_run.term.id
+                        }}
+                    />
+
+                    <If on={$ctx.check.isNotNull}>
+                        <Call
+                            module="map/run"
+                            in={{
+                                eval: $in.omit("resume"),
+                                cursor: {
+                                    ...$ctx.check,
+                                    pos: 0,
+                                    lowered: []
+                                }
+                            }}
+                        />
+
+                        <Return value={$ctx.run} />
+                    </If>
+
+                    <Call
+                        fn="model.header"
+                        in={{
+                            ...$in.expressions.pick("kinds", "types"),
+                            id: $ctx.value_run.term.id
+                        }}
+                    />
+
+                    <Call
+                        fn="@/analysis/types/lowering/layout_expression"
+                        in={[
+                            $in.frame,
+                            $ctx.header.type_id,
+                            $in.store.active
+                        ]}
+                    />
+
+                    <Call
+                        module="@/analysis/collections/workflow/lower"
+                        in={{
+                            proven_bounds: $in.projection.proven_bounds,
+                            id: $ctx.value_run.term.id,
+                            ast: {
+                                lower: $in.frame,
+                                writer: $in.writer,
+                                conversion: $in.conversion,
+                                elements: {
+                                    types: $in.types,
+                                    active: $in.store.active,
+                                    selected: $in.projection.selected,
+                                    element_storage: $in.projection.element_storage
+                                }
+                            },
+                            rows: $in.expressions.pick(
+                                "types",
+                                "lhs",
+                                "extra",
+                                "rhs"
+                            ),
+                            flags: $in.projection.flags,
+                            loop_fields: $in.collection_loop,
+                            store_backed: $in.update.store_backed,
+                            shared: $in.update.shared,
+                            removed_only: false,
+                            scratch: $in.scratch,
+                            named: $in.named,
+                            layout: $ctx.layout_expression
+                        }}
+                    />
+
+                    <Call
+                        fn="@/analysis/collections/workflow/dispatch"
+                        in={{
+                            outcome: $ctx.lower,
+                            comparisons: $in.comparisons
+                        }}
+                    />
+
+                    <Call
+                        fn="with_scratch"
+                        in={[
+                            $ctx.dispatch,
+                            $in.scratch
+                        ]}
+                    />
+
+                    <Return value={$ctx.with_scratch} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueScope}>
+                    <Call
+                        module="scope/run"
+                        in={{
+                            ...$in,
+                            scope: {
+                                ...$in.scope,
+                                layout: true
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Case value={Parallel.LowerTerm.ValueIteration}>
+                    <Call
+                        module="loop/run"
+                        in={{
+                            eval: $in.omit("loop_mode", "resume")
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+            </Switch>
+        </If>
+
+        <Return value={$ctx.value_run} />
+    </If>
+
+    <If on={$in.match_layout.isNotNull}>
+        <Call module="match_run" in={$in} />
+
+        <Return value={$ctx.match_run} />
+    </If>
+
+    <If on={$in.object.layout_only}>
+        <Call module="object_run" in={$in} />
+
+        <Return value={$ctx.object_run} />
+    </If>
+
+    <If on={$in.scope.iteration_locals.isNotNull}>
+        <Call module="scope/run" in={$in} />
+
+        <Return value={$ctx.run} />
+    </If>
+
     <Call
         fn="model.header"
         in={{
@@ -561,6 +838,48 @@
             id: $in.id
         }}
     />
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.SystemOp}>
+        <Call
+            module="system_op/run"
+            in={{
+                eval: $in.omit("resume")
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.Template &&
+            $in.string_append_loops.isNotEmpty}
+    >
+        <Call
+            fn="string_append/find_match"
+            in={{
+                loops: $in.string_append_loops,
+                types: $in.types,
+                id: $in.id
+            }}
+        />
+
+        <If on={$ctx.find_match.isNotNull}>
+            <Call
+                module="string_append/run"
+                in={{
+                    eval: $in.omit("resume"),
+                    cursor: $ctx.find_match.cursor
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$ctx.run,
+                    used_string_append: $ctx.find_match.depth
+                }}
+            />
+        </If>
+    </If>
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Transform}>
         <Call fn="transform/direct" in={$in} />
@@ -574,7 +893,15 @@
                 }}
             />
 
-            <Return value={$ctx.run} />
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.run,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
         </If>
 
         <Call
@@ -654,6 +981,120 @@
 
             <Return value={$ctx.run} />
         </If>
+    </If>
+
+    <If
+        on={$in.collection_layout.isNotNull ||
+            ($in.collection_removed.orFalse)}
+    >
+        <Call
+            module="@/analysis/collections/workflow/lower"
+            in={{
+                proven_bounds: $in.projection.proven_bounds,
+                id: $in.id,
+                ast: {
+                    lower: $in.frame,
+                    writer: $in.writer,
+                    conversion: $in.conversion,
+                    elements: {
+                        types: $in.types,
+                        active: $in.store.active,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage
+                    }
+                },
+                rows: $in.expressions.pick(
+                    "types",
+                    "lhs",
+                    "extra",
+                    "rhs"
+                ),
+                flags: $in.projection.flags,
+                loop_fields: $in.collection_loop,
+                store_backed: $in.update.store_backed,
+                shared: $in.update.shared,
+                removed_only: $in.collection_removed.orFalse,
+                scratch: $in.collection_removed.orFalse ? null : $in.scratch,
+                named: $in.named,
+                layout: $in.collection_layout
+            }}
+        />
+
+        <Call
+            fn="@/analysis/collections/workflow/dispatch"
+            in={{
+                outcome: $ctx.lower,
+                comparisons: $in.comparisons
+            }}
+        />
+
+        <If on={!$in.collection_removed.orFalse}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.dispatch,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+        </If>
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Scope}>
+        <Call module="scope/run" in={$in} />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Iteration}>
+        <Call
+            module="loop/run"
+            in={{
+                eval: $in.omit("loop_mode", "resume")
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Match}>
+        <Call
+            module="match_run"
+            in={{
+                ...$in,
+                match_layout: false
+            }}
+        />
+
+        <Return value={$ctx.match_run} />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Call}>
+        <Call
+            module="call/run"
+            in={{
+                eval: $in.omit("call", "resume"),
+                call: $in.call,
+                use_override: false
+            }}
+        />
+
+        <If on={$in.call.operation.isNull && $in.call.local.isNull}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.run,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+        </If>
+
+        <Return value={$ctx.run} />
     </If>
 
     <Call
@@ -790,6 +1231,18 @@
 
         <Call fn="@/analysis/expressions/aggregate/execute/sequence_dispatch" />
 
+        <If on={$ctx.header.kind != Parallel.ExpressionKind.Tuple}>
+            <Call
+                fn="with_scratch"
+                in={[
+                    $ctx.sequence_dispatch,
+                    $in.scratch
+                ]}
+            />
+
+            <Return value={$ctx.with_scratch} />
+        </If>
+
         <Return value={$ctx.sequence_dispatch} />
     </If>
 
@@ -806,9 +1259,9 @@
                     "types",
                     "projection",
                     "splice",
-                    "store",
                     "id"
                 ),
+                store: $in.store.pick("queries", "active"),
                 expressions: $in.expressions.pick(
                     "kinds",
                     "types",
@@ -879,17 +1332,19 @@
     </If>
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.StoreGet}>
+        <Call fn="store_prepare" in={$in.store} />
+
         <Call
             module="@/analysis/expressions/evaluate/store_read"
             in={{
                 ...$in.pick(
                     "frame",
                     "writer",
-                    "store",
                     "types",
                     "id",
                     "conversion"
                 ),
+                store: $ctx.store_prepare,
                 type_id: $ctx.header.type_id,
                 expressions: $in.expressions.pick("lhs")
             }}
@@ -1002,19 +1457,25 @@
         </If>
 
         <If on={$ctx.operator.unary.isNotNull}>
-            <Return
-                value={{
-                    pending: Parallel.PendingState.Operands($ctx.operator),
-                    work: {
-                        expression: {
-                            id: $ctx.operator.unary.operand,
-                            layout: false
-                        }
+            <Call
+                fn="with_scratch"
+                in={[
+                    {
+                        pending: Parallel.PendingState.Operands($ctx.operator),
+                        work: {
+                            expression: {
+                                id: $ctx.operator.unary.operand,
+                                layout: false
+                            }
+                        },
+                        uses_context: false,
+                        uses_io: false
                     },
-                    uses_context: false,
-                    uses_io: false
-                }}
+                    $in.scratch
+                ]}
             />
+
+            <Return value={$ctx.with_scratch} />
         </If>
     </If>
 
@@ -1057,11 +1518,7 @@
         <Return value={$ctx.dispatch} />
     </If>
 
-    <If
-        on={$in.collection_layout.isNotNull ||
-            ($in.collection_removed.orFalse) ||
-            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
-    >
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.ListOperation}>
         <Call
             module="@/analysis/collections/workflow/lower"
             in={{
@@ -1088,10 +1545,10 @@
                 loop_fields: $in.collection_loop,
                 store_backed: $in.update.store_backed,
                 shared: $in.update.shared,
-                removed_only: $in.collection_removed.orFalse,
+                removed_only: false,
                 scratch: $in.scratch,
                 named: $in.named,
-                layout: $in.collection_layout
+                layout: null
             }}
         />
 
@@ -1103,7 +1560,15 @@
             }}
         />
 
-        <Return value={$ctx.dispatch} />
+        <Call
+            fn="with_scratch"
+            in={[
+                $ctx.dispatch,
+                $in.scratch
+            ]}
+        />
+
+        <Return value={$ctx.with_scratch} />
     </If>
 
     <If
@@ -1126,7 +1591,7 @@
                 names: $in.references.names,
                 id: $in.id,
                 state_active: $in.store.active,
-                layout: $in.union_layout.orFalse
+                layout: false
             }}
         />
 
@@ -1144,12 +1609,12 @@
         in={{
             ...$in.omit(
                 "expressions",
+                "store",
                 "update",
                 "resume",
                 "collection_loop",
                 "collection_layout",
                 "collection_removed",
-                "union_layout",
                 "named",
                 "comparisons",
                 "object",
@@ -1166,9 +1631,11 @@
                 "used",
                 "inline_lists",
                 "scratch",
-                "string_append",
-                "loop_mode"
+                "string_append_loops",
+                "loop_mode",
+                "loop_context"
             ),
+            store: $in.store.pick("queries", "active"),
             expressions: $in.expressions.pick(
                 "kinds",
                 "types",
@@ -1192,20 +1659,50 @@
 
     <If
         on={$ctx.regular.term.isNotNull &&
-            $in.call.isNotNull &&
-            $ctx.regular.term.operation == Parallel.LowerTerm.Call}
+            $ctx.regular.term.operation == Parallel.LowerTerm.RemovedCollection}
     >
         <Call
-            module="call/run"
+            module="@/analysis/collections/workflow/lower"
             in={{
-                eval: $in.omit("call", "resume"),
-                call: $in.call,
-                use_override: true,
-                target_id: $ctx.regular.term.id
+                proven_bounds: $in.projection.proven_bounds,
+                id: $ctx.regular.term.id,
+                ast: {
+                    lower: $in.frame,
+                    writer: $in.writer,
+                    conversion: $in.conversion,
+                    elements: {
+                        types: $in.types,
+                        active: $in.store.active,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage
+                    }
+                },
+                rows: $in.expressions.pick(
+                    "types",
+                    "lhs",
+                    "extra",
+                    "rhs"
+                ),
+                flags: $in.projection.flags,
+                loop_fields: $in.collection_loop,
+                store_backed: $in.update.store_backed,
+                shared: $in.update.shared,
+                removed_only: true,
+                scratch: null,
+                named: $in.named,
+                layout: null
             }}
         />
 
-        <Return value={$ctx.run} />
+        <Call
+            fn="@/analysis/collections/workflow/dispatch"
+            in={{
+                outcome: $ctx.lower,
+                comparisons: $in.comparisons
+            }}
+        />
+
+        <Return value={$ctx.dispatch} />
     </If>
 
     <Return

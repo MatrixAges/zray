@@ -54,6 +54,21 @@
         <Return value={null} />
     </If>
 
+    <If on={$in.c_exports.isNotNull}>
+        <Call
+            fn="c_exports/validate"
+            in={{
+                table: $in.context.table,
+                fn_count: $in.context.functions.files.length,
+                c_exports: $in.c_exports
+            }}
+        />
+
+        <If on={!$ctx.validate}>
+            <Return value={null} />
+        </If>
+    </If>
+
     <Call fn="effects/walk" in={$in} />
 
     <If on={!$ctx.walk}>

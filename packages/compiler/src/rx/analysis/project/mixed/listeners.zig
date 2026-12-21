@@ -72,7 +72,7 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
             const target = try resolveTarget(state, temp, def_idx, lst, &scanned);
             const built = try parseAndBuildListenerAst(state, temp, lst, target.payload_type, &scanned);
             const bindings = try collectListenerImports(state, cache, sources, temp, def_idx, owner_row, lst, &scanned);
-            const outbound = try scanTriggers(temp, lst, &built.program, bindings, built.state_identities);
+            const outbound = try scanTriggers(temp, lst, &built.program, bindings);
             trigger_keys[pos] = target.trigger_key;
             event_names[pos] = target.event_name;
             payload_types[pos] = if (target.payload_type) |pt| @backingInt(pt) else null;
@@ -275,7 +275,6 @@ const BuiltAstResult = struct {
     full_source: []const u8,
     program: AstProgram,
     extra_aliases: []const zx.ir.Export,
-    state_identities: []const []const u8,
 };
 
 fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const AppState.StateListener, payload_type: ?zx.ir.TypeId, scanned: *const scan_rule.ValueOutput) State.Error!BuiltAstResult {
@@ -329,25 +328,10 @@ fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const 
         extra_aliases = next;
     }
 
-    var slice_count: usize = 0;
-
-    for (state.definitions) |def| slice_count += def.slices.len;
-
-    const state_identities = try temp.alloc([]const u8, slice_count);
-    var s_pos: usize = 0;
-
-    for (state.definitions) |def| {
-        for (def.slices) |sl| {
-            state_identities[s_pos] = sl.identity;
-            s_pos += 1;
-        }
-    }
-
     return .{
         .full_source = full_source,
         .program = ast_res.program,
         .extra_aliases = extra_aliases,
-        .state_identities = state_identities,
     };
 }
 
@@ -520,17 +504,13 @@ fn ensureZxDepCompiled(state: *State, cache: *frontend.project.ParseCache, sourc
     }
 }
 
-fn scanTriggers(temp: std.mem.Allocator, lst: *const AppState.StateListener, program: *const AstProgram, bindings: Zx.Imports, state_identities: []const []const u8) State.Error![]const []const u8 {
-    var slice_map: std.StringHashMapUnmanaged(usize) = .{};
-
-    for (state_identities, 0..) |id, idx| try slice_map.put(temp, id, idx);
-
+fn scanTriggers(temp: std.mem.Allocator, lst: *const AppState.StateListener, program: *const AstProgram, bindings: Zx.Imports) State.Error![]const []const u8 {
     const StateMeta = std.meta.Elem(@FieldType(@FieldType(op_rule.ValueInput, "ScanTriggers"), "state_imports"));
     const ActMeta = std.meta.Elem(@FieldType(@FieldType(op_rule.ValueInput, "ScanTriggers"), "action_imports"));
     const st_metas = try temp.alloc(StateMeta, bindings.state_imports.len);
 
     for (bindings.state_imports, st_metas) |imp, *slot| {
-        slot.* = .{ .local_name = imp.local_name, .slice_index = slice_map.get(imp.slice.identity).? };
+        slot.* = .{ .local_name = imp.local_name, .slice_identity = imp.slice.identity };
     }
 
     const act_metas = try temp.alloc(ActMeta, bindings.action_imports.len);
@@ -552,7 +532,6 @@ fn scanTriggers(temp: std.mem.Allocator, lst: *const AppState.StateListener, pro
         .use_emit_names = bindings.use_emit_names,
         .state_imports = st_metas,
         .action_imports = act_metas,
-        .state_identities = state_identities,
     })).ScanTriggers;
 }
 

@@ -5,7 +5,9 @@ import { Outcome as ScopeOutcome } from "@/analysis/scope/bindings"
 import { HostAction, PendingState } from "../model"
 
 import type { Outcome as ScopeOutcomeType } from "@/analysis/scope/bindings"
+import type { Preparation } from "@/analysis/scope/bindings/step_model"
 import type { Dispatch, Evaluation } from "../model"
+import type { MutableRestore } from "../stage_model"
 
 export type Input = {
     evaluation: Evaluation,
@@ -21,8 +23,8 @@ export default function (in: Input): Output {
     const sc = e.scope
     const result = in.result
     const in_place = in.in_place_loop_state
-    const symbol: u32? = sc.isNull ? null : sc.in_place_state
-    const is_regular = sc.isNotNull && sc.iteration_locals.isNull
+    const symbol: u32? = sc.in_place_state
+    const is_regular = sc.iteration_locals.isNull
 
     const is_scope =
         e.expressions.kinds[result] == ExpressionKind.Scope
@@ -52,21 +54,12 @@ export default function (in: Input): Output {
                         step: in.outcome
                     })
                 },
-                _ => {
-                    uses_context: false,
-                    uses_io: false,
-                    action: HostAction.ScopeSetup({
-                        storage: prep.storage,
-                        names: prep.names,
-                        borrow_aliases: prep.borrow_aliases,
-                        in_place_loop_state: prep.in_place_loop_state
-                    }),
-                    pending: PendingState.Scope({
-                        result,
-                        in_place_loop_state: prep.in_place_loop_state,
-                        step: in.outcome
-                    })
-                }
+                _ => dispatchPrepared({
+                    prep,
+                    mutable: sc.mutable_symbols,
+                    result,
+                    outcome: in.outcome
+                })
             },
         ScopeOutcome.BindingsWork(bw) => {
             uses_context: false,
@@ -117,4 +110,85 @@ export default function (in: Input): Output {
             })
         }
     }
+}
+
+function dispatchPrepared(req: {
+    prep: Preparation,
+    mutable: bool[],
+    result: u32,
+    outcome: ScopeOutcomeType
+}): Dispatch {
+    const { prep } = req
+
+    const mut = planMutable({
+        sources: prep.names.isNotNull ? prep.names.alias_sources : null,
+        mutable: req.mutable
+    })
+
+    return {
+        uses_context: false,
+        uses_io: false,
+        action: HostAction.ScopeSetup({
+            storage: prep.storage,
+            names: prep.names.isNotNull ? prep.names.pick("updates", "restore") : null,
+            mutable_apply: mut.apply,
+            mutable_restore: mut.restore,
+            borrow_aliases: prep.borrow_aliases,
+            in_place_loop_state: prep.in_place_loop_state
+        }),
+        pending: PendingState.Scope({
+            result: req.result,
+            in_place_loop_state: prep.in_place_loop_state,
+            step: req.outcome
+        })
+    }
+}
+
+function planMutable(req: {
+    sources?: u32[],
+    mutable: bool[]
+}): {
+    apply: u32[],
+    restore: MutableRestore[]
+} {
+    const empty_apply: u32[] = []
+    const empty_restore: MutableRestore[] = []
+
+    if (req.sources.isNull || req.sources.isEmpty) {
+        return {
+            apply: empty_apply,
+            restore: empty_restore
+        }
+    }
+
+    const empty_set: Set<u32> = Set.empty()
+    const sources = req.sources
+
+    return loop({
+        idx: 0,
+        seen: empty_set,
+        apply: empty_apply,
+        restore: empty_restore
+    }, {
+        while: s => s.idx < sources.length,
+        next: s => {
+            const src = sources[s.idx]
+            const pos: u64 = src
+
+            if (pos < req.mutable.length && !s.seen.has(src)) {
+                s.seen = s.seen.add(src).value
+                s.apply = s.apply.push(src).value
+                s.restore = s.restore.push({
+                    symbol: src,
+                    value: req.mutable[pos]
+                }).value
+            }
+
+            s.idx += 1
+        },
+        return: s => ({
+            apply: s.apply,
+            restore: s.restore
+        })
+    })
 }

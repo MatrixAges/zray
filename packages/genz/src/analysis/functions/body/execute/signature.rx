@@ -62,13 +62,25 @@
         ]}
     />
 
+    <Call
+        fn="signature_facts"
+        in={{
+            writer: $in.source.writer,
+            parameters: $ctx.build.parameters,
+            return_type: $ctx.build.return_type
+        }}
+    />
+
     <Return
-        value={$ctx.build.pick(
-            "name",
-            "parameters",
-            "return_type",
-            "exported",
-            "inlined"
-        )}
+        value={{
+            ...$ctx.build.pick(
+                "name",
+                "parameters",
+                "return_type",
+                "exported",
+                "inlined"
+            ),
+            ...$ctx.signature_facts
+        }}
     />
 </Module>

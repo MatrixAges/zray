@@ -1,0 +1,40 @@
+import decodeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+export type Input = {
+    id: u32,
+    thread_needed: bool[],
+    value_function: bool,
+    input_types: u32[],
+    output_types: u32[],
+    type_kinds: u8[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const index: u64 = in.id
+
+    if (index < in.thread_needed.length) {
+        return in.thread_needed[index]
+    }
+
+    const in_bounds =
+        index < in.input_types.length && index < in.output_types.length
+
+    if (!in.value_function || !in_bounds) {
+        return false
+    }
+
+    const input_type = in.input_types[index]
+    const output_type = in.output_types[index]
+
+    if (input_type != output_type) {
+        return false
+    }
+
+    const out: u64 = output_type
+
+    return out < in.type_kinds.length &&
+        decodeKind(in.type_kinds[out]) == Kind.Object
+}

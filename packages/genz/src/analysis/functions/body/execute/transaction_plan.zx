@@ -2,9 +2,13 @@ import bytes from "std:bytes"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { StoreMode } from "core/function_table/complete"
 
+import { atomicMask, effectiveMode } from "@/analysis/functions/body"
+import { Variant, name as fnName } from "@/analysis/functions/requests"
+
 import buildApplyPlan from "./apply_plan"
 
 import type { Expressions } from "core/expression_table/model"
+import type { CommitApply } from "@/analysis/store/transaction"
 import type { Input as Body, TransactionSource } from "./model"
 import type { TransactionPlan } from "./phase"
 
@@ -14,13 +18,13 @@ export type Output = TransactionPlan
 
 export default function (in: Input): Output {
     const src = in.transaction.source
-    const mode = computeEffectiveMode(src)
+    const mode = effectiveMode(src.pick("raw_mode", "paths", "writable"))
     const tx_op = classifyTxOp(src)
     const empty_bools: bool[] = []
     const empty_bytes: u8[] = []
 
     const atomic_slots = match {
-        !in.prototype_only && in.adapter.isNull => buildAtomicMask(src.paths),
+        !in.prototype_only && in.adapter.isNull => atomicMask(src.paths),
         _ => empty_bools
     }
 
@@ -29,7 +33,7 @@ export default function (in: Input): Output {
             mode,
             tx_op,
             dispatch_cid: null,
-            dispatch_force_regular: false,
+            dispatch_variant: 0,
             dispatch_module: null,
             dispatch_fn: empty_bytes,
             dispatch_has_payload: false,
@@ -47,80 +51,120 @@ export default function (in: Input): Output {
 
         const has_payload = cid.isNotNull && hasReference(in.placement.expressions)
 
-        return {
-            mode,
-            tx_op,
-            dispatch_cid: cid,
-            dispatch_force_regular: false,
-            dispatch_module: null,
-            dispatch_fn: empty_bytes,
-            dispatch_has_payload: has_payload,
-            eff_has_stores: false,
-            eff_uses_io: false,
-            eff_uses_process: false,
-            commit_apply: null,
-            txn_sym: null,
-            atomic_slots
-        }
+        return resolveDispatch({
+            plan: {
+                mode,
+                tx_op,
+                dispatch_cid: cid,
+                dispatch_variant: 0,
+                dispatch_module: null,
+                dispatch_fn: empty_bytes,
+                dispatch_has_payload: has_payload,
+                eff_has_stores: false,
+                eff_uses_io: false,
+                eff_uses_process: false,
+                commit_apply: null,
+                txn_sym: null,
+                atomic_slots
+            },
+            src,
+            force_regular: false
+        })
     }
 
     if (tx_op == 4) {
-        return buildApplyPlan({
-            mode,
-            tx_op,
+        return resolveDispatch({
+            plan: buildApplyPlan({
+                mode,
+                tx_op,
+                src,
+                expressions: in.placement.expressions,
+                atomic_slots
+            }),
             src,
-            expressions: in.placement.expressions,
-            atomic_slots
+            force_regular: true
         })
     }
 
     const eff_cid = findFirstCall(in.placement.expressions)
 
-    return {
-        mode,
-        tx_op,
-        dispatch_cid: eff_cid,
-        dispatch_force_regular: true,
-        dispatch_module: null,
-        dispatch_fn: empty_bytes,
-        dispatch_has_payload: false,
-        eff_has_stores: false,
-        eff_uses_io: eff_cid.isNotNull && in.io,
-        eff_uses_process: eff_cid.isNotNull && in.process,
-        commit_apply: null,
-        txn_sym: null,
-        atomic_slots
-    }
+    return resolveDispatch({
+        plan: {
+            mode,
+            tx_op,
+            dispatch_cid: eff_cid,
+            dispatch_variant: 0,
+            dispatch_module: null,
+            dispatch_fn: empty_bytes,
+            dispatch_has_payload: false,
+            eff_has_stores: false,
+            eff_uses_io: eff_cid.isNotNull && in.io,
+            eff_uses_process: eff_cid.isNotNull && in.process,
+            commit_apply: null,
+            txn_sym: null,
+            atomic_slots
+        },
+        src,
+        force_regular: true
+    })
 }
 
-function computeEffectiveMode(src: TransactionSource): StoreMode {
-    if (src.raw_mode != StoreMode.transaction) {
-        return src.raw_mode
+function resolveDispatch(req: {
+    plan: TransactionPlan,
+    src: TransactionSource,
+    force_regular: bool
+}): TransactionPlan {
+    const { plan, src } = req
+
+    if (plan.dispatch_cid.isNull) {
+        return plan
     }
 
-    const count = minCount({
-        left: src.paths.length,
-        right: src.writable.length
-    })
+    const cid = plan.dispatch_cid
+    const idx: u64 = cid
 
-    return loop({
-        idx: 0,
-        found_tx: false
-    }, {
-        while: s => !s.found_tx && s.idx < count,
-        next: s => {
-            const path = src.paths[s.idx]
-            const is_ref = bytes.startsWithText(path, 0, "$ref.") ||
-                bytes.startsWithText(path, 0, "$lref.")
+    const is_val = !req.force_regular &&
+        idx < src.value_functions.length &&
+        src.value_functions[idx]
 
-            if (src.writable[s.idx] && !is_ref) {
-                s.found_tx = true
-            }
+    const mod: u8[]? = match {
+        src.function_modules.isNotNull => src.function_modules[idx].bytes,
+        _ => null
+    }
 
-            s.idx += 1
+    const variant = is_val ? Variant.Value : Variant.Regular
+
+    const fn_name = match {
+        src.function_modules.isNotNull => is_val ? "callValue".bytes : "call".bytes,
+        _ => fnName({
+            id: cid,
+            variant
+        })
+    }
+
+    const has_stores = idx < src.function_stores.length &&
+        src.function_stores[idx].paths.isNotEmpty
+
+    const eff_has_stores = plan.tx_op == 5 ? has_stores : plan.eff_has_stores
+
+    const commit_apply: CommitApply? = match {
+        plan.commit_apply.isNotNull => {
+            ...plan.commit_apply,
+            module: mod,
+            fn_name,
+            fn_is_value: is_val
         },
-        return: s => s.found_tx ? StoreMode.transaction : StoreMode.orchestration
-    })
+        _ => null
+    }
+
+    return {
+        ...plan,
+        dispatch_variant: is_val ? 1 : 0,
+        dispatch_module: mod,
+        dispatch_fn: fn_name,
+        eff_has_stores,
+        commit_apply
+    }
 }
 
 function classifyTxOp(src: TransactionSource): u8 {
@@ -158,27 +202,6 @@ function classifyTxOp(src: TransactionSource): u8 {
     return 0
 }
 
-function buildAtomicMask(paths: u8[][]): bool[] {
-    const empty: bool[] = []
-
-    if (paths.isEmpty) {
-        return empty
-    }
-
-    return loop({
-        idx: 0,
-        out: empty
-    }, {
-        while: s => s.idx < paths.length,
-        next: s => {
-            const is_atomic = bytes.startsWithText(paths[s.idx], 0, "$lref.")
-            s.out = s.out.push(is_atomic).value
-            s.idx += 1
-        },
-        return: s => s.out
-    })
-}
-
 function findFirstCall(expressions: Expressions): u32? {
     const empty: u32? = null
 
@@ -213,14 +236,4 @@ function hasReference(expressions: Expressions): bool {
         },
         return: s => s.found
     })
-}
-
-function minCount(req: {
-    left: u64,
-    right: u64
-}): u64 {
-    return match {
-        req.left < req.right => req.left,
-        _ => req.right
-    }
 }

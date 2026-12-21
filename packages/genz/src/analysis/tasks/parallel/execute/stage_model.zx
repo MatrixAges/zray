@@ -20,11 +20,6 @@ import type {
 import type { Layout } from "@/analysis/types"
 import type { Indices as ScopeIndices } from "@/analysis/value/locals"
 
-export type GrowthInput = {
-    value: u32,
-    normalize: bool
-}
-
 export type CallInput = {
     input_types: u32[],
     output_types: u32[],
@@ -42,7 +37,6 @@ export type CallInput = {
     pending_name: u8[],
     operation?: CallOperation,
     local?: CallLocal,
-    scratch?: bool,
     borrowed: bool,
     pointer?: bool,
     direct: bool
@@ -84,9 +78,16 @@ export type TaskStarted = {
     captures: u32[]
 }
 
+export type MutableRestore = {
+    symbol: u32,
+    value: bool
+}
+
 export type ScopeSetup = {
     storage?: ScopeIndices,
-    names?: Active.Pick("updates", "restore", "alias_sources"),
+    names?: Active.Pick("updates", "restore"),
+    mutable_apply: u32[],
+    mutable_restore: MutableRestore[],
     borrow_aliases?: BorrowAliases.Pick("updates", "restore"),
     in_place_loop_state: bool
 }

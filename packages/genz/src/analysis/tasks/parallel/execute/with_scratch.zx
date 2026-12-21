@@ -1,0 +1,18 @@
+import type { Dispatch } from "./model"
+
+export type Input = [Dispatch, bool?]
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const [dispatch, scratch] = in
+
+    if (scratch.isNull) {
+        return dispatch
+    }
+
+    return {
+        ...dispatch,
+        used_scratch: scratch
+    }
+}

@@ -148,86 +148,73 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
     const orig_void = orig_input == void_type;
     var captures_buf: ?Lowering.CaptureParameters = null;
 
-    if (options.required_contexts.len > 0) {
-        if (orig_void and options.required_contexts.len == 1) {
-            flow.unit_input = false;
+    if (options.required_contexts.len > 0 or options.default_contexts.len > 0) {
+        const flow_compile = @import("flow_compile.zig");
+        const PlanIn = @FieldType(flow_compile.wrap_arg_rule.ValueInput, "PlanEntry");
+        const ReqSpec = std.meta.Elem(@FieldType(PlanIn, "required_contexts"));
+        const DefSpec = std.meta.Elem(@FieldType(PlanIn, "default_contexts"));
+        const reqs = try scope.allocator().alloc(ReqSpec, options.required_contexts.len);
+        const defs = try scope.allocator().alloc(DefSpec, options.default_contexts.len);
 
-            try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = options.input_type });
-            try flow.pushContext(options.required_contexts[0].identity, "$in", 0);
-        } else {
-            flow.unit_input = orig_void;
+        for (options.required_contexts, reqs) |r, *dst| dst.* = .{ .identity = r.identity, .value_type = @backingInt(r.value_type) };
+        for (options.default_contexts, defs) |d, *dst| dst.* = .{ .identity = d.identity, .value_type = @backingInt(d.value_type), .fn_id = @backingInt(d.fn_id) };
 
-            const n_extra: usize = if (orig_void) 0 else 1;
-            const total = n_extra + options.required_contexts.len;
-            const cap_names = try scope.allocator().alloc([]const u8, total);
-            const cap_positions = try scope.allocator().alloc(u32, total);
-            const cap_types = try scope.allocator().alloc(zx.ir.TypeId, total);
-            var pos: usize = 0;
+        const plan = (try flow_compile.execWrapArgOp(scope.allocator(), "PlanEntry", .{
+            .input_type = @backingInt(options.input_type),
+            .orig_input_type = @backingInt(orig_input),
+            .orig_void = orig_void,
+            .unit_input = flow.unit_input,
+            .required_contexts = reqs,
+            .default_contexts = defs,
+        })).PlanEntry;
 
-            if (!orig_void) {
-                cap_names[0] = "$in";
-                cap_positions[0] = 0;
-                cap_types[0] = orig_input;
+        flow.unit_input = plan.unit_input;
 
-                try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = orig_input });
+        if (plan.captures) |cap| {
+            captures_buf = .{
+                .names = cap.names,
+                .positions = cap.positions,
+                .types = std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(cap.types)),
+            };
+        }
 
-                pos = 1;
+        for (plan.bindings) |b| try flow.bindings.append(flow.binding_allocator, .{ .name = b.name, .type_id = @fromBackingInt(b.type_id) });
+        for (plan.contexts) |c| try flow.pushContext(c.identity, c.name, 0);
+
+        if (plan.default_calls.len > 0) {
+            const alloc_ctx = flow.binding_allocator;
+            const steps_base = try flow.compiled.reserveSteps(alloc_ctx, @intCast(plan.default_calls.len));
+
+            std.debug.assert(steps_base == 0);
+
+            for (plan.default_calls, 0..) |dc, k| {
+                const fn_id: zx.ir.FunctionId = @fromBackingInt(dc.fn_id);
+                const base = options.shared_functions;
+                const callee = try @import("project/mixed/state.zig").programView(flow.metadataAllocator(), base.at(dc.fn_id), fn_id, base, flow.types, options.native_modules);
+                const arg = try @import("call.zig").unit(flow.metadataAllocator(), flow.owner, flow.types, options.module.node.location);
+
+                const cid = try flow.appendCall(.{
+                    .function_id = fn_id,
+                    .callee = callee,
+                    .argument = arg,
+                    .out = dc.out_name,
+                    .input_omitted = false,
+                    .store_initializers = options.store_initializers,
+                });
+
+                flow.compiled.steps.set(steps_base + @as(u32, @intCast(k)), .{
+                    .kind = .Call,
+                    .first = cid,
+                    .count = 0,
+                    .exhaustive = false,
+                    .output = .None,
+                });
             }
 
-            for (options.required_contexts, 0..) |req, k| {
-                const cname = try std.fmt.allocPrint(scope.allocator(), "$__ctx_in_{d}", .{k});
-                cap_names[pos] = cname;
-                cap_positions[pos] = @intCast(pos);
-                cap_types[pos] = req.value_type;
-
-                try flow.bindings.append(flow.binding_allocator, .{ .name = cname, .type_id = req.value_type });
-                try flow.pushContext(req.identity, cname, 0);
-
-                pos += 1;
-            }
-
-            captures_buf = .{ .names = cap_names, .positions = cap_positions, .types = cap_types };
+            flow.prepended_steps = plan.prepended_steps;
         }
     } else if (!flow.unit_input) {
         try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = options.input_type });
-    }
-
-    if (options.default_contexts.len > 0) {
-        const alloc_ctx = flow.binding_allocator;
-        const steps_base = try flow.compiled.reserveSteps(alloc_ctx, @intCast(options.default_contexts.len));
-
-        std.debug.assert(steps_base == 0);
-
-        for (options.default_contexts, 0..) |dctx, k| {
-            const base = options.shared_functions;
-            const callee = try @import("project/mixed/state.zig").programView(flow.metadataAllocator(), base.at(@backingInt(dctx.fn_id)), dctx.fn_id, base, flow.types, options.native_modules);
-            const arg = try @import("call.zig").unit(flow.metadataAllocator(), flow.owner, flow.types, options.module.node.location);
-            const out_name = try std.fmt.allocPrint(alloc_ctx, "$__ctx_def_{d}", .{k});
-
-            const inv: Module.Call = .{
-                .function_id = dctx.fn_id,
-                .callee = callee,
-                .argument = arg,
-                .out = out_name,
-                .input_omitted = false,
-                .store_initializers = options.store_initializers,
-            };
-
-            const cid = try flow.appendCall(inv);
-
-            try flow.bindings.append(alloc_ctx, .{ .name = out_name, .type_id = dctx.value_type });
-            try flow.pushContext(dctx.identity, out_name, 0);
-
-            flow.compiled.steps.set(steps_base + @as(u32, @intCast(k)), .{
-                .kind = .Call,
-                .first = cid,
-                .count = 0,
-                .exhaustive = false,
-                .output = .None,
-            });
-        }
-
-        flow.prepended_steps = @intCast(options.default_contexts.len);
     }
 
     _ = flow.root(options.plan.root) catch |err| {

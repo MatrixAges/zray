@@ -1,0 +1,69 @@
+import { empty as emptyExpressions, emptyExtensions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { empty as emptyFields } from "@/ast/fields"
+import { empty as emptyStatements } from "@/ast/statements"
+import emptyVariables from "@/ast/statements/variables/empty_variables"
+
+import type { MergedState } from "./model"
+
+export type Input = {}
+
+export type Output = MergedState
+
+export default function (in: Input): Output {
+    const zero: u32 = 0
+    const expr_counts: u32[] = Array.filled(52, zero)
+    const stmt_counts: u32[] = Array.filled(18, zero)
+    const decl_counts: u32[] = Array.filled(5, zero)
+
+    return {
+        expressions: {
+            table: {
+                ...emptyExpressions({}),
+                ...emptyForms({}),
+                ...emptyExtensions({}),
+                const_pointer: [],
+                many_pointer: [],
+                tuple_type: [],
+                enum_type_members: [],
+                enum_type_base: []
+            },
+            counts: expr_counts
+        },
+        statements: {
+            table: {
+                ...emptyStatements({}),
+                ...emptyVariables({}),
+                scope_start: [],
+                scope_len: []
+            },
+            counts: stmt_counts
+        },
+        declarations: {
+            table: {
+                tags: [],
+                offsets: [],
+                constant_name: [],
+                constant_type_expr: [],
+                constant_value: [],
+                constant_exported: [],
+                function_name: [],
+                function_parameters_start: [],
+                function_parameters_len: [],
+                function_return_type: [],
+                function_body_start: [],
+                function_body_len: [],
+                function_exported: [],
+                function_abi_export: [],
+                function_inlined: [],
+                function_no_inline: [],
+                function_calling_convention: []
+            },
+            counts: decl_counts
+        },
+        fields: {
+            ...emptyFields({}),
+            alignment: []
+        }
+    }
+}

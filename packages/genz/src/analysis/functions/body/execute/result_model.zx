@@ -10,7 +10,12 @@ export type Signature = {
     parameters: FieldRows,
     return_type: u32,
     exported: bool,
-    inlined: bool
+    inlined: bool,
+    takes_ptr: bool,
+    returns_error: bool,
+    param_count: u32
 }
 
-export type Output = Block & Signature
+export type Output = Block & Signature & {
+    uses_allocator: bool
+}

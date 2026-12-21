@@ -10,7 +10,6 @@ const BodyInput = zx.facade.DerefField(Execution, "source");
 const Outcome = zx.facade.DerefOne(entry.Output);
 const Reply = zx.facade.DerefField(Execution, "reply");
 const PreludeState = zx.facade.DerefOptionalField(Reply, "prelude");
-const DispatchReply = zx.facade.DerefOptionalField(Reply, "dispatch");
 const StmtSync = zx.facade.DerefOptionalField(Reply, "stmt_sync");
 const StmtReceipt = zx.facade.DerefOptionalField(Reply, "stmt_receipt");
 const StatementsSource = zx.facade.DerefOptionalField(BodyInput, "statements");
@@ -83,6 +82,9 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .writable = program.stores.writable,
         .function_files = program.functions.files,
         .symbol_names = program.symbols.names,
+        .function_stores = zx.columns.slice(@FieldType(TransactionSource, "function_stores"), program.functions.stores),
+        .value_functions = self.value_functions,
+        .function_modules = self.function_modules,
     };
 
     const transaction_val: Transaction = .{
@@ -126,13 +128,12 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
     errdefer while (selections.items.len != 0) selections.pop().?.restore();
 
-    const empty: Reply = .{ .statements = 0, .predicate = null, .stmt_sync = null, .stmt_receipt = null, .prelude = null, .dispatch = null, .references = &.{} };
+    const empty: Reply = .{ .statements = 0, .predicate = null, .stmt_sync = null, .stmt_receipt = null, .prelude = null, .references = &.{} };
     var reply = empty;
     var req: Execution = .{ .source = zx.facade.ref(@FieldType(Execution, "source"), &input), .state = null, .reply = zx.facade.ref(@FieldType(Execution, "reply"), &reply) };
     var stmt_sync: StmtSync = undefined;
     var stmt_receipt: StmtReceipt = undefined;
     var prelude_state: PreludeState = undefined;
-    var dispatch_reply: DispatchReply = undefined;
 
     while (true) {
         const outcome = entry.executeCanonical(temporary, req) catch |err| return publication.failure(err);
@@ -181,6 +182,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
             @memset(self.cache_reads, prepare.read_fill);
 
             self.allows_allocation = prepare.allows_allocation;
+            self.effective_store_mode = @fromBackingInt(@backingInt(prepare.store_mode));
 
             if (prepare.txn_sym) |sym| self.used[@intCast(sym)] = true;
 
@@ -190,11 +192,6 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
                 stmt_sync = .{ .names = self.names, .used = self.used, .symbols = Members.readStorage(&self.state_symbols, &self.stack_symbols, @FieldType(StmtSync, "symbols")) };
                 reply.stmt_sync = zx.facade.ref(@FieldType(Reply, "stmt_sync"), &stmt_sync);
             }
-        } else if (outcome.resolve_dispatch) |disp| {
-            const d = try resolveDispatch(self, disp.cid, disp.force_regular);
-            const has_stores = disp.cid < program.functions.stores.len and program.functions.stores[disp.cid].count() > 0;
-            dispatch_reply = .{ .module = d.mod, .fn_name = d.name, .fn_is_value = d.is_val, .has_stores = has_stores };
-            reply.dispatch = zx.facade.ref(@FieldType(Reply, "dispatch"), &dispatch_reply);
         } else if (outcome.stmt_work) |pending| {
             synced_symbols = true;
 
@@ -287,38 +284,3 @@ pub const Value = struct {
         }
     };
 };
-
-fn resolveDispatch(self: *Lower, cid: u32, force_regular: bool) Error!struct { mod: ?[]const u8, name: []const u8, is_val: bool } {
-    const is_val = !force_regular and cid < self.value_functions.len and self.value_functions[cid];
-    const mod = if (self.function_modules) |mods| mods[cid] else null;
-    const name = if (self.function_modules != null) (if (is_val) "callValue" else "call") else if (is_val) try std.fmt.allocPrint(self.allocator, "function_{d}_value", .{cid}) else try std.fmt.allocPrint(self.allocator, "function_{d}", .{cid});
-
-    if (self.function_modules == null) {
-        const req_facade = @import("generated_requests_facade");
-        const Req = @typeInfo(@TypeOf(req_facade.executeState)).@"fn".param_types[1].?;
-        const Push = @typeInfo(@FieldType(Req, "function_requests_push")).optional.child;
-        const pushed = req_facade.executeState(self.allocator, zx.columns.zeroInit(Req, .{ .op = .FunctionRequestsPush, .state = self.function_requests.*, .function_requests_push = Push{ .id = cid, .variant = @fromBackingInt(@intCast(@intFromBool(is_val))) } })) catch |err| return publication.failure(err);
-
-        self.function_requests.* = pushed.state;
-    }
-
-    return .{ .mod = mod, .name = name, .is_val = is_val };
-}
-
-pub fn effectiveMode(program: *const zx.ir.Program) zx.ir.StoreMode {
-    if (program.store_mode != .transaction) return program.store_mode;
-
-    for (program.stores.paths, program.stores.writable) |p, w| {
-        if (w and !std.mem.startsWith(u8, p, "$ref.") and !std.mem.startsWith(u8, p, "$lref.")) return .transaction;
-    }
-
-    return .orchestration;
-}
-
-pub fn atomicMask(alloc: std.mem.Allocator, paths: []const []const u8) std.mem.Allocator.Error![]const bool {
-    const out = try alloc.alloc(bool, paths.len);
-
-    for (paths, out) |p, *b| b.* = std.mem.startsWith(u8, p, "$lref.");
-
-    return out;
-}

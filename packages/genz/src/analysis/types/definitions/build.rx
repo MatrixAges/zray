@@ -243,23 +243,35 @@
         <Return value={null} />
     </If>
 
-    <Return
-        value={{
-            vectors: $ctx.vector,
-            mem: $ctx.mem,
-            page_region: $ctx.page_region,
-            parallel_map: $ctx.parallel_map,
+    <Call
+        fn="@/ast/builder.mergeBundle"
+        in={{
             abi: {
-                ...$ctx.fields.types,
+                expressions: $ctx.fields.types.expressions,
+                declarations: $ctx.fields.types.declarations,
                 fields: $ctx.fields.fields
             },
             state: {
-                ...$ctx.build.types,
+                expressions: $ctx.build.types.expressions,
+                declarations: $ctx.build.types.declarations,
                 fields: $ctx.build.fields
             },
             growth: $ctx.growth,
             maps: $ctx.map,
             arena: $ctx.arena,
+            vectors: $ctx.vector,
+            mem: $ctx.mem,
+            page_region: $ctx.page_region,
+            parallel_map: $ctx.parallel_map,
+            expression_base: $in.origin.expression_base,
+            declaration_base: $in.declaration_base,
+            exported: $in.exported
+        }}
+    />
+
+    <Return
+        value={{
+            bundle: $ctx.mergeBundle,
             workspace: {
                 abi_types: $ctx.fields.types.values,
                 abi_layouts: $ctx.fields.types.layouts,

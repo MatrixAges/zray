@@ -87,8 +87,8 @@ shared_types: bool = false,
 pending_name: []const u8 = "zx_pending",
 type_names: ?[]const []const u8 = null,
 function_modules: ?[]const []const u8 = null,
-
 local_regular_function: bool = false,
+effective_store_mode: ?ir.StoreMode = null,
 function_requests: *@FieldType(@typeInfo(@TypeOf(@import("generated_requests_facade").executeState)).@"fn".param_types[1].?, "state") = undefined,
 comparisons: *std.ArrayList(ir.TypeId) = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
@@ -101,15 +101,6 @@ pub const StringAppendLoop = struct {
     matches: []const StringAppendMatch,
     used: bool = false,
     parent: ?*const StringAppendLoop = null,
-    pub fn findMatch(head: *StringAppendLoop, template_expr: u32) ?struct { active: *StringAppendLoop, entry: StringAppendMatch } {
-        var cursor: ?*const StringAppendLoop = head;
-
-        while (cursor) |item| : (cursor = item.parent) {
-            for (item.matches) |entry| if (entry.template_expr == template_expr) return .{ .active = @constCast(item), .entry = entry };
-        }
-
-        return null;
-    }
 };
 
 pub inline fn borrowFrame(frame: *anyopaque) *Self {

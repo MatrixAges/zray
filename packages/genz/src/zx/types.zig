@@ -3,7 +3,6 @@ const zx = @import("zx");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const payloads = @import("../node/import_payloads.zig");
-const view = @import("../node/view.zig");
 const Storage = @import("../node/storage.zig");
 const Lower = @import("lower.zig");
 /// A type expression not built yet: a file that imports the shared type bundle builds each one when first used.
@@ -176,9 +175,21 @@ const TypeDefinitions = struct {
         const result = (@import("zx").columns.invoke(generated.executeValue, abi_scratch.allocator(), &input) catch |err|
             return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
 
-        if (result.imports) |rows| try appendTypeRows(self, declarations, rows);
-        if (result.abi) |rows| try appendTypeRows(self, declarations, rows);
-        if (result.state) |rows| try appendTypeRows(self, declarations, rows);
+        if (result.imports) |rows| {
+            const start: u32 = @intCast(self.builder.nodes.declaration_rows.tags.items.len);
+
+            appendOwned(self.allocator, self.builder.nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
+
+            if (declarations) |roots| try roots.spans.append(.{ .start = start, .len = @intCast(rows.declarations.tags.len) });
+        }
+
+        if (result.bundle) |bundle| {
+            appendOwned(self.allocator, self.builder.nodes, @TypeOf(bundle), bundle) catch |err| return @import("construction/publication.zig").failure(err);
+
+            if (declarations) |roots| {
+                for (bundle.root_spans) |span| try roots.spans.append(.{ .start = span.start, .len = span.len });
+            }
+        }
 
         if (result.workspace) |columns| {
             self.types = try dupIds(self.allocator, columns.abi_types);
@@ -190,22 +201,6 @@ const TypeDefinitions = struct {
 
         self.abi_types = self.types;
         self.abi_layouts = self.layouts;
-
-        if (result.growth != null or result.maps != null or result.arena != null or result.vectors != null or result.mem != null or result.page_region != null or result.parallel_map != null) {
-            var zx_spans = @import("../node/blocks.zig").DeclarationSpans{ .storage = self.builder.nodes, .scratch = abi_scratch.allocator() };
-
-            defer zx_spans.deinit();
-
-            if (result.growth) |growth| try appendRuntimeRows(self, &zx_spans, growth);
-            if (result.maps) |maps| try appendRuntimeRows(self, &zx_spans, maps);
-            if (result.arena) |arena| try appendRuntimeRows(self, &zx_spans, arena);
-            if (result.vectors) |vectors| try appendRuntimeRows(self, &zx_spans, vectors);
-            if (result.mem) |mem| try appendRuntimeRows(self, &zx_spans, mem);
-            if (result.page_region) |page_region| try appendRuntimeRows(self, &zx_spans, page_region);
-            if (result.parallel_map) |parallel_map| try appendRuntimeRows(self, &zx_spans, parallel_map);
-            try publishZxNamespace(self, declarations, &zx_spans, exported);
-        }
-
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }
 };
@@ -350,98 +345,21 @@ fn materializeTypeImpl(frame: *anyopaque, id: u32, representation: @import("expr
     });
 }
 
-fn appendRuntimeRows(self: *Lower, zx_spans: *@import("../node/blocks.zig").DeclarationSpans, rows: anytype) Lower.Error!void {
-    const start = self.builder.nodes.declaration_rows.tags.items.len;
-
-    appendOwned(self.allocator, self.builder.nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
-
-    const first = if (@hasField(@TypeOf(rows), "declaration_start")) rows.declaration_start else 0;
-
-    try zx_spans.append(.{ .start = @intCast(start + first), .len = @intCast(rows.declarations.tags.len - first) });
-}
-
-fn publishZxNamespace(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Batch, zx_spans: *@import("../node/blocks.zig").DeclarationSpans, exported: bool) Lower.Error!void {
-    const decls_span = try zx_spans.finish(self.allocator);
-    const exprs = &self.builder.nodes.expressions;
-    const expr_id: u32 = @intCast(exprs.tags.items.len);
-    const ns_off: u32 = @intCast(exprs.payloads.namespace_type.fields.start.values.items.len);
-
-    try exprs.tags.append(self.allocator, .NamespaceType);
-    try exprs.offsets.append(self.allocator, ns_off);
-    try exprs.payloads.namespace_type.fields.start.values.append(self.allocator, decls_span.start);
-    try exprs.payloads.namespace_type.fields.len.values.append(self.allocator, decls_span.len);
-
-    const decls = &self.builder.nodes.declaration_rows;
-    const decl_id: u32 = @intCast(decls.tags.items.len);
-    const c_off: u32 = @intCast(decls.payloads.constant.fields.name.values.items.len);
-
-    try decls.tags.append(self.allocator, .Constant);
-    try decls.offsets.append(self.allocator, c_off);
-    try decls.payloads.constant.fields.name.values.append(self.allocator, "zx");
-    try decls.payloads.constant.fields.type_expr.values.append(self.allocator, null);
-    try decls.payloads.constant.fields.value.values.append(self.allocator, expr_id);
-    try decls.payloads.constant.fields.exported.values.append(self.allocator, exported);
-    if (declarations) |roots| try roots.spans.append(.{ .start = decl_id, .len = 1 });
-}
-
-fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Batch, rows: anytype) Lower.Error!void {
-    const nodes = self.builder.nodes;
-    const start = nodes.declaration_rows.tags.items.len;
-
-    appendOwned(self.allocator, nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
-
-    const Rows = @TypeOf(rows);
-    const first = if (@hasField(Rows, "declaration_start")) rows.declaration_start else 0;
-
-    if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start + first), .len = @intCast(rows.declarations.tags.len - first) });
-}
-
 fn appendOwned(allocator: std.mem.Allocator, target: *Storage, comptime Source: type, source: anytype) payloads.Error!void {
     const Module = Descriptor(Source);
+    const exprs = zx.columns.view(Descriptor(@FieldType(Module, "expressions")), source.expressions);
 
-    if (@hasField(Module, "context")) {
-        const Context = Descriptor(@FieldType(Module, "context"));
-        const context = source.context;
-
-        const base = view.join(
-            zx.columns.view(Descriptor(@FieldType(Context, "expressions")), context.expressions),
-            zx.columns.view(Descriptor(@FieldType(Context, "forms")), context.forms),
-        );
-
-        if (@hasField(Module, "extra")) {
-            const exprs = view.join(base, zx.columns.view(Descriptor(@FieldType(Module, "extra")), source.extra));
-
-            try payloads.Dense.append(allocator, &target.expressions, &exprs);
-        } else {
-            try payloads.Dense.append(allocator, &target.expressions, &base);
-        }
-    } else {
-        const exprs = zx.columns.view(Descriptor(@FieldType(Module, "expressions")), source.expressions);
-
-        try payloads.Dense.append(allocator, &target.expressions, &exprs);
-    }
+    try payloads.Dense.append(allocator, &target.expressions, &exprs);
 
     if (@hasField(Module, "statements")) {
-        const base = zx.columns.view(Descriptor(@FieldType(Module, "statements")), source.statements);
-        const commands = if (@hasField(Module, "variables")) view.join(base, zx.columns.view(Descriptor(@FieldType(Module, "variables")), source.variables)) else base;
+        const stmts = zx.columns.view(Descriptor(@FieldType(Module, "statements")), source.statements);
 
-        if (@hasField(Module, "statement_forms") or @hasField(Module, "loops")) {
-            const name = if (@hasField(Module, "statement_forms")) "statement_forms" else "loops";
-            const stmts = view.join(commands, zx.columns.view(Descriptor(@FieldType(Module, name)), @field(source, name)));
-
-            try payloads.Dense.append(allocator, &target.statements, &stmts);
-        } else {
-            try payloads.Dense.append(allocator, &target.statements, &commands);
-        }
+        try payloads.Dense.append(allocator, &target.statements, &stmts);
     }
 
-    if (@hasField(Module, "declarations") or @hasField(Module, "functions")) {
-        const name = if (@hasField(Module, "declarations")) "declarations" else "functions";
-        const decls = zx.columns.view(Descriptor(@FieldType(Module, name)), @field(source, name));
+    const decls = zx.columns.view(Descriptor(@FieldType(Module, "declarations")), source.declarations);
 
-        try payloads.Dense.append(allocator, &target.declaration_rows, &decls);
-    }
-
+    try payloads.Dense.append(allocator, &target.declaration_rows, &decls);
     if (@hasField(Module, "fields")) _ = try payloads.Plain.appendFields(allocator, &target.field_columns, source.fields, false);
 }
 

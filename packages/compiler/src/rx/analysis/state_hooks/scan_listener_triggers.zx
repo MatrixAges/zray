@@ -5,7 +5,12 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import type { BlockTree, Statement } from "@/zx/frontend/parser/body"
 import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
-import type { ActionImportMeta, StateImportMeta } from "./model"
+import type { ActionImportMeta } from "./model"
+
+export type TriggerStateImport = {
+    local_name: string,
+    slice_identity: string
+}
 
 export type Input = {
     source: string,
@@ -13,9 +18,8 @@ export type Input = {
     blocks: BlockTree,
     use_dispatch_names: string[],
     use_emit_names: string[],
-    state_imports: StateImportMeta[],
-    action_imports: ActionImportMeta[],
-    state_identities: string[]
+    state_imports: TriggerStateImport[],
+    action_imports: ActionImportMeta[]
 }
 
 export type Output = string[]
@@ -168,7 +172,7 @@ function collectSliceActions(
         return req.out
     }
 
-    const sl_id = spec.state_identities[slice_imp.slice_index]
+    const sl_id = slice_imp.slice_identity
 
     return loop({
         pos: 0,
@@ -289,7 +293,7 @@ function classifyCallTrigger(
                         act_callee.name.end
                     )
 
-                    return `action::${spec.state_identities[st_imp.slice_index]}::${red_name}`
+                    return `action::${st_imp.slice_identity}::${red_name}`
                 }
             }
         }

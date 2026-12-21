@@ -1,5 +1,6 @@
 import readU32 from "core/column_view/u32"
 
+import type { BodySignature } from "../kind/operation"
 import type {
     CExports,
     EmittedSignature,
@@ -10,7 +11,18 @@ export type Output = EmittedSignature[]
 
 export default function (in: Input): Output {
     const exports = in.c_exports
-    const sig = in.body_signature
+
+    const sig: BodySignature? = match {
+        in.body_signature.isNotNull => in.body_signature,
+        in.body.isNotNull => in.body.pick(
+            "uses_allocator",
+            "takes_ptr",
+            "returns_error",
+            "param_count"
+        ),
+        _ => null
+    }
+
     const skip = exports.isNull || in.aggregate || sig.isNull
 
     if (skip) {

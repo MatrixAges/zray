@@ -2,9 +2,27 @@
     <Type from="model" as="Driver" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Driver.Opening} out={Driver.Pending} />
+    <Args in={Driver.Start} out={Driver.Pending} />
 
-    <Call module="../open" in={$in} />
+    <Call module="../open" in={$in.pick("graph", "dispatch")} />
+
+    <If on={$in.prebuild}>
+        <Call fn="active_bodies" in={$in.graph.active} />
+
+        <Return
+            value={{
+                request: {
+                    step: Effect.Step.OpenRounds,
+                    bodies: $ctx.active_bodies
+                },
+                round: {
+                    kind: Effect.Kind.Settle,
+                    exhausted: false,
+                    source: $ctx.open
+                }
+            }}
+        />
+    </If>
 
     <Return
         value={{

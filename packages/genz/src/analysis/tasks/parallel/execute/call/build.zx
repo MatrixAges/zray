@@ -112,7 +112,7 @@ export default function (in: Input): Output {
         caller_borrowed_symbols: eval.references.borrowed_symbols,
         borrowed: call.borrowed,
         pointer,
-        scratch: call.scratch,
+        scratch: (call.operation.isNull && call.local.isNull) ? eval.scratch : null,
         resume,
         materialize: null
     }

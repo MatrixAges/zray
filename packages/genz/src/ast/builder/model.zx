@@ -1,0 +1,207 @@
+import type { ExpressionExtensions, ExpressionForms, ExpressionRows } from "ast_rows"
+import type {
+    State as ContextState,
+    Variables as StatementVariables
+} from "@/ast/context"
+import type { ModelColumns as DeclarationConstants } from "@/ast/declarations"
+import type { Table as DeclarationTable } from "@/ast/declarations/table"
+import type { Columns as FieldColumns } from "@/ast/fields"
+import type { Columns as StatementColumns } from "@/ast/statements"
+import type { ScopeColumns } from "@/ast/statements/builder"
+import type { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
+
+export type Span = {
+    start: u32,
+    len: u32
+}
+
+export type AlignedFieldColumns = FieldColumns & {
+    alignment: u32[]
+}
+
+export type TypeDefinitionsExpressions = {
+    tags: ExpressionsKind[],
+    offsets: u32[],
+    integer: u64[],
+    identifier: u8[][],
+    primitive: ExpressionsPrimitive[],
+    field_target: u32[],
+    field_name: u8[][],
+    pointer: u32[],
+    const_pointer: u32[],
+    optional_type: u32[],
+    fixed_array_type_length: u32[],
+    fixed_array_type_element: u32[],
+    const_slice: u32[],
+    aligned_const_slice_alignment: u32[],
+    aligned_const_slice_element: u32[],
+    error_set: u8[][][],
+    error_union_payload: u32[],
+    error_union_errors: u8[][]?[],
+    error_union_inferred: bool[],
+    call_callee: u32[],
+    call_arguments: u32[][],
+    tuple_type: u32[][],
+    enum_type_members: u8[][][],
+    enum_type_base: u32?[],
+    struct_type_start: u32[],
+    struct_type_len: u32[],
+    extern_struct_type_start: u32[],
+    extern_struct_type_len: u32[],
+    union_type_start: u32[],
+    union_type_len: u32[]
+}
+
+export type MergedExpressions =
+    ExpressionRows & ExpressionForms & ExpressionExtensions & {
+        const_pointer: u32[],
+        many_pointer: u32[],
+        tuple_type: u32[][],
+        enum_type_members: u8[][][],
+        enum_type_base: u32?[]
+    }
+
+export type MergedStatements = StatementColumns & StatementVariables & ScopeColumns
+
+export type MergedDeclarations = DeclarationTable
+
+export type MergedAst = {
+    expressions: MergedExpressions,
+    statements: MergedStatements,
+    declarations: MergedDeclarations,
+    fields: AlignedFieldColumns,
+    root_spans: Span[]
+}
+
+export type ExpressionState = {
+    table: MergedExpressions,
+    counts: u32[]
+}
+
+export type StatementState = {
+    table: MergedStatements,
+    counts: u32[]
+}
+
+export type DeclarationState = {
+    table: MergedDeclarations,
+    counts: u32[]
+}
+
+export type MergedState = {
+    expressions: ExpressionState,
+    statements: StatementState,
+    declarations: DeclarationState,
+    fields: AlignedFieldColumns
+}
+
+export type AbiTypeChunk = {
+    expressions: TypeDefinitionsExpressions,
+    declarations: DeclarationConstants,
+    fields: AlignedFieldColumns
+}
+
+export type StateTypeChunk = {
+    expressions: TypeDefinitionsExpressions,
+    declarations: DeclarationConstants,
+    fields: FieldColumns
+}
+
+export type GrowthExtra = {
+    optional_type: u32[],
+    mutable_slice: u32[],
+    many_pointer: u32[],
+    container_type_fields_start: u32[],
+    container_type_fields_len: u32[],
+    container_type_declarations_start: u32[],
+    container_type_declarations_len: u32[],
+    error_union_payload: u32[],
+    error_union_errors: u8[][]?[],
+    error_union_inferred: bool[],
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[]
+}
+
+export type MapExtra = {
+    optional_type: u32[],
+    mutable_slice: u32[],
+    many_pointer: u32[],
+    const_pointer: u32[],
+    tuple_type: u32[][],
+    struct_type_start: u32[],
+    struct_type_len: u32[],
+    container_type_fields_start: u32[],
+    container_type_fields_len: u32[],
+    container_type_declarations_start: u32[],
+    container_type_declarations_len: u32[],
+    error_union_payload: u32[],
+    error_union_errors: u8[][]?[],
+    error_union_inferred: bool[]
+}
+
+export type ArenaExtra = {
+    optional_type: u32[],
+    mutable_slice: u32[],
+    many_pointer: u32[],
+    const_pointer: u32[],
+    struct_type_start: u32[],
+    struct_type_len: u32[],
+    container_type_fields_start: u32[],
+    container_type_fields_len: u32[],
+    container_type_declarations_start: u32[],
+    container_type_declarations_len: u32[]
+}
+
+export type GrowthChunk = {
+    context: ContextState,
+    statements: StatementColumns,
+    variables: StatementVariables,
+    loops: ScopeColumns,
+    fields: FieldColumns,
+    declarations: DeclarationTable,
+    extra: GrowthExtra,
+    valid: bool,
+    uses_allocator: bool,
+    declaration_start: u32
+}
+
+export type MapChunk = {
+    context: ContextState,
+    statements: StatementColumns,
+    variables: StatementVariables,
+    fields: FieldColumns,
+    declarations: DeclarationTable,
+    extra: MapExtra,
+    valid: bool,
+    uses_allocator: bool,
+    declaration_start: u32
+}
+
+export type ArenaChunk = {
+    context: ContextState,
+    statements: StatementColumns,
+    variables: StatementVariables,
+    fields: FieldColumns,
+    declarations: DeclarationTable,
+    extra: ArenaExtra,
+    valid: bool,
+    uses_allocator: bool,
+    declaration_start: u32
+}
+
+export type BundleInput = {
+    abi: AbiTypeChunk,
+    state: StateTypeChunk,
+    growth?: GrowthChunk,
+    maps?: MapChunk,
+    arena?: ArenaChunk,
+    vectors?: MapChunk,
+    mem?: MapChunk,
+    page_region?: MapChunk,
+    parallel_map?: MapChunk,
+    expression_base: u32,
+    declaration_base: u32,
+    exported: bool
+}

@@ -17,7 +17,6 @@ export type { Input as Body, StatementsSource } from "./model"
 
 export enum Stage {
     Prepare,
-    ResolveDispatch,
     Statements,
     Contracts,
     PredicateOpen,
@@ -25,23 +24,11 @@ export enum Stage {
     PublishPrelude
 }
 
-export type DispatchRequest = {
-    cid: u32,
-    force_regular: bool
-}
-
-export type DispatchReply = {
-    module?: u8[],
-    fn_name: u8[],
-    fn_is_value: bool,
-    has_stores: bool
-}
-
 export type TransactionPlan = {
     mode: StoreMode,
     tx_op: u8,
     dispatch_cid?: u32,
-    dispatch_force_regular: bool,
+    dispatch_variant: u8,
     dispatch_module?: u8[],
     dispatch_fn: u8[],
     dispatch_has_payload: bool,
@@ -79,7 +66,8 @@ export type Preparation = {
     used_fill: bool,
     read_fill: u64,
     borrow_input: bool,
-    txn_sym?: u64
+    txn_sym?: u64,
+    store_mode: StoreMode
 }
 
 export type StatementsSync = {
@@ -107,6 +95,7 @@ export type State = {
     contract_spans: u64[],
     guards: u64,
     prelude: u64,
+    uses_allocator: bool,
     fmv?: FmvPlan,
     tx_plan?: TransactionPlan
 }
@@ -117,7 +106,6 @@ export type Reply = {
     stmt_sync?: StatementsSync,
     stmt_receipt?: Receipt,
     prelude?: PreludeState,
-    dispatch?: DispatchReply,
     references: u64[]
 }
 
@@ -150,7 +138,6 @@ export type Outcome = {
     effects?: Effects,
     open_value?: ValueScope,
     prepare?: Preparation,
-    resolve_dispatch?: DispatchRequest,
     stmt_work?: StatementWork,
     stmt_binding?: SelectionBinding,
     open_predicate?: Predicate,

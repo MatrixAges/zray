@@ -8,13 +8,6 @@ const Module = @import("module.zig");
 const Prepared = @import("project/flow.zig");
 const Flow = @import("program.zig").Flow;
 const expression = @import("expression.zig");
-
-pub const ContextBinding = struct {
-    identity: []const u8,
-    name: []const u8,
-    binding_depth: usize,
-};
-
 const Self = @This();
 pub const Error = rx.HostError || error{InvalidFlow};
 
@@ -45,7 +38,9 @@ next_binding: usize = 0,
 unit_input: bool = false,
 prepended_steps: u32 = 0,
 tx_depth: u32 = 0,
-context_scope: std.ArrayList(ContextBinding) = .empty,
+context_identities: std.ArrayList([]const u8) = .empty,
+context_names: std.ArrayList([]const u8) = .empty,
+context_depths: std.ArrayList(u64) = .empty,
 issue: ?expression.Diagnostic = null,
 pub fn root(self: *Self, sequence: Prepared.Unit) Error!u32 {
     return Prepared.lower(self, sequence);
@@ -85,21 +80,8 @@ pub fn checkParallelCall(self: *Self, index: u32, id: u32) Error!void {
 
 pub fn checkParallelGroup(self: *Self, first_call: usize, unit: Prepared.Unit) Error!void {
     const calls_slice = self.calls.items[first_call..];
-    const over_limit = calls_slice.len > 128;
 
     if (self.tx_depth == 0 and calls_slice.len < 2) return;
-
-    const needs_check = for (calls_slice) |c| {
-        const has_stores = c.callee.stores.paths.len > 0;
-
-        if (over_limit and has_stores) break true;
-
-        const has_writable = std.mem.indexOfScalar(bool, c.callee.stores.writable, true) != null;
-
-        if (has_writable) break true;
-    } else false;
-
-    if (!needs_check) return;
 
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckParallelRoots", "rx_check_parallel_roots");
     var arena = std.heap.ArenaAllocator.init(self.scratch);
@@ -110,18 +92,23 @@ pub fn checkParallelGroup(self: *Self, first_call: usize, unit: Prepared.Unit) E
 
     for (calls_slice, branches) |c, *dst| dst.* = .{ .paths = c.callee.stores.paths, .readable = c.callee.stores.readable, .writable = c.callee.stores.writable };
 
-    const res = rule.executeCanonical(arena.allocator(), .{ .in_transaction = self.tx_depth > 0, .branches = branches }) catch |err| return mapFacadeError(err);
+    const res = rule.executeCanonical(arena.allocator(), .{
+        .in_transaction = self.tx_depth > 0,
+        .branches = branches,
+        .unit_first = unit.first,
+        .unit_count = unit.count,
+        .plan_kinds = zx.columns.slice(@FieldType(rule.ValueInput, "plan_kinds"), self.plan.kinds),
+        .plan_items = self.plan.items,
+    }) catch |err| return mapFacadeError(err);
 
     if (!res.ok) {
-        const idx = if (unit.count == 0) 0 else @min(unit.first + res.error_branch_idx, unit.first + unit.count - 1);
+        const loc = if (res.error_is_task)
+            self.plan.tasks[res.error_item_idx].node.location
 
-        const loc = if (unit.count == 0) self.inputs.calls.items(.node)[0].location else switch (self.plan.kinds[idx]) {
-            .Call => self.inputs.calls.items(.node)[self.plan.items[idx]].location,
-            .ParallelTask => self.plan.tasks[self.plan.items[idx]].node.location,
-            else => self.inputs.calls.items(.node)[0].location,
-        };
+        else
+            self.inputs.calls.items(.node)[res.error_item_idx].location;
 
-        return self.failAt(loc, if (std.mem.eql(u8, res.error_code, "contract")) .contract else .unsupported, try self.allocator.dupe(u8, res.error_message));
+        return self.failAt(loc, if (res.error_is_contract) .contract else .unsupported, try self.allocator.dupe(u8, res.error_message));
     }
 }
 
@@ -295,36 +282,32 @@ pub fn metadataAllocator(self: *const Self) std.mem.Allocator {
     return if (self.retain_metadata) self.allocator else self.binding_allocator;
 }
 
-pub fn resolveContextBinding(self: *const Self, identity: []const u8) ?[]const u8 {
-    var i = self.context_scope.items.len;
+pub const wrap_arg_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxBuildWrappedArgIr", "rx_build_wrapped_arg_ir");
 
-    while (i > 0) {
-        i -= 1;
-
-        if (std.mem.eql(u8, self.context_scope.items[i].identity, identity)) {
-            return self.context_scope.items[i].name;
-        }
-    }
-
-    return null;
+pub fn execWrapArgOp(allocator: std.mem.Allocator, comptime field: []const u8, payload: @FieldType(wrap_arg_rule.ValueInput, field)) rx.HostError!wrap_arg_rule.ValueOutput {
+    return wrap_arg_rule.executeCanonical(allocator, @unionInit(wrap_arg_rule.ValueInput, field, payload)) catch |err| return mapFacadeError(err);
 }
 
 pub fn pushContext(self: *Self, identity: []const u8, name: []const u8, binding_depth: usize) std.mem.Allocator.Error!void {
-    try self.context_scope.append(self.binding_allocator, .{
-        .identity = identity,
-        .name = name,
-        .binding_depth = binding_depth,
-    });
+    try self.context_identities.append(self.binding_allocator, identity);
+    try self.context_names.append(self.binding_allocator, name);
+    try self.context_depths.append(self.binding_allocator, binding_depth);
 }
 
 pub fn shrinkContextScope(self: *Self, binding_len: usize) void {
-    while (self.context_scope.items.len > 0) {
-        const top = self.context_scope.items[self.context_scope.items.len - 1];
+    if (self.context_depths.items.len == 0) return;
 
-        if (top.binding_depth <= binding_len) break;
+    var buf: [512]u8 = undefined;
+    var local = std.heap.BufferFirstAllocator.init(&buf, self.binding_allocator);
 
-        _ = self.context_scope.pop();
-    }
+    const keep_len: usize = @intCast((execWrapArgOp(local.allocator(), "ShrinkScope", .{
+        .depths = self.context_depths.items,
+        .limit = binding_len,
+    }) catch unreachable).ShrinkScope);
+
+    self.context_identities.items.len = keep_len;
+    self.context_names.items.len = keep_len;
+    self.context_depths.items.len = keep_len;
 }
 
 pub fn compileWrappedArgument(self: *Self, id: zx.ir.FunctionId, orig_attr: ?*const rx.ast.Attribute, node_loc: rx.ast.Location, expected: zx.ir.TypeId) Error!?zx.ir.Program {
@@ -344,26 +327,44 @@ pub fn compileWrappedArgument(self: *Self, id: zx.ir.FunctionId, orig_attr: ?*co
     defer arena.deinit();
 
     const a = arena.allocator();
-    const resolved, const ctx_u32, const ctx_syms = .{ try a.alloc([]const u8, ctxs.len), try a.alloc(u32, ctxs.len), try a.alloc(u32, ctxs.len) };
+    const req_ids = try a.alloc([]const u8, ctxs.len);
 
-    for (ctxs, resolved) |req, *slot| slot.* = self.resolveContextBinding(req.identity) orelse return self.failAt(node_loc, .capability, "missing Context Provider for call");
+    for (ctxs, req_ids) |req, *slot| slot.* = req.identity;
 
-    const extra_req = (try @import("expression.zig").Scope.resolveContexts(a, resolved, self.bindings.items(.name), self.bindings.items(.type_id), ctx_u32, ctx_syms)) orelse return self.failAt(node_loc, .capability, "missing Context Provider for call");
-    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxBuildWrappedArgIr", "rx_build_wrapped_arg_ir");
     const expr_loc = if (orig_attr) |attr| attr.value_location else node_loc;
     const backing = if (self.retain_metadata) self.allocator else self.binding_allocator;
     const expected_fields: []const []const u8 = if (meta.wrap_kind == .struct_wrap) self.types.get(expected).object.names else &.{};
     const has_existing = !orig_void and meta.wrap_kind != .direct_wrap;
+
+    const scope_res = (try execWrapArgOp(a, "ResolveScope", .{
+        .context_identities = self.context_identities.items,
+        .context_names = self.context_names.items,
+        .req_identities = req_ids,
+        .binding_names = self.bindings.items(.name),
+        .binding_types = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(self.bindings.items(.type_id))),
+        .need_select_extra = !has_existing,
+    })).ResolveScope;
+
+    if (!scope_res.ok) return self.failAt(node_loc, .capability, "missing Context Provider for call");
+
     var orig_prog: ir.Program = undefined;
     var obs_pos: ?[]const u32 = null;
     var res_payload: usize = 0;
-    var fresh_names: []const []const u8 = &.{};
-    var fresh_types: []const u32 = &.{};
+    var empty_syms: [0]u32 = .{};
+    const ctx_syms_mut: []u32 = if (has_existing) try a.alloc(u32, ctxs.len) else &empty_syms;
+    const ctx_syms: []const u32 = if (has_existing) ctx_syms_mut else scope_res.sym_ids;
 
     const u_syms = if (has_existing) blk: {
         var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, orig_attr.?.*, self.owner);
 
         defer parsed.deinit();
+
+        const extra_req: @import("expression.zig").Scope.Extra = .{
+            .names = scope_res.extra_names,
+            .types = std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(scope_res.extra_types)),
+            .positions = scope_res.extra_positions,
+            .sym_ids = ctx_syms_mut,
+        };
 
         orig_prog = try self.compileValue(&parsed, orig_attr.?.*, orig_in, self.retain_metadata, null, false, extra_req, .{ .alloc = a, .out = &obs_pos });
 
@@ -373,16 +374,27 @@ pub fn compileWrappedArgument(self: *Self, id: zx.ir.FunctionId, orig_attr: ?*co
 
         break :blk @as(?u32, orig_prog.body.control.results[res_payload].?);
     } else blk: {
-        const sel = try @import("expression.zig").Scope.selectWithExtra(a, null, .{}, &.{}, extra_req);
-        fresh_names, fresh_types, obs_pos = .{ sel.bindings.names, @ptrCast(sel.bindings.types), sel.positions };
-
-        orig_prog.input_type = try self.internTuple(sel.bindings.types, node_loc);
+        obs_pos = scope_res.fresh_positions;
+        orig_prog.input_type = try self.internTuple(std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(scope_res.fresh_types)), node_loc);
 
         break :blk null;
     };
 
-    const ExistingArg = zx.facade.DerefOptional(@FieldType(rule.ValueInput, "existing"));
-    const res = rule.executeCanonical(backing, .{ .wrap_kind = @fromBackingInt(@backingInt(meta.wrap_kind)), .expected = @backingInt(expected), .expected_field_names = expected_fields, .span_start = expr_loc.offset, .span_end = expr_loc.offset, .ctx_sym_ids = ctx_syms, .ctx_types = ctx_u32, .existing = if (u_syms) |oe| .{ .orig_expr = oe, .expressions = zx.columns.view(@FieldType(ExistingArg, "expressions"), orig_prog.expressions) } else null, .fresh = if (has_existing) null else .{ .env_type = @backingInt(orig_prog.input_type), .names = fresh_names, .types = fresh_types } }) catch |err| return mapFacadeError(err);
+    const BuildIrIn = @FieldType(wrap_arg_rule.ValueInput, "BuildIr");
+    const ExistingArg = zx.facade.DerefOptional(@FieldType(BuildIrIn, "existing"));
+
+    const res = (try execWrapArgOp(backing, "BuildIr", .{
+        .wrap_kind = @fromBackingInt(@backingInt(meta.wrap_kind)),
+        .expected = @backingInt(expected),
+        .expected_field_names = expected_fields,
+        .span_start = expr_loc.offset,
+        .span_end = expr_loc.offset,
+        .ctx_sym_ids = ctx_syms,
+        .ctx_types = scope_res.extra_types,
+        .existing = if (u_syms) |oe| .{ .orig_expr = oe, .expressions = zx.columns.view(@FieldType(ExistingArg, "expressions"), orig_prog.expressions) } else null,
+        .fresh = if (has_existing) null else .{ .env_type = @backingInt(orig_prog.input_type), .names = scope_res.fresh_names, .types = scope_res.fresh_types },
+    })).BuildIr;
+
     const exprs = zx.columns.view(ir.ExpressionTable, res.expressions);
 
     if (self.captures) |cap| try cap.observeMapped(exprs, obs_pos);
@@ -546,28 +558,36 @@ pub const ParallelTask = struct {
     const Functions = zx.facade.DerefOne(@FieldType(Purity, "functions"));
     const ExternalFunctions = zx.facade.DerefOne(@FieldType(Functions, "external"));
 
-    const PurityBind = struct {
-        prefix: Functions = undefined,
-        prefix_external: ExternalFunctions = undefined,
-        tail: Functions = undefined,
-        tail_external: ExternalFunctions = undefined,
-        fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) Purity {
-            ir.FunctionTable.bind(Functions, &self.prefix, &self.prefix_external, &program.functions);
+    pub fn PurityBinder(comptime PurityType: type) type {
+        const FnTable = zx.facade.DerefOne(@FieldType(PurityType, "functions"));
+        const ExtTable = zx.facade.DerefOne(@FieldType(FnTable, "external"));
 
-            return .{
-                .functions = self.prefix,
-                .suffix = if (suffix) |table| tail: {
-                    ir.FunctionTable.bind(Functions, &self.tail, &self.tail_external, table);
+        return struct {
+            prefix: FnTable = undefined,
+            prefix_external: ExtTable = undefined,
+            tail: FnTable = undefined,
+            tail_external: ExtTable = undefined,
+            pub fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) PurityType {
+                ir.FunctionTable.bind(FnTable, &self.prefix, &self.prefix_external, &program.functions);
 
-                    break :tail self.tail;
-                } else null,
-                .stores = zx.columns.pointer(@FieldType(Purity, "stores"), &program.stores),
-                .expressions = zx.columns.pointer(@FieldType(Purity, "expressions"), &program.expressions),
-                .concurrent = true,
-                .allow_state_writes = null,
-            };
-        }
-    };
+                return .{
+                    .functions = self.prefix,
+                    .suffix = if (suffix) |table| tail: {
+                        ir.FunctionTable.bind(FnTable, &self.tail, &self.tail_external, table);
+
+                        break :tail self.tail;
+                    } else null,
+                    .stores = zx.columns.pointer(@FieldType(PurityType, "stores"), &program.stores),
+                    .expressions = zx.columns.pointer(@FieldType(PurityType, "expressions"), &program.expressions),
+                    .concurrent = true,
+                    .allow_state_writes = null,
+                };
+            }
+        };
+    }
+
+    const PurityBind = PurityBinder(Purity);
+
     pub fn compile(parent: *Self, branch: *const Branch, outputs: *frontend.expressions.BindingStorage) Error!u32 {
         var arena = std.heap.ArenaAllocator.init(parent.scratch);
         var buffer: [std.heap.page_size_min / 8]u8 = undefined;
@@ -626,7 +646,7 @@ pub const ParallelTask = struct {
 
         types.items = .{};
 
-        for (parent.context_scope.items) |ctx| try nested.pushContext(ctx.identity, ctx.name, 0);
+        for (parent.context_identities.items, parent.context_names.items) |ctx_id, ctx_name| try nested.pushContext(ctx_id, ctx_name, 0);
 
         _ = nested.root(branch.body) catch |err| {
             parent.issue = nested.issue;

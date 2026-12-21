@@ -23,7 +23,11 @@ export type Program = {
     known_errors?: string[]?[]
 }
 
-export type Input = Selection & {
+export type Input = Selection.Omit(
+    "input_types",
+    "output_types",
+    "type_kinds"
+) & {
     writer: AstWriter,
     frame: Lowering,
     native_signatures: NativeSignatures,

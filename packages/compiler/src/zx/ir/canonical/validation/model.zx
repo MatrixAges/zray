@@ -5,6 +5,7 @@ import type { Body } from "core/ir/body"
 import type { Modules } from "core/native_module_table/model"
 import type { Ownership } from "core/symbol_table/model"
 import type { Table } from "core/type_table/model"
+import type { ReadColumn, TextColumn } from "memory"
 import type {
     Input as InferProgramInput
 } from "@/zx/analysis/analyzer/module/effects/infer_program"
@@ -38,13 +39,23 @@ export type Unit = {
     type_only: bool
 }
 
+export type CExports = {
+    symbol_names: TextColumn,
+    function_ids: ReadColumn,
+    param_names: ReadColumn,
+    param_types: ReadColumn,
+    return_types: ReadColumn,
+    count: u64
+}
+
 export type Program = {
     version: u64,
     expected_version: u64,
     context: Context,
     unit: Unit,
     exports: Rows,
-    constant_exports?: Constants
+    constant_exports?: Constants,
+    c_exports?: CExports
 }
 
 export type Verification = {

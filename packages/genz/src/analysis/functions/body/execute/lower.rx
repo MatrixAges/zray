@@ -24,6 +24,7 @@
                     contract_spans: [],
                     guards: 0,
                     prelude: 0,
+                    uses_allocator: false,
                     fmv: null,
                     tx_plan: null
                 },
@@ -48,36 +49,20 @@
 
     <If
         on={!$in.source.prototype_only &&
-            $ctx.transaction_plan.dispatch_cid.isNotNull}
+            $ctx.transaction_plan.dispatch_cid.isNotNull &&
+            $in.source.transaction.source.function_modules.isNull}
     >
-        <Return
-            value={{
-                state: {
-                    stage: Phase.Stage.ResolveDispatch,
-                    value: $in.value,
-                    abi_state: $in.abi_state,
-                    state_active: $in.state_active,
-                    borrow_input: $in.borrow_input,
-                    errors: null,
-                    stmt: null,
-                    effects: {
-                        uses_context: false,
-                        uses_parallel: false,
-                        uses_io: false
-                    },
-                    statements: 0,
-                    contract_index: 0,
-                    contract_spans: [],
-                    guards: 0,
-                    prelude: 0,
-                    fmv: null,
-                    tx_plan: $ctx.transaction_plan
-                },
-                resolve_dispatch: {
-                    cid: $ctx.transaction_plan.dispatch_cid,
-                    force_regular: $ctx.transaction_plan.dispatch_force_regular
+        <Call
+            fn="@/ast/rows/publish"
+            in={[
+                $in.source.writer,
+                {
+                    function_request: {
+                        id: $ctx.transaction_plan.dispatch_cid,
+                        variant: $ctx.transaction_plan.dispatch_variant
+                    }
                 }
-            }}
+            ]}
         />
     </If>
 

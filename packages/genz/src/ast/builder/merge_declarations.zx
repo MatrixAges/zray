@@ -1,0 +1,119 @@
+import { DeclarationsKind } from "@/printer/model"
+
+import rebaseOffsets from "./rebase_offsets"
+
+import type { ModelColumns as DeclarationConstants } from "@/ast/declarations"
+import type { Table as DeclarationTable } from "@/ast/declarations/table"
+import type { DeclarationState, MergedDeclarations } from "./model"
+
+export enum DeclarationChunk {
+    Constants(DeclarationConstants),
+    Table(DeclarationTable)
+}
+
+export type Input = {
+    state: DeclarationState,
+    chunk: DeclarationChunk
+}
+
+export type Output = DeclarationState
+
+export default function (in: Input): Output {
+    const tags = match in.chunk {
+        DeclarationChunk.Constants(c) => c.tags,
+        DeclarationChunk.Table(t) => t.tags
+    }
+
+    if (tags.isEmpty) {
+        return in.state
+    }
+
+    const offsets = match in.chunk {
+        DeclarationChunk.Constants(c) => c.offsets,
+        DeclarationChunk.Table(t) => t.offsets
+    }
+
+    const indices = tags.map(tag => declTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets,
+        counts: in.state.counts
+    })
+
+    const next_tags = in.state.table.tags.concat(tags).value
+    const next_offsets = in.state.table.offsets.concat(rebased.offsets).value
+
+    const table: MergedDeclarations = match in.chunk {
+        DeclarationChunk.Constants(c) => {
+            ...in.state.table,
+            tags: next_tags,
+            offsets: next_offsets,
+            constant_name: in.state.table.constant_name.concat(c.constant_name).value,
+            constant_type_expr:
+                in.state.table.constant_type_expr.concat(c.constant_type_expr).value,
+            constant_value:
+                in.state.table.constant_value.concat(c.constant_value).value,
+            constant_exported:
+                in.state.table.constant_exported.concat(c.constant_exported).value
+        },
+        DeclarationChunk.Table(t) => {
+            tags: next_tags,
+            offsets: next_offsets,
+            constant_name: in.state.table.constant_name.concat(t.constant_name).value,
+            constant_type_expr:
+                in.state.table.constant_type_expr.concat(t.constant_type_expr).value,
+            constant_value:
+                in.state.table.constant_value.concat(t.constant_value).value,
+            constant_exported:
+                in.state.table.constant_exported.concat(t.constant_exported).value,
+            function_name: in.state.table.function_name.concat(t.function_name).value,
+            function_parameters_start: in.state.table.function_parameters_start.concat(
+                t.function_parameters_start
+            ).value,
+            function_parameters_len: in.state.table.function_parameters_len.concat(
+                t.function_parameters_len
+            ).value,
+            function_return_type: in.state.table.function_return_type.concat(
+                t.function_return_type
+            ).value,
+            function_body_start: in.state.table.function_body_start.concat(
+                t.function_body_start
+            ).value,
+            function_body_len: in.state.table.function_body_len.concat(
+                t.function_body_len
+            ).value,
+            function_exported: in.state.table.function_exported.concat(
+                t.function_exported
+            ).value,
+            function_abi_export: in.state.table.function_abi_export.concat(
+                t.function_abi_export
+            ).value,
+            function_inlined: in.state.table.function_inlined.concat(
+                t.function_inlined
+            ).value,
+            function_no_inline: in.state.table.function_no_inline.concat(
+                t.function_no_inline
+            ).value,
+            function_calling_convention:
+                in.state.table.function_calling_convention.concat(
+                    t.function_calling_convention
+                ).value
+        }
+    }
+
+    return {
+        table,
+        counts: rebased.counts
+    }
+}
+
+function declTagIndex(kind: DeclarationsKind): u64 {
+    switch (kind) {
+        case DeclarationsKind.Constant: return 0
+        case DeclarationsKind.Variable: return 1
+        case DeclarationsKind.Function: return 2
+        case DeclarationsKind.Field: return 3
+        case DeclarationsKind.ComptimeScope: return 4
+    }
+}

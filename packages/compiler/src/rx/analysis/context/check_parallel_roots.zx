@@ -1,5 +1,6 @@
-import integers from "std:integer"
 import strings from "std:string"
+
+import { Kind } from "@/rx/analysis/project/flow/traversal"
 
 export type BranchStores = {
     paths: string[],
@@ -9,23 +10,50 @@ export type BranchStores = {
 
 export type Input = {
     in_transaction: bool,
-    branches: BranchStores[]
+    branches: BranchStores[],
+    unit_first: u32,
+    unit_count: u32,
+    plan_kinds: Kind[],
+    plan_items: u32[]
 }
 
 export type Output = {
     ok: bool,
-    error_branch_idx: u32,
-    error_code: string,
+    error_is_task: bool,
+    error_item_idx: u32,
+    error_is_contract: bool,
     error_message: string
 }
 
 export default function (in: Input): Output {
-    if (in.branches.length > 128 && in.branches.some(b => b.paths.isNotEmpty)) {
-        return fail(
-            128,
-            "contract",
-            "Parallel branch count exceeds MAX_READER_SLOTS (128)"
-        )
+    const ok_result: Output = {
+        ok: true,
+        error_is_task: false,
+        error_item_idx: 0,
+        error_is_contract: false,
+        error_message: ""
+    }
+
+    if (!in.in_transaction && in.branches.length < 2) {
+        return ok_result
+    }
+
+    const over_limit = in.branches.length > 128
+    const has_stores = in.branches.some(b => b.paths.isNotEmpty)
+    const has_writable = in.branches.some(b => b.writable.some(w => w))
+
+    const check_needed = (over_limit && has_stores) || has_writable
+
+    if (!check_needed) {
+        return ok_result
+    }
+
+    if (over_limit && has_stores) {
+        return fail(in, {
+            index: 128,
+            is_contract: true,
+            message: "Parallel branch count exceeds MAX_READER_SLOTS (128)"
+        })
     }
 
     const empty: {
@@ -64,19 +92,12 @@ export default function (in: Input): Output {
         })
 
         if (tx_fail.isNotNull) {
-            return fail(
-                tx_fail,
-                "unsupported",
-                "Parallel branches cannot write State inside <Transaction>"
-            )
+            return fail(in, {
+                index: tx_fail,
+                is_contract: false,
+                message: "Parallel branches cannot write State inside <Transaction>"
+            })
         }
-    }
-
-    const ok_result: Output = {
-        ok: true,
-        error_branch_idx: 0,
-        error_code: "",
-        error_message: ""
     }
 
     return loop({
@@ -94,20 +115,22 @@ export default function (in: Input): Output {
                 const right = branch_roots[st.j]
 
                 if (hasOverlap(left.writes, right.writes)) {
-                    st.result = fail(
-                        st.j,
-                        "contract",
-                        "Parallel branches cannot concurrently write the same State root slice"
-                    )
+                    st.result = fail(in, {
+                        index: st.j,
+                        is_contract: true,
+                        message:
+                            "Parallel branches cannot concurrently write the same State root slice"
+                    })
                 } else if (
                     hasOverlap(left.writes, right.reads) ||
                         hasOverlap(right.writes, left.reads)
                 ) {
-                    st.result = fail(
-                        st.j,
-                        "contract",
-                        "Parallel branches cannot concurrently read and write the same State root slice"
-                    )
+                    st.result = fail(in, {
+                        index: st.j,
+                        is_contract: true,
+                        message:
+                            "Parallel branches cannot concurrently read and write the same State root slice"
+                    })
                 } else {
                     st.j += 1
                 }
@@ -164,17 +187,15 @@ function collectSlot(req: {
         }
     }
 
-    const key = extractKey(req.path)
+    const key = req.path
 
     const next_reads = match {
-        req.readable && !req.reads.some(r => r == key) =>
-            copy(req.reads).push(key).value,
+        req.readable && !req.reads.includes(key) => copy(req.reads).push(key).value,
         _ => req.reads
     }
 
     const next_writes = match {
-        req.writable && !req.writes.some(w => w == key) =>
-            copy(req.writes).push(key).value,
+        req.writable && !req.writes.includes(key) => copy(req.writes).push(key).value,
         _ => req.writes
     }
 
@@ -184,19 +205,33 @@ function collectSlot(req: {
     }
 }
 
-function extractKey(path: string): string {
-    return path
-}
-
 function hasOverlap(left: string[], right: string[]): bool {
-    return left.some(item => right.some(other => other == item))
+    return left.some(item => right.includes(item))
 }
 
-function fail(index: u64, code: string, message: string): Output {
+function fail(
+    req: Input,
+    spec: { index: u64, is_contract: bool, message: string }
+): Output {
+    const last: u64 = req.unit_count.isZero ? 0 : req.unit_first + req.unit_count - 1
+    const raw: u64 = req.unit_first + spec.index
+    const clamped: u64 = raw < last ? raw : last
+    const idx: u64 = req.unit_count.isZero ? 0 : clamped
+
+    const kind = req.unit_count.isZero ? Kind.Result : req.plan_kinds[idx]
+    const error_is_task = kind == Kind.ParallelTask
+
+    const error_item_idx: u32 = match {
+        req.unit_count.isZero => 0,
+        kind == Kind.Call || kind == Kind.ParallelTask => req.plan_items[idx],
+        _ => 0
+    }
+
     return {
         ok: false,
-        error_branch_idx: integers.narrow(index),
-        error_code: code,
-        error_message: message
+        error_is_task,
+        error_item_idx,
+        error_is_contract: spec.is_contract,
+        error_message: spec.message
     }
 }

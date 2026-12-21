@@ -1,0 +1,128 @@
+import { StatementsKind } from "@/printer/model"
+
+import rebaseOffsets from "./rebase_offsets"
+
+import type { Variables as StatementVariables } from "@/ast/context"
+import type { Columns as StatementColumns } from "@/ast/statements"
+import type { ScopeColumns } from "@/ast/statements/builder"
+import type { MergedStatements, StatementState } from "./model"
+
+export type Input = {
+    state: StatementState,
+    statements: StatementColumns,
+    variables: StatementVariables,
+    loops?: ScopeColumns
+}
+
+export type Output = StatementState
+
+export default function (in: Input): Output {
+    if (in.statements.tags.isEmpty) {
+        return in.state
+    }
+
+    const s = in.statements
+    const v = in.variables
+    const prev = in.state.table
+
+    const indices = s.tags.map(tag => stmtTagIndex(tag)).value
+
+    const rebased = rebaseOffsets({
+        indices,
+        offsets: s.offsets,
+        counts: in.state.counts
+    })
+
+    const scope_start = match {
+        in.loops.isNotNull => prev.scope_start.concat(in.loops.scope_start).value,
+        _ => prev.scope_start
+    }
+
+    const scope_len = match {
+        in.loops.isNotNull => prev.scope_len.concat(in.loops.scope_len).value,
+        _ => prev.scope_len
+    }
+
+    const table: MergedStatements = {
+        tags: prev.tags.concat(s.tags).value,
+        offsets: prev.offsets.concat(rebased.offsets).value,
+        errdefer_expression: prev.errdefer_expression.concat(s.errdefer_expression).value,
+        defer_expression: prev.defer_expression.concat(s.defer_expression).value,
+        defer_scope_start: prev.defer_scope_start.concat(s.defer_scope_start).value,
+        defer_scope_len: prev.defer_scope_len.concat(s.defer_scope_len).value,
+        discard_error: prev.discard_error.concat(s.discard_error).value,
+        expression: prev.expression.concat(s.expression).value,
+        discard: prev.discard.concat(s.discard).value,
+        result: prev.result.concat(s.result).value,
+        constant_name: prev.constant_name.concat(s.constant_name).value,
+        constant_type_expr: prev.constant_type_expr.concat(s.constant_type_expr).value,
+        constant_value: prev.constant_value.concat(s.constant_value).value,
+        constant_exported: prev.constant_exported.concat(s.constant_exported).value,
+        assignment_target: prev.assignment_target.concat(s.assignment_target).value,
+        assignment_value: prev.assignment_value.concat(s.assignment_value).value,
+        for_loop_iterable: prev.for_loop_iterable.concat(s.for_loop_iterable).value,
+        for_loop_capture: prev.for_loop_capture.concat(s.for_loop_capture).value,
+        for_loop_body_start: prev.for_loop_body_start.concat(s.for_loop_body_start).value,
+        for_loop_body_len: prev.for_loop_body_len.concat(s.for_loop_body_len).value,
+        for_loop_capture_reference: prev.for_loop_capture_reference.concat(
+            s.for_loop_capture_reference
+        ).value,
+        for_loop_index_capture: prev.for_loop_index_capture.concat(
+            s.for_loop_index_capture
+        ).value,
+        while_loop_condition:
+            prev.while_loop_condition.concat(s.while_loop_condition).value,
+        while_loop_body_start: prev.while_loop_body_start.concat(
+            s.while_loop_body_start
+        ).value,
+        while_loop_body_len: prev.while_loop_body_len.concat(s.while_loop_body_len).value,
+        while_loop_capture: prev.while_loop_capture.concat(s.while_loop_capture).value,
+        break_value_label: prev.break_value_label.concat(s.break_value_label).value,
+        break_value_value: prev.break_value_value.concat(s.break_value_value).value,
+        branch_condition: prev.branch_condition.concat(s.branch_condition).value,
+        branch_yes_start: prev.branch_yes_start.concat(s.branch_yes_start).value,
+        branch_yes_len: prev.branch_yes_len.concat(s.branch_yes_len).value,
+        branch_no_start: prev.branch_no_start.concat(s.branch_no_start).value,
+        branch_no_len: prev.branch_no_len.concat(s.branch_no_len).value,
+        branch_capture: prev.branch_capture.concat(s.branch_capture).value,
+        branch_capture_reference: prev.branch_capture_reference.concat(
+            s.branch_capture_reference
+        ).value,
+        branch_error_capture:
+            prev.branch_error_capture.concat(s.branch_error_capture).value,
+        variable_name: prev.variable_name.concat(v.variable_name).value,
+        variable_type_expr: prev.variable_type_expr.concat(v.variable_type_expr).value,
+        variable_value: prev.variable_value.concat(v.variable_value).value,
+        variable_exported: prev.variable_exported.concat(v.variable_exported).value,
+        scope_start,
+        scope_len
+    }
+
+    return {
+        table,
+        counts: rebased.counts
+    }
+}
+
+function stmtTagIndex(kind: StatementsKind): u64 {
+    switch (kind) {
+        case StatementsKind.Scope: return 0
+        case StatementsKind.DeferExpression: return 1
+        case StatementsKind.ErrdeferExpression: return 2
+        case StatementsKind.DeferScope: return 3
+        case StatementsKind.DiscardError: return 4
+        case StatementsKind.Constant: return 5
+        case StatementsKind.Variable: return 6
+        case StatementsKind.Assignment: return 7
+        case StatementsKind.ForLoop: return 8
+        case StatementsKind.WhileLoop: return 9
+        case StatementsKind.BreakLoop: return 10
+        case StatementsKind.ContinueLoop: return 11
+        case StatementsKind.BreakValue: return 12
+        case StatementsKind.UnreachableStmt: return 13
+        case StatementsKind.Result: return 14
+        case StatementsKind.Branch: return 15
+        case StatementsKind.Discard: return 16
+        case StatementsKind.Expression: return 17
+    }
+}

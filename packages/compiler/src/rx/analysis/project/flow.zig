@@ -196,6 +196,11 @@ const TraversalRuntime = struct {
     const SelectionReply = zx.facade.DerefOptional(@FieldType(Reply, "selection"));
     const Subject = zx.facade.DerefOne(@FieldType(SelectionReply, "subject"));
     const CaseView = zx.facade.DerefOptional(std.meta.Elem(@FieldType(SelectionReply, "labels")));
+    const OptionalTruth = zx.facade.DerefOptional(@FieldType(Reply, "label"));
+    const CaseRefine = zx.facade.DerefOptional(@FieldType(OptionalTruth, "union_case"));
+    const OptionalId = zx.facade.DerefOptional(@FieldType(Reply, "call_committed"));
+    const ParallelWriteCheck = zx.facade.DerefOptional(@FieldType(OptionalId, "parallel_check"));
+    const Purity = @FieldType(ParallelWriteCheck, "purity");
     const Error = error{ OutOfMemory, InternalOverflow, InvalidSource, InvalidFlow };
     const Step = entry.ValueOutput;
     const Effects = zx.facade.DerefOne(@FieldType(Step, "effects"));
@@ -279,8 +284,12 @@ const TraversalRuntime = struct {
         var reply_buf: struct {
             val: Reply = undefined,
             call_prepared: CallPrepared = undefined,
-            id: zx.facade.DerefOne(@typeInfo(@FieldType(Reply, "call_committed")).optional.child) = undefined,
-            truth: zx.facade.DerefOne(@typeInfo(@FieldType(Reply, "label")).optional.child) = undefined,
+            id: OptionalId = undefined,
+            parallel_check: ParallelWriteCheck = undefined,
+            purity_bind: Compiler.ParallelTask.PurityBinder(Purity) = .{},
+            truth: OptionalTruth = undefined,
+            case_view: CaseView = undefined,
+            union_case: CaseRefine = undefined,
             task_fin: zx.facade.DerefOne(@typeInfo(@FieldType(Reply, "task_finished")).optional.child) = undefined,
         } = .{};
 
@@ -320,7 +329,7 @@ const TraversalRuntime = struct {
             if (out.open) |open| opened = try openFlowNode(&state, open);
 
             if (out.push_case) |push| {
-                try refineFlowCase(&state, push.row, push.coverage);
+                try refineFlowCase(&state, push.row, push.coverage, push.union_fact);
 
                 opened = try pushFlowCase(&state, push);
             }
@@ -329,6 +338,10 @@ const TraversalRuntime = struct {
             if (out.finish_case) |fc| try finishFlowCase(&state, fc.row, fc.facts, fc.bindings);
             if (out.pop) state.target.release(state.active.region);
             if (out.reject_loop) return state.call.rejectLoop(state.target.work);
+
+            if (out.reject_call) |rej| {
+                return state.target.work.failAt(state.target.work.inputs.calls.items(.node)[rej.item].location, .unsupported, try state.target.work.allocator.dupe(u8, rej.message));
+            }
 
             if (out.reject_selection) |rej| {
                 const source = &state.plan.selections[state.active.item];
@@ -355,12 +368,12 @@ const TraversalRuntime = struct {
 
             buf.val.call_prepared = buf.call_prepared;
         } else if (out.commit_call) |cc| {
-            buf.id = .{ .id = try commitFlowCall(work, cc) };
+            const committed_id = try commitFlowCall(work, cc);
+
+            buf.id = .{ .id = committed_id, .parallel_check = buildParallelCheck(work, cc, committed_id, buf) };
             buf.val.call_committed = buf.id;
         } else if (out.evaluate_label orelse out.read_label) |row| {
-            if (out.evaluate_label != null) try evaluateFlowCaseLabel(work, row);
-
-            buf.truth = .{ .truth = null };
+            buf.truth = .{ .truth = null, .union_case = if (out.evaluate_label != null) try buildUnionCase(work, row, buf) else null };
             buf.val.label = buf.truth;
         } else if (out.finish_task) |ft| {
             const compiler = work.target.work;
@@ -389,12 +402,7 @@ const TraversalRuntime = struct {
 
             for (raw_labels, views, labels) |maybe_label, *view_slot, *ptr_slot| {
                 if (maybe_label) |label| {
-                    view_slot.* = .{
-                        .control = zx.columns.pointer(@FieldType(CaseView, "control"), label.body.control),
-                        .expressions = zx.columns.pointer(@FieldType(CaseView, "expressions"), &label.expressions),
-                        .root = if (label.body.root) |root| @backingInt(root) else null,
-                    };
-
+                    view_slot.* = packCaseView(label);
                     ptr_slot.* = view_slot.*;
                 } else {
                     ptr_slot.* = null;
@@ -416,6 +424,44 @@ const TraversalRuntime = struct {
         } else return null;
 
         return buf.val;
+    }
+    fn packCaseView(label: *const zx.ir.Program) CaseView {
+        return .{ .control = zx.columns.pointer(@FieldType(CaseView, "control"), label.body.control), .expressions = zx.columns.pointer(@FieldType(CaseView, "expressions"), &label.expressions), .root = if (label.body.root) |root| @backingInt(root) else null };
+    }
+    fn buildParallelCheck(work: *State, cc: anytype, committed_id: ?u32, buf: anytype) @FieldType(OptionalId, "parallel_check") {
+        const cid = committed_id orelse return null;
+
+        if (cc.parallel or work.target.work.inputs.calls.items(.dispatch)[cc.item] != null or work.target.work.tx_depth == 0) return null;
+
+        const callee = &work.target.work.calls.items[cid].callee;
+
+        if (std.mem.indexOfScalar(bool, callee.stores.writable, true) == null) return null;
+
+        buf.parallel_check = .{
+            .item = cc.item,
+            .root_parallel_values = callee.body.control.parallel_values,
+            .fn_controls = zx.columns.slice(@FieldType(@TypeOf(buf.parallel_check), "fn_controls"), callee.functions.control),
+            .purity = buf.purity_bind.bind(callee, null),
+        };
+
+        return buf.parallel_check;
+    }
+    fn buildUnionCase(work: *State, row: u64, buf: anytype) Error!@FieldType(OptionalTruth, "union_case") {
+        try evaluateFlowCaseLabel(work, row);
+
+        const label = work.case_label orelse return null;
+        const compiler = work.target.work;
+        const sel = &work.target.selections.items[work.target.selections.items.len - 1];
+        const subject_type = compiler.types.get(sel.subject.output_type);
+
+        if (subject_type != .tagged_union) return null;
+
+        const subject_path = (try @import("../expression.zig").Scope.pathText(compiler.binding_allocator, &sel.parsed)) orelse return null;
+
+        buf.case_view = packCaseView(label);
+        buf.union_case = .{ .label = buf.case_view, .variant_names = subject_type.tagged_union.variants.names, .subject_path = subject_path };
+
+        return buf.union_case;
     }
     fn commitFlowCall(work: *State, cc: anytype) Error!?u32 {
         if (cc.has_loop) try work.call.lowerLoop(work.target.work, cc.loop_field);
@@ -475,8 +521,6 @@ const TraversalRuntime = struct {
                         try state.target.work.pushContext(ctx_id, bname, state.target.work.bindings.len);
                     }
                 }
-            } else if (state.target.work.tx_depth > 0 and hasWritableParallel(&state.target.work.calls.items[call_id].callee)) {
-                return state.target.work.failAt(state.target.work.inputs.calls.items(.node)[commit.item].location, .unsupported, "Parallel branches cannot write State inside <Transaction>");
             }
         }
 
@@ -556,7 +600,7 @@ const TraversalRuntime = struct {
         const is_union = compiler.types.get(subject_type) == .tagged_union;
         state.case_label = if (attribute) |from| try compiler.keep(try compiler.caseLabel(from, subject_type, is_union)) else null;
     }
-    fn refineFlowCase(state: *State, row: u64, coverage: anytype) Error!void {
+    fn refineFlowCase(state: *State, row: u64, coverage: anytype, union_fact: ?[]const u8) Error!void {
         const selected = &state.plan.selections[state.active.item].cases[@intCast(row)];
 
         if (coverage) |update| selected.truth = update.truth;
@@ -574,30 +618,9 @@ const TraversalRuntime = struct {
             return;
         }
 
-        const label = state.case_label orelse return;
-        const union_type = compiler.types.get(sel.subject.output_type);
-
-        if (union_type != .tagged_union) return;
-
-        const root_block = label.body.root orelse return;
-        const blk = @backingInt(root_block);
-        const count = label.body.control.block_count[blk];
-
-        if (count == 0) return;
-
-        const last = label.body.control.block_first[blk] + count - 1;
-
-        if (label.body.control.statement_kinds[last] != .Result) return;
-
-        const r_idx = label.body.control.results[label.body.control.statement_payloads[last]] orelse return;
-
-        if (label.expressions.kinds[r_idx] != .EnumValue) return;
-
-        const variant_name = union_type.tagged_union.variants.names[label.expressions.lhs[r_idx]];
-        const subject_path = (try @import("../expression.zig").Scope.pathText(compiler.binding_allocator, &sel.parsed)) orelse return;
-        const fact = try std.fmt.allocPrint(compiler.binding_allocator, "{s}#{s}", .{ subject_path, variant_name });
-
-        try compiler.nonnull.append(compiler.allocator, fact);
+        if (union_fact) |fact| {
+            try compiler.nonnull.append(compiler.allocator, try compiler.binding_allocator.dupe(u8, fact));
+        }
     }
     fn pushFlowCase(state: *State, push: anytype) Error!Opened {
         const unit = state.plan.selections[state.active.item].cases[@intCast(push.row)].body;
@@ -623,26 +646,3 @@ const TraversalRuntime = struct {
         state.shrink(0, bindings);
     }
 };
-
-fn controlHasWritableParallel(control: zx.ir.ControlTable, exprs: zx.ir.ExpressionTable, fns: zx.ir.FunctionTable) bool {
-    for (control.parallel_values) |eid| {
-        if (exprs.callee(eid)) |fid| {
-            const idx = @backingInt(fid);
-
-            if (idx < fns.stores.len and std.mem.indexOfScalar(bool, fns.stores[idx].writable, true) != null) return true;
-        }
-    }
-
-    return false;
-}
-
-fn hasWritableParallel(prog: *const zx.ir.Program) bool {
-    if (std.mem.indexOfScalar(bool, prog.stores.writable, true) == null) return false;
-    if (controlHasWritableParallel(prog.body.control.*, prog.expressions, prog.functions)) return true;
-
-    for (prog.functions.control, prog.functions.expressions) |ctrl, exprs| {
-        if (controlHasWritableParallel(ctrl, exprs, prog.functions)) return true;
-    }
-
-    return false;
-}

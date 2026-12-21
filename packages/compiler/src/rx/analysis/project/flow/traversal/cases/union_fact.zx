@@ -1,0 +1,53 @@
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { CaseRefineInput } from "../operation"
+
+export type Input = CaseRefineInput?
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (in.isNull) {
+        return null
+    }
+
+    const { label, variant_names, subject_path } = in
+
+    const root = label.root
+
+    if (root.isNull) {
+        return null
+    }
+
+    const count: u64 = label.control.block_count[root]
+
+    if (count.isZero) {
+        return null
+    }
+
+    const first: u64 = label.control.block_first[root]
+    const last = first + count - 1
+
+    if (label.control.statement_kinds[last] != StatementKind.Result) {
+        return null
+    }
+
+    const r_idx = label.control.results[label.control.statement_payloads[last]]
+
+    if (r_idx.isNull) {
+        return null
+    }
+
+    if (label.expressions.kinds[r_idx] != ExpressionKind.EnumValue) {
+        return null
+    }
+
+    const variant_idx = label.expressions.lhs[r_idx]
+
+    if (variant_idx >= variant_names.length) {
+        return null
+    }
+
+    return `${subject_path}#${variant_names[variant_idx]}`
+}

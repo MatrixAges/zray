@@ -1,0 +1,38 @@
+import bytes from "std:bytes"
+import { StoreMode } from "core/function_table/complete"
+
+import type { TransactionSource } from "./execute/model"
+
+export type Input = TransactionSource.Pick("raw_mode", "paths", "writable")
+
+export type Output = StoreMode
+
+export default function (in: Input): Output {
+    if (in.raw_mode != StoreMode.transaction) {
+        return in.raw_mode
+    }
+
+    const count = match {
+        in.paths.length < in.writable.length => in.paths.length,
+        _ => in.writable.length
+    }
+
+    return loop({
+        idx: 0,
+        found_tx: false
+    }, {
+        while: s => !s.found_tx && s.idx < count,
+        next: s => {
+            const path = in.paths[s.idx]
+            const is_ref = bytes.startsWithText(path, 0, "$ref.") ||
+                bytes.startsWithText(path, 0, "$lref.")
+
+            if (in.writable[s.idx] && !is_ref) {
+                s.found_tx = true
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found_tx ? StoreMode.transaction : StoreMode.orchestration
+    })
+}

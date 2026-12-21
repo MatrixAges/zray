@@ -1,6 +1,7 @@
 import type { AstWriter } from "ast_rows"
 import type { Control } from "core/control_table/model"
 import type { StoreMode } from "core/function_table/complete"
+import type { Stores } from "core/store_table/model"
 import type { Lowering } from "lowering_host"
 import type { Query } from "@/analysis/state/queries"
 import type { Source as Placement } from "@/analysis/uniqueness/order"
@@ -13,7 +14,10 @@ export type TransactionSource = {
     paths: u8[][],
     writable: bool[],
     function_files: u8[][],
-    symbol_names: u8[][]
+    symbol_names: u8[][],
+    function_stores: Stores[],
+    value_functions: bool[],
+    function_modules?: string[]
 }
 
 export type Transaction = {

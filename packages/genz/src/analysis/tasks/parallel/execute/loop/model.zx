@@ -11,6 +11,19 @@ import type {
 import type { TemplateMatch } from "@/analysis/string_append"
 import type { Layout } from "@/analysis/types"
 
+export type LoopOverride = {
+    mode: LoopMode,
+    consumer?: LoopConsumer
+}
+
+export type LoopContext = {
+    scratch_loops: u32[],
+    slot_counts: u32[],
+    symbol_count: u64,
+    fields_allowed: bool,
+    identity_free_functions: bool[]
+}
+
 export type ModeInput = {
     mode: LoopMode,
     consumer?: LoopConsumer,

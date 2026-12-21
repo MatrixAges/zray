@@ -3,13 +3,14 @@
 
     <Args in={Intake.Input} out={Intake.Output} />
 
-    <Call module="cache" in={$in} />
+    <Call module="cache" in={$in.omit("following_trace")} />
 
     <Call
         fn="complete"
         in={{
             ...$ctx.cache,
-            ahead: false
+            ahead: false,
+            following_trace: $in.following_trace
         }}
     />
 

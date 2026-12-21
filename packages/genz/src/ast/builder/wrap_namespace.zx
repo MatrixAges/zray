@@ -1,0 +1,256 @@
+import integers from "std:integer"
+
+import { DeclarationsKind, ExpressionsKind } from "@/printer/model"
+
+import type { MergedDeclarations, MergedExpressions, Span } from "./model"
+
+export type Input = {
+    expressions: MergedExpressions,
+    declarations: MergedDeclarations,
+    runtime_spans: Span[],
+    has_runtime: bool,
+    expression_base: u32,
+    declaration_base: u32,
+    abi_span: Span,
+    state_span: Span,
+    exported: bool
+}
+
+export type Output = {
+    expressions: MergedExpressions,
+    declarations: MergedDeclarations,
+    root_spans: Span[]
+}
+
+export default function (in: Input): Output {
+    if (!in.has_runtime) {
+        return {
+            expressions: in.expressions,
+            declarations: in.declarations,
+            root_spans: [in.abi_span, in.state_span]
+        }
+    }
+
+    const layout = analyzeSpans(in.runtime_spans, in.declarations.tags.length)
+
+    const with_copied = appendCopied({
+        decls: in.declarations,
+        spans: in.runtime_spans,
+        count: layout.count,
+        enabled: layout.append
+    })
+
+    const ns_expr_id = in.expression_base + integers.narrow(in.expressions.tags.length)
+    const ns_offset = integers.narrow(in.expressions.namespace_type_start.length)
+    const ns_start = in.declaration_base + integers.narrow(layout.start)
+    const ns_len = integers.narrow(layout.count)
+
+    const expressions: MergedExpressions = {
+        ...in.expressions,
+        tags: in.expressions.tags.push(ExpressionsKind.NamespaceType).value,
+        offsets: in.expressions.offsets.push(ns_offset).value,
+        namespace_type_start: in.expressions.namespace_type_start.push(ns_start).value,
+        namespace_type_len: in.expressions.namespace_type_len.push(ns_len).value
+    }
+
+    const zx_decl_id = in.declaration_base + integers.narrow(with_copied.tags.length)
+    const c_offset = integers.narrow(with_copied.constant_name.length)
+
+    const declarations: MergedDeclarations = {
+        ...with_copied,
+        tags: with_copied.tags.push(DeclarationsKind.Constant).value,
+        offsets: with_copied.offsets.push(c_offset).value,
+        constant_name: with_copied.constant_name.push("zx".bytes).value,
+        constant_type_expr: with_copied.constant_type_expr.push(null).value,
+        constant_value: with_copied.constant_value.push(ns_expr_id).value,
+        constant_exported: with_copied.constant_exported.push(in.exported).value
+    }
+
+    return {
+        expressions,
+        declarations,
+        root_spans: [
+            in.abi_span,
+            in.state_span,
+            {
+                start: zx_decl_id,
+                len: 1
+            }
+        ]
+    }
+}
+
+function analyzeSpans(spans: Span[], end: u64): {
+    start: u64,
+    count: u64,
+    append: bool
+} {
+    const info = loop({
+        index: 0,
+        start: 0,
+        count: 0,
+        contiguous: true
+    }, {
+        while: s => s.index < spans.length,
+        next: s => {
+            const span = spans[s.index]
+            const len: u64 = span.len
+
+            if (len.isNotZero) {
+                const span_start: u64 = span.start
+
+                if (s.count.isZero) {
+                    s.start = span_start
+                } else if (span_start != s.start + s.count) {
+                    s.contiguous = false
+                }
+
+                s.count += len
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            start: s.start,
+            count: s.count,
+            contiguous: s.contiguous
+        })
+    })
+
+    if (info.count.isZero) {
+        return {
+            start: end,
+            count: 0,
+            append: false
+        }
+    }
+
+    const append = !info.contiguous || info.start + info.count != end
+
+    return {
+        start: append ? end : info.start,
+        count: info.count,
+        append
+    }
+}
+
+function appendCopied(spec: {
+    decls: MergedDeclarations,
+    spans: Span[],
+    count: u64,
+    enabled: bool
+}): MergedDeclarations {
+    if (!spec.enabled || spec.count.isZero) {
+        return spec.decls
+    }
+
+    const d = spec.decls
+    const init_tags: DeclarationsKind[] = Array.withCapacity(spec.count)
+    const init_offsets: u32[] = Array.withCapacity(spec.count)
+    const empty_c_name: u8[][] = []
+    const empty_c_type: u32?[] = []
+    const empty_c_val: u32[] = []
+    const empty_c_exp: bool[] = []
+    const empty_f_name: u8[][] = []
+    const empty_f_pstart: u32[] = []
+    const empty_f_plen: u32[] = []
+    const empty_f_ret: u32[] = []
+    const empty_f_bstart: u32[] = []
+    const empty_f_blen: u32[] = []
+    const empty_f_exp: bool[] = []
+    const empty_f_abi: bool[] = []
+    const empty_f_inl: bool[] = []
+    const empty_f_noinl: bool[] = []
+    const empty_f_cc: u32?[] = []
+
+    const copied = loop({
+        span_idx: 0,
+        pos: 0,
+        end: 0,
+        c_next: d.constant_name.length,
+        f_next: d.function_name.length,
+        tags: init_tags,
+        offsets: init_offsets,
+        c_name: empty_c_name,
+        c_type: empty_c_type,
+        c_val: empty_c_val,
+        c_exp: empty_c_exp,
+        f_name: empty_f_name,
+        f_pstart: empty_f_pstart,
+        f_plen: empty_f_plen,
+        f_ret: empty_f_ret,
+        f_bstart: empty_f_bstart,
+        f_blen: empty_f_blen,
+        f_exp: empty_f_exp,
+        f_abi: empty_f_abi,
+        f_inl: empty_f_inl,
+        f_noinl: empty_f_noinl,
+        f_cc: empty_f_cc
+    }, {
+        while: s => s.pos < s.end || s.span_idx < spec.spans.length,
+        next: s => {
+            if (s.pos < s.end) {
+                const tag = d.tags[s.pos]
+                const off: u64 = d.offsets[s.pos]
+
+                s.tags = s.tags.appendAssumeCapacity(tag)
+
+                if (tag == DeclarationsKind.Constant) {
+                    s.offsets = s.offsets.appendAssumeCapacity(integers.narrow(s.c_next))
+                    s.c_next += 1
+                    s.c_name = s.c_name.push(d.constant_name[off]).value
+                    s.c_type = s.c_type.push(d.constant_type_expr[off]).value
+                    s.c_val = s.c_val.push(d.constant_value[off]).value
+                    s.c_exp = s.c_exp.push(d.constant_exported[off]).value
+                } else {
+                    s.offsets = s.offsets.appendAssumeCapacity(integers.narrow(s.f_next))
+                    s.f_next += 1
+                    s.f_name = s.f_name.push(d.function_name[off]).value
+                    s.f_pstart = s.f_pstart.push(d.function_parameters_start[off]).value
+                    s.f_plen = s.f_plen.push(d.function_parameters_len[off]).value
+                    s.f_ret = s.f_ret.push(d.function_return_type[off]).value
+                    s.f_bstart = s.f_bstart.push(d.function_body_start[off]).value
+                    s.f_blen = s.f_blen.push(d.function_body_len[off]).value
+                    s.f_exp = s.f_exp.push(d.function_exported[off]).value
+                    s.f_abi = s.f_abi.push(d.function_abi_export[off]).value
+                    s.f_inl = s.f_inl.push(d.function_inlined[off]).value
+                    s.f_noinl = s.f_noinl.push(d.function_no_inline[off]).value
+                    s.f_cc = s.f_cc.push(d.function_calling_convention[off]).value
+                }
+
+                s.pos += 1
+            } else {
+                const span = spec.spans[s.span_idx]
+                const span_start: u64 = span.start
+                const span_len: u64 = span.len
+
+                s.pos = span_start
+                s.end = span_start + span_len
+                s.span_idx += 1
+            }
+        },
+        return: s => s
+    })
+
+    return {
+        tags: d.tags.concat(copied.tags).value,
+        offsets: d.offsets.concat(copied.offsets).value,
+        constant_name: d.constant_name.concat(copied.c_name).value,
+        constant_type_expr: d.constant_type_expr.concat(copied.c_type).value,
+        constant_value: d.constant_value.concat(copied.c_val).value,
+        constant_exported: d.constant_exported.concat(copied.c_exp).value,
+        function_name: d.function_name.concat(copied.f_name).value,
+        function_parameters_start:
+            d.function_parameters_start.concat(copied.f_pstart).value,
+        function_parameters_len: d.function_parameters_len.concat(copied.f_plen).value,
+        function_return_type: d.function_return_type.concat(copied.f_ret).value,
+        function_body_start: d.function_body_start.concat(copied.f_bstart).value,
+        function_body_len: d.function_body_len.concat(copied.f_blen).value,
+        function_exported: d.function_exported.concat(copied.f_exp).value,
+        function_abi_export: d.function_abi_export.concat(copied.f_abi).value,
+        function_inlined: d.function_inlined.concat(copied.f_inl).value,
+        function_no_inline: d.function_no_inline.concat(copied.f_noinl).value,
+        function_calling_convention:
+            d.function_calling_convention.concat(copied.f_cc).value
+    }
+}

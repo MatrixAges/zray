@@ -15,7 +15,16 @@
             value={{
                 ...$ctx.marks,
                 publication: $ctx.store,
-                retain_growth: $in.origin == Visit.Origin.Ahead && $in.grew,
+                retain_settlement: false,
+                retain_marks: true,
+                copy_norm:
+                    $in.origin == Visit.Origin.Ahead &&
+                    $in.grew &&
+                    !$in.same_norm,
+                copy_ren:
+                    $in.origin == Visit.Origin.Ahead &&
+                    $in.grew &&
+                    !$in.same_ren,
                 install_growth: $in.origin != Visit.Origin.Analyze
             }}
         />
@@ -25,7 +34,16 @@
         value={{
             ...$ctx.marks,
             publication: null,
-            retain_growth: $in.origin == Visit.Origin.Ahead && $in.grew,
+            retain_settlement: false,
+            retain_marks: false,
+            copy_norm:
+                $in.origin == Visit.Origin.Ahead &&
+                $in.grew &&
+                !$in.same_norm,
+            copy_ren:
+                $in.origin == Visit.Origin.Ahead &&
+                $in.grew &&
+                !$in.same_ren,
             install_growth: $in.origin != Visit.Origin.Analyze
         }}
     />

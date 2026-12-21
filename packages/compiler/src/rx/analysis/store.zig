@@ -102,6 +102,7 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
     const bindings_val = bindings.view(Bindings);
     const memory = zx.memory;
     const identities = memory.borrowListPath([]const u8, &.{"objects"}, &.{"identity"}, definitions);
+    const ref_identities = memory.borrowListPath([]const u8, &.{"refs"}, &.{"identity"}, definitions);
     const entries = memory.borrowOptionalU32Column("function", facades);
     const members = memory.borrowListPath(?u32, &.{"members"}, &.{"id"}, facades);
 
@@ -116,6 +117,7 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
         .entry = program.stores.paths,
         .members = members_val,
         .identities = zx.columns.pointer(@FieldType(Input, "identities"), &identities),
+        .ref_identities = zx.columns.pointer(@FieldType(Input, "ref_identities"), &ref_identities),
         .count = definitions.len,
     };
 
@@ -127,8 +129,7 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
 
     if (!result.valid) return error.InvalidAnalysis;
 
-    const ref_count = countRefInitializers(program, definitions);
-    const initializers = try allocator.alloc(Initializer, result.items.len + ref_count);
+    const initializers = try allocator.alloc(Initializer, result.items.len + result.refs.len);
 
     for (result.items, initializers[0..result.items.len]) |item, *slot| {
         const definition = &definitions[@intCast(item.definition)];
@@ -143,51 +144,21 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
         slot.* = .{ .identity = owned_id, .schema_version = definition.version, .program = &object.initial };
     }
 
-    appendRefInitializers(program, definitions, initializers[result.items.len..]);
+    for (result.refs, initializers[result.items.len..]) |item, *slot| {
+        const def = &definitions[@intCast(item.definition)];
+        const rf = &def.refs[@intCast(item.ref_index)];
+        const kind: u8 = if (rf.is_atomic) 3 else if (rf.owned) 1 else 2;
+
+        slot.* = .{
+            .identity = rf.identity,
+            .schema_version = def.version,
+            .program = &rf.init_program.?,
+            .ref_kind = kind,
+            .ref_sync = rf.sync,
+            .ref_name = rf.name,
+            .dispose_program = if (rf.dispose_program) |*dp| dp else null,
+        };
+    }
 
     return initializers;
-}
-
-fn findStateRef(definitions: []const Definition, path: []const u8) ?struct { *const @import("app_state.zig").StateRef, u32 } {
-    for (definitions) |*def| for (def.refs) |*rf| if (std.mem.eql(u8, rf.identity, path)) return .{ rf, def.version };
-
-    return null;
-}
-
-fn isAnyRefPath(path: []const u8) bool {
-    return std.mem.startsWith(u8, path, "$ref.") or std.mem.startsWith(u8, path, "$lref.");
-}
-
-fn countRefInitializers(program: *const zx.ir.Program, definitions: []const Definition) usize {
-    var count: usize = 0;
-
-    for (program.stores.paths, 0..) |path, i| {
-        if (!isAnyRefPath(path)) continue;
-
-        if (for (program.stores.paths[0..i]) |p| {
-            if (std.mem.eql(u8, p, path)) break true;
-        } else false) continue;
-
-        if (findStateRef(definitions, path) != null) count += 1;
-    }
-
-    return count;
-}
-
-fn appendRefInitializers(program: *const zx.ir.Program, definitions: []const Definition, dst: []Initializer) void {
-    var pos: usize = 0;
-
-    for (program.stores.paths, 0..) |path, i| {
-        if (!isAnyRefPath(path)) continue;
-
-        if (for (program.stores.paths[0..i]) |p| {
-            if (std.mem.eql(u8, p, path)) break true;
-        } else false) continue;
-
-        const hit = findStateRef(definitions, path) orelse continue;
-        const rf, const ver = hit;
-        const kind: u8 = if (rf.is_atomic) 3 else if (rf.owned) 1 else 2;
-        dst[pos] = .{ .identity = rf.identity, .schema_version = ver, .program = &rf.init_program.?, .ref_kind = kind, .ref_sync = rf.sync, .ref_name = rf.name, .dispose_program = if (rf.dispose_program) |*dp| dp else null };
-        pos += 1;
-    }
 }

@@ -92,7 +92,11 @@
                     step: Effect.Step.VisitBatch,
                     kind: $in.kind,
                     bodies: $ctx.take_layer.bodies,
-                    rev_write: $ctx.feedback_batch.rev_write,
+                    rev_write: match {
+                        $ctx.feedback_batch.has_rev_write =>
+                            $ctx.feedback_batch.rev_write,
+                        _ => null
+                    },
                     batch_updates: $ctx.feedback_batch.updates,
                     queued_bodies: $ctx.feedback_batch.dirty,
                     dequeued_bodies: $ctx.take_layer.dequeued
@@ -126,7 +130,10 @@
             request: {
                 step: Effect.Step.VisitBatch,
                 kind: $in.kind,
-                rev_write: $ctx.feedback_batch.rev_write,
+                rev_write: match {
+                    $ctx.feedback_batch.has_rev_write => $ctx.feedback_batch.rev_write,
+                    _ => null
+                },
                 batch_updates: $ctx.feedback_batch.updates,
                 queued_bodies: $ctx.feedback_batch.dirty,
                 dequeued_bodies: $ctx.take_layer.dequeued

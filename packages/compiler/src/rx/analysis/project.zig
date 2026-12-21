@@ -279,7 +279,6 @@ const InferencePhase = struct {
                 .root_dir = self.options.project.root_dir,
                 .paths = zx.columns.pointer(@FieldType(rule.ValueInput, "paths"), &paths_col),
                 .count = prepared.len,
-                .is_windows = @import("builtin").os.tag == .windows,
             }) catch |err| return frontend.project.executionError(err);
 
             if (parted.state_indices.len == 0) {
@@ -807,7 +806,6 @@ pub const Derivation = struct {
         return rule.executeCanonical(allocator, .{
             .root_dir = root_dir,
             .raw_root = raw_root,
-            .is_windows = @import("builtin").os.tag == .windows,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
             else => unreachable,

@@ -167,13 +167,13 @@ function flattenChildren(
             const top = s.stack[top_idx]
 
             if (top.emit_commit) {
-                s.stack = popFrame(s.stack)
+                s.stack = s.stack.pop().value
                 s.queue = s.queue.push({
                     kind: TxNodeKind.TxCommit,
                     raw_node: top.raw_node
                 }).value
             } else if (top.offset >= top.children.length) {
-                s.stack = popFrame(s.stack)
+                s.stack = s.stack.pop().value
             } else {
                 const child = memory.borrowU8Range(top.children, top.offset, width)
 
@@ -214,19 +214,5 @@ function flattenChildren(
             }
         },
         return: s => s.queue
-    })
-}
-
-function popFrame(stack: FlattenFrame[]): FlattenFrame[] {
-    const empty: FlattenFrame[] = []
-    const limit = stack.length - 1
-
-    return loop({ i: 0, out: empty }, {
-        while: s => s.i < limit,
-        next: s => {
-            s.out = s.out.push(stack[s.i]).value
-            s.i += 1
-        },
-        return: s => s.out
     })
 }

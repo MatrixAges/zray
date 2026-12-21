@@ -1,11 +1,19 @@
+import strings from "std:string"
 import memory from "memory"
 
 import select from "./definition"
 
-import type { Collection as Input, Result as Output, Selected } from "./model"
+import type { ListColumn } from "memory"
+import type {
+    Collection as Input,
+    Result as Output,
+    Selected,
+    SelectedRef
+} from "./model"
 
 export default function (in: Input): Output {
     const empty: Selected[] = []
+    const empty_refs: SelectedRef[] = []
 
     if (in.entry.isEmpty && in.members.entries.count.isZero) {
         const bindings = in.members.bindings
@@ -26,12 +34,13 @@ export default function (in: Input): Output {
         if (!has_function) {
             return {
                 valid: true,
-                items: empty
+                items: empty,
+                refs: empty_refs
             }
         }
     }
 
-    return loop({
+    const selected = loop({
         definition: 0,
         items: empty,
         valid: true
@@ -55,4 +64,107 @@ export default function (in: Input): Output {
             items: state.items
         })
     })
+
+    if (!selected.valid) {
+        return {
+            valid: false,
+            items: selected.items,
+            refs: empty_refs
+        }
+    }
+
+    return {
+        valid: true,
+        items: selected.items,
+        refs: collectRefInitializers({
+            entry: in.entry,
+            ref_identities: in.ref_identities,
+            count: in.count
+        })
+    }
 }
+
+function collectRefInitializers(spec: {
+    entry: string[],
+    ref_identities: ListColumn,
+    count: u64
+}): SelectedRef[] {
+    const empty_refs: SelectedRef[] = []
+
+    const has_ref = spec.entry.some(
+        path => strings.startsWith(path, "$ref.") || strings.startsWith(path, "$lref.")
+    )
+
+    if (!has_ref || spec.count.isZero) {
+        return empty_refs
+    }
+
+    const ref_map = buildRefMap(spec.ref_identities, spec.count)
+    const seen: Set<string> = Set.empty()
+
+    return loop({
+        pos: 0,
+        seen,
+        refs: empty_refs
+    }, {
+        while: st => st.pos < spec.entry.length,
+        next: st => {
+            const path = spec.entry[st.pos]
+            const is_ref =
+                strings.startsWith(path, "$ref.") ||
+                strings.startsWith(path, "$lref.")
+
+            if (is_ref && !st.seen.has(path)) {
+                st.seen = st.seen.add(path).value
+
+                const hit = ref_map.get(path)
+
+                if (hit.isNotNull) {
+                    st.refs = st.refs.push(hit).value
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.refs
+    })
+}
+
+function buildRefMap(ref_identities: ListColumn, count: u64):
+    Map<string, SelectedRef> {
+        const empty_map: Map<string, SelectedRef> = Map.empty()
+
+        return loop({
+            def_idx: 0,
+            ref_idx: 0,
+            ref_len: memory.listLength(ref_identities, 0),
+            map: empty_map
+        }, {
+            while: st => st.def_idx < count,
+            next: st => {
+                if (st.ref_idx < st.ref_len) {
+                    const id = memory.readListText(ref_identities, st.def_idx, st.ref_idx)
+
+                    if (st.map.get(id).isNull) {
+                        st.map = st.map.set(id, {
+                            definition: st.def_idx,
+                            ref_index: st.ref_idx
+                        }).value
+                    }
+
+                    st.ref_idx += 1
+                } else {
+                    st.def_idx += 1
+                    st.ref_idx = 0
+                    st.ref_len = match {
+                        st.def_idx < count => memory.listLength(
+                            ref_identities,
+                            st.def_idx
+                        ),
+                        _ => 0
+                    }
+                }
+            },
+            return: st => st.map
+        })
+    }

@@ -19,36 +19,6 @@
         <Return value={$ctx.lower} />
     </If>
 
-    <If
-        on={$in.state.stage == Phase.Stage.ResolveDispatch &&
-            $in.reply.dispatch.isNotNull}
-    >
-        <If on={$in.state.tx_plan.isNotNull}>
-            <Call
-                fn="resolve_tx_plan"
-                in={{
-                    plan: $in.state.tx_plan,
-                    dispatch: $in.reply.dispatch,
-                    names: null
-                }}
-            />
-
-            <Call
-                module="lower"
-                in={{
-                    source: $in.source,
-                    value: $in.state.value,
-                    state_active: $in.state.state_active,
-                    abi_state: $in.state.abi_state,
-                    borrow_input: $in.state.borrow_input,
-                    tx_plan: $ctx.resolve_tx_plan
-                }}
-            />
-
-            <Return value={$ctx.lower} />
-        </If>
-    </If>
-
     <If on={$in.state.stage == Phase.Stage.Statements}>
         <Call module="statements/run" in={$in} />
 
@@ -124,6 +94,7 @@
                         ...$in.state,
                         stage: Phase.Stage.PublishPrelude,
                         prelude: $ctx.prelude.span,
+                        uses_allocator: $in.reply.prelude.uses_allocator,
                         fmv: {
                             ...$in.state.fmv,
                             uses_allocator: $in.reply.prelude.uses_allocator,
@@ -142,7 +113,8 @@
                 state: {
                     ...$in.state,
                     stage: Phase.Stage.PublishPrelude,
-                    prelude: $ctx.prelude.span
+                    prelude: $ctx.prelude.span,
+                    uses_allocator: $in.reply.prelude.uses_allocator
                 },
                 publish: $ctx.prelude
             }}

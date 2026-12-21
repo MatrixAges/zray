@@ -12,14 +12,14 @@ import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { SpliceSource, Environment as References } from "../read"
 import type { NativeFunctions } from "./endianness"
 import type { Selection } from "./read_request"
-import type { Expressions, RegularOutput, StoreContext } from "./state/model"
+import type { Expressions, RegularOutput, StoreFacts } from "./state/model"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
     conversion: Conversion,
     references: References,
-    store: StoreContext,
+    store: StoreFacts.Pick("queries", "active"),
     projection: Selection,
     splice: SpliceSource,
     expressions: Expressions,

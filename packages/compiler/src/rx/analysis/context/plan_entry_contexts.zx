@@ -1,0 +1,210 @@
+import integers from "std:integer"
+
+export type ReqContextSpec = {
+    identity: string,
+    value_type: u32
+}
+
+export type DefContextSpec = {
+    identity: string,
+    value_type: u32,
+    fn_id: u32
+}
+
+export type Input = {
+    input_type: u32,
+    orig_input_type: u32,
+    orig_void: bool,
+    unit_input: bool,
+    required_contexts: ReqContextSpec[],
+    default_contexts: DefContextSpec[]
+}
+
+export type EntryBinding = {
+    name: string,
+    type_id: u32
+}
+
+export type EntryContext = {
+    identity: string,
+    name: string
+}
+
+export type EntryCaptures = {
+    names: string[],
+    positions: u32[],
+    types: u32[]
+}
+
+export type EntryDefaultCall = {
+    fn_id: u32,
+    out_name: string
+}
+
+export type Output = {
+    unit_input: bool,
+    captures?: EntryCaptures,
+    bindings: EntryBinding[],
+    contexts: EntryContext[],
+    default_calls: EntryDefaultCall[],
+    prepended_steps: u32
+}
+
+export default function (in: Input): Output {
+    const empty_bindings: EntryBinding[] = []
+    const empty_contexts: EntryContext[] = []
+    const empty_calls: EntryDefaultCall[] = []
+    const no_captures: EntryCaptures? = null
+
+    const req_plan = planRequired(in, {
+        bindings: empty_bindings,
+        contexts: empty_contexts,
+        captures: no_captures
+    })
+
+    const with_defaults = loop({
+        k: 0,
+        bindings: req_plan.bindings,
+        contexts: req_plan.contexts,
+        default_calls: empty_calls
+    }, {
+        while: st => st.k < in.default_contexts.length,
+        next: st => {
+            const dctx = in.default_contexts[st.k]
+            const out_name = `$__ctx_def_${st.k}`
+
+            st.default_calls = st.default_calls.push({
+                fn_id: dctx.fn_id,
+                out_name
+            }).value
+            st.bindings = st.bindings.push({
+                name: out_name,
+                type_id: dctx.value_type
+            }).value
+            st.contexts = st.contexts.push({
+                identity: dctx.identity,
+                name: out_name
+            }).value
+            st.k += 1
+        },
+        return: st => st
+    })
+
+    return {
+        unit_input: req_plan.unit_input,
+        captures: req_plan.captures,
+        bindings: with_defaults.bindings,
+        contexts: with_defaults.contexts,
+        default_calls: with_defaults.default_calls,
+        prepended_steps: integers.narrow(in.default_contexts.length)
+    }
+}
+
+function planRequired(
+    req: Input,
+    base: {
+        bindings: EntryBinding[],
+        contexts: EntryContext[],
+        captures?: EntryCaptures
+    }
+): {
+    unit_input: bool,
+    bindings: EntryBinding[],
+    contexts: EntryContext[],
+    captures?: EntryCaptures
+} {
+    if (req.required_contexts.isEmpty) {
+        if (!req.unit_input) {
+            return {
+                unit_input: false,
+                bindings: copy(base.bindings).push({
+                    name: "$in",
+                    type_id: req.input_type
+                }).value,
+                contexts: base.contexts,
+                captures: base.captures
+            }
+        }
+
+        return {
+            unit_input: true,
+            bindings: base.bindings,
+            contexts: base.contexts,
+            captures: base.captures
+        }
+    }
+
+    if (req.orig_void && req.required_contexts.isSingle) {
+        return {
+            unit_input: false,
+            bindings: copy(base.bindings).push({
+                name: "$in",
+                type_id: req.input_type
+            }).value,
+            contexts: copy(base.contexts).push({
+                identity: req.required_contexts[0].identity,
+                name: "$in"
+            }).value,
+            captures: base.captures
+        }
+    }
+
+    const seed_names: string[] = match {
+        req.orig_void => [],
+        _ => ["$in"]
+    }
+
+    const seed_positions: u32[] = match {
+        req.orig_void => [],
+        _ => [0]
+    }
+
+    const seed_types: u32[] = match {
+        req.orig_void => [],
+        _ => [req.orig_input_type]
+    }
+
+    const seed_bindings: EntryBinding[] = match {
+        req.orig_void => [],
+        _ => [{ name: "$in", type_id: req.orig_input_type }]
+    }
+
+    return loop({
+        k: 0,
+        names: seed_names,
+        positions: seed_positions,
+        types: seed_types,
+        bindings: seed_bindings,
+        contexts: copy(base.contexts)
+    }, {
+        while: st => st.k < req.required_contexts.length,
+        next: st => {
+            const item = req.required_contexts[st.k]
+            const cname = `$__ctx_in_${st.k}`
+            const pos: u32 = integers.narrow(st.names.length)
+
+            st.names = st.names.push(cname).value
+            st.positions = st.positions.push(pos).value
+            st.types = st.types.push(item.value_type).value
+            st.bindings = st.bindings.push({
+                name: cname,
+                type_id: item.value_type
+            }).value
+            st.contexts = st.contexts.push({
+                identity: item.identity,
+                name: cname
+            }).value
+            st.k += 1
+        },
+        return: st => ({
+            unit_input: req.orig_void,
+            bindings: st.bindings,
+            contexts: st.contexts,
+            captures: {
+                names: st.names,
+                positions: st.positions,
+                types: st.types
+            }
+        })
+    })
+}

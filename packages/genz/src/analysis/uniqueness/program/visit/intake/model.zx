@@ -27,7 +27,9 @@ export type Found = {
     digest?: u8[]
 }
 
-export type Input = Cache
+export type Input = Cache & {
+    following_trace: bool
+}
 
 export type Record = {
     trace: bool,
@@ -36,5 +38,7 @@ export type Record = {
 
 export type Output = Found.Omit("trace_row") & {
     origin: Origin,
-    record?: Record
+    record?: Record,
+    cached_row?: u32,
+    follow_record?: Record
 }

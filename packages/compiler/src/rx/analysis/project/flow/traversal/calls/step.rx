@@ -38,6 +38,20 @@
         ]}
     />
 
+    <Call fn="writable_parallel" in={$in[3]} />
+
+    <If on={$ctx.writable_parallel.isNotNull}>
+        <Call fn="../base" in={$in[0].walk} />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                running: false,
+                reject_call: $ctx.writable_parallel
+            }}
+        />
+    </If>
+
     <If on={$in[2] + 1 < $in[1].position}>
         <Call fn="../base" in={$in[0].walk} />
 
