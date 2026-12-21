@@ -221,12 +221,21 @@ function emitForward(state: Output, spec: ForwardSpec): Output {
         fallible: false
     })
 
-    const empty_names: u8[][] = [self_name.bytes]
-    const empty_types: u32[] = [any_t.id]
-    const empty_ct: bool[] = [false]
-    const base_names = spec.mapped ? empty_names.push("sub_map").value : empty_names
-    const base_types = spec.mapped ? empty_types.push(any_t.id).value : empty_types
-    const base_ct = spec.mapped ? empty_ct.push(true).value : empty_ct
+    const base_names: u8[][] = match {
+        spec.mapped => [self_name.bytes, "sub_map".bytes],
+        _ => [self_name.bytes]
+    }
+
+    const base_types: u32[] = match {
+        spec.mapped => [any_t.id, any_t.id],
+        _ => [any_t.id]
+    }
+
+    const base_ct: bool[] = match {
+        spec.mapped => [false, true],
+        _ => [false]
+    }
+
     const map_arg = spec.mapped ? composed.id : map_id.id
     const base_args: u32[] = [map_arg]
 

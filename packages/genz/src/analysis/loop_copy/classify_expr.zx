@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { isAlignedSliceMutation } from "core/expression_table"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
@@ -129,32 +130,33 @@ export default function (in: Input): Output {
         const first: u64 = in.expressions.lhs[id]
         const op = decodeSystemOpKind(in.expressions.extra[first])
 
-        const is_aligned_mut =
-            op == SystemOpKind.AlignedSliceWrite ||
-            op == SystemOpKind.AlignedSliceCopyFrom ||
-            op == SystemOpKind.AlignedSliceFill
-
-        if (is_aligned_mut) {
-            const warn_kind = match op {
-                SystemOpKind.AlignedSliceWrite =>
-                    WarningKind.AlignedSliceWrite,
-                SystemOpKind.AlignedSliceCopyFrom =>
-                    WarningKind.AlignedSliceCopyFrom,
-                _ => WarningKind.AlignedSliceFill
-            }
-
-            return {
-                ...empty,
-                matched: true,
-                requires_unique: true,
-                warn_kind,
-                target: in.expressions.extra[first + 2],
-                in_place:
-                    integers.andBits(in.raw_flags, in_place_flag).isNotZero
-            }
+        if (!isAlignedSliceMutation(op)) {
+            return empty
         }
 
-        return empty
+        const warn_kind: WarningKind? = match op {
+            SystemOpKind.AlignedSliceWrite =>
+                WarningKind.AlignedSliceWrite,
+            SystemOpKind.AlignedSliceCopyFrom =>
+                WarningKind.AlignedSliceCopyFrom,
+            SystemOpKind.AlignedSliceFill =>
+                WarningKind.AlignedSliceFill,
+            _ => null
+        }
+
+        if (warn_kind.isNull) {
+            return empty
+        }
+
+        return {
+            ...empty,
+            matched: true,
+            requires_unique: true,
+            warn_kind,
+            target: in.expressions.extra[first + 2],
+            in_place:
+                integers.andBits(in.raw_flags, in_place_flag).isNotZero
+        }
     }
 
     if (kind == ExpressionKind.ListUpdate) {

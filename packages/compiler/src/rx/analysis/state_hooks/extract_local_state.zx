@@ -35,7 +35,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty_used = copy(in.used)
+    const base_used = copy(in.used)
     const no_hook: Hook? = null
     const no_local: LocalStateHook? = null
     const no_diag: DiagnosticOut? = null
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         return {
             hook: no_hook,
             local_hook: no_local,
-            used: empty_used,
+            used: base_used,
             diagnostic: slots.diagnostic
         }
     }
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
     if (raw_node.kind == ExprKind.Lambda && raw_node.count.isNotZero) {
         return failExtract(
-            empty_used,
+            base_used,
             raw_node.span.start,
             "Local state lazy initializer must be a zero-parameter lambda () => initial"
         )
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
         return {
             hook: no_hook,
             local_hook: no_local,
-            used: empty_used,
+            used: base_used,
             diagnostic: opts.diagnostic
         }
     }
@@ -97,17 +97,15 @@ export default function (in: Input): Output {
     const no_off: u64? = null
     const local_opt: u64? = slot
 
-    const next_used = empty_used.push({
+    const next_used = base_used.push({
         slice_index: in.all_slices.length + slot,
         has_read: slots.value_name.isNotNull,
         has_write: false,
         first_write_offset: no_off
     }).value
 
-    const empty_fields: string[] = []
-
     const field_path: string[] = match {
-        opts.is_keyed => empty_fields,
+        opts.is_keyed => [],
         _ => ["value"]
     }
 

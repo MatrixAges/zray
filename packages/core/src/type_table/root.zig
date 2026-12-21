@@ -118,6 +118,7 @@ pub fn validStructure(table: Self) bool {
         const has_align_label = kind == .object and std.mem.startsWith(u8, label, align_label_prefix);
 
         if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and !has_c_abi_label and !has_align_label and label.len != 0) return false;
+        if ((has_c_abi_label or has_align_label) and !validAlignLabel(label, second)) return false;
 
         switch (kind) {
             .object, .tagged_union => {
@@ -162,6 +163,63 @@ pub fn validStructure(table: Self) bool {
     }
 
     return child_end == table.children.len and field_end == table.field_types.len and name_end == table.names.len;
+}
+
+const max_field_alignment: usize = 1 << 29;
+
+fn validAlignLabel(label: []const u8, field_count: usize) bool {
+    var pos: usize = 0;
+
+    if (std.mem.startsWith(u8, label, align_label_prefix)) {
+        pos = align_label_prefix.len;
+    } else if (std.mem.startsWith(u8, label, c_abi_label_prefix)) {
+        const name_start = c_abi_label_prefix.len;
+
+        if (std.mem.indexOfPos(u8, label, name_start, align_label_separator)) |sep_pos| {
+            if (sep_pos <= name_start) return false;
+
+            pos = sep_pos + align_label_separator.len;
+        } else {
+            return label.len > name_start;
+        }
+    } else {
+        return false;
+    }
+
+    if (pos >= label.len) return false;
+
+    while (true) {
+        const idx = scanDecimal(label, &pos, std.math.maxInt(usize)) orelse return false;
+
+        if (idx >= field_count or pos >= label.len or label[pos] != '=') return false;
+
+        pos += 1;
+
+        const alignment = scanDecimal(label, &pos, max_field_alignment) orelse return false;
+
+        if (alignment < 1 or (alignment & (alignment - 1)) != 0) return false;
+        if (pos == label.len) return true;
+        if (label[pos] != ',' or pos + 1 >= label.len) return false;
+
+        pos += 1;
+    }
+}
+
+fn scanDecimal(raw: []const u8, pos: *usize, max_value: usize) ?usize {
+    const start = pos.*;
+    var value: usize = 0;
+
+    while (pos.* < raw.len and raw[pos.*] >= '0' and raw[pos.*] <= '9') : (pos.* += 1) {
+        const digit: usize = raw[pos.*] - '0';
+
+        if (value > (max_value - digit) / 10) return null;
+
+        value = value * 10 + digit;
+    }
+
+    if (pos.* == start) return null;
+
+    return value;
 }
 
 fn range(first: usize, len: usize, total: usize) bool {

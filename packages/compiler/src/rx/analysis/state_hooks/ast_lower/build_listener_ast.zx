@@ -210,9 +210,6 @@ function buildRootBlock(
     buf: AstBuf,
     root_blk: u64
 } {
-    const empty_s: string[] = []
-    const empty_u: u64[] = []
-
     const seed = match {
         spec.is_block => extractBlockStmts(buf, spec.root),
         _ => wrapExprStmt(buf, spec.root, spec.span)
@@ -245,14 +242,11 @@ function bindParam(
     seed: { buf: AstBuf, stmts: u64[] },
     req: { param_name: string, span: Span }
 ): { buf: AstBuf, stmts: u64[] } {
-    const empty_s: string[] = []
-    const empty_u: u64[] = []
-
     const ref_in = exprRef({
         buf: seed.buf,
         base: "in",
         field: "",
-        path: empty_s,
+        path: [],
         span: req.span
     })
 
@@ -261,13 +255,13 @@ function bindParam(
         kind: EmitStmt.Const,
         name: req.param_name,
         target: ref_in.id,
-        values: empty_u,
+        values: [],
         span: req.span
     })
 
     return {
         buf: cs.buf,
-        stmts: copy(empty_u).push(cs.id).value.concat(seed.stmts).value
+        stmts: [cs.id].concat(seed.stmts).value
     }
 }
 

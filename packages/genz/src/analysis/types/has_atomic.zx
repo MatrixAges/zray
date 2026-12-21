@@ -3,6 +3,8 @@ import { kind_atomic } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { aggregate, children, unary } from "./reachability"
+
 import type { Table } from "core/type_table/model"
 
 export type Input = {
@@ -27,17 +29,10 @@ export default function (in: Input): Output {
         return true
     }
 
-    const leaf = match root_kind {
-        Kind.Scalar => true,
-        Kind.ErrorSet => true,
-        Kind.Task => true,
-        Kind.Enumeration => true,
-        Kind.NativeReference => true,
-        Kind.PageRegion => true,
-        _ => false
-    }
+    const has_kids = unary(root_kind) || root_kind == Kind.Map ||
+        aggregate(root_kind)
 
-    if (leaf) {
+    if (!has_kids) {
         return false
     }
 
@@ -64,51 +59,36 @@ export default function (in: Input): Output {
             if (index < state.types.kinds.length && !state.visited[index]) {
                 state.visited[index] = true
                 const current = kind(state.types.kinds[index])
-                const first: u64 = state.types.first[index]
-                const second: u64 = state.types.second[index]
 
-                const has_first = match current {
-                    Kind.Optional => true,
-                    Kind.List => true,
-                    Kind.AlignedSlice => true,
-                    Kind.FixedArray => true,
-                    Kind.Vector => true,
-                    Kind.Set => true,
-                    Kind.Map => true,
-                    _ => false
-                }
+                const has_members =
+                    aggregate(current) && state.types.second[index].isNotZero
 
-                const aggregate = match current {
-                    Kind.Object => true,
-                    Kind.Tuple => true,
-                    Kind.TaggedUnion => true,
-                    _ => false
-                }
+                const has_children = unary(current) || has_members
 
                 if (current == Kind.Atomic) {
                     state.found = true
-                } else if (has_first) {
+                } else if (current == Kind.Map) {
                     state.stack = state.stack.push(state.types.first[index]).value
-
-                    if (current == Kind.Map) {
-                        state.stack = state.stack.push(
-                            state.types.second[index]
-                        ).value
-                    }
-                } else if (aggregate) {
-                    const members = match {
-                        current == Kind.Tuple => state.types.children,
-                        _ => state.types.field_types
-                    }
+                    state.stack = state.stack.push(
+                        state.types.second[index]
+                    ).value
+                } else if (has_children) {
+                    const range = children({
+                        types: state.types,
+                        row: index,
+                        form: current
+                    })
 
                     state.stack = loop({
                         stack: state.stack,
-                        pos: first,
-                        end: first + second
+                        items: range.items,
+                        pos: range.first,
+                        end: range.end
                     }, {
                         while: step => step.pos < step.end,
                         next: step => {
-                            step.stack = step.stack.push(members[step.pos]).value
+                            step.stack =
+                                step.stack.push(step.items[step.pos]).value
                             step.pos += 1
                         },
                         return: step => step.stack

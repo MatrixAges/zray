@@ -1,0 +1,191 @@
+import { max_u32 } from "core/const"
+import { isAlignedSliceMutation } from "core/expression_table"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export enum AccessPathQuery {
+    IsMutation,
+    MatchesTarget,
+    SamePath
+}
+
+export type Input = {
+    query: AccessPathQuery,
+    expressions: Expressions,
+    first: u32,
+    second?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const second = in.second.orZero
+
+    return match in.query {
+        AccessPathQuery.IsMutation =>
+            isVoidAlignedSliceMutation(in.expressions, in.first),
+        AccessPathQuery.MatchesTarget =>
+            matchesTargetPath(in.expressions, in.first, second),
+        _ => sameAccessPath(in.expressions, in.first, second)
+    }
+}
+
+function isVoidAlignedSliceMutation(
+    expressions: Expressions,
+    parent: u32
+): bool {
+    if (parent == max_u32) {
+        return false
+    }
+
+    const idx: u64 = parent
+
+    if (
+        idx >= expressions.kinds.length ||
+            expressions.kinds[idx] != ExpressionKind.SystemOp
+    ) {
+        return false
+    }
+
+    const lhs: u64 = expressions.lhs[idx]
+
+    if (lhs >= expressions.extra.length) {
+        return false
+    }
+
+    return isAlignedSliceMutation(decodeSystemOpKind(expressions.extra[lhs]))
+}
+
+function matchesTargetPath(
+    expressions: Expressions,
+    consumer: u32,
+    target: u32
+): bool {
+    if (sameAccessPath(expressions, consumer, target)) {
+        return true
+    }
+
+    const ci: u64 = consumer
+
+    if (ci >= expressions.kinds.length) {
+        return false
+    }
+
+    const kind = expressions.kinds[ci]
+
+    if (kind == ExpressionKind.Some) {
+        return sameAccessPath(expressions, expressions.lhs[ci], target)
+    }
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const count: u64 = expressions.rhs[ci]
+
+        const start: u64 = match {
+            kind == ExpressionKind.Object => expressions.lhs[ci] + 1 + count,
+            _ => expressions.lhs[ci]
+        }
+
+        if (start + count > expressions.extra.length) {
+            return false
+        }
+
+        return loop({
+            pos: 0,
+            found: false
+        }, {
+            while: st => !st.found && st.pos < count,
+            next: st => {
+                if (
+                    sameAccessPath(
+                        expressions,
+                        expressions.extra[start + st.pos],
+                        target
+                    )
+                ) {
+                    st.found = true
+                }
+
+                st.pos += 1
+            },
+            return: st => st.found
+        })
+    }
+
+    return false
+}
+
+function sameAccessPath(
+    expressions: Expressions,
+    left_start: u32,
+    right_start: u32
+): bool {
+    const max_access_path_depth: u32 = 32
+
+    return loop({
+        left_cur: left_start,
+        right_cur: right_start,
+        steps: 0,
+        done: false,
+        equal: false
+    }, {
+        while: st => !st.done && st.steps < max_access_path_depth,
+        next: st => {
+            const li: u64 = st.left_cur
+            const ri: u64 = st.right_cur
+
+            if (
+                li >= expressions.kinds.length ||
+                    ri >= expressions.kinds.length
+            ) {
+                st.done = true
+            } else if (expressions.kinds[li] == ExpressionKind.Scope) {
+                st.left_cur = expressions.extra[expressions.lhs[li]]
+                st.steps += 1
+            } else if (expressions.kinds[ri] == ExpressionKind.Scope) {
+                st.right_cur = expressions.extra[expressions.lhs[ri]]
+                st.steps += 1
+            } else if (
+                expressions.kinds[li] == ExpressionKind.Index ||
+                    expressions.kinds[ri] == ExpressionKind.Index
+            ) {
+                // Subscript paths cannot be proven equal from static AST paths alone.
+                st.done = true
+            } else if (st.left_cur == st.right_cur) {
+                st.equal = true
+                st.done = true
+            } else {
+                const lk = expressions.kinds[li]
+                const rk = expressions.kinds[ri]
+
+                if (
+                    lk == ExpressionKind.Reference && rk == ExpressionKind.Reference
+                ) {
+                    st.equal = expressions.lhs[li] == expressions.lhs[ri]
+                    st.done = true
+                } else if (lk != rk) {
+                    st.done = true
+                } else if (
+                    lk == ExpressionKind.Field ||
+                        lk == ExpressionKind.TupleField
+                ) {
+                    if (expressions.rhs[li] != expressions.rhs[ri]) {
+                        st.done = true
+                    } else {
+                        st.left_cur = expressions.lhs[li]
+                        st.right_cur = expressions.lhs[ri]
+                        st.steps += 1
+                    }
+                } else if (lk == ExpressionKind.OptionalValue) {
+                    st.left_cur = expressions.lhs[li]
+                    st.right_cur = expressions.lhs[ri]
+                    st.steps += 1
+                } else {
+                    st.done = true
+                }
+            }
+        },
+        return: st => st.equal && st.steps < max_access_path_depth
+    })
+}

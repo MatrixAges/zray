@@ -1,18 +1,7 @@
-import {
-    address,
-    assignment,
-    binary,
-    binding,
-    builtin,
-    field,
-    identifier
-} from "@/ast/context"
-import {
-    ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
-} from "@/printer/model"
+import { assignment, binary, binding } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, stmtPos } from "../../ast"
+import { branchStmt, inlineRange, stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 
@@ -31,101 +20,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const s0 = in.state
-    const sym = s0.symbols
-
-    const self_inline_buf = field({
-        state: s0.context,
-        target: sym.self_id,
-        name: "inline_buf"
+    const r = inlineRange({
+        state: in.state,
+        with_bounds: true
     })
 
-    const self_inline_end = field({
-        state: self_inline_buf.state,
-        target: sym.self_id,
-        name: "inline_end"
-    })
-
-    const inline_buf_addr = address({
-        state: self_inline_end.state,
-        value: self_inline_buf.id
-    })
-
-    const inline_slice_id = identifier({
-        state: inline_buf_addr.state,
-        name: "inline_slice"
-    })
-
-    const inline_base_id = identifier({
-        state: inline_slice_id.state,
-        name: "inline_base"
-    })
-
-    const mem_addr_id = identifier({
-        state: inline_base_id.state,
-        name: "mem_addr"
-    })
-
-    const inline_start_id = identifier({
-        state: mem_addr_id.state,
-        name: "inline_start"
-    })
-
-    const inline_ptr = field({
-        state: inline_start_id.state,
-        target: inline_slice_id.id,
-        name: "ptr"
-    })
-
-    const inline_len = field({
-        state: inline_ptr.state,
-        target: inline_slice_id.id,
-        name: "len"
-    })
-
-    const inline_base_expr = builtin({
-        state: inline_len.state,
-        name: B.IntFromPtr,
-        arguments: [inline_ptr.id]
-    })
-
-    const inline_limit = binary({
-        state: inline_base_expr.state,
-        operator: O.Add,
-        left: inline_base_id.id,
-        right: inline_len.id
-    })
-
-    const ge_base = binary({
-        state: inline_limit.state,
-        operator: O.GreaterEqual,
-        left: mem_addr_id.id,
-        right: inline_base_id.id
-    })
-
-    const le_limit = binary({
-        state: ge_base.state,
-        operator: O.LessEqual,
-        left: mem_addr_id.id,
-        right: inline_limit.id
-    })
-
-    const in_inline = binary({
-        state: le_limit.state,
-        operator: O.LogicalAnd,
-        left: ge_base.id,
-        right: le_limit.id
-    })
-
-    const inline_start_expr = binary({
-        state: in_inline.state,
-        operator: O.Subtract,
-        left: mem_addr_id.id,
-        right: inline_base_id.id
-    })
+    const sym = r.state.symbols
 
     const len_nz = binary({
-        state: inline_start_expr.state,
+        state: r.state.context,
         operator: O.NotEqual,
         left: in.mem_len,
         right: sym.zero
@@ -134,7 +37,7 @@ export default function (in: Input): Output {
     const inline_alloc_end = binary({
         state: len_nz.state,
         operator: O.Add,
-        left: inline_start_id.id,
+        left: r.inline_start_id,
         right: in.mem_len
     })
 
@@ -142,7 +45,7 @@ export default function (in: Input): Output {
         state: inline_alloc_end.state,
         operator: O.Equal,
         left: inline_alloc_end.id,
-        right: self_inline_end.id
+        right: r.self_inline_end
     })
 
     const rewind_cond = binary({
@@ -153,17 +56,17 @@ export default function (in: Input): Output {
     })
 
     const s_prep: State = {
-        ...s0,
+        ...r.state,
         context: rewind_cond.state,
-        valid: s0.valid && rewind_cond.state.valid
+        valid: r.state.valid && rewind_cond.state.valid
     }
 
     const rw_start = stmtPos(s_prep)
 
     const rw0 = assignment({
         state: s_prep.context,
-        target: self_inline_end.id,
-        value: inline_start_id.id
+        target: r.self_inline_end,
+        value: r.inline_start_id
     })
 
     const s_rw: State = {
@@ -179,7 +82,7 @@ export default function (in: Input): Output {
         state: s_rw.context,
         name: "inline_start",
         type_expr: sym.usize_prim,
-        value: inline_start_expr.id
+        value: r.inline_start_expr
     })
 
     const s_y0: State = {
@@ -199,9 +102,9 @@ export default function (in: Input): Output {
 
     return {
         state: s_yes,
-        inline_buf_addr: inline_buf_addr.id,
-        inline_base_expr: inline_base_expr.id,
-        in_inline: in_inline.id,
+        inline_buf_addr: r.inline_buf_addr,
+        inline_base_expr: r.inline_base_expr,
+        in_inline: r.in_inline,
         yes_start,
         yes_count: stmtPos(s_yes) - yes_start
     }

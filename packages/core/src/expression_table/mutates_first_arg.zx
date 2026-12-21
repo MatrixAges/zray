@@ -1,0 +1,18 @@
+import isAlignedSliceMutation from "./is_aligned_slice_mutation"
+import { SystemOpKind } from "./kinds"
+
+export type Input = SystemOpKind
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (isAlignedSliceMutation(in)) {
+        return true
+    }
+
+    return match in {
+        SystemOpKind.PageRegionWrite => true,
+        SystemOpKind.PageRegionSetByte => true,
+        _ => false
+    }
+}

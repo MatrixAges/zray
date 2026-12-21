@@ -1,19 +1,14 @@
 import {
-    address,
     assignment,
     binary,
-    builtin,
     field,
     identifier,
     result,
     slice
 } from "@/ast/context"
-import {
-    ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
-} from "@/printer/model"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { methodCall, stmtPos } from "../../ast"
+import { inlineRange, methodCall, stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 
@@ -35,38 +30,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const s0 = in.state
-    const sym = s0.symbols
-
-    const self_inline_buf = field({
-        state: s0.context,
-        target: sym.self_id,
-        name: "inline_buf"
-    })
-
-    const self_inline_end = field({
-        state: self_inline_buf.state,
-        target: sym.self_id,
-        name: "inline_end"
-    })
-
-    const inline_buf_addr = address({
-        state: self_inline_end.state,
-        value: self_inline_buf.id
-    })
-
-    const inline_slice_id = identifier({
-        state: inline_buf_addr.state,
-        name: "inline_slice"
-    })
-
-    const inline_base_id = identifier({
-        state: inline_slice_id.state,
-        name: "inline_base"
+    const r = inlineRange({
+        state: in.state,
+        with_bounds: false
     })
 
     const inline_aligned_id = identifier({
-        state: inline_base_id.state,
+        state: r.state.context,
         name: "inline_aligned"
     })
 
@@ -75,36 +45,18 @@ export default function (in: Input): Output {
         name: "inline_offset"
     })
 
-    const inline_ptr = field({
-        state: inline_offset_id.state,
-        target: inline_slice_id.id,
-        name: "ptr"
-    })
-
-    const inline_len = field({
-        state: inline_ptr.state,
-        target: inline_slice_id.id,
-        name: "len"
-    })
-
-    const inline_base_expr = builtin({
-        state: inline_len.state,
-        name: B.IntFromPtr,
-        arguments: [inline_ptr.id]
-    })
-
     const inline_cursor = binary({
-        state: inline_base_expr.state,
+        state: inline_offset_id.state,
         operator: O.Add,
-        left: inline_base_id.id,
-        right: self_inline_end.id
+        left: r.inline_base_id,
+        right: r.self_inline_end
     })
 
     const inline_aligned_expr = methodCall({
         state: {
-            ...s0,
+            ...r.state,
             context: inline_cursor.state,
-            valid: s0.valid && inline_cursor.state.valid
+            valid: r.state.valid && inline_cursor.state.valid
         },
         target: in.align_id,
         member: "forward",
@@ -115,20 +67,20 @@ export default function (in: Input): Output {
         state: inline_aligned_expr.state.context,
         operator: O.Subtract,
         left: inline_aligned_id.id,
-        right: inline_base_id.id
+        right: r.inline_base_id
     })
 
     const off_le_cap = binary({
         state: inline_offset_expr.state,
         operator: O.LessEqual,
         left: inline_offset_id.id,
-        right: inline_len.id
+        right: r.inline_len
     })
 
     const avail = binary({
         state: off_le_cap.state,
         operator: O.Subtract,
-        left: inline_len.id,
+        left: r.inline_len,
         right: inline_offset_id.id
     })
 
@@ -155,7 +107,7 @@ export default function (in: Input): Output {
 
     const ret_slice = slice({
         state: inline_new_end.state,
-        target: inline_slice_id.id,
+        target: r.inline_slice_id,
         start: inline_offset_id.id,
         end: inline_new_end.id
     })
@@ -176,7 +128,7 @@ export default function (in: Input): Output {
 
     const y0 = assignment({
         state: s_prep.context,
-        target: self_inline_end.id,
+        target: r.self_inline_end,
         value: inline_new_end.id
     })
 
@@ -193,8 +145,8 @@ export default function (in: Input): Output {
 
     return {
         state: s_yes,
-        inline_buf_addr: inline_buf_addr.id,
-        inline_base_expr: inline_base_expr.id,
+        inline_buf_addr: r.inline_buf_addr,
+        inline_base_expr: r.inline_base_expr,
         inline_aligned_expr: inline_aligned_expr.id,
         inline_offset_expr: inline_offset_expr.id,
         inline_fits: inline_fits.id,

@@ -1,0 +1,143 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { ascii_comma, ascii_equals } from "../ascii/const"
+import {
+    ascii_digit_first,
+    ascii_digit_last,
+    decimal_radix,
+    max_u64
+} from "../const"
+import {
+    align_label_prefix,
+    align_label_separator,
+    c_abi_label_prefix
+} from "./const"
+
+export type Input = {
+    label: u8[],
+    field_count: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const label = in.label
+
+    if (bytes.startsWithText(label, 0, align_label_prefix)) {
+        return validPairs(label, align_label_prefix.length, in.field_count)
+    }
+
+    if (!bytes.startsWithText(label, 0, c_abi_label_prefix)) {
+        return false
+    }
+
+    const name_start = c_abi_label_prefix.length
+    const sep_pos = bytes.indexOfText(label, name_start, align_label_separator)
+
+    if (sep_pos.isNull) {
+        return label.length > name_start
+    }
+
+    if (sep_pos <= name_start) {
+        return false
+    }
+
+    return validPairs(
+        label,
+        sep_pos + align_label_separator.length,
+        in.field_count
+    )
+}
+
+function validPairs(label: u8[], start: u64, field_count: u64): bool {
+    if (start >= label.length) {
+        return false
+    }
+
+    const max_alignment: u64 = 536870912
+
+    return loop({
+        pos: start,
+        valid: true,
+        done: false
+    }, {
+        while: state => state.valid && !state.done,
+        next: state => {
+            const [idx_val, eq_pos, has_idx] = scanDecimal(
+                label,
+                state.pos,
+                max_u64
+            )
+
+            const valid_idx = (
+                - has_idx
+                - and idx_val < field_count
+                - and eq_pos < label.length
+            )
+
+            if (!valid_idx) {
+                state.valid = false
+            } else if (label[eq_pos] != ascii_equals) {
+                state.valid = false
+            } else {
+                const [align_val, after_pos, has_val] = scanDecimal(
+                    label,
+                    eq_pos + 1,
+                    max_alignment
+                )
+
+                const power_of_two = match {
+                    align_val >= 1 =>
+                        integers.andBits(align_val, align_val - 1).isZero,
+                    _ => false
+                }
+
+                const valid_align = has_val && power_of_two
+
+                if (!valid_align) {
+                    state.valid = false
+                } else if (after_pos == label.length) {
+                    state.pos = after_pos
+                    state.done = true
+                } else if (
+                    label[after_pos] == ascii_comma &&
+                        after_pos + 1 < label.length
+                ) {
+                    state.pos = after_pos + 1
+                } else {
+                    state.valid = false
+                }
+            }
+        },
+        return: state => state.valid && state.done
+    })
+}
+
+function scanDecimal(raw: u8[], start: u64, max_value: u64): [u64, u64, bool] {
+    return loop({
+        pos: start,
+        value: 0,
+        has_digits: false,
+        overflow: false
+    }, {
+        while: cur =>
+            cur.pos < raw.length &&
+            raw[cur.pos] >= ascii_digit_first &&
+            raw[cur.pos] <= ascii_digit_last,
+        next: cur => {
+            const digit: u64 = raw[cur.pos] - ascii_digit_first
+            const limit = (max_value - digit) / decimal_radix
+
+            if (cur.value > limit) {
+                cur.overflow = true
+            } else {
+                cur.value = cur.value * decimal_radix + digit
+            }
+
+            cur.has_digits = true
+            cur.pos += 1
+        },
+        return: cur => [cur.value, cur.pos, cur.has_digits && !cur.overflow]
+    })
+}

@@ -263,12 +263,15 @@ function refValue(req: {
         name: ref_process_field_name.bytes
     })
 
-    const empty_args: u32[] = []
+    const args1: u32[] = match {
+        io_step.id.isNotNull => [io_step.id],
+        _ => []
+    }
 
-    const args1 =
-        io_step.id.isNotNull ? empty_args.push(io_step.id).value : empty_args
-
-    const args = proc_step.id.isNotNull ? args1.push(proc_step.id).value : args1
+    const args = match {
+        proc_step.id.isNotNull => args1.push(proc_step.id).value,
+        _ => args1
+    }
 
     const callee = field({
         state: proc_step.ctx,

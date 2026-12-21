@@ -731,3 +731,151 @@ test "M2-a(4): writable PageRegion, intoAlignedSlice() ownership transfer, OOB, 
         \\}
     , &.{ "moved", "consumed", "released", "ownership", "affine", "already" });
 }
+
+test "DX-14(1): overlapping AlignedSlice.copyFrom handles forward and backward overlap safely" {
+    const allocator = std.testing.allocator;
+
+    const ok_src =
+        \\export type Input = {
+        \\    right_off: u64,
+        \\    left_off: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    right_shifted: u8[],
+        \\    left_shifted: u8[],
+        \\    same_range: u8[],
+        \\    empty_copy: u8[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: AlignedSlice<u8, 64> = AlignedSlice.alloc(8)
+        \\
+        \\    a.copyFrom(0, [1, 2, 3, 4, 5, 6, 7, 8])
+        \\    a.copyFrom(in.right_off, a.asSlice().slice(0, 4))
+        \\
+        \\    const b: AlignedSlice<u8, 64> = AlignedSlice.alloc(8)
+        \\
+        \\    b.copyFrom(0, [1, 2, 3, 4, 5, 6, 7, 8])
+        \\    b.copyFrom(in.left_off, b.asSlice().slice(2, 6))
+        \\
+        \\    const c: AlignedSlice<u8, 64> = AlignedSlice.alloc(8)
+        \\
+        \\    c.copyFrom(0, [1, 2, 3, 4, 5, 6, 7, 8])
+        \\    c.copyFrom(in.right_off, c.asSlice().slice(2, 6))
+        \\
+        \\    const d: AlignedSlice<u8, 64> = AlignedSlice.alloc(8)
+        \\
+        \\    d.copyFrom(0, [1, 2, 3, 4, 5, 6, 7, 8])
+        \\    d.copyFrom(8, d.asSlice().slice(0, 0))
+        \\
+        \\    return {
+        \\        right_shifted: copy(a.asSlice()),
+        \\        left_shifted: copy(b.asSlice()),
+        \\        same_range: copy(c.asSlice()),
+        \\        empty_copy: copy(d.asSlice())
+        \\    }
+        \\}
+    ;
+
+    const verified_ok = try compileVerified(allocator, ok_src);
+
+    defer verified_ok.deinit(allocator);
+
+    if (verified_ok == .diagnostic) {
+        std.debug.print("DX-14(1) unexpected verified diagnostic ({s}): {s}\n", .{ @tagName(verified_ok.diagnostic.code), verified_ok.diagnostic.message });
+    }
+
+    try std.testing.expect(verified_ok == .source);
+    try std.testing.expect(std.mem.indexOf(u8, verified_ok.source, "copyForwards") != null);
+    try std.testing.expect(std.mem.indexOf(u8, verified_ok.source, "copyBackwards") != null);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "DX-14 overlapping AlignedSlice.copyFrom" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .right_off = 2, .left_off = 0 });
+        \\    try std.testing.expectEqualSlices(u8, &.{ 1, 2, 1, 2, 3, 4, 7, 8 }, out.right_shifted);
+        \\    try std.testing.expectEqualSlices(u8, &.{ 3, 4, 5, 6, 5, 6, 7, 8 }, out.left_shifted);
+        \\    try std.testing.expectEqualSlices(u8, &.{ 1, 2, 3, 4, 5, 6, 7, 8 }, out.same_range);
+        \\    try std.testing.expectEqualSlices(u8, &.{ 1, 2, 3, 4, 5, 6, 7, 8 }, out.empty_copy);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, verified_ok.source, runner_code);
+}
+
+fn validAlignObjectLabel(label: []const u8) bool {
+    const kinds = [_]u8{
+        @backingInt(compiler.ir.TypeTable.Rows.Kind.scalar),
+        @backingInt(compiler.ir.TypeTable.Rows.Kind.object),
+    };
+
+    const first = [_]u32{ @backingInt(compiler.ir.Scalar.u64), 0 };
+    const second = [_]u32{ 0, 2 };
+    const labels = [_][]const u8{ "", label };
+    const field_types = [_]u32{ 0, 0 };
+    const field_names = [_][]const u8{ "a", "b" };
+
+    const table: compiler.ir.TypeTable = .{
+        .kinds = &kinds,
+        .first = &first,
+        .second = &second,
+        .labels = &labels,
+        .field_types = &field_types,
+        .field_names = &field_names,
+    };
+
+    return table.validStructure();
+}
+
+test "DX-14(3): TypeTable align label validation" {
+    try std.testing.expect(validAlignObjectLabel("align:0=64"));
+    try std.testing.expect(validAlignObjectLabel("align:0=16,1=64"));
+    try std.testing.expect(validAlignObjectLabel("extern:c:Foo|align:0=64"));
+    try std.testing.expect(validAlignObjectLabel("extern:c:Foo"));
+    try std.testing.expect(!validAlignObjectLabel("align:"));
+    try std.testing.expect(!validAlignObjectLabel("align:0=3"));
+    try std.testing.expect(!validAlignObjectLabel("align:0=0"));
+    try std.testing.expect(!validAlignObjectLabel("align:2=64"));
+    try std.testing.expect(!validAlignObjectLabel("align:0=64,"));
+    try std.testing.expect(!validAlignObjectLabel("align:0=64,bad"));
+    try std.testing.expect(!validAlignObjectLabel("extern:c:|align:0=64"));
+    try std.testing.expect(!validAlignObjectLabel("extern:c:Foo|align:0=5"));
+}
+
+test "DX-14(4): conservative ownership-conflict rejection on subscript AlignedSlice mutation" {
+    const allocator = std.testing.allocator;
+
+    try expectOwnershipConflict(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const arr: AlignedSlice<u8, 64>[] = [AlignedSlice.alloc(8)]
+        \\
+        \\    arr[0].write(0, in.truncU8)
+        \\
+        \\    return arr[0][0]
+        \\}
+    );
+
+    try expectOwnershipConflict(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const arr: AlignedSlice<u8, 64>[] = [AlignedSlice.alloc(8)]
+        \\
+        \\    arr[0].copyFrom(0, [1, in.truncU8])
+        \\
+        \\    return arr[0][0]
+        \\}
+    );
+}

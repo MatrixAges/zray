@@ -1,12 +1,12 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import { isAlignedSliceMutation } from "core/expression_table"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     CollectionKind,
     ExpressionKind,
-    SystemOpKind,
     TransformKind
 } from "core/expression_table/kinds"
 
@@ -56,14 +56,11 @@ export default function (in: Input): Output {
                             in.expressions.types[state.index],
                         _ => false
                     },
-                    ExpressionKind.SystemOp => match decodeSystemOpKind(
-                        in.expressions.extra[lhs]
-                    ) {
-                        SystemOpKind.AlignedSliceWrite => true,
-                        SystemOpKind.AlignedSliceCopyFrom => true,
-                        SystemOpKind.AlignedSliceFill => true,
-                        _ => false
-                    },
+                    ExpressionKind.SystemOp => isAlignedSliceMutation(
+                        decodeSystemOpKind(
+                            in.expressions.extra[lhs]
+                        )
+                    ),
                     _ => false
                 }
 

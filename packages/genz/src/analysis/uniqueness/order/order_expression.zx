@@ -1,10 +1,10 @@
+import { isAlignedSliceMutation, mutatesFirstArg } from "core/expression_table"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import {
     BinaryOperator,
-    ExpressionKind,
-    SystemOpKind
+    ExpressionKind
 } from "core/expression_table/kinds"
 
 import { collections, control } from "./expression"
@@ -128,10 +128,11 @@ export default function (in: Input): Output {
             return batch({})
         }
 
-        const first_role = match op_kind {
-            SystemOpKind.AlignedSliceWrite => Role.use,
-            SystemOpKind.AlignedSliceCopyFrom => Role.use,
-            SystemOpKind.AlignedSliceFill => Role.use,
+        // AlignedSlice mutations require unique in-place ownership (Role.use);
+        // handle-mutating ops (PageRegionWrite/PageRegionSetByte) mutate via OS handle as Role.observe.
+        const first_role = match {
+            isAlignedSliceMutation(op_kind) => Role.use,
+            mutatesFirstArg(op_kind) => Role.observe,
             _ => Role.observe
         }
 

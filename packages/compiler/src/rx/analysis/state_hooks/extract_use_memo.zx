@@ -31,7 +31,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty_used = copy(in.used)
+    const base_used = copy(in.used)
     const no_hook: Hook? = null
     const no_local: LocalStateHook? = null
     const no_diag: DiagnosticOut? = null
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
     if (in.init_node.count < 1 || in.init_node.count > 2) {
         return failMemo(
-            empty_used,
+            base_used,
             in.init_node.span.start,
             "useMemo expects (factory) or (factory, { key, capacity })"
         )
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
 
     if (in.init_node.type_argument.isNotZero && in.stmt.annotation.isNotZero) {
         return failMemo(
-            empty_used,
+            base_used,
             in.stmt.span.start,
             "useMemo cannot specify both a type argument and a variable type annotation"
         )
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
     if (raw_node.kind != ExprKind.Lambda) {
         return failMemo(
-            empty_used,
+            base_used,
             raw_node.span.start,
             "useMemo factory must be a zero-parameter lambda () => value"
         )
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
     if (raw_node.count.isNotZero) {
         return failMemo(
-            empty_used,
+            base_used,
             raw_node.span.start,
             "useMemo factory lambda must take zero parameters () => value"
         )
@@ -84,21 +84,18 @@ export default function (in: Input): Output {
         return {
             hook: no_hook,
             local_hook: no_local,
-            used: empty_used,
+            used: base_used,
             diagnostic: opts.diagnostic
         }
     }
 
-    const empty_u: u64[] = []
-    const empty_s: string[] = []
-
-    const base_locals = match {
+    const base_locals: string[] = match {
         !opts.is_keyed && !in.orig_input_void => ["in"],
-        _ => empty_s
+        _ => []
     }
 
     const dep_exprs: u64[] = match {
-        opts.is_keyed => empty_u,
+        opts.is_keyed => [],
         _ => extractMemoDeps({
             source: in.source,
             program: in.program,
@@ -117,9 +114,8 @@ export default function (in: Input): Output {
     const local_opt: u64? = slot
     const w_off: u64? = in.stmt.span.start
     const v_opt: string? = in.vname
-    const empty_fields: string[] = []
 
-    const next_used = empty_used.push({
+    const next_used = base_used.push({
         slice_index: in.all_slices.length + slot,
         has_read: true,
         has_write: true,
@@ -129,7 +125,7 @@ export default function (in: Input): Output {
     return {
         hook: {
             used_idx,
-            field_path: empty_fields,
+            field_path: [],
             value_name: v_opt,
             setter_name: no_s,
             local_state_idx: local_opt,

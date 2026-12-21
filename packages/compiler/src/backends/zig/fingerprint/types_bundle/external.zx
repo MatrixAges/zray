@@ -28,13 +28,10 @@ export default function (in: Input): Output {
     const ext: u64 = ext_id
     const table = functions.external
     const module: u64 = table.modules[ext]
-    const empty_parts: u8[][] = []
 
-    const head = match in.optional {
-        true => empty_parts.push([
-            1
-        ]).value,
-        _ => empty_parts
+    const head: u8[][] = match in.optional {
+        true => [[1]],
+        _ => []
     }
 
     const flags: u8[] = [

@@ -1,10 +1,7 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { max_u32 } from "../const"
 import {
-    align_label_prefix,
-    c_abi_label_prefix,
     kind_aligned_slice,
     kind_atomic,
     kind_enumeration,
@@ -28,6 +25,7 @@ import {
     scalar_string,
     scalar_void
 } from "./const"
+import validAlignLabel from "./valid_align_label"
 
 import type { Table } from "./model"
 
@@ -83,10 +81,13 @@ export default function (in: Input): Output {
                     code == kind_tagged_union
 
                 const object_label = code == kind_object &&
-                    (bytes.startsWithText(label.bytes, 0, c_abi_label_prefix) ||
-                        bytes.startsWithText(label.bytes, 0, align_label_prefix))
+                    !label.isEmpty &&
+                    validAlignLabel({
+                        label: label.bytes,
+                        field_count: length
+                    })
 
-                state.valid = nominal || object_label || label.isEmpty
+                state.valid = nominal || label.isEmpty || object_label
 
                 state.valid = state.valid && match code {
                     kind_object =>

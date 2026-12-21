@@ -252,6 +252,10 @@ fn lowerAlignedSliceCopyFrom(
         return emitCompileError(self, "error[ownership-conflict]: cannot mutate non-unique AlignedSlice");
     }
 
+    const target_type_row = self.program.expressions.types[@backingInt(target_id)];
+    const elem_id: ir.TypeId = @fromBackingInt(self.program.types.first[target_type_row]);
+    const elem_type = try types.get(self, self.abi_types, elem_id);
+    const src_slice_type = try emitConstSlice(self, elem_type);
     const target_expr = try self.expr(target_id);
     const offset_expr = try self.expr(offset_id);
     const src_expr = try self.expr(src_id);
@@ -261,9 +265,11 @@ fn lowerAlignedSliceCopyFrom(
     const slice_name = try std.fmt.allocPrint(self.allocator, "__zx_as_slice_{d}", .{self.serial});
     const off_name = try std.fmt.allocPrint(self.allocator, "__zx_as_off_{d}", .{self.serial});
     const src_name = try std.fmt.allocPrint(self.allocator, "__zx_as_src_{d}", .{self.serial});
+    const dst_name = try std.fmt.allocPrint(self.allocator, "__zx_as_dst_{d}", .{self.serial});
     const slice_ref = try emitIdentifier(self, slice_name);
     const off_ref = try emitIdentifier(self, off_name);
     const src_ref = try emitIdentifier(self, src_name);
+    const dst_ref = try emitIdentifier(self, dst_name);
     const slice_len = try emitField(self, slice_ref, "len");
     const src_len = try emitField(self, src_ref, "len");
     const off_gt_len = try emitBinary(self, .Greater, off_ref, slice_len);
@@ -278,20 +284,44 @@ fn lowerAlignedSliceCopyFrom(
     const tail_slice = try emitSlice(self, mutable_slice, cast_off, null);
     const zero_lit = try emitInteger(self, 0);
     const dst_slice = try emitSlice(self, tail_slice, zero_lit, src_len);
-    const memcpy_call = try emitBuiltin(self, .Memcpy, &.{ dst_slice, src_ref });
+    const src_nonempty = try emitBinary(self, .Greater, src_len, zero_lit);
+    const dst_ptr = try emitField(self, dst_ref, "ptr");
+    const src_ptr = try emitField(self, src_ref, "ptr");
+    const dst_addr = try emitBuiltin(self, .IntFromPtr, &.{dst_ptr});
+    const src_addr = try emitBuiltin(self, .IntFromPtr, &.{src_ptr});
+    const fwd_cond = try emitBinary(self, .LessEqual, dst_addr, src_addr);
+    const std_id = try emitStd(self);
+    const mem_id = try emitField(self, std_id, "mem");
+    const copy_fwd_fn = try emitField(self, mem_id, "copyForwards");
+    const copy_bwd_fn = try emitField(self, mem_id, "copyBackwards");
+    const copy_fwd_call = try emitCall(self, copy_fwd_fn, &.{ elem_type, dst_ref, src_ref });
+    const copy_bwd_call = try emitCall(self, copy_bwd_fn, &.{ elem_type, dst_ref, src_ref });
     const unit_val = try emitUnit(self);
     const stmts = &self.builder.nodes.statements;
-    const yes_start: u32 = @intCast(stmts.tags.items.len);
+    const oob_yes_start: u32 = @intCast(stmts.tags.items.len);
 
     try emitResultStmt(self, err_val);
+
+    const fwd_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitExpressionStmt(self, copy_fwd_call);
+
+    const bwd_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitExpressionStmt(self, copy_bwd_call);
+
+    const copy_yes_start: u32 = @intCast(stmts.tags.items.len);
+
+    try emitConstantStmt(self, dst_name, dst_slice);
+    try emitIfElseStmt(self, fwd_cond, fwd_start, 1, bwd_start, 1);
 
     const block_start: u32 = @intCast(stmts.tags.items.len);
 
     try emitConstantStmt(self, slice_name, target_expr);
     try emitConstantStmt(self, off_name, offset_expr);
-    try emitConstantStmt(self, src_name, src_expr);
-    try emitBranchStmt(self, oob_cond, yes_start, 1);
-    try emitExpressionStmt(self, memcpy_call);
+    try emitConstantStmtWithType(self, src_name, src_slice_type, src_expr);
+    try emitBranchStmt(self, oob_cond, oob_yes_start, 1);
+    try emitBranchStmt(self, src_nonempty, copy_yes_start, 2);
     try emitBreakValueStmt(self, label, unit_val);
 
     return emitBlock(self, label, block_start, 6);
@@ -535,12 +565,21 @@ fn emitBlock(self: *Lower, label: []const u8, start: u32, len: u32) Lower.Error!
 }
 
 fn emitConstantStmt(self: *Lower, name: []const u8, value: node.ExpressionId) Lower.Error!void {
+    return emitConstantStmtWithType(self, name, null, value);
+}
+
+fn emitConstantStmtWithType(
+    self: *Lower,
+    name: []const u8,
+    type_expr: ?node.ExpressionId,
+    value: node.ExpressionId,
+) Lower.Error!void {
     const stmts = &self.builder.nodes.statements;
     const fields = &stmts.payloads.constant.fields;
     const off = fields.name.values.items.len;
 
     try fields.name.values.append(self.allocator, name);
-    try fields.type_expr.values.append(self.allocator, null);
+    try fields.type_expr.values.append(self.allocator, if (type_expr) |t| @backingInt(t) else null);
     try fields.value.values.append(self.allocator, @backingInt(value));
     try fields.exported.values.append(self.allocator, false);
     try stmts.tags.append(self.allocator, .Constant);
@@ -620,6 +659,15 @@ fn emitIndex(self: *Lower, target: node.ExpressionId, index: node.ExpressionId) 
     return pushExprHeader(self, .Index, off);
 }
 
+fn emitConstSlice(self: *Lower, elem: node.ExpressionId) Lower.Error!node.ExpressionId {
+    const col = &self.builder.nodes.expressions.payloads.const_slice.values;
+    const off = col.items.len;
+
+    try col.append(self.allocator, @backingInt(elem));
+
+    return pushExprHeader(self, .ConstSlice, off);
+}
+
 fn emitSlice(
     self: *Lower,
     target: node.ExpressionId,
@@ -676,6 +724,17 @@ fn emitResultStmt(self: *Lower, value: node.ExpressionId) Lower.Error!void {
 }
 
 fn emitBranchStmt(self: *Lower, condition: node.ExpressionId, yes_start: u32, yes_len: u32) Lower.Error!void {
+    return emitIfElseStmt(self, condition, yes_start, yes_len, 0, 0);
+}
+
+fn emitIfElseStmt(
+    self: *Lower,
+    condition: node.ExpressionId,
+    yes_start: u32,
+    yes_len: u32,
+    no_start: u32,
+    no_len: u32,
+) Lower.Error!void {
     const stmts = &self.builder.nodes.statements;
     const fields = &stmts.payloads.branch.fields;
     const off = fields.condition.values.items.len;
@@ -683,8 +742,8 @@ fn emitBranchStmt(self: *Lower, condition: node.ExpressionId, yes_start: u32, ye
     try fields.condition.values.append(self.allocator, @backingInt(condition));
     try fields.yes.fields.start.values.append(self.allocator, yes_start);
     try fields.yes.fields.len.values.append(self.allocator, yes_len);
-    try fields.no.fields.start.values.append(self.allocator, 0);
-    try fields.no.fields.len.values.append(self.allocator, 0);
+    try fields.no.fields.start.values.append(self.allocator, no_start);
+    try fields.no.fields.len.values.append(self.allocator, no_len);
     try fields.capture.values.append(self.allocator, null);
     try fields.capture_reference.values.append(self.allocator, false);
     try fields.error_capture.values.append(self.allocator, null);

@@ -4,20 +4,13 @@ import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import emptyExpressions from "core/expression_table/empty"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import {
-    kind_enumeration,
-    kind_error_set,
-    kind_fixed_array,
     kind_list,
-    kind_map,
-    kind_object,
-    kind_optional,
-    kind_scalar,
-    kind_set,
-    kind_tagged_union,
-    kind_tuple,
-    kind_vector,
     scalar_string
 } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { aggregate, children, unary } from "@/analysis/types/reachability"
 
 import verifyLoopBody from "./copy_shallow_loop"
 
@@ -121,37 +114,39 @@ function classifyElementType(types: Table, root: u32): {
             if (top < types.kinds.length && !s.visited[top]) {
                 s.visited = s.visited.with(top, true)
 
-                const k = types.kinds[top]
+                const form = kind(types.kinds[top])
 
-                const recurse_unary = (
-                    - k == kind_optional
-                    - or k == kind_vector
-                    - or k == kind_fixed_array
-                )
-
-                if (k == kind_scalar) {
+                if (form == Kind.Scalar) {
                     if (types.first[top] == scalar_string) {
                         s.plain = false
                     }
-                } else if (k == kind_map || k == kind_set) {
+                } else if (form == Kind.Map || form == Kind.Set) {
                     s.plain = false
                     s.map_set = true
-                } else if (k == kind_list) {
+                } else if (
+                    form == Kind.Atomic || form == Kind.AlignedSlice
+                ) {
                     s.plain = false
-                    s.work = s.work.push(types.first[top]).value
-                } else if (recurse_unary) {
-                    s.work = s.work.push(types.first[top]).value
-                } else if (k == kind_tuple) {
-                    const first: u64 = types.first[top]
-                    const end = first + types.second[top]
+                } else if (unary(form) || aggregate(form)) {
+                    if (form == Kind.List) {
+                        s.plain = false
+                    }
 
-                    s.work = s.work.concat(types.children.slice(first, end)).value
-                } else if (k == kind_object || k == kind_tagged_union) {
-                    const first: u64 = types.first[top]
-                    const end = first + types.second[top]
+                    const range = children({
+                        types,
+                        row: top,
+                        form
+                    })
 
-                    s.work = s.work.concat(types.field_types.slice(first, end)).value
-                } else if (k != kind_enumeration && k != kind_error_set) {
+                    s.work = s.work.concat(
+                        range.items.slice(
+                            range.first,
+                            range.end
+                        )
+                    ).value
+                } else if (
+                    form != Kind.Enumeration && form != Kind.ErrorSet
+                ) {
                     s.plain = false
                 }
             }

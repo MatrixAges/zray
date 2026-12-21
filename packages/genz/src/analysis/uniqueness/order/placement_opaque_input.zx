@@ -9,6 +9,8 @@ import {
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { aggregate, children, unary } from "@/analysis/types/reachability"
+
 import type { Table } from "core/type_table/model"
 
 export type Input = [Table, u32]
@@ -77,50 +79,29 @@ export default function (in: Input): Output {
             if (index < state.types.kinds.length && !state.visited[index]) {
                 state.visited[index] = true
                 const current = kind(state.types.kinds[index])
-                const first: u64 = state.types.first[index]
-                const second: u64 = state.types.second[index]
-
-                const has_first = match current {
-                    Kind.Optional => true,
-                    Kind.List => true,
-                    Kind.Vector => true,
-                    Kind.FixedArray => true,
-                    Kind.Set => true,
-                    Kind.Map => true,
-                    _ => false
-                }
-
-                const aggregate = match current {
-                    Kind.Object => true,
-                    Kind.Tuple => true,
-                    Kind.TaggedUnion => true,
-                    _ => false
-                }
 
                 if (isOpaqueKind(current)) {
                     state.found = true
-                } else if (has_first) {
+                } else if (current == Kind.Map) {
                     state.stack = state.stack.push(state.types.first[index]).value
-
-                    if (current == Kind.Map) {
-                        state.stack = state.stack.push(
-                            state.types.second[index]
-                        ).value
-                    }
-                } else if (aggregate) {
-                    const members = match {
-                        current == Kind.Tuple => state.types.children,
-                        _ => state.types.field_types
-                    }
+                    state.stack = state.stack.push(state.types.second[index]).value
+                } else if (unary(current) || aggregate(current)) {
+                    const range = children({
+                        types: state.types,
+                        row: index,
+                        form: current
+                    })
 
                     state.stack = loop({
                         stack: state.stack,
-                        pos: first,
-                        end: first + second
+                        pos: range.first,
+                        end: range.end
                     }, {
                         while: step => step.pos < step.end,
                         next: step => {
-                            step.stack = step.stack.push(members[step.pos]).value
+                            step.stack = step.stack.push(
+                                range.items[step.pos]
+                            ).value
                             step.pos += 1
                         },
                         return: step => step.stack
