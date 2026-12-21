@@ -101,6 +101,7 @@ fn Delivery(comptime Record: type) type {
         view_scope: ?state_value.Scope.Frame(.Represented) = null,
         view: zx.facade.DerefOptionalField(Record, "view") = undefined,
         adapter_flags: zx.facade.DerefOptionalField(Record, "adapter_flags") = undefined,
+        body_signature: zx.facade.DerefOptionalField(Record, "body_signature") = undefined,
         fn perform(host: *@This(), operation: anytype) Lower.Error!Record {
             const frame = host.frame;
             const self = frame.lowering;
@@ -151,6 +152,21 @@ fn Delivery(comptime Record: type) type {
                     } else try Body.run(lowering, host.body_scratch.allocator(), .{ .name = req.name, .exported = req.exported, .internal = req.internal, .aggregate = req.aggregate });
 
                     receipt.body = zx.columns.pointer(@typeInfo(@FieldType(Record, "body")).optional.child, body);
+
+                    if (req.requested and !req.aggregate) {
+                        const nodes = self.builder.nodes;
+                        const returns_error = nodes.expressions.tags.items[body.return_type] == .ErrorUnion;
+                        const takes_ptr = body.parameters.value.len >= 2 and nodes.expressions.tags.items[body.parameters.value[1]] == .ConstPointer;
+
+                        host.body_signature = .{
+                            .uses_allocator = lowering.uses_allocator,
+                            .takes_ptr = takes_ptr,
+                            .returns_error = returns_error,
+                            .param_count = @intCast(body.parameters.name.len),
+                        };
+
+                        receipt.body_signature = zx.facade.ref(@FieldType(Record, "body_signature"), &host.body_signature);
+                    }
                 },
                 .OpenView => {
                     host.view_scope = try state_value.enter(self);
@@ -301,6 +317,18 @@ pub fn lowerPublic(self: *Lower, members: []const @import("../../modules.zig").P
         .type_count = self.program.exports.len,
     } else undefined;
 
+    const CExports = zx.facade.DerefOptionalField(Input, "c_exports");
+
+    const c_exports_fields = if (self.program.c_exports.len != 0) zx.memory.borrowReadFields(.{
+        .symbol_names = "symbol_name",
+        .function_ids = "function_id",
+        .param_names = "param_names",
+        .param_types = "param_types",
+        .return_types = "return_type",
+    }, self.program.c_exports) else undefined;
+
+    const c_exports_val: CExports = if (self.program.c_exports.len != 0) c_exports_fields.bind(CExports) else undefined;
+
     const input: Input = .{
         .@"resume" = null,
         .type_only = type_only,
@@ -320,13 +348,10 @@ pub fn lowerPublic(self: *Lower, members: []const @import("../../modules.zig").P
         .forward = zx.facade.ref(@FieldType(Input, "forward"), &fwd_val),
         .shape = zx.facade.ref(@FieldType(Input, "shape"), &shape_val),
         .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Input, "public_exports"), &pub_exports) else null,
+        .c_exports = if (self.program.c_exports.len != 0) zx.facade.ref(@FieldType(Input, "c_exports"), &c_exports_val) else null,
     };
 
     _ = try frame.run(entry, input);
-
-    if (self.program.c_exports.len != 0) {
-        try @import("../../c_abi_exports.zig").emit(self, &frame);
-    }
 
     return frame.output.spans.finish(self.allocator);
 }

@@ -1,0 +1,11 @@
+# Wave 552 — `SH2-B` + `SH2-E`：`genz` `system_op` / `parallel_map` / `c_abi_exports` 全迁纯 RX/ZX 并物理删除
+
+> 计划：[plan-552.md](../plans/plan-552.md) · 任务：[docs/todos_self_hosted.md](../../todos_self_hosted.md) `SH2-B` & `SH2-E`
+
+- **结论**：将 `packages/genz/src/zx/` 中 3 个大型独立手写 Zig 发射模块（`expressions/system_op.zig` 752L、`expressions/parallel_map.zig` 389L、`c_abi_exports.zig` 579L，合计 `1,720L`）100% 吸收进纯 RX/ZX 结构化 AST 生成并物理 `git rm`，晋升三阶段逐字节一致引导器 `w552-stage3`，冷生成性能保持无回退。
+- **指标**：`w552-stage1 == w552-stage2 == w552-stage3` SHA-256 `22b4877bcc21695c455ab7e48073cb634d87625622f1a72caaf6f83ae400a2ee`（`14,067,920 B` / `13.42 MB`，较 `w551` `+16 KB`）；连续 3 次空闲隔离 `smoke_stage1.py` 稳态 `11.28s` (`infer 3015ms / emit 7145ms / write 408ms`, `418MB`)、`11.27s` (`infer 3006ms / emit 7187ms / write 398ms`, `416MB`)、`11.24s` (`infer 3037ms / emit 7129ms / write 396ms`, `416MB`)（均值 `11.26s`）；全套 14 组 `packages/test` 套件 + `packages/compiler zig build test` + `doc_examples_drift_test` (`28/28`) 全绿；`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS (wave)`、`op_switch=+0`、`ptrCast=+0`、`unref_repo=0f/0e`。
+- **改动要点**：
+    1. **`system_op.zig`（`-752L` → 物理删除）**：在 `packages/genz/src/analysis/expressions/system_op/` 落地纯 ZX 多操作数游标与全部 25 项 `SystemOpKind` 结构化发射（`atomic`/`aligned_slice`/`aligned_slice_copy`/`page_region`/`fixed_array`/`emit`，同步在 `ast/context/` 补 `branch.zx`/`error_value.zx`），挂载于既有 `LowerParallel`（`tasks/parallel/execute/run.rx`，在 `value_mode` 前拦截），完整保留所有权 `@compileError`、`copyForwards`/`copyBackwards` 重叠安全及 `uses_allocator`/`serial` 效应。
+    2. **`parallel_map.zig`（`-389L` → 物理删除）**：在 `packages/genz/src/analysis/parallel_map/` 落地纯 ZX 游标、模块级 worker 声明 `__zx_pm_work_{auxiliary_base}` 发布与 `zx_abi.zx.parallelMap`/`zx.parallelMap` 调用块发射，经 `HostAction.ParallelMapWorker` / `HostReply.ParallelMapBody` 复用 `LowerParallel` 回路（`evaluate.zig` 仅留薄 worker 作用域执行）。
+    3. **`c_abi_exports.zig`（`-579L` → 物理删除）**：在 `packages/genz/src/analysis/module/workflow/execute/c_exports/` 落地纯 RX/ZX 队列入队、函数签名记录、arena/参数/错误捕获编排与 `pub export fn ... callconv(.c)` 包装函数发射，直接接入既有 `LowerEntryDeclarations`（`frame.zig` 零新增 `op_switch`）。
+- **Diff 摘要**：`PROD_ZIG +90/-1738 NET=-1648 DEL_FILES=3`，`EFF_RX_ZX +2297`（`prod_add=+3565`，`eff +2317/-20`，`new_files=32`，`unref_repo=0f/0e`）。

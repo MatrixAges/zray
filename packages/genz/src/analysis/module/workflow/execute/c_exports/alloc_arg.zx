@@ -1,0 +1,101 @@
+import {
+    call,
+    deferExpression,
+    field,
+    identifier,
+    standardField,
+    variable
+} from "@/ast/context"
+
+import type { Node, State as ContextState } from "@/ast/context"
+
+export type Input = {
+    state: ContextState,
+    needs_arena: bool
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    if (!in.needs_arena) {
+        return standardField({
+            state: in.state,
+            path: [
+                "heap",
+                "page_allocator"
+            ]
+        })
+    }
+
+    const init_fn = standardField({
+        state: in.state,
+        path: [
+            "heap",
+            "ArenaAllocator",
+            "init"
+        ]
+    })
+
+    const page_alloc = standardField({
+        state: init_fn.state,
+        path: [
+            "heap",
+            "page_allocator"
+        ]
+    })
+
+    const init_call = call({
+        state: page_alloc.state,
+        callee: init_fn.id,
+        arguments: [page_alloc.id],
+        fallible: false
+    })
+
+    const with_var = variable({
+        state: init_call.state,
+        name: "zx_c_arena",
+        type_expr: null,
+        value: init_call.id
+    })
+
+    const arena_ref = identifier({
+        state: with_var,
+        name: "zx_c_arena"
+    })
+
+    const deinit_fn = field({
+        state: arena_ref.state,
+        target: arena_ref.id,
+        name: "deinit"
+    })
+
+    const deinit_call = call({
+        state: deinit_fn.state,
+        callee: deinit_fn.id,
+        arguments: [],
+        fallible: false
+    })
+
+    const with_defer = deferExpression({
+        state: deinit_call.state,
+        value: deinit_call.id
+    })
+
+    const arena_ref2 = identifier({
+        state: with_defer,
+        name: "zx_c_arena"
+    })
+
+    const alloc_fn = field({
+        state: arena_ref2.state,
+        target: arena_ref2.id,
+        name: "allocator"
+    })
+
+    return call({
+        state: alloc_fn.state,
+        callee: alloc_fn.id,
+        arguments: [],
+        fallible: false
+    })
+}

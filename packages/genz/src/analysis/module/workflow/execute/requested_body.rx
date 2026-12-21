@@ -44,7 +44,12 @@
             operation: $ctx.body_request,
             state: {
                 aliases: $in.aliases,
-                stage: Program.Stage.RequestedBody($in.cursor)
+                stage: Program.Stage.RequestedBody({
+                    cursor: $in.cursor,
+                    id: $in.request.id,
+                    aggregate: $in.request.body.aggregate,
+                    sigs: $in.sigs
+                })
             }
         }}
     />

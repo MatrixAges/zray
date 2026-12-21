@@ -52,6 +52,13 @@ export type AdapterFlags = {
     process: bool
 }
 
+export type BodySignature = {
+    uses_allocator: bool,
+    takes_ptr: bool,
+    returns_error: bool,
+    param_count: u32
+}
+
 export type State = {
     step?: Step,
     suffix?: u64,
@@ -66,6 +73,7 @@ export type State = {
     shared?: bool,
     body_request?: BodyRequest,
     body?: Body,
+    body_signature?: BodySignature,
     view_return_type?: u32,
     view?: View,
     references?: u64[],

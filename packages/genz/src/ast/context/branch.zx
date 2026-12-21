@@ -1,0 +1,34 @@
+import { branch as construct } from "../statements"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    condition: u32,
+    yes_start: u32,
+    yes_count: u32,
+    no_start: u32,
+    no_count: u32,
+    capture?: u8[]
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const result = construct({
+        table: in.state.statements,
+        base: in.state.source.statement_base,
+        condition: in.condition,
+        yes_start: in.yes_start,
+        yes_count: in.yes_count,
+        no_start: in.no_start,
+        no_count: in.no_count,
+        capture: in.capture
+    })
+
+    return {
+        ...in.state,
+        statements: result.table,
+        valid: in.state.valid && result.valid
+    }
+}

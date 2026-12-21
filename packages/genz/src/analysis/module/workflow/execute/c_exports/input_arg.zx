@@ -1,0 +1,89 @@
+import {
+    address,
+    binding,
+    identifier,
+    tuple,
+    unit
+} from "@/ast/context"
+
+import type { Node, State as ContextState } from "@/ast/context"
+
+export type Input = {
+    state: ContextState,
+    param_names: string[],
+    takes_ptr: bool,
+    in_type_expr?: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    if (in.param_names.isEmpty) {
+        return unit(in.state)
+    }
+
+    if (in.param_names.isSingle) {
+        const ident = identifier({
+            state: in.state,
+            name: in.param_names[0].bytes
+        })
+
+        return match {
+            in.takes_ptr => address({
+                state: ident.state,
+                value: ident.id
+            }),
+            _ => ident
+        }
+    }
+
+    const empty_items: u32[] = []
+
+    const collected = loop({
+        index: 0,
+        state: in.state,
+        items: empty_items
+    }, {
+        while: cur => cur.index < in.param_names.length,
+        next: cur => {
+            const ident = identifier({
+                state: cur.state,
+                name: in.param_names[cur.index].bytes
+            })
+
+            cur.state = ident.state
+            cur.items = cur.items.push(ident.id).value
+            cur.index += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            items: cur.items
+        })
+    })
+
+    const tuple_expr = tuple({
+        state: collected.state,
+        values: collected.items
+    })
+
+    if (!in.takes_ptr) {
+        return tuple_expr
+    }
+
+    const with_const = binding({
+        state: tuple_expr.state,
+        name: "zx_c_in",
+        type_expr: in.in_type_expr,
+        value: tuple_expr.id
+    })
+
+    const in_ident = identifier({
+        state: with_const,
+        name: "zx_c_in"
+    })
+
+    return address({
+        state: in_ident.state,
+        value: in_ident.id
+    })
+}

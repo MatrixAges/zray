@@ -1,0 +1,117 @@
+import { SystemOpKind } from "core/expression_table/kinds"
+
+import { call, field, identifier, tryValue } from "@/ast/context"
+
+import type { Node, State } from "@/ast/context"
+import type { DomainInput, EmitResult } from "./model"
+
+export type Input = DomainInput
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { state, cursor, shared } = in
+
+    const op = cursor.op_kind
+    const lowered = cursor.lowered
+
+    if (op == SystemOpKind.PageRegionMap) {
+        const zx_id = zxPrefix(state, shared)
+
+        const pr_id = field({
+            state: zx_id.state,
+            target: zx_id.id,
+            name: "PageRegion".bytes
+        })
+
+        return fallible(callMethod(pr_id, "map", [lowered[0]]))
+    }
+
+    if (op == SystemOpKind.PageRegionCommit) {
+        return fallible(callMethod(
+            { state, id: lowered[0] },
+            "commit",
+            [lowered[1], lowered[2]]
+        ))
+    }
+
+    if (op == SystemOpKind.PageRegionRelease) {
+        return finish(callMethod({ state, id: lowered[0] }, "release", []))
+    }
+
+    if (op == SystemOpKind.PageRegionAsAlignedSlice) {
+        return finish(callMethod(
+            { state, id: lowered[0] },
+            "asAlignedSlice",
+            []
+        ))
+    }
+
+    if (op == SystemOpKind.PageRegionWrite) {
+        return fallible(callMethod(
+            { state, id: lowered[0] },
+            "write",
+            [lowered[1], lowered[2]]
+        ))
+    }
+
+    if (op == SystemOpKind.PageRegionSetByte) {
+        return fallible(callMethod(
+            { state, id: lowered[0] },
+            "setByte",
+            [lowered[1], lowered[2]]
+        ))
+    }
+
+    return finish(callMethod({ state, id: lowered[0] }, "intoAlignedSlice", []))
+}
+
+function finish(node: Node): Output {
+    return {
+        state: node.state,
+        root: node.id,
+        uses_allocator: false
+    }
+}
+
+function fallible(node: Node): Output {
+    return finish(tryValue({
+        state: node.state,
+        value: node.id
+    }))
+}
+
+function zxPrefix(state: State, shared: bool): Node {
+    if (!shared) {
+        return identifier({
+            state,
+            name: "zx".bytes
+        })
+    }
+
+    const abi_id = identifier({
+        state,
+        name: "zx_abi".bytes
+    })
+
+    return field({
+        state: abi_id.state,
+        target: abi_id.id,
+        name: "zx".bytes
+    })
+}
+
+function callMethod(target_node: Node, name: string, args: u32[]): Node {
+    const fn_node = field({
+        state: target_node.state,
+        target: target_node.id,
+        name: name.bytes
+    })
+
+    return call({
+        state: fn_node.state,
+        callee: fn_node.id,
+        arguments: args,
+        fallible: false
+    })
+}

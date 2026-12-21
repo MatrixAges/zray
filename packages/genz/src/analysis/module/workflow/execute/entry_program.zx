@@ -1,4 +1,5 @@
 import type { Prepared as View } from "@/analysis/entry/public/state/view_model"
+import type { EmittedSignature } from "./c_exports/model"
 import type { Body, BodyRequest, State as Operation } from "./kind/operation"
 import type { Entry as Source, Requests } from "./model"
 import type { Entry, StateEntry, ValueEntry } from "./public_model"
@@ -10,9 +11,22 @@ export type Requested = {
     body: BodyRequest
 }
 
+export type ReadState = {
+    cursor: u64,
+    sigs: EmittedSignature[]
+}
+
 export type OpenRequested = {
     cursor: u64,
-    requested: Requested
+    requested: Requested,
+    sigs: EmittedSignature[]
+}
+
+export type RequestedBodyState = {
+    cursor: u64,
+    id: u32,
+    aggregate: bool,
+    sigs: EmittedSignature[]
 }
 
 export enum Stage {
@@ -22,12 +36,12 @@ export enum Stage {
     State,
     OpenView(Body),
     View(View),
-    Read(u64),
+    Read(ReadState),
     OpenRequested(OpenRequested),
-    RequestedBody(u64),
-    PublishRequested(u64),
-    Suffix,
-    Auxiliary
+    RequestedBody(RequestedBodyState),
+    PublishRequested(ReadState),
+    Suffix(EmittedSignature[]),
+    Auxiliary(EmittedSignature[])
 }
 
 export type State = {
@@ -89,5 +103,6 @@ export type RequestedBody = {
     source: Source,
     aliases: u8[][],
     cursor: u64,
-    request: Requested
+    request: Requested,
+    sigs: EmittedSignature[]
 }

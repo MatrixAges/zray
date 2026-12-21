@@ -1,0 +1,89 @@
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import { SystemOpKind } from "core/expression_table/kinds"
+
+import { sourceFlags } from "@/analysis/collections/workflow"
+
+import type { Cursor, StepInput, StepOutput } from "./model"
+
+export type Input = StepInput
+
+export type Output = StepOutput
+
+export default function (in: Input): Output {
+    if (in.cursor.isNull) {
+        const idx: u64 = in.id
+        const lhs: u64 = in.expressions.lhs[idx]
+        const rhs: u64 = in.expressions.rhs[idx]
+        const op_kind = decodeSystemOpKind(in.expressions.extra[lhs])
+        const flags = in.expressions.extra[lhs + 1]
+        const arg_start = lhs + 2
+        const arg_count = effectiveArgCount(in, op_kind, rhs)
+
+        const cursor: Cursor = {
+            id: in.id,
+            op_kind,
+            flags,
+            arg_start,
+            arg_count,
+            lowered: []
+        }
+
+        if (arg_count.isZero) {
+            return { cursor }
+        }
+
+        return {
+            cursor,
+            next_id: in.expressions.extra[arg_start]
+        }
+    }
+
+    const cursor = in.cursor
+
+    const lowered = match {
+        in.receipt.isNotNull => copy(cursor.lowered).push(in.receipt).value,
+        _ => cursor.lowered
+    }
+
+    const updated: Cursor = {
+        ...cursor,
+        lowered
+    }
+
+    if (lowered.length < cursor.arg_count) {
+        return {
+            cursor: updated,
+            next_id: in.expressions.extra[cursor.arg_start + lowered.length]
+        }
+    }
+
+    return { cursor: updated }
+}
+
+function effectiveArgCount(
+    source: Input,
+    op_kind: SystemOpKind,
+    rhs: u64
+): u64 {
+    if (op_kind == SystemOpKind.SpinLoopHint) {
+        return 0
+    }
+
+    const is_mutating_slice = match op_kind {
+        SystemOpKind.AlignedSliceWrite => true,
+        SystemOpKind.AlignedSliceCopyFrom => true,
+        SystemOpKind.AlignedSliceFill => true,
+        _ => false
+    }
+
+    if (
+        is_mutating_slice && !sourceFlags({
+            id: source.id,
+            flags: source.flags
+        }).in_place
+    ) {
+        return 0
+    }
+
+    return rhs
+}

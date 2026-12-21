@@ -1,0 +1,94 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+    <Type from="@/analysis/parallel_map/model" as="PM" />
+
+    <Args
+        in={{
+            eval: Parallel.Evaluation.Omit("resume"),
+            cursor: PM.Cursor,
+            receipt?: u32,
+            action?: Parallel.HostReply
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <If on={$in.action.isNotNull}>
+        <Switch on={$in.action}>
+            <Case value={Parallel.HostReply.ParallelMapBody}>
+                <Call
+                    fn="@/analysis/parallel_map/finish"
+                    in={{
+                        frame: $in.eval.frame,
+                        writer: $in.eval.writer,
+                        auxiliary_base:
+                            $in.action.ParallelMapBody.auxiliary_base,
+                        state_active: $in.eval.store.active,
+                        shared: $in.eval.update.shared,
+                        cursor: $in.cursor,
+                        reply: $in.action.ParallelMapBody
+                    }}
+                />
+
+                <Return
+                    value={{
+                        expression: $ctx.finish.expression,
+                        uses_context: false,
+                        uses_io: false
+                    }}
+                />
+            </Case>
+        </Switch>
+    </If>
+
+    <Call
+        fn="@/analysis/parallel_map/advance"
+        in={{
+            writer: $in.eval.writer,
+            state_active: $in.eval.store.active,
+            cursor: $in.cursor,
+            receipt: $in.receipt.orZero
+        }}
+    />
+
+    <If on={$ctx.advance.cursor.isNotNull}>
+        <If on={$ctx.advance.next_expression.isNotNull}>
+            <Return
+                value={{
+                    uses_context: false,
+                    uses_io: false,
+                    pending: Parallel.PendingState.ParallelMap(
+                        $ctx.advance.cursor
+                    ),
+                    work: {
+                        expression: {
+                            id: $ctx.advance.next_expression,
+                            layout: false
+                        }
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$ctx.advance.worker_request.isNotNull}>
+            <Return
+                value={{
+                    uses_context: false,
+                    uses_io: false,
+                    pending: Parallel.PendingState.ParallelMap(
+                        $ctx.advance.cursor
+                    ),
+                    action: Parallel.HostAction.ParallelMapWorker(
+                        $ctx.advance.worker_request
+                    )
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

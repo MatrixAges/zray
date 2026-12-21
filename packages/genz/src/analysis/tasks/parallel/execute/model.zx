@@ -30,6 +30,9 @@ import type {
 import type { Expressions } from "@/analysis/expressions/evaluate/state/model"
 import type { Cursor as ReadCursor } from "@/analysis/expressions/read"
 import type {
+    Cursor as SystemOpCursor
+} from "@/analysis/expressions/system_op/model"
+import type {
     Cursor as TaggedUnionCursor
 } from "@/analysis/expressions/tagged_union/model"
 import type {
@@ -38,6 +41,11 @@ import type {
 import type { Pending as MatchPending } from "@/analysis/match/workflow"
 import type { Sequence } from "@/analysis/node_headers/block/sequence"
 import type { Work as ObjectWork } from "@/analysis/object_update/emit/request"
+import type {
+    Cursor as ParallelMapCursor,
+    WorkerReply as ParallelMapWorkerReply,
+    WorkerRequest as ParallelMapWorkerRequest
+} from "@/analysis/parallel_map/model"
 import type {
     Prepared as TaskWorkerPrepared
 } from "@/analysis/tasks/worker/execute"
@@ -204,6 +212,7 @@ export enum HostAction {
     Continue,
     TransformScope(Index),
     SortWorker(TransformSortWorker),
+    ParallelMapWorker(ParallelMapWorkerRequest),
     ScopeSetup(ScopeSetup),
     ScopeLocals(u32[]),
     TaskWorker(TaskWorkerPrepared),
@@ -214,6 +223,7 @@ export enum HostAction {
 export enum HostReply {
     Continue,
     SortBody(TransformSortReply),
+    ParallelMapBody(ParallelMapWorkerReply),
     TaskBody(TransformSortReply),
     Loop(LoopHostReply),
     LoopDereferenced(u32)
@@ -279,7 +289,9 @@ export enum PendingState {
     Materialize(MaterializePending),
     Map(MapCursor),
     StringAppend(StringAppendCursor),
-    Loop(LoopPending)
+    Loop(LoopPending),
+    SystemOp(SystemOpCursor),
+    ParallelMap(ParallelMapCursor)
 }
 
 export type Dispatch = {

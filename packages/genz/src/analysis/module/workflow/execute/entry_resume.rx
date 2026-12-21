@@ -70,6 +70,21 @@
                 />
             </If>
 
+            <If on={$in.source.c_exports.isNotNull}>
+                <Call
+                    module="c_exports/emit"
+                    in={{
+                        writer: $in.source.writer,
+                        frame: $in.source.frame,
+                        c_exports: $in.source.c_exports,
+                        types: $in.source.shape.types,
+                        value_functions: $in.source.forward.values,
+                        input_types: $in.source.native_signatures.input_types,
+                        emitted_sigs: $in.resume.state.stage.Auxiliary
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     valid: true
@@ -118,7 +133,9 @@
                         native_types: $in.source.shape.types,
                         function_stores: $in.source.function_stores,
                         aliases: $in.resume.state.aliases,
-                        cursor: $in.resume.state.stage.Read
+                        c_exports: $in.source.c_exports,
+                        cursor: $in.resume.state.stage.Read.cursor,
+                        sigs: $in.resume.state.stage.Read.sigs
                     },
                     reply: $in.resume.reply
                 }}
@@ -139,7 +156,8 @@
                     source: $in.source,
                     aliases: $in.resume.state.aliases,
                     cursor: $in.resume.state.stage.OpenRequested.cursor,
-                    request: $in.resume.state.stage.OpenRequested.requested
+                    request: $in.resume.state.stage.OpenRequested.requested,
+                    sigs: $in.resume.state.stage.OpenRequested.sigs
                 }}
             />
 
@@ -161,6 +179,17 @@
                 }}
             />
 
+            <Call
+                fn="c_exports/record_signature"
+                in={{
+                    c_exports: $in.source.c_exports,
+                    sigs: $in.resume.state.stage.RequestedBody.sigs,
+                    id: $in.resume.state.stage.RequestedBody.id,
+                    aggregate: $in.resume.state.stage.RequestedBody.aggregate,
+                    body_signature: $in.resume.reply.body_signature
+                }}
+            />
+
             <Call fn="submit" in={Workflow.Step.RequestedPublish} />
 
             <Return
@@ -170,9 +199,10 @@
                         operation: $ctx.submit,
                         state: {
                             aliases: $in.resume.state.aliases,
-                            stage: Program.Stage.PublishRequested(
-                                $in.resume.state.stage.RequestedBody
-                            )
+                            stage: Program.Stage.PublishRequested({
+                                cursor: $in.resume.state.stage.RequestedBody.cursor,
+                                sigs: $ctx.record_signature
+                            })
                         }
                     }
                 }}
@@ -218,7 +248,9 @@
                         operation: $ctx.finish,
                         state: {
                             aliases: $in.resume.state.aliases,
-                            stage: Program.Stage.Auxiliary
+                            stage: Program.Stage.Auxiliary(
+                                $in.resume.state.stage.Suffix
+                            )
                         }
                     }
                 }}

@@ -1,0 +1,19 @@
+import { ExpressionsKind } from "../../printer/model"
+import text from "./text"
+
+import type { State, Node } from "./model"
+
+export type Input = {
+    state: State,
+    value: u8[]
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    return text({
+        state: in.state,
+        kind: ExpressionsKind.ErrorValue,
+        value: in.value
+    })
+}

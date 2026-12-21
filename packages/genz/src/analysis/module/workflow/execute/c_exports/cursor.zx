@@ -1,0 +1,15 @@
+import type { EmitCursor as Output, EmitInput } from "./model"
+
+export type Input = [EmitInput, u64]
+
+export default function (in: Input): Output {
+    const [source, index] = in
+
+    const count = source.c_exports.isNotNull ? source.c_exports.count : 0
+
+    return {
+        ...source,
+        index,
+        running: index < count
+    }
+}

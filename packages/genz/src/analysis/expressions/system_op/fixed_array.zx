@@ -1,0 +1,139 @@
+import { SystemOpKind } from "core/expression_table/kinds"
+
+import {
+    address,
+    binding,
+    block,
+    builtin,
+    call,
+    expressionStatement,
+    field,
+    identifier,
+    tryValue,
+    undefined,
+    variable
+} from "@/ast/context"
+import { ExpressionsBuiltinName } from "@/printer/model"
+
+import numberedName from "./numbered_name"
+
+import type { DomainInput, EmitResult } from "./model"
+
+export type Input = DomainInput
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { state, cursor, type_expr } = in
+
+    const resolved_type = type_expr.orZero
+    const arg0 = cursor.lowered[0]
+
+    if (cursor.op_kind == SystemOpKind.FixedArrayFilled) {
+        const undef_val = undefined(state)
+        const next_serial = undef_val.state.serial + 1
+        const label = numberedName({ prefix: "zx_fixed_", serial: next_serial })
+        const arr_name = numberedName({ prefix: "__zx_fa_", serial: next_serial })
+
+        const arr_ref = identifier({
+            state: { ...undef_val.state, serial: next_serial },
+            name: arr_name
+        })
+
+        const arr_ptr = address({
+            state: arr_ref.state,
+            value: arr_ref.id
+        })
+
+        const memset_call = builtin({
+            state: arr_ptr.state,
+            name: ExpressionsBuiltinName.Memset,
+            arguments: [arr_ptr.id, arg0]
+        })
+
+        const first = memset_call.state.statements.tags.length
+
+        const s1 = variable({
+            state: memset_call.state,
+            name: arr_name,
+            type_expr: resolved_type,
+            value: undef_val.id
+        })
+
+        const s2 = expressionStatement({
+            state: s1,
+            value: memset_call.id
+        })
+
+        const blk = block({
+            state: s2,
+            label,
+            first,
+            value: arr_ref.id
+        })
+
+        return {
+            state: blk.state,
+            root: blk.id,
+            uses_allocator: false
+        }
+    }
+
+    const next_serial = state.serial + 1
+    const label = numberedName({ prefix: "zx_fixed_arr_", serial: next_serial })
+    const tmp_name = numberedName({ prefix: "__zx_fa_tmp_", serial: next_serial })
+
+    const tmp_ref = identifier({
+        state: { ...state, serial: next_serial },
+        name: tmp_name
+    })
+
+    const tmp_ptr = address({
+        state: tmp_ref.state,
+        value: tmp_ref.id
+    })
+
+    const alloc_id = identifier({
+        state: tmp_ptr.state,
+        name: "allocator".bytes
+    })
+
+    const dupe_fn = field({
+        state: alloc_id.state,
+        target: alloc_id.id,
+        name: "dupe".bytes
+    })
+
+    const dupe_call = call({
+        state: dupe_fn.state,
+        callee: dupe_fn.id,
+        arguments: [resolved_type, tmp_ptr.id],
+        fallible: false
+    })
+
+    const try_dupe = tryValue({
+        state: dupe_call.state,
+        value: dupe_call.id
+    })
+
+    const first = try_dupe.state.statements.tags.length
+
+    const s1 = binding({
+        state: try_dupe.state,
+        name: tmp_name,
+        value: arg0
+    })
+
+    const blk = block({
+        state: s1,
+        label,
+        first,
+        value: try_dupe.id
+    })
+
+    return {
+        state: blk.state,
+        root: blk.id,
+        uses_allocator: true
+    }
+}

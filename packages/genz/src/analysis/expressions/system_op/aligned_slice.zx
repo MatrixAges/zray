@@ -1,0 +1,270 @@
+import integers from "std:integer"
+import { SystemOpKind } from "core/expression_table/kinds"
+
+import {
+    assignment,
+    binary,
+    binding,
+    block,
+    branch,
+    builtin,
+    call,
+    errorValue,
+    expressionStatement,
+    field,
+    identifier,
+    importPath,
+    integer,
+    result,
+    subscript,
+    text,
+    tryValue,
+    unit
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "@/printer/model"
+
+import alignedSliceCopy from "./aligned_slice_copy"
+import numberedName from "./numbered_name"
+
+import type { State } from "@/ast/context"
+import type { DomainInput, EmitResult } from "./model"
+
+export type Input = DomainInput
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { state, cursor, in_place } = in
+
+    const op = cursor.op_kind
+    const lowered = cursor.lowered
+
+    if (op == SystemOpKind.AlignedSliceAlloc) {
+        return lowerAlloc(in)
+    }
+
+    if (!in_place) {
+        return compileError(
+            state,
+            "error[ownership-conflict]: cannot mutate non-unique AlignedSlice"
+        )
+    }
+
+    if (op == SystemOpKind.AlignedSliceWrite) {
+        return lowerWrite(in)
+    }
+
+    if (op == SystemOpKind.AlignedSliceCopyFrom) {
+        return alignedSliceCopy(in)
+    }
+
+    const mutable_slice = builtin({
+        state,
+        name: ExpressionsBuiltinName.ConstCast,
+        arguments: [lowered[0]]
+    })
+
+    const memset_call = builtin({
+        state: mutable_slice.state,
+        name: ExpressionsBuiltinName.Memset,
+        arguments: [mutable_slice.id, lowered[1]]
+    })
+
+    return {
+        state: memset_call.state,
+        root: memset_call.id,
+        uses_allocator: false
+    }
+}
+
+function compileError(state: State, message: string): Output {
+    const str_node = text({
+        state,
+        kind: ExpressionsKind.String,
+        value: message.bytes
+    })
+
+    const err_node = builtin({
+        state: str_node.state,
+        name: ExpressionsBuiltinName.CompileError,
+        arguments: [str_node.id]
+    })
+
+    return {
+        state: err_node.state,
+        root: err_node.id,
+        uses_allocator: false
+    }
+}
+
+function lowerAlloc(req: DomainInput): Output {
+    const { state, cursor, type_expr, alignment } = req
+
+    const elem_type = type_expr.orZero
+    const count_expr = cursor.lowered[0]
+    const alloc_id = identifier({ state, name: "allocator".bytes })
+
+    const aligned_alloc_fn = field({
+        state: alloc_id.state,
+        target: alloc_id.id,
+        name: "alignedAlloc".bytes
+    })
+
+    const from_units = text({
+        state: aligned_alloc_fn.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "fromByteUnits".bytes
+    })
+
+    const align_lit = integer({ state: from_units.state, value: alignment })
+
+    const align_expr = call({
+        state: align_lit.state,
+        callee: from_units.id,
+        arguments: [align_lit.id],
+        fallible: false
+    })
+
+    const cast_count = builtin({
+        state: align_expr.state,
+        name: ExpressionsBuiltinName.IntCast,
+        arguments: [count_expr]
+    })
+
+    const alloc_call = call({
+        state: cast_count.state,
+        callee: aligned_alloc_fn.id,
+        arguments: [elem_type, align_expr.id, cast_count.id],
+        fallible: false
+    })
+
+    const try_alloc = tryValue({ state: alloc_call.state, value: alloc_call.id })
+    const raw_ref = identifier({ state: try_alloc.state, name: "raw".bytes })
+
+    const zeroes_fn = importPath({
+        state: raw_ref.state,
+        module: "std",
+        path: ["mem", "zeroes"]
+    })
+
+    const zero_val = call({
+        state: zeroes_fn.state,
+        callee: zeroes_fn.id,
+        arguments: [elem_type],
+        fallible: false
+    })
+
+    const memset_call = builtin({
+        state: zero_val.state,
+        name: ExpressionsBuiltinName.Memset,
+        arguments: [raw_ref.id, zero_val.id]
+    })
+
+    const next_serial = memset_call.state.serial + 1
+    const label = numberedName({ prefix: "zx_aligned_", serial: next_serial })
+    const first = memset_call.state.statements.tags.length
+
+    const s1 = binding({
+        state: { ...memset_call.state, serial: next_serial },
+        name: "raw".bytes,
+        value: try_alloc.id
+    })
+
+    const s2 = expressionStatement({ state: s1, value: memset_call.id })
+
+    const blk = block({
+        state: s2,
+        label,
+        first,
+        value: raw_ref.id
+    })
+
+    return { state: blk.state, root: blk.id, uses_allocator: true }
+}
+
+function lowerWrite(req: DomainInput): Output {
+    const { state, cursor } = req
+
+    const target_expr = cursor.lowered[0]
+    const index_expr = cursor.lowered[1]
+    const value_expr = cursor.lowered[2]
+    const next_serial = state.serial + 1
+    const label = numberedName({ prefix: "zx_aligned_w_", serial: next_serial })
+    const slice_name = numberedName({ prefix: "__zx_as_slice_", serial: next_serial })
+    const idx_name = numberedName({ prefix: "__zx_as_idx_", serial: next_serial })
+
+    const slice_ref = identifier({
+        state: { ...state, serial: next_serial },
+        name: slice_name
+    })
+
+    const idx_ref = identifier({ state: slice_ref.state, name: idx_name })
+
+    const slice_len = field({
+        state: idx_ref.state,
+        target: slice_ref.id,
+        name: "len".bytes
+    })
+
+    const oob_cond = binary({
+        state: slice_len.state,
+        operator: ExpressionsBinaryOperator.GreaterEqual,
+        left: idx_ref.id,
+        right: slice_len.id
+    })
+
+    const err_val = errorValue({
+        state: oob_cond.state,
+        value: "IndexOutOfBounds".bytes
+    })
+
+    const mutable_slice = builtin({
+        state: err_val.state,
+        name: ExpressionsBuiltinName.ConstCast,
+        arguments: [slice_ref.id]
+    })
+
+    const cast_idx = builtin({
+        state: mutable_slice.state,
+        name: ExpressionsBuiltinName.IntCast,
+        arguments: [idx_ref.id]
+    })
+
+    const slot = subscript({
+        state: cast_idx.state,
+        target: mutable_slice.id,
+        index: cast_idx.id
+    })
+
+    const unit_val = unit(slot.state)
+    const stmt_base = unit_val.state.source.statement_base
+    const yes_start = stmt_base + integers.narrow(unit_val.state.statements.tags.length)
+    const s0 = result({ state: unit_val.state, value: err_val.id })
+    const first = s0.statements.tags.length
+    const s1 = binding({ state: s0, name: slice_name, value: target_expr })
+    const s2 = binding({ state: s1, name: idx_name, value: index_expr })
+
+    const s3 = branch({
+        state: s2,
+        condition: oob_cond.id,
+        yes_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s4 = assignment({ state: s3, target: slot.id, value: value_expr })
+
+    const blk = block({
+        state: s4,
+        label,
+        first,
+        value: unit_val.id
+    })
+
+    return { state: blk.state, root: blk.id, uses_allocator: false }
+}

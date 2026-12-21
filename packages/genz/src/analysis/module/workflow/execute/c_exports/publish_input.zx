@@ -1,0 +1,39 @@
+import { emptyExtensions } from "@/ast/expressions"
+
+import { AstPayloadOwnership } from "./model"
+
+import type { AstPublication as Output } from "@/ast/rows"
+import type { WrapperOutput as Input } from "./model"
+
+export default function (in: Input): Output {
+    const empty_ext = emptyExtensions({})
+
+    return {
+        expression: {
+            source: in.expressions,
+            forms: in.forms,
+            ownership: AstPayloadOwnership.Owned,
+            details: match {
+                in.catch_extra.isNotNull => {
+                    extensions: {
+                        ...empty_ext,
+                        ...in.catch_extra
+                    }
+                },
+                _ => null
+            }
+        },
+        statement: {
+            source: in.statements,
+            variables: in.variables,
+            ownership: AstPayloadOwnership.Owned
+        },
+        declaration: {
+            functions: in.declarations
+        },
+        module_span: {
+            span: in.span,
+            uses_allocator: null
+        }
+    }
+}

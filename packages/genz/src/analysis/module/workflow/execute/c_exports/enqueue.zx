@@ -1,0 +1,40 @@
+import readU32 from "core/column_view/u32"
+
+import { publishAstRows } from "./model"
+
+import type { EnqueueInput as Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.c_exports.isNull) {
+        return true
+    }
+
+    const exports = in.c_exports
+
+    return loop({
+        index: 0
+    }, {
+        while: state => state.index < exports.count,
+        next: state => {
+            const id = readU32({
+                ...exports.function_ids,
+                row: state.index
+            })
+
+            const ignored = publishAstRows([
+                in.writer,
+                {
+                    function_request: {
+                        id,
+                        variant: 0
+                    }
+                }
+            ])
+
+            state.index += 1
+        },
+        return: state => state.index == exports.count
+    })
+}

@@ -1,0 +1,50 @@
+import readU32 from "core/column_view/u32"
+
+import type {
+    CExports,
+    EmittedSignature,
+    RecordInput as Input
+} from "./model"
+
+export type Output = EmittedSignature[]
+
+export default function (in: Input): Output {
+    const exports = in.c_exports
+    const sig = in.body_signature
+    const skip = exports.isNull || in.aggregate || sig.isNull
+
+    if (skip) {
+        return in.sigs
+    }
+
+    if (!containsFunctionId(exports, in.id)) {
+        return in.sigs
+    }
+
+    return copy(in.sigs).push({
+        id: in.id,
+        uses_allocator: sig.uses_allocator,
+        takes_ptr: sig.takes_ptr,
+        returns_error: sig.returns_error,
+        param_count: sig.param_count
+    }).value
+}
+
+function containsFunctionId(exports: CExports, target: u32): bool {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.index < exports.count,
+        next: state => {
+            const id = readU32({
+                ...exports.function_ids,
+                row: state.index
+            })
+
+            state.found = id == target
+            state.index += 1
+        },
+        return: state => state.found
+    })
+}

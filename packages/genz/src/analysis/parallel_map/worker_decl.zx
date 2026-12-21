@@ -1,0 +1,299 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { materializeType, StoredType } from "lowering_host"
+import { requireAllocation } from "memory"
+
+import { word_radix } from "@/analysis/node_headers/block"
+import {
+    discard,
+    importPath,
+    initialize,
+    primitive,
+    result
+} from "@/ast/context"
+import { functionValue } from "@/ast/declarations"
+import { emptyExtensions, errorUnion } from "@/ast/expressions"
+import {
+    astFieldCount,
+    astStatementCount,
+    collectSpans as collectAstSpans,
+    origin as readAstOrigin,
+    publish as publishAstRows,
+    retainText
+} from "@/ast/rows"
+import { ExpressionsPrimitive } from "@/printer/model"
+import { integer } from "@/printer/text"
+
+import type { AstWriter, ExpressionExtensions } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Columns as FieldColumns } from "@/ast/fields"
+import type { Cursor, WorkerReply } from "./model"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    auxiliary_base: u64,
+    cursor: Cursor,
+    reply: WorkerReply
+}
+
+export type Output = {
+    worker_name: u8[],
+    in_type_node: u32,
+    out_type_node: u32,
+    ctx_type_node: u32
+}
+
+export default function (in: Input): Output {
+    const { frame, writer, auxiliary_base, cursor, reply } = in
+
+    const in_type_node = materializeType(
+        frame,
+        cursor.in_elem_type,
+        StoredType.AbiType
+    )
+
+    const out_type_node = materializeType(
+        frame,
+        cursor.out_elem_type,
+        StoredType.AbiType
+    )
+
+    const ctx_type_node = materializeType(
+        frame,
+        cursor.ctx_type,
+        StoredType.AbiType
+    )
+
+    const raw_name = integer({
+        output: copy("__zx_pm_work_".bytes),
+        value: auxiliary_base
+    })
+
+    const worker_name = retainText([
+        writer,
+        raw_name
+    ])
+
+    const origin = readAstOrigin(writer)
+    const param_base = astFieldCount(writer)
+
+    const alloc_type = importPath({
+        state: initialize(origin),
+        module: "std",
+        path: ["mem", "Allocator"]
+    })
+
+    const u64_type = primitive({
+        state: alloc_type.state,
+        value: ExpressionsPrimitive.U64
+    })
+
+    const ret_type = errorUnion({
+        table: {
+            ...u64_type.state.expressions.pick("tags", "offsets"),
+            error_union_payload: [],
+            error_union_errors: [],
+            error_union_inferred: []
+        },
+        base: origin.expression_base,
+        payload: out_type_node,
+        errors: null,
+        inferred: true
+    })
+
+    const param_names: u8[][] = [
+        "allocator".bytes,
+        "zx_scratch_allocator".bytes,
+        "__zx_pm_ctx".bytes,
+        "__zx_pm_item".bytes,
+        "__zx_pm_idx".bytes
+    ]
+
+    const param_used: bool[] = [
+        reply.uses_allocator,
+        reply.used_scratch,
+        reply.used_ctx,
+        reply.used_elem,
+        reply.used_idx
+    ]
+
+    const expr_state = {
+        ...u64_type.state,
+        expressions: {
+            ...u64_type.state.expressions,
+            ...ret_type.table.pick("tags", "offsets")
+        },
+        valid: u64_type.state.valid && ret_type.valid
+    }
+
+    const empty_values: u32[] = []
+
+    const discards = loop({
+        state: {
+            state: expr_state,
+            values: empty_values
+        },
+        index: 0
+    }, {
+        while: current => current.index < param_names.length,
+        next: current => {
+            if (!param_used[current.index]) {
+                current.state = discard({
+                    ...current.state,
+                    name: param_names[current.index]
+                })
+            }
+
+            current.index += 1
+        },
+        return: current => current.state
+    })
+
+    const discard_count = discards.state.statements.tags.length
+
+    const final_state = result({
+        state: discards.state,
+        value: reply.value
+    })
+
+    requireAllocation(final_state.valid)
+
+    const param_fields: FieldColumns = {
+        name: param_names,
+        value: [
+            alloc_type.id,
+            alloc_type.id,
+            ctx_type_node,
+            in_type_node,
+            u64_type.id
+        ],
+        default_value: [
+            null,
+            null,
+            null,
+            null,
+            null
+        ],
+        comptime_parameter: [
+            false,
+            false,
+            false,
+            false,
+            false
+        ]
+    }
+
+    const extensions: ExpressionExtensions = {
+        ...emptyExtensions({}),
+        ...ret_type.table.omit("tags", "offsets")
+    }
+
+    const stmt_base = astStatementCount(writer)
+
+    const published_body = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: final_state.expressions,
+                forms: final_state.forms,
+                ownership: AstPayloadOwnership.Owned,
+                details: {
+                    extensions
+                }
+            },
+            statement: {
+                source: {
+                    ...final_state.statements,
+                    discard: discards.values
+                },
+                ownership: AstPayloadOwnership.Owned
+            },
+            field: {
+                source: param_fields,
+                borrow_text: true
+            }
+        }
+    ])
+
+    const [body_start, body_count] = collectBodyRange(
+        writer,
+        [stmt_base, discard_count],
+        reply.references
+    )
+
+    const fn_decl = functionValue({
+        base: 0,
+        name: worker_name,
+        parameters_start: 0,
+        parameters_count: 5,
+        return_type: ret_type.id,
+        body_start,
+        body_count,
+        exported: false,
+        abi_export: false,
+        inlined: false,
+        no_inline: false,
+        calling_convention: null
+    })
+
+    requireAllocation(fn_decl.valid)
+
+    const published_decl = publishAstRows([
+        writer,
+        {
+            declaration: {
+                functions: fn_decl.table,
+                parameter_base: param_base
+            }
+        }
+    ])
+
+    return {
+        worker_name,
+        in_type_node,
+        out_type_node,
+        ctx_type_node
+    }
+}
+
+function collectBodyRange(
+    writer: AstWriter,
+    range: [u32, u64],
+    references: u64[]
+): [u32, u32] {
+    const [stmt_base, discard_count] = range
+
+    if (references.isEmpty) {
+        return [
+            stmt_base,
+            integers.narrow(discard_count + 1)
+        ]
+    }
+
+    const stmt_base_u64: u64 = stmt_base
+    const empty_u64: u64[] = []
+
+    const prefix_parts = match {
+        discard_count.isNotZero => [stmt_base_u64 * word_radix + discard_count],
+        _ => empty_u64
+    }
+
+    const parts = prefix_parts.concat(references).value
+    const result_span = (stmt_base_u64 + discard_count) * word_radix + 1
+
+    const body_span = collectAstSpans([
+        writer,
+        [],
+        [],
+        parts,
+        result_span,
+        true,
+        false
+    ])
+
+    return [
+        integers.narrow(body_span / word_radix),
+        integers.narrow(body_span % word_radix)
+    ]
+}

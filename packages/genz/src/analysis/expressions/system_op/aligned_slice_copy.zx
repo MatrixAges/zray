@@ -1,0 +1,264 @@
+import integers from "std:integer"
+
+import {
+    binary,
+    binding,
+    block,
+    branch,
+    builtin,
+    call,
+    constSlice,
+    errorValue,
+    expressionStatement,
+    field,
+    identifier,
+    importPath,
+    integer,
+    primitive,
+    result,
+    slice,
+    unit
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "@/printer/model"
+
+import numberedName from "./numbered_name"
+
+import type { DomainInput, EmitResult } from "./model"
+
+export type Input = DomainInput
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { state, cursor, type_expr } = in
+
+    const elem_type = type_expr.orZero
+    const target_expr = cursor.lowered[0]
+    const offset_expr = cursor.lowered[1]
+    const src_expr = cursor.lowered[2]
+    const src_slice_type = constSlice({ state, value: elem_type })
+    const next_serial = src_slice_type.state.serial + 1
+    const label = numberedName({ prefix: "zx_aligned_c_", serial: next_serial })
+    const slice_name = numberedName({ prefix: "__zx_as_slice_", serial: next_serial })
+    const off_name = numberedName({ prefix: "__zx_as_off_", serial: next_serial })
+    const src_name = numberedName({ prefix: "__zx_as_src_", serial: next_serial })
+    const dst_name = numberedName({ prefix: "__zx_as_dst_", serial: next_serial })
+
+    const slice_ref = identifier({
+        state: { ...src_slice_type.state, serial: next_serial },
+        name: slice_name
+    })
+
+    const off_ref = identifier({ state: slice_ref.state, name: off_name })
+    const src_ref = identifier({ state: off_ref.state, name: src_name })
+    const dst_ref = identifier({ state: src_ref.state, name: dst_name })
+
+    const slice_len = field({
+        state: dst_ref.state,
+        target: slice_ref.id,
+        name: "len".bytes
+    })
+
+    const src_len = field({
+        state: slice_len.state,
+        target: src_ref.id,
+        name: "len".bytes
+    })
+
+    const off_gt_len = binary({
+        state: src_len.state,
+        operator: ExpressionsBinaryOperator.Greater,
+        left: off_ref.id,
+        right: slice_len.id
+    })
+
+    const usize_type = primitive({
+        state: off_gt_len.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const cast_off = builtin({
+        state: usize_type.state,
+        name: ExpressionsBuiltinName.IntCast,
+        arguments: [off_ref.id]
+    })
+
+    const off_usize = builtin({
+        state: cast_off.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [usize_type.id, cast_off.id]
+    })
+
+    const remaining = binary({
+        state: off_usize.state,
+        operator: ExpressionsBinaryOperator.Subtract,
+        left: slice_len.id,
+        right: off_usize.id
+    })
+
+    const src_gt_rem = binary({
+        state: remaining.state,
+        operator: ExpressionsBinaryOperator.Greater,
+        left: src_len.id,
+        right: remaining.id
+    })
+
+    const oob_cond = binary({
+        state: src_gt_rem.state,
+        operator: ExpressionsBinaryOperator.LogicalOr,
+        left: off_gt_len.id,
+        right: src_gt_rem.id
+    })
+
+    const err_val = errorValue({
+        state: oob_cond.state,
+        value: "IndexOutOfBounds".bytes
+    })
+
+    const mutable_slice = builtin({
+        state: err_val.state,
+        name: ExpressionsBuiltinName.ConstCast,
+        arguments: [slice_ref.id]
+    })
+
+    const tail_slice = slice({
+        state: mutable_slice.state,
+        target: mutable_slice.id,
+        start: cast_off.id
+    })
+
+    const zero_lit = integer({ state: tail_slice.state, value: 0 })
+
+    const dst_slice = slice({
+        state: zero_lit.state,
+        target: tail_slice.id,
+        start: zero_lit.id,
+        end: src_len.id
+    })
+
+    const src_nonempty = binary({
+        state: dst_slice.state,
+        operator: ExpressionsBinaryOperator.Greater,
+        left: src_len.id,
+        right: zero_lit.id
+    })
+
+    const dst_ptr = field({
+        state: src_nonempty.state,
+        target: dst_ref.id,
+        name: "ptr".bytes
+    })
+
+    const src_ptr = field({
+        state: dst_ptr.state,
+        target: src_ref.id,
+        name: "ptr".bytes
+    })
+
+    const dst_addr = builtin({
+        state: src_ptr.state,
+        name: ExpressionsBuiltinName.IntFromPtr,
+        arguments: [dst_ptr.id]
+    })
+
+    const src_addr = builtin({
+        state: dst_addr.state,
+        name: ExpressionsBuiltinName.IntFromPtr,
+        arguments: [src_ptr.id]
+    })
+
+    const fwd_cond = binary({
+        state: src_addr.state,
+        operator: ExpressionsBinaryOperator.LessEqual,
+        left: dst_addr.id,
+        right: src_addr.id
+    })
+
+    const copy_fwd_fn = importPath({
+        state: fwd_cond.state,
+        module: "std",
+        path: ["mem", "copyForwards"]
+    })
+
+    const copy_bwd_fn = importPath({
+        state: copy_fwd_fn.state,
+        module: "std",
+        path: ["mem", "copyBackwards"]
+    })
+
+    const copy_fwd_call = call({
+        state: copy_bwd_fn.state,
+        callee: copy_fwd_fn.id,
+        arguments: [elem_type, dst_ref.id, src_ref.id],
+        fallible: false
+    })
+
+    const copy_bwd_call = call({
+        state: copy_fwd_call.state,
+        callee: copy_bwd_fn.id,
+        arguments: [elem_type, dst_ref.id, src_ref.id],
+        fallible: false
+    })
+
+    const unit_val = unit(copy_bwd_call.state)
+    const stmt_base = unit_val.state.source.statement_base
+    const oob_yes = stmt_base + integers.narrow(unit_val.state.statements.tags.length)
+    const s0 = result({ state: unit_val.state, value: err_val.id })
+    const fwd_start = stmt_base + integers.narrow(s0.statements.tags.length)
+    const s1 = expressionStatement({ state: s0, value: copy_fwd_call.id })
+    const bwd_start = stmt_base + integers.narrow(s1.statements.tags.length)
+    const s2 = expressionStatement({ state: s1, value: copy_bwd_call.id })
+    const copy_yes = stmt_base + integers.narrow(s2.statements.tags.length)
+    const s3 = binding({ state: s2, name: dst_name, value: dst_slice.id })
+
+    const s4 = branch({
+        state: s3,
+        condition: fwd_cond.id,
+        yes_start: fwd_start,
+        yes_count: 1,
+        no_start: bwd_start,
+        no_count: 1
+    })
+
+    const first = s4.statements.tags.length
+    const s5 = binding({ state: s4, name: slice_name, value: target_expr })
+    const s6 = binding({ state: s5, name: off_name, value: offset_expr })
+
+    const s7 = binding({
+        state: s6,
+        name: src_name,
+        type_expr: src_slice_type.id,
+        value: src_expr
+    })
+
+    const s8 = branch({
+        state: s7,
+        condition: oob_cond.id,
+        yes_start: oob_yes,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s9 = branch({
+        state: s8,
+        condition: src_nonempty.id,
+        yes_start: copy_yes,
+        yes_count: 2,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const blk = block({
+        state: s9,
+        label,
+        first,
+        value: unit_val.id
+    })
+
+    return { state: blk.state, root: blk.id, uses_allocator: false }
+}

@@ -1,0 +1,48 @@
+import type { AstWriter } from "ast_rows"
+import type { SystemOpKind } from "core/expression_table/kinds"
+import type { Expressions as CoreExpressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { State } from "@/ast/context"
+
+export type Cursor = {
+    id: u32,
+    op_kind: SystemOpKind,
+    flags: u32,
+    arg_start: u64,
+    arg_count: u64,
+    lowered: u32[]
+}
+
+export type StepInput = {
+    cursor?: Cursor,
+    receipt?: u32,
+    id: u32,
+    frame: Lowering,
+    writer: AstWriter,
+    types: TypeTable,
+    expressions: CoreExpressions,
+    flags: u8[],
+    shared: bool
+}
+
+export type StepOutput = {
+    next_id?: u32,
+    cursor: Cursor,
+    expression?: u32
+}
+
+export type DomainInput = {
+    state: State,
+    cursor: Cursor,
+    type_expr?: u32,
+    alignment: u64,
+    in_place: bool,
+    shared: bool
+}
+
+export type EmitResult = {
+    state: State,
+    root: u32,
+    uses_allocator: bool
+}

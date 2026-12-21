@@ -1,0 +1,79 @@
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export enum Stage {
+    Target,
+    Context,
+    Worker
+}
+
+export type WorkerRequest = {
+    body_expr: u32,
+    elem_sym: u32,
+    idx_sym: u32,
+    ctx_sym: u32
+}
+
+export type WorkerReply = {
+    value: u32,
+    auxiliary_base: u64,
+    uses_allocator: bool,
+    used_scratch: bool,
+    used_elem: bool,
+    used_idx: bool,
+    used_ctx: bool,
+    references: u64[],
+    serial: u64
+}
+
+export type Cursor = {
+    stage: Stage,
+    target_id: u32,
+    ctx_id: u32,
+    body_expr: u32,
+    elem_sym: u32,
+    idx_sym: u32,
+    ctx_sym: u32,
+    target_type: u32,
+    ctx_type: u32,
+    out_list_type: u32,
+    in_elem_type: u32,
+    out_elem_type: u32,
+    target_expr: u32,
+    ctx_expr: u32,
+    target_span?: u64,
+    ctx_span?: u64
+}
+
+export type StartInput = {
+    id: u32,
+    expr_types: u32[],
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[],
+    type_first: u32[]
+}
+
+export type StepInput = {
+    writer: AstWriter,
+    state_active: bool,
+    cursor: Cursor,
+    receipt: u32
+}
+
+export type FinishInput = {
+    frame: Lowering,
+    writer: AstWriter,
+    auxiliary_base: u64,
+    state_active: bool,
+    shared: bool,
+    cursor: Cursor,
+    reply: WorkerReply
+}
+
+export type StepOutput = {
+    next_expression?: u32,
+    worker_request?: WorkerRequest,
+    cursor?: Cursor,
+    expression?: u32
+}

@@ -1,0 +1,49 @@
+import readU32 from "core/column_view/u32"
+import memory from "memory"
+
+import type { CExports, CExportItem as Output } from "./model"
+
+export type Input = {
+    c_exports?: CExports,
+    index: u64
+}
+
+export default function (in: Input): Output {
+    if (in.c_exports.isNull) {
+        return {
+            symbol_name: [],
+            function_id: 0,
+            param_names: [],
+            param_types: [],
+            return_type: 0
+        }
+    }
+
+    const exports = in.c_exports
+
+    const symbol_name =
+        memory.readTextColumn(exports.symbol_names, in.index, false).orEmpty
+
+    const function_id = readU32({
+        ...exports.function_ids,
+        row: in.index
+    })
+
+    const param_names =
+        memory.readTextListColumn(exports.param_names, in.index, false).orEmpty
+
+    const param_types = memory.readColumnU32List(exports.param_types, in.index)
+
+    const return_type = readU32({
+        ...exports.return_types,
+        row: in.index
+    })
+
+    return {
+        symbol_name: symbol_name.bytes,
+        function_id,
+        param_names,
+        param_types,
+        return_type
+    }
+}

@@ -1,0 +1,30 @@
+import emitCall from "./emit_call"
+import workerDecl from "./worker_decl"
+
+import type { FinishInput as Input, StepOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const decl = workerDecl({
+        frame: in.frame,
+        writer: in.writer,
+        auxiliary_base: in.auxiliary_base,
+        cursor: in.cursor,
+        reply: in.reply
+    })
+
+    const expr = emitCall({
+        writer: in.writer,
+        state_active: in.state_active,
+        shared: in.shared,
+        cursor: in.cursor,
+        serial: in.reply.serial,
+        worker_name: decl.worker_name,
+        in_type_node: decl.in_type_node,
+        out_type_node: decl.out_type_node,
+        ctx_type_node: decl.ctx_type_node
+    })
+
+    return {
+        expression: expr
+    }
+}

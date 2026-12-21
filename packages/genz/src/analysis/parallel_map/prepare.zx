@@ -1,0 +1,54 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransform from "core/expression_table/decode/transform_kind"
+import { TransformKind } from "core/expression_table/kinds"
+
+import { Stage } from "./model"
+
+import type { StartInput as Input, StepOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const idx: u64 = in.id
+    const first: u64 = in.lhs[idx]
+
+    if (decodeTransform(in.extra[first]) != TransformKind.ParallelMap) {
+        return {}
+    }
+
+    const param_count: u64 = in.rhs[idx]
+
+    const target_id = in.extra[first + 1]
+    const body_expr = in.extra[first + 2]
+    const ctx_id = decodeOptional(in.extra[first + 3]).orZero
+
+    const elem_sym = param_count.isPositive ? in.extra[first + 4] : 0
+    const idx_sym = param_count > 1 ? in.extra[first + 5] : 0
+    const ctx_sym = param_count > 2 ? in.extra[first + 6] : 0
+
+    const target_type = in.expr_types[target_id]
+    const ctx_type = in.expr_types[ctx_id]
+    const out_list_type = in.expr_types[idx]
+    const in_elem_type = in.type_first[target_type]
+    const out_elem_type = in.type_first[out_list_type]
+
+    return {
+        next_expression: target_id,
+        cursor: {
+            stage: Stage.Target,
+            target_id,
+            ctx_id,
+            body_expr,
+            elem_sym,
+            idx_sym,
+            ctx_sym,
+            target_type,
+            ctx_type,
+            out_list_type,
+            in_elem_type,
+            out_elem_type,
+            target_expr: 0,
+            ctx_expr: 0,
+            target_span: null,
+            ctx_span: null
+        }
+    }
+}

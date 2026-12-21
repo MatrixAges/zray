@@ -54,6 +54,34 @@
         />
     </If>
 
+    <If on={$in[0].local && $in[0].c_exports.isNotNull}>
+        <Call
+            fn="c_exports/enqueue"
+            in={{
+                writer: $in[0].writer,
+                c_exports: $in[0].c_exports
+            }}
+        />
+
+        <Call fn="submit" in={Workflow.Step.ReadRequests} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.submit,
+                    state: {
+                        aliases: $in[1],
+                        stage: Program.Stage.Read({
+                            cursor: 0,
+                            sigs: []
+                        })
+                    }
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             valid: true

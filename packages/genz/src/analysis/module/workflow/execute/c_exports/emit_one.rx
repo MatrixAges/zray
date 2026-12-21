@@ -1,0 +1,87 @@
+<Module>
+    <Type from="model" as="CExport" />
+
+    <Args in={CExport.EmitCursor} out={CExport.EmitCursor} />
+
+    <Call
+        fn="read_item"
+        in={{
+            c_exports: $in.c_exports,
+            index: $in.index
+        }}
+    />
+
+    <Call
+        fn="lookup_signature"
+        in={{
+            sigs: $in.emitted_sigs,
+            fid: $ctx.read_item.function_id
+        }}
+    />
+
+    <Call
+        fn="prepare_wrapper"
+        in={{
+            writer: $in.writer,
+            frame: $in.frame,
+            types: $in.types,
+            value_functions: $in.value_functions,
+            input_types: $in.input_types,
+            item: $ctx.read_item,
+            sig: $ctx.lookup_signature
+        }}
+    />
+
+    <Task name="param_start" out={$ctx.fields}>
+        <Call fn="@/ast/rows/count/fields" in={$in.writer} />
+    </Task>
+
+    <Call
+        fn="model.publishFields"
+        in={[
+            $in.writer,
+            {
+                field: {
+                    source: $ctx.prepare_wrapper.parameters,
+                    borrow_text: false
+                }
+            }
+        ]}
+    />
+
+    <Call fn="@/ast/rows/origin" in={$in.writer} />
+    <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
+
+    <Call
+        fn="wrapper"
+        in={{
+            origin: $ctx.origin,
+            decl_base: $ctx.declarations,
+            param_start: $ctx.task.param_start,
+            param_names: $ctx.read_item.param_names,
+            prepared: $ctx.prepare_wrapper,
+            sig: $ctx.lookup_signature
+        }}
+    />
+
+    <Call fn="model.requireAllocation" in={$ctx.wrapper.valid} />
+    <Call fn="publish_input" in={$ctx.wrapper} />
+
+    <Call
+        fn="model.publishAstRows"
+        in={[
+            $in.writer,
+            $ctx.publish_input
+        ]}
+    />
+
+    <Call
+        fn="cursor"
+        in={[
+            $in.omit("index", "running"),
+            $in.index + 1
+        ]}
+    />
+
+    <Return value={$ctx.cursor} />
+</Module>

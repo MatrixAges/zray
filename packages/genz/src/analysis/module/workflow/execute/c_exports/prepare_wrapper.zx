@@ -1,0 +1,96 @@
+import { scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import lowerType from "@/analysis/types/lowering/type_expression"
+import { append as appendField, empty as emptyFields } from "@/ast/fields"
+import { retainText } from "@/ast/rows"
+
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type {
+    CExportItem,
+    FnSigInfo,
+    PreparedWrapper as Output
+} from "./model"
+
+export type Input = {
+    writer: AstWriter,
+    frame: Lowering,
+    types: Table,
+    value_functions: bool[],
+    input_types: u32[],
+    item: CExportItem,
+    sig: FnSigInfo
+}
+
+export default function (in: Input): Output {
+    const { item, sig } = in
+
+    const parameters = loop({
+        index: 0,
+        table: emptyFields({})
+    }, {
+        while: state => state.index < item.param_names.length,
+        next: state => {
+            const ptype_expr = lowerType([
+                in.frame,
+                item.param_types[state.index],
+                false
+            ])
+
+            state.table = appendField({
+                table: state.table,
+                name: item.param_names[state.index].bytes,
+                value: ptype_expr,
+                default_value: null,
+                comptime_parameter: false
+            })
+            state.index += 1
+        },
+        return: state => state.table
+    })
+
+    const ret_expr = lowerType([
+        in.frame,
+        item.return_type,
+        false
+    ])
+
+    const ret_idx: u64 = item.return_type
+    const ret_kind = kind(in.types.kinds[ret_idx])
+
+    const is_void =
+        ret_kind == Kind.Scalar && in.types.first[ret_idx] == scalar_void
+
+    const fid: u64 = item.function_id
+
+    const is_value_fn =
+        fid < in.value_functions.length && in.value_functions[fid]
+
+    const needs_arena = !is_value_fn || sig.uses_allocator
+
+    const needs_in_type = item.param_names.length >= 2 && sig.takes_ptr
+
+    const in_type_expr: u32? = match {
+        needs_in_type => lowerType([
+            in.frame,
+            in.input_types[fid],
+            false
+        ]),
+        _ => null
+    }
+
+    return {
+        symbol_name: retainText([
+            in.writer,
+            item.symbol_name
+        ]),
+        parameters,
+        ret_expr,
+        is_void,
+        needs_arena,
+        in_type_expr
+    }
+}

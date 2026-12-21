@@ -1,0 +1,195 @@
+import integers from "std:integer"
+import { SystemOpKind } from "core/expression_table/kinds"
+
+import {
+    address,
+    builtin,
+    call,
+    field,
+    importPath,
+    text
+} from "@/ast/context"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import type { Node, State } from "@/ast/context"
+import type { DomainInput, EmitResult } from "./model"
+
+export type Input = DomainInput
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { state, cursor, type_expr } = in
+
+    const op = cursor.op_kind
+    const lowered = cursor.lowered
+
+    if (op == SystemOpKind.SpinLoopHint) {
+        const hint = importPath({
+            state,
+            module: "std",
+            path: ["atomic", "spinLoopHint"]
+        })
+
+        const done = call({
+            state: hint.state,
+            callee: hint.id,
+            arguments: [],
+            fallible: false
+        })
+
+        return finish(done)
+    }
+
+    const elem_type = type_expr.orZero
+
+    if (op == SystemOpKind.AtomicInit) {
+        const value_fn = importPath({
+            state,
+            module: "std",
+            path: ["atomic", "Value"]
+        })
+
+        const value_type = call({
+            state: value_fn.state,
+            callee: value_fn.id,
+            arguments: [elem_type],
+            fallible: false
+        })
+
+        const init_fn = field({
+            state: value_type.state,
+            target: value_type.id,
+            name: "init".bytes
+        })
+
+        const done = call({
+            state: init_fn.state,
+            callee: init_fn.id,
+            arguments: [lowered[0]],
+            fallible: false
+        })
+
+        return finish(done)
+    }
+
+    const target = atomicRawPtr(state, lowered[0])
+
+    if (op == SystemOpKind.AtomicLoad) {
+        const order = orderLiteral(target.state, cursor.flags)
+
+        return finish(builtin({
+            state: order.state,
+            name: ExpressionsBuiltinName.AtomicLoad,
+            arguments: [elem_type, target.id, order.id]
+        }))
+    }
+
+    if (op == SystemOpKind.AtomicStore) {
+        const order = orderLiteral(target.state, cursor.flags)
+
+        return finish(builtin({
+            state: order.state,
+            name: ExpressionsBuiltinName.AtomicStore,
+            arguments: [
+                elem_type,
+                target.id,
+                lowered[1],
+                order.id
+            ]
+        }))
+    }
+
+    const rmw_name: string? = match op {
+        SystemOpKind.AtomicFetchAdd => "Add",
+        SystemOpKind.AtomicFetchSub => "Sub",
+        SystemOpKind.AtomicFetchOr => "Or",
+        SystemOpKind.AtomicFetchAnd => "And",
+        SystemOpKind.AtomicFetchXor => "Xor",
+        _ => null
+    }
+
+    if (rmw_name.isNotNull) {
+        const rmw_op = enumLiteral(target.state, rmw_name)
+        const order = orderLiteral(rmw_op.state, cursor.flags)
+
+        return finish(builtin({
+            state: order.state,
+            name: ExpressionsBuiltinName.AtomicRmw,
+            arguments: [
+                elem_type,
+                target.id,
+                rmw_op.id,
+                lowered[1],
+                order.id
+            ]
+        }))
+    }
+
+    const ok_order = orderLiteral(target.state, cursor.flags)
+
+    const fail_order = orderLiteral(
+        ok_order.state,
+        integers.shiftRight(cursor.flags, 8)
+    )
+
+    const cmp_builtin = match op {
+        SystemOpKind.AtomicCmpXchgWeak => ExpressionsBuiltinName.CmpxchgWeak,
+        _ => ExpressionsBuiltinName.CmpxchgStrong
+    }
+
+    return finish(builtin({
+        state: fail_order.state,
+        name: cmp_builtin,
+        arguments: [
+            elem_type,
+            target.id,
+            lowered[1],
+            lowered[2],
+            ok_order.id,
+            fail_order.id
+        ]
+    }))
+}
+
+function finish(node: Node): Output {
+    return {
+        state: node.state,
+        root: node.id,
+        uses_allocator: false
+    }
+}
+
+function atomicRawPtr(state: State, target_expr: u32): Node {
+    const raw_field = field({
+        state,
+        target: target_expr,
+        name: "raw".bytes
+    })
+
+    return address({
+        state: raw_field.state,
+        value: raw_field.id
+    })
+}
+
+function enumLiteral(state: State, name: string): Node {
+    return text({
+        state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: name.bytes
+    })
+}
+
+function orderLiteral(state: State, code: u64): Node {
+    const name = match integers.andBits(code, 255) {
+        0 => "unordered",
+        1 => "monotonic",
+        2 => "acquire",
+        3 => "release",
+        4 => "acq_rel",
+        _ => "seq_cst"
+    }
+
+    return enumLiteral(state, name)
+}

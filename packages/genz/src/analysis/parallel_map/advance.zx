@@ -1,0 +1,95 @@
+import { convertStateValue, StateValueMode } from "ast_rows"
+
+import { collectSpans as collectAstSpans } from "@/ast/rows"
+
+import { Stage } from "./model"
+
+import type { AstWriter } from "ast_rows"
+import type { StepInput as Input, StepOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    return match in.cursor.stage {
+        Stage.Target => advanceTarget(in),
+        Stage.Context => advanceContext(in),
+        _ => {
+            cursor: in.cursor
+        }
+    }
+}
+
+function advanceTarget(step: Input): Output {
+    const { writer, state_active, cursor, receipt } = step
+
+    const empty_span: u64? = null
+
+    const [target_expr, target_span] = match {
+        state_active => convertLayout(writer, cursor.target_type, receipt),
+        _ => [receipt, empty_span]
+    }
+
+    return {
+        next_expression: cursor.ctx_id,
+        cursor: {
+            ...cursor,
+            stage: Stage.Context,
+            target_expr,
+            target_span
+        }
+    }
+}
+
+function advanceContext(step: Input): Output {
+    const { writer, state_active, cursor, receipt } = step
+
+    const empty_span: u64? = null
+
+    const [ctx_expr, ctx_span] = match {
+        state_active => convertLayout(writer, cursor.ctx_type, receipt),
+        _ => [receipt, empty_span]
+    }
+
+    return {
+        worker_request: {
+            body_expr: cursor.body_expr,
+            elem_sym: cursor.elem_sym,
+            idx_sym: cursor.idx_sym,
+            ctx_sym: cursor.ctx_sym
+        },
+        cursor: {
+            ...cursor,
+            stage: Stage.Worker,
+            ctx_expr,
+            ctx_span
+        }
+    }
+}
+
+function convertLayout(
+    writer: AstWriter,
+    type_id: u32,
+    raw_expr: u32
+): [u32, u64?] {
+    const conv = convertStateValue(
+        writer,
+        type_id,
+        raw_expr,
+        StateValueMode.Layout,
+        false,
+        null
+    )
+
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        conv.parts,
+        conv.last,
+        false,
+        false
+    ])
+
+    return [
+        conv.root,
+        span.isNotZero ? span : null
+    ]
+}

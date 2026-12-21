@@ -1,0 +1,66 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+    <Type from="@/analysis/expressions/system_op/model" as="SysOp" />
+
+    <Args
+        in={{
+            eval: Parallel.Evaluation.Omit("resume"),
+            cursor?: SysOp.Cursor,
+            receipt?: u32
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <Call
+        fn="@/analysis/expressions/system_op/advance"
+        in={{
+            cursor: $in.cursor,
+            receipt: $in.receipt,
+            id: $in.eval.id,
+            frame: $in.eval.frame,
+            writer: $in.eval.writer,
+            types: $in.eval.types,
+            expressions: $in.eval.core_expressions,
+            flags: $in.eval.projection.flags,
+            shared: $in.eval.update.shared
+        }}
+    />
+
+    <If on={$ctx.advance.next_id.isNotNull}>
+        <Return
+            value={{
+                uses_context: false,
+                uses_io: false,
+                pending: Parallel.PendingState.SystemOp($ctx.advance.cursor),
+                work: {
+                    expression: {
+                        id: $ctx.advance.next_id,
+                        layout: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/analysis/expressions/system_op/emit"
+        in={{
+            cursor: $ctx.advance.cursor,
+            id: $in.eval.id,
+            frame: $in.eval.frame,
+            writer: $in.eval.writer,
+            types: $in.eval.types,
+            expressions: $in.eval.core_expressions,
+            flags: $in.eval.projection.flags,
+            shared: $in.eval.update.shared
+        }}
+    />
+
+    <Return
+        value={{
+            expression: $ctx.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

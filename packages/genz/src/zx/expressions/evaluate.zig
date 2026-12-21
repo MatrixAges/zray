@@ -54,10 +54,6 @@ const Outcome = union(enum) {
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
-    if (self.program.expressions.kinds[@backingInt(id)] == .SystemOp) {
-        return @import("system_op.zig").lower(self, id);
-    }
-
     if (active == null) {
         if (self.string_appends) |appends| {
             if (self.program.expressions.kinds[@backingInt(id)] == .Template) {
@@ -70,8 +66,8 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
         }
     }
 
-    var outcome = if (active) |context|
-        try evaluate(buffered_entry, self, id, context, probe, .{})
+    var outcome = if (active != null and self.program.expressions.kinds[@backingInt(id)] != .SystemOp)
+        try evaluate(buffered_entry, self, id, active.?, probe, .{})
     else
         try evaluate(regular_entry, self, id, null, probe, .{});
 
@@ -217,12 +213,67 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
     return .{ .reply = reply, .string_append_used = if (guard.string_appends) |*s| s.used else false };
 }
 
+fn runParallelMapWorker(self: *Lower, allocator: std.mem.Allocator, req: anytype, comptime Reply: type) Lower.Error!Reply {
+    const scope = @import("../functions/scope.zig");
+    var worker: Lower = scope.inherit(self, .Sort);
+
+    try scope.reserve(&worker, self.allocator, .Sort);
+
+    worker.state_active = false;
+    worker.value_output = false;
+    worker.public_value_output = false;
+    worker.abi_state = false;
+    worker.borrow_input = false;
+    worker.thread_state = false;
+    worker.thread_return = false;
+    worker.allows_allocation = true;
+    worker.uses_allocator = false;
+    worker.placement.used = 0;
+    const elem_sym: usize = req.elem_sym;
+    const idx_sym: usize = req.idx_sym;
+    const ctx_sym: usize = req.ctx_sym;
+    const prev_elem = worker.names[elem_sym];
+    const prev_idx = worker.names[idx_sym];
+    const prev_ctx = worker.names[ctx_sym];
+
+    defer {
+        worker.names[ctx_sym] = prev_ctx;
+        worker.names[idx_sym] = prev_idx;
+        worker.names[elem_sym] = prev_elem;
+    }
+
+    worker.names[elem_sym] = "__zx_pm_item";
+    worker.names[idx_sym] = "__zx_pm_idx";
+    worker.names[ctx_sym] = "__zx_pm_ctx";
+    worker.used[elem_sym] = false;
+    worker.used[idx_sym] = false;
+    worker.used[ctx_sym] = false;
+
+    const body_expr = try worker.expr(@fromBackingInt(req.body_expr));
+    const refs = try allocator.dupe(u64, worker.reference_storage.items);
+
+    worker.reference_storage.deinit(self.allocator);
+
+    return .{
+        .value = @backingInt(body_expr),
+        .auxiliary_base = self.task_declarations.count(),
+        .uses_allocator = worker.uses_allocator,
+        .used_scratch = worker.placement.used != 0,
+        .used_elem = worker.used[elem_sym],
+        .used_idx = worker.used[idx_sym],
+        .used_ctx = worker.used[ctx_sym],
+        .references = refs,
+        .serial = worker.serial,
+    };
+}
+
 fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype, sort_worker: ?*Lower, active: ?*Iteration, guard: anytype, loop_guard: ?*Iteration.LoopGuard) Lower.Error!entry.ValueOutput {
     const Req = zx.facade.DerefOne(entry.Input);
     const Resume = zx.facade.DerefOptionalField(Req, "resume");
     const Receipt = zx.facade.DerefField(Resume, "receipt");
     const HostReply = zx.facade.DerefOptionalField(Resume, "action");
     const TaskBody = zx.facade.DerefField(HostReply, "TaskBody");
+    const ParallelMapBody = zx.facade.DerefField(HostReply, "ParallelMapBody");
     const LoopReply = @FieldType(@FieldType(HostReply, "Loop"), "reply");
     const empty_receipt: Receipt = .{ .borrowed = null, .task = null, .consumer = null, .expression = null, .capture_unused = null, .prior = null };
     var receipts: [2]Receipt = .{ empty_receipt, empty_receipt };
@@ -252,6 +303,9 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
                 const res = try @import("../functions/scope.zig").runSortWorker(self, sort_worker.?, sw, @FieldType(TaskBody, "state"));
 
                 action_reply = .{ .SortBody = .{ .value = res.value, .state = res.state } };
+            },
+            .ParallelMapWorker => |pm| {
+                action_reply = .{ .ParallelMapBody = try runParallelMapWorker(self, allocator, pm, ParallelMapBody) };
             },
             .TaskWorker => |tw| {
                 const res = try @import("requests.zig").runTaskWorker(self, allocator, tw, @FieldType(TaskBody, "state"));
@@ -686,10 +740,6 @@ fn regularMode(self: *Lower, id: ir.ExprId, mode: Mode) Lower.Error!Outcome {
 }
 
 fn valueMode(self: *Lower, id: ir.ExprId, mode: ValueMode) Lower.Error!node.ExpressionId {
-    if (self.program.expressions.kinds[@backingInt(id)] == .SystemOp) {
-        return @import("system_op.zig").lower(self, id);
-    }
-
     return switch (try regularMode(self, id, .{ .value_mode = mode })) {
         .ready => |expression| expression,
         .term => |term| Terms.term(self, term.id, term.operation),
@@ -726,10 +776,7 @@ const Terms = struct {
             .Collection, .CollectionLayout => try collection(self, expression, if (operation == .CollectionLayout) try self.layoutExpr(row.type_id) else null, false),
             .BufferedCollection => try collection(self, expression, @fromBackingInt(try @import("../types.zig").materializeType(self, @backingInt(row.type_id), .ActiveIterationType)), false),
             .RemovedCollection => try collection(self, expression, null, true),
-            .Transform => if (row.value.transform.kind == .parallel_map)
-                try @import("parallel_map.zig").lower(self, expression, row.value.transform)
-            else
-                try @import("../functions/scope.zig").lowerSortTransform(self, expression, row.value.transform),
+            .Transform => try @import("../functions/scope.zig").lowerSortTransform(self, expression, row.value.transform),
             .ValueScope => (try regularMode(self, expression, .{ .scope_layout = true })).ready,
             .BufferedScope => (try evaluate(regular_entry, self, expression, self.iteration_value, .{}, .{ .scope_iteration = true })).ready,
             .Iteration => (try regularMode(self, expression, .{ .loop_mode = .{ .mode = .Reference } })).ready,

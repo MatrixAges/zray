@@ -1,0 +1,239 @@
+import integers from "std:integer"
+
+import { span as blockSpan } from "@/analysis/node_headers/block"
+import {
+    call,
+    expressionStatement,
+    identifier,
+    initialize,
+    result,
+    text
+} from "@/ast/context"
+import { functionValue } from "@/ast/declarations"
+import { catchScope, emptyExtensions } from "@/ast/expressions"
+import { header as statementHeader } from "@/ast/statements"
+import { ExpressionsKind, StatementsKind } from "@/printer/model"
+
+import allocArg from "./alloc_arg"
+import inputArg from "./input_arg"
+
+import type { AstOrigin } from "ast_rows"
+import type { State as ContextState } from "@/ast/context"
+import type {
+    CatchExtra,
+    FnSigInfo,
+    PreparedWrapper,
+    WrapperOutput as Output
+} from "./model"
+
+export type Input = {
+    origin: AstOrigin,
+    decl_base: u32,
+    param_start: u32,
+    param_names: string[],
+    prepared: PreparedWrapper,
+    sig: FnSigInfo
+}
+
+export default function (in: Input): Output {
+    const initial = initialize(in.origin)
+
+    const c_conv = text({
+        state: initial,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "c"
+    })
+
+    const c_conv_id = c_conv.id
+
+    const with_unreachable = prependUnreachable(
+        c_conv.state,
+        in.origin.statement_base,
+        in.sig.returns_error
+    )
+
+    const stmt_start =
+        in.origin.statement_base +
+        integers.narrow(with_unreachable.statements.tags.length)
+
+    const alloc_arg = allocArg({
+        state: with_unreachable,
+        needs_arena: in.prepared.needs_arena
+    })
+
+    const alloc_arg_id = alloc_arg.id
+
+    const input_arg = inputArg({
+        state: alloc_arg.state,
+        param_names: in.param_names,
+        takes_ptr: in.sig.takes_ptr,
+        in_type_expr: in.prepared.in_type_expr
+    })
+
+    const input_arg_id = input_arg.id
+
+    const callee = identifier({
+        state: input_arg.state,
+        name: in.sig.name
+    })
+
+    const call_args: u32[] = match {
+        in.sig.param_count >= 2 => [
+            alloc_arg_id,
+            input_arg_id
+        ],
+        _ => [input_arg_id]
+    }
+
+    const raw_call = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: call_args,
+        fallible: false
+    })
+
+    const raw_call_id = raw_call.id
+
+    const after_catch = maybeApplyCatch({
+        state: raw_call.state,
+        call_id: raw_call_id,
+        origin: in.origin,
+        returns_error: in.sig.returns_error
+    })
+
+    const catch_extra = after_catch.catch_extra
+    const call_expr = after_catch.call_expr
+
+    const finished = finishBody(
+        after_catch.state,
+        call_expr,
+        in.prepared.is_void
+    )
+
+    const reserved_unreach: u32 = in.sig.returns_error ? 1 : 0
+
+    const stmt_count =
+        integers.narrow(finished.statements.tags.length) - reserved_unreach
+
+    const decl = functionValue({
+        base: in.decl_base,
+        name: in.prepared.symbol_name,
+        parameters_start: in.param_start,
+        parameters_count: integers.narrow(in.param_names.length),
+        return_type: in.prepared.ret_expr,
+        body_start: stmt_start,
+        body_count: stmt_count,
+        exported: true,
+        abi_export: true,
+        inlined: false,
+        no_inline: false,
+        calling_convention: c_conv_id
+    })
+
+    const span = blockSpan([
+        in.decl_base,
+        1
+    ])
+
+    return {
+        expressions: finished.expressions,
+        forms: finished.forms,
+        catch_extra,
+        statements: finished.statements,
+        variables: finished.variables,
+        declarations: decl.table,
+        span,
+        valid: finished.valid && decl.valid
+    }
+}
+
+function prependUnreachable(
+    state: ContextState,
+    stmt_base: u32,
+    returns_error: bool
+): ContextState {
+    if (!returns_error) {
+        return state
+    }
+
+    const unreachable_header = statementHeader({
+        ...state.statements.pick("tags", "offsets"),
+        base: stmt_base,
+        kind: StatementsKind.UnreachableStmt,
+        offset: 0
+    })
+
+    return {
+        ...state,
+        statements.tags: unreachable_header.tags,
+        statements.offsets: unreachable_header.offsets,
+        valid: state.valid && unreachable_header.valid
+    }
+}
+
+function finishBody(
+    state: ContextState,
+    call_expr: u32,
+    is_void: bool
+): ContextState {
+    if (is_void) {
+        return expressionStatement({
+            state,
+            value: call_expr
+        })
+    }
+
+    return result({
+        state,
+        value: call_expr
+    })
+}
+
+function maybeApplyCatch(req: {
+    state: ContextState,
+    call_id: u32,
+    origin: AstOrigin,
+    returns_error: bool
+}): {
+    state: ContextState,
+    call_expr: u32,
+    catch_extra?: CatchExtra
+} {
+    if (!req.returns_error) {
+        return {
+            state: req.state,
+            call_expr: req.call_id,
+            catch_extra: null
+        }
+    }
+
+    const empty_ext = emptyExtensions({})
+
+    const caught = catchScope({
+        table: {
+            ...req.state.expressions.pick("tags", "offsets"),
+            ...empty_ext.pick(
+                "catch_scope_value",
+                "catch_scope_capture",
+                "catch_scope_body_start",
+                "catch_scope_body_len"
+            )
+        },
+        base: req.origin.expression_base,
+        value: req.call_id,
+        capture: null,
+        start: req.origin.statement_base,
+        count: 1
+    })
+
+    return {
+        state: {
+            ...req.state,
+            expressions.tags: caught.table.tags,
+            expressions.offsets: caught.table.offsets,
+            valid: req.state.valid && caught.valid
+        },
+        call_expr: caught.id,
+        catch_extra: caught.table.omit("tags", "offsets")
+    }
+}

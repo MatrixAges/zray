@@ -22,7 +22,7 @@
                 operation: $ctx.submit,
                 state: {
                     aliases: $in.source.aliases,
-                    stage: Program.Stage.Suffix
+                    stage: Program.Stage.Suffix($in.source.sigs)
                 }
             }}
         />
@@ -53,6 +53,22 @@
             ]}
         />
 
+        <Call
+            fn="c_exports/record_signature"
+            in={{
+                c_exports: $in.source.c_exports,
+                sigs: $in.source.sigs,
+                id: $ctx.take.id,
+                aggregate: false,
+                body_signature: {
+                    uses_allocator: $ctx.function_declaration.uses_allocator,
+                    takes_ptr: false,
+                    returns_error: true,
+                    param_count: 2
+                }
+            }}
+        />
+
         <Call fn="submit" in={Workflow.Step.ReadRequests} />
 
         <Return
@@ -60,7 +76,10 @@
                 operation: $ctx.submit,
                 state: {
                     aliases: $in.source.aliases,
-                    stage: Program.Stage.Read($ctx.take.next)
+                    stage: Program.Stage.Read({
+                        cursor: $ctx.take.next,
+                        sigs: $ctx.record_signature
+                    })
                 }
             }}
         />
@@ -111,7 +130,8 @@
                             requested: true,
                             borrow_input: false
                         }
-                    }
+                    },
+                    sigs: $in.source.sigs
                 })
             }
         }}

@@ -9,6 +9,7 @@ import type { Input as PublicExportsSource } from "@/analysis/public_exports/mod
 import type { Source as Shape } from "@/analysis/shape/model"
 import type { Query } from "@/analysis/state/queries"
 import type { Rows as Exports } from "../../exports/source"
+import type { CExports, EmittedSignature } from "./c_exports/model"
 import type { ForwardFacts, Facts as PublicFacts } from "./public_model"
 
 export { Request, Step } from "./kind/operation"
@@ -31,7 +32,8 @@ export type Entry = {
     shape: Shape.Omit("writer"),
     public: PublicFacts,
     forward: ForwardFacts,
-    public_exports?: PublicExportsSource.Omit("writer")
+    public_exports?: PublicExportsSource.Omit("writer"),
+    c_exports?: CExports
 }
 
 export type Target = {
@@ -64,7 +66,9 @@ export type Requests = Target & {
     native_types: Table,
     function_stores: Stores[],
     aliases: u8[][],
-    cursor: u64
+    c_exports?: CExports,
+    cursor: u64,
+    sigs: EmittedSignature[]
 }
 
 export type Comparisons = Target & {

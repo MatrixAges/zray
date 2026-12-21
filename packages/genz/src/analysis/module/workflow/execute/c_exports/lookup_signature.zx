@@ -1,0 +1,48 @@
+import { Variant, name as formatName } from "@/analysis/functions/requests"
+
+import type { EmittedSignature, FnSigInfo as Output } from "./model"
+
+export type Input = {
+    sigs: EmittedSignature[],
+    fid: u32
+}
+
+export default function (in: Input): Output {
+    const fn_name = formatName({
+        id: in.fid,
+        variant: Variant.Regular
+    })
+
+    const default_params: u32 = 2
+
+    return loop({
+        index: 0,
+        found: false,
+        takes_ptr: false,
+        returns_error: false,
+        param_count: default_params,
+        uses_allocator: false
+    }, {
+        while: state => !state.found && state.index < in.sigs.length,
+        next: state => {
+            const entry = in.sigs[state.index]
+
+            if (entry.id == in.fid) {
+                state.found = true
+                state.takes_ptr = entry.takes_ptr
+                state.returns_error = entry.returns_error
+                state.param_count = entry.param_count
+                state.uses_allocator = entry.uses_allocator
+            }
+
+            state.index += 1
+        },
+        return: state => ({
+            name: fn_name,
+            takes_ptr: state.takes_ptr,
+            returns_error: state.returns_error,
+            param_count: state.param_count,
+            uses_allocator: state.uses_allocator
+        })
+    })
+}

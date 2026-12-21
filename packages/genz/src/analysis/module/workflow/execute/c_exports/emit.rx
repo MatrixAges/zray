@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="CExport" />
+
+    <Args in={CExport.EmitInput} out={bool} />
+
+    <Call
+        fn="cursor"
+        in={[
+            $in,
+            0
+        ]}
+    />
+
+    <Loop on={$in.running}>
+        <Call module="emit_one" />
+    </Loop>
+
+    <Return value={true} />
+</Module>

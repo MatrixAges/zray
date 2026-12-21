@@ -1,0 +1,143 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { SystemOpKind } from "core/expression_table/kinds"
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+import { requireAllocation } from "memory"
+
+import { sourceFlags } from "@/analysis/collections/workflow"
+import { initialize } from "@/ast/context"
+import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
+
+import alignedSlice from "./aligned_slice"
+import atomic from "./atomic"
+import fixedArray from "./fixed_array"
+import pageRegion from "./page_region"
+
+import type { Cursor, DomainInput, EmitResult, StepInput } from "./model"
+
+export type Input = StepInput.Omit("cursor", "receipt") & {
+    cursor: Cursor
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { cursor, id, frame, writer, types, expressions, flags, shared } = in
+
+    const op = cursor.op_kind
+
+    if (op == SystemOpKind.AlignedSliceAsSlice) {
+        return cursor.lowered[0]
+    }
+
+    const in_place = sourceFlags({ id, flags }).in_place
+    const result_type = expressions.types[id]
+    const abi_source = abiTypeSource(in, op, in_place)
+
+    const type_expr: u32? = match {
+        abi_source.isNotNull =>
+            host.materializeType(frame, abi_source, StoredType.AbiType),
+        _ => null
+    }
+
+    const alignment: u64 = match op {
+        SystemOpKind.AlignedSliceAlloc => types.second[result_type],
+        _ => 0
+    }
+
+    const domain_in: DomainInput = {
+        state: initialize(readAstOrigin(writer)),
+        cursor,
+        type_expr,
+        alignment,
+        in_place,
+        shared
+    }
+
+    const out = dispatchDomain(domain_in)
+
+    requireAllocation(out.state.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: out.state.expressions,
+                forms: out.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: out.state.statements,
+                variables: out.state.variables,
+                ownership: AstPayloadOwnership.Owned
+            },
+            effects: effects([
+                out.state.serial,
+                out.uses_allocator
+            ])
+        }
+    ])
+
+    return out.root
+}
+
+function abiTypeSource(
+    source: Input,
+    op: SystemOpKind,
+    in_place: bool
+): u32? {
+    const result_type = source.expressions.types[source.id]
+
+    if (op == SystemOpKind.FixedArrayFilled) {
+        return result_type
+    }
+
+    if (op == SystemOpKind.AtomicInit || op == SystemOpKind.AlignedSliceAlloc) {
+        return source.types.first[result_type]
+    }
+
+    const from_arg0 = match op {
+        SystemOpKind.AtomicLoad => true,
+        SystemOpKind.AtomicStore => true,
+        SystemOpKind.AtomicFetchAdd => true,
+        SystemOpKind.AtomicFetchSub => true,
+        SystemOpKind.AtomicFetchOr => true,
+        SystemOpKind.AtomicFetchAnd => true,
+        SystemOpKind.AtomicFetchXor => true,
+        SystemOpKind.AtomicCmpXchgWeak => true,
+        SystemOpKind.AtomicCmpXchgStrong => true,
+        SystemOpKind.AlignedSliceCopyFrom => in_place,
+        SystemOpKind.FixedArrayToArray => true,
+        _ => false
+    }
+
+    if (from_arg0 && source.cursor.arg_count.isPositive) {
+        const arg0 = source.expressions.extra[source.cursor.arg_start]
+        const target_type = source.expressions.types[arg0]
+
+        return source.types.first[target_type]
+    }
+
+    return null
+}
+
+function dispatchDomain(domain_in: DomainInput): EmitResult {
+    const op = domain_in.cursor.op_kind
+
+    return match op {
+        SystemOpKind.AlignedSliceAlloc => alignedSlice(domain_in),
+        SystemOpKind.AlignedSliceWrite => alignedSlice(domain_in),
+        SystemOpKind.AlignedSliceCopyFrom => alignedSlice(domain_in),
+        SystemOpKind.AlignedSliceFill => alignedSlice(domain_in),
+        SystemOpKind.PageRegionMap => pageRegion(domain_in),
+        SystemOpKind.PageRegionCommit => pageRegion(domain_in),
+        SystemOpKind.PageRegionRelease => pageRegion(domain_in),
+        SystemOpKind.PageRegionAsAlignedSlice => pageRegion(domain_in),
+        SystemOpKind.PageRegionWrite => pageRegion(domain_in),
+        SystemOpKind.PageRegionSetByte => pageRegion(domain_in),
+        SystemOpKind.PageRegionIntoAlignedSlice => pageRegion(domain_in),
+        SystemOpKind.FixedArrayFilled => fixedArray(domain_in),
+        SystemOpKind.FixedArrayToArray => fixedArray(domain_in),
+        _ => atomic(domain_in)
+    }
+}

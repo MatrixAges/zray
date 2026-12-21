@@ -1,0 +1,107 @@
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { ReadColumn, TextColumn } from "memory"
+import type { Variables } from "@/ast/context"
+import type { FunctionColumns } from "@/ast/declarations"
+import type { ModelColumns as Expressions } from "@/ast/expressions"
+import type { Columns as Forms } from "@/ast/expressions/forms/model"
+import type { Columns as Fields } from "@/ast/fields"
+import type { Columns as Statements } from "@/ast/statements"
+import type { BodySignature } from "../kind/operation"
+
+export { AstPayloadOwnership } from "ast_rows"
+export { requireAllocation } from "memory"
+
+export {
+    publish as publishAstRows,
+    publish as publishFields
+} from "@/ast/rows"
+
+export type CExports = {
+    symbol_names: TextColumn,
+    function_ids: ReadColumn,
+    param_names: ReadColumn,
+    param_types: ReadColumn,
+    return_types: ReadColumn,
+    count: u64
+}
+
+export type EmittedSignature = {
+    id: u32,
+    uses_allocator: bool,
+    takes_ptr: bool,
+    returns_error: bool,
+    param_count: u32
+}
+
+export type CExportItem = {
+    symbol_name: u8[],
+    function_id: u32,
+    param_names: string[],
+    param_types: u32[],
+    return_type: u32
+}
+
+export type FnSigInfo = {
+    name: u8[],
+    takes_ptr: bool,
+    returns_error: bool,
+    param_count: u32,
+    uses_allocator: bool
+}
+
+export type PreparedWrapper = {
+    symbol_name: u8[],
+    parameters: Fields,
+    ret_expr: u32,
+    is_void: bool,
+    needs_arena: bool,
+    in_type_expr?: u32
+}
+
+export type CatchExtra = {
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[]
+}
+
+export type WrapperOutput = {
+    expressions: Expressions,
+    forms: Forms,
+    catch_extra?: CatchExtra,
+    statements: Statements,
+    variables: Variables,
+    declarations: FunctionColumns,
+    span: u64,
+    valid: bool
+}
+
+export type EnqueueInput = {
+    writer: AstWriter,
+    c_exports?: CExports
+}
+
+export type RecordInput = {
+    c_exports?: CExports,
+    sigs: EmittedSignature[],
+    id: u32,
+    aggregate: bool,
+    body_signature?: BodySignature
+}
+
+export type EmitInput = {
+    writer: AstWriter,
+    frame: Lowering,
+    c_exports?: CExports,
+    types: Table,
+    value_functions: bool[],
+    input_types: u32[],
+    emitted_sigs: EmittedSignature[]
+}
+
+export type EmitCursor = EmitInput & {
+    index: u64,
+    running: bool
+}

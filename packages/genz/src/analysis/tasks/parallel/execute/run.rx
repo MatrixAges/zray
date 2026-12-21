@@ -177,7 +177,55 @@
 
                 <Return value={$ctx.run} />
             </Case>
+
+            <Case value={Parallel.PendingState.SystemOp}>
+                <Call
+                    module="system_op/run"
+                    in={{
+                        eval: $in.omit("resume"),
+                        cursor: $in.resume.state.pending.SystemOp,
+                        receipt: $in.resume.receipt.expression
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </Case>
+
+            <Case value={Parallel.PendingState.ParallelMap}>
+                <Call
+                    module="parallel_map/run"
+                    in={{
+                        eval: $in.omit("resume"),
+                        cursor: $in.resume.state.pending.ParallelMap,
+                        receipt: $in.resume.receipt.expression,
+                        action: $in.resume.action
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </Case>
         </Switch>
+    </If>
+
+    <If on={$in.resume.isNull}>
+        <Call
+            fn="model.header"
+            in={{
+                ...$in.expressions.pick("kinds", "types"),
+                id: $in.id
+            }}
+        />
+
+        <If on={$ctx.header.kind == Parallel.ExpressionKind.SystemOp}>
+            <Call
+                module="system_op/run"
+                in={{
+                    eval: $in.omit("resume")
+                }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
     </If>
 
     <If on={$in.value_mode.isNotNull}>
@@ -211,6 +259,43 @@
                 />
 
                 <Return value={$ctx.run} />
+            </If>
+        </If>
+
+        <If
+            on={$ctx.value_run.term.isNotNull &&
+                $ctx.value_run.term.operation == Parallel.LowerTerm.Transform}
+        >
+            <Call
+                fn="@/analysis/parallel_map/prepare"
+                in={{
+                    id: $ctx.value_run.term.id,
+                    expr_types: $in.expressions.types,
+                    lhs: $in.expressions.lhs,
+                    rhs: $in.expressions.rhs,
+                    extra: $in.expressions.extra,
+                    type_first: $in.types.first
+                }}
+            />
+
+            <If on={$ctx.prepare.cursor.isNotNull}>
+                <If on={$ctx.prepare.next_expression.isNotNull}>
+                    <Return
+                        value={{
+                            uses_context: false,
+                            uses_io: false,
+                            pending: Parallel.PendingState.ParallelMap(
+                                $ctx.prepare.cursor
+                            ),
+                            work: {
+                                expression: {
+                                    id: $ctx.prepare.next_expression,
+                                    layout: false
+                                }
+                            }
+                        }}
+                    />
+                </If>
             </If>
         </If>
 
@@ -490,6 +575,38 @@
             />
 
             <Return value={$ctx.run} />
+        </If>
+
+        <Call
+            fn="@/analysis/parallel_map/prepare"
+            in={{
+                id: $in.id,
+                expr_types: $in.expressions.types,
+                lhs: $in.expressions.lhs,
+                rhs: $in.expressions.rhs,
+                extra: $in.expressions.extra,
+                type_first: $in.types.first
+            }}
+        />
+
+        <If on={$ctx.prepare.cursor.isNotNull}>
+            <If on={$ctx.prepare.next_expression.isNotNull}>
+                <Return
+                    value={{
+                        uses_context: false,
+                        uses_io: false,
+                        pending: Parallel.PendingState.ParallelMap(
+                            $ctx.prepare.cursor
+                        ),
+                        work: {
+                            expression: {
+                                id: $ctx.prepare.next_expression,
+                                layout: false
+                            }
+                        }
+                    }}
+                />
+            </If>
         </If>
 
         <Return

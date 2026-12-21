@@ -1,0 +1,258 @@
+import integers from "std:integer"
+import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { word_radix } from "@/analysis/node_headers/block"
+import {
+    call,
+    field,
+    identifier,
+    initialize,
+    tryValue
+} from "@/ast/context"
+import { block, empty as emptyExpressions } from "@/ast/expressions"
+import {
+    collectSpans as collectAstSpans,
+    effects,
+    origin as readAstOrigin,
+    publish as publishAstRows
+} from "@/ast/rows"
+import { breakValue, empty as emptyStatements } from "@/ast/statements"
+import { publishSpan } from "@/ast/statements/publish"
+import { integer } from "@/printer/text"
+
+import type { AstOrigin, AstWriter } from "ast_rows"
+import type { Node as ContextNode } from "@/ast/context"
+import type { Cursor } from "./model"
+
+export type Input = {
+    writer: AstWriter,
+    state_active: bool,
+    shared: bool,
+    cursor: Cursor,
+    serial: u64,
+    worker_name: u8[],
+    in_type_node: u32,
+    out_type_node: u32,
+    ctx_type_node: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const {
+        writer,
+        state_active,
+        shared,
+        cursor,
+        serial,
+        worker_name,
+        in_type_node,
+        out_type_node,
+        ctx_type_node
+    } = in
+
+    const next_serial = serial + 1
+    const origin = readAstOrigin(writer)
+
+    const zx_ref = emitZxRef(origin, shared)
+
+    const pm_fn = field({
+        state: zx_ref.state,
+        target: zx_ref.id,
+        name: "parallelMap".bytes
+    })
+
+    const alloc_ref = identifier({
+        state: pm_fn.state,
+        name: "allocator".bytes
+    })
+
+    const work_ref = identifier({
+        state: alloc_ref.state,
+        name: worker_name
+    })
+
+    const call_node = call({
+        state: work_ref.state,
+        callee: pm_fn.id,
+        arguments: [
+            in_type_node,
+            out_type_node,
+            ctx_type_node,
+            alloc_ref.id,
+            cursor.target_expr,
+            cursor.ctx_expr,
+            work_ref.id
+        ],
+        fallible: false
+    })
+
+    const try_node = tryValue({
+        state: call_node.state,
+        value: call_node.id
+    })
+
+    requireAllocation(try_node.state.valid)
+
+    const published_call = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: try_node.state.expressions,
+                ownership: AstPayloadOwnership.Owned
+            },
+            effects: effects([
+                next_serial,
+                true
+            ])
+        }
+    ])
+
+    const empty_span: u64? = null
+
+    const [result_expr, out_span] = match {
+        state_active => convertOutput(writer, cursor.out_list_type, try_node.id),
+        _ => [try_node.id, empty_span]
+    }
+
+    const parts = collectPrefixSpans(
+        cursor.target_span,
+        cursor.ctx_span,
+        out_span
+    )
+
+    if (parts.isEmpty) {
+        return result_expr
+    }
+
+    const label = integer({
+        output: copy("zx_pm_".bytes),
+        value: next_serial
+    })
+
+    const stmt_origin = readAstOrigin(writer)
+
+    const break_stmt = breakValue({
+        table: emptyStatements({}),
+        base: stmt_origin.statement_base,
+        label,
+        value: result_expr
+    })
+
+    requireAllocation(break_stmt.valid)
+
+    const break_span = publishSpan({
+        writer,
+        rows: break_stmt.table,
+        variables: null,
+        ownership: AstPayloadOwnership.Owned
+    })
+
+    const block_span = collectAstSpans([
+        writer,
+        [],
+        [],
+        parts,
+        break_span,
+        true,
+        false
+    ])
+
+    const expr_origin = readAstOrigin(writer)
+
+    const block_expr = block({
+        table: emptyExpressions({}),
+        base: expr_origin.expression_base,
+        label,
+        start: integers.narrow(block_span / word_radix),
+        count: integers.narrow(block_span % word_radix)
+    })
+
+    requireAllocation(block_expr.valid)
+
+    const published_block = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: block_expr.table,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    ])
+
+    return block_expr.id
+}
+
+function emitZxRef(origin: AstOrigin, shared: bool): ContextNode {
+    if (shared) {
+        const abi = identifier({
+            state: initialize(origin),
+            name: "zx_abi".bytes
+        })
+
+        return field({
+            state: abi.state,
+            target: abi.id,
+            name: "zx".bytes
+        })
+    }
+
+    return identifier({
+        state: initialize(origin),
+        name: "zx".bytes
+    })
+}
+
+function convertOutput(
+    writer: AstWriter,
+    out_list_type: u32,
+    try_expr: u32
+): [u32, u64?] {
+    const conv = convertStateValue(
+        writer,
+        out_list_type,
+        try_expr,
+        StateValueMode.Value,
+        false,
+        null
+    )
+
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        conv.parts,
+        conv.last,
+        false,
+        false
+    ])
+
+    return [
+        conv.root,
+        span.isNotZero ? span : null
+    ]
+}
+
+function collectPrefixSpans(
+    target_span: u64?,
+    ctx_span: u64?,
+    out_span: u64?
+): u64[] {
+    const empty_spans: u64[] = []
+
+    const with_target = match {
+        target_span.isNotNull => [target_span],
+        _ => empty_spans
+    }
+
+    const with_ctx = match {
+        ctx_span.isNotNull => with_target.push(ctx_span).value,
+        _ => with_target
+    }
+
+    return match {
+        out_span.isNotNull => with_ctx.push(out_span).value,
+        _ => with_ctx
+    }
+}
