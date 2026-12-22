@@ -1,0 +1,99 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { placementStorageFree } from "@/analysis/uniqueness/order"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    borrowed: bool[],
+    id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { types, borrowed, id } = in
+
+    if (borrowed.is_empty) {
+        return false
+    }
+
+    const root: u64 = id
+
+    if (root >= types.kinds.length) {
+        return true
+    }
+
+    if (placementStorageFree([
+        types,
+        id
+    ])) {
+        return false
+    }
+
+    const seen: bool[] = Array.filled(types.kinds.length, false)
+
+    return loop({
+        stack: [id],
+        seen,
+        found: false
+    }, {
+        while: s => !s.found && s.stack.is_not_empty,
+        next: s => {
+            const cur: u64 = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop().value
+
+            if (cur >= types.kinds.length) {
+                s.found = true
+            } else if (!s.seen[cur]) {
+                s.seen[cur] = true
+
+                if (cur < borrowed.length && borrowed[cur]) {
+                    s.found = true
+                } else {
+                    const nested = childTypes(types, cur)
+
+                    if (nested.is_null) {
+                        s.found = true
+                    } else if (nested.is_not_empty) {
+                        s.stack = s.stack.concat(nested).value
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function childTypes(types: Table, cur: u64): u32[]? {
+    const leaf: u32[] = []
+    const first: u64 = types.first[cur]
+    const end = first + types.second[cur]
+
+    return match kind(types.kinds[cur]) {
+        Kind.Scalar => leaf,
+        Kind.ErrorSet => leaf,
+        Kind.Enumeration => leaf,
+        Kind.Vector => leaf,
+        Kind.Atomic => leaf,
+        Kind.AlignedSlice => leaf,
+        Kind.PageRegion => leaf,
+        Kind.Task => null,
+        Kind.NativeReference => null,
+        Kind.Optional => types.first.slice(cur, cur + 1),
+        Kind.List => types.first.slice(cur, cur + 1),
+        Kind.Set => types.first.slice(cur, cur + 1),
+        Kind.FixedArray => types.first.slice(cur, cur + 1),
+        Kind.Map => [
+            types.first[cur],
+            types.second[cur]
+        ],
+        Kind.Tuple => types.children.slice(first, end),
+        Kind.Object => types.field_types.slice(first, end),
+        Kind.TaggedUnion => types.field_types.slice(first, end),
+        _ => null
+    }
+}

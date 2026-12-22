@@ -1,3 +1,5 @@
+import { scopeReferences } from "@/analysis/aggregate/execute"
+
 import emit from "./conditional_result"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
@@ -7,6 +9,7 @@ import type { Expression } from "./requests"
 export type Pending = {
     branches: Branches,
     layout: bool,
+    reference_base?: u64,
     condition?: u32,
     yes?: u32
 }
@@ -44,6 +47,7 @@ export default function (in: Input): Output {
             emit: in.emit,
             pending: {
                 ...pending,
+                reference_base: in.emit.lower.reference_storage.length,
                 condition: value
             },
             operand: {
@@ -53,12 +57,20 @@ export default function (in: Input): Output {
         }
     }
 
+    const scoped = scopeReferences({
+        emit: in.emit,
+        value,
+        reference_base: pending.reference_base.or_zero,
+        result_id: yes.is_null ? branches.yes : branches.no
+    })
+
     if (yes.is_null) {
         return {
-            emit: in.emit,
+            emit: scoped.emit,
             pending: {
                 ...pending,
-                yes: value
+                reference_base: scoped.emit.lower.reference_storage.length,
+                yes: scoped.value
             },
             operand: {
                 id: branches.no,
@@ -68,13 +80,13 @@ export default function (in: Input): Output {
     }
 
     const res = emit([
-        in.emit,
+        scoped.emit,
         {
             shared: branches.shared,
             vector_select: branches.vector_select,
             condition,
             yes,
-            no: value
+            no: scoped.value
         }
     ])
 

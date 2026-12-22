@@ -1,10 +1,12 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import append from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
 
 import bind from "../bind"
 import check from "./check"
+import pure from "./pure"
 
 import type { Inline } from "../model"
 
@@ -20,29 +22,44 @@ export type Input = {
 }
 
 export type Output = {
-    applied: bool,
     state: Inline,
     id: u32
 }
 
-export default function (in: Input): Output {
+export default function apply(in: Input): Output {
+    const exprs = in.state.tables.expressions
+    const scoped = exprs.kinds[in.argument] == ExpressionKind.Scope
+    const base: u64 = exprs.lhs[in.argument]
+    const single = scoped && exprs.rhs[in.argument] == 1
+    const argument: u64 = single ? exprs.extra[base] : in.argument
+
     const analyzed = check({
         state: in.state,
         start: in.start,
-        argument: in.argument,
+        argument,
         returned: in.returned,
         symbol: in.symbol
     })
 
     if (!analyzed.eligible) {
-        return {
-            applied: false,
+        return bind({
             state: in.state,
-            id: 0
-        }
+            symbol: in.symbol,
+            value: integers.narrow(in.argument),
+            result: integers.narrow(in.returned),
+            type_id: in.type_id,
+            span_start: in.span_start,
+            span_end: in.span_end
+        })
     }
 
-    const exprs = in.state.tables.expressions
+    const receiver_symbol: u32? = match {
+        single => decodeOptional(exprs.extra[base + 1]),
+        _ => null
+    }
+
+    const receiver_value: u32 = single ? exprs.extra[base + 2] : 0
+    const receiver_borrow = single && exprs.extra[base + 3].is_not_zero
     const arg_first = analyzed.arg_first
     const arg_count = analyzed.arg_count
     const val_base = analyzed.is_tuple ? arg_first : arg_first + arg_count
@@ -126,6 +143,7 @@ export default function (in: Input): Output {
 
     const bound = loop({
         state: updated_state,
+        start: in.start,
         arg_values: created.arg_values,
         field_symbols: created.field_symbols,
         type_id: in.type_id,
@@ -140,23 +158,57 @@ export default function (in: Input): Output {
 
             const val = current.arg_values[current.pos]
 
-            const step = bind({
-                state: current.state,
-                symbol: current.field_symbols[current.pos],
-                value: val,
-                result: current.result,
-                type_id: current.type_id,
-                span_start: current.span_start,
-                span_end: current.span_end
-            })
+            const symbol = current.field_symbols[current.pos]
+            const table = current.state.tables.expressions
+            const kind = table.kinds[val]
+            const aggregate = kind == ExpressionKind.Object ||
+                kind == ExpressionKind.Tuple || kind == ExpressionKind.Scope
 
-            current.state = step.state
-            current.result = step.id
+            if (symbol.is_not_null && aggregate) {
+                const nested = apply({
+                    state: current.state,
+                    symbol,
+                    argument: val,
+                    returned: current.result,
+                    start: current.start,
+                    type_id: current.type_id,
+                    span_start: current.span_start,
+                    span_end: current.span_end
+                })
+
+                current.state = nested.state
+                current.result = nested.id
+            } else if (symbol.is_not_null || !pure({ exprs: table, id: val })) {
+                const step = bind({
+                    state: current.state,
+                    symbol,
+                    value: val,
+                    result: current.result,
+                    type_id: current.type_id,
+                    span_start: current.span_start,
+                    span_end: current.span_end
+                })
+
+                current.state = step.state
+                current.result = step.id
+            }
         }
     })
 
+    if (single) {
+        return bind({
+            state: bound.state,
+            symbol: receiver_symbol,
+            value: receiver_value,
+            borrow: receiver_borrow,
+            result: bound.result,
+            type_id: in.type_id,
+            span_start: in.span_start,
+            span_end: in.span_end
+        })
+    }
+
     return {
-        applied: true,
         state: bound.state,
         id: bound.result
     }

@@ -32,35 +32,44 @@
                 }}
             />
 
-            <Call
-                module="update"
-                in={{
-                    emit: $in.emit,
-                    ...$ctx.object_input.pick(
-                        "fields",
-                        "field_indices",
-                        "field_names",
-                        "selected",
-                        "has_origin",
-                        "expression_types"
-                    ),
-                    change: $ctx.candidate,
-                    types: $ctx.match_input.types,
-                    in_place: $ctx.in_place_candidate,
-                    nested: null
-                }}
-            />
+            <If
+                on={
+                $ctx.in_place_candidate ||
+                    (!$ctx.candidate.all_changed &&
+                        $ctx.object_input.field_indices.length >
+                        $ctx.candidate.extra_fields.length + 2)
+                }
+            >
+                <Call
+                    module="update"
+                    in={{
+                        emit: $in.emit,
+                        ...$ctx.object_input.pick(
+                            "fields",
+                            "field_indices",
+                            "field_names",
+                            "selected",
+                            "has_origin",
+                            "expression_types"
+                        ),
+                        change: $ctx.candidate,
+                        types: $ctx.match_input.types,
+                        in_place: $ctx.in_place_candidate,
+                        nested: null
+                    }}
+                />
 
-            <Call
-                module="update_result"
-                in={{
-                    source: $ctx.object_input,
-                    observed: $in.observed,
-                    step: $ctx.update
-                }}
-            />
+                <Call
+                    module="update_result"
+                    in={{
+                        source: $ctx.object_input,
+                        observed: $in.observed,
+                        step: $ctx.update
+                    }}
+                />
 
-            <Return value={$ctx.update_result} />
+                <Return value={$ctx.update_result} />
+            </If>
         </If>
 
         <Call fn="field_source" in={$ctx.object_input} />

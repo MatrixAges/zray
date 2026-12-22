@@ -3,6 +3,7 @@ import project from "core/expression_table/append/projection"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import canFuse from "./can_fuse"
 import replace from "./replace"
 
 import type { Span } from "@/zx/frontend/lexer"
@@ -50,6 +51,33 @@ export default function (in: Input): Output {
     const table = target.delta ? tables.delta : tables.base
     const first: u64 = target.first
     const count: u64 = target.second
+
+    if (canFuse({
+        expressions: in.state.local.expressions,
+        value: in.value
+    })) {
+        const expressions = in.state.local.expressions
+        const start: u64 = expressions.lhs[in.value]
+        const indices = start + 1
+        const values = indices + count
+
+        const entries = loop({ entries: in.entries, index: 0 }, {
+            while: current => current.index < count,
+            next: current => {
+                const field = expressions.extra[indices + current.index]
+
+                current.entries = replace({
+                    entries: current.entries,
+                    name: table.field_names[first + field],
+                    value: expressions.extra[values + current.index]
+                })
+                current.index += 1
+            },
+            return: current => current.entries
+        })
+
+        return { state: in.state, entries }
+    }
 
     const result = loop({
         expressions: in.state.local.expressions,

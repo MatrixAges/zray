@@ -8,6 +8,7 @@ export type Input = {
     id: u64,
     nested: bool,
     symbol?: u32,
+    borrow?: bool,
     value: u32
 }
 
@@ -19,7 +20,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const value_kind = in.table.kinds[in.value]
-    const borrow = in.symbol.is_not_null && value_kind == ExpressionKind.Reference
+    const inferred = in.symbol.is_not_null && value_kind == ExpressionKind.Reference
+    const borrow = in.borrow ?? inferred
     const symbols: u32?[] = [in.symbol]
     const values: u32[] = [in.value]
     const borrows: bool[] = [borrow]

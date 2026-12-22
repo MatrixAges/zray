@@ -22,17 +22,26 @@
         />
 
         <Call
+            fn="@/analysis/aggregate/execute.scopeReferences"
+            in={{
+                emit: $ctx.resolved.emit,
+                value: $ctx.resolved.value,
+                reference_base: $in.cursor.reference_base
+            }}
+        />
+
+        <Call
             fn="advance"
             in={[
                 $in.cursor,
-                $ctx.resolved.value
+                $ctx.scopeReferences.value
             ]}
         />
 
         <Call
             module="next"
             in={{
-                emit: $ctx.resolved.emit,
+                emit: $ctx.scopeReferences.emit,
                 cursor: $ctx.advance
             }}
         />
@@ -41,17 +50,27 @@
     </If>
 
     <Call
+        fn="@/analysis/aggregate/execute.scopeReferences"
+        in={{
+            emit: $in.emit,
+            value: $in.resolved.left,
+            reference_base: $in.cursor.reference_base,
+            result_id: $in.cursor.first[$in.cursor.index]
+        }}
+    />
+
+    <Call
         fn="advance"
         in={[
             $in.cursor,
-            $in.resolved.left
+            $ctx.scopeReferences.value
         ]}
     />
 
     <Call
         module="next"
         in={{
-            emit: $in.emit,
+            emit: $ctx.scopeReferences.emit,
             cursor: $ctx.advance
         }}
     />

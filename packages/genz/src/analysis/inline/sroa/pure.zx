@@ -1,0 +1,57 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    exprs: Expressions,
+    id: u64
+}
+
+export type Output = bool
+
+export default function pure(in: Input): Output {
+    const { exprs, id } = in
+
+    const kind = exprs.kinds[id]
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        return pure({ exprs, id: exprs.lhs[id] })
+    }
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const tuple = kind == ExpressionKind.Tuple
+        const base: u64 = exprs.lhs[id]
+        const count: u64 = exprs.rhs[id]
+        const first = tuple ? base : base + count + 1
+        const evaluated: u64 = tuple ? 0 : exprs.extra[base]
+        const end = first + count
+
+        return loop({ pos: first, ok: true }, {
+            while: s => s.ok && s.pos < end + evaluated,
+            next: s => {
+                const child = exprs.extra[s.pos]
+                const repeated =
+                    s.pos >= end && exprs.extra.slice(first, end).includes(child)
+
+                if (!repeated) {
+                    s.ok = pure({ exprs, id: child })
+                }
+
+                s.pos += 1
+            },
+            return: s => s.ok
+        })
+    }
+
+    return match kind {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Integer => true,
+        ExpressionKind.NegativeInteger => true,
+        ExpressionKind.Float => true,
+        ExpressionKind.Boolean => true,
+        ExpressionKind.String => true,
+        ExpressionKind.None => true,
+        ExpressionKind.Unit => true,
+        _ => false
+    }
+}

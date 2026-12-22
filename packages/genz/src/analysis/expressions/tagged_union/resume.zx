@@ -1,5 +1,6 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { scopeReferences } from "@/analysis/aggregate/execute"
 import { emitPublish } from "@/analysis/lower_state/emit"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import emptyForms from "@/ast/expressions/forms/empty"
@@ -63,7 +64,8 @@ export default function (in: Input): Output {
 
         const next_cursor: MatchCursor = {
             ...active,
-            subject
+            subject,
+            reference_base: emit.lower.reference_storage.length
         }
 
         if (active.results.is_not_empty) {
@@ -123,7 +125,16 @@ export default function (in: Input): Output {
         }
     }
 
-    if (active.arm_index < active.results.length) {
+    const has_arm = active.arm_index < active.results.length
+
+    const scoped = scopeReferences({
+        emit,
+        value,
+        reference_base: active.reference_base,
+        result_id: has_arm ? active.results[active.arm_index] : active.fallback
+    })
+
+    if (has_arm) {
         const symbol = active.symbols[active.arm_index]
 
         const capture: u8[]? = match {
@@ -133,14 +144,11 @@ export default function (in: Input): Output {
 
         const discarded = match {
             capture.is_not_null && capture_unused => emitDiscard({
-                emit,
+                emit: scoped.emit,
                 name: capture,
-                result: value
+                result: scoped.value
             }),
-            _ => ({
-                emit,
-                value
-            })
+            _ => scoped
         }
 
         const after_discard = discarded.emit
@@ -173,6 +181,7 @@ export default function (in: Input): Output {
 
         const next_cursor: MatchCursor = {
             ...active,
+            reference_base: published.state.lower.reference_storage.length,
             arm_index: next_index,
             arm_values: next_values,
             arm_captures: next_captures,
@@ -237,11 +246,11 @@ export default function (in: Input): Output {
     }
 
     const emitted = emitSelection({
-        emit,
+        emit: scoped.emit,
         subject: active.subject,
         values: copy(active.arm_values).push(null).value,
         captures: copy(active.arm_captures).push(null).value,
-        results: copy(active.arm_results).push(value).value
+        results: copy(active.arm_results).push(scoped.value).value
     })
 
     return {

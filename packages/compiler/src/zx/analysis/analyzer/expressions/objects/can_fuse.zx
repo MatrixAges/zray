@@ -1,0 +1,38 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    value: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, value } = in
+
+    if (expressions.kinds[value] != ExpressionKind.Object) {
+        return false
+    }
+
+    const start: u64 = expressions.lhs[value]
+
+    if (expressions.extra[start].is_not_zero) {
+        return false
+    }
+
+    const count: u64 = expressions.rhs[value]
+    const first = start + 1 + count
+    const values = expressions.extra.slice(first, first + count)
+
+    return values.every(id => {
+        const root = loop(id, {
+            while: node => expressions.kinds[node] == ExpressionKind.Field ||
+                expressions.kinds[node] == ExpressionKind.TupleField,
+            next: node => { node = expressions.lhs[node] }
+        })
+
+        return expressions.kinds[root] == ExpressionKind.Reference
+    })
+}

@@ -1,0 +1,56 @@
+import containsBorrowed from "./contains_borrowed"
+import finishSpans from "./finish_spans"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    value: u32,
+    reference_base: u64,
+    result_id?: u32
+}
+
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { emit, value, reference_base, result_id } = in
+
+    const refs = emit.lower.reference_storage
+
+    if (refs.length <= reference_base) {
+        return {
+            emit,
+            value
+        }
+    }
+
+    if (result_id.is_not_null && containsBorrowed({
+        types: emit.cache.types,
+        borrowed: emit.cache.borrowed,
+        id: emit.lower.env.expression_types[result_id]
+    })) {
+        return {
+            emit,
+            value
+        }
+    }
+
+    const scoped_refs = refs.slice(reference_base, refs.length)
+
+    const kept_refs: u64[] = match {
+        reference_base.is_zero => [],
+        _ => copy(refs.slice(0, reference_base))
+    }
+
+    return finishSpans({
+        emit: {
+            ...emit,
+            lower.reference_storage: kept_refs
+        },
+        value,
+        spans: scoped_refs
+    })
+}

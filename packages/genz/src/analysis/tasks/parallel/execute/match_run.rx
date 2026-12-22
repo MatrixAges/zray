@@ -78,6 +78,8 @@
                                 },
                                 pending: Parallel.PendingState.Match({
                                     ...$in.resume.pending.Match,
+                                    reference_base:
+                                        $in.emit.lower.reference_storage.length,
                                     stage: Parallel.MatchStage.Fallback
                                 })
                             }}
@@ -87,12 +89,23 @@
                     <Case value={Parallel.MatchStage.Fallback}>
                         <If on={$in.resume.receipt.expression.is_not_null}>
                             <Call
-                                module="@/analysis/match/arms"
+                                fn="@/analysis/aggregate/execute.scopeReferences"
                                 in={{
                                     emit: $in.emit,
+                                    value: $in.resume.receipt.expression,
+                                    reference_base:
+                                        $in.resume.pending.Match.reference_base,
+                                    result_id: $in.resume.pending.Match.fallback_id
+                                }}
+                            />
+
+                            <Call
+                                module="@/analysis/match/arms"
+                                in={{
+                                    emit: $ctx.scopeReferences.emit,
                                     source: $ctx.match_request,
                                     spans: $in.resume.pending.Match.spans,
-                                    fallback: $in.resume.receipt.expression
+                                    fallback: $ctx.scopeReferences.value
                                 }}
                             />
 
@@ -101,7 +114,7 @@
                                 in={{
                                     cursor: {
                                         ...$in.resume.pending.Match,
-                                        fallback: $in.resume.receipt.expression
+                                        fallback: $ctx.scopeReferences.value
                                     },
                                     arms: $ctx.arms
                                 }}
@@ -245,6 +258,7 @@
                     subject_key: $ctx.match_request.source.subject,
                     fallback_id: $ctx.match_request.fallback,
                     spans: [],
+                    reference_base: 0,
                     stage: Parallel.MatchStage.Subject
                 })
             }}
@@ -266,6 +280,7 @@
                 layout: $in.match_layout.or_false,
                 fallback_id: $ctx.match_request.fallback,
                 spans: [],
+                reference_base: $in.emit.lower.reference_storage.length,
                 stage: Parallel.MatchStage.Fallback
             })
         }}

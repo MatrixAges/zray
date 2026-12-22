@@ -1,5 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import pure from "./pure"
 import scanUse from "./scan_use"
 
 import type { Inline } from "../model"
@@ -45,11 +46,10 @@ export default function (in: Input): Output {
         return fail
     }
 
-    if (
-        !is_tuple &&
-            exprs.extra[exprs.lhs[in.argument]].is_not_zero
-    ) {
-        return fail
+    if (!is_tuple && exprs.extra[exprs.lhs[in.argument]].is_not_zero) {
+        if (!pure({ exprs, id: in.argument })) {
+            return fail
+        }
     }
 
     const sym_idx: u64 = in.symbol

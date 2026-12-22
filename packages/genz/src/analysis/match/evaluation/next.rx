@@ -16,7 +16,10 @@
         <Return
             value={{
                 emit: $ctx.literal.emit,
-                cursor: $ctx.literal.cursor,
+                cursor: {
+                    ...$ctx.literal.cursor,
+                    reference_base: $ctx.literal.emit.lower.reference_storage.length
+                },
                 children: $ctx.operand
             }}
         />
