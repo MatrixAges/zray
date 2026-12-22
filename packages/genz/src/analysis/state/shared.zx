@@ -19,7 +19,8 @@ export type Input = {
     visible: bool[],
     element_storage: bool[],
     expressions: Expressions,
-    roots: u32[]
+    roots: u32[],
+    fresh_functions?: bool[]
 }
 
 export type Output = u32[]
@@ -70,7 +71,8 @@ export default function (in: Input): Output {
 
                     const reused = !is_push || !fresh({
                         expressions,
-                        id: expressions.extra[first + 2]
+                        id: expressions.extra[first + 2],
+                        fresh_functions: in.fresh_functions
                     })
 
                     if (reused) {
@@ -115,7 +117,8 @@ export default function (in: Input): Output {
 
                     if (!fresh({
                         expressions: current.expressions,
-                        id: current.expressions.extra[lhs_base + 1]
+                        id: current.expressions.extra[lhs_base + 1],
+                        fresh_functions: in.fresh_functions
                     })) {
                         current.roots = current.roots.push(child).value
                     }
@@ -173,7 +176,8 @@ export default function (in: Input): Output {
                         is_filter || valid_operation => true,
                         operation == TransformKind.Map => !fresh({
                             expressions,
-                            id: body
+                            id: body,
+                            fresh_functions: in.fresh_functions
                         }),
                         _ => false
                     }
@@ -218,7 +222,8 @@ export default function (in: Input): Output {
                         next: item => {
                             item.found = !fresh({
                                 expressions,
-                                id: expressions.extra[item.index]
+                                id: expressions.extra[item.index],
+                                fresh_functions: in.fresh_functions
                             })
                             item.index += 1
                         },

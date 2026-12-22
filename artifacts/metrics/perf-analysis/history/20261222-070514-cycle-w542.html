@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-21 08:00–09:00（无新提交，显示最近 1 波）</span
+                            >本周期 12-22 06:05–07:05（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-21 09:00 · HEAD <code class="text-blue-300">5617ad5d2</code> · 历史共 280 波 ·
+                        生成于 12-22 07:05 · HEAD <code class="text-blue-300">426f97bcd</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -156,58 +156,43 @@ docs/自举执行计划/waves/wave-*.md"
                     </div>
                 </div>
             </header>
-            <section class="bg-[#111216] border border-red-400/45 rounded-xl px-4 py-4 flex flex-col gap-3.5">
+            <section class="bg-[#111216] border border-emerald-400/35 rounded-xl px-4 py-4 flex flex-col gap-3.5">
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-semibold bg-red-400/15 border border-red-400/40 text-red-400 whitespace-nowrap"
-                            >⚠ 跑偏，已纠偏</span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-[13px] font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
+                            >✓ 正常</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 09:00</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-22 07:05</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 在推进自举收尾，出现孤儿测试进程占满单核与调试空转，需纠偏。
+                        11aa87e1 正在收尾零拷贝底座改造，进展正常且性能内存双降。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                孤儿测试进程 53644 脱离控制占满单核 7+ 分钟，持续干扰计时。
+                                空闲 smoke 均值由 10.34s 降至 10.04s，emit 6.70→6.28s，RSS 降至 435–436MB。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                496/498 已过仅剩 2 项报错，却在调试模式反复超时空转约 27 分钟。
+                                收窄非嵌套借用与内联后体积由 14.63MB 压回 13.81MB（较基线 +432B），三阶段一致。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                重编后一阶段与二三阶段不一致，在途计划文档仍写旧子代理模型名。
+                                test-frontend 默认 Debug 分片报缺 _zxc_exec_host_hooks，暂用 0 分片绕过。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                源码证实空列表样板（新增 37 处）系匿名循环缺类型；并发漏项未补。
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">已处理</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                已更新诊断文档并刷新提醒日期，指示先杀 53644、精准复现并重跑三阶段。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                因待办正被修改，已将空列表根因修正与防孤儿护栏写入诊断文档待合入。
+                                切换零拷贝专项后距上笔提交 6.6 小时，目前只剩收尾校验，即将固定新基准并提交。
                             </li>
                         </ul>
                     </div>
@@ -217,12 +202,12 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                08:04/08:08 用户要求子代理模型从 hydrogen 切到 helium。
+                                用户指示子代理模型切回 Gemini Hydrogen (High)，已落地生效。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                08:09 用户要求把 67 项驼峰扩展属性改为下划线风格并排入待办。
+                                根目录维护完整 SKILL.md，派发涉及 .zx/.rx 的子代理须先读并遵循。
                             </li>
                         </ul>
                     </div>

@@ -137,7 +137,18 @@ fn runLoopStep(self: *Lower, guard: *Iteration.LoopGuard, op: anytype, comptime 
         var last_outer: ?struct { source: u32, expr: u32 } = null;
 
         for (caps.entries, entries) |src, *dst| {
-            const minimum: ?u32 = if (src.kind == .OuterLength) blk: {
+            const op_expr = self.program.expressions;
+            const op_base = op_expr.lhs[src.operation];
+            const op_target = op_expr.extra[op_base + 1];
+            const op_type = op_expr.types[op_target];
+
+            const needs_minimum = self.state_active and
+                op_type < self.state_plan.selected.len and
+                self.state_plan.selected[op_type] and
+                self.program.types.kinds[op_type] == @backingInt(ir.TypeTable.Rows.Kind.list) and
+                self.scratchFor(@fromBackingInt(src.operation)) == null;
+
+            const minimum: ?u32 = if (src.kind == .OuterLength and needs_minimum) blk: {
                 if (last_outer) |prev| if (prev.source == src.source) break :blk prev.expr;
 
                 const lowered = @backingInt(try value(self, @fromBackingInt(src.source)));
@@ -307,6 +318,28 @@ fn markStringAppendUsed(head: ?*Lower.StringAppendLoop, depth: u32) void {
     if (cursor) |item| @constCast(item).used = true;
 }
 
+fn isTailThreadReturnWork(comptime entry: type, pending: anytype, work_expr: anytype) bool {
+    if (comptime entry != regular_entry) return false;
+
+    const active = pending orelse return false;
+
+    return switch (zx.facade.val(active)) {
+        .Conditional => |c| c.condition != null,
+        .Scope => |s| zx.facade.val(s.step) == .BindingsWork and !s.in_place_loop_state and work_expr.id == s.result,
+        .Match => |m| switch (zx.facade.val(m.stage)) {
+            .Fallback => true,
+            .ArmLeft => if (m.pending) |mp| blk: {
+                const index = mp.cursor.index;
+
+                break :blk index < 2 * mp.plan.count and (index & 1) == 1;
+            } else false,
+            else => false,
+        },
+        .TaggedUnion => |u| if (u.match_cursor) |mc| mc.subject != null else false,
+        else => false,
+    };
+}
+
 fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype, sort_worker: ?*Lower, active: ?*Iteration, guard: anytype) Lower.Error!entry.ValueOutput {
     const Req = zx.facade.DerefOne(entry.Input);
     const Resume = zx.facade.DerefOptionalField(Req, "resume");
@@ -350,7 +383,7 @@ fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, i
                 self.loop_state_symbol = outcome.forward_loop_state;
             } else if (outcome.forward_loop_state) |sym| self.loop_state_symbol = sym;
 
-            if (work.expression) |we| if (we.id != input.id) {
+            if (work.expression) |we| if (we.id != input.id and !isTailThreadReturnWork(entry, outcome.pending, we)) {
                 self.thread_return = false;
             };
 

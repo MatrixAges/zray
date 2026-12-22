@@ -1,28 +1,112 @@
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
     expressions: Expressions,
-    id: u32
+    id: u32,
+    fresh_functions?: bool[]
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const start_index: u64 = in.id
+    const expressions = in.expressions
+    const fresh_functions = in.fresh_functions
+    const initial: u32[] = [in.id]
 
-    const result = loop({
-        expressions: in.expressions,
-        index: start_index
+    return loop({
+        stack: initial,
+        ok: true,
+        pushing: false,
+        pos: 0,
+        end: 0
     }, {
-        while: current => current.expressions.kinds[current.index] ==
-            ExpressionKind.Scope,
-        next: current => {
-            current.index = current.expressions
-                .extra[current.expressions.lhs[current.index]]
-        }
-    })
+        while: state => {
+            const has_work = state.pushing || state.stack.is_not_empty
 
-    return result.expressions.kinds[result.index] == ExpressionKind.Object
+            return state.ok && has_work
+        },
+        next: state => {
+            if (state.pushing) {
+                if (state.pos < state.end) {
+                    state.stack =
+                        state.stack.push(expressions.extra[state.pos]).value
+                    state.pos += 1
+                } else {
+                    state.pushing = false
+                }
+            } else {
+                const top = state.stack.length - 1
+                const node: u64 = state.stack[top]
+
+                state.stack = state.stack.pop().value
+
+                if (node >= expressions.kinds.length) {
+                    state.ok = false
+                } else {
+                    const kind = expressions.kinds[node]
+
+                    if (
+                        kind == ExpressionKind.Object ||
+                            kind == ExpressionKind.Tuple
+                    ) {
+                        state.ok = true
+                    } else if (kind == ExpressionKind.Scope) {
+                        const first: u64 = expressions.lhs[node]
+
+                        state.stack =
+                            state.stack.push(expressions.extra[first]).value
+                    } else if (kind == ExpressionKind.Conditional) {
+                        const first: u64 = expressions.lhs[node]
+
+                        state.stack = state.stack
+                            .push(expressions.extra[first]).value
+                            .push(
+                                expressions.extra[first + 1]
+                            ).value
+                    } else if (kind == ExpressionKind.Match) {
+                        const first: u64 = expressions.lhs[node]
+                        const count: u64 = expressions.rhs[node]
+
+                        state.stack =
+                            state.stack.push(expressions.extra[first + 1]).value
+                        state.pushing = count.is_not_zero
+                        state.pos = first + 2 + count
+                        state.end = state.pos + count
+                    } else if (kind == ExpressionKind.UnionMatch) {
+                        const first: u64 = expressions.lhs[node]
+                        const count: u64 = expressions.rhs[node]
+                        const fallback =
+                            decodeOptional(expressions.extra[first + 1])
+
+                        if (fallback.is_not_null) {
+                            state.stack = state.stack.push(fallback).value
+                        } else if (count.is_zero) {
+                            state.ok = false
+                        }
+
+                        state.pushing = count.is_not_zero
+                        state.pos = first + 2 + 2 * count
+                        state.end = state.pos + count
+                    } else if (kind == ExpressionKind.Call) {
+                        const first: u64 = expressions.lhs[node]
+                        const fn_id: u64 = expressions.extra[first]
+
+                        if (fresh_functions.is_null) {
+                            state.ok = false
+                        } else {
+                            const in_range = fn_id < fresh_functions.length
+
+                            state.ok = in_range && fresh_functions[fn_id]
+                        }
+                    } else {
+                        state.ok = false
+                    }
+                }
+            }
+        },
+        return: state => state.ok
+    })
 }

@@ -3,7 +3,12 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { vectorWords } from "../../types"
-import { minimum_words, list_words, string_words } from "./const"
+import {
+    minimum_words,
+    list_words,
+    string_words,
+    multi_site_constructions
+} from "./const"
 import fixedArrayWords from "./fixed_array_words"
 
 import type { Table } from "core/type_table/model"
@@ -13,11 +18,13 @@ export type Input = {
         types: Table,
         boxed: bool[],
         counts: u32[],
-        escaped: bool[]
+        escaped: bool[],
+        embedded: bool[]
     },
     words: u64[],
     chosen: bool[],
-    managed: bool[]
+    managed: bool[],
+    atomic: bool[]
 }
 
 export type Output = bool[]
@@ -29,6 +36,7 @@ export default function (in: Input): Output {
         words: in.words,
         chosen: in.chosen,
         managed: in.managed,
+        atomic: in.atomic,
         index: 0,
         rounds: 0,
         changed: false,
@@ -51,10 +59,12 @@ export default function (in: Input): Output {
                 const fields = loop({
                     words: cur.words,
                     managed: cur.managed,
+                    atomic: cur.atomic,
                     pos: first,
                     end: first + count,
                     total: 1,
-                    nested: false
+                    nested: false,
+                    has_atomic: false
                 }, {
                     while: s => aggregate && s.pos < s.end,
                     next: s => {
@@ -66,13 +76,16 @@ export default function (in: Input): Output {
 
                         s.total += s.words[child_idx]
                         s.nested = s.nested || s.managed[child_idx]
+                        s.has_atomic = s.has_atomic || s.atomic[child_idx]
                         s.pos += 1
                     },
                     return: s => s.pick(
                         "words",
                         "managed",
+                        "atomic",
                         "total",
-                        "nested"
+                        "nested",
+                        "has_atomic"
                     )
                 })
 
@@ -109,16 +122,30 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
+                const is_atomic = match {
+                    target == Kind.Optional => fields.atomic[first],
+                    target == Kind.FixedArray => fields.atomic[first],
+                    target == Kind.Atomic => true,
+                    aggregate => fields.has_atomic,
+                    _ => false
+                }
+
                 const is_boxed = in.types_input.boxed[index]
                 const is_escaped = in.types_input.escaped[index]
-                const single_use = in.types_input.counts[index] == 1
+                const count_value = in.types_input.counts[index]
+                const safe_count =
+                    count_value == 1 || count_value == multi_site_constructions
+                const single_managed = count_value == 1 && nested
+                const multi_embedded =
+                    safe_count && in.types_input.embedded[index]
+                const borrow_ok = single_managed || multi_embedded
 
                 const borrowed = (
                     - target == Kind.Object
                     - and !is_boxed
                     - and !is_escaped
-                    - and single_use
-                    - and nested
+                    - and borrow_ok
+                    - and !is_atomic
                     - and width >= minimum_words
                 )
 
@@ -126,17 +153,25 @@ export default function (in: Input): Output {
 
                 cur.words = fields.words
                 cur.managed = fields.managed
+                cur.atomic = fields.atomic
+
+                const prev_chosen = cur.chosen[index]
+                const prev_word = cur.words[index]
+                const prev_nested = cur.managed[index]
+                const prev_atomic = cur.atomic[index]
 
                 const row_changed = (
-                    - borrowed != cur.chosen[index]
-                    - or next_word != cur.words[index]
-                    - or nested != cur.managed[index]
+                    - borrowed != prev_chosen
+                    - or next_word != prev_word
+                    - or nested != prev_nested
+                    - or is_atomic != prev_atomic
                 )
 
                 if (row_changed) {
                     cur.chosen[index] = borrowed
                     cur.words[index] = next_word
                     cur.managed[index] = nested
+                    cur.atomic[index] = is_atomic
                     cur.changed = true
                 }
 

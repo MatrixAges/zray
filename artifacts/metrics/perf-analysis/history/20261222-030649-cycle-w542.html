@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-21 12:00–13:00（无新提交，显示最近 1 波）</span
+                            >本周期 12-22 02:06–03:06（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-21 13:00 · HEAD <code class="text-blue-300">71d392b51</code> · 历史共 280 波 ·
+                        生成于 12-22 03:06 · HEAD <code class="text-blue-300">426f97bcd</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -164,35 +164,35 @@ docs/自举执行计划/waves/wave-*.md"
                             >⚠ 跑偏，已纠偏</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 13:00</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-22 03:06</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 在做 plan-558（SH-0/2），发现重复样板与耗时回退需纠偏。
+                        11aa87e1 推进 SH-0/SH-2 性能修复，刚出现严重内存暴涨，已下发纠偏。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                type_only 含 835L 重复列合并样板，80/80 表达式与 17/17 声明列全重叠。
+                                Round 5 后 w564-small 峰值内存从 664MB 飙至 4186MB 触发强杀，远超 1200MB 红线。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                w558 首测 12.27s 超 12s 红线；重编后 11.30s，emit 涨 328ms、体积 +243KB。
+                                aux_table 单槽位覆写并反复回放，且 append_expression 仍每块拼接 15 列投影。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                genz 8 个 Zig 文件净增 +111L，新增了 buildPrecomputed/lowerTypeOnly 胶水。
+                                genz 遇到 aux_chunks 数组循环更新误发未使用常量报错，迫使业务改单表绕行。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                resolve_name.zx:42 掩盖字段名为 $in.field，报错误指外层 execution.rx:67。
+                                在途新增 4 个 2–3 行纯转发微文件，且 Round 4 误先编默认 ReleaseSafe 耗时约 7 分钟。
                             </li>
                         </ul>
                     </div>
@@ -202,22 +202,17 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                已将去重与诊断修复 DX-18 排入待办清单，并刷新行为诊断提醒。
+                                新增 DX-25 到 todos_self_hosted.md 跟踪死常量与大表透传缺陷。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                已抽离 rules/定时巡检执行手册.md 并精简定时任务提示词。
+                                更新 behavior_health_diagnosis.md 与 AGENTS.md 日期指引先查 ast/log。
                             </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">用户新指令</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                定时巡检提示词已抽离为独立手册，后续只需告知路径不再重复粘贴。
+                                记录本次巡检摘要到 .zig-cache/hourly_monitor.log。
                             </li>
                         </ul>
                     </div>

@@ -8,7 +8,8 @@ export type Input = {
     records: bool[],
     visible: bool[],
     element_storage: bool[],
-    tables: Expressions[]
+    tables: Expressions[],
+    fresh_functions?: bool[]
 }
 
 export type Output = u32[]
@@ -22,6 +23,7 @@ export default function (in: Input): Output {
         visible: in.visible,
         element_storage: in.element_storage,
         tables: in.tables,
+        fresh_functions: in.fresh_functions,
         roots,
         index: 0
     }, {
@@ -33,7 +35,8 @@ export default function (in: Input): Output {
                 visible: current.visible,
                 element_storage: current.element_storage,
                 expressions: current.tables[current.index],
-                roots: current.roots
+                roots: current.roots,
+                fresh_functions: current.fresh_functions
             })
             current.index += 1
         },

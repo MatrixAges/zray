@@ -8,6 +8,7 @@ export default function (in: Input): Output {
 
     if (work.is_not_null) {
         return {
+            used_symbol: in.used_symbol,
             pending: PendingState.Read(work.cursor),
             work: {
                 expression: {
@@ -22,6 +23,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        used_symbol: in.used_symbol,
         expression: in.expression,
         uses_context: false,
         uses_io: false

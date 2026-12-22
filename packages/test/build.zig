@@ -1273,6 +1273,38 @@ pub fn build(b: *std.Build) void {
     }
 
     ownership_step.dependOn(m5_dx11_step);
+
+    const zc_zero_copy_step = b.step("test-zc-zero-copy", "Validate ZC-1..4 and DX-25 zero-copy codegen invariants");
+
+    const zc_zero_copy_specs = [_]struct { name: []const u8, path: []const u8 }{
+        .{ .name = "zc1-projection-tests", .path = "tests/ownership/zc1_projection_test.zig" },
+        .{ .name = "zc2-borrowing-tests", .path = "tests/ownership/zc2_borrowing_test.zig" },
+        .{ .name = "zc3-call-thread-tests", .path = "tests/ownership/zc3_call_thread_test.zig" },
+        .{ .name = "zc4-dx25-tests", .path = "tests/ownership/zc4_dx25_test.zig" },
+    };
+
+    inline for (zc_zero_copy_specs) |spec| {
+        const mod = b.createModule(.{
+            .root_source_file = b.path(spec.path),
+            .target = target,
+            .optimize = optimize,
+            .strip = if (optimize == .safe) true else null,
+            .imports = &.{
+                .{ .name = "compiler", .module = compiler_mod },
+                .{ .name = "rx", .module = compiler.module("rx") },
+                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+            },
+        });
+
+        const tests = b.addTest(.{
+            .name = spec.name,
+            .root_module = mod,
+        });
+
+        zc_zero_copy_step.dependOn(&b.addRunArtifact(tests).step);
+    }
+
+    ownership_step.dependOn(zc_zero_copy_step);
     test_step.dependOn(ownership_step);
 
     const verification_step = b.step("test-verification", "Validate formal verification with a real Z3 solver");

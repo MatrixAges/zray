@@ -1,8 +1,23 @@
 import type { AstWriter } from "ast_rows"
+import type { Index } from "core/integer/index/model"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
-import type { Input as Read, LoopFields, Projection, SpliceSource } from "../read"
+import type {
+    Environment as References,
+    Input as Read,
+    LoopFields,
+    Projection,
+    SpliceSource
+} from "../read"
 import type { Expressions, StoreFacts } from "./state/model"
+
+export type ReferenceFacts = References.Pick(
+    "names",
+    "state",
+    "public_value_output",
+    "abi_state",
+    "thread"
+)
 
 export type Selection = {
     field_names: u8[][],
@@ -32,6 +47,7 @@ export type Input = {
     projection: Selection,
     splice: SpliceSource,
     store: StoreFacts.Pick("queries", "active"),
+    references?: ReferenceFacts,
     id: u32,
     shared: bool,
     result_type: u32
@@ -47,6 +63,27 @@ export default function (in: Input): Output {
     const { active, queries } = store
 
     const cache = splice.regular
+    const refs = in.references
+
+    const state_symbols: Index? = match {
+        refs.is_not_null => refs.state,
+        _ => null
+    }
+
+    const names: u8[][]? = match {
+        refs.is_not_null => refs.names,
+        _ => null
+    }
+
+    const thread = refs.is_not_null && refs.thread
+    const public_value_output = refs.is_not_null && refs.public_value_output
+    const abi_state = refs.is_not_null && refs.abi_state
+    const loop_fields = selection.loop_fields
+
+    const loop_states: bool[]? = match {
+        loop_fields.is_not_null => loop_fields.states,
+        _ => null
+    }
 
     const projection: Projection = {
         anchors: {
@@ -65,7 +102,12 @@ export default function (in: Input): Output {
             field_names: selection.field_names,
             flags: selection.flags,
             cache,
-            queries
+            queries,
+            state_symbols,
+            thread,
+            public_value_output,
+            abi_state,
+            loop_states
         },
         storage: {
             first: types.first,
@@ -77,7 +119,8 @@ export default function (in: Input): Output {
         active,
         iteration: selection.iteration,
         proven_bounds: selection.proven_bounds,
-        loop_fields: selection.loop_fields
+        loop_fields: selection.loop_fields,
+        names
     }
 
     return {

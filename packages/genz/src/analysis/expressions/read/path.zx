@@ -1,3 +1,13 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { requireAllocation } from "memory"
+
+import { empty as emptyExpressions } from "@/ast/expressions"
+import emptyForms from "@/ast/expressions/forms/empty"
+import { astExpressionCount, publish as publishAstRows } from "@/ast/rows"
+import { ExpressionsKind } from "@/printer/model"
+
 import anchorValue from "./anchor"
 import emitFieldPath from "./emit_field_path"
 import emitIndex from "./emit_index"
@@ -14,7 +24,8 @@ export type Source = Path & {
     frame: Lowering,
     writer: AstWriter,
     anchors: Anchors,
-    proven_bounds: bool[]
+    proven_bounds: bool[],
+    names?: u8[][]
 }
 
 export type Cursor = {
@@ -26,7 +37,8 @@ export type Cursor = {
 export type Output = {
     cursor?: Cursor,
     request?: Operand,
-    root?: u32
+    root?: u32,
+    used_symbol?: u32
 }
 
 export type Input = {
@@ -44,6 +56,50 @@ export default function (in: Input): Output {
     }
 
     if (value.is_null) {
+        const names = source.names
+        const is_ref = source.anchors.kinds[anchor] == ExpressionKind.Reference
+
+        if (!source.managed && is_ref) {
+            if (names.is_not_null) {
+                const symbol = source.anchors.lhs[anchor]
+                const ref_root = emitDirectReference(writer, names[symbol])
+
+                if (source.first_key.is_not_null) {
+                    return {
+                        cursor: {
+                            source,
+                            remaining: keys.length,
+                            target: segment({
+                                writer,
+                                value: ref_root,
+                                fields,
+                                start: source.first_start,
+                                end: source.first_end,
+                                owned_names: source.owned_names
+                            })
+                        },
+                        request: {
+                            id: source.first_key,
+                            layout: false
+                        },
+                        used_symbol: symbol
+                    }
+                }
+
+                return {
+                    root: emitFieldPath({
+                        writer,
+                        target: ref_root,
+                        fields,
+                        start: 0,
+                        end: source.prefix,
+                        owned_names: source.owned_names
+                    }),
+                    used_symbol: symbol
+                }
+            }
+        }
+
         const request: Operand = match {
             source.managed => {
                 id: anchor,
@@ -159,4 +215,28 @@ export default function (in: Input): Output {
             owned_names: source.owned_names
         })
     }
+}
+
+function emitDirectReference(writer: AstWriter, name: u8[]): u32 {
+    const root = astExpressionCount(writer)
+
+    requireAllocation(root < max_u32)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Identifier],
+                    offsets: [0],
+                    identifier: [name]
+                },
+                forms: emptyForms({}),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    ])
+
+    return root
 }

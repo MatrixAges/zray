@@ -74,9 +74,14 @@ export default function (in: Input): Output {
                 }
                 const is_atomic =
                     sym_type < type_count && type_kinds[sym_type] == kind_atomic
+                const has_borrow =
+                    pos < source.selection.borrows.length &&
+                    source.selection.borrows[pos].is_not_zero
                 const match_ref = has_match && is_ref
+                const match_tup = has_match && is_tup && has_borrow
+                const match_any = match_ref || match_tup
 
-                if (match_ref || is_atomic) {
+                if (match_any || is_atomic) {
                     state.found = true
                 }
             }

@@ -1,5 +1,9 @@
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
 
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
 import type { Expression } from "../../expressions/evaluate"
 import type { Input as Statement } from "./model"
 
@@ -18,7 +22,6 @@ export default function (in: Input): Output {
 
     const row: u64 = source
     const kind = context.expressions.kinds[row]
-    const operand = row
 
     if (
         kind == ExpressionKind.Reference &&
@@ -30,6 +33,106 @@ export default function (in: Input): Output {
     return {
         id: source,
         layout: true,
-        thread_return: kind == ExpressionKind.Object
+        thread_return: isThreadReturn({
+            expressions: context.expressions,
+            types: context.types,
+            start: source
+        })
     }
+}
+
+function pushRange(req: {
+    stack: u32[],
+    extra: u32[],
+    first: u64,
+    count: u64
+}): u32[] {
+    return loop({
+        items: req.stack,
+        index: 0
+    }, {
+        while: arm => arm.index < req.count,
+        next: arm => {
+            arm.items = arm.items.push(req.extra[req.first + arm.index]).value
+            arm.index += 1
+        },
+        return: arm => arm.items
+    })
+}
+
+function isThreadReturn(req: {
+    expressions: Expressions,
+    types: TypeTable,
+    start: u32
+}): bool {
+    const { expressions, types } = req
+
+    const initial: u32[] = [req.start]
+
+    return loop({
+        stack: initial,
+        pos: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.pos < state.stack.length,
+        next: state => {
+            if (state.pos >= 256) {
+                state.valid = false
+            } else {
+                const row: u64 = state.stack[state.pos]
+                const kind = expressions.kinds[row]
+                state.pos += 1
+
+                if (kind == ExpressionKind.Object) {
+                    state.valid = true
+                } else if (kind == ExpressionKind.Scope) {
+                    const first: u64 = expressions.lhs[row]
+                    state.stack = state.stack.push(expressions.extra[first]).value
+                } else if (kind == ExpressionKind.Conditional) {
+                    const base: u64 = expressions.lhs[row]
+                    const cond_id: u64 = expressions.rhs[row]
+                    const cond_type: u64 = expressions.types[cond_id]
+
+                    if (types.kinds[cond_type] == kind_vector) {
+                        state.valid = false
+                    } else {
+                        state.stack = state.stack
+                            .push(expressions.extra[base]).value
+                            .push(
+                                expressions.extra[base + 1]
+                            ).value
+                    }
+                } else if (kind == ExpressionKind.Match) {
+                    const base: u64 = expressions.lhs[row]
+                    const count: u64 = expressions.rhs[row]
+                    const next_stack = state.stack.push(expressions.extra[base + 1]).value
+
+                    state.stack = pushRange({
+                        stack: next_stack,
+                        extra: expressions.extra,
+                        first: base + 2 + count,
+                        count
+                    })
+                } else if (kind == ExpressionKind.UnionMatch) {
+                    const offset: u64 = expressions.lhs[row]
+                    const count: u64 = expressions.rhs[row]
+                    const fallback = decodeOptional(expressions.extra[offset + 1])
+                    const seeded = match {
+                        fallback.is_not_null => state.stack.push(fallback).value,
+                        _ => state.stack
+                    }
+
+                    state.stack = pushRange({
+                        stack: seeded,
+                        extra: expressions.extra,
+                        first: offset + 2 + 2 * count,
+                        count
+                    })
+                } else {
+                    state.valid = false
+                }
+            }
+        },
+        return: state => state.valid
+    })
 }

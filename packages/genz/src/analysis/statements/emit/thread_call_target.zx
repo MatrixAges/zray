@@ -1,0 +1,107 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { Variant } from "@/analysis/functions/requests"
+
+import type { Source } from "@/analysis/functions/requests/reference/model"
+import type { Input as Statement } from "./model"
+
+export type Input = Statement.Pick("context") & {
+    source?: u32
+}
+
+export type Output = Source?
+
+export default function (in: Input): Output {
+    const { context, source } = in
+
+    if (source.is_null || context.store_count.is_not_zero) {
+        return null
+    }
+
+    const { expressions, types } = context
+
+    const row: u64 = source
+
+    if (row >= expressions.kinds.length) {
+        return null
+    }
+
+    if (expressions.kinds[row] != ExpressionKind.Call) {
+        return null
+    }
+
+    if (expressions.rhs[row].is_not_zero) {
+        return null
+    }
+
+    const call_lhs: u64 = expressions.lhs[row]
+
+    if (call_lhs + 1 >= expressions.extra.length) {
+        return null
+    }
+
+    const callee = expressions.extra[call_lhs]
+    const arg: u64 = expressions.extra[call_lhs + 1]
+    const callee_idx: u64 = callee
+
+    const arg_ok = arg < expressions.kinds.length &&
+        expressions.kinds[arg] == ExpressionKind.Reference
+
+    if (!arg_ok || expressions.lhs[arg].is_not_zero) {
+        return null
+    }
+
+    const { value_functions, externals } = context.locals
+
+    const has_flags = callee_idx < value_functions.length &&
+        callee_idx < externals.length
+
+    if (!has_flags || !value_functions[callee_idx]) {
+        return null
+    }
+
+    if (externals[callee_idx].is_not_null) {
+        return null
+    }
+
+    const is_io = callee_idx < context.io_functions.length &&
+        context.io_functions[callee_idx]
+
+    if (is_io) {
+        return null
+    }
+
+    const sig_ok = callee_idx < context.function_inputs.length &&
+        callee_idx < context.function_outputs.length
+
+    if (!sig_ok) {
+        return null
+    }
+
+    const input_type = context.function_inputs[callee_idx]
+    const output_type = context.function_outputs[callee_idx]
+
+    const same_type = input_type == output_type &&
+        output_type == context.output_type
+
+    if (!same_type) {
+        return null
+    }
+
+    const out_idx: u64 = output_type
+
+    const is_object = out_idx < types.kinds.length &&
+        kind(types.kinds[out_idx]) == Kind.Object
+
+    if (!is_object) {
+        return null
+    }
+
+    return {
+        ...context.references,
+        id: callee,
+        variant: Variant.Thread
+    }
+}

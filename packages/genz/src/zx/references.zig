@@ -89,7 +89,7 @@ pub fn thread(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         try tables.appendSlice(temporary, contracts.expressions);
     }
 
-    const input: Input = .{ .tables = zx.columns.slice(@FieldType(Input, "tables"), @as([]const ir.ExpressionTable, tables.items)), .input_types = program.functions.input_types, .output_types = program.functions.output_types, .value_functions = value_functions, .types_kinds = program.types.kinds, .names = names };
+    const input: Input = .{ .tables = zx.columns.slice(@FieldType(Input, "tables"), @as([]const ir.ExpressionTable, tables.items)), .input_types = program.functions.input_types, .output_types = program.functions.output_types, .value_functions = value_functions, .types_kinds = program.types.kinds, .names = names, .fn_expressions = zx.columns.slice(@FieldType(Input, "fn_expressions"), program.functions.expressions), .fn_controls = zx.columns.slice(@FieldType(Input, "fn_controls"), program.functions.control), .needed = needed };
     const result = (graph_op.executeCanonical(temporary, .{ .graph = null, .thread = zx.facade.ref(@FieldType(Req, "thread"), &input) }) catch |err| return failure(err)).thread.?;
 
     return allocator.dupe(bool, result);

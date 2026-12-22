@@ -1,0 +1,29 @@
+import type { Program } from "../model"
+import type { Input as ThreadInput } from "../references/thread"
+
+export type Input = {
+    program: Program
+}
+
+export type Output = ThreadInput
+
+export default function (in: Input): Output {
+    const { program } = in
+
+    const fn_count = program.functions.input_types.length
+    const value_functions: bool[] = Array.filled(fn_count, true)
+    const names: string[] = []
+    const needed: bool[] = []
+
+    return {
+        tables: [program.expressions].concat(program.functions.expressions).value,
+        input_types: program.functions.input_types,
+        output_types: program.functions.output_types,
+        value_functions,
+        types_kinds: program.types.kinds,
+        names,
+        fn_expressions: program.functions.expressions,
+        fn_controls: program.functions.control,
+        needed
+    }
+}

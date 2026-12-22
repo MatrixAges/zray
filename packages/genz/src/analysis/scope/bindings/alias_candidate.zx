@@ -2,7 +2,7 @@ import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
 
-import hasAtomic from "../../types/has_atomic"
+import { hasAtomic } from "../../types"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Active } from "../reuse/model"
@@ -85,9 +85,11 @@ export default function (in: Input): Output {
         id: source.symbol_types[sym_idx]
     })
 
+    const tuple_alias = is_tuple_field && (is_atomic || has_borrow)
+
     const resolved_src: u32? = match {
         is_ref => source.expressions.lhs[row],
-        is_atomic && is_tuple_field =>
+        tuple_alias =>
             resolveAtomicTupleSource({
                 expressions: source.expressions,
                 row
@@ -114,9 +116,10 @@ export default function (in: Input): Output {
         !fields.symbols[sym_idx]
 
     const src_input = src.is_zero && source.allow_borrow_input
+    const src_thread = src.is_zero && has_borrow && source.allow_thread_input.or_false
     const borrowed_len = borrowed_symbols.length
     const src_alias = src_idx < borrowed_len && borrowed_symbols[src_idx]
-    const src_borrowed = src_input || src_alias
+    const src_borrowed = src_input || src_thread || src_alias
 
     const safe_types =
         source.symbol_types[sym_idx] == source.symbol_types[src_idx]
@@ -133,20 +136,27 @@ export default function (in: Input): Output {
             }).is_null
     }
 
-    const not_state = match {
-        env.is_null => true,
-        !env.state_active => true,
+    const sym_in_state = match {
+        env.is_null || !env.state_active => false,
         _ => get({
             index: env.state_members,
             key: sym_id
-        }).is_null &&
-            (
-                src.is_zero ||
-                    get({
-                        index: env.state_members,
-                        key: src
-                    }).is_null
-            )
+        }).is_not_null
+    }
+
+    const src_in_state = match {
+        env.is_null || !env.state_active => false,
+        src.is_zero => src_thread,
+        _ => get({
+            index: env.state_members,
+            key: src
+        }).is_not_null
+    }
+
+    const same_state = match {
+        src_thread => true,
+        has_borrow => sym_in_state == src_in_state,
+        _ => !sym_in_state && !src_in_state
     }
 
     const distinct = sym_id != src
@@ -155,7 +165,7 @@ export default function (in: Input): Output {
         - distinct
         - and safe_types
         - and not_stack
-        - and not_state
+        - and same_state
         - and not_loop_field
     )
 
@@ -175,17 +185,27 @@ export default function (in: Input): Output {
     const not_alias_sym = aliases.is_null ||
         !aliases.alias_symbols.some(id => id == src)
 
+    const immutable_sym =
+        sym_idx >= source.mutable_symbols.length ||
+        !source.mutable_symbols[sym_idx]
+
+    const plain_ok = (
+        - target_name.is_not_empty
+        - and immutable_src
+        - and not_alias_src
+        - and not_alias_sym
+    )
+
+    const safe_borrow = plain_ok && immutable_sym
+    const borrow_alias_ok = src_borrowed && safe_borrow
+    const plain_src_ok = src.is_not_zero || source.allow_plain_input.or_false
+    const borrow_plain_ok = !src_borrowed && plain_src_ok && safe_borrow
+    const non_borrow_ok = !src_borrowed && src.is_not_zero && plain_ok
+
     const mode_ok = match {
         is_atomic => target_name.is_not_empty,
-        has_borrow => src_borrowed,
-        _ => (
-            - !src_borrowed
-            - and src.is_not_zero
-            - and target_name.is_not_empty
-            - and immutable_src
-            - and not_alias_src
-            - and not_alias_sym
-        )
+        has_borrow => src_borrowed || borrow_plain_ok,
+        _ => borrow_alias_ok || non_borrow_ok
     }
 
     if (!mode_ok) {
@@ -204,7 +224,7 @@ export default function (in: Input): Output {
         sym_idx,
         src_idx,
         prev_borrowed,
-        next_borrowed: is_atomic ? src_borrowed : has_borrow
+        next_borrowed: src_borrowed
     }
 }
 

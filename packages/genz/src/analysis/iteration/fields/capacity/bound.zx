@@ -16,6 +16,7 @@ import resolveValue from "./resolve_value"
 import unwrap from "./unwrap"
 import unwrapAliases from "./unwrap_aliases"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Input as Loop } from "../model"
 import type { Alias } from "./unwrap_aliases"
 
@@ -245,17 +246,19 @@ export default function (in: Input): Output {
             }
         }
 
+        const outer_operand = resolveCaptureElement(expressions, operand)
+
         if (
             isOuterSlice({
                 expressions,
                 aliases: cond_unwrapped.aliases,
-                value: operand,
+                value: outer_operand,
                 condition_parameter: in.input.condition_parameter,
                 step_parameter: in.input.parameter
             })
         ) {
             return {
-                source: operand,
+                source: outer_operand,
                 kind: CapacityKind.OuterLength,
                 initial,
                 body,
@@ -321,5 +324,37 @@ export default function (in: Input): Output {
         body,
         body_aliases: body_unwrapped.aliases,
         parameter: in.input.parameter
+    }
+}
+
+function resolveCaptureElement(expressions: Expressions, value: u32): u32 {
+    if (expressions.kinds[value] != ExpressionKind.TupleField) {
+        return value
+    }
+
+    const tuple_ref = expressions.lhs[value]
+    const field_idx: u64 = expressions.rhs[value]
+
+    if (expressions.kinds[tuple_ref] != ExpressionKind.Reference) {
+        return value
+    }
+
+    const resolved = resolveSymbol({
+        expressions,
+        value: tuple_ref
+    })
+
+    const is_tuple = expressions.kinds[resolved] == ExpressionKind.Tuple
+
+    if (!is_tuple || field_idx >= expressions.rhs[resolved]) {
+        return value
+    }
+
+    const elem_off: u64 = expressions.lhs[resolved]
+    const elem = expressions.extra[elem_off + field_idx]
+
+    return match {
+        expressions.kinds[elem] == ExpressionKind.Reference => elem,
+        _ => value
     }
 }

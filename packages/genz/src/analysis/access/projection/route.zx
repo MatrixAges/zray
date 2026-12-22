@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
+import get from "core/integer/index/get"
 
 import { lookup } from "../../expressions/cache"
 import { Property, read as query } from "../../state/queries"
@@ -20,6 +21,10 @@ export default function (in: Input): Output {
 
     const row: u64 = id
 
+    if (isBlockedLoopState(source.loop_states, row)) {
+        return Route.None
+    }
+
     const flags: u64 = match {
         row < source.flags.length => source.flags[row],
         _ => no_flags
@@ -34,6 +39,19 @@ export default function (in: Input): Output {
         property: Property.Represented
     })) {
         return Route.Anchor
+    }
+
+    if (source.kinds[row] == ExpressionKind.Reference) {
+        if (!isRawReference(source, source.lhs[row])) {
+            return Route.None
+        }
+
+        const cached_ref = lookup({
+            ...source.cache.omit("values"),
+            key: id
+        })
+
+        return cached_ref.is_null ? Route.Anchor : Route.None
     }
 
     const selected = match source.kinds[row] {
@@ -53,4 +71,34 @@ export default function (in: Input): Output {
     })
 
     return cached.is_null ? selected : Route.None
+}
+
+function isBlockedLoopState(states: bool[]?, row: u64): bool {
+    if (states.is_null) {
+        return false
+    }
+
+    return row < states.length && states[row]
+}
+
+function isRawReference(source: Source, symbol: u32): bool {
+    const state_symbols = source.state_symbols
+
+    if (state_symbols.is_null) {
+        return false
+    }
+
+    const is_thread = source.thread.or_false
+    const is_public = source.public_value_output.or_false
+    const is_abi = source.abi_state.or_false
+    const special_mode = is_thread || is_public || is_abi
+
+    if (symbol.is_zero && special_mode) {
+        return false
+    }
+
+    return get({
+        index: state_symbols,
+        key: symbol
+    }).is_null
 }

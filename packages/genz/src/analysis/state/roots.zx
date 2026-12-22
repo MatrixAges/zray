@@ -1,12 +1,18 @@
+import { StatementKind } from "core/control_table/model"
+import { kind_error_set } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import captures from "./captures"
 import comparisons from "./comparisons"
 import contractComparisons from "./contract_comparisons"
+import fresh from "./fresh"
 import sharing from "./sharing"
 
-import type { Program } from "../model"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Functions, Program } from "../model"
 
 export type Input = {
     program: Program,
@@ -73,15 +79,20 @@ export default function (in: Input): Output {
         symbols: in.program.symbols
     })).value
 
-    const shared = program.concat(sharing({
+    const fresh_functions = computeFreshFunctions(
+        in.program.functions,
+        in.program.types
+    )
+
+    const shared_roots = program.concat(sharing({
         types: in.program.types,
         records: in.records,
         visible: in.visible,
         element_storage: in.element_storage,
-        tables:
-            [in.program.expressions].concat(
-                in.program.contracts.expressions
-            ).value
+        tables: [in.program.expressions].concat(
+            in.program.contracts.expressions
+        ).value,
+        fresh_functions
     })).value
 
     return loop({
@@ -90,8 +101,9 @@ export default function (in: Input): Output {
         records: in.records,
         visible: in.visible,
         element_storage: in.element_storage,
+        fresh_functions,
         index: 0,
-        roots: shared
+        roots: shared_roots
     }, {
         while: current => current.index < current.functions.output_types.length,
         next: current => {
@@ -122,11 +134,102 @@ export default function (in: Input): Output {
                 element_storage: current.element_storage,
                 tables: [current.functions.expressions[position]].concat(
                     current.functions.contracts[position].expressions
-                ).value
+                ).value,
+                fresh_functions: current.fresh_functions
             })).value
 
             current.index += 1
         },
         return: state => state.roots
+    })
+}
+
+function functionBodyIsFresh(
+    req: {
+        control: Control,
+        expressions: Expressions,
+        types: Table,
+        fresh_functions: bool[]
+    }
+): bool {
+    const { control, expressions, types, fresh_functions } = req
+
+    return loop({
+        si: 0,
+        seen: false,
+        ok: true
+    }, {
+        while: st => st.ok && st.si < control.statement_kinds.length,
+        next: st => {
+            if (control.statement_kinds[st.si] == StatementKind.Result) {
+                const pl: u64 = control.statement_payloads[st.si]
+                const rv = control.results[pl]
+
+                if (rv.is_null) {
+                    st.ok = false
+                } else {
+                    const is_err =
+                        types.kinds[expressions.types[rv]] == kind_error_set
+
+                    if (!is_err) {
+                        st.seen = true
+                        st.ok = fresh({
+                            expressions,
+                            id: rv,
+                            fresh_functions
+                        })
+                    }
+                }
+            }
+
+            st.si += 1
+        },
+        return: st => st.ok && st.seen
+    })
+}
+
+function computeFreshFunctions(functions: Functions, types: Table): bool[] {
+    const count = functions.expressions.length
+    const empty: bool[] = functions.expressions.map(item => false).value
+
+    return loop({
+        fresh_functions: empty,
+        index: 0,
+        changed: false,
+        more: true
+    }, {
+        while: state => state.more,
+        next: state => {
+            if (state.index == count) {
+                state.more = state.changed
+                state.changed = false
+                state.index = 0
+            } else {
+                const pos = state.index
+                const eligible =
+                    functions.externals[pos].is_null &&
+                    !state.fresh_functions[pos]
+                const root = functions.roots[pos]
+
+                const has_body = root.is_not_null
+
+                if (eligible && has_body) {
+                    const is_fresh = functionBodyIsFresh({
+                        control: functions.control[pos],
+                        expressions: functions.expressions[pos],
+                        types,
+                        fresh_functions: state.fresh_functions
+                    })
+
+                    if (is_fresh) {
+                        state.fresh_functions[pos] = true
+                        state.changed = true
+                    }
+                }
+
+                state.index += 1
+            }
+        },
+        return: state => state.fresh_functions
     })
 }

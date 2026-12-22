@@ -3,7 +3,12 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { vectorWords } from "../../types"
-import { minimum_words, list_words, string_words } from "./const"
+import {
+    minimum_words,
+    list_words,
+    string_words,
+    multi_site_constructions
+} from "./const"
 import fixedArrayWords from "./fixed_array_words"
 import fixpoint from "./select_fixpoint"
 
@@ -14,6 +19,7 @@ export type Input = {
     boxed: bool[],
     counts: u32[],
     escaped: bool[],
+    embedded: bool[]
 }
 
 export type Output = bool[]
@@ -22,11 +28,13 @@ export default function (in: Input): Output {
     const words: u64[] = []
     const chosen: bool[] = []
     const managed: bool[] = []
+    const atomic: bool[] = []
 
     const pass1 = loop({
         words,
         chosen,
         managed,
+        atomic,
         index: 0,
         forward: false
     }, {
@@ -48,9 +56,11 @@ export default function (in: Input): Output {
             const fields = loop({
                 words: state.words,
                 managed: state.managed,
+                atomic: state.atomic,
                 index: first,
                 total: 1,
                 nested: false,
+                has_atomic: false,
                 forward: state.forward
             }, {
                 while: fields =>
@@ -69,6 +79,8 @@ export default function (in: Input): Output {
                     } else {
                         fields.total += fields.words[child_index]
                         fields.nested = fields.nested || fields.managed[child_index]
+                        fields.has_atomic =
+                            fields.has_atomic || fields.atomic[child_index]
                     }
 
                     fields.index += 1
@@ -76,8 +88,10 @@ export default function (in: Input): Output {
                 return: fields => fields.pick(
                     "words",
                     "managed",
+                    "atomic",
                     "total",
                     "nested",
+                    "has_atomic",
                     "forward"
                 )
             })
@@ -120,19 +134,36 @@ export default function (in: Input): Output {
                 _ => false
             }
 
+            const is_atomic = match {
+                fixed_forward => false,
+                target == Kind.Optional => fields.atomic[first],
+                target == Kind.FixedArray => fields.atomic[first],
+                target == Kind.Atomic => true,
+                aggregate => fields.has_atomic,
+                _ => false
+            }
+
+            const count_value = in.counts[index]
+            const safe_count =
+                count_value == 1 || count_value == multi_site_constructions
+            const single_managed = count_value == 1 && nested
+            const multi_embedded = safe_count && in.embedded[index]
+            const borrow_ok = single_managed || multi_embedded
+
             const borrowed =
                 (
                     - target == Kind.Object
                     - and !in.boxed[index]
                     - and !in.escaped[index]
-                    - and in.counts[index] == 1
-                    - and nested
+                    - and borrow_ok
+                    - and !is_atomic
                     - and width >= minimum_words
                 )
 
             state.chosen = state.chosen.push(borrowed).value
             state.words = fields.words.push(borrowed ? 1 : width).value
             state.managed = fields.managed.push(nested).value
+            state.atomic = fields.atomic.push(is_atomic).value
             state.forward = fields.forward || fixed_forward
             state.index += 1
         }
@@ -146,6 +177,7 @@ export default function (in: Input): Output {
         types_input: in,
         words: pass1.words,
         chosen: pass1.chosen,
-        managed: pass1.managed
+        managed: pass1.managed,
+        atomic: pass1.atomic
     })
 }

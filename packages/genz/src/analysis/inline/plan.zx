@@ -16,7 +16,8 @@ import type { Functions } from "../model"
 export type Input = {
     types: Table,
     functions: Functions,
-    pure: bool[]
+    pure: bool[],
+    threaded: bool[]
 }
 
 export type Output = {
@@ -33,6 +34,7 @@ export default function (in: Input): Output {
         types: in.types,
         functions: in.functions,
         pure: in.pure,
+        threaded: in.threaded,
         order: graph.order,
         cyclic: graph.cyclic,
         costs: in.pure.map(value => 0).value,
@@ -83,10 +85,15 @@ export default function (in: Input): Output {
                 )
             )
 
+            const is_threaded =
+                index < current.threaded.length &&
+                current.threaded[index]
+
             const candidate = (
                 - eligible
                 - and !empty
                 - and !has_error
+                - and !is_threaded
             )
 
             const max_cost = primitives ? small_inline_budget : inline_budget

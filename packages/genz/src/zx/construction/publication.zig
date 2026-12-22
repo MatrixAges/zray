@@ -175,6 +175,12 @@ fn publishAstRowsImpl(writer: AstNative.AstWriter, publication: AstNative.AstPub
         self.uses_allocator = self.uses_allocator or effects.allocation != null;
         self.uses_io = self.uses_io or (effects.io orelse false);
         self.uses_process = self.uses_process or (effects.process orelse false);
+
+        if (effects.scratch orelse false) self.placement.used |= 1;
+
+        if (effects.input orelse false) {
+            if (self.used.len != 0) self.used[0] = true;
+        }
     }
 
     return name;

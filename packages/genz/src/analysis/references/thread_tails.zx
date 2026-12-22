@@ -1,0 +1,194 @@
+import { StatementKind } from "core/control_table/model"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    control: Control,
+    state_type: u32,
+    input_types: u32[],
+    output_types: u32[],
+    value_functions: bool[],
+    types_kinds: u8[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { control, expressions, types_kinds } = in
+
+    const empty_u32s: u32[] = []
+
+    const seeded = loop({
+        si: 0,
+        stack: empty_u32s
+    }, {
+        while: st => st.si < control.statement_kinds.length,
+        next: st => {
+            if (control.statement_kinds[st.si] == StatementKind.Result) {
+                const pl: u64 = control.statement_payloads[st.si]
+                const rv = control.results[pl]
+
+                if (rv.is_not_null) {
+                    st.stack = st.stack.push(rv).value
+                }
+            }
+
+            st.si += 1
+        },
+        return: st => st.stack
+    })
+
+    return loop({
+        stack: seeded,
+        pos: 0,
+        found: empty_u32s
+    }, {
+        while: st => st.pos < st.stack.length && st.pos < 256,
+        next: st => {
+            const row: u64 = st.stack[st.pos]
+
+            st.pos += 1
+
+            if (row < expressions.kinds.length) {
+                const expr_kind = expressions.kinds[row]
+
+                if (expr_kind == ExpressionKind.Call) {
+                    const callee = checkThreadCall(in, row)
+
+                    if (callee.is_not_null) {
+                        st.found = st.found.push(callee).value
+                    }
+                } else if (expr_kind == ExpressionKind.Scope) {
+                    if (expressions.rhs[row].is_zero) {
+                        const first: u64 = expressions.lhs[row]
+
+                        st.stack = st.stack.push(expressions.extra[first]).value
+                    }
+                } else if (expr_kind == ExpressionKind.Conditional) {
+                    const base: u64 = expressions.lhs[row]
+                    const cond_id: u64 = expressions.rhs[row]
+                    const cond_type: u64 = expressions.types[cond_id]
+
+                    if (types_kinds[cond_type] != kind_vector) {
+                        st.stack = st.stack
+                            .push(expressions.extra[base]).value
+                            .push(
+                                expressions.extra[base + 1]
+                            ).value
+                    }
+                } else if (expr_kind == ExpressionKind.Match) {
+                    const base: u64 = expressions.lhs[row]
+                    const count: u64 = expressions.rhs[row]
+                    const next_stack = st.stack.push(expressions.extra[base + 1]).value
+
+                    st.stack = pushRange({
+                        stack: next_stack,
+                        extra: expressions.extra,
+                        first: base + 2 + count,
+                        count
+                    })
+                } else if (expr_kind == ExpressionKind.UnionMatch) {
+                    const offset: u64 = expressions.lhs[row]
+                    const count: u64 = expressions.rhs[row]
+                    const fallback = decodeOptional(expressions.extra[offset + 1])
+
+                    const next_stack = match {
+                        fallback.is_not_null => st.stack.push(fallback).value,
+                        _ => st.stack
+                    }
+
+                    st.stack = pushRange({
+                        stack: next_stack,
+                        extra: expressions.extra,
+                        first: offset + 2 + 2 * count,
+                        count
+                    })
+                }
+            }
+        },
+        return: st => st.found
+    })
+}
+
+function pushRange(req: {
+    stack: u32[],
+    extra: u32[],
+    first: u64,
+    count: u64
+}): u32[] {
+    return loop({
+        items: req.stack,
+        index: 0
+    }, {
+        while: arm => arm.index < req.count,
+        next: arm => {
+            arm.items = arm.items.push(req.extra[req.first + arm.index]).value
+            arm.index += 1
+        },
+        return: arm => arm.items
+    })
+}
+
+function checkThreadCall(source: Input, row: u64): u32? {
+    const {
+        expressions,
+        input_types,
+        output_types,
+        state_type,
+        types_kinds,
+        value_functions
+    } = source
+
+    if (expressions.rhs[row].is_not_zero) {
+        return null
+    }
+
+    const call_lhs: u64 = expressions.lhs[row]
+
+    if (call_lhs + 1 >= expressions.extra.length) {
+        return null
+    }
+
+    const callee = expressions.extra[call_lhs]
+    const arg: u64 = expressions.extra[call_lhs + 1]
+    const callee_idx: u64 = callee
+
+    const is_ref =
+        arg < expressions.kinds.length &&
+        expressions.kinds[arg] == ExpressionKind.Reference
+
+    if (!is_ref || expressions.lhs[arg].is_not_zero) {
+        return null
+    }
+
+    const ok_id =
+        callee_idx < input_types.length && callee_idx < value_functions.length
+
+    if (!ok_id || !value_functions[callee_idx]) {
+        return null
+    }
+
+    if (callee_idx >= output_types.length) {
+        return null
+    }
+
+    const out = output_types[callee_idx]
+    const same_state = input_types[callee_idx] == out && out == state_type
+    const out_idx: u64 = out
+
+    const is_obj =
+        out_idx < types_kinds.length && kind(types_kinds[out_idx]) == Kind.Object
+
+    if (!same_state || !is_obj) {
+        return null
+    }
+
+    return callee
+}

@@ -4,7 +4,9 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import scope from "../iteration/forwarding/scope"
+import scanTailCalls from "./thread_tails"
 
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
@@ -13,13 +15,19 @@ export type Input = {
     output_types: u32[],
     value_functions: bool[],
     types_kinds: u8[],
-    names: string[]
+    names: string[],
+    fn_expressions: Expressions[],
+    fn_controls: Control[],
+    needed: bool[]
 }
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const { input_types, names, output_types, tables, types_kinds, value_functions } = in
+    const {
+        fn_controls, fn_expressions, input_types, names, needed,
+        output_types, tables, types_kinds, value_functions
+    } = in
 
     const fn_count = input_types.length
 
@@ -31,75 +39,39 @@ export default function (in: Input): Output {
 
     const thread_init = loop(empty_bools, {
         while: items => items.length < fn_count,
-        next: items => {
-            items = items.push(false).value
-        }
+        next: items => { items = items.push(false).value }
     })
 
     const empty_ids: u32[] = []
 
-    const scanned = loop({
-        tbl: 0,
-        thread: thread_init,
-        ids: empty_ids
-    }, {
+    const seeded = loop({ tbl: 0, thread: thread_init, ids: empty_ids }, {
         while: st => st.tbl < tables.length,
         next: st => {
             const table = tables[st.tbl]
             const { kinds, lhs, extra } = table
-
-            const next = loop({
-                row: 0,
-                thread: st.thread,
-                ids: st.ids
-            }, {
+            const next = loop({ row: 0, thread: st.thread, ids: st.ids }, {
                 while: expr => expr.row < kinds.length,
                 next: expr => {
                     if (kinds[expr.row] == ExpressionKind.Iteration) {
                         const first: u64 = lhs[expr.row]
                         const param = extra[first + 2]
-                        const body = extra[first + 5]
-
-                        const resolved = loop({
-                            id: body,
-                            valid: true
-                        }, {
-                            while: sc =>
-                                sc.valid &&
-                                kinds[sc.id] == ExpressionKind.Scope,
-                            next: sc => {
-                                const step = scope({
-                                    table,
-                                    payload: sc.id
-                                })
-
-                                sc.valid = step.is_not_null
-                                if (step.is_not_null) {
-                                    sc.id = step
-                                }
-                            }
-                        })
-
+                        const resolved = resolveScope(table, extra[first + 5])
                         const call_idx: u64 = resolved.id
-
-                        if (
-                            resolved.valid && kinds[call_idx] == ExpressionKind.Call
-                        ) {
+                        const is_call = resolved.valid &&
+                            kinds[call_idx] == ExpressionKind.Call
+                        if (is_call) {
                             const call_lhs: u64 = lhs[call_idx]
                             const callee: u64 = extra[call_lhs]
-                            const out = output_types[callee]
-                            const out_kind = kind(types_kinds[out])
                             const arg: u64 = extra[call_lhs + 1]
-
+                            const out = output_types[callee]
                             const ok_fn = value_functions[callee] &&
                                 input_types[callee] == out &&
-                                out_kind == Kind.Object
-
+                                kind(types_kinds[out]) == Kind.Object
                             const ok_arg = kinds[arg] == ExpressionKind.Reference &&
                                 lhs[arg] == param
-
-                            const mark_thread = ok_fn && ok_arg && !expr.thread[callee]
-
+                            const mark_thread = ok_fn &&
+                                ok_arg &&
+                                !expr.thread[callee]
                             if (mark_thread) {
                                 expr.thread[callee] = true
                                 expr.ids = expr.ids.push(
@@ -110,14 +82,41 @@ export default function (in: Input): Output {
                             }
                         }
                     }
-
                     expr.row += 1
                 }
             })
-
             st.thread = next.thread
             st.ids = next.ids
             st.tbl += 1
+        }
+    })
+
+    const scanned = loop({ cursor: 0, thread: seeded.thread, ids: seeded.ids }, {
+        while: q => q.cursor < q.ids.length,
+        next: q => {
+            const fn_id: u64 = q.ids[q.cursor]
+            q.cursor += 1
+            const in_bounds = fn_id < fn_expressions.length &&
+                fn_id < fn_controls.length
+            const is_needed = fn_id >= needed.length || needed[fn_id]
+            if (in_bounds && is_needed) {
+                const calls = scanTailCalls({
+                    expressions: fn_expressions[fn_id],
+                    control: fn_controls[fn_id],
+                    state_type: input_types[fn_id],
+                    input_types,
+                    output_types,
+                    value_functions,
+                    types_kinds
+                })
+                const marked = markCalleeList({
+                    calls,
+                    thread: q.thread,
+                    ids: q.ids
+                })
+                q.thread = marked.thread
+                q.ids = marked.ids
+            }
         }
     })
 
@@ -129,35 +128,62 @@ export default function (in: Input): Output {
 
     const empty_set: Set<string> = Set.empty()
 
-    const seen = loop({
-        index: 0,
-        names_set: empty_set
-    }, {
+    const seen = loop({ index: 0, names_set: empty_set }, {
         while: st => st.index < true_ids.length,
         next: st => {
             const name = names[true_ids[st.index]]
-
             if (!st.names_set.has(name)) {
                 st.names_set = st.names_set.add(name).value
             }
-
             st.index += 1
         },
         return: st => st.names_set
     })
 
-    return loop({
-        id: 0,
-        thread: scanned.thread
-    }, {
+    return loop({ id: 0, thread: scanned.thread }, {
         while: st => st.id < fn_count,
         next: st => {
             if (!st.thread[st.id] && seen.has(names[st.id])) {
                 st.thread[st.id] = true
             }
-
             st.id += 1
         },
         return: st => st.thread
+    })
+}
+
+function resolveScope(
+    table: Expressions,
+    start: u32
+): { id: u32, valid: bool } {
+    return loop({ id: start, valid: true }, {
+        while: sc => sc.valid && table.kinds[sc.id] == ExpressionKind.Scope,
+        next: sc => {
+            const step = scope({ table, payload: sc.id })
+            sc.valid = step.is_not_null
+            if (step.is_not_null) {
+                sc.id = step
+            }
+        }
+    })
+}
+
+function markCalleeList(req: {
+    calls: u32[],
+    thread: bool[],
+    ids: u32[]
+}): { thread: bool[], ids: u32[] } {
+    return loop({ index: 0, thread: req.thread, ids: req.ids }, {
+        while: st => st.index < req.calls.length,
+        next: st => {
+            const callee = req.calls[st.index]
+            const idx: u64 = callee
+            if (!st.thread[idx]) {
+                st.thread[idx] = true
+                st.ids = st.ids.push(callee).value
+            }
+            st.index += 1
+        },
+        return: st => st.pick("thread", "ids")
     })
 }

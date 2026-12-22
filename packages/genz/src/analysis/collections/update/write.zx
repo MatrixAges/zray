@@ -1,4 +1,4 @@
-import { assignment } from "@/ast/body"
+import { assignment, evaluate } from "@/ast/body"
 import { builtin, subscript as index } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
 import { ExpressionsBuiltinName } from "@/printer/model"
@@ -12,10 +12,19 @@ export type Input = {
 
 export default function (in: Input): Output {
     if (in.source.aligned_slice && !in.source.in_place) {
+        const discarded = evaluate({
+            state: {
+                context: in.buffer.context,
+                body: in.buffer.body
+            },
+            value: in.source.value,
+            discard: true
+        })
+
         return {
             source: in.source,
-            context: in.buffer.context,
-            body: in.buffer.body,
+            context: discarded.context,
+            body: discarded.body,
             root: in.buffer.id,
             fields: emptyFields({})
         }

@@ -7,6 +7,38 @@
 
     <If on={$in.statement.context.thread && !$ctx.result_source.is_error}>
         <Call
+            fn="thread_call_target"
+            in={{
+                context: $in.statement.context,
+                source: $ctx.result_source.source
+            }}
+        />
+
+        <If on={$ctx.thread_call_target.is_not_null}>
+            <Call
+                module="@/analysis/functions/requests/reference/apply"
+                in={{
+                    writer: $in.statement.context.writer,
+                    target: $ctx.thread_call_target
+                }}
+            />
+
+            <Call
+                fn="thread_call_emit"
+                in={{
+                    context: $in.statement.context,
+                    callee: $ctx.apply
+                }}
+            />
+
+            <Return
+                value={{
+                    body: $ctx.thread_call_emit
+                }}
+            />
+        </If>
+
+        <Call
             fn="thread_plan"
             in={{
                 context: $in.statement.context,

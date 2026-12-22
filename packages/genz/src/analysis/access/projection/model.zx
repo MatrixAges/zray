@@ -1,4 +1,5 @@
 import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Index } from "core/integer/index/model"
 import type { State as Cache } from "../../expressions/cache"
 import type { Query } from "../../state/queries"
 
@@ -28,7 +29,12 @@ export type Input = {
     queries: Query[],
     flags: u8[],
     cache: Cache,
-    id: u32
+    id: u32,
+    state_symbols?: Index,
+    thread?: bool,
+    public_value_output?: bool,
+    abi_state?: bool,
+    loop_states?: bool[]
 }
 
 export type Anchors = {
