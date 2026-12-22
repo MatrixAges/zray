@@ -45,6 +45,10 @@ const PublicExportColumns = struct {
 };
 
 pub fn entrySource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember) render.Error![]u8 {
+    return (try entryRendered(allocator, backing, program, facts, names, shared_types, members)).source;
+}
+
+pub fn entryRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember) render.Error!render.Rendered {
     if (program.type_only and program.c_exports.len == 0) return lowerTypeOnly(allocator, backing, program, names, facts, members);
 
     const op = zx.facade.Operation(facade_gen, "LowerEntryDeclarations", "lower_entry_declarations");
@@ -56,12 +60,16 @@ pub fn entrySource(allocator: std.mem.Allocator, backing: std.mem.Allocator, pro
 }
 
 pub fn functionSource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) render.Error![]u8 {
+    return (try functionRendered(allocator, backing, program, facts, names, id, regular, thread_needed)).source;
+}
+
+pub fn functionRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) render.Error!render.Rendered {
     const op = zx.facade.Operation(facade_gen, "LowerFunctionDeclarations", "lower_function_declarations");
 
     return lowerDriver(op, .function, allocator, backing, null, program, facts, names, true, &.{}, .{ .id = @backingInt(id), .regular = regular, .thread_needed = thread_needed });
 }
 
-pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, index: u32, ext: u32, names: Names, facts: Analysis) render.Error![]u8 {
+pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, index: u32, ext: u32, names: Names, facts: Analysis) render.Error!render.Rendered {
     const op = zx.facade.Operation(facade_gen, "LowerNativeFunction", "lower_native_function");
     const Input = zx.facade.DerefOne(op.Input);
     const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
@@ -73,10 +81,10 @@ pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
 
     const input: Input = .{ .id = index, .native_modules = program.native_modules.import_names, .native_module = program.functions.external.modules[ext], .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &sigs), .types = zx.facade.ref(@FieldType(Input, "types"), &types_view), .type_names = names.types, .state_selected = facts.value.state.selected, .state_borrowed = facts.value.state.borrowed, .state_keys = std.mem.sliceAsBytes(facts.value.state.keys), .store_types = program.functions.stores[index].types, .pending_name = "zx_pending" };
 
-    return render.renderPureOp(allocator, backing, op, input);
+    return render.renderPureOpRendered(allocator, backing, op, input);
 }
 
-fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: ?Names, facts: Analysis, members: []const PublicMember) render.Error![]u8 {
+fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: ?Names, facts: Analysis, members: []const PublicMember) render.Error!render.Rendered {
     const op = zx.facade.Operation(facade_gen, "LowerTypeOnlyEntry", "lower_type_only_entry");
     const Input = zx.facade.DerefOne(op.Input);
     const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
@@ -103,10 +111,10 @@ fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
         .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Input, "public_exports"), &pub_exports) else null,
     };
 
-    return render.renderPureOp(allocator, backing, op, input);
+    return render.renderPureOpRendered(allocator, backing, op, input);
 }
 
-fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.Allocator, backing: std.mem.Allocator, scratch_opt: ?std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember, fn_args: FunctionDriverArgs) render.Error![]u8 {
+fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.Allocator, backing: std.mem.Allocator, scratch_opt: ?std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember, fn_args: FunctionDriverArgs) render.Error!render.Rendered {
     const Input = zx.facade.DerefOne(op.Input);
     const Program = zx.facade.DerefField(Input, "program");
     const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Program, "types"), program.types);
@@ -188,5 +196,5 @@ fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.
         .function => .{ .program = zx.facade.ref(@FieldType(Input, "program"), &program_ctx), .id = fn_args.id, .regular = fn_args.regular, .thread_needed = fn_args.thread_needed },
     };
 
-    return render.renderPureOp(allocator, backing, op, input);
+    return render.renderPureOpRendered(allocator, backing, op, input);
 }

@@ -3,12 +3,25 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Self = @This();
 
+is_internal: bool = false,
 namespace: ?[]const u8 = null,
 name: []const u8,
 id: ?ir.FunctionId = null,
 input_type: ?ir.TypeId = null,
 output_type: ?ir.TypeId = null,
 intrinsic: ?Intrinsic.Operation = null,
+pub const visibility_error = "privileged internal binding is restricted to system modules";
+
+pub fn internalUse(self: Self, expressions: ir.ExpressionTable) ?zx.Span {
+    const function = self.id.?;
+
+    for (0..expressions.kinds.len) |index| {
+        if (expressions.callee(index) == function) return expressions.at(index).span;
+    }
+
+    return null;
+}
+
 pub fn borrow(self: *const @This(), comptime Row: type) Row {
     var row: Row = undefined;
 

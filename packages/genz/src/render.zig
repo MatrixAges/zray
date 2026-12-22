@@ -30,6 +30,24 @@ pub const PureAstBundle = struct {
         return .{ .expressions = zx.columns.view(schema.Expressions, source.expressions), .statements = zx.columns.view(schema.Statements, source.statements), .declarations = zx.columns.view(schema.Declarations, source.declarations), .fields = zx.columns.view(schema.Fields, source.fields), .arms = zx.columns.view(schema.Arms, source.arms), .range_starts = range_starts, .range_lens = range_lens };
     }
 
+    pub fn referencesImport(self: *const PureAstBundle, module_name: []const u8) bool {
+        const expressions = self.expressions;
+
+        for (expressions.tags, expressions.offsets) |tag, offset| {
+            if (tag != .Builtin or expressions.builtin_name[offset] != .Import) continue;
+
+            const arguments = expressions.builtin_arguments[offset];
+
+            if (arguments.len != 1 or expressions.tags[arguments[0]] != .String) continue;
+
+            const literal = expressions.offsets[arguments[0]];
+
+            if (std.mem.eql(u8, expressions.string[literal], module_name)) return true;
+        }
+
+        return false;
+    }
+
     pub fn Borrowed(comptime Target: type) type {
         return struct {
             expressions: zx.facade.DerefField(Target, "expressions"),
@@ -69,7 +87,13 @@ pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocato
     return Generated.renderPureSpans(allocator, workspace, bundle);
 }
 
+pub const Rendered = struct { source: []u8, uses_standard: bool };
+
 pub fn renderPureOp(allocator: std.mem.Allocator, backing: std.mem.Allocator, comptime op: type, input: anytype) Error![]u8 {
+    return (try renderPureOpRendered(allocator, backing, op, input)).source;
+}
+
+pub fn renderPureOpRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, comptime op: type, input: anytype) Error!Rendered {
     var arena = zx.Arena.init(backing);
 
     defer arena.deinit();
@@ -81,7 +105,7 @@ pub fn renderPureOp(allocator: std.mem.Allocator, backing: std.mem.Allocator, co
     const bundle = output.bundle orelse return error.OutOfMemory;
     const pure = PureAstBundle.fromSource(bundle.ast, bundle.range_starts, bundle.range_lens);
 
-    return renderPureSpans(allocator, backing, &pure);
+    return .{ .source = try renderPureSpans(allocator, backing, &pure), .uses_standard = pure.referencesImport("zxc_standard") };
 }
 
 /// The rendered chunks are borrowed until copied to the destination allocator.

@@ -1,3 +1,6 @@
+import { SequenceKind } from "core/expression_table/append/model"
+import append from "core/expression_table/append/sequence"
+import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -5,6 +8,8 @@ import { contains as containsCapability } from "@/zx/analysis/analyzer/capabilit
 import { payload } from "@/zx/analysis/analyzer/types"
 
 import items from "../../items"
+import pending from "../iteration/pending"
+import { Action, Phase } from "../model"
 import next from "./next"
 
 import type { Work, Sequence } from "../model"
@@ -16,15 +21,105 @@ export type Output = Work
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
+    if (node.count.is_zero && in.expected.is_null) {
+        const action = in.frames.actions.last
+
+        if (action.is_null) {
+            return enter(in)
+        }
+
+        if (action == Action.Yes) {
+            const index = in.frames.conditionals.length - 1
+            const frame = in.frames.conditionals[index]
+
+            if (frame.expected.is_null) {
+                const work = deferred(in)
+
+                return {
+                    ...work,
+                    frames.conditionals: work.frames.conditionals.with(index, {
+                        ...frame,
+                        pending_empty: {
+                            expr: work.value,
+                            node: in.node
+                        }
+                    })
+                }
+            }
+        }
+
+        if (action == Action.No) {
+            const index = in.frames.conditionals.length - 1
+            const empty = in.frames.conditionals[index].pending_empty
+
+            if (empty.is_not_null) {
+                return enter({
+                    ...in,
+                    node: empty.node
+                })
+            }
+        }
+
+        if (action == Action.MatchResult || action == Action.MatchFallback) {
+            const index = in.frames.selections.length - 1
+            const frame = in.frames.selections[index]
+
+            if (frame.expected.is_null) {
+                const work = deferred(in)
+
+                return {
+                    ...work,
+                    frames.selections: work.frames.selections.with(index, {
+                        ...frame,
+                        pending_empty: frame.pending_empty.push({
+                            expr: work.value,
+                            node: in.node
+                        }).value
+                    })
+                }
+            }
+        }
+
+        return enter(pending({ work: in, kind: Kind.List }))
+    }
+
+    return enter(in)
+}
+
+function deferred(work: Work): Work {
+    const span = work.source.tree.nodes[work.node].span
+
+    const result = append({
+        table: work.state.local.expressions,
+        metadata: {
+            type_id: scalar_void,
+            span_start: span.start,
+            span_end: span.end
+        },
+        kind: SequenceKind.List,
+        values: []
+    })
+
+    return {
+        ...work,
+        state.local.expressions: result.table,
+        value: result.id,
+        phase: Phase.Complete
+    }
+}
+
+function enter(work: Work): Work {
+    const node = work.source.tree.nodes[work.node]
+
     const hint = payload({
-        types: in.state.types,
-        expected: in.expected
+        types: work.state.types,
+        expected: work.expected
     })
 
     const target = row({
         tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
         },
         id: hint.or_zero
     })
@@ -51,7 +146,7 @@ export default function (in: Input): Output {
 
     if (message.is_not_empty) {
         return {
-            ...in,
+            ...work,
             state.diagnostic: {
                 code: "type_mismatch",
                 message,
@@ -64,8 +159,8 @@ export default function (in: Input): Output {
     if (hint.is_not_null) {
         const cap_check = containsCapability({
             tables: {
-                base: in.state.types.context.base,
-                delta: in.state.types.delta
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
             },
             id: hint
         })
@@ -74,7 +169,7 @@ export default function (in: Input): Output {
 
         if (bad_cap) {
             return {
-                ...in,
+                ...work,
                 state.diagnostic: {
                     code: "capability",
                     message:
@@ -87,11 +182,11 @@ export default function (in: Input): Output {
     }
 
     const frame: Sequence = {
-        node: in.node,
+        node: work.node,
         fixed: fixed ? hint : null,
         element: hint.is_not_null && !tuple ? target.first : null,
         items: items({
-            extra_data: in.source.tree.extra_data,
+            extra_data: work.source.tree.extra_data,
             head: node.head,
             count: node.count
         }),
@@ -100,7 +195,7 @@ export default function (in: Input): Output {
     }
 
     return next({
-        ...in,
-        frames.sequences: in.frames.sequences.push(frame).value
+        ...work,
+        frames.sequences: work.frames.sequences.push(frame).value
     })
 }

@@ -1,0 +1,60 @@
+import row from "core/type_table/row"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    collection: u32,
+    actual: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const position = work.frames.iterations.length - 1
+    const frame = work.frames.iterations[position]
+    const pending = frame.pending
+    const index = pending.findIndex(item => item.collection == in.collection)
+
+    if (index.is_null || in.collection == in.actual) {
+        return work
+    }
+
+    const item = pending[index]
+
+    const tables = {
+        base: work.state.types.context.base,
+        delta: work.state.types.delta
+    }
+
+    const expected = row({ tables, id: item.collection })
+    const actual = row({ tables, id: in.actual })
+
+    const conflict = item.resolved.is_not_null && item.resolved != in.actual
+
+    if (expected.kind != actual.kind || conflict) {
+        const span = work.source.tree.nodes[item.node].span
+
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "an empty list requires a declared element type",
+                start: span.start,
+                end: span.end
+            }
+        }
+    }
+
+    return {
+        ...work,
+        frames.iterations: work.frames.iterations.with(position, {
+            ...frame,
+            pending: pending.with(index, {
+                ...item,
+                resolved: in.actual
+            })
+        })
+    }
+}

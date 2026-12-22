@@ -262,24 +262,24 @@ pub const Preparation = struct {
 
         return .{ .rewritable = rewritable, .decls = decls.items };
     }
-    pub fn collectKnownCapabilities(state: *const State, a: std.mem.Allocator, sources: []const frontend.project.Source, cache: ?*frontend.project.ParseCache) rx.HostError!struct { caps: []const []const u8, native_sources: []const []const u8 } {
-        var caps: std.ArrayList([]const u8) = .empty;
+    pub fn collectKnownCapabilities(state: *const State, a: std.mem.Allocator, sources: []const frontend.project.Source, cache: ?*frontend.project.ParseCache) rx.HostError!struct { caps: []const []const u8, native_sources: []const []const u8, conflict: ?[]const u8 } {
         var native_sources: std.ArrayList([]const u8) = .empty;
-        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        var registry: CapabilityRegistry = .{};
 
-        defer seen.deinit(a);
+        defer registry.seen.deinit(a);
+        defer registry.buffer.deinit(a);
 
         for (0..state.finished.present.len) |i| {
             if (state.finished.get(i)) |surface| {
                 for (surface.exports) |exp| {
-                    if (isCapabilityType(&state.types.items, exp.type_id)) try addUniqueCap(&caps, &seen, a, exp.name);
+                    if (isCapabilityType(&state.types.items, exp.type_id)) try registry.addUniqueCap(a, .declaration, exp.name);
                 }
             }
         }
 
         for (0..state.native_modules.count()) |m| {
             for (state.native_modules.type_names.items[m], state.native_modules.type_ids.items[m]) |name, tid| {
-                if (isCapabilityType(&state.types.items, @fromBackingInt(tid))) try addUniqueCap(&caps, &seen, a, name);
+                if (isCapabilityType(&state.types.items, @fromBackingInt(tid))) try registry.addUniqueCap(a, .declaration, name);
             }
         }
 
@@ -289,7 +289,7 @@ pub const Preparation = struct {
 
             if (std.mem.startsWith(u8, exp, capability_method_prefix)) {
                 if (std.mem.indexOfPos(u8, exp, capability_method_prefix.len, "__")) |sep| {
-                    if (sep > capability_method_prefix.len) try addUniqueCap(&caps, &seen, a, exp[capability_method_prefix.len..sep]);
+                    if (sep > capability_method_prefix.len) try registry.addUniqueCap(a, .tag, exp[capability_method_prefix.len..sep]);
                 }
             }
         }
@@ -299,7 +299,7 @@ pub const Preparation = struct {
                 const start = pos + capability_tag_prefix.len;
 
                 if (std.mem.indexOfPos(u8, file, start, "__")) |sep| {
-                    if (sep > start) try addUniqueCap(&caps, &seen, a, file[start..sep]);
+                    if (sep > start) try registry.addUniqueCap(a, .tag, file[start..sep]);
                 }
             }
         }
@@ -329,14 +329,14 @@ pub const Preparation = struct {
                 if (parsed.diagnostic() == null) {
                     for (parsed.programOutput().declarations) |decl| {
                         if (decl.capability) {
-                            try addUniqueCap(&caps, &seen, a, src.source[decl.name.start..decl.name.end]);
+                            try registry.addUniqueCap(a, .declaration, src.source[decl.name.start..decl.name.end]);
                         }
                     }
                 }
             }
         }
 
-        return .{ .caps = caps.items, .native_sources = native_sources.items };
+        return .{ .caps = registry.caps.items, .native_sources = native_sources.items, .conflict = registry.conflict };
     }
     pub fn collectCallEdges(state: *const State, a: std.mem.Allocator) std.mem.Allocator.Error!struct { starts: []u32, counts: []u32, ids: []u32 } {
         const fn_count = state.functions.count();
@@ -752,11 +752,47 @@ fn isCapabilityType(types: anytype, id: zx.ir.TypeId) bool {
     return first < types.names.items.len and std.mem.eql(u8, types.names.items[first], capability_enum_member);
 }
 
-fn addUniqueCap(caps: *std.ArrayList([]const u8), seen: *std.StringHashMapUnmanaged(void), a: std.mem.Allocator, name: []const u8) std.mem.Allocator.Error!void {
-    if (name.len == 0) return;
+const CapabilityRegistry = struct {
+    caps: std.ArrayList([]const u8) = .empty,
+    seen: std.StringHashMapUnmanaged([]const u8) = .empty,
+    buffer: std.ArrayList(u8) = .empty,
+    conflict: ?[]const u8 = null,
+    fn addUniqueCap(self: *CapabilityRegistry, a: std.mem.Allocator, origin: enum { declaration, tag }, name: []const u8) std.mem.Allocator.Error!void {
+        if (name.len == 0 or self.conflict != null) return;
 
-    const entry = try seen.getOrPut(a, name);
+        const key = try self.canonicalName(a, name);
+        const entry = try self.seen.getOrPut(a, key);
 
-    if (entry.found_existing) return;
-    try caps.append(a, name);
-}
+        if (!entry.found_existing) {
+            entry.key_ptr.* = try a.dupe(u8, key);
+            entry.value_ptr.* = "";
+
+            try self.caps.append(a, entry.key_ptr.*);
+        }
+
+        // A method tag can precede its declaration and never claims a spelling.
+        if (origin == .tag) return;
+
+        const first = entry.value_ptr.*;
+
+        if (first.len == 0) {
+            entry.value_ptr.* = name;
+        } else if (!std.mem.eql(u8, first, name)) {
+            self.conflict = try std.fmt.allocPrint(a, "conflicting capability declarations '{s}' and '{s}' both normalize to '{s}'", .{ first, name, key });
+        }
+    }
+
+    // Match effects/pascal_to_snake.zx, including consecutive capitals.
+    fn canonicalName(self: *CapabilityRegistry, a: std.mem.Allocator, name: []const u8) std.mem.Allocator.Error![]const u8 {
+        if (std.mem.eql(u8, name, "Logger") or std.mem.eql(u8, name, "logger")) return "log";
+
+        self.buffer.clearRetainingCapacity();
+
+        for (name, 0..) |byte, i| {
+            if (std.ascii.isUpper(byte) and i > 0 and name[i - 1] != '_') try self.buffer.append(a, '_');
+            try self.buffer.append(a, std.ascii.toLower(byte));
+        }
+
+        return self.buffer.items;
+    }
+};

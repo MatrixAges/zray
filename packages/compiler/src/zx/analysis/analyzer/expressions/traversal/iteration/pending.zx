@@ -1,0 +1,108 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { construct } from "@/zx/analysis/analyzer/types"
+import { delta } from "@/zx/analysis/semantic/constructing"
+
+import { Action } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    kind: Kind
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const frames = work.frames
+
+    if (frames.iterations.is_empty || frames.objects.is_empty) {
+        return work
+    }
+
+    const actions = frames.actions
+
+    if (actions.is_empty || actions[actions.length - 1] != Action.Object) {
+        return work
+    }
+
+    const position = frames.iterations.length - 1
+    const frame = frames.iterations[position]
+    const object = frames.objects[frames.objects.length - 1]
+
+    if (object.node != frame.initial_node || frame.snapshot.is_empty) {
+        return work
+    }
+
+    const index = object.fields[object.index]
+    const field = work.source.tree.fields[index]
+
+    if (field.spread || field.value != work.node) {
+        return work
+    }
+
+    const name = readName({
+        source: work.source,
+        kind: NameKind.Field,
+        index
+    }).text
+
+    const types = work.state.types
+
+    const element =
+        integers.narrow(types.context.base.kinds.length + types.delta.kinds.length)
+
+    const temporary = delta({
+        delta: types.delta,
+        candidate: {
+            kind: Kind.Tuple,
+            first: 0,
+            second: 0,
+            label: "",
+            fields: { names: [], types: [] },
+            children: [],
+            names: []
+        }
+    })
+
+    const collection = construct({
+        state: {
+            ...work.state,
+            types.delta: temporary,
+            types.delta_index: null
+        },
+        candidate: {
+            kind: in.kind,
+            first: element,
+            second: in.kind == Kind.Map ? element : 0,
+            label: "",
+            fields: { names: [], types: [] },
+            children: [],
+            names: []
+        },
+        span: work.source.tree.nodes[work.node].span
+    })
+
+    const pending = frame.pending.push({
+        name,
+        node: work.node,
+        element,
+        collection: collection.id,
+        resolved: null
+    }).value
+
+    return {
+        ...work,
+        state: collection.state,
+        expected: collection.id,
+        frames.iterations: frames.iterations.with(position, {
+            ...frame,
+            pending
+        })
+    }
+}

@@ -1,0 +1,74 @@
+import { CollectionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import constrain from "../iteration/constrain"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const iteration = in.frames.iterations[in.frames.iterations.length - 1]
+    const call = in.frames.lists[in.frames.lists.length - 1]
+    const types = in.state.local.expressions.types
+    const collection = types[call.target]
+
+    if (!iteration.pending.some(item => item.collection == collection)) {
+        return in
+    }
+
+    const hint = call.hints[call.index]
+    const argument = in.source.tree.nodes[call.arguments[call.index]]
+
+    if (hint == collection) {
+        return constrain({ work: in, collection, actual: types[in.value] })
+    }
+
+    if (argument.kind == ExprKind.Number ||
+        !iteration.pending.some(item => item.element == hint)) {
+            return in
+        }
+
+    const map = call.kind == CollectionKind.MapSet
+
+    const kind = row({
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+        id: collection
+    }).kind
+
+    if (kind == Kind.Map) {
+        if (!map || call.index.is_zero) {
+            return in
+        }
+
+        if (in.source.tree.nodes[call.arguments[0]].kind == ExprKind.Number) {
+            return in
+        }
+    }
+
+    const built = construct({
+        state: in.state,
+        candidate: {
+            kind,
+            first: map ? types[call.values[0]] : types[in.value],
+            second: map ? types[in.value] : 0,
+            label: "",
+            fields: { names: [], types: [] },
+            children: [],
+            names: []
+        },
+        span: argument.span
+    })
+
+    return constrain({
+        work: { ...in, state: built.state },
+        collection,
+        actual: built.id
+    })
+}

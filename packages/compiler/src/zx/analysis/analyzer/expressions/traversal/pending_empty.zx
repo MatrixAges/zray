@@ -1,0 +1,82 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { Prepared } from "../../model"
+import type { Source } from "../request"
+
+export type PendingEmpty = {
+    expr: u32,
+    node: u64
+}
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    pending: PendingEmpty[],
+    node: u64,
+    type_id: u32
+}
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    const target = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: in.type_id
+    })
+
+    if (target.kind != Kind.List || numeric(in.source, in.node)) {
+        const span = in.source.tree.nodes[in.pending[0].node].span
+
+        return {
+            ...in.state,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "an empty list requires a declared element type",
+                start: span.start,
+                end: span.end
+            }
+        }
+    }
+
+    const types = loop({
+        types: in.state.local.expressions.types,
+        index: 0
+    }, {
+        while: current => current.index < in.pending.length,
+        next: current => {
+            const id: u64 = in.pending[current.index].expr
+
+            current.types = current.types.with(id, in.type_id)
+            current.index += 1
+        },
+        return: current => current.types
+    })
+
+    return {
+        ...in.state,
+        local.expressions.types: types
+    }
+}
+
+function numeric(source: Source, index: u64): bool {
+    const tree = source.tree
+    const node = tree.nodes[index]
+
+    if (node.kind != ExprKind.List || node.count.is_zero) {
+        return false
+    }
+
+    const item = tree.nodes[tree.extra_data[node.head]]
+
+    return match {
+        item.kind == ExprKind.Unary && item.flag =>
+            tree.nodes[item.first].kind == ExprKind.Number,
+        _ => item.kind == ExprKind.Number
+    }
+}

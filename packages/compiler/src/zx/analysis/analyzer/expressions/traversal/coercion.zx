@@ -1,8 +1,12 @@
 import { CollectionKind } from "core/expression_table/kinds"
+import member from "core/type_table/member"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { payload } from "@/zx/analysis/analyzer/types"
+
 import coerce from "../coerce"
+import constrain from "./iteration/constrain"
 import { Action } from "./model"
 
 import type { Work } from "./model"
@@ -13,6 +17,47 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const frame = in.frames.coercions[in.frames.coercions.length - 1]
+
+    if (in.frames.iterations.is_not_empty) {
+        const iteration = in.frames.iterations[in.frames.iterations.length - 1]
+        const actual = in.state.local.expressions.types[in.value]
+        const expected = frame.expected
+
+        if (actual != expected && iteration.pending.is_not_empty) {
+            const target = iteration.pending.some(item => item.collection == expected)
+            const source = iteration.pending.some(item => item.collection == actual)
+
+            const whole = actual == iteration.gen_user_type &&
+                iteration.result_parameter.is_not_null
+
+            const constrained = target || source || whole
+
+            if (constrained) {
+                const resolved = match {
+                    whole => returnedState(in, expected),
+                    _ => constrain({
+                        work: in,
+                        collection: target ? expected : actual,
+                        actual: target ? actual : expected
+                    })
+                }
+
+                if (resolved.state.diagnostic.message.is_not_empty) {
+                    return resolved
+                }
+
+                return {
+                    ...resolved,
+                    state.local.expressions.types:
+                        resolved.state.local.expressions.types.with(
+                            resolved.value,
+                            expected
+                        ),
+                    frames.coercions: resolved.frames.coercions.pop().value
+                }
+            }
+        }
+    }
 
     const is_list_argument = (
         in.frames.actions.is_not_empty &&
@@ -92,4 +137,51 @@ export default function (in: Input): Output {
         value: result.value,
         frames.coercions: in.frames.coercions.pop().value
     }
+}
+
+function returnedState(work: Work, expected: u32): Work {
+    const tables = {
+        base: work.state.types.context.base,
+        delta: work.state.types.delta
+    }
+
+    const object = row({
+        tables,
+        id: payload({ types: work.state.types, expected }).or_zero
+    })
+
+    if (object.kind != Kind.Object) {
+        return work
+    }
+
+    const table = object.delta ? tables.delta : tables.base
+    const pending = work.frames.iterations[work.frames.iterations.length - 1].pending
+
+    return loop({
+        work,
+        index: 0
+    }, {
+        while: cur =>
+            cur.index < pending.length && cur.work.state.diagnostic.message.is_empty,
+        next: cur => {
+            const item = pending[cur.index]
+            const field = member({
+                names: table.field_names,
+                first: object.first,
+                count: object.second,
+                name: item.name
+            })
+
+            if (field.is_not_null) {
+                cur.work = constrain({
+                    work: cur.work,
+                    collection: item.collection,
+                    actual: table.field_types[object.first + field]
+                })
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.work
+    })
 }

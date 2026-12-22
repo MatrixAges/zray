@@ -11,8 +11,7 @@ import type { Context, ProbeResult } from "./model"
 export type Input = {
     context: Context,
     node: u64,
-    expected?: u32,
-    skip_list?: bool
+    expected?: u32
 }
 
 export type Output = ProbeResult
@@ -29,14 +28,12 @@ export default function (in: Input): Output {
 
     const yes = probe({
         context: in.context,
-        node: node.second,
-        skip_list: in.skip_list
+        node: node.second
     })
 
     const no = probe({
         context: in.context,
-        node: node.third,
-        skip_list: in.skip_list
+        node: node.third
     })
 
     if (yes.type_id.is_not_null) {

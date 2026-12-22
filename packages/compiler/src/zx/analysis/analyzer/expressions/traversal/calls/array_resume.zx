@@ -7,7 +7,7 @@ import { contains as containsCapability } from "@/zx/analysis/analyzer/capabilit
 import { construct } from "@/zx/analysis/analyzer/types"
 
 import { finishBinary } from "../../operators"
-import { Action, Phase } from "../model"
+import { Action, ArrayStaticMethod, Phase } from "../model"
 
 import type { Work } from "../model"
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const state = work.state
 
     if (in.action == Action.ArrayLength) {
-        if (node.count == 2) {
+        if (frame.array_method == ArrayStaticMethod.Filled) {
             const empty_hint: u32? = null
 
             const element = match {

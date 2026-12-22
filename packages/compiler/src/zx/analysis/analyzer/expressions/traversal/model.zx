@@ -32,12 +32,18 @@ import type {
 import type { Frame as MapLiteral } from "./map/model"
 import type { Selection } from "./matching/frame_model"
 import type { AsyncFrame, ParallelFrame } from "./parallel/model"
+import type { PendingEmpty } from "./pending_empty"
 import type { Phase, Action } from "./phase"
 import type { Frame as PipelineFrame } from "./pipeline/state/model"
 import type { Template } from "./templates/frame_model"
 import type { WalkContext, WalkFrame } from "./walk/state/model"
 
 export { Phase, Action } from "./phase"
+
+export enum ArrayStaticMethod {
+    Filled,
+    WithCapacity
+}
 
 export type Coercion = {
     expected: u32,
@@ -79,6 +85,7 @@ export type Binary = {
 }
 
 export type Conditional = {
+    pending_empty?: PendingEmpty,
     node: u64,
     expected?: u32,
     condition: u32,
@@ -119,6 +126,7 @@ export type Imported = {
 export type Method = {
     node: u64,
     expected?: u32,
+    array_method?: ArrayStaticMethod,
     target: u32
 }
 

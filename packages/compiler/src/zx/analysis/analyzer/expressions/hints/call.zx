@@ -63,21 +63,12 @@ export default function (in: Input): Output {
         index: field ? callee.first : in.callee
     }).text
 
-    if (
-        in.context.extra_locals.is_not_null &&
-            in.context.extra_locals.names.some(local_name =>
-                local_name == root_name)
-    ) {
-        return null
-    }
-
     const local = in.context.state.local
-    const floor: u64 = in.context.extra_locals.is_not_null ? 0 : local.scope_floor
 
     if (lookup({
         active: local.active,
         names: local.symbols.names,
-        scope_floor: floor,
+        scope_floor: local.scope_floor,
         name: root_name
     }).is_not_null) {
         return null

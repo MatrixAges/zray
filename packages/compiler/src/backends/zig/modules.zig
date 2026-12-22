@@ -6,6 +6,8 @@ const Analysis = @import("frontend").AnalysisResult;
 const generating = @import("genz").zx.modules;
 const names = @import("genz").zx.names;
 const references = @import("genz").zx.references;
+const support = @import("ref_fn_support.zig");
+const RenderCache = support.RenderCache;
 const Cache = @import("cache.zig");
 const fingerprint = Cache.Fingerprint;
 pub const Error = names.Error || generating.Error || error{ InvalidAnalysis, ConflictingFunction };
@@ -108,7 +110,9 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
 
     batch.thread_needed = thread_needed;
 
-    const entry = File{ .name = "application", .source = try batch.emit(owned, .entry), .imports = try references.imports(owned, allocator, program.expressions, program.contracts, identities.functions, &.{}) };
+    const rendered = try batch.emitWithDeps(owned, default_backing, .entry);
+    const imports = try references.imports(owned, allocator, program.expressions, program.contracts, identities.functions, &.{});
+    const entry = File{ .name = "application", .source = rendered.source, .imports = try support.appendImportIfNeeded(owned, imports, "zxc_standard", rendered.uses_standard) };
     const native_modules = try nativeModules(owned, program);
     const units = try publishFunctionUnits(batch.backing, graph, &.{}, batch.analysis.value.value.values);
 
@@ -128,12 +132,24 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
         .types = type_source,
         .modules = modules,
         .type_names = type_names,
-        .native_modules = native_modules,
+        .native_modules = try @import("library.zig").ensureStandardNativeModule(owned, native_modules, rendered.uses_standard or usesStandard(modules)),
         .signature = signature,
     };
 }
 
 pub fn emitBacked(output: std.mem.Allocator, backing: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, unit: fingerprint.Unit, cache: ?*Cache) Error![]const u8 {
+    return (try emitBackedWithDeps(output, backing, program, identities, unit, cache)).source;
+}
+
+pub fn usesStandard(files: []const File) bool {
+    for (files) |file| {
+        for (file.imports) |name| if (std.mem.eql(u8, name, "zxc_standard")) return true;
+    }
+
+    return false;
+}
+
+pub fn emitBackedWithDeps(output: std.mem.Allocator, backing: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, unit: fingerprint.Unit, cache: ?*Cache) Error!generating.Rendered {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
     defer scratch.deinit();
@@ -142,7 +158,7 @@ pub fn emitBacked(output: std.mem.Allocator, backing: std.mem.Allocator, program
 
     defer batch.deinit();
 
-    return batch.emit(output, unit);
+    return batch.emitWithDeps(output, default_backing, unit);
 }
 
 pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: []generating.FunctionUnit, native_names: []const []const u8, root_sources: []const []const u8, initializers: []const File) Error![]const File {
@@ -286,39 +302,47 @@ pub const Batch = struct {
         self.* = undefined;
     }
 
-    pub const Lookup = struct { name: []const u8, key: [32]u8, source: ?[]const u8 };
+    pub const Lookup = struct { name: []const u8, key: [32]u8, source: ?[]const u8, uses_standard: bool = false };
 
     pub fn emit(self: *const Batch, owned: std.mem.Allocator, unit: generating.Unit) generating.Error![]const u8 {
         return self.emitWith(owned, default_backing, unit);
     }
     pub fn emitWith(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error![]const u8 {
-        if (self.cache == null) return self.generate(owned, backing, unit);
+        return (try self.emitWithDeps(owned, backing, unit)).source;
+    }
 
+    pub fn emitWithDeps(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error!generating.Rendered {
+        const store = self.cache orelse return self.generateRendered(owned, backing, unit);
         var scratch = std.heap.ArenaAllocator.init(backing);
 
         defer scratch.deinit();
 
         const found = try self.lookup(scratch.allocator(), unit);
 
-        if (found.source) |source| return owned.dupe(u8, source);
+        if (found.source) |source| return .{ .source = try owned.dupe(u8, source), .uses_standard = found.uses_standard };
 
-        const source = try self.generate(owned, backing, unit);
+        const rendered = try self.generateRendered(owned, backing, unit);
 
-        errdefer owned.free(source);
+        errdefer owned.free(rendered.source);
 
-        if (self.cache) |store| {
-            store.generated += 1;
+        try RenderCache.put(store, found.name, found.key, rendered);
 
-            try store.put(found.name, found.key, source);
-        }
-
-        return source;
+        return rendered;
     }
 
     /// Cache identity and cached source of one unit; names and keys live in `scratch`.
     pub fn lookup(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
         var found = try self.identify(scratch, unit);
-        found.source = if (self.cache) |store| try store.get(found.name, found.key) else null;
+        found.key = RenderCache.key(found.key);
+
+        const store = self.cache orelse return found;
+
+        if (try store.get(found.name, found.key)) |data| {
+            if (!RenderCache.valid(data)) return found;
+
+            found.source = data[1..];
+            found.uses_standard = data[0] == 1;
+        }
 
         return found;
     }
@@ -336,9 +360,13 @@ pub const Batch = struct {
     }
     /// Pure generation of one unit; threads may share a batch when each passes its own `owned` and a thread-safe `backing`.
     pub fn generate(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error![]u8 {
-        if (unit == .entry and self.public_members.len != 0) return generating.publicEntry(owned, backing, self.program, self.names, self.analysis.value, self.public_members);
+        return (try self.generateRendered(owned, backing, unit)).source;
+    }
 
-        return generating.analyzedWithThread(owned, backing, self.program, self.names, unit, self.analysis.value, self.thread_needed);
+    pub fn generateRendered(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error!generating.Rendered {
+        if (unit == .entry and self.public_members.len != 0) return generating.entryRendered(owned, backing, self.program, self.names, self.analysis.value, self.public_members);
+
+        return generating.analyzedRendered(owned, backing, self.program, self.names, unit, self.analysis.value, self.thread_needed);
     }
     fn needsThread(self: *const Batch, unit: generating.Unit) ?bool {
         return switch (unit) {

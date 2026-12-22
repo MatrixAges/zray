@@ -23,7 +23,7 @@ pub fn generate(init: std.process.Init, output_path: []const u8) !void {
 
     try source.writer.writeAll("\nexport type Input = void\n\nexport type Output = void\n\nexport default function (in: Input): Output {\n    return\n}\n");
 
-    var analyzed = try compiler.analyzeProject(allocator, &.{.{ .path = "std/src/standard.zx", .source = source.written() }}, .{ .entry = "std/src/standard.zx" });
+    var analyzed = try compiler.analyzeProject(allocator, &.{.{ .trust = .system, .path = "std/src/standard.zx", .source = source.written() }}, .{ .entry = "std/src/standard.zx" });
 
     defer analyzed.deinit();
 

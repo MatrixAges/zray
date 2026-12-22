@@ -6,6 +6,7 @@ import { mark, restore } from "@/zx/ir/canonical/refinement/facts"
 
 import { isDiverging } from "../../divergence"
 import { Phase, Action } from "../model"
+import resolveEmpty from "../pending_empty"
 import conditional from "./conditional"
 import foldArm from "./fold_arm"
 import next from "./next"
@@ -109,7 +110,64 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.action == Action.MatchResult) {
+    const pending = frame.pending_empty
+    const fallback = in.action == Action.MatchFallback
+
+    if (pending.is_empty) {
+        return finish(work, fallback)
+    }
+
+    const deferred = pending[pending.length - 1].expr == work.value
+
+    const diverges = isDiverging({
+        expressions: work.state.local.expressions,
+        id: work.value
+    })
+
+    const unresolved = deferred || diverges
+
+    if (!fallback && unresolved) {
+        return finish(work, fallback)
+    }
+
+    const result_node = match {
+        fallback => node.second,
+        _ => work.source.tree.arms[frame.arms[frame.index]].result
+    }
+
+    const state = resolveEmpty({
+        state: work.state,
+        source: work.source,
+        pending,
+        node: result_node,
+        type_id
+    })
+
+    if (state.diagnostic.message.is_not_empty) {
+        return {
+            ...work,
+            state
+        }
+    }
+
+    return finish({
+        ...work,
+        state,
+        frames.selections: work.frames.selections.with(position, {
+            ...frame,
+            expected: type_id,
+            pending_empty: []
+        })
+    }, fallback)
+}
+
+function finish(work: Work, fallback: bool): Output {
+    const position = work.frames.selections.length - 1
+    const frame = work.frames.selections[position]
+    const node = work.source.tree.nodes[frame.node]
+    const type_id = work.state.local.expressions.types[work.value]
+
+    if (!fallback) {
         const restored = {
             ...work.state.local.refinement,
             facts: restore({
@@ -135,7 +193,7 @@ export default function (in: Input): Output {
 
         const next_expected: u32? = match {
             frame.expected.is_not_null => frame.expected,
-            arm_diverges => null,
+            arm_diverges || frame.pending_empty.is_not_empty => null,
             _ => type_id
         }
 

@@ -46,7 +46,20 @@ pub fn analyzeBody(input: anytype, context: *HostContext, file_name: []const u8)
 }
 
 pub fn analyzeBodyResult(input: anytype, context: *HostContext, file_name: []const u8) zx.Error!BodyAnalysis {
-    return host.analyze(context, input.source, input.output, file_name, null);
+    const result = try host.analyze(context, input.source, input.output, file_name, null);
+
+    // Private functions are never restored from the project cache.
+    for (context.function_imports) |binding| {
+        if (!binding.is_internal) continue;
+
+        for (result.program.functions.expressions) |expressions| {
+            if (binding.internalUse(expressions)) |span| {
+                return context.reporter.fail(.capability, span, @import("../modules/function_import.zig").visibility_error);
+            }
+        }
+    }
+
+    return result;
 }
 
 pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed) zx.HostError!Result {

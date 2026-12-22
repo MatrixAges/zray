@@ -24,32 +24,6 @@ export type Output = ProbeResult
 
 export default function (in: Input): Output {
     const state = in.context.state
-
-    if (in.frame.operation == Operation.List) {
-        if (in.list_depth.is_zero) {
-            const existing = findList({
-                state,
-                element: in.type_id
-            })
-
-            return match {
-                existing.is_not_null => {
-                    type_id: existing,
-                    list_depth: 0
-                },
-                _ => {
-                    type_id: in.type_id,
-                    list_depth: 1
-                }
-            }
-        }
-
-        return {
-            type_id: in.type_id,
-            list_depth: in.list_depth + 1
-        }
-    }
-
     const source = in.context.source
     const node = source.tree.nodes[in.frame.node]
 

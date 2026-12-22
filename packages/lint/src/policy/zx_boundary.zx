@@ -14,7 +14,6 @@ export type WrapperCandidate = {
 }
 
 export type Input = Parsed & {
-    std_source: bool,
     wrapper?: WrapperCandidate
 }
 
@@ -133,7 +132,6 @@ export default function (in: Input): Output {
 
             state.items = traverse({
                 source,
-                std_source: in.std_source,
                 aliases: targets,
                 tables: item.pick("blocks", "expressions"),
                 items: state.items,
@@ -176,7 +174,6 @@ export default function (in: Input): Output {
 
     return traverse({
         source,
-        std_source: in.std_source,
         aliases: targets,
         tables: header.pick("blocks", "expressions"),
         items: constants,

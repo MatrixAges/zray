@@ -1,5 +1,3 @@
-import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-
 import { materialize, probe } from "../../hints"
 import next from "./next"
 
@@ -23,25 +21,6 @@ export default function (in: Input): Output {
         _ => in.context.pipelines[in.context.pipelines.length - 1]
     }
 
-    const tree = in.source.tree
-    const match_node = tree.nodes[frame.node]
-
-    const first_arm_idx: u64 = match {
-        match_node.count.is_zero => 0,
-        _ => tree.extra_data[match_node.head]
-    }
-
-    const first_res_idx: u64 = match {
-        match_node.count.is_zero => 0,
-        _ => tree.arms[first_arm_idx].result
-    }
-
-    const first_res = tree.nodes[first_res_idx]
-
-    const first_is_empty_list =
-        match_node.count.is_not_zero && first_res.kind == ExprKind.List &&
-        first_res.count.is_zero
-
     const probed = probe({
         context: {
             state: in.state,
@@ -49,8 +28,7 @@ export default function (in: Input): Output {
             imports: in.imports,
             pipeline
         },
-        node: frame.node,
-        skip_list: !first_is_empty_list
+        node: frame.node
     })
 
     const resolved = materialize({

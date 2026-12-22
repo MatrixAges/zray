@@ -3,8 +3,11 @@ const compiler = @import("compiler");
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
+    var std_buf = source("packages/std/src/json/buffers.zx");
 
-    try emit(init, args[1..3], &.{source("packages/std/src/json/buffers.zx")});
+    std_buf.trust = .system;
+
+    try emit(init, args[1..3], &.{std_buf});
     try emit(init, args[3..5], &.{ source("scan.zx"), source("check_utf8.zx") });
 }
 

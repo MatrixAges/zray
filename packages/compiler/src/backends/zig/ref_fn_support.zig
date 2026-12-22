@@ -31,7 +31,7 @@ pub fn appendMissingFns(owned: std.mem.Allocator, backing: std.mem.Allocator, ba
 
         if (hasFile(existing, fn_name) or hasFile(out.items, fn_name)) continue;
 
-        const src = try batch.emit(owned, .{ .function = @fromBackingInt(@intCast(id)) });
+        const rendered = try batch.emitWithDeps(owned, backing, .{ .function = @fromBackingInt(@intCast(id)) });
 
         const raw_imps: []const []const u8 = if (batch.program.functions.readExternal(id)) |ext| blk: {
             const arr = try owned.alloc([]const u8, 1);
@@ -40,24 +40,22 @@ pub fn appendMissingFns(owned: std.mem.Allocator, backing: std.mem.Allocator, ba
             break :blk arr;
         } else try references.imports(owned, backing, batch.program.functions.expressions[id], batch.program.functions.contracts[id], batch.names.functions, &.{});
 
-        const imps = try ensureStandardImport(owned, src, raw_imps);
+        const imps = try appendImportIfNeeded(owned, raw_imps, "zxc_standard", rendered.uses_standard);
 
-        try out.append(owned, .{ .name = fn_name, .source = src, .imports = imps });
+        try out.append(owned, .{ .name = fn_name, .source = rendered.source, .imports = imps });
     }
 }
 
-pub fn ensureStandardImport(owned: std.mem.Allocator, src: []const u8, imps: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
-    if (std.mem.indexOf(u8, src, "@import(\"zxc_standard\")") == null) return imps;
+pub fn appendImportIfNeeded(owned: std.mem.Allocator, imps: []const []const u8, name: []const u8, needed: bool) std.mem.Allocator.Error![]const []const u8 {
+    if (!needed) return imps;
 
-    for (imps) |imp| {
-        if (std.mem.eql(u8, imp, "zxc_standard")) return imps;
-    }
+    for (imps) |imp| if (std.mem.eql(u8, imp, name)) return imps;
 
     const updated = try owned.alloc([]const u8, imps.len + 1);
 
     @memcpy(updated[0..imps.len], imps);
 
-    updated[imps.len] = "zxc_standard";
+    updated[imps.len] = name;
 
     return updated;
 }
@@ -67,3 +65,35 @@ fn hasFile(files: []const modules.File, name: []const u8) bool {
 
     return false;
 }
+
+/// Keep the dependency byte out of the source-only cache used by bulk function generation.
+pub const RenderCache = struct {
+    pub fn key(digest: [32]u8) [32]u8 {
+        var result: [32]u8 = undefined;
+
+        zx.Sha256.hash(&("rendered-v1".* ++ digest), &result, .{});
+
+        return result;
+    }
+    pub fn valid(data: []const u8) bool {
+        return data.len != 0 and data[0] <= 1;
+    }
+
+    pub fn read(owned: std.mem.Allocator, data: []const u8) generating.Error!generating.Rendered {
+        return .{ .source = try owned.dupe(u8, data[1..]), .uses_standard = data[0] == 1 };
+    }
+
+    pub fn put(store: *Cache, name: []const u8, digest: [32]u8, rendered: generating.Rendered) generating.Error!void {
+        const data = try std.heap.smp_allocator.alloc(u8, rendered.source.len + 1);
+
+        errdefer std.heap.smp_allocator.free(data);
+
+        data[0] = @intFromBool(rendered.uses_standard);
+
+        @memcpy(data[1..], rendered.source);
+
+        try store.putSharedAt(store.entries.position(name), name, digest, data);
+
+        store.generated += 1;
+    }
+};

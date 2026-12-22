@@ -116,6 +116,7 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
 
         for (plan.resolved_std_roots, scopes[options.package_scopes.len..]) |resolved_root, *slot| {
             slot.* = .{
+                .trust = .system,
                 .root = try allocator.dupe(u8, resolved_root),
                 .packages = std_packages,
                 .native_interfaces = options.native_interfaces,
@@ -129,6 +130,22 @@ pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, op
     return .{ .sources = next_sources, .options = next_options };
 }
 
+fn internalExports(specifier: []const u8) []const []const u8 {
+    const visibility = data.visibility;
+
+    for (visibility.owners, 0..) |owner, start| {
+        if (!std.mem.eql(u8, owner, specifier)) continue;
+
+        var end = start + 1;
+
+        while (end < visibility.owners.len and std.mem.eql(u8, visibility.owners[end], owner)) end += 1;
+
+        return visibility.names[start..end];
+    }
+
+    return &.{};
+}
+
 fn buildSources(allocator: std.mem.Allocator, sources: []const project.Source, bundle: []const u8, indices: []const u64) std.mem.Allocator.Error![]const project.Source {
     if (indices.len == 0) return sources;
 
@@ -138,8 +155,14 @@ fn buildSources(allocator: std.mem.Allocator, sources: []const project.Source, b
 
     for (indices, next[sources.len..]) |idx, *slot| {
         const item = catalog[@intCast(idx)];
+        const meta = selected.module_metas[item.module_idx];
 
-        slot.* = .{ .path = item.path, .source = bundle[item.offset..][0..item.len] };
+        slot.* = .{
+            .trust = .system,
+            .internal_exports = if (std.mem.eql(u8, item.path, meta.module)) internalExports(meta.specifier) else &.{},
+            .path = item.path,
+            .source = bundle[item.offset..][0..item.len],
+        };
     }
 
     return next;

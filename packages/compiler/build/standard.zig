@@ -2,6 +2,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const Module = struct {
+    internal: bool = false,
+    internal_exports: []const []const u8 = &.{},
     specifier: []const u8,
     kind: []const u8 = "interface",
     path: []const u8 = "",
@@ -44,8 +46,18 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
     const src_files = b.addWriteFiles();
     var entries: std.ArrayList(Entry) = .empty;
     var source_modules: std.ArrayList(Module) = .empty;
+    var restricted: std.ArrayList([]const u8) = .empty;
+    var owners: std.ArrayList([]const u8) = .empty;
+    var names: std.ArrayList([]const u8) = .empty;
 
     for (modules, 0..) |module, index| {
+        if (module.internal) try restricted.append(b.allocator, module.specifier);
+
+        for (module.internal_exports) |name| {
+            try owners.append(b.allocator, module.specifier);
+            try names.append(b.allocator, name);
+        }
+
         if (std.mem.eql(u8, module.kind, "source")) {
             try source_modules.append(b.allocator, module);
 
@@ -106,9 +118,18 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
 
     if (bootstrap_modules.items.len == 0) return error.MissingBootstrapStdModule;
 
+    const visibility = b.addOptions();
+
+    visibility.addOption([]const []const u8, "modules", restricted.items);
+    visibility.addOption([]const []const u8, "owners", owners.items);
+    visibility.addOption([]const []const u8, "names", names.items);
+
+    _ = src_files.addCopyFile(visibility.getOutput(), "visibility.zig");
+
     var catalog: std.Io.Writer.Allocating = .init(b.allocator);
 
     try catalog.writer.writeAll(
+        \\pub const visibility = @import("visibility.zig");
         \\pub const ModuleMeta = struct {
         \\    specifier: []const u8,
         \\    module: []const u8,

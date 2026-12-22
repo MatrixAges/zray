@@ -1,3 +1,4 @@
+import discover from "./discover"
 import next from "./next"
 
 import type { Work } from "../model"
@@ -7,17 +8,26 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    const position = in.frames.lists.length - 1
-    const frame = in.frames.lists[position]
+    const checked = match {
+        in.frames.iterations.is_empty => in,
+        _ => discover(in)
+    }
 
-    const lists = in.frames.lists.with(position, {
+    if (checked.state.diagnostic.message.is_not_empty) {
+        return checked
+    }
+
+    const position = checked.frames.lists.length - 1
+    const frame = checked.frames.lists[position]
+
+    const lists = checked.frames.lists.with(position, {
         ...frame,
         index: frame.index + 1,
-        values: frame.values.push(in.value).value
+        values: frame.values.push(checked.value).value
     })
 
     return next({
-        ...in,
+        ...checked,
         frames.lists: lists
     })
 }

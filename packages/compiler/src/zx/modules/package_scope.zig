@@ -3,8 +3,15 @@ const builtin = @import("builtin");
 const zx = @import("zx");
 pub const Package = struct { specifier: []const u8, entry: []const u8 = "", compiled: ?@import("compiled.zig").Target = null };
 const interface = @import("interface.zig");
+pub const PackageTrust = enum { user, system };
 
-pub const Scope = struct { root: []const u8, packages: []const Package, native_interfaces: []const interface.Native = &.{}, externals: []const interface.External = &.{} };
+pub const Scope = struct {
+    trust: PackageTrust = .user,
+    root: []const u8,
+    packages: []const Package,
+    native_interfaces: []const interface.Native = &.{},
+    externals: []const interface.External = &.{},
+};
 
 pub fn nativeInterfaces(scopes: []const Scope, path: []const u8, fallback: []const interface.Native) []const interface.Native {
     if (scopes.len == 0) return fallback;

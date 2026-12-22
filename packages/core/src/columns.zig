@@ -552,11 +552,16 @@ pub fn bridge(comptime Target: type, allocator: std.mem.Allocator, value: anytyp
             const inner = if (@typeInfo(@TypeOf(value)) == .pointer) value.* else value;
             var result: Target = undefined;
 
-            inline for (info.field_names) |name| {
+            inline for (info.field_names, info.field_attrs) |name, attrs| {
+                const Field = @FieldType(Target, name);
+
                 @field(result, name) = if (comptime std.mem.eql(u8, name, "zx_origin"))
                     null
+
+                else if (comptime !@hasField(@TypeOf(inner), name) and attrs.default_value_ptr != null)
+                    attrs.defaultValue(Field).?
                 else
-                    try bridge(@FieldType(Target, name), allocator, @field(inner, name));
+                    try bridge(Field, allocator, @field(inner, name));
             }
 
             break :blk result;

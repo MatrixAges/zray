@@ -1,4 +1,7 @@
+import type { Table } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
 import type { Captures } from "../collections/model"
+import type { Local } from "../local"
 
 export type Context = {
     active: u64,
@@ -23,7 +26,23 @@ export type FieldHints = {
     types: u32[]
 }
 
+export type PendingCollection = {
+    name: string,
+    node: u64,
+    element: u32,
+    collection: u32,
+    resolved?: u32
+}
+
+export type IterationSnapshot = {
+    delta: Table,
+    nominal_delta: Bindings,
+    local: Local
+}
+
 export type IterationFrame = {
+    snapshot: IterationSnapshot[],
+    pending: PendingCollection[],
     node: u64,
     initial_node: u64,
     initial_field_hints: FieldHints,

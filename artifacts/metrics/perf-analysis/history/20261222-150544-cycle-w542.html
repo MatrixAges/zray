@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-21 18:05–19:05（无新提交，显示最近 1 波）</span
+                            >本周期 12-22 14:05–15:05（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-21 19:05 · HEAD <code class="text-blue-300">379f2fab1</code> · 历史共 280 波 ·
+                        生成于 12-22 15:05 · HEAD <code class="text-blue-300">ef445f4de</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -156,18 +156,18 @@ docs/自举执行计划/waves/wave-*.md"
                     </div>
                 </div>
             </header>
-            <section class="bg-[#111216] border border-red-400/45 rounded-xl px-4 py-4 flex flex-col gap-3.5">
+            <section class="bg-[#111216] border border-emerald-400/35 rounded-xl px-4 py-4 flex flex-col gap-3.5">
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-semibold bg-red-400/15 border border-red-400/40 text-red-400 whitespace-nowrap"
-                            >⚠ 跑偏，已纠偏</span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-[13px] font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
+                            >✓ 正常</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 19:05</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-22 15:05</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 已闭环上次污染并切入修复两项底层缺陷，但存在跳跑测试误报。
+                        11aa87e1 已按时完成 DX-22/27 与 DX-26，正推进 AR-15+DX-24，整体健康。
                     </div>
                 </div>
                 <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
@@ -177,22 +177,17 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                Batch A 的 test-rx-runtime 与 io_compile 仍红灯，上次跳跑 7/8 却记为通过，需实跑修复。
+                                smoke 耗时从 11.53s 降至 11.26s（内存 422-427MB），距 12.0s 红线仅余 0.72s。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                TypeMerge 前向引用 hash:0 漏命中导致重复类型，曾迫使子代理倒排 33 个文件并暂存迁移改动。
+                                枚举 match 不支持无 _ =&gt; 穷举（82 处被迫写兜底），致使 state_api_name.zx 编译失败。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                append_step 仍缺增量索引、find 命中未早退，且 row_has_forward 仅扫对象和联合。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                顺序 StateBlock 仍生成 O(n×字段) 投影链，本次仅改显式栈防爆栈，未治本压缩 IR。
+                                在途 AR-15+DX-24 改了 16 个 Zig 文件（净 +277 行），且重复了能力名归一化逻辑。
                             </li>
                         </ul>
                     </div>
@@ -202,12 +197,12 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                已将 TypeMerge 索引早退、StateBlock 压平与两处红灯修复写入待办 DX-22。
+                                已核实源码根因并向 todos_self_hosted.md 新增 DX-28（枚举 match 穷举，零新语法）。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                已更新诊断文档与 AGENTS.md 日期，提示勿跳跑误报且修复后勿再人工倒排。
+                                已更新 behavior_health_diagnosis.md 与 AGENTS.md 日期，清掉 13:08 旧提醒。
                             </li>
                         </ul>
                     </div>

@@ -50,31 +50,11 @@ fn reject(self: *Self, issue: anytype) error{InvalidSource}!void {
     return @errorCast(self.walk.project.reporter.fail(code, span, issue.message));
 }
 
-fn isPrivilegedSpecifier(spec: []const u8) bool {
-    return std.mem.startsWith(u8, spec, "std:sys/") or std.mem.startsWith(u8, spec, "zig:std");
-}
+fn checkVisibility(project: *owner.Project, caller: ?usize, internal: bool, span: zx.Span) zx.Error!void {
+    if (!internal) return;
+    if (caller) |index| if (project.sources[index].trust == .system) return;
 
-fn isPrivilegedCallerPath(raw_path: []const u8) bool {
-    var prev: []const u8 = "";
-    var has_root = false;
-    var has_file = false;
-    var it = std.mem.tokenizeAny(u8, raw_path, "/\\");
-
-    while (it.next()) |seg| {
-        if (std.mem.eql(u8, seg, "..")) return false;
-        if (has_root and !std.mem.eql(u8, seg, ".")) has_file = true;
-        if (std.mem.eql(u8, seg, "src") and (std.mem.eql(u8, prev, "std") or std.mem.eql(u8, prev, "cli"))) has_root = true;
-
-        prev = seg;
-    }
-
-    return has_file;
-}
-
-fn checkPrivilegedBinding(project: *owner.Project, caller_path: []const u8, spec: []const u8, span: zx.Span) zx.Error!void {
-    if (isPrivilegedSpecifier(spec) and !isPrivilegedCallerPath(caller_path)) {
-        return project.reporter.fail(.capability, span, "privileged Zig standard library binding is restricted to system modules (std/src/ or cli/src/)");
-    }
+    return project.reporter.fail(.capability, span, owner.FunctionImport.visibility_error);
 }
 
 pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
@@ -109,7 +89,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
         switch (frame.item) {
             inline else => |item| {
-                try checkPrivilegedBinding(project, from, item.path, item.span);
+                try checkVisibility(project, frame.active.index, std.mem.startsWith(u8, item.path, "zig:std"), item.span);
                 try route.bind(project.scratch(), &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item);
 
                 file.bind(.{ .from = from, .path = item.path, .root = options.aliasRoot(from, frame.scope.root(options.root_dir)), .table = index, .scope = frame.scope, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
@@ -188,6 +168,8 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
             };
         };
     }
+
+    if (frame.native) |native| try checkVisibility(project, frame.active.index, native.internal, frame.itemSpan());
 
     if (outcome.read_package) |pkg_row| {
         const package = &frame.packages[@intCast(pkg_row)];
@@ -275,8 +257,31 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
             .Native => .native,
         };
 
+        const rows = if (binding_out.exported) &frame.active.export_functions else &frame.active.imports;
+        const first = rows.items.len;
+
         switch (frame.item) {
             inline else => |item| try Binding.deliver(project, frame.active, item, imported, kind, binding_out.signature, binding_out.exported),
+        }
+
+        if (target.kind == .Source and rows.items.len > first and project.sources[frame.active.index].trust != .system) {
+            const source = project.sources[@intCast(target.row.?)];
+
+            for (source.internal_exports) |name| {
+                for (imported.members) |member| {
+                    if (member.id == null or !std.mem.eql(u8, member.name, name)) continue;
+
+                    for (rows.items[first..]) |*binding| {
+                        if (binding.id != member.id) continue;
+
+                        // A namespace can still be used for its public members.
+                        if (binding_out.exported or binding.namespace == null)
+                            return project.reporter.fail(.capability, frame.itemSpan(), owner.FunctionImport.visibility_error);
+
+                        binding.is_internal = true;
+                    }
+                }
+            }
         }
     }
 
@@ -430,13 +435,17 @@ fn findNativeBySpec(list: []const owner.NativeInterface, spec: []const u8) ?*con
 }
 
 pub fn resolveNativeExports(project: *owner.Project, owner_path: []const u8, spec: []const u8, span: zx.Span) zx.Error!?[]const zx.ir.Export {
-    try checkPrivilegedBinding(project, owner_path, spec, span);
+    const caller = project.options.source_index.?.get(owner_path);
+
+    try checkVisibility(project, caller, std.mem.startsWith(u8, spec, "zig:std"), span);
 
     const scope = Target.Scope.init(project.options.package_scopes, owner_path);
 
     const native = findNativeBySpec(scope.nativeInterfaces(project.options.native_interfaces), spec) orelse
         findNativeBySpec(project.options.internal_modules, spec) orelse
         findNativeBySpec(&@import("../../../interface.zig").standard, spec) orelse return null;
+
+    try checkVisibility(project, caller, native.internal, span);
 
     return (try deliverNative(project, native, span)).exports;
 }

@@ -1,0 +1,187 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+import { row } from "@/zx/analysis/semantic/entries"
+import dependencies from "@/zx/analysis/semantic/extracting/dependencies"
+
+import { Action, Phase } from "../model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.iterations.length - 1
+    const frame = in.frames.iterations[position]
+    const saved = frame.snapshot[0]
+    const source = in.state.types.delta
+
+    const snapshot: Prepared = {
+        ...in.state,
+        types.delta: saved.delta,
+        types.nominal_delta: saved.nominal_delta,
+        types.delta_index: null,
+        local: saved.local
+    }
+
+    const base = in.state.types.context.base.kinds.length
+    const first = base + saved.delta.kinds.length
+    const count = base + source.kinds.length - first
+    const zero: u32 = 0
+    const mapping: u32[] = Array.filled(count, zero)
+
+    const needed = loop({
+        ids: frame.pending.map(item => item.resolved.or_zero).value,
+        index: 0,
+        marked: Array.filled(count, false),
+        invalid: false
+    }, {
+        while: cur => cur.index < cur.ids.length && !cur.invalid,
+        next: cur => {
+            const id: u64 = cur.ids[cur.index]
+
+            if (id.is_zero || frame.pending.some(item => item.element == id)) {
+                cur.invalid = true
+            } else if (id >= first && !cur.marked[id - first]) {
+                cur.marked = cur.marked.with(id - first, true)
+
+                const children = dependencies({
+                    table: source,
+                    index: id - base,
+                    pending: { ids: [], ready: [] }
+                })
+
+                cur.ids = cur.ids.concat(children.ids.map(child =>
+                    integers.narrow(child)).value).value
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (needed.invalid) {
+        const failed = frame.pending.findIndex(item => item.resolved.is_null)
+        const span = in.source.tree.nodes[frame.pending[failed.or_zero].node].span
+
+        return {
+            ...in,
+            state: {
+                ...snapshot,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "an empty list requires a declared element type",
+                    start: span.start,
+                    end: span.end
+                }
+            }
+        }
+    }
+
+    const span = in.source.tree.nodes[frame.initial_node].span
+
+    const rebuilt = loop({
+        state: snapshot,
+        mapping,
+        index: 0
+    }, {
+        while: cur => cur.index < count && cur.state.diagnostic.message.is_empty,
+        next: cur => {
+            if (needed.marked[cur.index]) {
+                const index = first - base + cur.index
+                const entry = row({ table: source, index })
+                const fields = entry.kind == Kind.Object || entry.kind == Kind.TaggedUnion
+                const tuple = entry.kind == Kind.Tuple
+                const named =
+                    entry.kind == Kind.ErrorSet || entry.kind == Kind.Enumeration
+                const end = entry.offset + entry.count
+                const indirect = fields || tuple
+
+                const references: u32[] = match {
+                    fields => source.field_types.slice(entry.offset, end).map(id =>
+                        id < first ? id : cur.mapping[id - first]).value,
+                    tuple => source.children.slice(entry.offset, end).map(id =>
+                        id < first ? id : cur.mapping[id - first]).value,
+                    named => [],
+                    _ => dependencies({
+                        table: source,
+                        index,
+                        pending: { ids: [], ready: [] }
+                    }).ids.map(id => match {
+                        id < first => integers.narrow(id),
+                        _ => cur.mapping[id - first]
+                    }).value
+                }
+
+                const built = construct({
+                    state: cur.state,
+                    candidate: {
+                        kind: entry.kind,
+                        label: entry.label,
+                        first: match {
+                            indirect || named => 0,
+                            references.is_empty => entry.first,
+                            _ => references[0]
+                        },
+                        second: match {
+                            indirect || named => 0,
+                            references.length == 2 => references[1],
+                            _ => entry.second
+                        },
+                        children: match {
+                            tuple => references,
+                            _ => []
+                        },
+                        fields: {
+                            names: match {
+                                fields => source.field_names.slice(entry.offset, end),
+                                _ => []
+                            },
+                            types: match {
+                                fields => references,
+                                _ => []
+                            }
+                        },
+                        names: match {
+                            named => source.names.slice(entry.offset, end),
+                            _ => []
+                        }
+                    },
+                    span
+                })
+
+                cur.state = built.state
+                cur.mapping = cur.mapping.with(cur.index, built.id)
+            }
+
+            cur.index += 1
+        }
+    })
+
+    const roots = needed.ids.slice(0, frame.pending.length)
+
+    const hints = {
+        names: frame.pending.map(item => item.name).value,
+        types: roots.map(id => id < first ? id : rebuilt.mapping[id - first]).value
+    }
+
+    return {
+        ...in,
+        state: rebuilt.state,
+        node: frame.initial_node,
+        expected: null,
+        phase: Phase.Evaluate,
+        frames.iterations: in.frames.iterations.with(position, {
+            ...frame,
+            initial_field_hints: hints,
+            pending: [],
+            snapshot: [],
+            result_parameter: null,
+            readonly: null
+        }),
+        frames.actions: in.frames.actions.push(Action.IterationInitial).value
+    }
+}

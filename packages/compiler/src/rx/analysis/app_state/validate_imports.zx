@@ -2,7 +2,13 @@ import bytes from "std:bytes"
 
 import { text } from "@/zx/analysis/semantic/resolving/source"
 import { ImportKind } from "@/zx/frontend/parser/imports"
-import { state_specifier, state as lookupState } from "@/zx/modules/intrinsic"
+import {
+    StateApi,
+    state_specifier,
+    state as lookupState,
+    stateApi,
+    stateApiName
+} from "@/zx/modules/intrinsic"
 
 import unquote from "./unquote"
 
@@ -83,22 +89,39 @@ export default function (in: Input): Output {
                                     end: src_span.end,
                                     message: "unknown std:state intrinsic import"
                                 }
-                            } else if (src_name == "createState") {
-                                inner.states = inner.states.push(local_span).value
-                            } else if (src_name == "createSelector") {
-                                inner.selectors = inner.selectors.push(local_span).value
-                            } else if (src_name == "createAction") {
-                                inner.actions = inner.actions.push(local_span).value
-                            } else if (src_name == "createAdapter") {
-                                inner.adapters = inner.adapters.push(local_span).value
-                            } else if (src_name == "createContext") {
-                                inner.contexts = inner.contexts.push(local_span).value
-                            } else if (src_name == "configureState") {
-                                inner.roots = inner.roots.push(local_span).value
-                            } else if (src_name == "createRef") {
-                                inner.refs = inner.refs.push(local_span).value
-                            } else if (src_name == "createListener") {
-                                inner.listeners = inner.listeners.push(local_span).value
+                            } else {
+                                const api = stateApi(intrinsic)
+
+                                if (api.is_not_null) {
+                                    if (api == StateApi.CreateState) {
+                                        inner.states = inner.states.push(
+                                            local_span
+                                        ).value
+                                    } else if (api == StateApi.CreateSelector) {
+                                        inner.selectors =
+                                            inner.selectors.push(local_span).value
+                                    } else if (api == StateApi.CreateAction) {
+                                        inner.actions =
+                                            inner.actions.push(local_span).value
+                                    } else if (api == StateApi.CreateAdapter) {
+                                        inner.adapters = inner.adapters.push(
+                                            local_span
+                                        ).value
+                                    } else if (api == StateApi.CreateContext) {
+                                        inner.contexts = inner.contexts.push(
+                                            local_span
+                                        ).value
+                                    } else if (api == StateApi.ConfigureState) {
+                                        inner.roots = inner.roots.push(local_span).value
+                                    } else if (api == StateApi.CreateRef) {
+                                        inner.refs = inner.refs.push(local_span).value
+                                    } else if (api == StateApi.CreateListener) {
+                                        inner.listeners =
+                                            inner.listeners.push(
+                                                local_span
+                                            ).value
+                                    }
+                                }
                             }
 
                             inner.idx += 1
@@ -127,7 +150,7 @@ export default function (in: Input): Output {
 
     const slice_diag = checkList(source, scan.states, {
         callees: parsed.slices.map(s => s.callee).value,
-        msg: "createState must be imported from \"std:state\""
+        api: StateApi.CreateState
     })
 
     if (slice_diag.is_not_null) {
@@ -136,7 +159,7 @@ export default function (in: Input): Output {
 
     const sel_diag = checkList(source, scan.selectors, {
         callees: parsed.selectors.map(s => s.callee).value,
-        msg: "createSelector must be imported from \"std:state\""
+        api: StateApi.CreateSelector
     })
 
     if (sel_diag.is_not_null) {
@@ -145,7 +168,7 @@ export default function (in: Input): Output {
 
     const act_diag = checkList(source, scan.actions, {
         callees: parsed.actions.map(s => s.callee).value,
-        msg: "createAction must be imported from \"std:state\""
+        api: StateApi.CreateAction
     })
 
     if (act_diag.is_not_null) {
@@ -154,7 +177,7 @@ export default function (in: Input): Output {
 
     const adap_diag = checkList(source, scan.adapters, {
         callees: parsed.adapters.map(s => s.callee).value,
-        msg: "createAdapter must be imported from \"std:state\""
+        api: StateApi.CreateAdapter
     })
 
     if (adap_diag.is_not_null) {
@@ -163,7 +186,7 @@ export default function (in: Input): Output {
 
     const ctx_diag = checkList(source, scan.contexts, {
         callees: parsed.contexts.map(s => s.callee).value,
-        msg: "createContext must be imported from \"std:state\""
+        api: StateApi.CreateContext
     })
 
     if (ctx_diag.is_not_null) {
@@ -172,7 +195,7 @@ export default function (in: Input): Output {
 
     const root_diag = checkList(source, scan.roots, {
         callees: parsed.roots.map(s => s.callee).value,
-        msg: "configureState must be imported from \"std:state\""
+        api: StateApi.ConfigureState
     })
 
     if (root_diag.is_not_null) {
@@ -181,7 +204,7 @@ export default function (in: Input): Output {
 
     const ref_diag = checkList(source, scan.refs, {
         callees: parsed.refs.map(s => s.callee).value,
-        msg: "createRef must be imported from \"std:state\""
+        api: StateApi.CreateRef
     })
 
     if (ref_diag.is_not_null) {
@@ -190,7 +213,7 @@ export default function (in: Input): Output {
 
     const lst_diag = checkList(source, scan.listeners, {
         callees: parsed.listeners.map(s => s.callee).value,
-        msg: "createListener must be imported from \"std:state\""
+        api: StateApi.CreateListener
     })
 
     return { diagnostic: lst_diag }
@@ -199,7 +222,7 @@ export default function (in: Input): Output {
 function checkList(
     source: u8[],
     bindings: Span[],
-    req: { callees: Span[], msg: string }
+    req: { callees: Span[], api: StateApi }
 ): Diagnostic? {
     const bad = req.callees.find(
         c => !bindings.some(
@@ -218,6 +241,6 @@ function checkList(
         code: "contract",
         start: bad.start,
         end: bad.end,
-        message: req.msg
+        message: `${stateApiName(req.api)} must be imported from "std:state"`
     }
 }

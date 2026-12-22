@@ -4,6 +4,7 @@ import { callback, leave } from "@/zx/analysis/analyzer/iteration"
 import { Phase, Action } from "../model"
 import genCond from "./gen_cond"
 import genFinishIter from "./gen_finish_iter"
+import replay from "./replay"
 import start from "./start"
 
 import type { GeneratorFrame } from "../generator/state/model"
@@ -117,6 +118,15 @@ export default function (in: Input): Output {
             frame.context.capture_frame.is_not_null
     })
 
+    const pending_step = in.action == Action.IterationStep && frame.pending.is_not_empty
+
+    if (pending_step && frame.pending.every(item => item.resolved.is_not_null)) {
+        return replay({
+            ...work,
+            frames.generators: generators_after
+        })
+    }
+
     if (in.action == Action.IterationStep && frame.result_node.is_not_null) {
         const ret_input_type = match frame.gen_wrapped {
             true => frame.gen_user_type,
@@ -147,6 +157,13 @@ export default function (in: Input): Output {
             }),
             frames.actions: work.frames.actions.push(Action.IterationReturn).value
         }
+    }
+
+    if (frame.pending.is_not_empty) {
+        return replay({
+            ...work,
+            frames.generators: generators_after
+        })
     }
 
     return genFinishIter({

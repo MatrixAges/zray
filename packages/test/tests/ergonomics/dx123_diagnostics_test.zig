@@ -496,6 +496,27 @@ test "DX-19: bidirectional empty array inference in loop, conditional, match, an
         \\}
     );
 
+    try expectCompilesVerified(
+        \\export type Input = { xs: u32[], ys: string[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.xs.is_empty || in.ys.is_empty) {
+        \\        return 0
+        \\    }
+        \\
+        \\    return loop({ i: 0, out: [] }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.out = s.out.push({ code: in.xs[s.i], label: in.ys[0] }).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out[0].code + s.out[0].label.length
+        \\    })
+        \\}
+    );
+
     try expectAnalyzesOk(
         \\export type Item = { code: u32, tag: u8 }
         \\

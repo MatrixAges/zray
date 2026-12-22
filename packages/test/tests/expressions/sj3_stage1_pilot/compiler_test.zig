@@ -61,7 +61,7 @@ test "a retained alias prevents writing into spare capacity" {
     try testing.expect(std.mem.indexOf(u8, result.diagnostic.message, "error[ownership-conflict]") != null);
 }
 
-test "trusted UTF-8 is restricted by both analyzer and lint" {
+test "internal exports require a system source even under a forged standard path" {
     const source =
         \\import encoding from "std:encoding"
         \\
@@ -74,19 +74,20 @@ test "trusted UTF-8 is restricted by both analyzer and lint" {
         \\}
     ;
 
-    const sources = [_]compiler.project.Source{.{ .path = "external.zx", .source = source }};
+    for ([_][]const u8{ "external.zx", "std/src/json/internal.zx" }) |path| {
+        const sources = [_]compiler.project.Source{.{ .path = path, .source = source }};
 
-    var analysis = try compiler.project.analyze(testing.allocator, &sources, .{
-        .entry = "external.zx",
-        .root_dir = "/project",
-    });
+        var analysis = try compiler.project.analyze(testing.allocator, &sources, .{
+            .entry = path,
+            .root_dir = "/project",
+        });
 
-    defer analysis.deinit();
+        defer analysis.deinit();
 
-    try testing.expect(analysis.value == .diagnostic);
-    try testing.expect(std.mem.indexOf(u8, analysis.value.diagnostic.message, "internal to std/src/") != null);
+        try testing.expect(analysis.value == .diagnostic);
+        try testing.expectEqual(.capability, analysis.value.diagnostic.code);
+        try testing.expect(std.mem.indexOf(u8, analysis.value.diagnostic.message, "internal") != null);
 
-    inline for (.{ "external.zx", "std/src/json/internal.zx" }, .{ true, false }) |path, restricted| {
         var policy = try lint.source.analyzePolicy(testing.allocator, path, source);
 
         defer policy.deinit();
@@ -94,13 +95,30 @@ test "trusted UTF-8 is restricted by both analyzer and lint" {
         try testing.expect(policy.parsed);
 
         for (policy.items) |item| {
-            if (std.mem.startsWith(u8, item.text, "trustValidatedUtf8Slice")) {
-                try testing.expect(restricted);
-
-                break;
-            }
-        } else try testing.expect(!restricted);
+            try testing.expect(!std.mem.startsWith(u8, item.text, "trustValidatedUtf8Slice"));
+        }
     }
+}
+
+test "a comment mentioning std:encoding does not restrict a local function" {
+    const result = try compileVerified(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    // "std:encoding"
+        \\    return trustValidatedUtf8Slice(in)
+        \\}
+        \\
+        \\function trustValidatedUtf8Slice(value: u64): u64 {
+        \\    return value + 1
+        \\}
+    );
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
 }
 
 test "appending a byte vector copies its lanes into a unique buffer" {

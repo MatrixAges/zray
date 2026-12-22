@@ -46,7 +46,18 @@ pub const import_view = struct {
 
 pub const source_index = @import("source_index.zig");
 pub const Resource = struct { path: []const u8, source: []const u8 };
-pub const Source = struct { path: []const u8, source: []const u8, templates: []const Resource = &.{}, original: ?[]const u8 = null, template_origins: []const @import("../frontend/resources/root.zig").Origin = &.{} };
+pub const PackageTrust = package_scope.PackageTrust;
+
+pub const Source = struct {
+    trust: PackageTrust = .user,
+    internal_exports: []const []const u8 = &.{},
+    path: []const u8,
+    source: []const u8,
+    templates: []const Resource = &.{},
+    original: ?[]const u8 = null,
+    template_origins: []const @import("../frontend/resources/root.zig").Origin = &.{},
+};
+
 pub const resources = @import("../frontend/resources/root.zig");
 pub const prepareSources = resources.prepareSources;
 pub const compiled = @import("compiled.zig");
@@ -616,6 +627,32 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 
         return .{ .arena = arena, .value = .{ .diagnostic = issue } };
     };
+
+    // Recheck resolved calls even when the semantic cache supplied the body.
+    for (project.modules.items) |module| {
+        for (module.function_imports) |binding| {
+            if (!binding.is_internal) continue;
+
+            const expressions = switch (module.body) {
+                .entry => project.entry_program.?.expressions,
+                .function => |id| project.functions.expressions.items[@backingInt(id)],
+                .types => continue,
+            };
+
+            if (binding.internalUse(expressions)) |span| {
+                const row = project.find(module.path).?;
+
+                const issue = try resources.diagnostic(temporary, sources[row], .{
+                    .code = .capability,
+                    .span = span,
+                    .message = FunctionImport.visibility_error,
+                    .source_index = row,
+                });
+
+                return .{ .arena = arena, .value = .{ .diagnostic = issue } };
+            }
+        }
+    }
 
     var result = try @import("project/execution/entry.zig").run(&project, root);
 

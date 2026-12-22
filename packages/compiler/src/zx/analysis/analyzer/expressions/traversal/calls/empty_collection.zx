@@ -8,6 +8,7 @@ import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { payload } from "@/zx/analysis/analyzer/types"
 
+import pending from "../iteration/pending"
 import { Phase } from "../model"
 
 import type { Work } from "../model"
@@ -23,29 +24,39 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const in_work = in.work
-    const node = in_work.source.tree.nodes[in_work.node]
+    const node = in.work.source.tree.nodes[in.work.node]
     const is_map = in.owner == "Map"
 
     if (!is_map && in.owner != "Set") {
         return {
             handled: false,
-            work: in_work
+            work: in.work
         }
     }
 
     const method_name = readName({
-        source: in_work.source,
+        source: in.work.source,
         kind: NameKind.Expression,
         index: node.first
     })
+
+    const expected_kind = is_map ? Kind.Map : Kind.Set
+
+    const infer = (
+        - in.work.expected.is_null
+        - and node.count.is_zero
+        - and method_name.text == "empty"
+    )
+
+    const in_work = match {
+        infer => pending({ work: in.work, kind: expected_kind }),
+        _ => in.work
+    }
 
     const hint = payload({
         types: in_work.state.types,
         expected: in_work.expected
     })
-
-    const expected_kind = is_map ? Kind.Map : Kind.Set
 
     const wrong_kind = hint.is_not_null && row({
         tables: {

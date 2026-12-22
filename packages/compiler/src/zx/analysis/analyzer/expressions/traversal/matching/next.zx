@@ -3,6 +3,7 @@ import row from "core/type_table/row"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { Phase, Action } from "../model"
+import resolveEmpty from "../pending_empty"
 import unionArm from "./union_arm"
 import unionFinish from "./union_finish"
 
@@ -35,6 +36,19 @@ export default function (in: Input): Output {
                         start: node.span.start,
                         end: node.span.end
                     }
+                }
+            }
+
+            if (frame.pending_empty.is_not_empty) {
+                return {
+                    ...in,
+                    state: resolveEmpty({
+                        state: in.state,
+                        source: in.source,
+                        pending: frame.pending_empty,
+                        node: frame.node,
+                        type_id: 0
+                    })
                 }
             }
 

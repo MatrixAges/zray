@@ -1,3 +1,5 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
 import { finish } from "../../calls/list"
 import { Phase, Action } from "../model"
 
@@ -33,10 +35,23 @@ export default function (in: Input): Output {
         }
     }
 
+    const target = in.state.local.expressions.types[frame.target]
+
+    const argument = frame.arguments[frame.index]
+    const node = in.source.tree.nodes[argument]
+    const hint = frame.hints[frame.index]
+    const empty = node.kind == ExprKind.List && node.count.is_zero
+
+    const pending = in.frames.iterations.is_not_empty &&
+        in.frames.iterations[in.frames.iterations.length - 1].pending.some(item =>
+            item.collection == target && (hint == target || hint == item.element))
+
+    const unknown = pending && !empty
+
     return {
         ...in,
-        node: frame.arguments[frame.index],
-        expected: frame.hints[frame.index],
+        node: argument,
+        expected: unknown ? null : hint,
         phase: Phase.Evaluate,
         frames.actions: in.frames.actions.push(Action.ListArgument).value
     }

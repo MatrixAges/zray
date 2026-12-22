@@ -22,6 +22,7 @@ pub const External = struct {
 };
 
 pub const Native = struct {
+    internal: bool = false,
     identity: ?[]const u8 = null,
     specifier: []const u8,
     path: []const u8,
@@ -33,11 +34,22 @@ pub const Native = struct {
     }
 };
 
+fn isInternal(specifier: []const u8) bool {
+    for (@import("standard_source_catalog").visibility.modules) |name| {
+        if (@import("std").mem.eql(u8, specifier, name)) return true;
+    }
+
+    return false;
+}
+
 pub const standard = blk: {
     const catalog = @import("standard_interfaces").modules;
+
+    @setEvalBranchQuota(10000);
+
     var modules: [catalog.len]Native = undefined;
 
-    for (catalog, 0..) |module, index| modules[index] = .{ .specifier = module.specifier, .path = module.path, .source = module.source, .module = module.module, .namespace = module.namespace };
+    for (catalog, 0..) |module, index| modules[index] = .{ .internal = isInternal(module.specifier), .specifier = module.specifier, .path = module.path, .source = module.source, .module = module.module, .namespace = module.namespace };
 
     break :blk modules;
 };

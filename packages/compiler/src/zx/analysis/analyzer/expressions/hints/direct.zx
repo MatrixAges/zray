@@ -36,49 +36,6 @@ export default function (in: Input): Output {
     const source = in.context.source
     const node = source.tree.nodes[in.node]
 
-    if (
-        node.kind == ExprKind.Identifier &&
-            in.context.extra_locals.is_not_null
-    ) {
-        const extra = in.context.extra_locals
-
-        const target_name = readName({
-            source,
-            kind: NameKind.Expression,
-            index: in.node
-        }).text
-
-        const zero_depth: u32 = 0
-
-        const extra_found = loop({
-            index: extra.names.length,
-            matched: false,
-            type_id: scalar_void,
-            list_depth: zero_depth
-        }, {
-            while: cur => !cur.matched && cur.index.is_not_zero,
-            next: cur => {
-                cur.index -= 1
-
-                if (extra.names[cur.index] == target_name) {
-                    cur.matched = true
-                    cur.type_id = extra.types[cur.index]
-                    cur.list_depth = extra.depths[cur.index]
-                }
-            }
-        })
-
-        if (extra_found.matched) {
-            const shadowed = extra_found.type_id == scalar_void
-
-            return {
-                handled: true,
-                type_id: shadowed ? null : extra_found.type_id,
-                list_depth: shadowed ? 0 : extra_found.list_depth
-            }
-        }
-    }
-
     const binding = injected({
         local: state.local,
         source,
@@ -93,8 +50,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const floor: u64 = in.context.extra_locals.is_not_null ? 0 : state.local.scope_floor
-
     const symbol = match {
         in.context.pipeline.is_not_null && node.kind == ExprKind.Identifier =>
             pipelineSymbol({
@@ -106,7 +61,7 @@ export default function (in: Input): Output {
             node.kind == ExprKind.Identifier => lookup({
                 active: state.local.active,
                 names: state.local.symbols.names,
-                scope_floor: floor,
+                scope_floor: state.local.scope_floor,
                 name: readName({
                     source,
                     kind: NameKind.Expression,

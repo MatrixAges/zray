@@ -4,7 +4,7 @@ import encoding from "std:encoding"
 import { ExprKind } from "../../zx/frontend/parser/expressions/state"
 import expression from "./expression"
 import finding from "./finding"
-import { Kind, trusted_utf8, trusted_utf8_error } from "./model"
+import { Kind } from "./model"
 import statement from "./statement"
 
 import type { Body } from "@/syntax/model"
@@ -13,7 +13,6 @@ import type { Aliases, Finding, Visit } from "./model"
 
 export type Input = {
     source: u8[],
-    std_source: bool,
     aliases: Aliases,
     tables: Body.Pick("blocks", "expressions"),
     work: Visit[],
@@ -41,7 +40,6 @@ export default function (in: Input): Output {
                     if (node.kind == ExprKind.Call) {
                         const issue = escape({
                             source,
-                            std_source: in.std_source,
                             aliases,
                             tree,
                             node
@@ -72,7 +70,6 @@ export default function (in: Input): Output {
 
 function escape(req: {
     source: u8[],
-    std_source: bool,
     aliases: Aliases,
     tree: ExprTree,
     node: ExprNode
@@ -82,22 +79,6 @@ function escape(req: {
     const callee = tree.nodes[node.first]
 
     const field = callee.kind == ExprKind.Field
-
-    const named = field || callee.kind == ExprKind.Identifier
-
-    if (!req.std_source && named) {
-        const span = field ? callee.name : callee.span
-
-        if (bytes.equals(source.slice(span.start, span.end), trusted_utf8)) {
-            return finding({
-                source,
-                kind: 7,
-                span,
-                text: trusted_utf8_error,
-                extra: ""
-            })
-        }
-    }
 
     if (!field) {
         return null

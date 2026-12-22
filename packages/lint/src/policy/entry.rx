@@ -6,13 +6,7 @@
     <Call fn="filename" in={$in.path} />
 
     <If on={$ctx.filename.rx}>
-        <Call
-            fn="rx_check"
-            in={{
-                source: $in.source,
-                std_source: $ctx.filename.std_source
-            }}
-        />
+        <Call fn="rx_check" in={$in.source} />
 
         <Call
             fn="combine"
@@ -66,7 +60,6 @@
                 in={{
                     source: $in.source,
                     header: $ctx.parsed_view.header,
-                    std_source: $ctx.filename.std_source,
                     wrapper: $ctx.micro_wrapper
                 }}
             />

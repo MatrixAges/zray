@@ -7,7 +7,8 @@ import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { payload } from "@/zx/analysis/analyzer/types"
 
-import { Action, Phase } from "../model"
+import { Action, ArrayStaticMethod, Phase } from "../model"
+import parseArrayMethod from "./array_method"
 
 import type { Work } from "../model"
 
@@ -34,14 +35,16 @@ export default function (in: Input): Output {
         delta: in.state.types.delta
     }
 
-    const filled = method.text == "filled"
-    const unknown = !filled && method.text != "withCapacity"
+    const op = parseArrayMethod(method.text)
 
     const message = match {
-        unknown => "unknown Array operation",
-        filled && node.count != 2 => "Array.filled requires a length and a value",
-        !filled && node.count != 1 => "Array.withCapacity requires one argument",
-        !filled && hint.is_null => "Array.withCapacity requires a list target type",
+        op.is_null => "unknown Array operation",
+        op == ArrayStaticMethod.Filled && node.count != 2 =>
+            "Array.filled requires a length and a value",
+        op == ArrayStaticMethod.WithCapacity && node.count != 1 =>
+            "Array.withCapacity requires one argument",
+        op == ArrayStaticMethod.WithCapacity && hint.is_null =>
+            "Array.withCapacity requires a list target type",
         hint.is_not_null && row({tables, id: hint}).kind != Kind.List =>
             "Array constructor requires a list target type",
         _ => ""
@@ -51,7 +54,7 @@ export default function (in: Input): Output {
         return {
             ...in,
             state.diagnostic: {
-                code: unknown ? "name" : "type_mismatch",
+                code: op.is_null ? "name" : "type_mismatch",
                 message,
                 start: method.start,
                 end: method.end
@@ -80,6 +83,7 @@ export default function (in: Input): Output {
         frames.methods: in.frames.methods.push({
             node: in.node,
             expected: hint,
+            array_method: op,
             target: 0
         }).value
     }

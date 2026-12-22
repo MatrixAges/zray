@@ -3,20 +3,16 @@ import encoding from "std:encoding"
 
 import parse from "../../rx/syntax/document/parse"
 import decode from "../../rx/syntax/document/value/decode"
-import { trusted_utf8, trusted_utf8_error } from "./model"
 
 import type { Attribute } from "../../rx/syntax/document"
 import type { Finding } from "./model"
 
-export type Input = {
-    source: u8[],
-    std_source: bool
-}
+export type Input = u8[]
 
 export type Output = Finding[]
 
 export default function (in: Input): Output {
-    const { source, std_source } = in
+    const source = in
 
     const parsed = parse([
         source,
@@ -69,7 +65,6 @@ export default function (in: Input): Output {
                             items: attrs.items,
                             attr,
                             val,
-                            std_source,
                             target: call && fn_attr
                         })
                     }
@@ -97,7 +92,6 @@ function inspect(req: {
     items: Finding[],
     attr: Attribute,
     val: u8[],
-    std_source: bool,
     target: bool
 }): Finding[] {
     const { val, attr, items } = req
@@ -110,19 +104,6 @@ function inspect(req: {
         end: 0,
         text: "",
         extra: ""
-    }
-
-    if (req.target && !req.std_source) {
-        const dot = bytes.lastIndexOfScalar(val, '.')
-        const member = dot.is_null ? val : val.slice(dot + 1, val.length)
-
-        if (bytes.equals(member, trusted_utf8)) {
-            return items.push({
-                ...base,
-                kind: 7,
-                text: trusted_utf8_error
-            }).value
-        }
     }
 
     const boundary = req.target && bytes.startsWithText(val, 0, "memory.")

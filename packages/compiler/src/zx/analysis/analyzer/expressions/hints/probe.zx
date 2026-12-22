@@ -8,8 +8,7 @@ import type { Context, Frame, ProbeResult, Work } from "./model"
 export type Input = {
     context: Context,
     node: u64,
-    declared?: bool,
-    skip_list?: bool
+    declared?: bool
 }
 
 export type Output = ProbeResult
@@ -46,8 +45,7 @@ export default function (in: Input): Output {
                     context: in.context,
                     work: current,
                     node: frame.node,
-                    declared: is_declared,
-                    skip_list: in.skip_list
+                    declared: is_declared
                 })
 
                 current.frames = entered.frames

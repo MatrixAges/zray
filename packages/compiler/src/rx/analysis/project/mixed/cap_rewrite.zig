@@ -20,6 +20,13 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
     if (cap_in.decls.len == 0) return;
 
     const known = try Ahead.Preparation.collectKnownCapabilities(state, a, sources, cache);
+
+    if (known.conflict) |message| {
+        const location = module.calls.items(.node)[cap_in.decls[0].call_idx].location;
+
+        return state.reject(location, "capability", message);
+    }
+
     const edges = try Ahead.Preparation.collectCallEdges(state, a);
     const views = try Ahead.Preparation.packPlanViews(a, module.plan, Unit);
 

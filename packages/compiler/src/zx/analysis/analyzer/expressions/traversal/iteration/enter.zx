@@ -1,13 +1,11 @@
-import { materialize } from "@/zx/analysis/analyzer/expressions/hints"
 import { rules } from "@/zx/analysis/analyzer/iteration"
 import { payload } from "@/zx/analysis/analyzer/types"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { Phase, Action } from "../model"
-import inferInitial from "./infer_initial"
 
 import type { IterationFrame } from "@/zx/analysis/analyzer/iteration"
 import type { Work } from "../model"
-import type { Frame as Pipeline } from "../pipeline/state/model"
 
 export type Input = Work
 
@@ -36,22 +34,6 @@ export default function (in: Input): Output {
 
     const gen_wrapped = active_gen && scope_has_gen
 
-    const pipeline: Pipeline? = match {
-        in.context.pipelines.is_empty => null,
-        _ => in.context.pipelines[in.context.pipelines.length - 1]
-    }
-
-    const inferred = inferInitial({
-        state: in.state,
-        source: in.source,
-        imports: in.imports,
-        pipeline,
-        initial_node: prepared.initial,
-        step_node: prepared.step,
-        result_node: prepared.result_node,
-        expected: in.expected
-    })
-
     const initial_expected: u32? = match {
         prepared.result_node.is_not_null => null,
         _ => payload({
@@ -60,57 +42,39 @@ export default function (in: Input): Output {
         })
     }
 
-    const needs_materialize = inferred.depths.some(depth => depth.is_not_zero)
-    const span = in.source.tree.nodes[prepared.step].span
+    const tree = in.source.tree
+    const initial = tree.nodes[prepared.initial]
+    const untyped = initial_expected.is_null && initial.kind == ExprKind.Object
 
-    const materialized = match {
-        !needs_materialize => {
-            state: in.state,
-            hints: {
-                names: inferred.names,
-                types: inferred.types
-            }
+    const discover = untyped && loop({
+        index: 0,
+        found: false
+    }, {
+        while: cur => cur.index < initial.count && !cur.found,
+        next: cur => {
+            const field = tree.fields[tree.extra_data[initial.head + cur.index]]
+            const value = tree.nodes[field.value]
+            const collection = value.kind == ExprKind.List || value.kind == ExprKind.Call
+
+            cur.found = !field.spread && collection && value.count.is_zero
+            cur.index += 1
         },
-        _ => loop({
-            state: in.state,
-            index: 0,
-            names: [],
-            types: []
-        }, {
-            while: cur => cur.index < inferred.names.length,
-            next: cur => {
-                const built = materialize({
-                    state: cur.state,
-                    type_id: inferred.types[cur.index],
-                    list_depth: inferred.depths[cur.index],
-                    span
-                })
-
-                cur.state = built.state
-
-                if (built.type_id.is_not_null) {
-                    const built_id: u32 = built.type_id
-
-                    cur.names = cur.names.push(inferred.names[cur.index]).value
-                    cur.types = cur.types.push(built_id).value
-                }
-
-                cur.index += 1
-            },
-            return: cur => {
-                state: cur.state,
-                hints: {
-                    names: cur.names,
-                    types: cur.types
-                }
-            }
-        })
-    }
+        return: cur => cur.found
+    })
 
     const frame: IterationFrame = {
         node: in.node,
         initial_node: prepared.initial,
-        initial_field_hints: materialized.hints,
+        initial_field_hints: { names: [], types: [] },
+        snapshot: match {
+            discover => [{
+                delta: copy(in.state.types.delta),
+                nominal_delta: copy(in.state.types.nominal_delta),
+                local: copy(in.state.local)
+            }],
+            _ => []
+        },
+        pending: [],
         readonly: null,
         condition_captures: {
             sources: [],
@@ -148,7 +112,6 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: materialized.state,
         node: prepared.initial,
         expected: initial_expected,
         phase: Phase.Evaluate,

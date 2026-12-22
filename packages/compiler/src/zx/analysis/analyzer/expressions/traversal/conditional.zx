@@ -8,6 +8,7 @@ import { mark, restore } from "@/zx/ir/canonical/refinement/facts"
 import { isDiverging, retypeDiverging } from "../divergence"
 import { conditional as hint, materialize } from "../hints"
 import { Phase, Action } from "./model"
+import resolveEmpty from "./pending_empty"
 import { throwExpr } from "./scopes/divergence"
 
 import type { Work } from "./model"
@@ -48,9 +49,6 @@ export default function (in: Input): Output {
             _ => work.context.pipelines[work.context.pipelines.length - 1]
         }
 
-        const yes_node = work.source.tree.nodes[node.second]
-        const yes_is_empty_list = yes_node.kind == ExprKind.List && yes_node.count.is_zero
-
         const probed = hint({
             context: {
                 state: work.state,
@@ -59,8 +57,7 @@ export default function (in: Input): Output {
                 pipeline
             },
             node: frame.node,
-            expected: frame.expected,
-            skip_list: !yes_is_empty_list
+            expected: frame.expected
         })
 
         const expected = materialize({
@@ -97,17 +94,17 @@ export default function (in: Input): Output {
         }
     }
 
-    const facts = restore({
-        facts: work.state.local.refinement.facts,
-        mark: frame.mark
-    })
-
-    const restored = {
-        ...work.state.local.refinement,
-        facts: facts
-    }
-
     if (in.action == Action.Yes) {
+        const facts = restore({
+            facts: work.state.local.refinement.facts,
+            mark: frame.mark
+        })
+
+        const restored = {
+            ...work.state.local.refinement,
+            facts
+        }
+
         const refinement = assume({
             state: restored,
             expressions: work.state.local.expressions,
@@ -121,7 +118,12 @@ export default function (in: Input): Output {
         })
 
         const yes_type = work.state.local.expressions.types[work.value]
-        const no_expected: u32? = yes_diverges ? frame.expected : yes_type
+
+        const no_expected: u32? = match {
+            frame.pending_empty.is_not_null => null,
+            yes_diverges => frame.expected,
+            _ => yes_type
+        }
 
         return {
             ...work,
@@ -135,6 +137,42 @@ export default function (in: Input): Output {
                 yes: work.value
             })
         }
+    }
+
+    const pending = frame.pending_empty
+
+    if (pending.is_not_null) {
+        const state = resolveEmpty({
+            state: work.state,
+            source: work.source,
+            pending: [pending],
+            node: node.third,
+            type_id: work.state.local.expressions.types[work.value]
+        })
+
+        if (state.diagnostic.message.is_not_empty) {
+            return { ...work, state }
+        }
+
+        return finishNo({ ...work, state })
+    }
+
+    return finishNo(work)
+}
+
+function finishNo(work: Work): Output {
+    const position = work.frames.conditionals.length - 1
+    const frame = work.frames.conditionals[position]
+    const node = work.source.tree.nodes[frame.node]
+
+    const facts = restore({
+        facts: work.state.local.refinement.facts,
+        mark: frame.mark
+    })
+
+    const restored = {
+        ...work.state.local.refinement,
+        facts
     }
 
     const yes_diverges = isDiverging({

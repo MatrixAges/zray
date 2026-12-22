@@ -10,8 +10,7 @@ export type Input = {
     context: Context,
     work: Work,
     node: u64,
-    declared: bool,
-    skip_list?: bool
+    declared: bool
 }
 
 export type Output = Work
@@ -138,23 +137,6 @@ export default function (in: Input): Output {
                     node: node.second
                 }).value.push(child).value
             }
-        }
-    }
-
-    const probe_list = node.kind == ExprKind.List && node.count.is_not_zero
-
-    if (probe_list && in.skip_list != true) {
-        const first_item: u64 = tree.extra_data[node.head]
-
-        return {
-            ...work,
-            frames: work.frames.push({
-                operation: Operation.List,
-                node: in.node
-            }).value.push({
-                operation: Operation.Probe,
-                node: first_item
-            }).value
         }
     }
 

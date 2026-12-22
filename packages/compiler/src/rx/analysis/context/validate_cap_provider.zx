@@ -47,16 +47,10 @@ export default function (in: Input): Output {
     if (matched.is_empty) {
         const extra = in.extra_known_capabilities
 
-        const known_base = isKnownCapability(
-            in.known_capabilities,
-            in.decl.capability,
-            norm_cap
-        )
+        const known_base = in.known_capabilities.includes(norm_cap)
 
-        const known_extra = extra.is_not_null && isKnownCapability(
-            extra,
-            in.decl.capability,
-            norm_cap
+        const known_extra = extra.is_not_null && extra.some(item =>
+            pascalToSnake(item) == norm_cap
         )
 
         if (!known_base && !known_extra) {
@@ -89,16 +83,6 @@ function fail(norm_cap: string, code: string, message: string): Output {
         error_message: message,
         pairs: empty_pairs
     }
-}
-
-function isKnownCapability(
-    known: string[],
-    raw_cap: string,
-    norm_cap: string
-): bool {
-    return known.some(item =>
-        item == raw_cap || pascalToSnake(item) == norm_cap
-    )
 }
 
 function findMember(

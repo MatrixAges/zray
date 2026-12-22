@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -87,20 +86,6 @@ export default function (in: Input): Output {
     const external_slot = match {
         self_call || in_extra => null,
         _ => work.functions.externals[fn_row]
-    }
-
-    const restricted = match {
-        external_slot.is_not_null => restrictedEncoding(work, external_slot),
-        _ => restrictedSourceEncoding(work, imported.name)
-    }
-
-    if (restricted) {
-        return fail(work, {
-            code: "capability",
-            message: "std:encoding.trustValidatedUtf8Slice is internal to std/src/",
-            start: node.span.start,
-            end: node.span.end
-        })
     }
 
     const native_tuple =
@@ -267,46 +252,4 @@ function allStorePathsBound(
         },
         return: cur => cur.ok
     })
-}
-
-function restrictedEncoding(work: Work, slot: u64): bool {
-    const external = work.functions.external
-    const members = external.members[slot]
-
-    if (members[members.length - 1] != "trustValidatedUtf8Slice") {
-        return false
-    }
-
-    const module_id = external.modules[slot]
-
-    if (work.native_modules.specifiers[module_id] != "std:encoding") {
-        return false
-    }
-
-    return isRestrictedStdSrcPath(work.source.file_name.or_empty)
-}
-
-function restrictedSourceEncoding(work: Work, name: string): bool {
-    if (name != "trustValidatedUtf8Slice") {
-        return false
-    }
-
-    if (!isRestrictedStdSrcPath(work.source.file_name.or_empty)) {
-        return false
-    }
-
-    const source = work.source.bytes
-
-    return bytes.indexOfText(source, 0, "\"std:encoding\"").is_not_null ||
-        bytes.indexOfText(source, 0, "'std:encoding'").is_not_null
-}
-
-function isRestrictedStdSrcPath(name: string): bool {
-    const slash: u8 = '/'
-    const path = name.bytes.map(ch => ch == '\\' ? slash : ch).value
-
-    const standard = bytes.startsWithText(path, 0, "std/src/") ||
-        bytes.indexOfText(path, 0, "/std/src/").is_not_null
-
-    return !standard || bytes.indexOfText(path, 0, "/../").is_not_null
 }
